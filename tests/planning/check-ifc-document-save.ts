@@ -1207,12 +1207,12 @@ await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie me
 
 for (const owner of [
   'zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA',
-  'dubbele quotegrens met eigenaar in tweede DATA',
+  'dubbele quotegrens met eigenaar in eerste DATA', 'dubbele quotegrens met eigenaar in tweede DATA',
 ] as const) {
   await check('gewone handle Ctrl+S bewaart letterlijke OPS 0.1-tekst: ' + owner, async () => {
     const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
     const pathTitle = "Pad C:\\S\\";
-    const competingQuotes = owner === 'dubbele quotegrens met eigenaar in tweede DATA';
+    const competingQuotes = owner.startsWith('dubbele quotegrens');
     const literalTitle = competingQuotes ? "Path C:\\S\\'/* title suffix"
       : "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
     const titleToken = "'" + literalTitle.replace(/'/g, "''") + "'" + (competingQuotes ? ' /* trailing comment */' : '');
@@ -1225,11 +1225,16 @@ for (const owner of [
       const app = "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');";
       const history = "#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);";
       const second = 'ENDSEC;\nDATA;';
-      const metadata = owner === 'eigenaar in eerste DATA' ? [app, history]
+      const metadata = owner.endsWith('eerste DATA') ? [app, history]
         : owner === 'toepassing in tweede DATA' ? [history, second, app] : [second, app, history];
       const end = 'ENDSEC;\nEND-ISO-10303-21;';
       assert(input.endsWith(end + '\n') || input.endsWith(end));
       input = input.replace(end, [...metadata, end].join('\n'));
+      if (competingQuotes) {
+        const sections = input.split('\nDATA;');
+        const position = owner.endsWith('eerste DATA') ? 1 : 2;
+        assert(sections[position]?.includes(app) && sections[position].includes(history));
+      }
     }
     assert(input.includes("IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS')"));
     assert(input.includes(ownerRef + ',' + titleToken));

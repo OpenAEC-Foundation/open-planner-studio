@@ -173,7 +173,7 @@ export function readIFC(
     if (literalStepIds || stepQuotes || !literalByDefault) {
       const isLiteralText = (id: string, key: string): boolean => literalStepIds
         ? literalStepIds.has(id) || literalStepIds.has(key)
-        : stepQuotes?.literalTextByStepId.get(key) ?? literalByDefault;
+        : literalByDefault || stepQuotes?.literalTextByStepId.get(key) === true;
       decodeEntityStrings(entities, literalStrings, isLiteralText, quoteOverrides);
     }
   }
@@ -944,7 +944,7 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
       }
       return scope;
     };
-    const index = scanStep(encoder.encode(content), firstDataScope);
+    const index = scanStep(encoder.encode(content), { scope: firstDataScope, preserveLegacyOpsText: true });
     const scope = firstDataScope(index);
     const overrides = new Set<string>();
     const literalTextByStepId = new Map<string, boolean>();

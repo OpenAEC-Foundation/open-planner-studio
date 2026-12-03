@@ -660,7 +660,24 @@ interface QuoteCandidates {
   readonly ambiguous: Set<number>;
 }
 
-function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, scope?: StepChunkScope): Map<number, boolean> {
+interface StepQuoteOptions {
+  readonly scope: (index: StepIndex) => StepChunkScope;
+  readonly preserveLegacyOpsText: boolean;
+}
+
+function firstOpsApplicationIsLiteral(index: StepIndex, scope: StepChunkScope): boolean {
+  for (let chunk = scope.start; chunk < scope.end; chunk++) {
+    if (index.type(chunk) !== 'IFCAPPLICATION') continue;
+    const tokens = index.argTokens(chunk);
+    if (tokens?.[3] === "'OPS'") return tokens[1] === "'0.1'";
+  }
+  return false;
+}
+
+function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, options?: StepQuoteOptions): Map<number, boolean> {
+  const scope = options?.scope(index);
+  const legacyOrdinaryReader = options?.preserveLegacyOpsText === true && scope !== undefined
+    && firstOpsApplicationIsLiteral(index, scope);
   const resolved = new Map<number, boolean>();
   const fileDialect = index.fileDialect(scope);
   for (let chunk = scope?.start ?? 0; chunk < (scope?.end ?? index.count); chunk++) {
@@ -670,12 +687,12 @@ function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, scop
     if (dialect === undefined) {
       throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
     }
-    resolved.set(at, dialect);
+    resolved.set(at, legacyOrdinaryReader || dialect);
   }
   return resolved;
 }
 
-export function scanStep(bytes: Uint8Array, quoteScope?: (index: StepIndex) => StepChunkScope): StepIndex {
+export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): StepIndex {
   const shifts = shiftApostrophes(bytes);
   const candidates = shifts.length > 0 ? { shifts, ambiguous: new Set<number>() } : undefined;
   let index: StepIndex;
@@ -687,7 +704,7 @@ export function scanStep(bytes: Uint8Array, quoteScope?: (index: StepIndex) => S
     index = scanStepWithQuotes(bytes, true, candidates);
   }
   if (!candidates) return index;
-  const resolved = resolveEntityQuotes(index, candidates, quoteScope?.(index));
+  const resolved = resolveEntityQuotes(index, candidates, quoteOptions);
   let rescan = false;
   for (let chunk = 0; !rescan && chunk < index.count; chunk++) {
     const chosen = resolved.get(index.entityStart(chunk));
@@ -702,7 +719,7 @@ export function scanStep(bytes: Uint8Array, quoteScope?: (index: StepIndex) => S
       if (!(error instanceof StepScanError)) throw error;
       throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
     }
-    const checked = resolveEntityQuotes(result, finalCandidates, quoteScope?.(result));
+    const checked = resolveEntityQuotes(result, finalCandidates, quoteOptions);
     for (let chunk = 0; chunk < result.count; chunk++) {
       const at = result.entityStart(chunk);
       const chosen = checked.get(at);

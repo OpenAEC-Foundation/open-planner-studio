@@ -4021,8 +4021,8 @@ en noem het in je rapport of PR-tekst.
      In de browser weigert Ctrl+S als hetzelfde IFC-bestand met een gebouwmodel in een ander tabblad openstaat.
      Sinds de fixronde van #1071 noemt de melding dat tabblad (`ifcForeignTargetOpenInTab`). De proef
      `check-ifc-document-save.ts` controleert de melding en nul schrijfacties.
-     Bij Opslaan als naar het eigen bronbestand verschijnt `ifcForeignReplaceBlocked`. De eigenaar beoordeelt nog
-     in de app of die zin duidelijk genoeg is. — B (proef)
+     Op desktop verschijnt bij Opslaan als naar het eigen bronbestand `ifcForeignReplaceBlocked`. De eigenaar
+     beoordeelt nog in de app of die zin duidelijk genoeg is. — B (proef)
 
 1767. **VERVOLG (#804, niet gemeten): native metingen rond een handle uit de bestandskiezer.** De browserproeven dekken
      de OPFS-route partieel: schrijftoestemming via `requestPermission` geteld (alleen een `readwrite`-vraag voor het
