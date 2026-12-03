@@ -7,7 +7,7 @@ import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
-import { countStepComments, isCarriedRepairPrefix, type RepairComments } from './repairTokens';
+import type { RepairComments } from './repairTokens';
 
 export function psetOwners(index: StepIndex, pset: number): number[] {
   const owners: number[] = [];
@@ -23,7 +23,7 @@ export function psetOwners(index: StepIndex, pset: number): number[] {
 function equalChunk(a: Uint8Array, from: number, to: number, b: Uint8Array, start: number, end: number,
   comments?: RepairComments): boolean {
   const length = to - from, at = end - length;
-  if (at < start || (at > start && (!comments || !isCarriedRepairPrefix(b, start, at, comments)))) return false;
+  if (at < start || (at > start && !comments?.acceptsPrefix(b, start, at))) return false;
   for (let k = 0; k < length; k++) if (a[from + k] !== b[at + k]) return false;
   return true;
 }
@@ -495,11 +495,8 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; repairComments?: RepairComments } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
-  if (options.repairComments) {
-    const actual = countStepComments(bytes, index, options.repairComments);
-    if ([...options.repairComments].some(([key, count]) => (actual.get(key) ?? 0) < count)) {
-      problems.push('Broncommentaar bij het IFC-herstel ontbreekt of is gewijzigd.');
-    }
+  if (options.repairComments && !options.repairComments.preservedIn(bytes, index)) {
+    problems.push('Broncommentaar bij het IFC-herstel ontbreekt of is gewijzigd.');
   }
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
   const gone = goneFromOutput(source, sourceClasses, index);

@@ -96,9 +96,16 @@ export function freeRepairId(bytes: Uint8Array, index: StepIndex, count: number)
   throw new Error('Geen vrije STEP-nummers voor taakidentiteitsherstel');
 }
 
-export type RepairComments = ReadonlyMap<string, number>;
+type CommentCounts = ReadonlyMap<string, number>;
 
-export function* outsideRepairComments(bytes: Uint8Array, from: number, to: number, wanted: RepairComments): Iterable<Span> {
+export interface RepairComments {
+  preservedIn(bytes: Uint8Array, index: StepIndex): boolean;
+  acceptsPrefix(bytes: Uint8Array, from: number, to: number): boolean;
+  outsidePrefix(bytes: Uint8Array, from: number, to: number): Iterable<Span>;
+  uncarried(original: Uint8Array, from: number, to: number, literalQuotes: boolean, carried?: Uint8Array): Uint8Array[];
+}
+
+function* outsideRepairComments(bytes: Uint8Array, from: number, to: number, wanted: CommentCounts): Iterable<Span> {
   let start = from;
   for (const [open, close] of commentSpans(bytes, from, to, false)) {
     if (!wanted.has(byteText.decode(bytes.subarray(open, close)))) continue;
@@ -108,7 +115,7 @@ export function* outsideRepairComments(bytes: Uint8Array, from: number, to: numb
   yield [start, to];
 }
 
-export function isCarriedRepairPrefix(bytes: Uint8Array, from: number, to: number, wanted: RepairComments): boolean {
+function isCarriedRepairPrefix(bytes: Uint8Array, from: number, to: number, wanted: CommentCounts): boolean {
   let at = from;
   let found = false;
   while (at < to) {
@@ -122,7 +129,7 @@ export function isCarriedRepairPrefix(bytes: Uint8Array, from: number, to: numbe
   return found;
 }
 
-export function countStepComments(bytes: Uint8Array, index: StepIndex, wanted: ReadonlySet<string> | RepairComments): RepairComments {
+function countStepComments(bytes: Uint8Array, index: StepIndex, wanted: ReadonlySet<string> | CommentCounts): CommentCounts {
   const counts = new Map<string, number>();
   for (let chunk = 0; chunk < index.count; chunk++) {
     if (index.kind(chunk) === 'kop') continue;
@@ -141,11 +148,22 @@ export function originalRepairComments(bytes: Uint8Array, index: StepIndex, touc
       wanted.add(byteText.decode(bytes.subarray(from, to)));
     }
   }
-  return wanted.size ? countStepComments(bytes, index, wanted) : undefined;
+  if (!wanted.size) return undefined;
+  const original = countStepComments(bytes, index, wanted);
+  return {
+    preservedIn(output, outputIndex) {
+      const actual = countStepComments(output, outputIndex, original);
+      for (const [key, count] of original) if ((actual.get(key) ?? 0) < count) return false;
+      return true;
+    },
+    acceptsPrefix: (output, from, to) => isCarriedRepairPrefix(output, from, to, original),
+    outsidePrefix: (output, from, to) => outsideRepairComments(output, from, to, original),
+    uncarried: (source, from, to, literalQuotes, carried) => uncarriedRepairComments(source, from, to, literalQuotes, carried, original),
+  };
 }
 
-export function uncarriedRepairComments(
-  original: Uint8Array, from: number, to: number, literalQuotes: boolean, carried: Uint8Array | undefined, wanted: RepairComments,
+function uncarriedRepairComments(
+  original: Uint8Array, from: number, to: number, literalQuotes: boolean, carried: Uint8Array | undefined, wanted: CommentCounts,
 ): Uint8Array[] {
   const present = new Map<string, number>();
   if (carried) for (const [start, end] of commentSpans(carried, 0, carried.length, literalQuotes)) {

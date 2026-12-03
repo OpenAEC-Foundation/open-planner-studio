@@ -73,7 +73,7 @@ import { openMergePlanning } from '@/state/ifcMergePlanning';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
-import { outsideRepairComments, uncarriedRepairComments, type RepairComments } from './repairTokens';
+import type { RepairComments } from './repairTokens';
 import { departuresOf, type Departure } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
@@ -509,7 +509,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const from = index.start(i), to = index.entityStart(i);
     let hidden = 0;
     if (repaired?.comments) {
-      for (const [start, end] of outsideRepairComments(source.bytes, from, to, repaired.comments)) {
+      for (const [start, end] of repaired.comments.outsidePrefix(source.bytes, from, to)) {
         hidden = Math.max(hidden, highestHashNumber(source.bytes, start, end));
       }
     } else hidden = highestHashNumber(source.bytes, from, to);
@@ -1718,8 +1718,8 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
     const skipped = cls.classes[i] === 1 || skip(i);
     const edited = edits.get(i);
     if (repairComments && lineBreak && (skipped || edited !== undefined)) {
-      const missing = uncarriedRepairComments(bytes, starts[i], starts[i + 1], index.entityLiteralQuotes(i),
-        skipped ? undefined : edited ?? undefined, repairComments);
+      const missing = repairComments.uncarried(bytes, starts[i], starts[i + 1], index.entityLiteralQuotes(i),
+        skipped ? undefined : edited ?? undefined);
       if (missing.length) {
         flush(i);
         parts.push(lineBreak, ...missing, lineBreak);
