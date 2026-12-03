@@ -171,7 +171,7 @@ function chooseIfcNests(bytes: Uint8Array, conflicts: Iterable<IfcNestConflict>)
   for (const { childRef, current, nests } of conflicts) {
     for (const { relation } of nests) {
       const chunk = index.chunkOf(relation);
-      if (index.inStart(chunk) === index.inEnd(chunk)) continue;
+      if (index.inStart(chunk) === index.inEnd(chunk) && !nestCarriesText(index, chunk)) continue;
       let members = candidates.get(relation);
       if (!members) candidates.set(relation, members = { before: [], others: [] });
       (relation === current ? members.before : members.others).push(childRef);

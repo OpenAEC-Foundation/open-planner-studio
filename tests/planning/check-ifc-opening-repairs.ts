@@ -409,29 +409,27 @@ async function saveAsDownloads(store: Store): Promise<Blob[]> {
   return downloads;
 }
 
-await check('Opslaan als haalt geen leeg IFC-nest met naam of beschrijving weg en de melding noemt het record', async () => {
+await check('een nest met naam of beschrijving houdt het kind en Opslaan als bewaart die tekst', async () => {
   const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
   const named = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-met-tekst')}',#168,'Survey order','Signed off after survey',#131,(#104));`;
   const damaged = encode(original.replace('DATA;\n', `DATA;\n${named}\n`));
   const { store } = await openInStore(damaged, 'nest-met-tekst.ifc', both);
   assert.equal(notices(store).length, 1);
-  assert.ok(notices(store)[0].detailLines?.some(line =>
-    line.messageKey === 'notifications.ifcRepairedNestText' && line.params?.nest === '#90000'));
-  const before = store.getState();
-  assert.ok(before.ifcSource);
-  await assert.rejects(prepareIfcWrite(buildWriteIFCInput(before, 'merge'), before.ifcSource),
-    (error: unknown) => error instanceof MergeNeedsPhase2Error && error.cases.some(item => item.kind === 'bronherstel' && item.sourceId === 90000));
+  assert.deepEqual(notices(store)[0].detailLines?.map(line => [line.messageKey, line.params]),
+    [['notifications.ifcRepairedTaskParent', { task: 'Wand A bouwen', parent: 'Stucwerk' }]]);
   const downloads = await saveAsDownloads(store);
-  const saved = downloads.length ? new Uint8Array(await downloads[0].arrayBuffer()) : undefined;
-  assert.ok(!saved || new TextDecoder().decode(saved).includes(named), 'de kopie verloor de naam of beschrijving van #90000');
-  assert.deepEqual(store.getState().ifcSource?.bytes, damaged);
-  const reopened = await openInStore(saved ?? damaged, 'nest-met-tekst-opnieuw.ifc', both);
+  assert.equal(downloads.length, 1, JSON.stringify(store.getState().ui.notifications));
+  const saved = new Uint8Array(await downloads[0].arrayBuffer());
+  const text = new TextDecoder().decode(saved);
+  assert.ok(text.includes(named), 'de kopie verloor de naam of beschrijving van #90000');
+  assert.ok(text.includes("#106=IFCRELNESTS('0fOgw0pfPVgWjqU$onaVq$',#168,$,$,#100,(#108));"));
+  const reopened = await openInStore(saved, 'nest-met-tekst-kopie.ifc', both);
   assert.deepEqual(stateOf(reopened.store), stateOf(store));
-  assert.deepEqual(notices(reopened.store)[0]?.detailLines, notices(store)[0].detailLines);
+  assert.equal(notices(reopened.store).length, 0);
 
   const plain = encode(original.replace('DATA;\n', `DATA;\n${named.replace("'Survey order','Signed off after survey'", '$,$')}\n`));
   const control = await openInStore(plain, 'nest-zonder-tekst.ifc', both);
-  assert.ok(notices(control.store)[0].detailLines?.every(line => line.messageKey !== 'notifications.ifcRepairedNestText'));
+  assert.deepEqual(notices(control.store)[0].detailLines?.map(line => line.params), [{ task: 'Wand A bouwen', parent: 'Ruwbouw' }]);
   const copies = await saveAsDownloads(control.store);
   assert.equal(copies.length, 1, JSON.stringify(control.store.getState().ui.notifications));
   const copy = new Uint8Array(await copies[0].arrayBuffer());
@@ -439,6 +437,46 @@ await check('Opslaan als haalt geen leeg IFC-nest met naam of beschrijving weg e
   const back = await openInStore(copy, 'nest-zonder-tekst-kopie.ifc', both);
   assert.deepEqual(stateOf(back.store), stateOf(control.store));
   assert.equal(notices(back.store).length, 0);
+});
+
+async function assertNestTextRefusal(store: Store, damaged: Uint8Array, nest: string) {
+  assert.ok(notices(store)[0].detailLines?.some(line =>
+    line.messageKey === 'notifications.ifcRepairedNestText' && line.params?.nest === `#${nest}`));
+  const state = store.getState();
+  assert.ok(state.ifcSource);
+  await assert.rejects(prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource),
+    (error: unknown) => error instanceof MergeNeedsPhase2Error && error.cases.some(item => item.kind === 'bronherstel' && item.sourceId === Number(nest)));
+  assert.equal((await saveAsDownloads(store)).length, 0);
+  assert.deepEqual(store.getState().ifcSource?.bytes, damaged);
+  const reopened = await openInStore(damaged, 'nest-met-tekst-opnieuw.ifc', both);
+  assert.deepEqual(stateOf(reopened.store), stateOf(store));
+  assert.deepEqual(notices(reopened.store)[0]?.detailLines, notices(store)[0].detailLines);
+}
+
+await check('als twee nesten met tekst leeg zouden worden houdt één het kind en weigert Opslaan als voor het andere', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const named = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-met-tekst')}',#168,'Survey order','Signed off after survey',#131,(#104));`;
+  const second = `#90003=IFCRELNESTS('${ifcGuid128('tweede-nest-met-tekst')}',#168,$,'Wall order',#108,(#104));`;
+  const damaged = encode(original.replace('DATA;\n', `DATA;\n${named}\n${second}\n`));
+  const { store } = await openInStore(damaged, 'twee-nesten-met-tekst.ifc', both);
+  assert.equal(store.getState().tasks.find(task => task.name === 'Wand A bouwen')!.parentId,
+    store.getState().tasks.find(task => task.name === 'Stucwerk')!.id);
+  assert.ok(notices(store)[0].detailLines?.every(line => line.params?.nest !== '#90000'));
+  await assertNestTextRefusal(store, damaged, '90003');
+});
+
+await check('een nest met tekst wijkt voor de cyclusregel en dan weigert Opslaan als', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const named = `#90000=IFCRELNESTS('${ifcGuid128('cyclisch-nest-met-tekst')}',#168,'Survey order',$,#131,(#104));`;
+  const nested = `#90002=IFCRELNESTS('${ifcGuid128('stucwerk-onder-wand-met-tekst')}',#168,$,$,#104,(#131));`;
+  const damaged = encode(original.replace('DATA;\n', `DATA;\n${named}\n`).replace(/\nENDSEC;\s*END-ISO-10303-21;/,
+    `\n${nested}\nENDSEC;\nEND-ISO-10303-21;`));
+  const { store } = await openInStore(damaged, 'nest-met-tekst-cyclisch.ifc', both);
+  const tasks = store.getState().tasks;
+  const wall = tasks.find(task => task.name === 'Wand A bouwen')!;
+  assert.equal(wall.parentId, tasks.find(task => task.name === 'Ruwbouw')!.id);
+  assert.equal(tasks.find(task => task.name === 'Stucwerk')!.parentId, wall.id);
+  await assertNestTextRefusal(store, damaged, '90000');
 });
 
 for (const escaped of [false, true]) await check(`een herstelde taak krijgt geen GlobalId dat al bij een bewaarde wand hoort${escaped ? ' (STEP-escape)' : ''}`, async () => {
