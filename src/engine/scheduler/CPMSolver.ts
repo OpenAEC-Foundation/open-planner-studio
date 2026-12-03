@@ -1109,14 +1109,26 @@ export class CPMSolver {
   ): Date {
     const finishMilestone = this.p6ZeroDurationUsesFinishBoundary(succTask, succCal);
     const finishFinishAtStartMilestone = this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal);
-    const solveBound = () => backwardConstraint(
-      this.relDeps, successor, seq, predTask, succTask, predCal, succCal, finishMilestone,
-      finishFinishAtStartMilestone,
-    );
-    if (seq.lagUnit === 'ELAPSEDTIME') return solveBound();
     const lagCal = this.relDeps.lagEngine(predCal, succCal);
-    const boundedFinishLink = seq.type === 'FINISH_FINISH' && this.usesBoundedPlacement(succTask, succCal)
+    const boundedSuccessor = (seq.type === 'FINISH_FINISH' || seq.type === 'START_FINISH')
+      && this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
+    const solveBound = () => {
+      if (boundedSuccessor && seq.type === 'START_FINISH'
+        && !isElapsedTask(predTask) && !isZeroDurationMilestone(predTask)) {
+        const deadline = seq.lagUnit === 'ELAPSEDTIME'
+          ? new Date(successor.lf.getTime() - elapsedMilliseconds(this.resolveElapsedMinutes(seq, predTask)))
+          : this.workingLag(seq, predTask, lagCal).amount === 0 ? successor.lf
+            : this.shiftLagPred(lagCal, successor.lf, seq, predTask, -1);
+        return this.boundedStartDeadline(predTask, predCal, deadline, latestFinish) ?? latestFinish;
+      }
+      return backwardConstraint(
+        this.relDeps, successor, seq, predTask, succTask, predCal, succCal, finishMilestone,
+        finishFinishAtStartMilestone,
+      );
+    };
+    if (seq.lagUnit === 'ELAPSEDTIME') return solveBound();
+    const boundedFinishLink = seq.type === 'FINISH_FINISH' && boundedSuccessor;
     if (!lagCal.hasBoundedWorkingTimes() && !boundedFinishLink) return solveBound();
     const { amount } = this.workingLag(seq, predTask, lagCal);
     if (boundedFinishLink && amount === 0) return predCal.prevWorkInstant(successor.lf);
@@ -2161,6 +2173,12 @@ export class CPMSolver {
     }
     const candidate = eng.nextWorkInstant(new Date(first * MS_PER_MIN));
     const finish = this.addDurationChecked(eng, candidate, task);
+    const exactStart = this.probeCalendarWalk(() => this.startFromFinish(eng, floor, task, true));
+    if (exactStart && exactStart >= start && eng.isWorkInstant(exactStart)
+      && (finish.capped || finish.date < floor || exactStart < candidate)) {
+      const exactFinish = this.addDurationChecked(eng, exactStart, task);
+      if (!exactFinish.capped && exactFinish.date >= floor) return exactStart;
+    }
     if (!finish.capped && finish.date >= floor) return candidate;
     this.recordCappedTask(task, eng);
     return null;

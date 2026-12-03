@@ -333,9 +333,16 @@ try {
       ...lastSaturday.boundedWorkingTimes[0], name: 'Volgende werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20',
     }],
   };
+  const fridayStartFinishTask: Task = {
+    ...fridayTask, time: createDefaultTaskTime(fridayStart, 2, 'hours', calendar),
+  };
+  const lastSaturdayWithSeconds = {
+    ...lastSaturday,
+    boundedWorkingTimes: [{ ...lastSaturday.boundedWorkingTimes[0], bands: [{ start: 480.25, end: 720.25 }] }],
+  };
   const placements: {
     name: string; tasks: Task[]; sequences?: Sequence[]; p6?: boolean; dates?: readonly [string, string];
-    taskCalendar?: typeof lastSaturday; lateDates?: readonly [string, string]; predecessorFinish?: string;
+    taskCalendar?: typeof lastSaturday; lateDates?: readonly [string, string]; predecessorFinish?: string; predecessorStart?: string;
   }[] = [
     { name: 'startgrens op het einde van de laatste dienst', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: saturdayFinish } }] },
     { name: 'startgrens met net genoeg resttijd', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: lateStart } }],
@@ -353,10 +360,20 @@ try {
       tasks: [fridayTask, saturdayTask],
       sequences: [{ ...link(fridayTask, 'START_FINISH'), lagUnit: 'ELAPSEDTIME', lagMinutes: 28 * 60 }],
       taskCalendar: twoSaturdays, dates: [lateStart, saturdayFinish] },
+    { name: 'start-eind terugrekenen met nul werklag',
+      tasks: [fridayStartFinishTask, saturdayTask, mondayTask], sequences: [link(fridayStartFinishTask, 'START_FINISH')],
+      dates: [saturdayStart, lateStart], lateDates: [lateStart, saturdayFinish], predecessorStart: '2026-06-12T16:59' },
+    { name: 'start-eind terugrekenen met kalendertijd tot het einde van een voorgangerdienst',
+      tasks: [fridayStartFinishTask, saturdayTask, mondayTask],
+      sequences: [{ ...link(fridayStartFinishTask, 'START_FINISH'), lagUnit: 'ELAPSEDTIME', lagMinutes: 19 * 60 }],
+      dates: [saturdayStart, lateStart], lateDates: [lateStart, saturdayFinish], predecessorStart: '2026-06-12T16:59' },
+    { name: 'eindvloer op een tijdvakgrens met seconden',
+      tasks: [{ ...saturdayTask, constraint: { type: 'FNET', date: '2026-06-13' } }],
+      taskCalendar: lastSaturdayWithSeconds, dates: [lateStart, saturdayFinish] },
   ];
   const placementFailures: string[] = [];
   for (const [index, scenario] of placements.entries()) {
-    const { name, tasks, sequences = [], p6, dates, taskCalendar = lastSaturday, lateDates, predecessorFinish } = scenario;
+    const { name, tasks, sequences = [], p6, dates, taskCalendar = lastSaturday, lateDates, predecessorFinish, predecessorStart } = scenario;
     const file = writeIFC({
       project: p6 ? { ...project, schedulingProfile: builtInProfile('p6') } : project,
       calendar, resourceCalendars: [taskCalendar], tasks, sequences, resources: [], assignments: [],
@@ -368,10 +385,15 @@ try {
         const target = before.tasks.find(current => current.name === saturdayTask.name);
         assert(target && before.calendars.some(c => c.id === target.calendarId
           && c.boundedWorkingTimes?.length === taskCalendar.boundedWorkingTimes.length));
+        if (taskCalendar === lastSaturdayWithSeconds) {
+          const loaded = before.calendars.find(c => c.id === target.calendarId);
+          assert.deepEqual(loaded?.boundedWorkingTimes?.[0]?.bands, lastSaturdayWithSeconds.boundedWorkingTimes[0].bands);
+        }
         if (p6) assert.equal(effectiveSchedulingOptions(before.project).p6AlapPositionedFromSuccessors, true);
         assert.deepEqual(before.sequences.map(sequence => sequence.type), sequences.map(sequence => sequence.type));
         if (sequences.some(sequence => sequence.lagUnit === 'ELAPSEDTIME')) {
-          assert.deepEqual(before.sequences.map(sequence => [sequence.lagUnit, sequence.lagMinutes]), [['ELAPSEDTIME', 28 * 60]]);
+          assert.deepEqual(before.sequences.map(sequence => [sequence.lagUnit, sequence.lagMinutes]),
+            sequences.map(sequence => [sequence.lagUnit, sequence.lagMinutes]));
         }
         before.runCPM();
         const after = store.getState();
@@ -380,9 +402,9 @@ try {
           const time = after.tasks.find(current => current.id === target.id)?.time;
           assert.deepEqual([time?.earlyStart, time?.earlyFinish], dates);
           if (lateDates) assert.deepEqual([time?.lateStart, time?.lateFinish], lateDates);
-          if (predecessorFinish) {
-            assert.equal(after.tasks.find(current => current.name === fridayTask.name)?.time.lateFinish, predecessorFinish);
-          }
+          const predecessorTime = after.tasks.find(current => current.name === fridayTask.name)?.time;
+          if (predecessorFinish) assert.equal(predecessorTime?.lateFinish, predecessorFinish);
+          if (predecessorStart) assert.equal(predecessorTime?.lateStart, predecessorStart);
         } else {
           assert.equal(after.cpmResult?.errorInfo?.code, 'taskWithoutWorkHours');
           assert.equal(after.cpmResult?.tasks.size, 0);
