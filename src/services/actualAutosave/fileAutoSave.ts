@@ -14,14 +14,17 @@ import { rememberLiteralCalendarsWritten } from '@/state/savedLiteralCalendars';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
 import { buildWriteIFCInput, sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '@/state/documentSaveState';
-import { computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute } from '@/state/prepareIfcOutput';
+import {
+  computeForDocument, computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput,
+  type IfcOutputCompute,
+} from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, outputFormat } from '@/state/ifcxGuard';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 import {
-  canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRef, saveTargetRef, saveToRefWithoutPrompt, sourceTargetContent,
+  canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRefSync, saveTargetRef, saveToRefWithoutPrompt, sourceTargetContent,
   writeTargetReaders, type FileRef,
 } from '@/services/fileAccess';
 import {
@@ -106,7 +109,7 @@ export function createFileAutoSaveController(deps: {
       if (decision.refusal && !decision.foreignChangesApproved) continue;
       const payload = id === state.activeDocumentId ? state : entry.payload;
       const ref = payload && saveTargetRef(payload);
-      if (!ref || !sameFileRef(decision.ref, ref) || decision.content !== (entry.content ?? 0)) targetDecisions.delete(id);
+      if (!ref || !sameFileRefSync(decision.ref, ref) || decision.content !== (entry.content ?? 0)) targetDecisions.delete(id);
     }
     // Met de flag uit (en niets meer bij te houden) geen werk per wijziging: de app doet wat hij vóór stap 8 deed.
     if (tracked.size === 0 && !ifcForeignContentEnabled(state.ui.featureFlags)) return;
@@ -135,7 +138,7 @@ export function createFileAutoSaveController(deps: {
   const targetDecisions = new Map<string, AutoSaveTargetDecision>();
   const decisionFor = (document: DocumentContentRef, ref: FileRef): AutoSaveTargetDecision => {
     const previous = targetDecisions.get(document.id);
-    if (previous && previous.content === document.content && sameFileRef(previous.ref, ref)) return previous;
+    if (previous && previous.content === document.content && sameFileRefSync(previous.ref, ref)) return previous;
     const decision = { ref, content: document.content, foreignChangesApproved: false };
     targetDecisions.set(document.id, decision);
     return decision;
@@ -208,7 +211,7 @@ export function createFileAutoSaveController(deps: {
       const now = payloadOf(candidate.id);
       if (changed() || !now) return 'stale';
       const target = saveTargetRef(now);
-      if (!target || !sameFileRef(target, ref)) return 'stale';
+      if (!target || !sameFileRefSync(target, ref)) return 'stale';
       if (!modelDocument(getState(), now)) return 'refused';
       const reason = await refusedWriteTarget(getState(), ref, targetDeps, { documentId: candidate.id, source });
       if (reason) {
@@ -329,7 +332,7 @@ export function createFileAutoSaveController(deps: {
         const live = payloadOf(candidate.id);
         const target = live && saveTargetRef(live);
         return targetDecisions.get(candidate.id) !== decision || changed() || !live || !target
-          || !sameFileRef(target, ref) || !sameIFCSource(current, live)
+          || !sameFileRefSync(target, ref) || !sameIFCSource(current, live)
           || !deps.enabled() || !live.isDirty || !takesPart(candidate.id, live) || !modelDocument(getState(), live);
       };
       return runYieldingProjectFileWrite<ActualAutoSaveWrite>(async nextTurn => {
@@ -351,7 +354,7 @@ export function createFileAutoSaveController(deps: {
   const settleRefusal = (id: string, payload: DocumentPayload, ref: FileRef | null) => {
     const decision = targetDecisions.get(id);
     const refused = decision?.refusal;
-    if (refused && (!payload.isDirty || !ref || !sameFileRef(decision.ref, ref) || payload.ifcSource !== refused.source
+    if (refused && (!payload.isDirty || !ref || !sameFileRefSync(decision.ref, ref) || payload.ifcSource !== refused.source
       || (refused.known !== null && guardedKnownTarget({ featureFlags: getState().ui.featureFlags, format: payload.fileFormat, known: payload.knownTargetFingerprint }, ref) !== refused.known))) {
       delete decision.refusal;
       if (!decision.foreignChangesApproved) targetDecisions.delete(id);
@@ -458,7 +461,7 @@ export function createFileAutoSaveController(deps: {
       const target = autoSaveRef(current);
       const start = candidate.start ?? knownTargetOf(candidate.id);
       if (!deps.enabled() || !current.isDirty || !plainTakesPart(candidate.id, current, start.featureFlags)
-        || !target || !sameFileRef(target, candidate.ref!)) return 'refused';
+        || !target || !sameFileRefSync(target, candidate.ref!)) return 'refused';
       const document = { id: candidate.id, content: candidate.content };
       if (!sameDocumentContent(getState(), document)) return 'stale';
       if (candidate.source.ifcSource !== current.ifcSource || !sameIFCSource(candidate.source, current)) return 'stale';
@@ -470,7 +473,8 @@ export function createFileAutoSaveController(deps: {
       const at = { getOpenDocumentPayloads: () => getState().getOpenDocumentPayloads(), ui };
       const ownVersion = guardedKnownTarget(start, candidate.ref!);
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
-      const output = await prepareDocumentWrite({ ...current, ui }, buildWriteIFCInput(current, 'merge'), format, deps.compute).catch((error: unknown) => {
+      const output = await prepareDocumentWrite({ ...current, ui }, buildWriteIFCInput(current, 'merge'), format,
+        computeForDocument(deps.compute, candidate.id)).catch((error: unknown) => {
         if (error instanceof IfcxWriteRefusedError) ifcxRefusedSource.set(candidate.id, current);
         throw error;
       });

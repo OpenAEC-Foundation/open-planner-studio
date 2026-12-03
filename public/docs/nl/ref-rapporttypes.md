@@ -20,7 +20,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 ## Papier en oriëntatie
 
-**Papier:** — het papierformaat van de PDF. Keuze uit A4, A3, A2 en A1. Standaard: A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten). Het Mijlpalen-overzicht en de Variance tonen geen keuzes.
+**Papier:** — het papierformaat van de PDF. Keuze uit vier groepen, elk formaat met zijn maat erbij: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), VS (ANSI) (Letter 8,5 × 11 inch, Legal 8,5 × 14 inch, Tabloid (ANSI B) 11 × 17 inch, ANSI C 17 × 22 inch, ANSI D 22 × 34 inch, ANSI E 34 × 44 inch) en VS architectuur (ARCH) (Arch A 9 × 12 inch, Arch B 12 × 18 inch, Arch C 18 × 24 inch, Arch D 24 × 36 inch, Arch E 36 × 48 inch). Standaard: A3. Een formaat dat deze versie niet kent (bijvoorbeeld uit een nieuwere versie) wordt A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten). Het Mijlpalen-overzicht en de Variance tonen geen keuzes.
 
 **Oriëntatie:** (bij de Gantt-afdruk *Richting*) — liggend of staand. Keuze uit *Liggend* en *Staand*. Standaard: *Liggend*. Effect: zoals *Papier:*. Waar: dezelfde plek als *Papier:*.
 
