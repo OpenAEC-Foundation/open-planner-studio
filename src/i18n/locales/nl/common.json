@@ -783,7 +783,8 @@
     "dontRestore": "Niet herstellen",
     "unreadableOnlyExplanation": "Geen van de herstelkopieën kan worden gelezen. Bewaar ze voor een latere herstelpoging of verwijder ze alleen als je ze niet meer nodig hebt. Verwijderen kan niet ongedaan worden gemaakt.",
     "keepCopies": "Kopieën bewaren",
-    "deleteCopies": "Kopieën verwijderen"
+    "deleteCopies": "Kopieën verwijderen",
+    "discardFailed": "De herstelkopieën konden niet worden verwijderd. Probeer het opnieuw."
   },
   "window": {
     "minimize": "Minimaliseren",
