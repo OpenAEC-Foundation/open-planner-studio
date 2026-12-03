@@ -159,6 +159,102 @@ try {
   rmSync(helperRoot, { recursive: true, force: true });
 }
 
+const mutateRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: (runtime: any, set: any) => void; }',
+    'export const createAlphaSlice = (runtime: any, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s.beta = 1; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const mutate = run(mutateRoot);
+  const output = `${mutate.stdout}${mutate.stderr}`;
+  ok('7 runtime.mutate-draft naar cross-slice veld wordt gemeld',
+    mutate.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(mutateRoot, { recursive: true, force: true });
+}
+
+const produceRoot = fixture({
+  'src/state/gridTransaction.ts': [
+    "import { produce } from 'immer';",
+    'export interface GridTransactionSlice { run: (state: any) => any; }',
+    'export function run(state: any): any {',
+    '  return produce(state, draft => { draft.beta = 1; });',
+    '}',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const produceRun = run(produceRoot);
+  const output = `${produceRun.stdout}${produceRun.stderr}`;
+  ok('8 produce-draft (gridtransactie) naar cross-slice veld wordt gemeld',
+    produceRun.status !== 0 && output.includes('src/state/gridTransaction.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(produceRoot, { recursive: true, force: true });
+}
+
+const shadowRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; run: (s: any) => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { s.alpha = 2; }),',
+    '  run: (s: any) => { s.beta = 1; },',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shadow = run(shadowRoot);
+  ok('9 ongerelateerde parameter met dezelfde naam als een set-callback-parameter is geen state-root',
+    shadow.status === 0, `${shadow.stdout}${shadow.stderr}`.trim());
+} finally {
+  rmSync(shadowRoot, { recursive: true, force: true });
+}
+
+const shorthandRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => { const beta = 1; set({ alpha: 2, beta }); }',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shorthand = run(shorthandRoot);
+  const output = `${shorthand.stdout}${shorthand.stderr}`;
+  ok('10 shorthand-property in een set-patch naar cross-slice veld wordt gemeld',
+    shorthand.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(shorthandRoot, { recursive: true, force: true });
+}
+
+const ownShorthandRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => { const alpha = 2; set({ alpha }); }',
+    '});',
+  ].join('\n'),
+});
+try {
+  const ownShorthand = run(ownShorthandRoot);
+  ok('11 shorthand-property van het eigen veld in een set-patch blijft toegestaan', ownShorthand.status === 0,
+    `${ownShorthand.stdout}${ownShorthand.stderr}`.trim());
+} finally {
+  rmSync(ownShorthandRoot, { recursive: true, force: true });
+}
+
 if (diffs.length === 0) {
   console.log(`OK: store-runtime-grenzen — ${checks} checks groen`);
 } else {

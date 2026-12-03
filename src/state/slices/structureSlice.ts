@@ -1,12 +1,11 @@
 import type { ActivityCodeType, ActivityCodeValue, CustomFieldDef, CustomFieldType, CustomFieldValue } from '@/types/structure';
 import { assignTaskActivityCode, assignTaskCustomField } from '@/engine/taskMutationRules';
-import { customTaskTypeClashes, customTaskTypeInUse, renamedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
+import { customTaskTypeClashes, customTaskTypeInUse } from '@/services/taskTypes/customTaskTypeRules';
 import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { enteringDocument } from '@/services/taskTypes/customTaskTypeColors';
 import { generateId } from '@/utils/id';
-import { rewriteDocumentHistorySnapshots } from '../sessionHistory';
+import { renameUnusedProjectTaskTypeInState } from '../projectTaskTypeRename';
 import { pruneViewGroupSort } from '../viewArrangement';
-import type { Snapshot } from '../snapshot';
 import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
 
@@ -86,17 +85,9 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
     const state = get();
     const check = checkProjectTaskTypeRename(state, documentId, id, name, false);
     if (check.status !== 'allowed') return check;
-    const renamed = new Map<readonly CustomTaskType[], CustomTaskType[] | null>();
-    const rename = (types: readonly CustomTaskType[]): CustomTaskType[] | null => {
-      if (!renamed.has(types)) renamed.set(types, renamedCustomTaskTypes(types, id, check.name));
-      return renamed.get(types)!;
-    };
-    const historyEvents = rewriteDocumentHistorySnapshots(state.historyEvents, documentId, (snapshot: Snapshot) => {
-      if (customTaskTypeInUse(snapshot.tasks, id)) return snapshot;
-      const customTaskTypes = rename(snapshot.customTaskTypes);
-      return customTaskTypes ? { ...snapshot, customTaskTypes } : snapshot;
+    set((s) => {
+      renameUnusedProjectTaskTypeInState(s, documentId, id, check.name);
     });
-    set({ customTaskTypes: rename(state.customTaskTypes)!, historyEvents });
     return { status: 'renamed' };
   },
 

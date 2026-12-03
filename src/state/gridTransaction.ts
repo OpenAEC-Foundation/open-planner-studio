@@ -31,7 +31,7 @@ import { notifyTimephasedLoss } from './timephasedLossNotice';
 import { startEditNotifications, type StartEditNotice } from './startConstraintNotice';
 import { predecessorDrivenTaskIds } from '@/engine/startEditConstraint';
 import { markDateMutation, snapshotsEqual } from './transaction';
-import { setTaskTypesVisible } from './projectPatch';
+import { setTaskTypesVisible, touchProjectStatusDate } from './projectPatch';
 import { applyDerivedResults } from './viewRows';
 import {
   captureCalendarChange, captureTriangle, remainingMinutesOf, settleAssignmentPlan, settleCalendarChange,
@@ -956,8 +956,7 @@ function prepareGridWrites(
         return !!before && !!after && !sameValue(before, after) && hasRecordedProgress(after.time);
       });
       if (keepsProgress) {
-        draft.project.statusDate = today;
-        draft.project.modifiedAt = new Date().toISOString();
+        touchProjectStatusDate(draft, today);
         notifications.push(statusDateSetTodayNotice(today!, state.ui.dateNotation));
       }
     }

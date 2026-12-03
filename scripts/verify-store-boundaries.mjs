@@ -314,23 +314,32 @@ for (const file of sliceUnitFiles) {
   const unit = sliceUnitOf(file);
   if (!unit) continue;
   const sourceFile = parse(file);
-  const stateRoots = new Set();
-  function registerMutator(argument) {
+  const draftParams = new Set();
+  function registerDraftCallback(argument) {
     if ((ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) && argument.parameters.length > 0) {
-      const parameter = argument.parameters[0];
-      if (ts.isIdentifier(parameter.name)) stateRoots.add(parameter.name.text);
+      draftParams.add(argument.parameters[0]);
     }
   }
+  function isDraftCall(node) {
+    if (!ts.isCallExpression(node)) return false;
+    const expression = node.expression;
+    if (ts.isIdentifier(expression)) return expression.text === 'set' || expression.text === 'produce';
+    return ts.isPropertyAccessExpression(expression) && expression.name.text === 'mutate';
+  }
   function collectRoots(node) {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'set'
-        && node.arguments.length > 0) {
-      registerMutator(node.arguments[0]);
-      if (ts.isObjectLiteralExpression(node.arguments[0])) {
-        for (const property of node.arguments[0].properties) {
-          if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
-              && sliceKeyOwner.has(property.name.text) && sliceKeyOwner.get(property.name.text) !== unit) {
-            report(file, sourceFile, property,
-              `slicebestand muteert veld '${property.name.text}' van ${ownPath(sliceKeyOwner.get(property.name.text))} via set({ ... })`);
+    if (ts.isCallExpression(node) && isDraftCall(node)) {
+      for (const argument of node.arguments) registerDraftCallback(argument);
+      if (ts.isIdentifier(node.expression) && node.expression.text === 'set' && node.arguments.length > 0) {
+        const patch = node.arguments[0];
+        if (ts.isObjectLiteralExpression(patch)) {
+          for (const property of patch.properties) {
+            const name = ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
+              ? property.name.text
+              : ts.isShorthandPropertyAssignment(property) ? property.name.text : null;
+            if (name && sliceKeyOwner.has(name) && sliceKeyOwner.get(name) !== unit) {
+              report(file, sourceFile, property,
+                `slicebestand muteert veld '${name}' van ${ownPath(sliceKeyOwner.get(name))} via set({ ... })`);
+            }
           }
         }
       }
@@ -338,6 +347,24 @@ for (const file of sliceUnitFiles) {
     ts.forEachChild(node, collectRoots);
   }
   collectRoots(sourceFile);
+  function resolvesToDraftRoot(id) {
+    if (!ts.isIdentifier(id)) return false;
+    for (let current = id.parent; current; current = current.parent) {
+      if (ts.isFunctionLike(current)) {
+        const parameter = current.parameters.find(candidate =>
+          ts.isIdentifier(candidate.name) && candidate.name.text === id.text);
+        if (parameter) return draftParams.has(parameter);
+      } else if (ts.isBlock(current) || ts.isSourceFile(current)) {
+        for (const statement of current.statements) {
+          if (!ts.isVariableStatement(statement)) continue;
+          for (const declaration of statement.declarationList.declarations) {
+            if (ts.isIdentifier(declaration.name) && declaration.name.text === id.text) return false;
+          }
+        }
+      }
+    }
+    return false;
+  }
   function visitWrites(node) {
     let target = null;
     if (ts.isBinaryExpression(node) && assignmentOperators.has(node.operatorToken.kind)) target = node.left;
@@ -350,7 +377,7 @@ for (const file of sliceUnitFiles) {
     if (target && ts.isPropertyAccessExpression(target)) {
       let inner = target;
       while (ts.isPropertyAccessExpression(inner.expression)) inner = inner.expression;
-      if (ts.isIdentifier(inner.expression) && stateRoots.has(inner.expression.text)) {
+      if (ts.isIdentifier(inner.expression) && resolvesToDraftRoot(inner.expression)) {
         const key = inner.name.text;
         if (sliceKeyOwner.has(key) && sliceKeyOwner.get(key) !== unit) {
           report(file, sourceFile, node,

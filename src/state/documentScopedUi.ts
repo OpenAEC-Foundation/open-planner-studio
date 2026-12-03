@@ -1,10 +1,10 @@
-import { SCHEDULE_SHIFT_NOTICE_KEY } from './scheduleShift';
+import { clearScheduleShift, dismissScheduleShiftNotification, type ScheduleShift } from './scheduleShift';
 import { clearRefusals } from './refusalNotice';
 import type { UIState } from './slices/types';
 
 interface DocumentScopedUiState {
   ui: UIState;
-  scheduleShift: unknown;
+  scheduleShift: ScheduleShift | null;
 }
 
 export function resetDocumentScopedUI(s: DocumentScopedUiState): void {
@@ -17,6 +17,6 @@ export function resetDocumentScopedUI(s: DocumentScopedUiState): void {
   s.ui.showProgressImportDialog = false;
   s.ui.pendingPhaseAssignmentQuestion = null;
   clearRefusals(s.ui);
-  s.scheduleShift = null;
-  s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+  clearScheduleShift(s);
+  dismissScheduleShiftNotification(s);
 }

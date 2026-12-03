@@ -17,10 +17,6 @@ export function appendResource(s: { resources: Resource[] }, resource: Resource)
   s.resources = [...s.resources, resource];
 }
 
-export function replaceCalendars(s: { calendars: WorkCalendar[] }, calendars: WorkCalendar[]): void {
-  s.calendars = calendars;
-}
-
 export function appendCalendar(s: { calendars: WorkCalendar[] }, calendar: WorkCalendar): void {
   s.calendars = [...s.calendars, calendar];
 }

@@ -19,8 +19,8 @@ import {
 import { markScheduleStale } from '../transaction';
 import { restoreSnapshot, createSnapshot } from '../snapshot';
 import {
-  canUndoScheduleShift, dismissScheduleShiftNotification, previousSolveBasis, scheduleShiftNotice,
-  type ScheduleShift,
+  canUndoScheduleShift, clearScheduleShift, dismissScheduleShiftNotification, previousSolveBasis,
+  scheduleShiftNotice, type ScheduleShift,
 } from '../scheduleShift';
 import { setShowScheduleShiftPanel } from '../uiFields';
 import { buildShiftReport } from '@/engine/scheduler/shiftExplanation';
@@ -148,7 +148,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     const after = get();
     if (!after.cpmResult || after.cpmResult.error) {
       set((s) => {
-        s.scheduleShift = null;
+        clearScheduleShift(s);
         dismissScheduleShiftNotification(s);
       });
       return;
@@ -195,7 +195,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
       });
     }
     set((s) => {
-      s.scheduleShift = null;
+      clearScheduleShift(s);
       setShowScheduleShiftPanel(s, false);
       dismissScheduleShiftNotification(s);
     });
