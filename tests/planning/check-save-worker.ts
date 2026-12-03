@@ -21,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
 await loadStore();
 const { prepareIfcOutput, computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { handleIfcSaveRequest, wireError, errorFromWire, resultFits, digestFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, wireError, errorFromWire, resultFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { createIfcSaveWorker, ifcSaveTimeoutMs } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { IfcSaveWorkerError } = await import('@/services/ifc/saveWorker/ifcSaveWorkerError');
 const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
@@ -696,19 +696,6 @@ await check('de rekentijd groeit mee met de bron', () => {
   Object.defineProperty(big.source.bytes, 'byteLength', { value: 300 * 2 ** 20 });
   assert.equal(ifcSaveTimeoutMs(big), 360_000);
   assert.ok(ifcSaveTimeoutMs(mergeJob) > 60_000);
-});
-
-await check('de worker hasht bytes op verzoek: de client krijgt de SHA-256, de bytes op de hoofdthread blijven heel', async () => {
-  const bytes = new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n');
-  const before = sha(bytes), length = bytes.byteLength;
-  assert.equal(await saveWorker.sha256(bytes), before);
-  assert.deepEqual([bytes.byteLength, sha(bytes)], [length, before]);
-  const { response } = await handleIfcSaveRequest({ id: 7, sha256: bytes });
-  assert.deepEqual(response, { id: 7, digest: before });
-  assert.equal(digestFits(before), true);
-  assert.equal(digestFits(before.toUpperCase()), false);
-  assert.equal(digestFits(before.slice(1)), false);
-  assert.equal(digestFits(undefined), false);
 });
 
 // De bundel van de worker bewijst tests/browser/save-worker-production.spec.ts met de echte Vite-productiebouw.

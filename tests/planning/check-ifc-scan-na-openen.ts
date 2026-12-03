@@ -19,6 +19,7 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { sha256OffMain } from '@/services/ifc/foreign/sha256OffMain';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -447,6 +448,43 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
       await store.getState().ifcSourceOf(store.getState().activeDocumentId);
     }
   } finally { subtle.digest = digest; }
+}
+
+{
+  const bytes = PLAIN.slice(0, 4096);
+  const expected = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice())), b => b.toString(16).padStart(2, '0')).join('');
+  const scope = globalThis as unknown as { self?: unknown };
+  const hadSelf = 'self' in scope, previous = scope.self;
+  const posted: unknown[] = [];
+  const workerScope: { onmessage: ((event: { data: Uint8Array }) => Promise<void>) | null; postMessage: (value: unknown) => void } = { onmessage: null, postMessage: value => { posted.push(value); } };
+  scope.self = workerScope;
+  try {
+    await import('@/services/ifc/foreign/sha256.worker');
+    await workerScope.onmessage!({ data: bytes });
+  } finally {
+    if (hadSelf) scope.self = previous; else delete scope.self;
+  }
+  check('de hashworker antwoordt met de SHA-256 van de bytes', posted.length === 1 && posted[0] === expected, JSON.stringify(posted));
+  const fake = (answer: (worker: { onmessage: ((event: MessageEvent<unknown>) => void) | null; onerror: (() => void) | null }) => void) => {
+    const state = { terminated: 0, posted: 0 };
+    const worker = {
+      onmessage: null as ((event: MessageEvent<unknown>) => void) | null, onerror: null as (() => void) | null, onmessageerror: null,
+      terminate: () => { state.terminated++; },
+      postMessage: () => { state.posted++; queueMicrotask(() => answer(worker)); },
+    };
+    return { state, create: () => worker as unknown as Worker };
+  };
+  const outcome = (p: Promise<string>) => p.then(value => value, (error: unknown) => `fout: ${error instanceof Error ? error.message : String(error)}`);
+  const good = fake(worker => worker.onmessage?.({ data: expected } as MessageEvent<unknown>));
+  const wrong = fake(worker => worker.onmessage?.({ data: 'geen hash' } as MessageEvent<unknown>));
+  const broken = fake(worker => worker.onerror?.());
+  const results = [
+    await outcome(sha256OffMain(bytes, good.create)), await outcome(sha256OffMain(bytes, wrong.create)), await outcome(sha256OffMain(bytes, broken.create)),
+    await outcome(sha256OffMain(bytes, () => { throw new Error('geen worker'); })),
+  ];
+  check('sha256OffMain: een geldige hash komt terug, een ongeldig antwoord, een fout of geen worker weigert; de worker stopt na één antwoord',
+    results[0] === expected && results.slice(1).every(r => r.startsWith('fout: '))
+      && [good, wrong, broken].every(f => f.state.posted === 1 && f.state.terminated === 1), JSON.stringify(results));
 }
 
 clearTimeout(watchdog);
