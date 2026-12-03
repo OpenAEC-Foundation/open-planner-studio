@@ -863,6 +863,11 @@ en noem het in je rapport of PR-tekst.
     (160 u), start 14-9, 25 % gereed op statusdatum 16-9; na F5 eindigt ze 25-9 11:00 en boekt ze 152 u. De kolom
     *Totaal* van de resourcetabel en de kostenweging van de voortgangscurve volgen die uren. Voorstel: het gedane werk
     boeken op de werkelijke dagen naar de voltooiing, niet naar de spanne. — B
+2901. **Een baseline bewaart geen onderbrekingen.** `BaselineTask` (`src/types/baseline.ts`) heeft alleen start, einde
+    en duur. De voortgangscurve naar kosten (#1295) legt de kosten van een taak daarom gelijkmatig over de werktijd van
+    haar baselinevenster; een onderbreking die al in de baseline zat, is op de geplande lijn geen vlak stuk. Gezien in
+    `check-progress-curve-cost.ts` (blok *Onderbreking*). Voorstel: bij het opslaan van een baseline de onderbrekingen
+    (`splitGaps`) meebewaren, met IFC-, IFCX- en MSPDI-rondgang, en de curve die dan gebruiken. — B
 
 ## Tabel, invoer en bediening
 

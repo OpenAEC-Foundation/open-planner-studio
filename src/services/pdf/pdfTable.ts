@@ -225,7 +225,7 @@ export function makeSectionedRenderReport(
     const kpiH = kpis.length > 0 ? KPI_HEIGHT + BLOCK_GAP : 0;
     const chartSpec = spec.chart?.spec;
     const chartH = !spec.chart ? 0
-      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + (chartSpec.footnote ? CURVE_CHART_FOOTNOTE_HEIGHT : 0) + BLOCK_GAP
+      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + (chartSpec.footnotes?.length ?? 0) * CURVE_CHART_FOOTNOTE_HEIGHT + BLOCK_GAP
       : SUBTITLE_HEIGHT + BLOCK_GAP;
     const subtitleH = spec.subtitle ? SUBTITLE_HEIGHT : 0;
     const notes = spec.notes ?? [];
@@ -314,12 +314,12 @@ export function makeSectionedRenderReport(
         y += CURVE_CHART_HEIGHT;
         drawCurveLegend(d2d, chartSpec, 0, y, width, fontStack, COLORS.text);
         y += CURVE_CHART_LEGEND_HEIGHT;
-        if (chartSpec.footnote) {
+        for (const footnote of chartSpec.footnotes ?? []) {
           d2d.fillStyle = COLORS.textMuted;
           d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
-          d2d.fillText(ellipsize(d2d, chartSpec.footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);
+          d2d.fillText(ellipsize(d2d, footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);
           y += CURVE_CHART_FOOTNOTE_HEIGHT;
         }
       } else {

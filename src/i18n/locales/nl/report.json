@@ -428,7 +428,7 @@
       "seriesEarly": "Vroegste data",
       "band": "Doelband: vroegste tot laatste data",
       "actualFootnote": "De werkelijke curve is benaderd: per taak lineair van de werkelijke start tot de huidige voltooiing.",
-      "costActualFootnote": "De werkelijke curve is benaderd: per taak groeit de voltooiing gelijkmatig van de werkelijke start tot de huidige voltooiing, en elke voltooiing verdient het deel van de kosten dat de kostenverdeling van de taak daarbij geeft.",
+      "costActualFootnote": "De werkelijke curve is benaderd: per taak volgt de voltooiing het werk van de taak tot de huidige voltooiing.",
       "costFootnote": "100% = de totale kosten ({{total}}).",
       "emptyChart": "Geen taken met een duur: er is geen curve te tekenen.",
       "noCostChart": "Dit project heeft geen kosten: er is geen kostencurve te tekenen.",

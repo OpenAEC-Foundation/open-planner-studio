@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { PDFDocument } from 'pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib';
 import type { Locator, Page } from '@playwright/test';
 import { expect, seedProject, test } from './fixtures/ops';
 import { chooseLocale, LOCALE_CASES } from './fixtures/locale';
@@ -11,6 +11,33 @@ async function typeDate(page: Page, field: Locator, iso: string): Promise<void> 
   await segments.nth(1).fill(m);
   await segments.nth(2).fill(y);
   await page.keyboard.press('Tab');
+}
+
+function pdfText(pdf: PDFDocument): string {
+  const streamText = (obj: unknown) => (obj instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1') : '');
+  let text = '';
+  for (const page of pdf.getPages()) {
+    const decoders = new Map<string, (hex: string) => string>();
+    for (const [key, ref] of page.node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict)?.entries() ?? []) {
+      const map = new Map<string, string>();
+      const dict = pdf.context.lookup(ref, PDFDict);
+      for (const m of streamText(pdf.context.lookup(dict.get(PDFName.of('ToUnicode')))).matchAll(/<([0-9A-Fa-f]{4})> <([0-9A-Fa-f]*)>/g)) {
+        map.set(m[1].toUpperCase(), String.fromCharCode(...(m[2].match(/.{4}/g) ?? []).map(h => parseInt(h, 16))));
+      }
+      decoders.set(key.asString(), hex => (hex.toUpperCase().match(/.{4}/g) ?? []).map(gid => map.get(gid) ?? '').join(''));
+    }
+    const contents = page.node.Contents();
+    const parts = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
+    let decode: ((hex: string) => string) | undefined;
+    for (const part of parts) {
+      for (const m of streamText(part instanceof PDFRef ? pdf.context.lookup(part) : part).matchAll(/(\/\S+) -?[\d.]+ Tf|<([0-9A-Fa-f]*)> Tj|(ET)/g)) {
+        if (m[1]) decode = decoders.get(m[1]);
+        else if (m[2] !== undefined) text += decode?.(m[2]) ?? '';
+        else text += '\n';
+      }
+    }
+  }
+  return text;
 }
 
 async function shownDate(field: Locator): Promise<string> {
@@ -189,8 +216,15 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
           await expect(report).toContainText(/(Weighted by cost|Gewogen naar kosten)/);
           await expect(report).toContainText(/(the total cost|de totale kosten) \(\d[^)]*[.,]49\)/);
-          await expect(report).toContainText(/(cost distribution|kostenverdeling)/);
+          await expect(report).toContainText(/(follows the task's work|volgt de voltooiing het werk)/);
           await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
+          const costDownload = page.waitForEvent('download');
+          await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+          const costPdfPath = await (await costDownload).path();
+          expect(costPdfPath).not.toBeNull();
+          const costPdfText = pdfText(await PDFDocument.load(await readFile(costPdfPath!)));
+          expect(costPdfText).toMatch(/(Weighted by cost|Gewogen naar kosten)/);
+          expect(costPdfText).toMatch(/100% = (the total cost|de totale kosten) \(\d[^)\n…]*[.,]49\)/);
           await page.locator('#report-opt-progressCurveWeighting').click();
           await page.getByRole('option', { name: /^(Work days|Werkdagen)$/ }).click();
           await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);

@@ -336,9 +336,9 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       xTicks: r.ticks.map(tk => ({ day: tk.day, label: tk.kind === 'month' ? monthLabel(tk.day) : dd.date(tk.day) })),
       yTicks: [0, 25, 50, 75, 100].map(v => ({ pct: v, label: `${dd.num(v)}%` })),
       ariaLabel: t(`${p}.chartLabel`),
-      footnote: r.cost
-        ? `${t(`${p}.costActualFootnote`)} ${t(`${p}.costFootnote`, { total: dd.num(r.cost.total) })}`
-        : t(`${p}.actualFootnote`),
+      footnotes: r.cost
+        ? [t(`${p}.costActualFootnote`), t(`${p}.costFootnote`, { total: dd.num(r.cost.total) })]
+        : [t(`${p}.actualFootnote`)],
     };
   }
 

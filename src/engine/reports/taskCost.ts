@@ -20,6 +20,7 @@ export interface TaskCost {
   measure: CostWorkMeasure;
   work: CostShape;
   span: CostShape;
+  placed: CostShape;
 }
 
 export interface ProjectCosts {
@@ -61,7 +62,7 @@ function dayPieces(task: Task, engine: CalendarEngine, loadOptions: LoadOptions)
   return days;
 }
 
-function shapesOf(days: readonly CostDay[], even: number, total: number): { work: CostShape; span: CostShape } {
+function shapesOf(days: readonly CostDay[], even: number, total: number): { work: CostShape; span: CostShape; placed: CostShape } {
   const spanEnd = days.reduce((end, d) => d.pieces.reduce((e, p) => Math.max(e, p.spanTo), end), 0);
   const pieces = days.flatMap(d => {
     const width = d.pieces.reduce((sum, p) => sum + p.work, 0);
@@ -70,9 +71,10 @@ function shapesOf(days: readonly CostDay[], even: number, total: number): { work
     return [{ spanFrom: at, spanTo: at, work: 0, cost: 0, rest: d.cost }];
   });
   const totalWork = pieces.reduce((sum, p) => sum + p.work, 0);
-  if (!(totalWork > 0) || !(spanEnd > 0)) return { work: EVEN_COST_SHAPE, span: EVEN_COST_SHAPE };
+  if (!(totalWork > 0) || !(spanEnd > 0)) return { work: EVEN_COST_SHAPE, span: EVEN_COST_SHAPE, placed: EVEN_COST_SHAPE };
   const work = { time: [0], cost: [0] };
   const span = { time: [0], cost: [0] };
+  const placed = { time: [0], cost: [0] };
   const push = (shape: { time: number[]; cost: number[] }, time: number, cost: number) => {
     const last = shape.time.length - 1;
     if (shape.time[last] === time && shape.cost[last] === cost) return;
@@ -86,12 +88,14 @@ function shapesOf(days: readonly CostDay[], even: number, total: number): { work
     acc += p.rest;
     push(work, workAt / totalWork, acc / total);
     push(span, p.spanFrom / spanEnd, acc / total);
+    push(placed, p.spanFrom / spanEnd, workAt / totalWork);
     acc += p.cost + even * (p.work / totalWork);
     workAt += p.work;
     push(work, workAt / totalWork, acc / total);
     push(span, p.spanTo / spanEnd, acc / total);
+    push(placed, p.spanTo / spanEnd, workAt / totalWork);
   }
-  return { work: closed(work), span: closed(span) };
+  return { work: closed(work), span: closed(span), placed: closed(placed) };
 }
 
 function closed(shape: { time: number[]; cost: number[] }): CostShape {

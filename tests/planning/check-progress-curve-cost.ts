@@ -189,8 +189,66 @@ const hourTask = (name: string, minutes: number) => {
   near('onderbreking: huidige curve na maandag op 50 %', pointAt(r.earlyCurve, '2026-09-07'), 50);
   near('onderbreking: huidige curve blijft dinsdag op 50 %', pointAt(r.earlyCurve, '2026-09-08'), 50);
   near('onderbreking: huidige curve woensdag op 100 %', pointAt(r.earlyCurve, '2026-09-09'), 100);
-  near('onderbreking: basisplanning blijft dinsdag op 50 %', pointAt(r.plannedCurve, '2026-09-08'), 50);
-  near('onderbreking: gepland bedrag op dinsdag = 80', r.cost?.planned, 80);
+  near('onderbreking: basisplanning loopt gelijk over haar werktijd', pointAt(r.plannedCurve, '2026-09-08'), 200 / 3);
+  near('onderbreking: gepland bedrag op dinsdag = twee derde', r.cost?.planned, 320 / 3);
+
+  const baselineDays = () => {
+    const c = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
+    return [pointAt(c.plannedCurve, '2026-09-07'), pointAt(c.plannedCurve, '2026-09-08'), pointAt(c.plannedCurve, '2026-09-09')];
+  };
+  S().setStatusDate('2026-09-10');
+  const before = baselineDays();
+  S().setActualStart(T, '2026-09-07');
+  S().setActualFinish(T, '2026-09-09');
+  S().runCPM();
+  eq('onderbreking: gereed melden verschuift de basisplanning niet', JSON.stringify(baselineDays()), JSON.stringify(before));
+}
+
+{
+  freshProject('Splitsing na baseline');
+  setWorkWeek();
+  const T = hourTask('T zestien uur', 960);
+  const R = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 10 });
+  S().assignResource(T, R, 1);
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  S().setStatusDate('2026-09-07T16:00');
+  const snapshot = () => {
+    const c = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
+    return { monday: pointAt(c.plannedCurve, '2026-09-07'), tuesday: pointAt(c.plannedCurve, '2026-09-08'), planned: c.cost?.planned };
+  };
+  const before = snapshot();
+  near('splitsing: basisplanning na maandag op 50 %', before.monday, 50);
+  near('splitsing: gepland bedrag na maandag = 80', before.planned, 80);
+  S().updateTask(T, { splitGaps: [{ afterMinutes: 720, gapMinutes: 480 }] });
+  S().runCPM();
+  ok('splitsing: taak eindigt later dan de baseline', S().tasks.find(t => t.id === T)!.time.earlyFinish.slice(0, 10) > '2026-09-08');
+  const after = snapshot();
+  near('splitsing: basisplanning na maandag blijft 50 %', after.monday, 50);
+  near('splitsing: basisplanning na dinsdag blijft 100 %', after.tuesday, 100);
+  near('splitsing: gepland bedrag na maandag blijft 80', after.planned, 80);
+}
+
+{
+  freshProject('Werkelijk door een pauze');
+  setWorkWeek();
+  const T = hourTask('T ma en wo', 960);
+  S().updateTask(T, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 }] });
+  const R = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 10 });
+  S().assignResource(T, R, 1);
+  S().runCPM();
+  S().setStatusDate('2026-09-09T12:00');
+  S().setActualStart(T, '2026-09-07T08:00');
+  S().setTaskProgress(T, 0.75);
+  S().runCPM();
+  const ctx = ctxOf();
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('pauze: verdiend op de statusdatum = 120', r.cost?.actual, 120);
+  near('pauze: gepland op de statusdatum = 120', r.cost?.planned, 120);
+  near('pauze: werkelijk na maandag gelijk aan gepland', pointAt(r.actualCurve, '2026-09-07'), pointAt(r.earlyCurve, '2026-09-07') ?? NaN);
+  near('pauze: werkelijk na maandag op 50 %', pointAt(r.actualCurve, '2026-09-07'), 50);
+  near('pauze: werkelijk blijft dinsdag op 50 %', pointAt(r.actualCurve, '2026-09-08'), 50);
 }
 
 {
@@ -230,6 +288,12 @@ const hourTask = (name: string, minutes: number) => {
   const only = { ...ctx, assignments: ctx.assignments.filter(a => a.taskId === H) };
   eq('hamock: alleen hamockkosten geven geen melding', computeProgressCurve(only, costOptions(only)).costMissing, false);
   eq('hamock: telt niet als werkdagentaak', computeProgressCurve(ctx).weightedTasks, 1);
+
+  const half = { ...ctx, tasks: ctx.tasks.map(t => (t.id === H ? { ...t, time: { ...t.time, completion: 0.5 } } as Task : t)) };
+  const withHalf = computeProgressCurve(half, costOptions(half));
+  near('hamock op 50 %: verdient de helft van haar kosten', withHalf.cost?.actual, 80);
+  eq('hamock op 50 %: telt als voortgang bij kosten', withHalf.hasProgress, true);
+  eq('hamock op 50 %: geen voortgang bij werkdagen', computeProgressCurve(half).hasProgress, false);
 }
 
 {

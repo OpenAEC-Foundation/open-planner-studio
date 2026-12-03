@@ -732,7 +732,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       title: 'T', summary: [], sections: [{ columns, rows: rows.slice(0, 3) }],
       kpis: [{ label: 'Gereed', value: '40%', detail: 'gepland 50%' }, { label: 'Te laat', value: '2' }],
       chart: { spec: {
-        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnote: 'benaderd',
+        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnotes: ['benaderd', '100% = de totale kosten (160)'],
         series: [{ key: 'actual', label: 'Werkelijk', color: '#D97706', points: curvePts.slice(0, 2) }],
         band: { key: 'band', label: 'Doelband', color: '#10B981', upper: curvePts, lower: curvePts },
         marker: { day: '2026-09-15', label: 'Statusdatum', color: '#DC2626' },
@@ -741,7 +741,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     })(() => recStub);
     ok(withChart.width >= 760, `voortgangscurve: rapport minstens grafiekbreed (got ${withChart.width})`);
     ok((withChart.breakOffsets?.[0] ?? 0) > 36 + 66 + 280, `voortgangscurve: eerste breekpositie ligt onder de grafiek (got ${withChart.breakOffsets?.[0]})`);
-    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', 'sep 2026', '100%']) {
+    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', '100% = de totale kosten (160)', 'sep 2026', '100%']) {
       ok(lines.includes(want), `voortgangscurve: PDF tekent "${want}"`);
     }
     const strokes: string[] = [];

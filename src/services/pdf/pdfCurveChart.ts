@@ -21,7 +21,7 @@ export interface CurveChartSpec {
   xTicks: { day: string; label: string }[];
   yTicks: { pct: number; label: string }[];
   ariaLabel: string;
-  footnote?: string;
+  footnotes?: readonly string[];
 }
 
 export const CURVE_CHART_WIDTH = 760;
