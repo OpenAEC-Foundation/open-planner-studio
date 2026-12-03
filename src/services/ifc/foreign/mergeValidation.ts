@@ -243,11 +243,10 @@ interface TargetPair {
   readonly after: number;
 }
 
-function guidOccurrences(index: StepIndex, classes: ArrayLike<number>, wanted: ReadonlyMap<string, readonly TargetPair[]>): Map<string, number[]> {
+function guidOccurrences(index: StepIndex, classes: ArrayLike<number>, wanted: ReadonlySet<string>): Map<string, number[]> {
   const occurrences = new Map<string, number[]>();
-  for (let chunk = 0; chunk < index.count; chunk++) {
-    const guid = index.decodedGlobalId(chunk);
-    if (!wanted.has(guid) || !rootWithGuid(index, chunk, guid, classes)) continue;
+  for (const [chunk, guid] of index.matchingGlobalIds(wanted)) {
+    if (!rootWithGuid(index, chunk, guid, classes)) continue;
     const group = occurrences.get(guid);
     if (group) group.push(chunk);
     else occurrences.set(guid, [chunk]);
@@ -345,7 +344,8 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
   };
   const checkSharedGuids = (planning: PlanningChange | undefined): string | undefined => {
     if (guidTargets.size === 0) return undefined;
-    const before = guidOccurrences(source, classes, guidTargets), after = guidOccurrences(index, outputClasses, guidTargets);
+    const wanted = new Set(guidTargets.keys());
+    const before = guidOccurrences(source, classes, wanted), after = guidOccurrences(index, outputClasses, wanted);
     let sessionIds: Map<string, string> | undefined;
     let sourceIds: Map<number, string | undefined> | undefined, outputIds: Map<number, string | undefined> | undefined;
     const sourceTaskId = (chunk: number) => source.type(chunk) === 'IFCTASK'
