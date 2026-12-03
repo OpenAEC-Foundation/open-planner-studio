@@ -11,11 +11,17 @@ import { foreignChangeList, foreignReferences } from '@/services/ifc/foreign/for
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import { scanForeignToOpen } from '@/services/ifc/foreign/foreignScan';
+import { IfcForeignOpenError } from '@/services/ifc/foreign/ifcBytesRoute';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { cloneDomain, mergeProblems, openForeign, settle, shownAfterOpen } from './ifcMergeKern';
-import { loadStore, openInStore } from './ifcAppRoute';
+import { bareBytes, loadStore, openInStore, TRIAS_FILES } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { twoTasksAndChain } from './ifcTwoTasksChain';
+import { RENAME_FIXTURE } from './ifcHistoryMatrix';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { IFC_BUILDING_MODEL_TYPES } from '@/services/ifc/ifcBuildingModelTypes';
+import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { arrayAndCollectionOperations } from './operationCount';
 import { checkVoltooid } from './checkKit';
 
@@ -338,6 +344,1152 @@ await check('uitvoer van vóór de fix met een andere naam voor de bewaarde dév
   assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
   const reopened = await openForeign(prepared.bytes);
   assert.equal(reopened.project.description, 'andere naam voor de bewaarde développeur', 'na heropenen staat de bewerking erin');
+});
+
+const RealDate = globalThis.Date;
+const shiftedClock = (ms: number) => class extends RealDate {
+  constructor(...a: unknown[]) { if (a.length === 0) super(RealDate.now() + ms); else super(...(a as [number])); }
+  static now(): number { return RealDate.now() + ms; }
+} as unknown as DateConstructor;
+const saveLater = async (opened: Opened, ms: number) => {
+  globalThis.Date = shiftedClock(ms);
+  try { return await save(opened); } finally { globalThis.Date = RealDate; }
+};
+const PLUS_30_DAGEN = 30 * 86_400_000;
+
+await check('uitvoer van vóór de fix met het duplicaat ook als LastModifyingApplication: de writer schrijft eigen records, zoals main', async () => {
+  const lastModifying = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",
+    "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
+  const opened = await openInStore(encode(lastModifying));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('5')], 2, 'de bewaarde OPS-applicatie #5 is C');
+  assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het duplicaat #9281 is P');
+  assert.equal(index.refAt(index.chunkOf('9282'), 6), index.chunkOf('9281'), '#9282 noemt #9281 als LastModifyingApplication');
+  opened.store.getState().setProject({ description: 'wijzigingsgeschiedenis in de owner history' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-lastmodifying', 'bron', source.bytes, prepared.bytes);
+  const outApps = opsAppLines(prepared.bytes);
+  assert.equal(outApps.length, 2, 'de bewaarde #5 en het eigen record van de writer staan er allebei, zoals op main');
+  assert(outApps.some(l => l.startsWith('#5=')), 'de bewaarde applicatie #5 staat erbij');
+  assert.equal(lineOf(prepared.bytes, 5), lineOf(source.bytes, 5), 'de bewaarde applicatie #5 blijft byte-gelijk staan');
+  assert(lineOf(prepared.bytes, 9281), 'het duplicaat #9281 staat er nog, als eigen record van de writer');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'wijzigingsgeschiedenis in de owner history', 'na heropenen staat de bewerking erin');
+  const taskStep = source.stepIds[`task:${taskId(opened, 'Demolish existing extension')}`]!;
+  const historyRef = Number(/^#\d+=IFCTASK\('[^']*',#(\d+),/.exec(lineOf(prepared.bytes, taskStep)!)![1]);
+  const historyLine = lineOf(prepared.bytes, historyRef)!;
+  const ownerApp = Number(/^#\d+=IFCOWNERHISTORY\(#\d+,#(\d+),/.exec(historyLine)![1]);
+  assert.notEqual(ownerApp, 5, 'de owner history van een opgeslagen taak wijst naar het eigen record van de writer, niet naar #5');
+  assert(outApps.some(l => l.startsWith(`#${ownerApp}=`)), 'dat eigen record staat in de uitvoer');
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282),
+    'de wijzigingsgeschiedenis van #9282 (ChangeAction, LastModifiedDate, LastModifyingUser, LastModifyingApplication #9281) is bewaard');
+  const workPlanHistory = Number(/^#42=IFCWORKPLAN\('[^']*',#(\d+),/m.exec(decode(prepared.bytes))![1]);
+  assert.equal(workPlanHistory, 9282, 'het bewerkte werkplan houdt zijn vastgelegde 0.2-history #9282 (regel C\'\'\')');
+});
+
+const LAST_MODIFYING = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",
+  "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
+
+await check('met de klok 30 dagen later: de meegevoerde history houdt haar CreationDate en alle velden van de bron', async () => {
+  const opened = await openInStore(encode(LAST_MODIFYING));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ description: 'opgeslagen 30 dagen na de bron' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(prepared.foreignChanges, undefined);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.match(lineOf(prepared.bytes, 9282)!, /,1794225600\);$/, 'CreationDate van #9282 is die van de bron, niet de schrijfklok');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'opgeslagen 30 dagen na de bron', 'na heropenen staat de bewerking erin');
+  opened.store.setState(s => { s.ifcSource = castDraft(prepared.source); });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  assert.deepEqual(again.bytes, prepared.bytes, 'een tweede opslag zonder nieuwe bewerking verandert niets');
+});
+
+await check('auteur wijzigen: de historische persoon en organisatie van de history blijven byte-gelijk', async () => {
+  const opened = await openInStore(encode(LAST_MODIFYING));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ author: 'New auteur' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9277), `#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);`,
+    'de persoon waar LastModifyingUser/OwningUser naar wijst houdt de historische naam');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.author, 'New auteur', 'na heropenen staat de nieuwe auteur erin (uit de projectinstellingen)');
+});
+
+await check('alleen het bedrijf wijzigen: de historische organisatie van de history blijft byte-gelijk', async () => {
+  const opened = await openInStore(encode(LAST_MODIFYING));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ company: 'Nieuw bedrijf BV' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9278), `#9278=IFCORGANIZATION($,'Van Dijk Construction BV',$,$,$);`,
+    'de organisatie waar de history naar wijst houdt de historische naam');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.company, 'Nieuw bedrijf BV', 'na heropenen staat het nieuwe bedrijf erin (uit de projectinstellingen)');
+});
+
+const RICH_HISTORY = LAST_MODIFYING
+  .replace("#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);", "#9277=IFCPERSON('C-100','Contractor','Jan',$,$,$,$,$);")
+  .replace("#9278=IFCORGANIZATION($,'Van Dijk Construction BV',$,$,$);", "#9278=IFCORGANIZATION($,'Van Dijk Construction BV','Aannemingsbedrijf sinds 1932',$,$);");
+
+await check('auteur wijzigen met een rijke historische persoon: het hele record blijft byte-gelijk', async () => {
+  const opened = await openInStore(encode(RICH_HISTORY));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ author: 'New auteur' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9277), `#9277=IFCPERSON('C-100','Contractor','Jan',$,$,$,$,$);`,
+    'Identification en GivenName van de historische persoon blijven staan, geen mix met de nieuwe auteur');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.author, 'New auteur', 'na heropenen staat de nieuwe auteur erin (uit de projectinstellingen)');
+  assert.match(decode(prepared.bytes), /IFCPROPERTYSINGLEVALUE\('Author',\$,IFCTEXT\('New auteur'\),\$\)/,
+    'de Author-property in de projectinstellingen draagt de nieuwe auteur (de FILE_NAME-kop blijft uit de bron)');
+});
+
+await check('alleen het bedrijf wijzigen met een rijke historische organisatie: het hele record blijft byte-gelijk', async () => {
+  const opened = await openInStore(encode(RICH_HISTORY));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ company: 'Nieuw bedrijf BV' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9278), `#9278=IFCORGANIZATION($,'Van Dijk Construction BV','Aannemingsbedrijf sinds 1932',$,$);`,
+    'Description van de historische organisatie blijft staan, geen mix met het nieuwe bedrijf');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.company, 'Nieuw bedrijf BV', 'na heropenen staat het nieuwe bedrijf erin (uit de projectinstellingen)');
+});
+
+const SHARED_OWNING_USER = LAST_MODIFYING.replace("#6=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793014266);",
+  "#6=IFCOWNERHISTORY(#9279,#5,$,.NOCHANGE.,$,$,$,1793014266);");
+
+await check('gedeelde OwningUser met het bewaarde model: de history wijst rechtreeks naar #9279 en de gegenereerde persoon-records vallen weg', async () => {
+  const opened = await openInStore(encode(SHARED_OWNING_USER));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('9279')], 2, '#9279 is C (gedeeld met de bewaarde history #6)');
+  opened.store.getState().setProject({ description: 'gedeelde OwningUser met het bewaarde model' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), '#9282 is byte-gelijk aan de bron');
+  assert.match(lineOf(prepared.bytes, 9282)!, /^#9282=IFCOWNERHISTORY\(#9279,/, '#9282 wijst OwningUser naar de gedeelde #9279');
+  const persons = decode(prepared.bytes).match(/^#\d+=IFCPERSON\(.*$/gm) ?? [];
+  const srcPersons = decode(source.bytes).match(/^#\d+=IFCPERSON\(.*$/gm) ?? [];
+  assert.deepEqual(persons, srcPersons,
+    'alleen de personen uit de bron staan er; de gegenereerde _person/_org/_personorg zijn weg');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'gedeelde OwningUser met het bewaarde model', 'na heropenen staat de bewerking erin');
+});
+
+const SHARED_DEV_ORG = LAST_MODIFYING.replace("#9281=IFCAPPLICATION(#9280,'0.2','Open Planner Studio','OPS');",
+  "#9281=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');");
+
+await check('gedeelde ontwikkelaarsorganisatie met het bewaarde model: de applicatie wijst naar #4 en de gegenereerde _apporg valt weg', async () => {
+  const opened = await openInStore(encode(SHARED_DEV_ORG));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.refAt(index.chunkOf('9281'), 0), index.chunkOf('4'), '#9281 wijst naar de bewaarde organisatie #4');
+  opened.store.getState().setProject({ description: 'gedeelde ontwikkelaarsorganisatie' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(lineOf(prepared.bytes, 9281), lineOf(source.bytes, 9281), '#9281 is byte-gelijk aan de bron');
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), '#9282 is byte-gelijk aan de bron');
+  const devOrgs = decode(prepared.bytes).match(/^#\d+=IFCORGANIZATION\(\$,'OpenAEC Foundation'.*$/gm) ?? [];
+  assert.deepEqual(devOrgs, [lineOf(prepared.bytes, 4)!, lineOf(prepared.bytes, 9280)!],
+    'alleen de bewaarde #4 en de losse #9280 staan er; de gegenereerde _apporg is weg');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'gedeelde ontwikkelaarsorganisatie', 'na heropenen staat de bewerking erin');
+});
+
+await check('een aparte historische bewerker via LastModifyingUser (#1463): een description-only save lukt en bewaart haar records', async () => {
+  const historical = withLines(LAST_MODIFYING.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);",
+    "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9292,#9281,1794225600);"), [
+    "#9290=IFCPERSON($,'Historische bewerker',$,$,$,$,$,$);",
+    "#9291=IFCORGANIZATION($,'Historisch bedrijf BV',$,$,$);",
+    "#9292=IFCPERSONANDORGANIZATION(#9290,#9291,$);",
+  ]);
+  const opened = await openInStore(encode(historical));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.refAt(index.chunkOf('9282'), 5), index.chunkOf('9292'), '#9282 noemt #9292 als LastModifyingUser');
+  opened.store.getState().setProject({ description: 'alleen de omschrijving bewerkt' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-historische-bewerker', 'bron', source.bytes, prepared.bytes);
+  for (const id of [9277, 9278, 9279, 9281, 9282, 9290, 9291, 9292]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.match(lineOf(prepared.bytes, 9282)!, /,#9292,#9281,1794225600\);$/, 'LastModifyingUser van #9282 wijst nog naar #9292');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'alleen de omschrijving bewerkt', 'na heropenen staat de bewerking erin');
+});
+
+const OWNING_BEWAARD = LAST_MODIFYING.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);",
+  "#9282=IFCOWNERHISTORY(#9279,#5,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
+const OWNING_BEWAARD_01 = OWNING_BEWAARD.replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');",
+  "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');");
+
+await check('OwningApplication naar de bewaarde #5 (beide apps 0.2): een description-save houdt de eigenaar, stabiel over heropenen en opnieuw opslaan', async () => {
+  const opened = await openInStore(encode(OWNING_BEWAARD));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.refAt(index.chunkOf('9282'), 1), index.chunkOf('5'), '#9282 noemt #5 als OwningApplication');
+  assert.equal(index.refAt(index.chunkOf('9282'), 6), index.chunkOf('9281'), '#9282 noemt #9281 als LastModifyingApplication');
+  opened.store.getState().setProject({ description: 'eigenaar #5' });
+  const prepared = await save(opened);
+  writeIfcPair('oud-dubbel-owning-5', 'bron', source.bytes, prepared.bytes);
+  assert.equal(lineOf(prepared.bytes, 5), lineOf(source.bytes, 5), 'de bewaarde #5 staat er byte-gelijk, ongewijzigd');
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), '#9282 is byte-gelijk aan de bron, OwningApplication blijft #5');
+  assert.match(lineOf(prepared.bytes, 9282)!, /^#9282=IFCOWNERHISTORY\(#\d+,#5,/, 'OwningApplication van #9282 is #5');
+  assert.equal(opsAppLines(prepared.bytes).length, 2, 'alleen #5 en #9281 staan erin, geen gegenereerde applicatie');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'eigenaar #5', 'na heropenen staat de bewerking erin');
+  opened.store.setState(s => { s.ifcSource = castDraft(prepared.source); });
+  opened.store.getState().setProject({ description: 'eigenaar #5 opnieuw' });
+  const again = await save(opened);
+  assert.equal(lineOf(again.bytes, 9282), lineOf(prepared.bytes, 9282), 'na heropenen en opnieuw opslaan wijst OwningApplication nog steeds naar #5');
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.description, 'eigenaar #5 opnieuw', 'de tweede bewerking leest terug');
+});
+
+const historyRefOf = (bytes: Uint8Array, id: number) => Number(/^#\d+=IFC\w+\('[^']*',#(\d+),/.exec(lineOf(bytes, id) ?? '')?.[1] ?? -1);
+const historyFields = (bytes: Uint8Array, id: number) => {
+  const m = /^#\d+=IFCOWNERHISTORY\(#(\d+),#(\d+),([^,]*),([^,]*),([^,]*),([^,]*),([^,]*),(\d+)\);$/.exec(lineOf(bytes, id) ?? '');
+  assert(m, `#${id} is een owner history`);
+  return { user: Number(m[1]), app: Number(m[2]), changeAction: m[4], lastModifyingApplication: m[7], creationDate: Number(m[8]) };
+};
+const personNameOf = (bytes: Uint8Array, personAndOrg: number) => {
+  const person = Number(/^#\d+=IFCPERSONANDORGANIZATION\(#(\d+),/.exec(lineOf(bytes, personAndOrg) ?? '')?.[1] ?? -1);
+  return /^#\d+=IFCPERSON\(\$,'([^']*)'/.exec(lineOf(bytes, person) ?? '')?.[1];
+};
+const appVersionOf = (bytes: Uint8Array, app: number) => /^#\d+=IFCAPPLICATION\(#\d+,'([^']*)'/.exec(lineOf(bytes, app) ?? '')?.[1];
+const taskStepOf = (prepared: { source: { stepIds: Readonly<Record<string, number>> } }, opened: Opened, name: string) =>
+  prepared.source.stepIds[`task:${taskId(opened, name)}`]!;
+const reopenedAfter = (opened: Opened, prepared: Awaited<ReturnType<typeof save>>) => {
+  opened.store.setState(s => { s.ifcSource = castDraft(prepared.source); });
+};
+
+await check('OwningApplication naar de bewaarde #5 op 0.1 (regel A): de opslag lukt, #5 blijft 0.1, het werkplan houdt #9282 en de tekst leest gelijk terug', async () => {
+  const opened = await openInStore(encode(OWNING_BEWAARD_01));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.application(index.chunkOf('5'))?.version, '0.1', '#5 is de 0.1-applicatie');
+  const tekst = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!.description;
+  opened.store.getState().setProject({ description: 'eigenaar #5 op 0.1' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-owning-5-0.1', 'bron', source.bytes, prepared.bytes);
+  for (const id of [5, 9277, 9278, 9279, 9280, 9281, 9282, 109]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(historyFields(prepared.bytes, 9282).app, 5, 'OwningApplication van #9282 blijft #5');
+  assert.equal(appVersionOf(prepared.bytes, 5), '0.1', '#5 blijft op 0.1');
+  assert.equal(historyFields(prepared.bytes, 9282).creationDate, 1794225600, 'CreationDate van #9282 is die van de bron');
+  assert.equal(historyRefOf(prepared.bytes, taskStepOf(prepared, opened, 'Demolish existing extension')), 9282, 'een ongewijzigde taak houdt #9282');
+  assert.equal(historyRefOf(prepared.bytes, 42), 9282, 'het herschreven werkplan houdt #9282, zoals bij 0.2');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'eigenaar #5 op 0.1', 'na heropenen staat de bewerking erin');
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de resource-tekst leest identiek terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'eigenaar #5 op 0.1, opnieuw' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [5, 9281, 9282, 109]) assert.equal(lineOf(again.bytes, id), lineOf(source.bytes, id), `#${id} is na de tweede opslag nog byte-gelijk`);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.description, 'eigenaar #5 op 0.1, opnieuw', 'de tweede bewerking leest terug');
+  assert.equal(reopened2.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de tekst is stabiel over twee opslagronden');
+});
+
+const PLANNING_01 = LAST_MODIFYING.replace("#9281=IFCAPPLICATION(#9280,'0.2','Open Planner Studio','OPS');",
+  "#9281=IFCAPPLICATION(#9280,'0.1','Open Planner Studio','OPS');");
+
+await check('OPS 0.1 als owning én last-modifying (regel A en C\'\'): #9281 blijft 0.1, CreationDate blijft, de tekst leest identiek terug, een nieuwe taak krijgt een verse history', async () => {
+  const opened = await openInStore(encode(PLANNING_01));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.application(index.chunkOf('9281'))?.version, '0.1', '#9281 is de 0.1-applicatie');
+  const crew = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!;
+  assert(crew.description.includes('\u2014'), 'de resource-omschrijving leest de \\X2\\-reeks als gewone STEP');
+  const tekst = crew.description;
+  opened.store.getState().setProject({ description: 'legacy 0.1 opslag' });
+  const nieuw = opened.store.getState().addTask({ name: 'Nieuw \\ werk — 0.2' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-planning-0.1', 'bron', source.bytes, prepared.bytes);
+  for (const id of [5, 9277, 9278, 9279, 9280, 9281, 9282, 109]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(appVersionOf(prepared.bytes, 9281), '0.1', '#9281 blijft op 0.1');
+  const h = historyFields(prepared.bytes, 9282);
+  assert.deepEqual([h.app, h.lastModifyingApplication, h.creationDate], [9281, '#9281', 1794225600], 'beide applicatieslots en CreationDate van #9282 zijn die van de bron');
+  const newStep = prepared.source.stepIds[`task:${nieuw}`]!;
+  const fresh = historyRefOf(prepared.bytes, newStep);
+  assert.notEqual(fresh, 9282, 'de nieuwe taak hangt niet aan de meegevoerde history');
+  assert.equal(appVersionOf(prepared.bytes, historyFields(prepared.bytes, fresh).app), '0.2', 'de verse history van de nieuwe taak noemt de huidige applicatie');
+  assert(lineOf(prepared.bytes, newStep)!.includes("'Nieuw \\\\ werk \\X2\\2014\\X0\\ 0.2'"), 'de nieuwe taak staat met STEP-escapes onder de verse 0.2-history');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'legacy 0.1 opslag', 'na heropenen staat de bewerking erin');
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de resource-tekst leest identiek terug');
+  assert(reopened.tasks.some(t => t.name === 'Nieuw \\ werk — 0.2'), 'de naam van de nieuwe taak leest identiek terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'legacy 0.1 opslag twee' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9281, 9282, 109]) assert.equal(lineOf(again.bytes, id), lineOf(source.bytes, id), `#${id} is na de tweede opslag nog byte-gelijk`);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.description, 'legacy 0.1 opslag twee', 'de tweede bewerking leest terug');
+  assert.equal(reopened2.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de tekst is stabiel over twee opslagronden');
+  assert(reopened2.tasks.some(t => t.name === 'Nieuw \\ werk — 0.2'), 'de nieuwe taak is stabiel over twee opslagronden');
+});
+
+const legacyRoundTrip = async (label: string, source01: string, edit: (opened: Opened) => void,
+  expect: (reopened: Awaited<ReturnType<typeof openForeign>>) => void) => {
+  const opened = await openInStore(encode(source01));
+  const source = opened.store.getState().ifcSource!;
+  const tekst = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!.description;
+  edit(opened);
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair(label, 'bron', source.bytes, prepared.bytes);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  expect(reopened);
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de ongewijzigde resource-tekst leest identiek terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ name: 'Tweede opslag' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9281, 9282]) assert.equal(lineOf(again.bytes, id), lineOf(source.bytes, id), `#${id} is na de tweede opslag nog byte-gelijk`);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.name, 'Tweede opslag', 'de tweede bewerking leest terug');
+  expect(reopened2);
+};
+
+await check('OPS 0.1 (regel C\'): een auteur met een accent slaat op en leest terug', async () => {
+  await legacyRoundTrip('oud-dubbel-0.1-auteur-accent', PLANNING_01, o => o.store.getState().setProject({ author: 'José Martin' }),
+    r => assert.equal(r.project.author, 'José Martin', 'de auteur met accent leest terug'));
+});
+
+await check('OPS 0.1 (regel C\'): een omschrijving met een accent en een omschrijving over twee regels slaan op en lezen terug', async () => {
+  for (const description of ['Café renovation', 'Regel een\nRegel twee']) {
+    await legacyRoundTrip('oud-dubbel-0.1-omschrijving', PLANNING_01, o => o.store.getState().setProject({ description }),
+      r => assert.equal(r.project.description, description, `de omschrijving ${JSON.stringify(description)} leest terug`));
+  }
+});
+
+await check('OPS 0.1: een resource-omschrijving over twee regels houdt #9282, staat geëscapet in de bytes en leest terug', async () => {
+  const opened = await openInStore(encode(PLANNING_01));
+  const source = opened.store.getState().ifcSource!;
+  const crew = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!;
+  opened.store.getState().updateResource(crew.id, { description: 'regel een\nregel twee — Café' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9281, 9282]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  assert.equal(historyRefOf(prepared.bytes, 109), 9282, 'de herschreven resource houdt #9282');
+  assert(lineOf(prepared.bytes, 109)!.includes("'regel een\\X2\\000A\\X0\\regel twee \\X2\\2014\\X0\\ Caf\\X2\\00E9\\X0\\'"),
+    'de omschrijving staat met STEP-escapes in de bytes, zonder rauwe regelovergang');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, 'regel een\nregel twee — Café', 'beide regels lezen terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'tweede opslag' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.resources.find(r => r.name === 'Masonry crew')?.description, 'regel een\nregel twee — Café', 'stabiel over twee opslagronden');
+});
+
+await check('OPS 0.1: een nieuwe tekst die op \\S\\ eindigt, slaat op met de history van de bron en leest terug', async () => {
+  const cases: [string, string, (opened: Opened, text: string) => void, (r: Awaited<ReturnType<typeof openForeign>>) => string | undefined, number][] = [
+    ['auteur', 'abc\\S\\', (o, author) => o.store.getState().setProject({ author }), r => r.project.author, 183],
+    ['resource', 'x\\S\\', (o, description) => {
+      const crew = o.store.getState().resources.find(r => r.name === 'Masonry crew')!;
+      o.store.getState().updateResource(crew.id, { description });
+    }, r => r.resources.find(x => x.name === 'Masonry crew')?.description, 109],
+  ];
+  for (const [label, want, edit, value, record] of cases) {
+    const opened = await openInStore(encode(PLANNING_01));
+    const source = opened.store.getState().ifcSource!;
+    edit(opened, want);
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    for (const id of [9281, 9282]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `${label}: #${id} is byte-gelijk aan de bron`);
+    assert.equal(historyRefOf(prepared.bytes, record), 9282, `${label}: #${record} houdt #9282`);
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    assert.equal(value(await openForeign(prepared.bytes)), want, `${label}: de tekst leest terug`);
+    reopenedAfter(opened, prepared);
+    opened.store.getState().setProject({ name: 'Tweede opslag' });
+    const again = await saveLater(opened, PLUS_30_DAGEN);
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+    assert.equal(value(await openForeign(again.bytes)), want, `${label}: stabiel over twee opslagronden`);
+  }
+});
+
+await check('een omschrijving die op \\S\\ eindigt: opslaan, heropenen en twee keer opnieuw opslaan, met de vastgelegde history #9282 behouden', async () => {
+  const cases: [string, string][] = [
+    ['OWNING_BEWAARD_01', OWNING_BEWAARD_01],
+    ['PLANNING_01', PLANNING_01],
+  ];
+  for (const [label, bron] of cases) {
+    const opened = await openInStore(encode(bron));
+    const source = opened.store.getState().ifcSource!;
+    const tekst = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!.description;
+    opened.store.getState().setProject({ description: 'd\\S\\' });
+    let vorige = source.bytes;
+    for (const ronde of [1, 2, 3]) {
+      if (ronde > 1) opened.store.getState().setProject({ name: `Opslag ${ronde}` });
+      const prepared = await saveLater(opened, PLUS_30_DAGEN);
+      assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), `${label}, opslag ${ronde}: #9282 is byte-gelijk aan de bron`);
+      assert.equal(historyRefOf(prepared.bytes, 109), 9282, `${label}, opslag ${ronde}: de resource houdt #9282`);
+      assert.equal(historyRefOf(prepared.bytes, 42), 9282, `${label}, opslag ${ronde}: het herschreven werkplan houdt #9282`);
+      assert(lineOf(prepared.bytes, 42)!.includes("'d\\\\S\\\\'"), `${label}, opslag ${ronde}: de omschrijving staat STEP-geëscapet in de bytes`);
+      assert.deepEqual(mergeProblems(vorige, prepared.bytes), []);
+      const reopened = await openForeign(prepared.bytes);
+      assert.equal(reopened.project.description, 'd\\S\\', `${label}, opslag ${ronde}: de omschrijving leest terug`);
+      assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, `${label}, opslag ${ronde}: de resource-tekst leest identiek terug`);
+      if (ronde > 1) assert.equal(reopened.project.name, `Opslag ${ronde}`, `${label}, opslag ${ronde}: de bewerking leest terug`);
+      reopenedAfter(opened, prepared);
+      vorige = prepared.bytes;
+    }
+  }
+});
+
+const HISTORISCHE_NAAM_01 = PLANNING_01
+  .replace("#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);", "#9277=IFCPERSON($,'Historic \\X2\\2014\\X0\\ Contractor',$,$,$,$,$,$);")
+  .replace("#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Contractor'),$);", "#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Historic \\X2\\2014\\X0\\ Contractor'),$);");
+
+await check('OPS 0.1: een historische naam met een \\X2\\-reeks blijft staan bij een auteurwijziging', async () => {
+  const opened = await openInStore(encode(HISTORISCHE_NAAM_01));
+  assert.equal(opened.store.getState().project.author, 'Historic \u2014 Contractor', 'de lezer leest de historische naam als gewone STEP');
+  await legacyRoundTrip('oud-dubbel-0.1-historische-naam', HISTORISCHE_NAAM_01, o => o.store.getState().setProject({ author: 'New contractor' }),
+    r => assert.equal(r.project.author, 'New contractor', 'de nieuwe auteur leest terug'));
+});
+
+const MODIFIED_ZONDER_LAATSTE_APP = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",
+  "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,$,1794225600);");
+
+await check('regel B: een nieuwe taak bij een vastgelegde history krijgt een verse history met de huidige auteur en de schrijfklok', async () => {
+  const opened = await openInStore(encode(MODIFIED_ZONDER_LAATSTE_APP));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ author: 'Nieuwe auteur' });
+  const nieuw = opened.store.getState().addTask({ name: 'Nieuwe taak na de wijziging' });
+  const before = Math.floor((Date.now() + PLUS_30_DAGEN) / 1000);
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-nieuwe-taak', 'bron', source.bytes, prepared.bytes);
+  assert.equal(lineOf(prepared.bytes, 9282), '#9282=IFCOWNERHISTORY(#9279,#5,$,.MODIFIED.,1794225600,#9279,$,1794225600);',
+    '#9282 is de bron, met alleen de geverifieerde vervanging van het duplicaat door #5');
+  for (const id of [9277, 9278, 9279]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  assert.equal(historyRefOf(prepared.bytes, taskStepOf(prepared, opened, 'Demolish existing extension')), 9282, 'een bestaande taak houdt #9282');
+  const fresh = historyRefOf(prepared.bytes, prepared.source.stepIds[`task:${nieuw}`]!);
+  assert.notEqual(fresh, 9282, 'de nieuwe taak hangt niet aan de meegevoerde history');
+  const h = historyFields(prepared.bytes, fresh);
+  assert.equal(personNameOf(prepared.bytes, h.user), 'Nieuwe auteur', 'de verse history noemt de huidige auteur');
+  assert.equal(h.changeAction, '.NOCHANGE.', 'de verse history legt geen wijziging vast');
+  assert(h.creationDate >= before && h.creationDate > 1794225600 + 29 * 86_400, 'CreationDate van de verse history is de schrijfklok');
+  assert.equal(h.app, 5, 'de verse history noemt de bewaarde OPS-applicatie #5');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.author, 'Nieuwe auteur', 'na heropenen staat de nieuwe auteur erin');
+  assert(reopened.tasks.some(t => t.name === 'Nieuwe taak na de wijziging'), 'na heropenen staat de nieuwe taak erin');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'tweede opslag' });
+  const again = await saveLater(opened, 2 * PLUS_30_DAGEN);
+  assert.equal(lineOf(again.bytes, 9282), lineOf(prepared.bytes, 9282), '#9282 is na de tweede opslag ongewijzigd');
+  const fresh2 = historyRefOf(again.bytes, again.source.stepIds[`task:${nieuw}`]!);
+  assert.notEqual(fresh2, 9282, 'ook na de tweede opslag hangt de nieuwe taak niet aan #9282');
+  assert.equal(personNameOf(again.bytes, historyFields(again.bytes, fresh2).user), 'Nieuwe auteur', 'de history van de nieuwe taak noemt nog de huidige auteur');
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.description, 'tweede opslag', 'de tweede bewerking leest terug');
+  assert.equal(reopened2.project.author, 'Nieuwe auteur', 'de auteur blijft na de tweede opslag');
+});
+
+const SHOWCASE_VASTGELEGD = withLines(text('public/examples/showcase-verbouwing-eengezinswoning.ifc')
+  .replace('#6=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793014266);', '#6=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793014266,#3,#5,1793014266);'), [
+  "#90001=IFCORGANIZATION($,'Arch',$,$,$);", "#90002=IFCAPPLICATION(#90001,'1','Revit','RVT');",
+  "#90003=IFCPERSON($,'Ontwerper',$,$,$,$,$,$);", '#90004=IFCPERSONANDORGANIZATION(#90003,#90001,$);',
+  '#90005=IFCOWNERHISTORY(#90004,#90002,$,.ADDED.,$,$,$,1);', "#90006=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOX',#90005,'Wand',$,$,$,$,$,$);",
+]);
+
+for (const [veld, waarde] of [['author', 'Nieuwe auteur'], ['company', 'Nieuw bedrijf BV']] as const) {
+  await check(`regel D: ${veld} wijzigen als de merge het IfcProject zelf schrijft en een vastgelegde history meevoert`, async () => {
+    const opened = await openInStore(encode(SHOWCASE_VASTGELEGD));
+    const source = opened.store.getState().ifcSource!;
+    const index = scanForeignStep(source.bytes), cls = classify(index);
+    assert.equal(cls.classes[index.chunkOf('13')], 1, 'het IfcProject is P');
+    assert.equal(cls.classes[index.chunkOf('6')], 1, 'de vastgelegde history #6 is P');
+    opened.store.getState().setProject({ [veld]: waarde });
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    writeIfcPair(`showcase-vastgelegd-${veld}`, 'bron', source.bytes, prepared.bytes);
+    for (const id of [1, 2, 3, 4, 5, 6]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+    assert.equal(historyRefOf(prepared.bytes, 13), 6, 'het IfcProject houdt zijn vastgelegde history #6 (regel C\'\'\')');
+    assert.equal(historyRefOf(prepared.bytes, 42), 6, 'het werkplan ook');
+    const zonderWand = encode(decode(prepared.bytes).replace(/^#90006=IFCWALL\(.*\n/m, ''));
+    const off = await openInStore(zonderWand, 'bron.ifc', { ifcForeignContent: false });
+    assert.equal(off.store.getState().project[veld], waarde, 'met de flag uit (zonder de wand, die het openen blokkeert) leest de nieuwe waarde terug uit de projectinstellingen');
+    assert.equal(historyRefOf(prepared.bytes, taskStepOf(prepared, opened, 'Demolish existing extension')), 6, 'een ongewijzigde taak houdt #6');
+    assert.match(decode(prepared.bytes), new RegExp(`IFCPROPERTYSINGLEVALUE\\('${veld === 'author' ? 'Author' : 'Organization'}',\\$,IFCTEXT\\('${waarde}'\\),\\$\\)`),
+      'de projectinstellingen dragen de nieuwe waarde');
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    const reopened = await openForeign(prepared.bytes);
+    assert.equal(reopened.project[veld], waarde, 'na heropenen staat de nieuwe waarde erin');
+    reopenedAfter(opened, prepared);
+    opened.store.getState().setProject({ description: 'tweede opslag' });
+    const again = await saveLater(opened, PLUS_30_DAGEN);
+    for (const id of [1, 2, 3, 6]) assert.equal(lineOf(again.bytes, id), lineOf(source.bytes, id), `#${id} is na de tweede opslag nog byte-gelijk`);
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+    const reopened2 = await openForeign(again.bytes);
+    assert.equal(reopened2.project[veld], waarde, 'de nieuwe waarde blijft na de tweede opslag');
+    assert.equal(reopened2.project.description, 'tweede opslag', 'de tweede bewerking leest terug');
+  });
+}
+
+const lineBreakFree = (bytes: Uint8Array) => decode(bytes).split('\n').every(line => line === '' || /^(#\d+=.*\);|[A-Z_]+[;(].*|ENDSEC;|END-ISO-10303-21;|ISO-10303-21;|DATA;|HEADER;|\/\*.*\*\/)$/.test(line)) && !decode(bytes).includes('\t');
+
+await check('een omschrijving over twee regels met een TAB in het 0.1-bestand staat geëscapet in de bytes en leest terug', async () => {
+  const opened = await openInStore(encode(PLANNING_01));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ description: 'Regel een\nRegel\ttwee' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-0.1-lf-tab', 'bron', source.bytes, prepared.bytes);
+  assert(lineOf(prepared.bytes, 42)!.includes("'Regel een\\X2\\000A\\X0\\Regel\\X2\\0009\\X0\\twee'"), 'het werkplan draagt de omschrijving met STEP-escapes');
+  assert(decode(prepared.bytes).includes("IFCPROPERTYSINGLEVALUE('ProjectDescription',$,IFCTEXT('Regel een\\X2\\000A\\X0\\Regel\\X2\\0009\\X0\\twee'),$);"),
+    'de projectinstellingen ook');
+  assert(lineBreakFree(prepared.bytes), 'geen rauwe regelovergang of TAB binnen een record');
+  assert.equal(historyRefOf(prepared.bytes, 42), 9282, 'het herschreven werkplan houdt #9282');
+  for (const id of [9281, 9282]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'Regel een\nRegel\ttwee', 'de omschrijving leest terug');
+});
+
+const SHOWCASE_EXTERNE_PSET = withLines(text('public/examples/showcase-verbouwing-eengezinswoning.ifc')
+  .replace('#6=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793014266);', '#6=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793014266,#3,#5,1793014266);'), [
+  "#90001=IFCORGANIZATION($,'Arch',$,$,$);", "#90002=IFCAPPLICATION(#90001,'1','Revit','RVT');",
+  "#90003=IFCPERSON($,'Ontwerper',$,$,$,$,$,$);", '#90004=IFCPERSONANDORGANIZATION(#90003,#90001,$);',
+  '#90005=IFCOWNERHISTORY(#90004,#90002,$,.ADDED.,$,$,$,1);',
+  "#90007=IFCPROPERTYSINGLEVALUE('Notitie',$,IFCTEXT('extern'),$);",
+  "#90008=IFCPROPERTYSET('1kq9VpZ8f4XxE3v$wQ2Lm0',#90005,'Pset_Extern',$,(#90007));",
+  "#90009=IFCRELDEFINESBYPROPERTIES('2kq9VpZ8f4XxE3v$wQ2Lm1',#90005,$,$,(#13),#90008);",
+]);
+const projectFields = (project: { author: string; company: string; name: string; description: string }) =>
+  [project.author, project.company, project.name, project.description];
+
+await check('regel C\'\': showcase met een externe pset en een gewijzigde #6, Opslaan als met de flag aan, heropenen met de flag uit: de bewerkingen blijven', async () => {
+  const edits: [string, Partial<{ author: string; company: string; name: string; description: string }>][] = [
+    ['auteur', { author: 'Nieuwe auteur' }], ['bedrijf', { company: 'Nieuw bedrijf BV' }],
+    ['auteur en bedrijf', { author: 'Nieuwe auteur', company: 'Nieuw bedrijf BV' }], ['naam en omschrijving', { name: 'Nieuwe naam', description: 'Nieuwe omschrijving' }],
+  ];
+  for (const [label, edit] of edits) {
+    const opened = await openInStore(encode(SHOWCASE_EXTERNE_PSET));
+    const source = opened.store.getState().ifcSource!;
+    const index = scanForeignStep(source.bytes), cls = classify(index);
+    assert.equal(cls.classes[index.chunkOf('13')], 2, `${label}: het IfcProject is C (de externe pset wijst ernaar)`);
+    opened.store.getState().setProject(edit);
+    const want = projectFields(opened.store.getState().project);
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    writeIfcPair(`showcase-externe-pset-${label.replace(/ /g, '-')}`, 'bron', source.bytes, prepared.bytes);
+    assert.equal(lineOf(prepared.bytes, 6), lineOf(source.bytes, 6), `${label}: #6 is byte-gelijk aan de bron`);
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    const on = await openInStore(prepared.bytes);
+    assert.deepEqual(projectFields(on.store.getState().project), want, `${label}: met de flag aan leest alles terug`);
+    const off = await openInStore(prepared.bytes, 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual(projectFields(off.store.getState().project), want, `${label}: met de flag uit leest alles terug`);
+    reopenedAfter(opened, prepared);
+    opened.store.getState().setProject({ description: `${label}: tweede opslag` });
+    const want2 = projectFields(opened.store.getState().project);
+    const again = await saveLater(opened, PLUS_30_DAGEN);
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+    const off2 = await openInStore(again.bytes, 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual(projectFields(off2.store.getState().project), want2, `${label}: na een tweede opslag leest alles terug met de flag uit`);
+  }
+});
+
+await check('punt 3 van ronde 6: twee keer Opslaan als na een bewerking, met een 0.1- en een 0.2-history zonder LastModifyingApplication', async () => {
+  for (const [label, bron] of [['0.1 (OWNING_BEWAARD_01)', OWNING_BEWAARD_01], ['0.2, MODIFIED zonder LastModifyingApplication', MODIFIED_ZONDER_LAATSTE_APP]] as const) {
+    let bytes: Uint8Array = encode(bron);
+    const original = lineOf(bytes, 9282);
+    for (const ronde of [1, 2, 3]) {
+      const opened = await openInStore(bytes);
+      opened.store.getState().setProject({ description: `Opslaan als ${ronde}`, author: `Auteur ${ronde}` });
+      const prepared = await saveLater(opened, PLUS_30_DAGEN);
+      assert.deepEqual(mergeProblems(bytes, prepared.bytes), [], `${label}, ronde ${ronde}: de merge keurt de uitvoer goed`);
+      assert.equal(historyRefOf(prepared.bytes, 42), 9282, `${label}, ronde ${ronde}: het bewerkte werkplan houdt zijn history`);
+      if (bron === OWNING_BEWAARD_01) assert.equal(lineOf(prepared.bytes, 9282), original, `${label}, ronde ${ronde}: #9282 is byte-gelijk aan de bron`);
+      else assert.match(lineOf(prepared.bytes, 9282)!, /^#9282=IFCOWNERHISTORY\(#9279,#5,\$,\.MODIFIED\.,1794225600,#9279,\$,1794225600\);$/, `${label}, ronde ${ronde}: #9282 houdt haar velden`);
+      const reopened = await openForeign(prepared.bytes);
+      assert.deepEqual([reopened.project.description, reopened.project.author], [`Opslaan als ${ronde}`, `Auteur ${ronde}`], `${label}, ronde ${ronde}: leest terug`);
+      bytes = prepared.bytes;
+    }
+  }
+});
+
+const TWEE_EXTRA = ["#9300=IFCPERSON($,'Tweede planner',$,$,$,$,$,$);", "#9301=IFCORGANIZATION($,'Ander bureau',$,$,$);",
+  '#9302=IFCPERSONANDORGANIZATION(#9300,#9301,$);', '#9303=IFCOWNERHISTORY(#9302,#9281,$,.MODIFIED.,1794400000,#9302,#9281,1794400000);',
+  '#9304=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794500000,#9279,#9281,1794500000);'];
+const repoint = (content: string, id: number, history: number) => content.replace(new RegExp(`^(#${id}=IFC\\w+\\('[^']*',)#9282,`, 'm'), `$1#${history},`);
+const TWEE_A = repoint(repoint(withLines(LAST_MODIFYING, TWEE_EXTRA), 109, 9303), 63, 9303);
+const TWEE_B = repoint(repoint(repoint(withLines(OUD_DUBBEL, TWEE_EXTRA), 109, 9303), 63, 9303), 65, 9304);
+
+await check('twee of meer vastgelegde 0.2-histories: elk blijft byte-gelijk en vindbaar over drie opslagen, bewerkte stukken houden hun history', async () => {
+  assert.match(TWEE_A, /^#109=IFC\w+\('[^']*',#9303,/m);
+  assert.match(TWEE_B, /^#65=IFC\w+\('[^']*',#9304,/m);
+  const edits: [string, (opened: Opened) => void, readonly number[]][] = [
+    ['omschrijving', o => o.store.getState().setProject({ description: 'twee histories' }), [63, 109]],
+    ['taak #63 en resource #109', o => {
+      const s = o.store.getState();
+      s.updateTask(taskId(o, 'Build masonry walls'), { name: 'Build masonry walls — fase 2' });
+      s.updateResource(s.resources.find(r => r.name === 'Masonry crew')!.id, { description: 'nieuwe\nploeg' });
+    }, [63, 109]],
+  ];
+  for (const [bronLabel, bron, histories] of [['TWEE_A', TWEE_A, [9282, 9303]], ['TWEE_B', TWEE_B, [9303, 9304]]] as const) {
+    for (const [label, edit, staysOn9303] of edits) {
+      const opened = await openInStore(encode(bron));
+      const source = opened.store.getState().ifcSource!;
+      edit(opened);
+      let vorige = source.bytes;
+      for (const ronde of [1, 2, 3]) {
+        if (ronde > 1) opened.store.getState().setProject({ name: `Opslag ${ronde}` });
+        const want = JSON.stringify(opened.store.getState().project.description) + JSON.stringify(opened.store.getState().resources.find(r => r.name === 'Masonry crew')?.description)
+          + JSON.stringify(opened.store.getState().tasks.map(t => t.name).sort());
+        const prepared = await saveLater(opened, PLUS_30_DAGEN);
+        const tag = `${bronLabel}, ${label}, opslag ${ronde}`;
+        assert.deepEqual(mergeProblems(vorige, prepared.bytes), [], `${tag}: de merge keurt de uitvoer goed`);
+        for (const h of histories) {
+          const line = lineOf(prepared.bytes, h);
+          const used = new RegExp(`^#\\d+=IFC\\w+\\('[^']*',#${h},`, 'm').test(decode(prepared.bytes));
+          assert.equal(line !== undefined, used, `${tag}: #${h} staat er precies zolang er een stuk aan hangt`);
+          if (line === undefined) continue;
+          assert.equal(line, lineOf(source.bytes, h), `${tag}: #${h} is byte-gelijk aan de bron`);
+          const user = historyFields(source.bytes, h).user;
+          assert.equal(lineOf(prepared.bytes, user), lineOf(source.bytes, user), `${tag}: de persoon van #${h} ook`);
+        }
+        for (const id of staysOn9303) assert.equal(historyRefOf(prepared.bytes, id), 9303, `${tag}: #${id} houdt #9303`);
+        const reopened = await openForeign(prepared.bytes);
+        const got = JSON.stringify(reopened.project.description) + JSON.stringify(reopened.resources.find(r => r.name === 'Masonry crew')?.description)
+          + JSON.stringify(reopened.tasks.map(t => t.name).sort());
+        assert.equal(got, want, `${tag}: leest gelijk terug`);
+        reopenedAfter(opened, prepared);
+        vorige = prepared.bytes;
+      }
+    }
+  }
+});
+
+await check('een eigen 0.1-bestand met een latere OPS-applicatie: Opslaan met de flag aan, heropenen met de flag uit leest gelijk', async () => {
+  for (const rel of TRIAS_FILES) {
+    const bare = bareBytes(root, rel);
+    const opened = await openInStore(bare);
+    if (!opened.store.getState().ifcSource) continue;
+    opened.store.getState().setProject({ description: 'Café — test', author: 'José' });
+    const want = [opened.store.getState().project.description, opened.store.getState().project.author];
+    const prepared = await prepareIfcWrite(cloneDomain(opened.snapshot(opened.store)), opened.store.getState().ifcSource!);
+    const off = await openInStore(prepared.bytes, 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual([off.store.getState().project.description, off.store.getState().project.author], want, `${rel}: met de flag uit leest de bewerking terug`);
+    const on = await openInStore(prepared.bytes);
+    assert.deepEqual([on.store.getState().project.description, on.store.getState().project.author], want, `${rel}: met de flag aan ook`);
+  }
+});
+
+const RENAME_EIGEN_HISTORY = text(RENAME_FIXTURE);
+
+await check('ronde 7, punt 1: een taak met een eigen vastgelegde history hernoemen houdt #6, ook na heropenen en opnieuw opslaan', async () => {
+  assert.equal((RENAME_EIGEN_HISTORY.match(/^#\d+=IFC\w+\('[^']*',#6,/gm) ?? []).length, 1, 'alleen #63 hangt aan #6');
+  const opened = await openInStore(encode(RENAME_EIGEN_HISTORY));
+  const source = opened.store.getState().ifcSource!;
+  const id = taskId(opened, 'Build masonry walls');
+  opened.store.getState().updateTask(id, { name: 'Build masonry walls — hernoemd' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('ronde7-eigen-history-hernoemd', 'bron', source.bytes, prepared.bytes);
+  for (const k of [1, 2, 3, 4, 5, 6]) assert.equal(lineOf(prepared.bytes, k), lineOf(source.bytes, k), `#${k} is byte-gelijk aan de bron`);
+  assert.equal(historyRefOf(prepared.bytes, 63), 6, 'de hernoemde taak houdt haar vastgelegde history #6');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  for (const foreign of [true, false]) {
+    const reopened = await openInStore(prepared.bytes, 'bron.ifc', { ifcForeignContent: foreign });
+    assert.equal(reopened.store.getState().tasks.find(t => t.id === id)?.name, 'Build masonry walls — hernoemd', `flag ${foreign ? 'aan' : 'uit'}: de nieuwe naam leest terug`);
+  }
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'tweede opslag' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(lineOf(again.bytes, 6), lineOf(source.bytes, 6), '#6 is na de tweede opslag nog byte-gelijk');
+  assert.equal(historyRefOf(again.bytes, 63), 6, 'en de taak hangt er nog aan');
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+});
+
+await check('ronde 7, punt 2: een ander #-getal in een resource-omschrijving over twee regels houdt de 0.1-history en staat geëscapet in de bytes', async () => {
+  const bron = PLANNING_01.replace(/^(#109=IFCCREWRESOURCE\('[^']*',#9282,'Masonry crew',)'[^']*'/m, "$1'Crew #123450\nsecond line'");
+  const opened = await openInStore(encode(bron));
+  const source = opened.store.getState().ifcSource!;
+  const crew = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!;
+  assert.equal(crew.description, 'Crew #123450\nsecond line', 'de 0.1-tekst leest met de regelovergang');
+  opened.store.getState().updateResource(crew.id, { description: 'Crew #123451\nsecond line' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('ronde7-hekje-getal', 'bron', source.bytes, prepared.bytes);
+  assert.equal(historyRefOf(prepared.bytes, 109), 9282, 'de bewerkte resource houdt de 0.1-history #9282');
+  assert(lineOf(prepared.bytes, 109)!.includes("'Crew #123451\\X2\\000A\\X0\\second line'"), 'de omschrijving staat met STEP-escapes in de bytes');
+  assert(lineBreakFree(prepared.bytes), 'geen rauwe regelovergang binnen een record');
+  for (const k of [9281, 9282]) assert.equal(lineOf(prepared.bytes, k), lineOf(source.bytes, k), `#${k} is byte-gelijk aan de bron`);
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, 'Crew #123451\nsecond line', 'de bewerking leest terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'tweede opslag' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  assert.equal((await openForeign(again.bytes)).resources.find(r => r.name === 'Masonry crew')?.description, 'Crew #123451\nsecond line', 'stabiel na de tweede opslag');
+});
+
+await check('ronde 7, punt 3: een 0.1-naam die op \\S\\ eindigt, is geen geldige STEP-tekst: openen met de flag aan weigert getypeerd', async () => {
+  const bron = PLANNING_01.replace(/^(#63=IFCTASK\('[^']*',#9282,)'Build masonry walls'/m, "$1'Cable \\S\\'");
+  assert.notEqual(bron, PLANNING_01, 'de bron is aangepast');
+  await assert.rejects(openInStore(encode(bron)), (e: unknown) => e instanceof IfcForeignOpenError || e instanceof IfcParseError, 'de tekst is geen gewone STEP');
+});
+
+const TAAK_INSTELLINGEN = ["#90020=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Taak auteur'),$);",
+  "#90021=IFCPROPERTYSINGLEVALUE('Organization',$,IFCTEXT('Taak bedrijf'),$);",
+  "#90022=IFCPROPERTYSET('3kq9VpZ8f4XxE3v$wQ2Lm2',#6,'OPS_ProjectSettings',$,(#90020,#90021));",
+  "#90023=IFCRELDEFINESBYPROPERTIES('4kq9VpZ8f4XxE3v$wQ2Lm3',#6,$,$,(#63),#90022);"];
+
+await check('ronde 7, punt 4: OPS_ProjectSettings aan een taak is geen auteur of bedrijf van het project, na gewoon opslaan en na een merge', async () => {
+  const party = (o: Opened) => [o.store.getState().project.author, o.store.getState().project.company];
+  const want = ['Contractor', 'Van Dijk Construction BV'];
+  const gewoon = withLines(text('public/examples/showcase-verbouwing-eengezinswoning.ifc'), TAAK_INSTELLINGEN);
+  for (const foreign of [false, true]) {
+    assert.deepEqual(party(await openInStore(encode(gewoon), 'bron.ifc', { ifcForeignContent: foreign })), want, `openen met de flag ${foreign ? 'aan' : 'uit'}`);
+  }
+  const off = await openInStore(encode(gewoon), 'bron.ifc', { ifcForeignContent: false });
+  off.store.getState().setProject({ description: 'gewone opslag' });
+  const plain = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+  const plainOff = await openInStore(plain, 'bron.ifc', { ifcForeignContent: false });
+  assert.deepEqual([...party(plainOff), plainOff.store.getState().project.description], [...want, 'gewone opslag'], 'gewoon opslaan en heropenen met de flag uit');
+  for (const [label, edit, expected] of [
+    ['omschrijving', { description: 'merge' }, want],
+    ['auteur', { author: 'Nieuwe auteur' }, ['Nieuwe auteur', 'Van Dijk Construction BV']],
+  ] as const) {
+    const opened = await openInStore(encode(SHOWCASE_EXTERNE_PSET));
+    const source = opened.store.getState().ifcSource!;
+    opened.store.getState().setProject(edit);
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    for (const foreign of [false, true]) {
+      assert.deepEqual(party(await openInStore(prepared.bytes, 'bron.ifc', { ifcForeignContent: foreign })), expected,
+        `${label}: de merge heropend met de flag ${foreign ? 'aan' : 'uit'}`);
+    }
+  }
+});
+
+const DRIE_01 = repoint(repoint(withLines(PLANNING_01, TWEE_EXTRA), 63, 9303), 65, 9304);
+
+const DRIE_PSET = withLines(text(RENAME_FIXTURE).replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');")
+  .replace(/^(#65=IFCTASK\('[^']*',)#90010,/m, '$1#90053,').replace(/^(#109=IFCCREWRESOURCE\('[^']*',)#90010,/m, '$1#90054,'), [
+  "#90050=IFCPERSON($,'Tweede planner',$,$,$,$,$,$);", "#90051=IFCORGANIZATION($,'Ander bureau',$,$,$);", '#90052=IFCPERSONANDORGANIZATION(#90050,#90051,$);',
+  '#90053=IFCOWNERHISTORY(#90052,#5,$,.MODIFIED.,1793200000,#90052,#5,1793200000);',
+  '#90054=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793300000,#3,#5,1793300000);']);
+
+for (const [label, bron, recorded, kept, flagOff] of [
+  ['modelbestand', DRIE_01, new Map([[63, 9303], [65, 9304], [109, 9282]]), [9281, 9282, 9300, 9301, 9302, 9303, 9304], false],
+  ['planningsbestand, ook met de flag uit', DRIE_PSET, new Map([[63, 6], [65, 90053], [109, 90054]]), [1, 2, 3, 5, 6, 90050, 90051, 90052, 90053, 90054], true],
+] as const) {
+  await check(`ronde 8, punt 1 (${label}): drie bewerkte stukken op drie verschillende 0.1-histories houden elk hun eigen history`, async () => {
+    for (const [record, history] of recorded) assert.equal(historyRefOf(encode(bron), record), history, `in de bron hangt #${record} aan #${history}`);
+    const opened = await openInStore(encode(bron));
+    const source = opened.store.getState().ifcSource!;
+    const s = opened.store.getState();
+    s.updateTask(taskId(opened, 'Build masonry walls'), { name: 'Build masonry walls B' });
+    s.updateTask(taskId(opened, 'Install roof structure'), { name: 'Install roof structure B' });
+    s.updateResource(s.resources.find(r => r.name === 'Masonry crew')!.id, { description: 'Crew #123451\nsecond line' });
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    writeIfcPair(`ronde8-drie-histories-${flagOff ? 'pset' : 'model'}`, 'bron', source.bytes, prepared.bytes);
+    for (const [record, history] of recorded) assert.equal(historyRefOf(prepared.bytes, record), history, `#${record} houdt de 0.1-history #${history}`);
+    assert.equal(personNameOf(prepared.bytes, historyFields(prepared.bytes, recorded.get(flagOff ? 65 : 63)!).user), 'Tweede planner',
+      'de history van het stuk van de tweede planner noemt nog de tweede planner');
+    for (const k of kept) assert.equal(lineOf(prepared.bytes, k), lineOf(source.bytes, k), `#${k} is byte-gelijk aan de bron`);
+    assert(lineBreakFree(prepared.bytes), 'geen rauwe regelovergang binnen een record');
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    const read = async (bytes: Uint8Array, foreign: boolean) => {
+      const r = (await openInStore(bytes, 'bron.ifc', { ifcForeignContent: foreign })).store.getState();
+      return [r.tasks.some(x => x.name === 'Build masonry walls B'), r.tasks.some(x => x.name === 'Install roof structure B'),
+        r.resources.find(x => x.name === 'Masonry crew')?.description];
+    };
+    const want = [true, true, 'Crew #123451\nsecond line'];
+    for (const foreign of flagOff ? [true, false] : [true]) assert.deepEqual(await read(prepared.bytes, foreign), want, `na heropenen met de flag ${foreign ? 'aan' : 'uit'} leest alles terug`);
+    const reopened = await openInStore(prepared.bytes);
+    reopened.store.getState().setProject({ description: 'tweede opslag' });
+    const again = await saveLater(reopened, 2 * PLUS_30_DAGEN);
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+    for (const [record, history] of recorded) {
+      assert.equal(historyRefOf(again.bytes, record), history, `#${record} houdt na heropenen en opnieuw opslaan zijn eigen history #${history}`);
+    }
+    for (const k of kept) assert.equal(lineOf(again.bytes, k), lineOf(source.bytes, k), `#${k} staat na de tweede opslag nog byte-gelijk`);
+    for (const foreign of flagOff ? [true, false] : [true]) assert.deepEqual(await read(again.bytes, foreign), want, `na de tweede opslag met de flag ${foreign ? 'aan' : 'uit'} stabiel`);
+    assert.equal((await openInStore(again.bytes)).store.getState().project.description, 'tweede opslag', 'de tweede bewerking leest terug');
+  });
+}
+
+const REVIT_HISTORY = withLines(text(RENAME_FIXTURE).replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');")
+  .replace('#6=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793100000,#3,#5,1793014266);', '#6=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793100000,#3,#90071,1793014266);')
+  .replace(/^(#65=IFCTASK\('[^']*',)#90010,/m, '$1#90072,'), [
+  "#90070=IFCORGANIZATION($,'Autodesk',$,$,$);", "#90071=IFCAPPLICATION(#90070,'2026','Revit','REVIT');",
+  '#90072=IFCOWNERHISTORY(#3,#90073,$,.MODIFIED.,1793100000,#3,#90073,1793014266);',
+  "#90073=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');"]);
+
+await check('ronde 9, punt 1: een bewerkte taak houdt haar 0.1-history, ook naast een moderne history met dezelfde gebruiker, actie en datums', async () => {
+  assert.equal(historyRefOf(encode(REVIT_HISTORY), 63), 6, 'in de bron hangt #63 aan #6');
+  assert.equal(historyRefOf(encode(REVIT_HISTORY), 65), 90072, 'in de bron hangt #65 aan #90072');
+  const opened = await openInStore(encode(REVIT_HISTORY));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().updateTask(taskId(opened, 'Build masonry walls'), { name: 'Build masonry walls R' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('ronde9-revit-history', 'bron', source.bytes, prepared.bytes);
+  assert.deepEqual([historyRefOf(prepared.bytes, 63), historyRefOf(prepared.bytes, 65)], [6, 90072], 'beide taken houden hun history');
+  for (const k of [6, 90071, 90072]) assert.equal(lineOf(prepared.bytes, k), lineOf(source.bytes, k), `#${k} is byte-gelijk aan de bron`);
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  for (const foreign of [true, false]) {
+    const r = (await openInStore(prepared.bytes, 'bron.ifc', { ifcForeignContent: foreign })).store.getState();
+    assert(r.tasks.some(x => x.name === 'Build masonry walls R'), `na heropenen met de flag ${foreign ? 'aan' : 'uit'} leest de nieuwe naam terug`);
+  }
+  const reopened = await openInStore(prepared.bytes);
+  reopened.store.getState().updateTask(taskId(reopened, 'Install roof structure'), { name: 'Install roof structure R' });
+  const again = await saveLater(reopened, 2 * PLUS_30_DAGEN);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  assert.deepEqual([historyRefOf(again.bytes, 63), historyRefOf(again.bytes, 65)], [6, 90072], 'ook na de tweede opslag');
+  for (const foreign of [true, false]) {
+    const r = (await openInStore(again.bytes, 'bron.ifc', { ifcForeignContent: foreign })).store.getState();
+    assert.deepEqual([r.tasks.some(x => x.name === 'Build masonry walls R'), r.tasks.some(x => x.name === 'Install roof structure R')], [true, true],
+      `na de tweede opslag met de flag ${foreign ? 'aan' : 'uit'} lezen beide namen terug`);
+  }
+});
+
+const ruimeHistory = (content: string) => content.replace(/^#6=IFCOWNERHISTORY\((.*)\);$/m, (_, args: string) => `#6 = IFCOWNERHISTORY ( ${args.split(',').join(' , ')} ) ;`);
+const ruimeRegel = (bytes: Uint8Array) => /^#6 = IFCOWNERHISTORY \(.*$/m.exec(decode(bytes))?.[0];
+
+for (const [label, bron, taak] of [
+  ['een vastgelegde 0.2-history naast een model', ruimeHistory(SHOWCASE_VASTGELEGD), 'Build masonry walls'],
+  ['een 0.1-history', ruimeHistory(text(RENAME_FIXTURE).replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');")), 'Build masonry walls'],
+] as const) {
+  await check(`ronde 9, punt 5: witruimte in ${label}: de opslag lukt en #6 blijft byte-gelijk`, async () => {
+    assert(ruimeRegel(encode(bron)), 'de bron schrijft #6 met witruimte');
+    const opened = await openInStore(encode(bron));
+    const source = opened.store.getState().ifcSource!;
+    opened.store.getState().updateTask(taskId(opened, taak), { name: `${taak} W` });
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    writeIfcPair(`ronde9-witruimte-${label.includes('0.1') ? '01' : '02'}`, 'bron', source.bytes, prepared.bytes);
+    assert.equal(ruimeRegel(prepared.bytes), ruimeRegel(source.bytes), '#6 staat met de bytes van de bron in de uitvoer');
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    const reopened = await openInStore(prepared.bytes);
+    assert(reopened.store.getState().tasks.some(t => t.name === `${taak} W`), 'de nieuwe naam leest terug');
+    reopened.store.getState().setProject({ description: 'tweede opslag' });
+    const again = await saveLater(reopened, 2 * PLUS_30_DAGEN);
+    assert.equal(ruimeRegel(again.bytes), ruimeRegel(source.bytes), '#6 blijft na de tweede opslag byte-gelijk');
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  });
+}
+
+await check('ronde 9, punt 4: een plan van ruim 200.000 regels met een 0.1-history en een model slaat op, en de bewerkte taak houdt die history', async () => {
+  const plan = generateBenchmarkProject(10000, { seed: 0x5eed });
+  const velden = Array.from({ length: 10 }, (_, k) => ({ id: `veld-${k}`, name: `Veld ${k}`, type: 'text' as const }));
+  for (const task of plan.tasks) task.customFields = Object.fromEntries(velden.map((veld, k) => [veld.id, `${task.id}-${k}`]));
+  const geschreven = writeIFC({ ...plan, customFieldDefs: velden });
+  const history = /^#(\d+)=IFCOWNERHISTORY\((#\d+),(#\d+),\$,\.NOCHANGE\.,\$,\$,\$,(\d+)\);$/m.exec(geschreven)!;
+  const bron = withLines(geschreven.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+    .replace(history[0], `#${history[1]}=IFCOWNERHISTORY(${history[2]},${history[3]},$,.MODIFIED.,${history[4]},${history[2]},${history[3]},${history[4]});`), [
+    "#9000001=IFCORGANIZATION($,'Arch',$,$,$);", "#9000002=IFCAPPLICATION(#9000001,'1','Revit','RVT');",
+    "#9000003=IFCPERSON($,'Ontwerper',$,$,$,$,$,$);", '#9000004=IFCPERSONANDORGANIZATION(#9000003,#9000001,$);',
+    '#9000005=IFCOWNERHISTORY(#9000004,#9000002,$,.ADDED.,$,$,$,1);', "#9000006=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOX',#9000005,'Wand',$,$,$,$,$,$);"]);
+  assert(bron.split('\n').length > 200_000, `de bron heeft ${bron.split('\n').length} regels`);
+  const opened = await openInStore(encode(bron));
+  const taak = opened.store.getState().tasks.find(t => t.childIds.length === 0)!;
+  const naam = `${taak.name} groot ${taak.id}`;
+  opened.store.getState().updateTask(taak.id, { name: naam });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  const stap = prepared.source.stepIds[`task:${taak.id}`]!;
+  assert.equal(historyRefOf(prepared.bytes, stap), Number(history[1]), 'de bewerkte taak houdt de 0.1-history');
+  assert.equal(lineOf(prepared.bytes, Number(history[1])), lineOf(encode(bron), Number(history[1])), 'de vastgelegde history blijft byte-gelijk');
+  const terug = await openInStore(prepared.bytes);
+  assert(terug.store.getState().tasks.some(t => t.name === naam), 'de nieuwe naam leest terug');
+});
+
+const VILLA = text('tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc');
+const VILLA_TAAK = "#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',#6,'Bouwplaats inrichten','$'";
+const HEKKEN = 'Hekken \\X2\\2014\\X0\\ poort';
+const villaMet = (history: string, extra: readonly string[]) => withLines(VILLA.replace(VILLA_TAAK,
+  `#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',${history},'Bouwplaats inrichten','Hekken \\X2\\2014\\X0\\ poort'`), extra);
+const VILLA_REVIT = villaMet('#9003', ["#9001=IFCORGANIZATION($,'Autodesk',$,$,$);", "#9002=IFCAPPLICATION(#9001,'2026','Revit','REVIT');",
+  '#9003=IFCOWNERHISTORY(#3,#9002,$,.ADDED.,$,$,$,1);']);
+const VILLA_ZONDER = villaMet('$', ["#9001=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');"]);
+const hekkenVan = (o: Opened) => o.store.getState().tasks.find(t => t.name === 'Bouwplaats inrichten')?.description;
+const saveAs = async (o: Opened, ms: number) => (o.store.getState().ifcSource
+  ? (await saveLater(o, ms)).bytes : encode(writeIFC(cloneDomain(o.snapshot(o.store)))));
+
+for (const [label, bron] of [['een Revit-history op #42', VILLA_REVIT], ['#42 zonder history en een losse 0.2-applicatie', VILLA_ZONDER]] as const) {
+  const omschrijving = 'Hekken — poort';
+  for (const foreign of [false, true]) {
+    await check(`ronde 10, punt ${label.startsWith('een Revit') ? 1 : 2}: v2026.7.7 met ${label}, flag ${foreign ? 'aan' : 'uit'}: Opslaan als en heropenen houden de standaard gecodeerde omschrijving`, async () => {
+      assert(bron.includes(`'${HEKKEN}'`), 'de bron draagt de \\X2\\-reeks');
+      const opened = await openInStore(encode(bron), 'villa.ifc', { ifcForeignContent: foreign });
+      assert.equal(hekkenVan(opened), omschrijving, 'na openen');
+      opened.store.getState().setProject({ description: 'Projectomschrijving ronde 10' });
+      const eerste = await saveAs(opened, PLUS_30_DAGEN);
+      writeIfcPair(`ronde10-villa-${label.startsWith('een Revit') ? 'revit' : 'zonder'}-${foreign ? 'aan' : 'uit'}`, 'bron', encode(bron), eerste);
+      for (const flag of [false, true]) {
+        const terug = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: flag });
+        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [omschrijving, 'Projectomschrijving ronde 10'],
+          `na Opslaan als met de flag ${foreign ? 'aan' : 'uit'} en heropenen met de flag ${flag ? 'aan' : 'uit'}`);
+      }
+      const heropend = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: foreign });
+      heropend.store.getState().setProject({ description: 'Tweede opslag ronde 10' });
+      const tweede = await saveAs(heropend, 2 * PLUS_30_DAGEN);
+      for (const flag of [false, true]) {
+        const terug = await openInStore(tweede, 'villa.ifc', { ifcForeignContent: flag });
+        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [omschrijving, 'Tweede opslag ronde 10'],
+          `na de tweede opslag, heropend met de flag ${flag ? 'aan' : 'uit'}`);
+      }
+    });
+  }
+}
+
+const SHARE = '\\\\server\\share';
+const VILLA_GROOT_ID = withLines(VILLA
+  .replace("#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','$'", () => `#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','${SHARE}'`),
+['#2147483648=IFCORGANIZATION($,\'Losse organisatie\',$,$,$);']);
+for (const foreign of [false, true]) {
+  await check(`ronde 14, punt 1: v2026.7.7 met een STEP-id boven de grens van de scanner en een netwerkpad van OPS 0.1, flag ${foreign ? 'aan: openen weigert veilig' : 'uit: leest gewone STEP, en hernoemen, Opslaan als en heropenen verliezen niets meer'}`, async () => {
+    assert(VILLA_GROOT_ID.includes(`'${SHARE}'`) && VILLA_GROOT_ID.includes('#2147483648='), 'de bron draagt het netwerkpad en het grote id');
+    if (foreign) {
+      await assert.rejects(openInStore(encode(VILLA_GROOT_ID), 'villa.ifc', { ifcForeignContent: true }), (e: unknown) => e instanceof IfcForeignOpenError);
+      return;
+    }
+    const gelezen = '\\server\\share';
+    const bomen = (o: Opened) => o.store.getState().tasks.find(t => t.name.startsWith('Bomen beschermen'))?.description;
+    const opened = await openInStore(encode(VILLA_GROOT_ID), 'villa.ifc', { ifcForeignContent: false });
+    assert.equal(bomen(opened), gelezen, 'na openen: gewone STEP, één backslash minder dan OPS 0.1 bedoelde');
+    opened.store.getState().updateTask(taskId(opened, 'Bomen beschermen'), { name: 'Bomen beschermen R' });
+    const eerste = await saveAs(opened, PLUS_30_DAGEN);
+    for (const flag of [false, true]) {
+      const terug = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: flag });
+      assert.deepEqual([bomen(terug), terug.store.getState().tasks.some(t => t.name === 'Bomen beschermen R')], [gelezen, true],
+        `na Opslaan als en heropenen met de flag ${flag ? 'aan' : 'uit'}`);
+      const tweede = await saveAs(terug, 2 * PLUS_30_DAGEN);
+      assert.equal(bomen(await openInStore(tweede, 'villa.ifc', { ifcForeignContent: flag })), gelezen, `na een tweede opslag met de flag ${flag ? 'aan' : 'uit'}`);
+    }
+  });
+}
+
+const BONSAI_OPS_PSET = withLines(text('tests/fixtures/ifc-foreign/bonsai-4d.ifc').replace("#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',#29,'Wand A bouwen',$,",
+  "#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',#29,'Wand A bouwen','Hekken \\X2\\2014\\X0\\ poort',"), [
+  "#90080=IFCPROPERTYSINGLEVALUE('Bron',$,IFCLABEL('extern'),$);",
+  "#90081=IFCPROPERTYSET('3OpsExternalMetadata00',#5,'OPS_ExternalMetadata',$,(#90080));",
+  '#90082=IFCRELDEFINESBYPROPERTIES(\'3OpsExternalMetadataRl\',#5,$,$,(#6),#90081);']);
+const zonderModel = (content: string) => {
+  const idOf = (line: string) => line.slice(0, line.indexOf('='));
+  const isRecord = (line: string) => /^#\d+=/.test(line);
+  let lines = content.split('\n');
+  const gone = new Set(lines.filter(l => IFC_BUILDING_MODEL_TYPES.has(/^#\d+=(\w+)\(/.exec(l)?.[1] ?? '')).map(idOf));
+  for (;;) {
+    lines = lines.filter(l => !(isRecord(l) && gone.has(idOf(l))));
+    const ids = new Set(lines.filter(isRecord).map(idOf));
+    const dangling = lines.filter(l => isRecord(l) && (l.slice(l.indexOf('=')).match(/#\d+/g) ?? []).some(r => !ids.has(r)));
+    if (dangling.length === 0) return lines.join('\n');
+    for (const l of dangling) gone.add(idOf(l));
+  }
+};
+const STREEPJE = 'Hekken — poort';
+const wandVan = (o: Opened) => o.store.getState().tasks.find(t => t.name.startsWith('Wand A bouwen'))?.description;
+
+const ONGEBRUIKT_01 = ["#90090=IFCAPPLICATION(#2,'0.1','Open Planner Studio','OPS');"];
+const LOZE_HISTORY_01 = [...ONGEBRUIKT_01, '#90091=IFCOWNERHISTORY(#3,#90090,$,.ADDED.,$,$,$,1767268800);'];
+for (const [extra, variant] of [[[], 'zonder OPS-applicatie'], [ONGEBRUIKT_01, 'met een ongebruikte OPS 0.1-applicatie'],
+  [LOZE_HISTORY_01, 'met een OPS 0.1-applicatie achter een ongebruikte history']] as const) for (const [label, basis, foreign] of [
+  ['met model, flag aan', BONSAI_OPS_PSET, true], ['zonder model, flag aan', zonderModel(BONSAI_OPS_PSET), true],
+  ['zonder model, flag uit', zonderModel(BONSAI_OPS_PSET), false]] as const) {
+  const bron = withLines(basis, extra);
+  await check(`ronde ${extra.length ? 12 : 11}, punt 1: IfcOpenShell-bestand met een OPS_-pset ${variant} (${label}): Opslaan als en heropenen houden het streepje`, async () => {
+    const opsApps = opsAppLines(encode(bron));
+    assert(bron.includes("'OPS_ExternalMetadata'") && bron.includes("'IfcOpenShell');") && opsApps.length === (extra.length ? 1 : 0)
+      && opsApps.every(l => l.includes(",'0.1',")) && !/,#90091,/.test(bron), `een ander programma, een OPS_-pset, ${variant}`);
+    assert.equal(/=IFCWALL\(/.test(bron), label.startsWith('met'), 'het model is er wel of niet');
+    const opened = await openInStore(encode(bron), 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.equal(wandVan(opened), STREEPJE, 'na openen leest #104 het streepje');
+    opened.store.getState().updateTask(taskId(opened, 'Wand A bouwen'), { name: 'Wand A bouwen R' });
+    const eerste = await saveAs(opened, PLUS_30_DAGEN);
+    assert(!decode(eerste).includes('\\\\X2\\\\'), 'geen verdubbelde backslashes in de uitvoer');
+    for (const flag of label.startsWith('met') ? [true] : [false, true]) {
+      const terug = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: flag });
+      assert.deepEqual([terug.store.getState().tasks.find(t => t.name === 'Wand A bouwen R')?.description], [STREEPJE], `heropend met de flag ${flag ? 'aan' : 'uit'}`);
+    }
+    const heropend = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: foreign });
+    heropend.store.getState().setProject({ description: 'Tweede opslag ronde 11' });
+    const tweede = await saveAs(heropend, 2 * PLUS_30_DAGEN);
+    assert(!decode(tweede).includes('\\\\X2\\\\'), 'ook na de tweede opslag niet');
+    const laatst = await openInStore(tweede, 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.deepEqual([wandVan(laatst), laatst.store.getState().project.description], [STREEPJE, 'Tweede opslag ronde 11'], 'na de tweede opslag');
+  });
+}
+
+const B108 = "#108=IFCTASK('3nYnvm_qVbnd$Ai6Exqj91',#107,'Wand B bouwen',";
+const BONSAI_ACTIEVE_01 = withLines(zonderModel(BONSAI_OPS_PSET).replace(B108, B108.replace(',#107,', ',#90097,')), [
+  "#90095=IFCAPPLICATION(#2,'0.2','Open Planner Studio','OPS');", "#90096=IFCAPPLICATION(#2,'0.1','Open Planner Studio','OPS');",
+  '#90097=IFCOWNERHISTORY(#3,#90096,$,.ADDED.,$,$,$,1767268800);']);
+for (const foreign of [false, true]) {
+  await check(`ronde 13: IfcOpenShell serialiseerde, OPS 0.1 bezit #108, een 0.2-applicatie vóór de 0.1-applicatie (flag ${foreign ? 'aan' : 'uit'}): #104 houdt het streepje ${foreign ? 'bij openen, en opslaan na hernoemen weigert getypeerd (knownbug 2813)' : 'na hernoemen, opslaan en heropenen'}`, async () => {
+    const bron = BONSAI_ACTIEVE_01;
+    assert(bron.includes(',#90097,\'Wand B bouwen\'') && /^FILE_NAME\(.*,'IfcOpenShell [^']*','IfcOpenShell [^']*',''\);$/m.test(bron) && !/=IFCWALL\(/.test(bron)
+      && bron.indexOf("'0.2','Open Planner Studio'") < bron.indexOf("'0.1','Open Planner Studio'"), 'de opzet van de reviewer');
+    const opened = await openInStore(encode(bron), 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.equal(wandVan(opened), STREEPJE, 'na openen leest #104 het streepje');
+    opened.store.getState().updateTask(taskId(opened, 'Wand A bouwen'), { name: 'Wand A bouwen R' });
+    if (foreign) {
+      await assert.rejects(saveAs(opened, PLUS_30_DAGEN), (e: unknown) => e instanceof MergeNeedsPhase2Error
+        && e.cases.length === 1 && e.cases[0].kind === 'niet-gedragen' && e.cases[0].sourceId === 108, 'knownbug 2813');
+      return;
+    }
+    const eerste = await saveAs(opened, PLUS_30_DAGEN);
+    assert(!decode(eerste).includes('\\\\X2\\\\'), 'geen verdubbelde backslashes in de uitvoer');
+    for (const flag of [false, true]) {
+      const terug = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: flag });
+      assert.equal(terug.store.getState().tasks.find(t => t.name === 'Wand A bouwen R')?.description, STREEPJE, `heropend met de flag ${flag ? 'aan' : 'uit'}`);
+    }
+  });
+}
+
+const BONSAI_PSET_01 = withLines(zonderModel(BONSAI_OPS_PSET)
+  .replace("#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',#29,", "#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',$,")
+  .replace("#90081=IFCPROPERTYSET('3OpsExternalMetadata00',#5,", "#90081=IFCPROPERTYSET('3OpsExternalMetadata00',#90091,"), LOZE_HISTORY_01);
+for (const commentaar of [false, true]) for (const foreign of [false, true]) {
+  await check(`ronde 14, opmerking 1: IfcOpenShell-kop ${commentaar ? 'met' : 'zonder'} commentaar vóór de haak van FILE_NAME, #104 zonder eigenaar, een pset op een OPS 0.1-history (flag ${foreign ? 'aan' : 'uit'}): het streepje blijft na hernoemen, Opslaan als en heropenen`, async () => {
+    const bron = commentaar ? BONSAI_PSET_01.replace('FILE_NAME(', 'FILE_NAME /* kop */ (') : BONSAI_PSET_01;
+    assert(bron.includes("#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',$,") && bron.includes("'3OpsExternalMetadata00',#90091,")
+      && bron.includes('FILE_NAME /* kop */ (') === commentaar && !/=IFCWALL\(/.test(bron), 'de opzet van de reviewer');
+    const opened = await openInStore(encode(bron), 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.equal(wandVan(opened), STREEPJE, 'na openen leest #104 het streepje');
+    opened.store.getState().updateTask(taskId(opened, 'Wand A bouwen'), { name: 'Wand A bouwen R' });
+    const eerste = await saveAs(opened, PLUS_30_DAGEN);
+    for (const flag of [false, true]) {
+      const terug = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: flag });
+      assert.equal(terug.store.getState().tasks.find(t => t.name === 'Wand A bouwen R')?.description, STREEPJE, `heropend met de flag ${flag ? 'aan' : 'uit'}`);
+    }
+  });
+}
+
+await check('ronde 11, punt 2a: projectinstellingen in een IFCPROPERTYSETDEFINITIONSET aan het project tellen zoals een directe verwijzing', async () => {
+  const bron = OUD_DUBBEL.replace("#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Contractor'),$);", "#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Opgeslagen auteur'),$);");
+  const verpakt = bron.replace("#184=IFCRELDEFINESBYPROPERTIES('0zb3H$8vmQwuiRsOtbGYfn',#9282,$,$,(#13),#183);",
+    "#184=IFCRELDEFINESBYPROPERTIES('0zb3H$8vmQwuiRsOtbGYfn',#9282,$,$,(#13),IFCPROPERTYSETDEFINITIONSET((#183)));");
+  assert(bron !== OUD_DUBBEL && verpakt !== bron, 'de bronnen zijn aangepast');
+  const auteur = async (content: string) => (await openInStore(encode(content), 'bron.ifc', { ifcForeignContent: true })).store.getState().project.author;
+  assert.deepEqual([await auteur(bron), await auteur(verpakt)], ['Opgeslagen auteur', 'Opgeslagen auteur'], 'direct en verpakt dezelfde opgeslagen auteur');
+});
+
+const COMMENTAAR = text(RENAME_FIXTURE).replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');")
+  .replace('#6=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793100000,#3,#5,1793014266);', "#6 = IFCOWNERHISTORY ( #3 , /* #999999 O'Brien */ #5 , $ , .MODIFIED. , 1793100000 , #3 , #5 , 1793014266 ) ;");
+const commentaarRegel = (bytes: Uint8Array) => /^#6 = IFCOWNERHISTORY \(.*$/m.exec(decode(bytes))?.[0];
+
+await check("ronde 10, punt 3b: een apostrof en een #-verwijzing in STEP-commentaar in de 0.1-history blokkeren de opslag niet", async () => {
+  assert(commentaarRegel(encode(COMMENTAAR))?.includes("/* #999999 O'Brien */"), 'de bron draagt het commentaar, met een verwijzing en een apostrof erin');
+  const opened = await openInStore(encode(COMMENTAAR));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().updateTask(taskId(opened, 'Build masonry walls'), { name: 'Build masonry walls C' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('ronde10-commentaar', 'bron', source.bytes, prepared.bytes);
+  assert.equal(commentaarRegel(prepared.bytes), commentaarRegel(source.bytes), '#6 staat met commentaar en al byte-gelijk in de uitvoer');
+  assert.equal(historyRefOf(prepared.bytes, 63), 6, '#63 houdt de 0.1-history');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openInStore(prepared.bytes);
+  reopened.store.getState().setProject({ description: 'tweede opslag' });
+  const again = await saveLater(reopened, 2 * PLUS_30_DAGEN);
+  assert.equal(commentaarRegel(again.bytes), commentaarRegel(source.bytes), '#6 blijft na de tweede opslag byte-gelijk');
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  for (const foreign of [true, false]) {
+    const r = (await openInStore(again.bytes, 'bron.ifc', { ifcForeignContent: foreign })).store.getState();
+    assert(r.tasks.some(x => x.name === 'Build masonry walls C'), `de naam leest terug met de flag ${foreign ? 'aan' : 'uit'}`);
+  }
+});
+
+const ANDERE_PARTIJ = ["#90030=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Andere auteur'),$);",
+  "#90031=IFCPROPERTYSINGLEVALUE('Organization',$,IFCTEXT('Ander bedrijf'),$);",
+  "#90032=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCTEXT('Andere naam'),$);",
+  "#90033=IFCPROPERTYSINGLEVALUE('ProjectDescription',$,IFCTEXT('Andere omschrijving'),$);"];
+const metInstellingen = (content: string, members: string) => withLines(content.replace(
+  "#183=IFCPROPERTYSET('1rq$5WVd55KZSy8k2ZiFBY',#6,'OPS_ProjectSettings',$,(#175,#176,#177,#178,#179,#180,#181,#182));",
+  `#183=IFCPROPERTYSET('1rq$5WVd55KZSy8k2ZiFBY',#6,'OPS_ProjectSettings',$,(#175,#176,#177,#178,#179,#180,#181,#182,${members}));`),
+  ANDERE_PARTIJ.filter(line => members.split(',').includes(line.slice(0, line.indexOf('=')))));
+
+await check('ronde 8 en 9, punt 2: met de flag uit wint Author/Organization in de projectinstellingen alleen met het merkteken van de merge', async () => {
+  const party = (o: Opened) => [o.store.getState().project.author, o.store.getState().project.company];
+  const huis = text('public/examples/showcase-verbouwing-eengezinswoning.ifc');
+  for (const [label, members, history] of [['auteur en bedrijf', '#90030,#90031', 'NOCHANGE'], ['het blok van vier', '#90030,#90031,#90032,#90033', 'NOCHANGE'],
+    ['het blok van vier met een vastgelegde history', '#90030,#90031,#90032,#90033', 'MODIFIED'],
+    ['het blok van vier met een vreemde pset aan een taak', '#90030,#90031,#90032,#90033', 'VREEMD'],
+    ['het blok van vier met een vreemde pset aan een taak en een vastgelegde history', '#90030,#90031,#90032,#90033', 'VREEMD_MODIFIED']] as const) {
+    const vastgelegd = SHOWCASE_VASTGELEGD.replace(/^#90006=IFCWALL\(.*\n/m, '').replace(/^#9000[1-5]=.*\n/gm, '');
+    const vreemd = SHOWCASE_EXTERNE_PSET.split('\n').filter(line => /^#9000[1-9]=/.test(line)).map(line => line.replace(',(#13),#90008);', ',(#63),#90008);'));
+    const basis = history === 'NOCHANGE' ? huis : history === 'MODIFIED' ? vastgelegd
+      : withLines(history === 'VREEMD' ? huis : vastgelegd, vreemd);
+    const bron = metInstellingen(basis, members);
+    assert.notEqual(bron, withLines(huis, ANDERE_PARTIJ), `${label}: de instellingen zijn aangevuld`);
+    const off = await openInStore(encode(bron), 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual(party(off), ['Contractor', 'Van Dijk Construction BV'], `${label}: een gewoon eigen bestand houdt de owner history`);
+    assert.equal(off.store.getState().project.name, 'Refurbishment & Extension of a Family Home', `${label}: en de naam van het IfcProject`);
+    off.store.getState().setProject({ description: 'alleen de omschrijving' });
+    const saved = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+    assert.equal(personNameOf(saved, historyFields(saved, historyRefOf(saved, 13)).user), 'Contractor', `${label}: Opslaan als schrijft de auteur van de owner history`);
+    const back = await openInStore(saved, 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual([...party(back), back.store.getState().project.description], ['Contractor', 'Van Dijk Construction BV', 'alleen de omschrijving'],
+      `${label}: en heropenen met de flag uit leest dat terug`);
+  }
+  const opened = await openInStore(encode(SHOWCASE_EXTERNE_PSET));
+  opened.store.getState().setProject({ author: 'Nieuwe auteur', company: 'Nieuw bedrijf' });
+  const merged = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(decode(merged.bytes).match(/IFCPROPERTYSINGLEVALUE\('ProjectDataInSettings',\$,IFCBOOLEAN\(\.T\.\),\$\)/g)?.length, 1,
+    'de merge schrijft het merkteken naast auteur en bedrijf');
+  const off = await openInStore(merged.bytes, 'bron.ifc', { ifcForeignContent: false });
+  assert.deepEqual(party(off), ['Nieuwe auteur', 'Nieuw bedrijf'], 'uitvoer van de merge met een vreemd deel: de instellingen dragen auteur en bedrijf');
+  const zonder = decode(merged.bytes).replace(/IFCPROPERTYSINGLEVALUE\('ProjectDataInSettings',\$,IFCBOOLEAN\(\.T\.\),\$\)/, "IFCPROPERTYSINGLEVALUE('ProjectDataInSettings',$,IFCBOOLEAN(.F.),$)");
+  assert.notDeepEqual(party(await openInStore(encode(zonder), 'bron.ifc', { ifcForeignContent: false })), ['Nieuwe auteur', 'Nieuw bedrijf'],
+    'zonder het merkteken op waar geldt de owner history, zoals op main');
+  off.store.getState().setProject({ description: 'na de merge' });
+  const saved = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+  assert.deepEqual(party(await openInStore(saved, 'bron.ifc', { ifcForeignContent: false })), ['Nieuwe auteur', 'Nieuw bedrijf'], 'en blijven na Opslaan als met de flag uit');
+});
+
+const TAAK_TITEL = ["#90040=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCTEXT('Alternate task title'),$);",
+  "#90041=IFCPROPERTYSINGLEVALUE('ProjectDescription',$,IFCTEXT('Alternate task description'),$);",
+  "#90042=IFCPROPERTYSET('5kq9VpZ8f4XxE3v$wQ2Lm4',#6,'OPS_ProjectSettings',$,(#90040,#90041));",
+  "#90043=IFCRELDEFINESBYPROPERTIES('6kq9VpZ8f4XxE3v$wQ2Lm5',#6,$,$,(#63),#90042);"];
+
+await check('ronde 8, punt 3: naam en omschrijving uit de instellingen komen alleen uit de set van het project, niet uit een set aan een taak', async () => {
+  const opened = await openInStore(encode(SHOWCASE_EXTERNE_PSET));
+  opened.store.getState().setProject({ name: 'Projectnaam uit de merge', description: 'Omschrijving uit de merge' });
+  const merged = await saveLater(opened, PLUS_30_DAGEN);
+  const bron = encode(withLines(decode(merged.bytes), TAAK_TITEL));
+  const meta = (o: Opened) => [o.store.getState().project.name, o.store.getState().project.description];
+  for (const foreign of [false, true]) {
+    const o = await openInStore(bron, 'bron.ifc', { ifcForeignContent: foreign });
+    assert.deepEqual(meta(o), ['Projectnaam uit de merge', 'Omschrijving uit de merge'], `met de flag ${foreign ? 'aan' : 'uit'}: de set aan taak #63 telt niet`);
+  }
+  const off = await openInStore(bron, 'bron.ifc', { ifcForeignContent: false });
+  off.store.getState().setProject({ description: 'alleen de omschrijving' });
+  const saved = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+  assert.deepEqual(meta(await openInStore(saved, 'bron.ifc', { ifcForeignContent: false })), ['Projectnaam uit de merge', 'alleen de omschrijving'],
+    'Opslaan als met de flag uit en heropenen houdt de projectnaam');
 });
 
 await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {

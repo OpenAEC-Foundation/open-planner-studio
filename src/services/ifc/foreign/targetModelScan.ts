@@ -85,9 +85,6 @@ export class TargetModelScanner {
   private phase = Phase.Find;
   private readonly grammar = new StepFileGrammar(true);
   private readonly finder = new StepDataSectionFinder(true);
-  private readonly literalFinder = new StepDataSectionFinder(true, true);
-  private literalEnd = -1;
-  private literalStrings = false;
   private mainEnd = -1;
   private prefix = new Uint8Array(256);
   private prefixLength = 0;
@@ -228,15 +225,13 @@ export class TargetModelScanner {
       this.headByte(b);
       if (this.result !== null) return false;
     }
-    if (this.literalFinder.step(b, abs) && this.literalEnd < 0) this.literalEnd = abs + 1;
     const hit = this.finder.step(b, abs);
     if (hit && this.mainEnd < 0) this.mainEnd = abs + 1;
     return hit;
   }
 
   private get lineEnd(): number {
-    const finder = this.grammar.failed || this.grammar.literalStrings ? this.literalFinder : this.finder;
-    return finder.anchored < 0 ? -1 : finder.anchored + DATA_SEMI_LENGTH;
+    return this.finder.anchored < 0 ? -1 : this.finder.anchored + DATA_SEMI_LENGTH;
   }
 
   private headOnly(chunk: Uint8Array, start: number, base: number): void {
@@ -372,8 +367,7 @@ export class TargetModelScanner {
   }
 
   private followMain(atEof: boolean, valid: boolean): boolean {
-    this.literalStrings = this.grammar.failed || this.grammar.literalStrings;
-    const dataEnd = this.ownDataEnd >= 0 ? this.ownDataEnd : this.literalStrings ? this.literalEnd : this.mainEnd;
+    const dataEnd = this.ownDataEnd >= 0 ? this.ownDataEnd : this.mainEnd;
     const end = dataEnd >= 0 ? dataEnd : atEof ? this.lineEnd : -1;
     if (end < 0) {
       if (!atEof) return false;
@@ -512,7 +506,7 @@ export class TargetModelScanner {
         this.dataByte(b, abs);
         return;
       case Strip.Str:
-        this.stringState = stepString(this.stringState, b, this.literalStrings);
+        this.stringState = stepString(this.stringState, b);
         if (this.stringState !== StepStringState.End) return;
         this.strip = Strip.Code;
         this.unit(QUOTE, abs);

@@ -71,6 +71,7 @@ const health = async (port) => (await fetch(`http://127.0.0.1:${port}/healthz`))
 
 const example = readFileSync(join(here, '..', '..', 'examples', '01-grachtenpand-amsterdam.ifc'), 'utf8');
 const markerIfc = readFileSync(join(here, 'fixtures', 'log-marker.ifc'), 'utf8');
+const oldOpsIfc = readFileSync(join(here, '..', '..', 'tests', 'planning', 'fixtures', 'h7-kalender-oude-writer.ifc'), 'utf8');
 ok('0 de fixture bevat het merkteken', markerIfc.includes(MARKER));
 
 const srv = startServer();
@@ -138,6 +139,16 @@ try {
   ok('4b stderr bevat het merkteken niet en is leeg', !srv.out.stderr.includes(MARKER) && srv.out.stderr === '', srv.out.stderr.slice(0, 200));
   const nonJson = srv.out.stdout.split('\n').filter((l) => l && !l.startsWith('{'));
   ok('4c elke stdout-regel is JSON', nonJson.length === 0, nonJson.slice(0, 2).join(' | '));
+
+  const oldOps = await fetch(`http://127.0.0.1:${port}/v1/schedule`, {
+    method: 'POST', body: oldOpsIfc, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/x-step' },
+  });
+  const oldOpsBody = await oldOps.json();
+  const unreadable = oldOpsBody.warnings?.filter((w) => w.code === 'OPS_JSON_UNREADABLE');
+  ok('4d een OPS 0.1-bestand meldt de onleesbare LibraryOrigin met kalender-id en naam', oldOps.status === 200
+    && unreadable?.length === 1 && unreadable[0].ids.length === 1 && unreadable[0].detail === 'Bouwkalender NL (LibraryOrigin)',
+    `${oldOps.status} ${JSON.stringify(unreadable)}`);
+  ok('4e de merkteken-fixture meldt dat niet', !firstBody.warnings?.some((w) => w.code === 'OPS_JSON_UNREADABLE'));
 
   const t0 = Date.now();
   const slow = await rawRequest(port, `${postHead(port, 1000)}ISO-10303-21;`, { ms: 6000 });

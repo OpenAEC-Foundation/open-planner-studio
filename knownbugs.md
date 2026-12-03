@@ -5027,6 +5027,13 @@ en noem het in je rapport of PR-tekst.
       document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
       Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
 
+2813. **De merge weigert een planning van een ander pakket waarin een taak aan een OPS 0.1-history hangt, zodra een andere taak
+      wijzigt.** `prepareIfcWrite` (`foreign/mergeWriter.ts`) gooit `merge-needs-phase2` `niet-gedragen` op die taak
+      (`recordedFields`): de writer schrijft haar als eigen OPS-taak met alle rekenvelden, terwijl (b) in `planRestores`
+      (`lossCheck.ts`) de lege `IfcTaskTime`-slots van de bron terugzet. Gezien met de opzet van review 13 van #1451 (Bonsai,
+      #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
+      Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
@@ -7991,10 +7998,10 @@ en noem het in je rapport of PR-tekst.
 
 2448. **Na het wissen in een eigen bestand met model blijft de dubbele `IfcApplication` OPS staan als de bewaarde OPS-applicatie in de bron de letterlijke tekstmarker `'0.1'` heeft.**
       In een bestand van een oude versie (zoals `tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc`) staat de
-      bewaarde OPS-applicatie met `Version '0.1'`. Die marker is geen releaseversie maar de tekstcodering van de schrijver:
-      `'0.1'` leest de lezer als letterlijke tekst, `'0.2'` als STEP-escaped tekst (`ifcPsets.ts`, `stepScanner.ts`,
-      `ifcReader.ts`). Hergebruik van dat record zou de nieuwe owner history op letterlijke tekst zetten terwijl de writer
-      escaped schrijft, dus de merge schrijft eigen `'0.2'`-records en het bestand houdt twee `ApplicationIdentifier 'OPS'`
+      bewaarde OPS-applicatie met `Version '0.1'`. Die marker was de tekstcodering van de schrijver; sinds fixronde 14 van
+      #1451 leest elke lezer alle tekst als gewone STEP, maar de merge hergebruikt alleen een applicatie met
+      `OPS_APP_VERSION` (`mergeWriter.ts`, het zoeken naar een dubbele applicatie). Een oudere app leest een `'0.1'`-record
+      nog letterlijk; daarom schrijft de merge eigen `'0.2'`-records en houdt het bestand twee `ApplicationIdentifier 'OPS'`
       (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
       `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
       tekst en haar marker samen migreren naar `'0.2'`. — B

@@ -31,6 +31,9 @@ const FOREIGN = join(root, 'tests/fixtures/ifc-foreign');
 const text = (name: string) => readFileSync(join(root, name), 'utf8');
 const bytesOf = (content: string) => new TextEncoder().encode(content);
 const BONSAI = text('tests/fixtures/ifc-foreign/bonsai-4d.ifc');
+const VILLA_ZONDER = text('tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc')
+  .replace("#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',#6,'Bouwplaats inrichten','$'", "#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',$,'Bouwplaats inrichten','Hekken \\X2\\2014\\X0\\ poort'")
+  .replace(/ENDSEC;(?![\s\S]*ENDSEC;)/, "#9001=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');\nENDSEC;");
 const OWN = text('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
 const PLAIN = text('public/examples/03-kantoorgebouw-zuidas.ifc');
 
@@ -60,7 +63,7 @@ function expectedSlots(index: StepIndex): Map<number, SourcePieceSlots> {
   const out = new Map<number, SourcePieceSlots>();
   const read = (chunk: number): SourcePieceSlots | undefined => {
     const args = index.argTokens(chunk);
-    if (!args || index.literalText(chunk)) return undefined;
+    if (!args) return undefined;
     const table = slotTableOf(index.type(chunk), args);
     if (!table || args.length !== table.slots.length) return undefined;
     if (table.slots.some((slot, k) => table.positions(args)[slot.key] !== k)) return undefined;
@@ -136,7 +139,7 @@ await check('elk corpusbestand met een vreemd deel: precies de D- en R-stukken v
   assert(withSlots >= 10, `${withSlots} bestanden met sourceSlots`);
 });
 
-await check('een oude lay-out en de oude letterlijke codering: die tokens bewaart de bron niet', async () => {
+await check('een oude lay-out bewaart geen tokens; een stuk aan een OPS-0.1-history en een stuk zonder history bewaren ze ongewijzigd', async () => {
   const old = BONSAI.replace("#100=IFCTASK('2lNOVVAc3x$DPP3aHgo958',#99,'Ruwbouw',$,$,'1',$,$,$,.F.,$,$,.NOTDEFINED.);",
     "#100=IFCTASK('2lNOVVAc3x$DPP3aHgo958',#99,'Ruwbouw',$,$,'1',$,$,.F.,$,$,.NOTDEFINED.);");
   assert.notEqual(old, BONSAI);
@@ -145,10 +148,20 @@ await check('een oude lay-out en de oude letterlijke codering: die tokens bewaar
   assert.equal(slots.has(100), false, 'een taak met 12 argumenten: geen tokens');
   assert.equal(slots.has(104), true, 'de andere taken wel');
   const literal = scanForeignStep(bytesOf(text('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc')));
-  const literalChunks = Array.from({ length: literal.count }, (_, c) => c).filter(c => literal.isEntity(c) && literal.literalText(c)
+  const withTable = Array.from({ length: literal.count }, (_, c) => c).filter(c => literal.isEntity(c)
     && slotTableOf(literal.type(c), literal.argTokens(c) ?? []) !== undefined);
-  assert(literalChunks.length > 0, 'het oude eigen bestand heeft stukken met de oude letterlijke codering');
-  assert.equal(scanSourceSlots(literal, literalChunks).size, 0, 'geen tokens uit een stuk met de oude letterlijke codering');
+  const legacySlots = scanSourceSlots(literal, withTable);
+  assert(legacySlots.size > 0, 'stukken aan een OPS-0.1-history bewaren hun tokens');
+  for (const [id, piece] of legacySlots) {
+    assert.deepEqual([...piece.slots.values()], literal.argTokens(literal.chunkOf(String(id))), `#${id} byte-gelijk, zonder omzetting`);
+  }
+  assert(VILLA_ZONDER.includes("#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',$,") && VILLA_ZONDER.includes('#9001=IFCAPPLICATION'), 'de Villa-bron is aangepast');
+  const villa = scanForeignStep(bytesOf(VILLA_ZONDER));
+  const ownerless = villa.chunkOf('42');
+  const piece = scanSourceSlots(villa, [ownerless]).get(42);
+  assert(piece, '#42 bewaart zijn tokens');
+  const tokens = villa.argTokens(ownerless)!;
+  assert.deepEqual([...piece.slots.values()], tokens, 'byte-gelijk, zonder omzetting');
 });
 
 await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een lege kaart; met de flag uit geen bron', async () => {

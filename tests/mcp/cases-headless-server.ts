@@ -41,7 +41,7 @@ import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import { writeCSV } from '@/services/csv/csvWriter';
 import { externalClientChecks, connectClient, type AppProbe } from './externalClient';
 import {
-  foreignCorpus, foreignWorkMethodSource, oldOwnSource, ownCorpus, slotCaseLabel, slotCaseSpecs, slotCorpus, slotValueIn, OLD_TASK_NAME,
+  foreignCorpus, foreignWorkMethodSource, oldOwnSource, ownCorpus, slotCaseLabel, slotCaseSpecs, slotCorpus, slotValueIn, OLD_TASK_NAME, OLD_TASK_READ,
   REVIEW_WORK_METHOD,
 } from './headlessCorpus';
 import { IFC_SLOT_TABLES } from '@/services/ifc/ifcSlotTables';
@@ -1303,12 +1303,18 @@ test('B stdio knownbug 1136: de losse server neemt een externe pset en een gebou
     assert(readFileSync(join(work, `${name}-bron.ifc`)).equals(bytes), `${name}: de bron is bytegelijk`);
   }
   writeFileSync(join(work, 'oude-bron.ifc'), oldOwnSource(ROOT));
-  await ok(stdio, 'planner_import_schedule', { path: '~/oude-bron.ifc' });
+  const oldSource = await ok(stdio, 'planner_import_schedule', { path: '~/oude-bron.ifc' });
   const oldTasks = (await ok(stdio, 'planner_list_tasks', { limit: 1000 })).tasks as Array<{ name: string }>;
-  assertEq(oldTasks.find(t => t.name.startsWith('Set up '))?.name, OLD_TASK_NAME, 'oude eigen bron: de letterlijke taaknaam, zoals main 51b9cac22');
+  assertEq(oldTasks.find(t => t.name.startsWith('Set up '))?.name, OLD_TASK_READ, 'oude eigen bron: de taaknaam als gewone STEP (eigenaarsbesluit 2026-12-03)');
   const oldExport = await ok(stdio, 'planner_export_ifc', { path: '~/oude-bron-kopie.ifc' });
-  assertEq([oldExport.characters, oldExport.byteLength, readFileSync(join(work, 'oude-bron-kopie.ifc')).byteLength], [59171, undefined, 59171],
-    'oude eigen bron: de tekstroute van main, 59.171 tekens zoals main 51b9cac22');
+  assertEq([oldExport.characters, oldExport.byteLength, readFileSync(join(work, 'oude-bron-kopie.ifc')).byteLength], [59163, undefined, 59163],
+    'oude eigen bron: de tekstroute, 8 tekens minder dan main 51b9cac22, dat de naam letterlijk las en de backslashes verdubbelde');
+  assertEq(readFileSync(join(work, 'oude-bron-kopie.ifc'), 'utf8').includes(`'${OLD_TASK_NAME}'`), true, 'oude eigen bron: de naam staat weer als gewone STEP in de kopie');
+  writeFileSync(join(work, 'oude-kalender.ifc'), readFileSync(join(ROOT, 'tests', 'planning', 'fixtures', 'h7-kalender-oude-writer.ifc')));
+  const oldCalendar = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender.ifc' });
+  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read and was left out: Bouwkalender NL (LibraryOrigin).'),
+    `OPS 0.1-kalender: de notice noemt de onleesbare LibraryOrigin (${String(oldCalendar.notice)})`);
+  assert(!String(oldSource.notice ?? '').includes('stored OPS value'), 'oude eigen bron zonder JSON-tekens: geen melding over een onleesbare OPS-waarde');
   assertEq(readdirSync(work).filter(f => f.includes('.ops-')), [], 'geen hulpbestand');
 });
 

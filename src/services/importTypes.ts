@@ -18,6 +18,11 @@ import type { IfcSource } from './ifc/foreign/ifcSource';
 
 type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
 
+export interface UnreadableOpsJson {
+  readonly label: string;
+  readonly ids: readonly string[];
+}
+
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
   endMarkerSeen: boolean;
@@ -348,6 +353,7 @@ export interface ImportResult {
   ifcSource?: IfcSource;
   /** IFC2X3 zonder model via de bytes-route: §4.11 staat alleen planning toe, met verliesmelding bij openen. */
   ifcLegacySchemaLoss?: true;
+  ifcUnreadableJson?: readonly UnreadableOpsJson[];
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset
    *  `OPS_RecoveryForeignSource`, de vingerafdruk van een bron met een vreemd deel (in een backup met het doel). Alleen
    *  crashherstel en de MCP-backup schrijven hem; een gewone opslag of export niet. Nooit schrijfinvoer. */

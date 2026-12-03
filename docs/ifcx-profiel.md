@@ -846,6 +846,7 @@ De velden die tot fixronde 4 buiten de vergelijking bleven:
 | `recordedTimes`, `xerOrigin`, `xerArchiveIssue` | nog niet gedragen, weigert de writer | volgen uit het XER-archief; zonder die inhoud geeft STEP ze niet terug |
 | `baselineOrphanGuids` | `openaec::ops::document.removedTasks` (sinds F3-2) | de GlobalId van een taak die niet meer bestaat en waar een baselinerij naar wijst; STEP geeft haar terug uit `TaskGuids` |
 | `xerMissingPlannedStarts`, `p6xmlReport`, `msProjectReport`, `sourceScheduleNotes`, `suggestedProfileId`, `ifcLegacySchemaLoss` | nog niet gedragen, weigert de writer | meldingen van andere lezers over hun bronbestand; de STEP-lezer geeft ze voor een eigen bestand niet terug, dus ze zijn er nooit |
+| `ifcUnreadableJson` | nog niet gedragen, weigert de writer | een openingsmelding: OPS-JSON in een STEP-bestand die na gewone decodering niet te lezen is (een oud 0.1-bestand of schade) en dus is weggelaten; het hoort niet bij het document |
 
 **`recordedFields` en R4.** De maat is de toestand van de app direct na openen, met de geschiedenis erbij (besluit
 van de technisch eigenaar, fixronde 7, letterlijk: "De maat is de toestand van de app direct na openen, met de

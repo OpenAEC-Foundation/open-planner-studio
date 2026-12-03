@@ -2,13 +2,12 @@ import { scanForeign, IFC_FOREIGN_SCAN_MAX_BYTES, type ForeignScanOutcome } from
 import { ForeignScanFailure, withScanWorker, type ForeignScanRunOptions } from './foreignScanRunner';
 import { driveTargetScan, scanTargetBytes, targetScanPush, type TargetModelScan, type TargetScanStep, type TargetSource } from './targetModelScan';
 import { StepScanError, utf8BomLength, type StepIndex } from './stepScanner';
+import { stepText } from '../stepLexical';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, hasOwnOrigin } from './classify';
 import { IFC_SLOT_TABLES, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_BASELINE_SCHEDULE_SLOTS, IFC_LIVE_SCHEDULE_SLOTS, workControlSlots } from '../ifcWorkControlSlots';
 import type { SlotPositions } from '../ifcSlotSoort';
-import { OPS_LEGACY_LITERAL_APP_VERSION } from '../ifcPsets';
-import { decodeStepText } from '../stepText';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 
 export type TargetForeignScan = TargetModelScan | 'foreign';
@@ -103,20 +102,10 @@ function slotRows(index: StepIndex): { rows: SlotRow[]; keyOf: Map<number, strin
 
 const isEmpty = (token: string | undefined) => token === undefined || token === '$';
 
-function readsLiterally(index: StepIndex): boolean {
-  let opsPset = false;
-  for (let i = 0; i < index.count; i++) {
-    const app = index.application(i);
-    if (app?.identifier === 'OPS') return app.version === OPS_LEGACY_LITERAL_APP_VERSION;
-    opsPset ||= index.type(i) === 'IFCPROPERTYSET' && (index.argTokens(i)?.[2] ?? '').startsWith("'OPS_");
-  }
-  return opsPset;
-}
-
-function valueOf(row: SlotRow, key: string, text: (row: SlotRow, token: string) => string): string {
+function valueOf(row: SlotRow, key: string): string {
   const token = row.args[row.at[key]];
   if (isEmpty(token)) return '$';
-  return token!.startsWith("'") ? `'${text(row, token!)}` : token!;
+  return token!.startsWith("'") ? `'${stepText(token!)}` : token!;
 }
 
 const LIVE_SCHEDULE_NAME_SLOT = `${IFC_SLOT_TABLES.find(table => table.slots === IFC_LIVE_SCHEDULE_SLOTS)!.naam}.name`;
@@ -124,12 +113,6 @@ const EARLIER_LIVE_SCHEDULE_NAME = "'Bouwplanning v1.0";
 
 function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
   const out = slotRows(written);
-  const writtenText = (row: SlotRow, token: string) => written.tokenText(row.chunk, token);
-  const literal = readsLiterally(source);
-  const sourceText = (_row: SlotRow, token: string) => {
-    const body = token.slice(1, -1).replace(/''/g, "'");
-    return literal ? body : decodeStepText(body);
-  };
   const constants = new Map<string, Set<string>>([[LIVE_SCHEDULE_NAME_SLOT, new Set([EARLIER_LIVE_SCHEDULE_NAME])]]);
   const twins = new Map<string, SlotRow>();
   for (const row of out.rows) {
@@ -138,7 +121,7 @@ function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
     for (const slot of row.table.slots) {
       const name = `${row.table.naam}.${slot.key}`;
       const values = constants.get(name) ?? new Set<string>();
-      values.add(valueOf(row, slot.key, writtenText));
+      values.add(valueOf(row, slot.key));
       constants.set(name, values);
     }
   }
@@ -151,13 +134,13 @@ function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
     const twinKey = src.keyOf.get(row.chunk);
     const twin = twinKey === undefined ? undefined : twins.get(twinKey);
     for (const slot of row.table.slots) {
-      const value = valueOf(row, slot.key, sourceText);
+      const value = valueOf(row, slot.key);
       if (value === '$') continue;
       const soort = foreign ? slot.soortVreemd ?? slot.soort : slot.soort;
       if (soort === 'verwijzing' || soort === 'afgeleid') continue;
       if (soort === 'constant') {
         if (slot.bronverwijzing || !constants.get(`${row.table.naam}.${slot.key}`)?.has(value)) return false;
-      } else if (foreign && (twin === undefined || valueOf(twin, slot.key, writtenText) !== value)) {
+      } else if (foreign && (twin === undefined || valueOf(twin, slot.key) !== value)) {
         return false;
       }
     }

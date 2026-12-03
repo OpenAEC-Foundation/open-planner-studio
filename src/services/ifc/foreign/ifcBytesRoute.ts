@@ -24,7 +24,7 @@ import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOut
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
-import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
+import type { StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -75,11 +75,9 @@ async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
-  if (fallback.kind === 'scanner' && fallback.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcForeignOpenError(fallback);
   const text = new TextDecoder('utf-8').decode(bytes);
   const result = await readIFCWithXerReconstruction(text, labels, {
     ...xerOptions(opts),
-    ...(fallback.kind === 'te-groot' ? { stepQuoteScanMaxBytes: opts.maxBytes } : {}),
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
@@ -105,7 +103,7 @@ export async function readIfcBytesDetailed(
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const grammar = readStepGrammar(readerText);
-  const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
+  const schemaName = readFileSchemaName(readerText);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);

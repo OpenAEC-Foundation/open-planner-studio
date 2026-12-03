@@ -67,7 +67,6 @@ const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 type StepGrammarState = 'running' | 'valid' | 'failed';
 export type StepGrammarRunMode = 'fast' | 'step';
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
-type StepMetadataField = 'version' | 'identifier' | 'pset';
 
 interface StepInstanceRecording {
   dataAt: number;
@@ -131,15 +130,6 @@ export class StepFileGrammar {
   private wordGap = false;
   private uriInData = false;
 
-  private meta: 'application' | 'pset' | undefined;
-  private capture: StepMetadataField | undefined;
-  private captured = '';
-  private appVersion = false;
-  private appIdentifier = false;
-  private opsApplicationLiteral: boolean | undefined;
-  private opsPset = false;
-  get literalStrings(): boolean { return this.opsApplicationLiteral ?? this.opsPset; }
-
   private result: StepGrammarState = 'running';
   private lex = Lex.Code;
   private stringState = StepStringState.Text;
@@ -182,9 +172,6 @@ export class StepFileGrammar {
     if (isStepControl(c)) {
       if (this.lex === Lex.Word) this.wordGap = true;
       else if (this.instStart >= 0 && this.lex !== Lex.Str) this.instExotic = true;
-      if (this.capture && this.stringState !== StepStringState.Quote && this.captured.length < 6) {
-        this.captured += String.fromCharCode(c);
-      }
       return;
     }
     this.lexStep(c, at);
@@ -201,7 +188,7 @@ export class StepFileGrammar {
       if (this.result === 'failed') return;
       const lex = this.lex;
       if (lex === Lex.Str) {
-        if (this.stringState === StepStringState.Text && !this.capture) {
+        if (this.stringState === StepStringState.Text) {
           let c = content.charCodeAt(i);
           while (c !== QUOTE && c !== BACKSLASH && ++i < n) c = content.charCodeAt(i);
           if (i === n) return;
@@ -317,7 +304,6 @@ export class StepFileGrammar {
     if (this.failed) return 'failed';
     if (this.sec !== Sec.End || this.p !== P.Stmt || this.lex !== Lex.Code) return this.fail(at);
     this.result = 'valid';
-    if (this.literalStrings) this.stopCollecting();
     return this.result;
   }
 
@@ -332,14 +318,7 @@ export class StepFileGrammar {
     switch (this.lex) {
       case Lex.Str:
         this.stringState = stepString(this.stringState, c);
-        if (this.stringState !== StepStringState.End) {
-          if (this.capture && this.captured.length < 6) this.captured += String.fromCharCode(c);
-          return;
-        }
-        if (this.capture === 'version') this.appVersion = this.captured === "0.1'";
-        if (this.capture === 'identifier') this.appIdentifier = this.captured === "OPS'";
-        if (this.capture === 'pset' && this.captured.startsWith('OPS_')) this.opsPset = true;
-        this.capture = undefined;
+        if (this.stringState !== StepStringState.End) return;
         this.lex = Lex.Code;
         break;
       case Lex.BinFirst:
@@ -508,12 +487,10 @@ export class StepFileGrammar {
   private plainParameters(text: string, from: number): number {
     let at = from;
     const depth = this.depth;
-    const metaAtTop = depth === 1 && this.meta !== undefined;
     const typed = this.stack[depth - 1] === Ctx.Typed;
     let params = this.params;
     while (at < text.length) {
       const c = text.charCodeAt(at);
-      if (c === QUOTE && metaAtTop && this.metadataField(params) !== undefined) break;
       const end = depth < DEPTH_MAX && isUpper(upper(c)) ? plainTypedValueEnd(text, at) : plainValueEnd(text, at, c);
       if (end < 0) break;
       let delimiterAt = end;
@@ -572,10 +549,6 @@ export class StepFileGrammar {
       this.stopCollecting();
     }
     this.instTypeAt = typeAt;
-    this.meta = this.dataSections !== 1 ? undefined : type === 'IFCAPPLICATION' ? 'application'
-      : type === 'IFCPROPERTYSET' ? 'pset' : undefined;
-    this.appVersion = false;
-    this.appIdentifier = false;
     this.complexParts = -1;
     this.openRecord(open);
     return open;
@@ -610,10 +583,6 @@ export class StepFileGrammar {
             if (!(w >= 0x30 && w <= 0x39) && !(w >= 0x41 && w <= 0x5a) && w !== 0x5f) { this.instExotic = true; break; }
           }
         }
-        this.meta = this.p !== P.InstVal || this.dataSections !== 1 ? undefined : this.wordIs('IFCAPPLICATION') ? 'application'
-          : this.wordIs('IFCPROPERTYSET') ? 'pset' : undefined;
-        this.appVersion = false;
-        this.appIdentifier = false;
         if (!this.model && this.isModelWord()) {
           this.model = true;
           this.stopCollecting();
@@ -689,18 +658,9 @@ export class StepFileGrammar {
     this.nextSec = next;
   }
 
-  private metadataField(params: number): StepMetadataField | undefined {
-    if (this.meta === 'application') return params === 2 ? 'version' : params === 4 ? 'identifier' : undefined;
-    return this.meta === 'pset' && params === 3 ? 'pset' : undefined;
-  }
-
   private atom(at: number): void {
     switch (this.p) {
       case P.Params:
-        if (this.lex === Lex.Str && this.depth === 1) {
-          this.capture = this.metadataField(this.params);
-          this.captured = '';
-        }
         if (this.lex === Lex.Uri) break;
         if (this.x === X.Value || this.x === X.ValueOrClose) { this.value(); this.x = X.Sep; return; }
         break;
@@ -762,10 +722,6 @@ export class StepFileGrammar {
       this.instStart = -1;
       this.instArgStart = -1;
     }
-    if (this.meta === 'application' && this.appIdentifier && this.opsApplicationLiteral === undefined) {
-      this.opsApplicationLiteral = this.appVersion;
-    }
-    this.meta = undefined;
     this.p = P.Stmt;
   }
 
