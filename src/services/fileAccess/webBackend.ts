@@ -237,16 +237,19 @@ async function writeThroughHandle(
   verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
+  const discard = async () => {
+    try { await writable.abort(); } catch {}
+  };
   let refused: boolean;
   try {
     await writable.write(data as FileSystemWriteChunkType);
     refused = (verifyBeforePlace && !(await verifyBeforePlace())) || refuseBeforePlace?.() === true;
   } catch (error) {
-    await writable.abort().catch(() => {});
+    await discard();
     throw error;
   }
   if (refused) {
-    await writable.abort().catch(() => { });
+    await discard();
     return false;
   }
   await writable.close();
