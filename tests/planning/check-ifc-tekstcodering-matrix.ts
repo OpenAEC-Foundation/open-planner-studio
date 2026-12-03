@@ -54,7 +54,7 @@ function bestand(o: Opzet): string {
 
 function orakel(eigenaar: Soort | 'geen', o: Opzet): boolean {
   if (eigenaar === 'legacy') return true;
-  if (eigenaar !== 'geen') return false;
+  if (eigenaar === 'ops') return false;
   if (o.apps.legacy === 'gebruikt') return true;
   return SOORTEN.every(s => o.apps[s] === 'afwezig') && o.pset;
 }

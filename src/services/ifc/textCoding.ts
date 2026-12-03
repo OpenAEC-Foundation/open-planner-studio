@@ -19,7 +19,8 @@ export function writtenLiterally(owner: ApplicationKind | undefined, file: TextC
 }
 
 export function readsLiteral(owner: ApplicationKind | undefined, file: TextCodingEvidence): boolean {
-  return writtenLiterally(owner, file) || (owner === undefined && file.owners.has('ops-legacy'));
+  if (owner === 'ops-legacy' || owner === 'ops') return owner === 'ops-legacy';
+  return file.owners.has('ops-legacy') || writtenLiterally(undefined, file);
 }
 
 export function fileHasLiteralText(file: TextCodingEvidence): boolean {

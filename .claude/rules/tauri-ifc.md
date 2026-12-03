@@ -759,13 +759,14 @@ eigenaar-applicatie na in elk veld gelijk is aan de bron-history (verwijzingen o
 hetzelfde. Een meegevoerde history die geen veld verandert, staat met de bytes van de bron in de uitvoer; de
 uitvoercontrole vergelijkt haar op tokens.
 
-Tekstcodering per record: de tekst van een record volgt de applicatie die hem schreef. Eén pure beslissing in
+Tekstcodering per record: de codering volgt het programma dat de bytes serialiseerde, niet de maker van het object. Eén pure beslissing in
 `src/services/ifc/textCoding.ts` (`readsLiteral(eigenaar, bewijs)`) dient lezer, scanner en grammatica; elk levert alleen
 het bewijs uit zijn eigen datastructuur. De eigenaar is de `IFCAPPLICATION` achter de owner history in argument 1 van
 een record dat met een GlobalId-string begint (een record zonder owner history volgt de eerste verwijzer, tot vier
-stappen). OPS 0.1 ⇒ letterlijk; OPS vanaf 0.2 of een ander programma ⇒ gewone STEP. Een record zonder eigenaar leest
-letterlijk als OPS 0.1 aantoonbaar records bezit, of in een bestand zonder enige `IFCAPPLICATION` met een `OPS_`-pset
-(de terugval van main); anders gewone STEP. Alleen bezit is bewijs: een applicatie zonder owner history, een owner
+stappen). OPS 0.1 ⇒ letterlijk; OPS vanaf 0.2 ⇒ gewone STEP (alleen de eigen writer serialiseert die). Een record van
+een ander programma of zonder eigenaar leest letterlijk als OPS 0.1 aantoonbaar records bezit (dan serialiseerde OPS
+0.1 het bestand, en de merge draagt vreemde records byte-gelijk mee), of in een bestand zonder enige `IFCAPPLICATION`
+met een `OPS_`-pset (de terugval van main); anders gewone STEP. Alleen bezit is bewijs: een applicatie zonder owner history, een owner
 history die niemand gebruikt, de volgorde van de applicaties en een `OPS_`-pset naast een applicatie tellen niet. De
 grammatica (`textCoding`, `literalStrings`) verzamelt het bezit tijdens het lezen; haar bestandsvlag (lexen,
 `fileReadsLiteral`) is waar zodra één record letterlijk leest, en dat is precies de beslissing voor een record zonder

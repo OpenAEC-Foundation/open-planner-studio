@@ -1238,18 +1238,18 @@ const hekkenVan = (o: Opened) => o.store.getState().tasks.find(t => t.name === '
 const saveAs = async (o: Opened, ms: number) => (o.store.getState().ifcSource
   ? (await saveLater(o, ms)).bytes : encode(writeIFC(cloneDomain(o.snapshot(o.store)))));
 
-for (const [label, bron, verwacht] of [['een Revit-history op #42', VILLA_REVIT, 'Hekken \u2014 poort'], ['#42 zonder history en een losse 0.2-applicatie', VILLA_ZONDER, HEKKEN]] as const) {
+for (const [label, bron] of [['een Revit-history op #42', VILLA_REVIT], ['#42 zonder history en een losse 0.2-applicatie', VILLA_ZONDER]] as const) {
   for (const foreign of [false, true]) {
-    await check(`ronde 10, punt ${label.startsWith('een Revit') ? 1 : 2}: v2026.7.7 met ${label}, flag ${foreign ? 'aan' : 'uit'}: Opslaan als en heropenen houden de omschrijving van de eigenaar`, async () => {
-      assert(bron.includes(`'${HEKKEN}'`), 'de bron draagt de reeks met backslashes');
+    await check(`ronde 10, punt ${label.startsWith('een Revit') ? 1 : 2}: v2026.7.7 met ${label}, flag ${foreign ? 'aan' : 'uit'}: Opslaan als en heropenen houden de letterlijke omschrijving`, async () => {
+      assert(bron.includes(`'${HEKKEN}'`), 'de bron draagt de letterlijke reeks');
       const opened = await openInStore(encode(bron), 'villa.ifc', { ifcForeignContent: foreign });
-      assert.equal(hekkenVan(opened), verwacht, 'na openen leest #42 zoals zijn eigenaar schreef');
+      assert.equal(hekkenVan(opened), HEKKEN, 'na openen leest #42 letterlijk');
       opened.store.getState().setProject({ description: 'Projectomschrijving ronde 10' });
       const eerste = await saveAs(opened, PLUS_30_DAGEN);
       writeIfcPair(`ronde10-villa-${label.startsWith('een Revit') ? 'revit' : 'zonder'}-${foreign ? 'aan' : 'uit'}`, 'bron', encode(bron), eerste);
       for (const flag of [false, true]) {
         const terug = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: flag });
-        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [verwacht, 'Projectomschrijving ronde 10'],
+        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [HEKKEN, 'Projectomschrijving ronde 10'],
           `na Opslaan als met de flag ${foreign ? 'aan' : 'uit'} en heropenen met de flag ${flag ? 'aan' : 'uit'}`);
       }
       const heropend = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: foreign });
@@ -1257,7 +1257,7 @@ for (const [label, bron, verwacht] of [['een Revit-history op #42', VILLA_REVIT,
       const tweede = await saveAs(heropend, 2 * PLUS_30_DAGEN);
       for (const flag of [false, true]) {
         const terug = await openInStore(tweede, 'villa.ifc', { ifcForeignContent: flag });
-        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [verwacht, 'Tweede opslag ronde 10'],
+        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [HEKKEN, 'Tweede opslag ronde 10'],
           `na de tweede opslag, heropend met de flag ${flag ? 'aan' : 'uit'}`);
       }
     });
