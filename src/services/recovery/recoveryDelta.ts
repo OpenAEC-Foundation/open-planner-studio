@@ -225,14 +225,18 @@ export class RecoveryDeltaTracker {
       activeDocumentId,
       documents: documents.map(document => this.manifestDocument(document)),
       upserts,
+      ...(this.skipped.size > 0 ? { skippedDocumentIds: new Set(this.skipped) } : {}),
       ...(archives.size > 0 ? { archives } : {}),
       ifcSourceCopies: new Map(documents.flatMap(d => d.sourceCopy ? [[d.id, d.sourceCopy] as const] : [])),
     };
   }
 
-  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): void {
+  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], retryCopies?: ReadonlySet<string>): void {
     const retained = this.recoverableDocuments(documents);
     this.persisted = persistedRecoveryState(this.recoverableActiveId(activeDocumentId, retained), retained);
+    if (retryCopies?.size) {
+      this.persisted.copyVersions = new Map([...this.persisted.copyVersions ?? []].filter(([id]) => !retryCopies.has(id)));
+    }
     const committed = new Map<string, SnapshotIdentities>();
     for (const { id } of retained) {
       const entry = this.upserted.get(id) ?? this.committed.get(id);
