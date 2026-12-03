@@ -127,11 +127,11 @@ test('tabel: Start/Einde tonen de datums van de Gantt-balk, Einde bewerken verze
 
   const startedStart = taskCell(page, startedId, 'task.time.start');
   const startedMarker = startedStart.locator('[data-date-marker="actual"]');
-  await expect(startedMarker).toHaveText('A');
+  await expect(startedMarker).toHaveAttribute('data-date-marker-glyph', 'A');
   await expect(startedMarker).toHaveAttribute('title', /^(Actual start, entered as progress|Werkelijke start, ingevoerd als voortgang)$/);
   await expect(startedStart.locator('.task-grid-cell-content')).not.toContainText('A');
   const fixedMarker = taskCell(page, fixedId, 'task.time.start').locator('[data-date-marker="constraint"]');
-  await expect(fixedMarker).toHaveText('*');
+  await expect(fixedMarker).toHaveAttribute('data-date-marker-glyph', '*');
   await expect(fixedMarker).toHaveAttribute('title', new RegExp(`\\(SNET\\), ${dmy(fixedStart)}`));
   await expect(taskCell(page, fixedId, 'task.time.finish').locator('[data-date-marker]')).toHaveCount(0);
   await expect(surface(page).locator('[role="columnheader"][data-grid-column-id="task.time.start"] .task-grid-column-label'))
@@ -150,8 +150,8 @@ test('tabel: Start/Einde tonen de datums van de Gantt-balk, Einde bewerken verze
   await page.evaluate(() => window.__OPS__!.store.getState().setProject({
     schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} },
   }));
-  await expect(startedMarker).toHaveText('A');
-  await expect(fixedMarker).toHaveText('*');
+  await expect(startedMarker).toHaveAttribute('data-date-marker-glyph', 'A');
+  await expect(fixedMarker).toHaveAttribute('data-date-marker-glyph', '*');
   await page.keyboard.press('Escape');
 });
 

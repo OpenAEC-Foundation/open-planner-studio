@@ -1,8 +1,12 @@
 import type { DateMarkerMode } from '@/types/display';
 import type { SchedulingProfile } from '@/types/project';
-import type { ConstraintType, Task, TaskConstraint } from '@/types/task';
+import type { Task, TaskConstraint } from '@/types/task';
+import { constraintDateSide, type InstantSide } from '@/engine/calendar/workdayRules';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { finishIsActual, startIsActual } from '@/utils/taskDates';
+import { isSummaryTask } from '@/utils/taskHierarchy';
+import type { TaskDateLabelOptions } from '@/utils/taskDateLabel';
 
 export type DateMarkerSide = 'start' | 'finish';
 
@@ -14,17 +18,6 @@ export type DateMarker =
 
 export const DATE_MARKER_GLYPHS = { actual: 'A', constraint: '*' } as const satisfies Record<DateMarker['kind'], string>;
 
-export const CONSTRAINT_FIXES_SIDE = {
-  ASAP: null,
-  ALAP: null,
-  SNET: 'start',
-  SNLT: 'start',
-  MSO: 'start',
-  FNET: 'finish',
-  FNLT: 'finish',
-  MFO: 'finish',
-} as const satisfies Record<ConstraintType, DateMarkerSide | null>;
-
 export function dateMarkersShown(mode: DateMarkerMode, profile: SchedulingProfile | undefined): boolean {
   if (mode === 'on') return true;
   if (mode === 'off') return false;
@@ -32,23 +25,36 @@ export function dateMarkersShown(mode: DateMarkerMode, profile: SchedulingProfil
 }
 
 function datesFollowConstraints(task: Task): boolean {
-  return task.childIds.length === 0 && task.isHammock !== true && !isManuallyScheduled(task);
+  return !isSummaryTask(task) && task.isHammock !== true && !isManuallyScheduled(task);
+}
+
+function markerSideOf(constraint: TaskConstraint): DateMarkerSide | null {
+  const side = constraintDateSide(constraint.type);
+  return side === 'end' ? 'finish' : side;
 }
 
 function fixingConstraint(task: Task, side: DateMarkerSide): DatedConstraint | undefined {
   if (!datesFollowConstraints(task)) return undefined;
-  for (const constraint of [task.constraint, task.constraint2]) {
-    if (!constraint?.date) continue;
-    const fixes = CONSTRAINT_FIXES_SIDE[constraint.type];
-    if (fixes === null || fixes === undefined) continue;
-    if (fixes === side || task.isMilestone) return { ...constraint, date: constraint.date };
-  }
-  return undefined;
+  const dated = [task.constraint, task.constraint2]
+    .filter((constraint): constraint is DatedConstraint => !!constraint?.date && markerSideOf(constraint) !== null);
+  const own = dated.find(constraint => markerSideOf(constraint) === side);
+  if (own) return own;
+  return isZeroDurationMilestone(task) ? dated[0] : undefined;
 }
 
 export function dateMarkerFor(task: Task, side: DateMarkerSide): DateMarker | null {
   const actual = side === 'start' ? startIsActual(task) : finishIsActual(task);
   if (actual) return { kind: 'actual', side, taskId: task.id };
   const constraint = fixingConstraint(task, side);
-  return constraint ? { kind: 'constraint', side, taskId: task.id, constraint } : null;
+  return constraint ? { kind: 'constraint', side, taskId: task.id, constraint: { ...constraint } } : null;
+}
+
+export function constraintMarkerDate(
+  marker: Extract<DateMarker, { kind: 'constraint' }>,
+): { value: string; side: InstantSide; options: TaskDateLabelOptions } {
+  return {
+    value: marker.constraint.date,
+    side: constraintDateSide(marker.constraint.type) ?? 'start',
+    options: { milestoneOwn: false },
+  };
 }

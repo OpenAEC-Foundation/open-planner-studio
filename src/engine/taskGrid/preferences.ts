@@ -14,6 +14,7 @@ import {
   taskColumnId,
 } from '@/engine/taskGrid/fieldIds';
 import { isFiniteNumber } from '@/utils/guards';
+import type { TaskViewRow, ViewRow } from '@/engine/view/visibleRows';
 
 export const TASK_GRID_COLUMN_MIN_WIDTH = 40;
 export const TASK_GRID_COLUMN_MAX_WIDTH = 2000;
@@ -273,6 +274,29 @@ interface TaskGridAutoFitRow {
   text: string;
   leadingWidth?: number;
   trailingWidth?: number;
+}
+
+interface TaskGridAutoFitRowsInput<Marker> {
+  rows: readonly ViewRow[];
+  cell: (rowKey: string) => { text: string; value: unknown; marker?: Marker } | null;
+  leadingWidth: (row: TaskViewRow) => number;
+  markerWidth: (marker: Marker) => number;
+  valueVersion: (value: unknown, text: string) => string;
+}
+
+export function taskGridAutoFitRows<Marker>(input: TaskGridAutoFitRowsInput<Marker>): TaskGridAutoFitRow[] {
+  return input.rows.flatMap(row => {
+    if (row.kind !== 'task' && row.kind !== 'milestones') return [];
+    const cell = input.cell(row.rowKey);
+    const text = cell?.text ?? '';
+    return [{
+      rowKey: row.rowKey,
+      text,
+      leadingWidth: row.kind === 'task' ? input.leadingWidth(row) : 0,
+      trailingWidth: cell?.marker !== undefined ? input.markerWidth(cell.marker) : 0,
+      valueVersion: input.valueVersion(cell?.value, text),
+    }];
+  });
 }
 
 interface ComputeTaskGridAutoFitWidthInput {

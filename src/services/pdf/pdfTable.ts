@@ -398,6 +398,7 @@ export function makeSectionedRenderReport(
 
     const breakOffsets: number[] = [];
     if (spec.summary.length > 0 || spec.subtitle || notes.length > 0 || kpis.length > 0 || spec.chart) breakOffsets.push(y);
+    let lastRowTop = y;
     for (const s of sections) {
       if (s.heading) {
         d2d.fillStyle = COLORS.text;
@@ -408,17 +409,18 @@ export function makeSectionedRenderReport(
         y += SECTION_HEADING_HEIGHT;
       }
       y = drawTable(d2d, y, s.columns, s.rows, s.emptyText, fontStack, breakOffsets);
+      lastRowTop = y - ROW_HEIGHT;
       y += SECTION_GAP;
       breakOffsets.push(y);
     }
     if (spec.footnote) {
+      while (breakOffsets.length > 0 && breakOffsets[breakOffsets.length - 1] > lastRowTop) breakOffsets.pop();
       d2d.fillStyle = COLORS.textMuted;
       d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
       d2d.textAlign = 'left';
       d2d.textBaseline = 'middle';
       d2d.fillText(ellipsize(d2d, spec.footnote, width), 0, y + SUBTITLE_HEIGHT / 2);
       y += SUBTITLE_HEIGHT;
-      breakOffsets.push(y);
     }
 
     d2d.textAlign = 'left';

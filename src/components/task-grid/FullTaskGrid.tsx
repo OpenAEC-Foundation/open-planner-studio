@@ -30,6 +30,7 @@ import { opensListEditor } from '@/engine/taskGrid/editors';
 import {
   computeTaskGridAutoFitWidth,
   defaultTaskGridSurfaceColumns,
+  taskGridAutoFitRows,
   taskGridAutoFitValueVersion,
 } from '@/engine/taskGrid/preferences';
 import { nextTaskGridMenuIndex } from '@/engine/taskGrid/menuNavigation';
@@ -975,29 +976,17 @@ export function TaskGridSurface({
       // af met een ellips (zoals bij de standaardbreedtes), de waarden bepalen de breedte. Ook de
       // dubbelklik volgt dan deze regel, anders sprong de kolom na het loslaten weer terug.
       includeHeader: !autoFitColumns,
-      rows: rowIndex.taskRows.map(row => {
-        const value = descriptor.read(row.task, adapter.context);
-        const visibleCell = adapter.getCell(row.rowKey, columnId);
-        const visibleText = visibleCell?.text ?? '';
-        return {
-          rowKey: row.rowKey,
-          text: visibleText,
-          leadingWidth: columnId === 'task.name' ? nameLeadingWidth(row.depth, row.task) : 0,
-          trailingWidth: visibleCell?.marker
-            ? Math.ceil(context2d.measureText(DATE_MARKER_GLYPHS[visibleCell.marker.kind]).width) + DATE_MARKER_GAP
-            : 0,
-          valueVersion: taskGridAutoFitValueVersion(
-            value,
-            visibleText,
-            context2d.font,
-            activeDocumentId,
-          ),
-        };
+      rows: taskGridAutoFitRows({
+        rows: rowIndex.rows,
+        cell: rowKey => adapter.getCell(rowKey, columnId),
+        leadingWidth: row => (columnId === 'task.name' ? nameLeadingWidth(row.depth, row.task) : 0),
+        markerWidth: marker => Math.ceil(context2d.measureText(DATE_MARKER_GLYPHS[marker.kind]).width) + DATE_MARKER_GAP,
+        valueVersion: (value, text) => taskGridAutoFitValueVersion(value, text, context2d.font, activeDocumentId),
       }),
       cache: autoFitCacheRef.current,
       measureText: text => context2d.measureText(text).width,
     });
-  }, [activeDocumentId, adapter, autoFitColumns, containerRef, nameLeadingWidth, rowIndex.taskRows, uiFontScale]);
+  }, [activeDocumentId, adapter, autoFitColumns, containerRef, nameLeadingWidth, rowIndex.rows, uiFontScale]);
 
   // Automatisch gemeten breedtes: wel bewaard, geen eigen undo-stap (de gebruiker koos ze niet).
   const applyAutoFit = useCallback(

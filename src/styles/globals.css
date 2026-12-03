@@ -126,6 +126,11 @@
   font-weight: 600;
   line-height: 1;
   cursor: help;
+  user-select: none;
+}
+
+.date-marker::before {
+  content: attr(data-date-marker-glyph);
 }
 
 .task-grid-cell {
