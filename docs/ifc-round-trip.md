@@ -356,7 +356,8 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   StartDate = FinishDate = `1900-01-01`, voor oudere OPS-versies. Die week zat in geen release en is
   weer weg (besluit orkestrator 2026-10-13, fixronde 1 van PR #344). IfcWorkCalendar heeft nu 9
   attributen, en oudere versies lezen `WorkingTimes` dan toch niet (zie "Oudere OPS-versies", alinea
-  Schemageldigheid). Een bestand met zo'n week leest deze reader goed (zie "De reader" hieronder).
+  Schemageldigheid). De lezer herkent die oude eerste regel aan het label, de datums, het weekpatroon en de
+  bijbehorende ongedateerde weekgroepen. Een zelfstandige datumregel behoudt haar werktijd, ook met dat label.
 - **De scalar staat altijd in `OPS_Calendar`.** Bij meer groepen schrijft de writer `WorkStartHour` en
   `WorkEndHour` altijd. Zonder die eigenschappen zou een oudere reader ze afleiden uit de eerste
   `IfcWorkTime`, en deze reader uit de eerste werkdag met blokken.

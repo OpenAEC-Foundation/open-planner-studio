@@ -2339,6 +2339,29 @@ function regularWorkRecurrence(rec: StepEntity): { recurrence: 'DAILY' | 'WEEKLY
   return { recurrence: 'WEEKLY', weekdays: [...new Set(weekdays)].sort((a, b) => a - b) };
 }
 
+function isLegacyFallbackWeek(wt: StepEntity, weeks: readonly StepEntity[], entityMap: Map<string, StepEntity>): boolean {
+  if (weeks.length < 2 || ifcSlotText(wt.args[0]) !== LEGACY_WORK_WEEK_LABEL || wt.args[1] !== '.PREDICTED.' || wt.args[2] !== '$'
+    || wt.args[4] !== LEGACY_WORK_WEEK_DATE_TOKEN || wt.args[5] !== LEGACY_WORK_WEEK_DATE_TOKEN) return false;
+  const fallback = entityMap.get(parseRef(wt.args[3] ?? '') ?? '');
+  if (fallback?.type !== 'IFCRECURRENCEPATTERN') return false;
+  const fallbackDays = regularWorkRecurrence(fallback)?.weekdays;
+  if (!fallbackDays) return false;
+
+  const weekDays = weeks.map(week => regularWorkRecurrence(week)?.weekdays ?? []);
+  const weekdays = weekDays.flat();
+  if (weekDays.some(days => days.length === 0) || weekdays.length !== fallbackDays.length
+    || new Set(weekdays).size !== weekdays.length || weekdays.some(day => !fallbackDays.includes(day))) return false;
+
+  const periods = (recurrence: StepEntity) => parseRefs(recurrence.args[7] ?? '').map(ref => {
+    const period = entityMap.get(ref);
+    return period?.type === 'IFCTIMEPERIOD' ? period.args : null;
+  });
+  const fallbackPeriods = periods(fallback);
+  const weekPeriods = weeks.map(periods);
+  return weekPeriods.every(group => group.length > 0 && group.every(Boolean))
+    && JSON.stringify(fallbackPeriods) === JSON.stringify(weekPeriods[0]);
+}
+
 function readBoundedWorkingTime(
   wt: StepEntity,
   entityMap: Map<string, StepEntity>,
@@ -2401,8 +2424,7 @@ function buildCalendarFromEntity(
     const wt = entityMap.get(wtRef);
     if (!wt || wt.type !== 'IFCWORKTIME') continue;
     if (wt.args.slice(4, 6).some(arg => arg !== '$')) {
-      if (ifcSlotText(wt.args[0]) !== LEGACY_WORK_WEEK_LABEL
-        || wt.args[4] !== LEGACY_WORK_WEEK_DATE_TOKEN || wt.args[5] !== LEGACY_WORK_WEEK_DATE_TOKEN) datedWorkTimes.push(wt);
+      datedWorkTimes.push(wt);
       continue;
     }
     const recurrenceRef = parseRef(wt.args[3] || '');
@@ -2410,6 +2432,9 @@ function buildCalendarFromEntity(
     if (rec?.type === 'IFCRECURRENCEPATTERN') recurrences.push(rec);
     else undatedWithoutRecurrence = true;
   }
+  const firstDated = datedWorkTimes[0];
+  if (firstDated && firstDated.id === workTimeRefs[0]
+    && isLegacyFallbackWeek(firstDated, recurrences, entityMap)) datedWorkTimes.shift();
   const datedCalendar = datedWorkTimes.length > 0;
   const weekdaysOf = (rec: StepEntity): number[] => {
     if (!datedCalendar) return parseIntList(rec.args[2] || '');

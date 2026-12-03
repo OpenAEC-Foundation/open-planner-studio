@@ -102,7 +102,11 @@ export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefine
 }
 
 const ruleIdentity = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, rule.weekdays];
-const ruleSchedule = (rule: BoundedWorkingTime) => ruleLayout(rule).slice(1);
+const ruleSchedule = (rule: BoundedWorkingTime) => [
+  rule.startDate, rule.endDate, rule.recurrence,
+  rule.weekdays ? [...new Set(rule.weekdays)].sort((a, b) => a - b) : null,
+  bands(rule.bands)?.sort(([aStart, aEnd], [bStart, bEnd]) => aStart - bStart || aEnd - bEnd) ?? null,
+];
 
 function groupRules(rules: readonly BoundedWorkingTime[], pending: ReadonlySet<number>, key: (rule: BoundedWorkingTime) => unknown) {
   const groups = new Map<string, number[]>();

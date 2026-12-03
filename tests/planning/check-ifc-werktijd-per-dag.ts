@@ -315,6 +315,16 @@ for (const layout of [9, 8] as const) {
     .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
   same(`§5j ${L} historische OPS-terugvalweek doet niet mee`,
     readIFC(sentinel).calendar.boundedWorkingTimes, undefined);
+  const datedOnly = foreignIfc(layout, [[[1], [['08:00', '12:00']], ['1900-01-01', '1900-01-01']]])
+    .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
+  for (const calendar of [datedOnly, datedOnly.replace('.WEEKLY.,$,(1)', '.DAILY.,$,$')]) {
+    const parsed = readIFC(calendar).calendar;
+    const reopened = readIFC(write(parsed)).calendar;
+    const expected = [[], 240, 0];
+    const work = (value: WorkCalendar) => [value.workDays, minutesOn(value, '1900-01-01'), minutesOn(value, '1900-01-02')];
+    same(`§5j ${L} echte losse dag met terugvalnaam bewaart zijn uren bij openen en heropenen`,
+      [work(parsed), work(reopened), reopened.boundedWorkingTimes?.length], [expected, expected, 1]);
+  }
   const metUitzondering = read([BASIS], { exceptions: [['Kerst', '2026-12-25', '2026-12-26']], predefinedType: '.SECONDSHIFT.' });
   same(`§5i ${L} feestdag uit ExceptionTimes en ploeg uit PredefinedType`,
     [metUitzondering.holidays, metUitzondering.shift, shape(metUitzondering)],
