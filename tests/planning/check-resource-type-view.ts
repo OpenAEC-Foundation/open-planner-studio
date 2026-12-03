@@ -36,7 +36,7 @@ const assignments = [
 ];
 const tasks = ['t-graven', 't-storten', 't-ploeg', 't-leeg'].map(task);
 const ctx: ViewContext = {
-  activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '(geen)',
+  activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel: '(geen)',
   resourceTypeLabels: { LABOR: 'Arbeid', CREW: 'Ploeg', SUBCONTRACTOR: 'Onderaannemer', EQUIPMENT: 'Materieel', MATERIAL: 'Materiaal' },
 };
 const opts = (group: GroupLevel[], sort: SortLevel[] = []): ViewRowOpts => ({

@@ -74,7 +74,6 @@ function buildViewRows(data: GeneratedProject): ViewRow[] {
     resources: data.resources,
     assignments: data.assignments,
     calendar: data.calendar,
-    calendars: [data.calendar],
     noneLabel: '(geen)',
   };
   return computeViewRows(

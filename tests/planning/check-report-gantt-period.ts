@@ -137,7 +137,7 @@ const shape = (rows: readonly ViewRow[]) => rows.map(r => (r.kind === 'group' ? 
   let n = 0;
   const asg = (taskId: string, resourceId: string): ResourceAssignment => ({ id: `as${++n}`, taskId, resourceId, unitsPerDay: 1 });
   const assignments = [asg('a', 'r-jan'), asg('a', 'r-kraan'), asg('b', 'r-jan'), asg('b', 'r-ploeg')];
-  const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '(geen)', resourceTypeLabels: {} };
+  const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel: '(geen)', resourceTypeLabels: {} };
   const plan = [fase, a, b, c];
   const within = (x: Task) => taskInPeriod(x, period);
   const group: ViewRowOpts['group'] = [{ field: { src: 'builtin', key: 'taskType' }, dir: 'asc' }, { field: { src: 'resource' }, dir: 'asc' }];

@@ -79,7 +79,7 @@ const assignments: ResourceAssignment[] = [
 const locale = 'nl';
 const noneLabel = '(geen)';
 const typeLabels = { LABOR: 'Arbeid', CREW: 'Ploeg', SUBCONTRACTOR: 'Onderaannemer', EQUIPMENT: 'Materieel', MATERIAL: 'Materiaal' };
-const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), calendars: [], noneLabel, resourceTypeLabels: typeLabels };
+const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel, resourceTypeLabels: typeLabels };
 const tLabel = ((key: string) => key) as Parameters<typeof builtinLayouts>[0];
 
 const base = (over: Partial<PrintOptions>): PrintOptions => ({

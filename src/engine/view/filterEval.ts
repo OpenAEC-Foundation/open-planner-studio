@@ -13,7 +13,6 @@ export interface ViewContext {
   resources: Resource[];
   assignments: ResourceAssignment[];
   calendar: WorkCalendar;
-  calendars: WorkCalendar[];
   noneLabel: string;
   resourceTypeLabels?: Partial<Record<ResourceType, string>>;
 }

@@ -92,7 +92,7 @@ eq('8 rollup: geen samenvatting houdt duur 0',
   [w('1'), w('2'), w('10')].map(id => (solvedById.get(id)?.time.scheduleDuration ?? 0) > 0),
   [true, true, true]);
 
-const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '(geen)' };
+const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], calendar: createDefaultCalendar(2026), noneLabel: '(geen)' };
 const treeOpts = (collapsed: readonly string[]): ViewRowOpts => ({
   filter: null, group: [], sort: [], collapsedTaskIds: new Set(collapsed), collapsedGroupKeys: new Set(),
 });

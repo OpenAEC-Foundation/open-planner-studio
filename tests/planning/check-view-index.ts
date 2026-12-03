@@ -15,7 +15,7 @@ const asg = (taskId: string, resourceId: string): ResourceAssignment =>
   ({ taskId, resourceId } as unknown as ResourceAssignment);
 
 const ctxWith = (resources: Resource[], assignments: ResourceAssignment[]): ViewContext => ({
-  activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '(geen)',
+  activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel: '(geen)',
 });
 
 function oldResourceNames(t: Task, ctx: ViewContext): string[] {

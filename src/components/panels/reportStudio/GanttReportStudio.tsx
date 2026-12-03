@@ -138,7 +138,6 @@ export function GanttReportStudio() {
   const recentTaskColumns = useAppStore(s => s.recentTaskColumns);
   const resources = useAppStore(s => s.resources);
   const assignments = useAppStore(s => s.assignments);
-  const calendars = useAppStore(s => s.calendars);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
   const projectCode = useAppStore(s => documentProjectCode(s.project, s.xerImportMetadata));
@@ -233,8 +232,8 @@ export function GanttReportStudio() {
   const noneLabel = tTask('structure.none');
   const resourceTypeLabels = useResourceTypeLabels();
   const locale = i18n.language;
-  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, resources, assignments, calendar, calendars, noneLabel, resourceTypeLabels }),
-    [activityCodeTypes, customFieldDefs, resources, assignments, calendar, calendars, noneLabel, resourceTypeLabels]);
+  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, resources, assignments, calendar, noneLabel, resourceTypeLabels }),
+    [activityCodeTypes, customFieldDefs, resources, assignments, calendar, noneLabel, resourceTypeLabels]);
   const layoutRows = useMemo(() => (chosenLayout ? computeLayoutReportRows(chosenLayout, { tasks, ctx: layoutCtx }, {
     includeUnassigned: resourceOptions.includeUnassigned, groupByType: resourceOptions.groupByType,
     window: periodWindow, locale, typeLabels: resourceTypeLabels,
@@ -261,7 +260,7 @@ export function GanttReportStudio() {
       passes = filter ? leaf => evaluate(filter, leaf, layoutCtx) : undefined;
     } else if (source.kind === 'view') {
       const { opts, ctx } = viewRowInputs({
-        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments, calendar, calendars,
+        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments, calendar,
       });
       rows = computeViewRows(tasks, { ...opts, within }, ctx);
       const filter = opts.filter;
@@ -271,7 +270,7 @@ export function GanttReportStudio() {
     }
     return { rowSource: { ...base, rows, window: periodWindow }, outsidePeriod: leavesOutsidePeriod(tasks, periodWindow, passes) };
   }, [layoutRows, resourceOptions, periodWindow, source.kind, viewRows, viewGroup, tasks, view, collapsedTaskIds,
-    activityCodeTypes, customFieldDefs, resources, assignments, calendar, calendars, chosenLayout, layoutCtx]);
+    activityCodeTypes, customFieldDefs, resources, assignments, calendar, chosenLayout, layoutCtx]);
   const multiBand = rowSource.multiBand;
   const resourceResult = rowSource.resource?.result ?? null;
   const fileName = `${fileBase}-${t(resourceResult ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt')}.pdf`;

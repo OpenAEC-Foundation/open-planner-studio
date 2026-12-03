@@ -471,7 +471,7 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
 
 {
   const viewCtx: ViewContext = {
-    activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...ctx.assignments], calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '—',
+    activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...ctx.assignments], calendar: createDefaultCalendar(2026), noneLabel: '—',
   };
   const ploeg: FilterNode = { kind: 'rule', field: { src: 'resource' }, operator: 'in', value: ['Ploeg 1'] };
   eq('1471: zonder filter blijft de context dezelfde', narrowReportContext(ctx, null, viewCtx) === ctx, true);
@@ -575,7 +575,7 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
     },
   };
   const named = (operator: 'eq' | 'contains', value: string): FilterNode => ({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator, value });
-  const viewCtx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...synth.assignments], calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '—' };
+  const viewCtx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...synth.assignments], calendar: createDefaultCalendar(2026), noneLabel: '—' };
   const only = (filter: FilterNode) => narrowReportContext(synth, filter, viewCtx);
   const wbsOf = (c: ReportContext, id: string) => computeWbsSummary(c, { maxLevel: 0, includeActivities: false }).rows.find(r => r.taskId === id)!;
 

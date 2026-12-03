@@ -81,7 +81,7 @@ const ctx: ViewContext = {
   customFieldDefs: [],
   resources: [],
   assignments: [],
-  calendar: createDefaultCalendar(2026), calendars: [], noneLabel: '(geen)',
+  calendar: createDefaultCalendar(2026), noneLabel: '(geen)',
 };
 
 {

@@ -1,4 +1,6 @@
+import './domShim';
 import { createCheckKit } from './checkKit';
+import { createAppStoreContext } from '@/state/appStoreFactory';
 import { applyColumnSort, columnSortState, sortFieldsByColumn } from '@/engine/view/columnSort';
 import { sortTasks, type ViewContext } from '@/engine/view/visibleRows';
 import type { FieldRef, SortLevel } from '@/types/view';
@@ -53,7 +55,6 @@ const ctx: ViewContext = {
   }] as unknown as ViewContext['activityCodeTypes'],
   customFieldDefs: [], resources: [], assignments: [], noneLabel: '-',
   calendar: { id: 'vol', hoursPerDay: 8 } as WorkCalendar,
-  calendars: [{ id: 'vol', hoursPerDay: 8 } as WorkCalendar, { id: 'half', hoursPerDay: 4 } as WorkCalendar],
 };
 const ids = (tasks: Task[]) => tasks.map(t => t.id);
 const wbs: FieldRef = { src: 'builtin', key: 'wbsCode' };
@@ -88,17 +89,36 @@ const hours = (id: string, minutes: number, scheduleDuration: number, calendarId
   calendarId,
   time: { durationUnit: 'hours', durationMinutes: minutes, scheduleDuration } as Task['time'],
 });
-const durationTasks = [
-  hours('twaalf uur', 720, 1.5),
-  hours('acht uur op halve dagen', 480, 2, 'half'),
-  task('vijf dagen op halve dagen', { calendarId: 'half', time: { durationUnit: 'days', scheduleDuration: 5 } as Task['time'] }),
-  task('twee dagen', { time: { durationUnit: 'days', scheduleDuration: 2 } as Task['time'] }),
-];
-eq('duur sorteert op werktijd, ook over kalenders met een andere dag',
-  ids(sortTasks(durationTasks, [{ field: duration, dir: 'asc' }], ctx)),
-  ['acht uur op halve dagen', 'twaalf uur', 'twee dagen', 'vijf dagen op halve dagen']);
+const days = (id: string, scheduleDuration: number, extra: Partial<Task['time']> = {}, calendarId?: string) => task(id, {
+  calendarId,
+  time: { durationUnit: 'days', durationType: 'WORKTIME', scheduleDuration, ...extra } as Task['time'],
+});
+const durationOrder = (tasks: Task[], dir: 'asc' | 'desc') => ids(sortTasks(tasks, [{ field: duration, dir }], ctx));
+eq('duur zet een urentaak op haar uren, ook op een kalender met halve dagen',
+  durationOrder([hours('twaalf uur', 720, 1.5), hours('acht uur op halve dagen', 480, 2, 'half')], 'asc'),
+  ['acht uur op halve dagen', 'twaalf uur']);
+eq('duur houdt dagen op volgorde van hun aantal, welke kalender de taak ook heeft',
+  durationOrder([days('drie dagen op halve dagen', 3, {}, 'half'), days('twee dagen', 2)], 'asc'),
+  ['twee dagen', 'drie dagen op halve dagen']);
+eq('een verstreken dag telt als 24 uur, langer dan twee werkdagen',
+  durationOrder([days('één verstreken dag', 1, { durationType: 'ELAPSEDTIME' }), days('twee werkdagen', 2)], 'asc'),
+  ['twee werkdagen', 'één verstreken dag']);
+eq('uren en dagen samen: dagen tellen met de dag van het projectkalender',
+  durationOrder([days('twee dagen', 2), hours('twaalf uur', 720, 3, 'half'), hours('acht uur', 480, 1)], 'asc'),
+  ['acht uur', 'twaalf uur', 'twee dagen']);
 eq('duur aflopend keert die volgorde om',
-  ids(sortTasks(durationTasks, [{ field: duration, dir: 'desc' }], ctx)),
-  ['vijf dagen op halve dagen', 'twee dagen', 'twaalf uur', 'acht uur op halve dagen']);
+  durationOrder([days('twee dagen', 2), hours('twaalf uur', 720, 3, 'half'), hours('acht uur', 480, 1)], 'desc'),
+  ['twee dagen', 'twaalf uur', 'acht uur']);
+
+const { store } = createAppStoreContext();
+const shown = () => store.getState().viewRows.flatMap(row => (row.kind === 'task' ? [row.task.name] : []));
+store.getState().addTask({ name: 'twee dagen', time: { durationUnit: 'days', scheduleDuration: 2 } as Task['time'] });
+store.getState().addTask({ name: 'twaalf uur', time: { durationUnit: 'hours', durationMinutes: 720, scheduleDuration: 1.5 } as Task['time'] });
+store.getState().setCalendar({ ...store.getState().calendar, workTime: undefined, hoursPerDay: 8 });
+store.getState().setSort([{ field: duration, dir: 'asc' }]);
+eq('de lijst sorteert op duur met de dag van het projectkalender', shown(), ['twaalf uur', 'twee dagen']);
+store.getState().setCalendar({ ...store.getState().calendar, hoursPerDay: 4 });
+eq('een kortere werkdag in het projectkalender sorteert de lijst meteen opnieuw, zonder herberekenen',
+  shown(), ['twee dagen', 'twaalf uur']);
 
 finish('column-sort');

@@ -21,6 +21,7 @@ import { createTaskGridSlice, type TaskGridSlice } from './slices/taskGridSlice'
 import { createGridTransactionSlice, type GridTransactionSlice } from './gridTransaction';
 import { createStoreRuntime, type StoreRuntime, type StoreRuntimeOptions } from './runtime/storeRuntime';
 import { bindScratchDocumentContextFactory } from './runtime/scratchDocument';
+import { sortFollowsProjectCalendar } from '@/engine/view/visibleRows';
 
 export type { ExportFormat } from './slices/fileSlice';
 
@@ -78,6 +79,10 @@ export function createAppStoreContext(opts?: StoreRuntimeOptions): AppStoreConte
       ...createGridTransactionSlice(...a),
     })),
   );
+  store.subscribe((state, previous) => {
+    if (state.calendar === previous.calendar || state.activeDocumentId !== previous.activeDocumentId) return;
+    if (sortFollowsProjectCalendar(state.view.sort)) state.recomputeViewRows();
+  });
   return { store, runtime };
 }
 
