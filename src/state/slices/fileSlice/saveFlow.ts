@@ -645,7 +645,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const peer = draft.activeDocumentId === document.id ? draft
             : draft.documents.find(entry => entry.id === document.id)?.payload;
           const liveTarget = peer && saveTargetRef(peer);
-          if (!peer || !liveTarget || !sameFileRefSync(liveTarget, ref)) continue;
+          if (!peer || !liveTarget || !sameFileRefSync(liveTarget, ref) || desktopPeerWriteProtection(peer, ref)) continue;
           const fingerprint = openedTargetFingerprint(peer, ref);
           peer.queuedSaveTarget = fingerprint
             ? { ref, fingerprint, verifyOnWrite: true }
@@ -1030,20 +1030,20 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const own = current ? saveTargetRef(current) : null;
       if (!content || !current || !own || own.kind === 'site') return undefined;
       const known = ifcForeignContentEnabled(get().ui.featureFlags) && current.knownTargetFingerprint !== null;
-      const protectedPeer = desktopPeerWriteProtection(current, own);
-      if (!known && !protectedPeer) return undefined;
+      const desktop = own.kind === 'path' && destination.kind === 'path';
+      if (!known && !desktop) return undefined;
       const bytes = typeof written === 'string' ? new TextEncoder().encode(written) : written;
       return (async () => {
-        let writeToPeerTarget = false;
-        if (protectedPeer && own.kind === 'path' && destination.kind === 'path') {
-          writeToPeerTarget = sameFileRefSync(own, destination);
-          if (!writeToPeerTarget) {
+        if (known && await sourceTargetContent(own, bytes) !== 'same') return;
+        let ownDesktopExport = false;
+        if (desktop) {
+          ownDesktopExport = sameFileRefSync(own, destination);
+          if (!ownDesktopExport) {
             const fs = await fileIdentityFs().catch(() => undefined);
-            writeToPeerTarget = !!fs && await compareFilePaths(fs, own.path, destination.path) === 'same';
+            ownDesktopExport = !!fs && await compareFilePaths(fs, own.path, destination.path) === 'same';
           }
         }
-        if (!known && !writeToPeerTarget) return;
-        if (await sourceTargetContent(own, bytes) !== 'same') return;
+        if (!known && (!ownDesktopExport || await sourceTargetContent(own, bytes) !== 'same')) return;
         const sha256 = await precomputeSha256(bytes);
         set((s) => {
           const target = documentFields(s);
@@ -1051,8 +1051,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (!target || !now || !sameFileRefSync(now, own) || !sameDocumentContent(s, content)) return;
           const fingerprint: TargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) };
           if (known) target.knownTargetFingerprint = fingerprint;
-          if (writeToPeerTarget && desktopPeerWriteProtection(target, own)) {
-            target.queuedSaveTarget = { ref: own, fingerprint, verifyOnWrite: true };
+          if (ownDesktopExport) {
+            const protection = desktopPeerWriteProtection(target, own);
+            target.queuedSaveTarget = protection ? { ref: own, fingerprint, verifyOnWrite: true } : { ref: own, fingerprint };
           }
           clearChangedOnDisk(s, documentId);
         });

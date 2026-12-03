@@ -109,8 +109,8 @@ download, op de site en met de flag uit: `null`. Na een geschreven export
 roept de route `settleFingerprintAfterExport(documentId, written, destination)` aan, binnen dezelfde beurt van de
 schrijfrij (`runProjectFileWrite`). Met de flag aan vergelijkt ze een eigen pad of handle met een bekende vingerafdruk
 met de geschreven bytes (`sourceTargetContent`). Zijn de bytes gelijk en blijven doel en documentinhoud dezelfde,
-dan krijgt het doel de vingerafdruk van de geschreven bytes. Een doel dat na een wachtende desktopopslag wordt bewaakt,
-krijgt die vingerafdruk met beide vlagstanden als de export aantoonbaar naar datzelfde doel schreef. Bij annuleren
+dan krijgt het doel de vingerafdruk van de geschreven bytes. Een desktopdoel krijgt ook met beide vlagstanden de
+vingerafdruk voor wachtende opslag als de export aantoonbaar naar datzelfde doel schreef. Bij annuleren
 wordt niets bijgewerkt. De letterlijke kalenders houden `exportHitsOwnFile`. De flag uitzetten (`setUI`) wist de gewone
 vingerafdruk van elk tabblad.
 Een geweigerde opslag laat het veld staan.
@@ -125,8 +125,9 @@ De bestaande exclusieve vervanging met herstel bewaart een externe schijfversie 
 gevonden. Ontbreken bestands-ID's, dan moeten beide doelen nog hun eigen geopende of opgeslagen versies bevatten en
 moeten die versies verschillen. Een open doel zonder bewijs in de laatste vergelijking houdt de opslag tegen.
 `queuedSaveTarget` bewaart voor de vergeleken documenten het geopende of opgeslagen bytebewijs. Voor een hersteld
-tabblad zonder bytebewijs bewaart het de aangetoonde bestandsidentiteit. Ctrl+S en Automatisch opslaan toetsen dit
-bewijs bij een latere opslag op hetzelfde doel. Succesvolle opslag of export naar dat doel werkt het bytebewijs bij.
+tabblad zonder bytebewijs bewaart het de aangetoonde bestandsidentiteit. Een volgende vergelijking met een derde
+document laat bestaand bewijs staan. Ctrl+S en Automatisch opslaan toetsen dit bewijs bij een latere opslag op
+hetzelfde doel. Succesvolle opslag of export naar dat doel werkt het bytebewijs bij.
 Het veld blijft buiten undo en crashherstel. Een desktop-openactie die de wachtende vervanging kruist, leest haar
 bestand opnieuw vóór activering. Het herkennen van open tabbladen gebruikt het veld niet.
 **Een IFCX-document (regel F, #804 F3-4).** `fileFormat` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, vers `'ifc'`) zet de lezer
