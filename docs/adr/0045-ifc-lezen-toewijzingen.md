@@ -62,9 +62,10 @@ genummerde koppelingen of aan weerszijden van de eerste en laatste koppeling. Aa
 vensterkopieën eerst de genummerde rijen, tenzij er meer kopieën dan zulke rijen beschikbaar zijn. Bij een
 exacte of unieke numerieke positieovereenkomst kan ook een kale sleutel de vaste koppeling leveren voor rijen die
 dezelfde sleutel delen. Alleen spellingen uit dezelfde eigenschappenset met dezelfde werkgegevens delen dan een index.
-Vullen de overgebleven spellingen van één venster alle vrije rijen exact, dan kunnen die rijen ook zonder
-instellingen aan een vaste positie grenzen. Heeft het venster meerdere vaste koppelingen, dan telt elke
-koppeling mee en blijven hun werkgegevens op hun oorspronkelijke rij.
+Vullen meerdere overgebleven spellingen van één venster alle vrije rijen exact, dan kunnen die rijen ook
+zonder instellingen aan een vaste positie grenzen. Eén overgebleven spelling en één vrije rij zonder
+instellingen leveren op zichzelf geen bewijs voor een tweede venster. Heeft het venster meerdere vaste
+koppelingen, dan telt elke koppeling mee en blijven hun werkgegevens op hun oorspronkelijke rij.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
 dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
 ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen

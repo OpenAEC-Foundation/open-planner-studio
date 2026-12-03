@@ -3373,7 +3373,8 @@ function fillFullyCoveredEquivalentRows(
     if (!record || slot === undefined || assignmentWindowAliasKey(record) !== key
       || (slot !== record[0] && (!uniqueNumeric || canonicalAssignmentIndex(slot) !== index))) return false;
     const meta = rows[anchor].meta;
-    return (meta !== undefined && 'index' in meta) || meta === rows[row].meta;
+    if (meta === undefined) return remaining.length > 1 && rows[row].meta === undefined;
+    return 'index' in meta || meta === rows[row].meta;
   };
   const fixed = anchors.flatMap((record, row) => record ? [row] : []);
   let boundary = 0;
