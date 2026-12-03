@@ -5051,26 +5051,6 @@ en noem het in je rapport of PR-tekst.
       `src/types/` en `src/services/importTypes.ts` bevatten geen `Map`, `Set`, `Date` of bytes; of zulke waarden in een
       echt document kunnen voorkomen, is niet nagegaan. De aanname stond als commentaar bij `deepClone`. — S
 
-2511. **Een oud herstelmanifest kan een variant van een gebouwmodel het opslagdoel van het origineel geven.**
-      Sinds de reparatie van #1302 bewaart een nieuwe herstelronde de gedeelde handle van een variant als
-      `sourceHandle`. Die staat alleen in het bronkenmerk van de variant en Ctrl+S downloadt een kopie. Hieronder staat
-      de route voor manifesten die vóór die reparatie zijn geschreven. Daarin heeft `handle` bij een origineel en
-      zijn variant dezelfde vorm. De oude leesregel herstelt daarmee ook de opslagdoelen van originele documenten.
-      Met de flag `ifcForeignContent` aan krijgt de kopie van `duplicateDocument` (`src/state/slices/documentSlice.ts`)
-      geen opslagdoel, maar wel hetzelfde bronkenmerk `foreignSourceMark` als het origineel, met de browserhandle van
-      het bronbestand erin. `recoveryIfcSourceFields` (`src/services/recovery/recoveryIfcSource.ts`) neemt in de
-      herstelmetadata van een document de handle uit dat bronkenmerk op, dus ook voor de kopie. Bij herstel leest
-      `readRecoveryDocument` (`src/state/readRecoveryDocument.ts`) de bron via die handle, en `recoveryDocumentWithSource`
-      zet dezelfde handle als `fileHandle` van het herstelde document, dus als opslagdoel. Proef in Node met de bestaande
-      IFC-fixture, de echte store-, herstel- en opslagroute, en browserhandle en IndexedDB in het geheugen (niet met een
-      echte browserherstart, en niet op de desktop- of siteroute): (1) met de flag aan in de browser een IFC met een
-      gebouwmodel openen, met een browserhandle voor het bronbestand; (2) de planning dupliceren en in de variant een
-      taak wijzigen; de variant heeft geen opslagdoel; (3) beide tabbladen herstellen na een crash: de variant krijgt de
-      browserhandle van het origineel als eigen opslagdoel; (4) Ctrl+S in de variant weigert zolang het ongewijzigde
-      origineel openstaat; na het sluiten van het origineel slaagt de opslag met één schrijfactie naar het originele
-      bestand. Bij herlezen stond de gewijzigde taaknaam van de variant erin, was de oorspronkelijke taaknaam weg en was
-      het gebouwmodel behouden. Ook op main. Issue #1302. — B
-
 2650. **Op Linux zoekt de opener het programma om mee te openen op naam in het PATH.** De app opent extern
       via de crate `open` 5.3.4 (Cargo.lock): `tauri-plugin-shell` (feedbacklink, updatevensters) en
       `tauri-plugin-opener` (`open_backup_folder`, #1245) hangen er beide van af, en `open` 5.3.4 `src/unix.rs`
