@@ -87,11 +87,13 @@ function readRenamedPieces(index: StepIndex, bytes: Uint8Array, pieces: readonly
   offset: (at: number) => number): Map<number, StepEntity> | undefined {
   const checked = new Map<number, StepEntity>();
   for (const { chunk, position, token, value } of pieces) {
-    const shown = readIndexedIfcEntity(decode.decode(bytes.subarray(offset(index.entityStart(chunk)), offset(index.end(chunk)))));
+    const literalQuotes = index.entityLiteralQuotes(chunk);
+    const span = bytes.subarray(offset(index.entityStart(chunk)), offset(index.end(chunk)));
+    const shown = readIndexedIfcEntity(decode.decode(span), literalQuotes);
     const original = index.argTokens(chunk);
     if (!shown || shown.id !== index.id(chunk) || shown.type !== index.type(chunk) || !original
       || shown.args.length !== original.length || shown.args.some((arg, k) => arg !== (k === position ? token : original[k]))
-      || (value !== undefined && indexedIfcSlotText(shown.args[position]) !== value)) return undefined;
+      || (value !== undefined && indexedIfcSlotText(shown.args[position], literalQuotes) !== value)) return undefined;
     checked.set(chunk, shown);
   }
   return checked;
@@ -133,13 +135,14 @@ export async function verifyTaskRename(source: IfcSource, index: StepIndex, clas
   const checkTarget = referenceTargetCheck(index, source.bytes, {
     id: i => checked.get(i)?.id ?? index.id(i),
     type: i => checked.get(i)?.type ?? index.type(i),
-    globalId: i => checked.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0]) : index.globalId(i),
+    globalId: i => checked.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0], index.entityLiteralQuotes(i)) : index.globalId(i),
     chunkOf: id => index.chunkOf(id),
     entityStart: i => offset(index.entityStart(i)),
     end: i => offset(index.end(i)),
     outStart: i => index.outStart(i),
     outEnd: i => index.outEnd(i),
     outTarget: k => index.outTarget(k),
+    entityLiteralQuotes: i => index.entityLiteralQuotes(i),
   }, bytes, classification.classes);
   for (const piece of affectedForeignReferences(index, classification.classes, checked.keys())) {
     if (checkTarget(piece, piece)) return undefined;
