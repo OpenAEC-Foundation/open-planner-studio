@@ -16,7 +16,7 @@
  * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
  */
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
-import { knowSha256, precomputeSha256 } from '@/services/xerSourceArchive';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
@@ -63,7 +63,6 @@ type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
   deferScan?: boolean;
-  sha256?: (bytes: Uint8Array) => Promise<string>;
 };
 
 /** Open IFC-bytes via de bytes-route (`readIfcBytesDetailed`); de open-routes gebruiken deze vorm. */
@@ -200,12 +199,11 @@ export async function readIfcBytesDetailed(
   const running = new Promise<void>(resolve => { workerRuns = resolve; });
   let started: Promise<OpenedForeignScanOutcome> | undefined;
   const scanning = () => (started ??= runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } }));
-  const sha256 = sha256Of(bytes, opts.sha256);
   if (!opts.deferScan) await untilWorkerRuns(running, scanning());
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   if (opts.deferScan && early) {
-    const pendingIfcSource = pendingSource(bytes, await sha256(), () => settleAfterOpen(bytes, sha256(), ahead, early, scanning()));
+    const pendingIfcSource = pendingSource(bytes, await precomputeSha256(bytes), () => settleAfterOpen(bytes, ahead, early, scanning()));
     return { result: { ...early.result, pendingIfcSource } };
   }
   const scan = await scanning();
@@ -237,37 +235,9 @@ export async function readIfcBytesDetailed(
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const ifcSource = sourceFromScan({
-    bytes, sha256: await sha256(), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
+    bytes, sha256: await precomputeSha256(bytes), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
   });
   return { result: { ...result, ifcSource } };
-}
-
-function sha256Of(bytes: Uint8Array, beside: ((bytes: Uint8Array) => Promise<string>) | undefined): () => Promise<string> {
-  if (!beside) {
-    const own = precomputeSha256(bytes);
-    return () => own;
-  }
-  let answered: string | undefined;
-  const answer = beside(bytes).then(hex => {
-    answered = hex;
-    knowSha256(bytes, hex);
-    return hex;
-  }, () => undefined);
-  return () => (answered !== undefined ? Promise.resolve(answered) : new Promise<string>(resolve => {
-    let decided = false;
-    const here = () => {
-      if (decided) return;
-      decided = true;
-      resolve(precomputeSha256(bytes));
-    };
-    void answer.then(hex => {
-      if (hex === undefined) return here();
-      if (decided) return;
-      decided = true;
-      resolve(hex);
-    });
-    setTimeout(here, 0);
-  }));
 }
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
@@ -278,7 +248,7 @@ function pendingSource(bytes: Uint8Array, sha256: string, settleOnce: () => Prom
 }
 
 async function settleAfterOpen(
-  bytes: Uint8Array, sha256: Promise<string>, ahead: TextAhead, early: ReadBeforeScan, scanning: Promise<OpenedForeignScanOutcome>,
+  bytes: Uint8Array, ahead: TextAhead, early: ReadBeforeScan, scanning: Promise<OpenedForeignScanOutcome>,
 ): Promise<IfcSourceSettlement> {
   const refused = (fallback: IfcBytesFallback): IfcSourceSettlement => ({ kind: 'refused', error: new IfcForeignOpenError(fallback) });
   const withoutSource = (scan: ForeignScanResult, fallback: IfcBytesFallback): IfcSourceSettlement =>
@@ -292,7 +262,7 @@ async function settleAfterOpen(
     if (mismatch) return withoutSource(scan, { kind: 'selectie', field: mismatch });
     const grammar = ahead.grammar;
     const source = sourceFromScan({
-      bytes, sha256: await sha256, schemaName: readFileSchemaName(ahead.text, scan.literalQuotes)!, scan,
+      bytes, sha256: await precomputeSha256(bytes), schemaName: readFileSchemaName(ahead.text, scan.literalQuotes)!, scan,
       stepIds,
       unusedAssignmentKeysOut: foreignCount(scan) === 0 ? undefined : early.unusedAssignmentKeysOut,
       singleValidStep: scan.counts.V === 0 && ahead.utf8 && grammar.state === 'valid' && grammar.dataSections === 1,

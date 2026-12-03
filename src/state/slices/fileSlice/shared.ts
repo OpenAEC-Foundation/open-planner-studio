@@ -76,9 +76,7 @@ export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xer
 }
 
 export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
-  const formatReadOptions = (): FormatReadOptions => ({
-    ...readOptionsFor(get().ui.featureFlags), ...(runtime.ifcSha256 ? { sha256: runtime.ifcSha256 } : {}),
-  });
+  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags);
 
   const refuseIfcxWithoutFlag = (state: AppState = get()): boolean => {
     if (!ifcxWriteBlocked(state, state.ui.featureFlags)) return false;

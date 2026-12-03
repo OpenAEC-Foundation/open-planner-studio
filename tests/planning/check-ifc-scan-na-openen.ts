@@ -19,7 +19,6 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { sha256OffMain } from '@/services/ifc/foreign/sha256OffMain';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -417,8 +416,7 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
 }
 
 {
-  const hex = async (bytes: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice())), b => b.toString(16).padStart(2, '0')).join('');
-  const expected = await hex(PLAIN);
+  const expected = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', PLAIN.slice())), b => b.toString(16).padStart(2, '0')).join('');
   const subtle = globalThis.crypto.subtle, digest = subtle.digest;
   let hereDigests = 0;
   subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
@@ -426,66 +424,18 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
     return digest.call(subtle, algorithm, data);
   }) as SubtleCrypto['digest'];
   try {
-    const cases: [string, (bytes: Uint8Array) => Promise<string>, number][] = [
-      ['de hashworker antwoordt', () => Promise.resolve(expected), 0],
-      ['het antwoord van de hashworker wacht als taak tot de hoofdthread vrij is', () => new Promise<string>(resolve => { setTimeout(() => resolve(expected), 0); }), 0],
-      ['de hashworker antwoordt niet', () => new Promise<string>(() => {}), 1],
-      ['de hashworker faalt', () => Promise.reject(new Error('proef')), 1],
-    ];
-    for (const [label, answer, digests] of cases) {
-      const asked: Uint8Array[] = [];
-      const { store } = createAppStoreContext({ ifcSha256: bytes => { asked.push(bytes); return answer(bytes); } });
-      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-      const handle = new Handle('hash.ifc', { bytes: PLAIN.slice() });
-      hereDigests = 0;
-      await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
-      const known = store.getState().knownTargetFingerprint;
-      const atOpen = hereDigests;
-      await precomputeSha256(handle.box.bytes!);
-      check(`openen, ${label}: de vingerafdruk is de SHA-256 van het bestand, ${digests === 0 ? 'zonder hash op de hoofdthread, ook niet daarna' : 'gehasht op de hoofdthread'}`,
-        known?.sha256 === expected && asked.length === 1 && asked[0] === handle.box.bytes && atOpen === digests && hereDigests === digests,
-        `${known?.sha256 === expected} ${asked.length} ${atOpen} ${hereDigests}`);
-      await releaseScans();
-      await store.getState().ifcSourceOf(store.getState().activeDocumentId);
-    }
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    const handle = new Handle('hash.ifc', { bytes: PLAIN.slice() });
+    await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
+    const known = store.getState().knownTargetFingerprint;
+    const atOpen = hereDigests;
+    await precomputeSha256(handle.box.bytes!);
+    check('openen: de vingerafdruk is de SHA-256 van het bestand, één keer gehasht, ook niet opnieuw daarna',
+      known?.sha256 === expected && atOpen === 1 && hereDigests === 1, `${known?.sha256 === expected} ${atOpen} ${hereDigests}`);
+    await releaseScans();
+    await store.getState().ifcSourceOf(store.getState().activeDocumentId);
   } finally { subtle.digest = digest; }
-}
-
-{
-  const bytes = PLAIN.slice(0, 4096);
-  const expected = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice())), b => b.toString(16).padStart(2, '0')).join('');
-  const scope = globalThis as unknown as { self?: unknown };
-  const hadSelf = 'self' in scope, previous = scope.self;
-  const posted: unknown[] = [];
-  const workerScope: { onmessage: ((event: { data: Uint8Array }) => Promise<void>) | null; postMessage: (value: unknown) => void } = { onmessage: null, postMessage: value => { posted.push(value); } };
-  scope.self = workerScope;
-  try {
-    await import('@/services/ifc/foreign/sha256.worker');
-    await workerScope.onmessage!({ data: bytes });
-  } finally {
-    if (hadSelf) scope.self = previous; else delete scope.self;
-  }
-  check('de hashworker antwoordt met de SHA-256 van de bytes', posted.length === 1 && posted[0] === expected, JSON.stringify(posted));
-  const fake = (answer: (worker: { onmessage: ((event: MessageEvent<unknown>) => void) | null; onerror: (() => void) | null }) => void) => {
-    const state = { terminated: 0, posted: 0 };
-    const worker = {
-      onmessage: null as ((event: MessageEvent<unknown>) => void) | null, onerror: null as (() => void) | null, onmessageerror: null,
-      terminate: () => { state.terminated++; },
-      postMessage: () => { state.posted++; queueMicrotask(() => answer(worker)); },
-    };
-    return { state, create: () => worker as unknown as Worker };
-  };
-  const outcome = (p: Promise<string>) => p.then(value => value, (error: unknown) => `fout: ${error instanceof Error ? error.message : String(error)}`);
-  const good = fake(worker => worker.onmessage?.({ data: expected } as MessageEvent<unknown>));
-  const wrong = fake(worker => worker.onmessage?.({ data: 'geen hash' } as MessageEvent<unknown>));
-  const broken = fake(worker => worker.onerror?.());
-  const results = [
-    await outcome(sha256OffMain(bytes, good.create)), await outcome(sha256OffMain(bytes, wrong.create)), await outcome(sha256OffMain(bytes, broken.create)),
-    await outcome(sha256OffMain(bytes, () => { throw new Error('geen worker'); })),
-  ];
-  check('sha256OffMain: een geldige hash komt terug, een ongeldig antwoord, een fout of geen worker weigert; de worker stopt na één antwoord',
-    results[0] === expected && results.slice(1).every(r => r.startsWith('fout: '))
-      && [good, wrong, broken].every(f => f.state.posted === 1 && f.state.terminated === 1), JSON.stringify(results));
 }
 
 clearTimeout(watchdog);
