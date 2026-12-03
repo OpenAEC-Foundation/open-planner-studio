@@ -1208,7 +1208,10 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
       groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact' },
     { name: 'concurrerende vensterkopieën naast een lege rij zonder instellingen',
       work: [early, {}, {}, late, {}, {}], expected: [early, early, early, late, late, emptyWindow],
-      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact-missing-last' },
+      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact', missingNumberedRows: [5] },
+    { name: 'concurrerende vensterkopieën met een rij zonder instellingen tussen twee vaste koppelingen',
+      work: [early, {}, {}, late, {}, {}], expected: [early, early, early, late, late, emptyWindow],
+      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact', missingNumberedRows: [2] },
     { name: 'één kopie tussen de ankers laat de laatste kale rij leeg',
       work: [early, {}, late, {}], expected: [early, late, late, emptyWindow],
       groups: [[[0, 0], [2, '02'], [2, 2]]], settings: [1, 3] },
@@ -1216,7 +1219,8 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
   );
-  for (const { name, work, expected, groups, settings } of cases) for (const schema of IFC_SCHEMAS) {
+  for (const variant of cases) for (const schema of IFC_SCHEMAS) {
+    const { name, work, expected, groups, settings } = variant;
     const written = writeIFC({
       project: { ...roundtripFixture.project, ifcSchema: schema },
       calendar: roundtripFixture.calendar,
@@ -1233,9 +1237,9 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     const sharedBareRows: readonly number[] = typeof settings === 'number' ? [settings, settings + 1]
       : typeof settings === 'string' ? [] : settings;
     const [sharedBareRow, ...sharedWithoutSettings] = sharedBareRows;
-    const missing = sharedBareRow !== undefined ? sharedWithoutSettings
-      : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2]
-        : settings === 'equivalent-exact-missing-last' ? [work.length - 1]
+    const missing: readonly number[] = 'missingNumberedRows' in variant ? variant.missingNumberedRows
+      : sharedBareRow !== undefined ? sharedWithoutSettings
+        : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2]
           : settings === 'none' ? work.map((_, index) => index) : [];
     const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
     const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#(\d+)('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
@@ -1248,7 +1252,7 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
       inputFixture = inputFixture.split('\n').filter(line => line !== emptySet[0]
         && !(line.includes('=IFCRELDEFINESBYPROPERTIES(') && line.endsWith(',' + emptySet[1] + ');'))).join('\n');
     }
-    if (settings === 'equivalent-exact' || settings === 'equivalent-exact-missing-last') {
+    if (settings === 'equivalent-exact') {
       const duplicatedIndex = inputFixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|UNIFORM'\),\$\))/, '$1#00$2');
       assert.notEqual(duplicatedIndex, inputFixture, schema + ': de eerste twee instellingen heten #0 en #00');
       inputFixture = duplicatedIndex;

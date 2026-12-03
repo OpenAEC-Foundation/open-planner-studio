@@ -66,10 +66,10 @@ Vullen meerdere overgebleven spellingen van één venster alle vrije rijen exact
 zonder instellingen aan een vaste positie grenzen. Eén overgebleven spelling en één vrije rij zonder
 instellingen leveren op zichzelf geen bewijs voor een tweede venster. Heeft het venster meerdere exacte
 genummerde koppelingen, dan kan een overgebleven kopie aan elke koppeling grenzen. Zij vult de eerste passende
-genummerde rij. Concurrerende kopieën voor genummerde rijen worden samen geplaatst. Eerst telt hoeveel
-vensters passen, daarna de voorkeurskant uit de bronvolgorde. Of een rij zonder nummer voor een kopie in
-aanmerking komt, wordt per gat bepaald. Ook met een lege rij buiten dat bereik verdeelt de lezer de passende
-kopieën samen. De vaste koppelingen houden hun werkgegevens.
+genummerde rij. Concurrerende kopieën worden samen verdeeld over de rijen die per gat in aanmerking komen,
+ook over rijen zonder nummer. De vaste koppelingen houden hun werkgegevens. De lezer bewaart zo veel mogelijk
+vensters en gebruikt de voorkeurskant uit de bronvolgorde bij een gelijk aantal. Een gat dat meerdere rijen
+met en zonder nummer samen gebruikt, moet volledig en eenduidig gevuld kunnen worden.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
 dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
 ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen

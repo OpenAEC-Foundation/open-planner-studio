@@ -97,6 +97,13 @@ export function assignWindowGaps(gaps: readonly WindowGap[]): GapPlacement[] | n
   return placements;
 }
 
+interface SharedWindowGap {
+  readonly capacity: number;
+  readonly requireFull: boolean;
+  readonly bySourceOrder: boolean;
+  readonly reversedAnchors: boolean;
+}
+
 interface SharedWindowCopy {
   readonly work: string;
   readonly choices: readonly { gap: number; priority: number }[];
@@ -134,8 +141,8 @@ function shortestWindowRoutes(edges: readonly WindowEdge[][], start: number, exc
   return { cost, path };
 }
 
-export function assignSharedWindowGaps(capacities: readonly number[], copies: readonly SharedWindowCopy[]): number[][] | null {
-  const start = 0, firstGap = copies.length + 1, end = firstGap + capacities.length;
+export function assignSharedWindowGaps(gaps: readonly SharedWindowGap[], copies: readonly SharedWindowCopy[]): number[][] | null {
+  const start = 0, firstGap = copies.length + 1, end = firstGap + gaps.length;
   const edges = Array.from({ length: end + 1 }, (): WindowEdge[] => []);
   const connect = (from: number, to: number, capacity: number, cost: number): WindowEdge => {
     const edge = { to, capacity, cost, reverse: edges[to].length };
@@ -143,8 +150,11 @@ export function assignSharedWindowGaps(capacities: readonly number[], copies: re
     edges[from].push(edge);
     return edge;
   };
-  const incoming = capacities.map((): { copy: number; priority: number; edge: WindowEdge }[] => []);
-  capacities.forEach((capacity, i) => connect(firstGap + i, end, capacity, 0));
+  const incoming = gaps.map((): { copy: number; priority: number; edge: WindowEdge }[] => []);
+  const requiredRowWeight = copies.length + 1;
+  gaps.forEach(({ capacity, requireFull }, i) => {
+    connect(firstGap + i, end, capacity, requireFull ? -requiredRowWeight : 0);
+  });
   for (const [copy, { choices }] of copies.entries()) {
     if (choices.length === 0) continue;
     const from = copy + 1;
@@ -162,16 +172,29 @@ export function assignSharedWindowGaps(capacities: readonly number[], copies: re
   }
   const placements: number[][] = [];
   for (const [gap, choices] of incoming.entries()) {
-    const assigned = choices.filter(({ edge }) => edge.capacity === 0);
+    const { capacity, requireFull, bySourceOrder, reversedAnchors } = gaps[gap];
+    const byPosition = (a: { copy: number; priority: number }, b: { copy: number; priority: number }) =>
+      (bySourceOrder ? 0 : a.priority - b.priority) || a.copy - b.copy;
+    const assigned = choices.filter(({ edge }) => edge.capacity === 0).sort(byPosition);
+    if (requireFull && assigned.length !== capacity) return null;
+    const work = assigned.map(({ copy }) => copies[copy].work);
+    if (bySourceOrder && reversedAnchors && work.some((item, row) => item !== work[work.length - 1 - row])) return null;
     if (new Set(choices.map(({ copy }) => copies[copy].work)).size > 1) {
+      const unassigned = choices.filter(({ edge }) => edge.capacity > 0);
       for (const { copy, edge } of assigned) {
-        const competing = choices.filter(other => other.edge.capacity > 0 && copies[copy].work !== copies[other.copy].work);
+        const competing = bySourceOrder ? unassigned : unassigned.filter(other => copies[copy].work !== copies[other.copy].work);
         if (competing.length === 0) continue;
         const { cost } = shortestWindowRoutes(edges, copy + 1, firstGap + gap);
-        if (competing.some(other => cost[other.copy + 1] + other.edge.cost === edge.cost)) return null;
+        for (const other of competing) {
+          if (cost[other.copy + 1] + other.edge.cost !== edge.cost) continue;
+          if (copies[copy].work !== copies[other.copy].work) return null;
+          if (!bySourceOrder) continue;
+          const alternative = assigned.filter(item => item.copy !== copy).concat(other).sort(byPosition);
+          if (alternative.some((item, row) => copies[item.copy].work !== work[row])) return null;
+        }
       }
     }
-    placements.push(assigned.sort((a, b) => a.priority - b.priority || a.copy - b.copy).map(({ copy }) => copy));
+    placements.push(assigned.map(({ copy }) => copy));
   }
   return placements;
 }

@@ -3506,7 +3506,7 @@ function placeEquivalentAssignmentWindows(
   const isShared = (key: string) => (exactCounts.get(key) ?? 0) > 1;
   const contributesToGap = (anchor: Copies): boolean =>
     anchor.before.length > 0 || anchor.after.length > 0 || (anchor.exactKey !== undefined && isShared(anchor.exactKey));
-  const needsUnnumberedPlacement = (gap: Gap): boolean => {
+  const sharedGapCanIncludeUnnumbered = (gap: Gap): boolean => {
     if (gap.unnumberedRows.length === 0) return false;
     const { left, right } = gap;
     const leftKey = left && contributesToGap(left) ? left.key : undefined;
@@ -3515,10 +3515,21 @@ function placeEquivalentAssignmentWindows(
     const rightCount = rightKey === undefined || rightKey === leftKey ? 0 : pendingCounts.get(rightKey) ?? 0;
     return canIncludeUnnumbered(gap, leftCount + rightCount);
   };
-  if ([...pendingCounts.keys()].some(isShared) && gaps.every(gap => gap.occupied.length === 0 && !needsUnnumberedPlacement(gap))) {
+  if ([...pendingCounts.keys()].some(isShared) && gaps.every(gap => gap.occupied.length === 0)) {
+    const sharedGaps = gaps.map(gap => {
+      const bySourceOrder = sharedGapCanIncludeUnnumbered(gap);
+      const freeRows = bySourceOrder ? [...gap.rows, ...gap.unnumberedRows].sort((a, b) => a - b) : gap.rows;
+      return {
+        freeRows,
+        capacity: freeRows.length,
+        requireFull: bySourceOrder && freeRows.length > 1,
+        bySourceOrder,
+        reversedAnchors: !!gap.left && !!gap.right && gap.left.at > gap.right.at,
+      };
+    });
     const destinations = new Map<string, { gap: number; anchor: number; side: number }[]>();
-    for (const [gap, { rows: free, left, right }] of gaps.entries()) {
-      if (free.length === 0) continue;
+    for (const [gap, { left, right }] of gaps.entries()) {
+      if (!sharedGaps[gap].capacity) continue;
       for (const [side, anchor] of [left, right].entries()) {
         if (!anchor || !contributesToGap(anchor)) continue;
         const choices = destinations.get(anchor.key) ?? [];
@@ -3526,7 +3537,7 @@ function placeEquivalentAssignmentWindows(
         destinations.set(anchor.key, choices);
       }
     }
-    const chosen = assignSharedWindowGaps(gaps.map(gap => gap.rows.length), pending.map(record => {
+    const chosen = assignSharedWindowGaps(sharedGaps, pending.map(record => {
       const index = sourceOrder.get(record)!;
       const choices = new Map<number, number>();
       for (const { gap, anchor, side } of destinations.get(assignmentWindowAliasKey(record)) ?? []) {
@@ -3537,7 +3548,7 @@ function placeEquivalentAssignmentWindows(
       return { work: JSON.stringify(record[1]), choices: [...choices].map(([gap, priority]) => ({ gap, priority })) };
     }));
     if (!chosen) fail();
-    chosen.forEach((copies, i) => copies.forEach((copy, row) => { matches[gaps[i].rows[row]] = pending[copy]; }));
+    chosen.forEach((copies, i) => copies.forEach((copy, row) => { matches[sharedGaps[i].freeRows[row]] = pending[copy]; }));
     placeSoleUnnumberedWindow();
     return;
   }
