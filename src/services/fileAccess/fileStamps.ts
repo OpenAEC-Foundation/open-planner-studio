@@ -21,6 +21,7 @@ export type StampedTarget =
 
 export interface StampOut {
   later?: Promise<FileStamp | null>;
+  written?: Uint8Array;
 }
 
 export interface WrittenTarget {
@@ -109,9 +110,18 @@ export function fingerprintSeenOn(fingerprint: TargetFingerprint, stamp: FileSta
   if (stamp?.settled && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
 }
 
+const writtenBytes = new WeakMap<TargetFingerprint, Uint8Array>();
+
 export function fingerprintPlaced(fingerprint: TargetFingerprint | null, out: StampOut | null): void {
-  if (fingerprint) void out?.later?.then(stamp => fingerprintSeenOn(fingerprint, stamp));
+  if (!fingerprint || !out?.later) return;
+  if (out.written?.byteLength === fingerprint.byteLength) writtenBytes.set(fingerprint, out.written);
+  void out.later.then(stamp => {
+    writtenBytes.delete(fingerprint);
+    fingerprintSeenOn(fingerprint, stamp);
+  });
 }
+
+export const writtenBytesOf = (fingerprint: TargetFingerprint): Uint8Array | undefined => writtenBytes.get(fingerprint);
 
 const pendingWrittenStamps = new Set<Promise<unknown>>();
 let writtenStampGeneration = 0;
@@ -121,9 +131,12 @@ const idle = () => new Promise<void>(resolve => {
   else resolve();
 });
 
-const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
   if (a.byteLength !== b.byteLength) return false;
-  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  const words = a.byteOffset % 4 === 0 && b.byteOffset % 4 === 0 ? a.byteLength >>> 2 : 0;
+  const x = new Uint32Array(a.buffer, a.byteOffset, words), y = new Uint32Array(b.buffer, b.byteOffset, words);
+  for (let i = 0; i < words; i++) if (x[i] !== y[i]) return false;
+  for (let i = words * 4; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
   return true;
 };
 
@@ -144,7 +157,12 @@ async function confirmWritten(
   return sameBytes(await target.bytes(), ours) && quiet() ? stamp : null;
 }
 
-export function stampOfWritten(target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null = null): Promise<FileStamp | null> {
+export function placedOn(out: StampOut, target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null = null): void {
+  out.later = stampOfWritten(target, written, writtenBy);
+  if (written instanceof Uint8Array) out.written = written;
+}
+
+function stampOfWritten(target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null): Promise<FileStamp | null> {
   const confirmed = confirmWritten(target, written, writtenBy, writtenStampGeneration).catch(() => null);
   pendingWrittenStamps.add(confirmed);
   void confirmed.then(() => pendingWrittenStamps.delete(confirmed));

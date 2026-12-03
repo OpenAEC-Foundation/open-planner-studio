@@ -1,7 +1,7 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { SourceTargetContent } from './sourceTargetContent';
-import { fingerprintSeenOn, fingerprintStillOn, handleStamp } from './fileStamps';
+import { fingerprintSeenOn, fingerprintStillOn, handleStamp, sameBytes, writtenBytesOf } from './fileStamps';
 
 interface KnownTargetReader {
   size(): Promise<number>;
@@ -20,7 +20,8 @@ export async function compareKnownTarget(reader: KnownTargetReader, known: Targe
   let bytes: Uint8Array;
   try { bytes = await reader.bytes(); } catch (error) { return failed(error); }
   if (bytes.byteLength !== known.byteLength) return 'changed';
-  if ((await precomputeSha256(bytes)) !== known.sha256) return 'changed';
+  const ours = writtenBytesOf(known);
+  if (ours ? !sameBytes(bytes, ours) : (await precomputeSha256(bytes)) !== known.sha256) return 'changed';
   await reader.confirmed?.();
   return 'same';
 }

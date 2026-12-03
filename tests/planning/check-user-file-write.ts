@@ -17,7 +17,11 @@ import {
   replaceUserFile, isForbiddenPathError, OwnFileWriteError, USER_FILE_TMP_SUFFIX, writeUserTextFileTauri, writeUserFileTauri,
   type UserFileFs,
 } from '@/services/fileAccess/atomicWrite';
-import { STAMP_TICK_MS, fingerprintSeenOn, fingerprintStillOn, handleStamp, openStarted, pathStamp, type StampOut } from '@/services/fileAccess/fileStamps';
+import {
+  STAMP_TICK_MS, fingerprintPlaced, fingerprintSeenOn, fingerprintStillOn, handleStamp, openStarted, pathStamp, type FileStamp, type StampOut,
+} from '@/services/fileAccess/fileStamps';
+import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import { compareFilePaths, type FileIdentityInfo, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { checkVoltooid } from './checkKit';
@@ -263,6 +267,32 @@ async function main(): Promise<void> {
     fingerprintSeenOn(youngPrint, young);
     fingerprintSeenOn(settledPrint, settled);
     eq('6g alleen een vaste stempel hoort daarna bij de vingerafdruk', [fingerprintStillOn(youngPrint, young), fingerprintStillOn(settledPrint, settled)], [false, true]);
+  }
+  {
+    const ours = new TextEncoder().encode('EIGEN GESCHREVEN VERSIE');
+    const theirs = ours.slice();
+    theirs[0] ^= 1;
+    const lastModified = Date.now();
+    const handleOf = (data: Uint8Array) => ({
+      getFile: async () => new File([data.slice()], 'plan.ifc', { lastModified }),
+    }) as unknown as FileSystemFileHandle;
+    const known: TargetFingerprint = { sha256: await precomputeSha256(ours.slice()), byteLength: ours.byteLength, origin: 'written' };
+    let confirm!: (stamp: FileStamp | null) => void;
+    fingerprintPlaced(known, { later: new Promise<FileStamp | null>(resolve => { confirm = resolve; }), written: ours });
+    const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+    let digests = 0;
+    subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => { digests++; return digest.call(subtle, algorithm, data); }) as SubtleCrypto['digest'];
+    try {
+      const same = await knownTargetContentOfHandle(handleOf(ours), known);
+      const sameDigests = digests;
+      const foreign = await knownTargetContentOfHandle(handleOf(theirs), known);
+      eq('6k binnen één tik na het eigen schrijven vergelijkt de toets het doel met de geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde wijzigtijd is anders', [
+        same, sameDigests, foreign, digests,
+      ], ['same', 0, 'changed', 0]);
+      confirm(null);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      eq('6k na de stempelbevestiging zijn de geschreven bytes weg en hasht de toets weer', [await knownTargetContentOfHandle(handleOf(ours), known), digests], ['same', 1]);
+    } finally { subtle.digest = digest; }
   }
   for (const refuse of [false, true]) {
     const { fs, files, calls } = fakeFs({ [P]: { data: OUD, mode: 0o600 } });

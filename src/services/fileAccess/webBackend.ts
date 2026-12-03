@@ -1,7 +1,7 @@
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
-import { bytesReadFrom, handleStamp, stampOfWritten, type FileStamp, type StampOut } from './fileStamps';
+import { bytesReadFrom, handleStamp, placedOn, type StampOut } from './fileStamps';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -219,7 +219,7 @@ export async function saveDataDialogWeb(
       });
       if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
       if (!(await writeThroughHandle(handle, data, opts?.refuseBeforePlace))) return null;
-      if (opts?.stampOut) opts.stampOut.later = verifiedHandleStamp(handle, data);
+      if (opts?.stampOut) verifiedHandleStamp(opts.stampOut, handle, data);
       return { ref: { kind: 'handle', handle }, name: handle.name };
     } catch (err) {
       if (isAbort(err)) return null;
@@ -258,16 +258,16 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
   return (await handle.requestPermission?.(opts)) === 'granted';
 }
 
-function verifiedHandleStamp(handle: FileSystemFileHandle, data: FileData): Promise<FileStamp | null> {
+function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: FileData): void {
   let file: File | undefined;
-  return stampOfWritten({
+  placedOn(out, {
     stamp: async () => handleStamp(file = await handle.getFile()),
     bytes: async () => new Uint8Array(await (file ?? await handle.getFile()).arrayBuffer()),
   }, data);
 }
 
 const stampAfterWrite = (handle: FileSystemFileHandle, data: FileData, written: boolean, stampOut?: StampOut | null): boolean => {
-  if (written && stampOut) stampOut.later = verifiedHandleStamp(handle, data);
+  if (written && stampOut) verifiedHandleStamp(stampOut, handle, data);
   return written;
 };
 

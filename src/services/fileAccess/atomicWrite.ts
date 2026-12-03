@@ -4,7 +4,7 @@ import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './index';
-import { pathStamp, stampOfWritten, type FileStamp, type StampOut } from './fileStamps';
+import { pathStamp, placedOn, type FileStamp, type StampOut } from './fileStamps';
 
 export interface AtomicWriteFs {
   writeTextFile(path: string, text: string): Promise<void>;
@@ -132,7 +132,7 @@ export async function replaceUserFile<D extends FileData>(
     return true;
   }
   const { stamp, read } = fs;
-  if (stampOut && stamp && read) stampOut.later = stampOfWritten({ stamp: () => stamp(path), bytes: () => read(path) }, data, Date.now());
+  if (stampOut && stamp && read) placedOn(stampOut, { stamp: () => stamp(path), bytes: () => read(path) }, data, Date.now());
   return true;
 }
 

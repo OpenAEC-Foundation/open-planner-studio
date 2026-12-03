@@ -1312,6 +1312,12 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
         writeFileSync(path, data);
         utimesSync(path, new Date(), new Date(before + 1000));
       },
+      sameStamp: (data: Uint8Array) => {
+        const { mtime } = statSync(path);
+        writeFileSync(path, data);
+        utimesSync(path, new Date(), mtime);
+      },
+      raw: () => new Uint8Array(readFileSync(path)),
       remove: () => rmSync(path),
       aged: () => utimesSync(path, new Date(), new Date(Date.now() - 10 * STAMP_TICK_MS)),
       now: () => onDisk(path),
@@ -1332,6 +1338,11 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
   return {
     store, dispose: () => { File.prototype.stream = stream; File.prototype.arrayBuffer = arrayBuffer; onHandleWrite = null; },
     put: (data: Uint8Array) => { handleFiles.set(handle.name, data); },
+    sameStamp: (data: Uint8Array) => {
+      writtenAt.set(data, lastModifiedOf(handleFiles.get(handle.name)!));
+      handleFiles.set(handle.name, data);
+    },
+    raw: () => handleFiles.get(handle.name)!,
     remove: () => { handleFiles.delete(handle.name); },
     aged: () => {},
     now: () => onHandle(handle),
@@ -1402,6 +1413,37 @@ for (const route of ['pad', 'handle'] as const) {
       assert.deepEqual(own.now(), print(other), 'het doel bleef zoals het was');
     } finally { own.dispose(); }
   });
+
+  if (route === 'pad') {
+    await check('vlaggen aan, gewone planning via het eigen pad: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel en vergelijkt het met de zojuist geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde stempel weigert', async () => {
+      const own = await plainOwnTarget(route, 'binnen-een-tik');
+      const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+      try {
+        edit(own.store);
+        assert.equal(await ctrlS(own.store), true);
+        const first = known(own.store)!;
+        let targetDigests = 0;
+        subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+          if (data.byteLength === first.byteLength) targetDigests++;
+          return digest.call(subtle, algorithm, data);
+        }) as SubtleCrypto['digest'];
+        const before = own.contentReads();
+        edit(own.store);
+        assert.equal(await ctrlS(own.store), true);
+        assert(own.contentReads() > before, 'binnen de tik leest de toets het doel');
+        assert.equal(targetDigests, 0, 'en hasht het niet');
+        assert.deepEqual(known(own.store), own.now());
+        const raw = own.raw();
+        const foreign = new TextEncoder().encode(new TextDecoder().decode(raw).replace('Toegevoegd voor de schijfversie', 'Toegevoegt voor de schijfversie'));
+        assert.equal(foreign.byteLength, raw.byteLength, 'even groot');
+        own.sameStamp(foreign);
+        edit(own.store);
+        assert.equal(await quietly(() => ctrlS(own.store)), false);
+        assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+        assert.deepEqual(own.now(), print(foreign), 'het doel bleef zoals het was');
+      } finally { subtle.digest = digest; own.dispose(); }
+    });
+  }
 
   if (route === 'handle') {
     await check('vlaggen aan, gewone planning via de eigen handle: verandert het bestand tussen het schrijven en de stempel, dan krijgt de vingerafdruk geen stempel en weigert de volgende Ctrl+S', async () => {
