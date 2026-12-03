@@ -426,7 +426,7 @@ export class StepIndex {
       const type = this.type(chunk);
       const oh = this.#ownerHistoryOf(chunk);
       if (type === 'IFCAPPLICATION' || type === 'IFCOWNERHISTORY' || oh !== undefined
-        || /^'[A-Za-z0-9_$]{22}'$/.test(this.#rawArg0(chunk))) {
+        || COMPRESSED_GLOBAL_ID.test(this.globalId(chunk))) {
         const ownerToken = oh !== undefined && oh >= 0 ? this.#rawArgs(chunk)?.[1] : undefined;
         const owner = type === 'IFCOWNERHISTORY' ? chunk
           : ownerToken?.startsWith('#') && this.chunkOf(ownerToken.slice(1)) === oh ? oh : undefined;
