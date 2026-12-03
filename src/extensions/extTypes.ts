@@ -161,6 +161,7 @@ export interface ExtTask {
   timephasedContours?: { resourceUid: number | null; resourceId?: string; periods: { afterMinutes: number; minutes: number; workMinutes: number; kind: 'actual' | 'remaining' }[] }[];
   timephasedFinishFloor?: string;
   timephasedStartAnchor?: string;
+  timephasedOrigin?: string;
   timephasedDurationWalks?: { anchor: string; resourceCalendarId: string; workMinutes?: number }[];
   parentId: string | null;
   childIds: string[];

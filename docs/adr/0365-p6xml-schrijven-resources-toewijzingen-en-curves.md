@@ -39,7 +39,7 @@ project. De lezer neemt ze terug zoals in ADR 0269; de keuzes hieronder zijn de 
   en met een startanker: `<ActualCurve>` met de verrichte periodes, `<RemainingCurve>` met de resterende en
   `<PlannedCurve>` met alle periodes. Elke spreiding staat er met haar ankerveld (`ActualStartDate`,
   `RemainingStartDate`, `PlannedStartDate`, bij de geplande ook `PlannedFinishDate`), en alle drie de ankers zijn de
-  rekenstart van de taak (`computedStart`), zoals de activiteit (ADR 0364), ook voor de verrichte periodes. Zonder
-  rekenstart schrijft de writer geen spreiding. De lezer maakt er pas weer een contour van bij meer dan één periode en
+  oorsprong van het werk (`workOrigin`, ADR 1400: de vastgelegde oorsprong, anders de rekenstart `computedStart`), ook
+  voor de verrichte periodes. Zonder oorsprong schrijft de writer geen spreiding. De lezer maakt er pas weer een contour van bij meer dan één periode en
   werk in minstens één ervan (ADR 0269). MPXJ leest een spreiding zonder anker niet
   (`TimephasedHelper.read`).

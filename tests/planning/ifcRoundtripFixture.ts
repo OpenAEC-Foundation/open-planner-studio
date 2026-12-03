@@ -124,7 +124,7 @@ export const TM = {
     { afterMinutes: 1440, gapMinutes: 480, source: 'user' } satisfies TaskSplitGap,
   ],
   manuallyScheduled: true,
-  timephasedFinishFloor: '2026-07-24T17:00', timephasedStartAnchor: '2026-07-24T08:00',
+  timephasedFinishFloor: '2026-07-24T17:00', timephasedStartAnchor: '2026-07-24T08:00', timephasedOrigin: '2026-07-24T08:00',
   timephasedDurationWalks: [
     { anchor: '2026-07-24T08:00', resourceCalendarId: 'libcal' },
     { anchor: '2026-07-24T09:00', resourceCalendarId: 'libcal', workMinutes: 1440 },

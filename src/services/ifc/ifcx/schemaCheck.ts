@@ -1,6 +1,6 @@
 import { isRecord } from '@/utils/guards';
 import { checkValue, hasKey } from './fieldTable';
-import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas } from './nodes';
+import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas, type SchemaWidening } from './nodes';
 import type { IfcxErrorPlace, IfcxReadErrorCode } from './ifcxErrors';
 import { ATTRIBUTE, OPS_NAMESPACE } from './profile';
 import { LEGACY_DOCUMENT_SCHEMA, LEGACY_DOCUMENT_VALUE } from './legacyDocument';
@@ -18,18 +18,30 @@ function canonicalJson(value: unknown): string {
 }
 
 const ownNames = new Set(OWN_ATTRIBUTE_VALUES.keys());
-const schemaDefinitions = {
-  original: ownSchemas(ownNames, false),
-  canadian: ownSchemas(ownNames, true),
-};
+const schemaDefinitions = new Map([false, true].flatMap(canadianGeneration => [false, true].map(contourOrigin =>
+  [`${canadianGeneration}/${contourOrigin}`, ownSchemas(ownNames, { canadianGeneration, contourOrigin })] as const)));
 const legacySchemaJson = canonicalJson(LEGACY_DOCUMENT_SCHEMA);
 
 export function usesLegacyDocumentSchema(schemas: unknown): boolean {
   return isRecord(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
 }
 
-export function hasCanadianGeneration(value: unknown): boolean {
+function hasCanadianGeneration(value: unknown): boolean {
   return isRecord(value) && isRecord(value.generation) && value.generation.ruleSetId === 'CA';
+}
+
+function hasContourOrigin(value: unknown): boolean {
+  return isRecord(value) && hasKey(value, 'timephasedOrigin');
+}
+
+export function schemaWidening(attributes: Iterable<readonly [string, unknown]>): SchemaWidening {
+  let canadianGeneration = false;
+  let contourOrigin = false;
+  for (const [name, value] of attributes) {
+    if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;
+    if (name === ATTRIBUTE.opsTask && hasContourOrigin(value)) contourOrigin = true;
+  }
+  return { canadianGeneration, contourOrigin };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {
@@ -39,10 +51,10 @@ function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): If
 }
 
 export function schemaDefinitionProblems(
-  schemas: unknown, used: ReadonlySet<string>, canadianGeneration: boolean, legacyDocument = false,
+  schemas: unknown, used: ReadonlySet<string>, widening: SchemaWidening, legacyDocument = false,
 ): IfcxCheckProblem[] {
   if (!isRecord(schemas)) return [{ code: 'invalid', detail: 'Het bestand heeft geen schemas', place: { field: 'schemas' } }];
-  const expected = canadianGeneration ? schemaDefinitions.canadian : schemaDefinitions.original;
+  const expected = schemaDefinitions.get(`${widening.canadianGeneration}/${widening.contourOrigin}`)!;
   const problems: IfcxCheckProblem[] = [];
   for (const name of Object.keys(schemas)) {
     const place = { attribute: name, field: 'schemas' };
@@ -75,16 +87,16 @@ export function ifcxSchemaProblems(document: unknown): string[] {
   const paths = new Set<string>(document.data.flatMap(entry => isRecord(entry) && typeof entry.path === 'string' ? [entry.path] : []));
   const legacyDocument = usesLegacyDocumentSchema(document.schemas);
   const problems: IfcxCheckProblem[] = [];
-  let canadianGeneration = false;
+  const attributes: (readonly [string, unknown])[] = [];
   for (const entry of document.data) {
     if (!isRecord(entry) || !isRecord(entry.attributes)) continue;
     for (const [name, value] of Object.entries(entry.attributes)) {
       used.add(name);
-      if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;
+      attributes.push([name, value]);
       const problem = attributeValueProblem(String(entry.path), name, value, legacyDocument, paths);
       if (problem) problems.push(problem);
     }
   }
-  problems.push(...schemaDefinitionProblems(document.schemas, used, canadianGeneration, legacyDocument));
+  problems.push(...schemaDefinitionProblems(document.schemas, used, schemaWidening(attributes), legacyDocument));
   return problems.map(problem => `${[problem.place.path, problem.place.attribute, problem.place.field].filter(Boolean).join(' ')}: ${problem.detail}`);
 }

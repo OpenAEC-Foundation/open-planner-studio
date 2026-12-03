@@ -887,7 +887,7 @@ function maximalPlan(): WriteIFCInput {
       { afterMinutes: 240, minutes: 300, workMinutes: 150, kind: 'remaining' as const }] },
     { resourceUid: null, periods: [{ afterMinutes: 0, minutes: 540, workMinutes: 540, kind: 'remaining' as const }] },
   ];
-  const tasks = [parent, ...viaApp.tasks.map(task => task.id === 'binnen-een-dag' ? { ...task, parentId: 'fase', timephasedContours: contours }
+  const tasks = [parent, ...viaApp.tasks.map(task => task.id === 'binnen-een-dag' ? { ...task, parentId: 'fase', timephasedContours: contours, timephasedOrigin: moment(1, '07:00') }
     : task.id === 'eindmijlpaal' ? { ...task, mandatory: true } : task), full, loose, done, empty];
   const resources: Resource[] = [
     { id: 'metselaar', name: 'Metselaar', type: 'LABOR', description: 'Metselwerk', maxUnits: 3, costPerHour: 46, calendarId: 'ploegendienst',
@@ -2206,6 +2206,38 @@ test('elk precies veld draagt iets: zonder dat veld weigert writeIfcx, in de zel
   }
   assert.deepEqual(wrong, []);
   console.log(`   ${count} precieze velden, elk nodig`);
+});
+
+test('een oorsprong van tijdgefaseerd werk verruimt het taakschema alleen wanneer een taak er een draagt, in profiel 1.3.0 (ADR 1400)', () => {
+  const plain = maximalPlan();
+  const tasks = plain.tasks.map(task => ({ ...task, timephasedOrigin: undefined }));
+  const without = { ...plain, tasks };
+  const withOrigin = maximalPlan();
+  const taskAttribute = 'openaec::ops::task';
+  const documentAttribute = 'openaec::ops::document';
+  const oldDocument = documentOf(writeIfcx(without, CLOCK));
+  const text = writeIfcx(withOrigin, CLOCK);
+  const originDocument = documentOf(text);
+  assert.equal(entryWith(oldDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.0.0');
+  assert.equal(entryWith(originDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.3.0');
+  assert.ok(!JSON.stringify(oldDocument.schemas[taskAttribute]).includes('timephasedOrigin'));
+  assert.ok(JSON.stringify(originDocument.schemas[taskAttribute]).includes('timephasedOrigin'));
+  assert.equal(readIfcx(encode(text)).tasks.find(task => task.id === 'binnen-een-dag')?.timephasedOrigin, moment(1, '07:00'));
+  assert.deepEqual(ifcxSchemaProblems(originDocument), []);
+  for (const [document, schema] of [[originDocument, oldDocument], [oldDocument, originDocument]] as const) {
+    const mismatched = { ...document, schemas: { ...document.schemas, [taskAttribute]: schema.schemas[taskAttribute] } };
+    const error = readError(JSON.stringify(mismatched));
+    assert.equal(error.code, 'invalid');
+    assert.deepEqual(error.place, { attribute: taskAttribute, field: 'schemas' });
+    assert.ok(ifcxSchemaProblems(mismatched).length > 0);
+  }
+  for (const older of ['1.0.0', '1.2.0']) {
+    const downgraded = documentOf(text);
+    entryWith(downgraded, documentAttribute).attributes[documentAttribute].formatVersion = older;
+    const wrongVersion = readError(JSON.stringify(downgraded));
+    assert.equal(wrongVersion.code, 'invalid');
+    assert.equal(wrongVersion.place?.field, 'formatVersion');
+  }
 });
 
 const FIXTURES: readonly { file: string; input: () => ImportResult }[] = [

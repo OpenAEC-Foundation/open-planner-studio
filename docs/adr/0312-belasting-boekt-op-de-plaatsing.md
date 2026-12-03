@@ -37,3 +37,6 @@ geeft een lege plaatsing, dus geen belasting.
 - `DailyLoad` heeft een sleutel voor elke dag die een toewijzing boekt, ook met 0 eenheden, en voor geen andere dag.
 - `computeReliableResourceLoad` geeft `null` als de berekening een fout gaf (`cpmResult.error`), omdat de taakdatums
   dan geen geldige planning zijn. Zonder berekening (`cpmResult` is `null`) rekent ze op de datums die er staan.
+- Een taak met een vastgelegde oorsprong van haar tijdgefaseerde werk (`timephasedOrigin`, alleen tussen openen met
+  vastgelegde datums en de volgende berekening) wordt vanaf die oorsprong geplaatst, niet vanaf `earlyStart`
+  (ADR 1400).

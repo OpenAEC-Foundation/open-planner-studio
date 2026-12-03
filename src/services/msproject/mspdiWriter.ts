@@ -37,7 +37,7 @@ import { contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdi
 import { parseInstant, formatInstant } from '@/utils/dateUtils';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { invertRecord } from '@/utils/collections';
-import { shownStart, shownFinish } from '@/utils/taskDates';
+import { shownStart, shownFinish, workOrigin } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
 
 export const OPS_DURATION_UNIT_FIELD_ID = '188744016';
@@ -114,10 +114,6 @@ function lagFields(seq: Sequence, minutesPerLagDay: number): { linkLag: number; 
   }
   const record = dayMeasureRecord(days, minutesPerLagDay);
   return { linkLag: record[1] * 10, lagFormat: 7, ...(days !== 0 ? { record } : {}) };
-}
-
-function contourOrigin(task: Task): string {
-  return task.manuallyScheduled ? task.time.scheduleStart : shownStart(task);
 }
 
 function dateTimeXmlText(iso: string): string {
@@ -614,11 +610,11 @@ export function writeMSPDIWithReport(
         : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
           : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
       const taskContour = task ? contourOf(task, a) : undefined;
-      const workOrigin = task ? contourOrigin(task) : '';
-      const dayItems = task && taskContour && workOrigin
+      const origin = task ? workOrigin(task) : '';
+      const dayItems = task && taskContour && origin
         ? contourPeriodsToDayItems(
           engineForTask(task), resolveCalendar(task.calendarId, resourceCalendars, calendar),
-          parseInstant(workOrigin), taskContour.periods,
+          parseInstant(origin), taskContour.periods,
         )
         : [];
 

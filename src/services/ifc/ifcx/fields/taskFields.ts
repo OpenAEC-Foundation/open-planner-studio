@@ -237,6 +237,9 @@ export const TASK_FIELDS: readonly TaskField[] = [
   ...STRUCTURE_TASK_FIELDS, ...TASK_SCHEDULE_FIELDS, ...TASK_NOTE_FIELDS, ...TASK_SOURCE_FIELDS,
 ];
 
+export const TASK_VALUE_1_2 = objectOf(Object.fromEntries(Object.entries(membersOf(TASK_FIELDS))
+  .filter(([key]) => key !== 'timephasedOrigin')));
+
 export const TASK_KEYS_CARRIED: readonly (keyof Task)[] = [
   'id', 'name', 'description', 'wbsCode', 'taskType', 'status', 'isMilestone', 'milestoneKind', 'mandatory', 'priority',
   'isSummary', 'parentId', 'childIds', 'time', 'calendarId', 'manuallyScheduled',

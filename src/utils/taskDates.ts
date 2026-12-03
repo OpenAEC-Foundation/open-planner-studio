@@ -6,6 +6,14 @@ export function computedStart(task: Task): string {
   return task.time.earlyStart || task.time.scheduleStart;
 }
 
+export function contourOrigin(task: Pick<Task, 'timephasedOrigin' | 'timephasedContours'>): string | undefined {
+  return task.timephasedOrigin && (task.timephasedContours?.length ?? 0) > 0 ? task.timephasedOrigin : undefined;
+}
+
+export function workOrigin(task: Task): string {
+  return contourOrigin(task) ?? computedStart(task);
+}
+
 export function computedFinish(task: Task): string {
   return task.time.earlyFinish || task.time.scheduleFinish;
 }

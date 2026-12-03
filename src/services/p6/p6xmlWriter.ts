@@ -27,7 +27,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { leaf, node, renderP6XmlWithReport, P6_ID_MAX_LENGTH, type P6Node } from './p6xmlSchemaOrder';
 import { isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { effHoursPerDay } from '@/utils/taskDuration';
-import { computedStart, computedFinish } from '@/utils/taskDates';
+import { computedStart, computedFinish, workOrigin } from '@/utils/taskDates';
 import {
   LagRecordCollector, OPS_DAY_MEASURE_DURATIONS_NAME, OPS_DAY_MEASURE_LAGS_NAME, OPS_EXACT_MINUTES_NAME,
   OPS_LAG_CALENDAR_NAME, dayMeasureMinutesPerDay, fieldRecordsJson, lagRecordKey, lagWorkMinutesPerDay,
@@ -583,7 +583,7 @@ export function writeP6XMLWithReport(
     if (actObjId === undefined || resObjId === undefined) continue;
     const task = taskById.get(a.taskId);
     const contour = task ? contourOf(task, a) : undefined;
-    const taskStartIso = task ? computedStart(task) : '';
+    const taskStartIso = task ? workOrigin(task) : '';
     const taskFinishIso = task ? computedFinish(task) : '';
     const actualPeriods = contour ? contour.periods.filter(p => p.kind === 'actual') : [];
     const remainingPeriods = contour ? contour.periods.filter(p => p.kind === 'remaining') : [];

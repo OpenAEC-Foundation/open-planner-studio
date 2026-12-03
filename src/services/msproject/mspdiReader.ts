@@ -10,7 +10,7 @@ import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { Baseline, BaselineTask } from '@/types/baseline';
 import { generateId } from '@/utils/id';
-import { parseInstant, parseDate, localTodayIso } from '@/utils/dateUtils';
+import { parseInstant, parseDate, localTodayIso, formatInstant } from '@/utils/dateUtils';
 import { normalizeImportedProgress, deriveImportedWorkRules, rebuildImportedHierarchy, reconstructResourceIds } from '@/services/importNormalize';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
 import { childElementNames, childElements, descendantText, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
@@ -698,6 +698,18 @@ export function readMSPDI(content: string): ImportResult {
     return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
   };
   const contoursByTaskId = new Map<string, TaskTimephasedContour[]>();
+  const workOriginByTaskId = new Map<string, string>();
+  const workOriginOf = (task: Task, taskUid: number): string => {
+    let origin = workOriginByTaskId.get(task.id);
+    if (origin === undefined) {
+      const earliest = earliestRecordedWork(recognizedAssignmentsByTaskUid.get(taskUid) ?? []);
+      origin = earliest < parseInstant(task.time.scheduleStart).getTime()
+        ? formatInstant(new Date(earliest), 'hour')
+        : task.time.scheduleStart;
+      workOriginByTaskId.set(task.id, origin);
+    }
+    return origin;
+  };
   for (const asgnEl of assignmentEls) {
     const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
     const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
@@ -733,7 +745,7 @@ export function readMSPDI(content: string): ImportResult {
       const items = timephasedWorkItems(asgnEl);
       if (items.length > 0 && task.time.scheduleStart) {
         const periods = absoluteItemsToContourPeriods(
-          engineForTask(task), parseInstant(task.time.scheduleStart), items,
+          engineForTask(task), parseInstant(workOriginOf(task, taskUid)), items,
         );
         const hasWork = periods.some(p => p.workMinutes > 0);
         const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;
@@ -741,7 +753,7 @@ export function readMSPDI(content: string): ImportResult {
       }
     }
   }
-  attachContours(taskById, contoursByTaskId);
+  attachContours(taskById, contoursByTaskId, taskId => workOriginByTaskId.get(taskId));
   reconstructResourceIds(tasks, assignments);
 
   const baselines: Baseline[] = [];

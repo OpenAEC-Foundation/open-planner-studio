@@ -21,14 +21,11 @@ OPS bij het openen van hetzelfde bestand stil weglaat.
 - **Vastgelegde datums blijven de gewone datums.** `recordedTimes` komt uit `<EarlyStart>`/`<EarlyFinish>` en anders uit
   `<Start>`/`<Finish>`, nooit uit het ankerpaar. Zo blijft het verschil tussen het anker en de opgeslagen datums
   zichtbaar bij openen.
-- **De urenverdeling hangt aan de balk.** In OPS staat een contour (`timephasedContours`) altijd relatief aan de
-  start van de balk (`earlyStart`): de resourcebelasting en de export lezen haar zo. Bij een handmatige
-  taak is die start het anker (`scheduleStart`), ook als de werkelijke start ervan afwijkt. Daarom rekent de writer de
-  `<TimephasedData>` van een handmatige taak om vanaf het anker dat hij als `<ManualStart>` schrijft, en de lezer
-  rekent ze vanaf datzelfde `<ManualStart>` terug; `<Start>` blijft de getoonde start (de werkelijke start als die er
-  is). Zo komen writer en lezer altijd op dezelfde oorsprong uit, ook na het verschuiven van de werkelijke start: alle
-  perioden blijven op hun dag. Een automatische taak houdt de regel van main (`<Start>` bij lezen, de berekende start
-  bij schrijven).
+- **De urenverdeling telt vanaf één oorsprong.** De lezer meet de `<TimephasedData>` van een handmatige taak vanaf
+  `<ManualStart>` en legt dat moment vast als oorsprong van het werk (`timephasedOrigin`, ADR 1400); de belasting en
+  de writer rekenen vanaf dezelfde oorsprong, en na F5 vanaf de berekende start, die bij een handmatige taak het anker
+  is. `<Start>` blijft de getoonde start (de werkelijke start als die er is). Zo blijven alle perioden op hun dag, ook
+  na het verschuiven van de werkelijke start. Een automatische taak volgt dezelfde regel.
 - **Werk vóór het anker: de taak opent zoals op main.** MS Project houdt `<Start>` gelijk aan `<ManualStart>` en
   verschuift de perioden als de taak verschuift; in de 83 echte MSPDI-bestanden van de corpus (1.151 handmatige
   taken) wijkt geen enkele af. Staat er bij een handmatige taak toch vastgelegd werk (werkelijk of resterend, bij welke
@@ -38,9 +35,9 @@ OPS bij het openen van hetzelfde bestand stil weglaat.
   en terug byte voor byte die van main; een handmatige taak met haar perioden vanaf het anker zou het werk vóór het
   anker verschuiven of weggooien. Het importverslag telt zulke taken (`manualDatesIgnored`, melding
   `msProjectIgnoredManualDates`). Besluit van de eigenaar, 1 december 2026; het vervangt de eerdere regel die de eerste
-  periode als oorsprong nam en het werk onder de balk boekte. OPS bewaart geen tweede oorsprong naast de balk: dat zou
-  de resourcebelasting, het nivelleren, voortgangsbewerkingen en de export elk een eigen regel geven, voor een geval
-  dat MS Project zelf niet maakt.
+  periode als oorsprong nam en het werk onder de balk boekte. De oorsprong van ADR 1400 verandert dat niet: F5 plaatst
+  een handmatige taak op haar anker en het werk telt dan vanaf het anker, dus werk vóór het anker zou na F5 alsnog
+  verschuiven.
 - **Getypte tekst gaat niet mee.** MS Project laat bij een handmatige taak tekst toe in begin, einde en duur
   (`<StartText>`, `<FinishText>`, `<DurationText>`, bijvoorbeeld "na de vergunning"). OPS kent daar geen plek voor:
   de lezer neemt de getallen uit het bestand en het importverslag telt elke taak met zulke tekst
@@ -56,7 +53,8 @@ OPS bij het openen van hetzelfde bestand stil weglaat.
   (`rebuildImportedHierarchy`), behalve als een volledige WBS voorrang krijgt (ADR 0761), en `wbsCode` is na een IFC-import de vrije tekst van
   `IfcTask.Identification` (`ifcReader.ts`), terwijl de volgorde in de store dan "samenvattingen eerst" kan zijn
   (ADR 0074). `<WBS>` draagt `wbsCode` alleen als tekst.
-- De `<TimephasedData>` van een toewijzing met contour ankert op de rekenstart van de taak (`computedStart`; bij een handmatige taak het anker, zie hierboven), niet op
-  de getoonde `<Start>` (`shownStart`, de werkelijke start van een gestarte taak). Zo vallen de werkdagen op dezelfde
-  dagen als in de eigen resourcebelasting, die vanaf `earlyStart` telt (`taskWorkDayIsos` in `ResourceLoad.ts`), en
+- De `<TimephasedData>` van een toewijzing met contour ankert op de oorsprong van het werk (`workOrigin`: de
+  vastgelegde oorsprong, anders de rekenstart `computedStart`; ADR 1400), voor handmatige en automatische taken gelijk,
+  niet op de getoonde `<Start>` (`shownStart`, de werkelijke start van een gestarte taak). Zo vallen de werkdagen op
+  dezelfde dagen als in de eigen resourcebelasting (`taskLoadPlacement` en `taskWorkDayIsos` in `ResourceLoad.ts`) en
   als in de P6 XML-writer (ADR 0365).

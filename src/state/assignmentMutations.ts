@@ -232,6 +232,11 @@ export function applyAssignmentPatch(s: AssignmentState, assignment: ResourceAss
   return out.build();
 }
 
+export function setTaskContours(task: Task, contours: TaskTimephasedContour[] | undefined): void {
+  task.timephasedContours = contours;
+  if (!contours) delete task.timephasedOrigin;
+}
+
 export function contoursAfterEdit(
   s: AssignmentState,
   task: Task,

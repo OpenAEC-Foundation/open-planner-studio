@@ -79,11 +79,13 @@ export function collectContour(
 
 export function attachContours(
   taskById: ReadonlyMap<string, Task>, contoursByTaskId: ReadonlyMap<string, TaskTimephasedContour[]>,
+  originOf: (taskId: string) => string | undefined = () => undefined,
 ): void {
   for (const [taskId, contours] of contoursByTaskId) {
     const task = taskById.get(taskId);
     if (!task || isSummaryTask(task)) continue;
     task.timephasedContours = contours;
+    task.timephasedOrigin = originOf(taskId) ?? task.time.scheduleStart;
     if (!task.splitGaps || task.splitGaps.length === 0) {
       const gaps = splitGapsFromContours(contours.map(c => c.periods));
       if (gaps.length > 0) task.splitGaps = gaps;

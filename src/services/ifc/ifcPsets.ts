@@ -6,6 +6,7 @@ import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
 import { storedExternalLinks } from '@/engine/externalLinks';
+import { contourOrigin } from '@/utils/taskDates';
 import {
   DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, DAY_MEASURE_LAGS_PROP, EXACT_FLOAT_KEYS, EXACT_FLOAT_PROP,
   EXACT_MINUTE_LAGS_PROP, EXACT_MINUTES_KEYS, EXACT_MINUTES_PROP, parseDayMeasureDurations, parseExactFloat, parseExactMinutes,
@@ -74,7 +75,7 @@ export const PROP = {
   Resume: propNames('Resume', 'Stop'),
   Window: propNames('FinishFloor', 'StartAnchor'),
   DurationWalks: propNames('DurationWalks'),
-  Contours: propNames('Contours'),
+  Contours: propNames('Contours', 'Origin'),
   MspTaskType: propNames('MspTaskType', 'EffortDriven'),
   WorkRule: propNames('WorkRule', DAY_MEASURE_DURATIONS_PROP, EXACT_MINUTES_PROP),
   P6Progress: propNames(
@@ -526,7 +527,11 @@ export const PER_TASK_PSETS: PerTaskPset[] = [
     write(task) {
       const contours = task.timephasedContours;
       if (!contours || contours.length === 0) return null;
-      return [{ name: PROP.Contours.Contours, value: `IFCTEXT(${ifcJson(contours)})` }];
+      const origin = contourOrigin(task);
+      return [
+        { name: PROP.Contours.Contours, value: `IFCTEXT(${ifcJson(contours)})` },
+        ...(origin ? [{ name: PROP.Contours.Origin, value: `IFCTEXT(${ifcStr(origin)})` }] : []),
+      ];
     },
     apply(task, props) {
       const isValidPeriod = (p: unknown): p is TimephasedContourPeriod =>
@@ -542,6 +547,7 @@ export const PER_TASK_PSETS: PerTaskPset[] = [
         && Array.isArray((c as TaskTimephasedContour).periods)
         && (c as TaskTimephasedContour).periods.every(isValidPeriod);
       for (const { name, value } of props) {
+        if (name === PROP.Contours.Origin && typeof value === 'string' && value) task.timephasedOrigin = value;
         if (name !== PROP.Contours.Contours || typeof value !== 'string' || !value) continue;
         try {
           const parsed: unknown = JSON.parse(value);

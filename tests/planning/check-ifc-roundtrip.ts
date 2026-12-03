@@ -179,7 +179,7 @@ const TASK_CANON = {
   status: KEEP,
   isMilestone: KEEP, milestoneKind: KEEP, mandatory: KEEP, priority: KEEP, levelingDelay: KEEP,
   levelingDelayMinutes: KEEP, levelingDelayElapsed: KEEP, splitGaps: KEEP, manuallyScheduled: KEEP,
-  timephasedFinishFloor: KEEP, timephasedStartAnchor: KEEP,
+  timephasedFinishFloor: KEEP, timephasedStartAnchor: KEEP, timephasedOrigin: KEEP,
   timephasedDurationWalks: {
     get: (t: Task, k: Keys) => (t.timephasedDurationWalks ?? []).map(w => ({
       anchor: w.anchor, resourceCalendarId: k.cal(w.resourceCalendarId), workMinutes: w.workMinutes ?? null,

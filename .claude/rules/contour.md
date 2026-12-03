@@ -29,7 +29,7 @@ Keuzes die verrassen in `TaskAssignmentsSection` (de luie lijst *Verplaats naar�
 
 `src/engine/contour/contourEngine.ts` (puur, 2026-09) is de rekenkern voor **resource-contouring**:
 een contourprofiel (`Task.timephasedContours`, periodes op de cumulatieve werkminuten-as van de taak
-— dezelfde as als `TaskSplitGap`) wordt per dagslot (`hoursPerDay × 60`) omgerekend naar werkminuten,
+— dezelfde as als `TaskSplitGap` — vanaf `Task.timephasedOrigin` als die er is, anders vanaf `earlyStart`; ADR 1400) wordt per dagslot (`hoursPerDay × 60`) omgerekend naar werkminuten,
 en daaruit naar eenheden per dag. `ResourceLoad.ts`'s `assignmentDayUnits` is de ENE verdeelfunctie
 die histogram, overallocatie, nivelleerder (`ResourceLeveler.ts`) en bezettingsoverzicht delen:
 (1) een opgeslagen contour (gekoppeld aan de toewijzing via `TaskTimephasedContour.resourceId`,

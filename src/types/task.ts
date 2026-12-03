@@ -192,6 +192,7 @@ export interface Task {
   timephasedStartAnchor?: string;
   timephasedDurationWalks?: { anchor: string; resourceCalendarId: string; workMinutes?: number }[];
   timephasedContours?: TaskTimephasedContour[];
+  timephasedOrigin?: string;
   manuallyScheduled?: boolean;
   mspTaskType?: MspTaskType;
   effortDriven?: boolean;

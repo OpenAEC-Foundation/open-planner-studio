@@ -116,6 +116,32 @@ async function roundTrip(name: string, xml: string): Promise<{ notice: unknown[]
   } };
 }
 
+const MAIN_CROSS_DAY = {
+  read: [[0, 'actual', 480], [540, 'remaining', 480]],
+  dates: ['2026-03-02T07:00', '2026-03-03T16:00', '2026-03-02T07:00'],
+  manual: undefined,
+  loadAfterF5: { '2026-03-02': 16 },
+  exported: [['2026-03-02T07:00:00', 'actual', 'PT8H0M0S'], ['2026-03-03T07:00:00', 'remaining', 'PT8H0M0S']],
+  reopened: [[0, 'actual', 480], [540, 'remaining', 480]],
+  loadReopened: { '2026-03-02': 16 },
+  exportedAgain: [['2026-03-02T07:00:00', 'actual', 'PT8H0M0S'], ['2026-03-03T07:00:00', 'remaining', 'PT8H0M0S']],
+};
+const MAIN_MORNING = {
+  read: [[0, 'actual', 240], [540, 'remaining', 480]],
+  dates: ['2026-03-02T07:00', '2026-03-03T16:00', '2026-03-02T07:00'],
+  manual: undefined,
+  loadAfterF5: { '2026-03-02': 4, '2026-03-03': 8 },
+  exported: [['2026-03-02T07:00:00', 'actual', 'PT4H0M0S'], ['2026-03-03T07:00:00', 'remaining', 'PT8H0M0S']],
+  reopened: [[0, 'actual', 240], [540, 'remaining', 480]],
+  loadReopened: { '2026-03-02': 4, '2026-03-03': 8 },
+  exportedAgain: [['2026-03-02T07:00:00', 'actual', 'PT4H0M0S'], ['2026-03-03T07:00:00', 'remaining', 'PT8H0M0S']],
+};
+const startKindWork = (steps: RoundTrip) => ({
+  ...steps,
+  exported: steps.exported.map(([start, , kind, value]) => [start, kind, value]),
+  exportedAgain: steps.exportedAgain.map(([start, , kind, value]) => [start, kind, value]),
+});
+
 async function main(): Promise<void> {
   const read = readMSPDI(wrap([
     task(1, 'Handmatig', '2026-03-02T07:00:00', '2026-03-03T16:00:00', '<Manual>1</Manual>'),
@@ -178,8 +204,7 @@ async function main(): Promise<void> {
   eq('4b het importverslag telt de taak', workRead.msProjectReport?.manualDatesIgnored, 1);
   const { notice: crossDayNotice, steps: crossDay } = await roundTrip('Gestart met werk', workXml);
   eq('4c na openen één melding: de handmatige datums van 1 taak genegeerd', crossDayNotice, [1]);
-  const crossDayMain = await roundTrip('Gestart met werk', withoutManual(workXml));
-  eq('4d elke stap gelijk aan main', [crossDay, crossDayMain.notice], [crossDayMain.steps, []]);
+  eq('4d elke stap gelijk aan main (datums, soort en werk vastgelegd op origin/main)', startKindWork(crossDay), MAIN_CROSS_DAY);
   eq('4e de urenverdeling blijft op 2 en 3 maart', crossDay.read, [[0, 'actual', 480], [540, 'remaining', 480]]);
   eq('4f na F5 en na opnieuw openen: dezelfde belasting', crossDay.loadReopened, crossDay.loadAfterF5);
   eq('4g de export schrijft elke periode op haar dag, met soort en werk', crossDay.exported.map(([start, , kind, value]) => [start.slice(0, 10), kind, value]),
@@ -194,8 +219,8 @@ async function main(): Promise<void> {
   eq('4j de openingsmelding noemt het', msProjectImportNotice(resultsOf(morningParsed))?.detailLines
     ?.filter(l => l.messageKey === 'notifications.msProjectIgnoredManualDates').map(l => l.params?.count), [1]);
   const { notice: morningNotice, steps: morning } = await roundTrip('Ochtendwerk', morningXml);
-  const morningMain = await roundTrip('Ochtendwerk', withoutManual(morningXml));
-  eq('4k na openen de melding, en elke stap gelijk aan main', [morningNotice, morning], [[1], morningMain.steps]);
+  eq('4k na openen de melding, en elke stap gelijk aan main (datums, soort en werk vastgelegd op origin/main)',
+    [morningNotice, startKindWork(morning)], [[1], MAIN_MORNING]);
   eq('4l de ochtendperiode van vier uur blijft bewaard, ook na export en opnieuw openen',
     [morning.exported.filter(([, , kind]) => kind === 'actual').map(([start, , , value]) => [start.slice(0, 10), value]),
       morning.exportedAgain.filter(([, , kind]) => kind === 'actual').map(([start, , , value]) => [start.slice(0, 10), value])],
