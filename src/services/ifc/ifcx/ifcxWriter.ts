@@ -56,7 +56,7 @@ function stepReading(given: WriteIFCInput & IfcxModelReferences): ImportResult {
 export function filePlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning & IfcxModelReferences {
   assertIdentity(given);
   if (!resolveAcyclicParents(new Map(given.tasks.map(task => [task.id, task])))) {
-    throw new IfcxWriteRefusedError('self-check', 'De IFCX-taakboom bevat een cyclus');
+    throw new IfcxWriteRefusedError('inconsistent', 'De IFCX-taakboom bevat een cyclus', ['parent']);
   }
   const reading = stepReading(given);
   delete reading.project.ifcSchemaUnconfirmed;

@@ -431,7 +431,7 @@ function repairTaskGlobalIds(
         if (prop?.type !== 'IFCPROPERTYSINGLEVALUE' || stripQuotes(prop.args[0] || '') !== property) continue;
         const metadata = readTaskGuidMetadata(parseTypedValue(prop.args[2] || ''), kind);
         if (!metadata) continue;
-        const guids = kind === 'taskTypes' ? Object.keys(metadata.guids) : Object.values(metadata.guids);
+        const guids = pset === PSET.TaskTypes ? Object.keys(metadata.guids) : Object.values(metadata.guids);
         for (const guid of guids) if (typeof guid === 'string') reserved.add(guid);
       }
     }
