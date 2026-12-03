@@ -430,12 +430,18 @@ interface ObserveMergeBaseline {
 }
 type MergeWriteOptions = { readonly checkRename: true };
 
-export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex): Promise<MergeBaseline> {
+interface VerifiedMergeBaseline {
+  readonly verified: VerifiedOpenMergeIndex;
+  readonly projectCalendarId?: string;
+}
+
+export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex,
+  projectCalendarId?: string): Promise<MergeBaseline> {
   if (!source.foreign || !source.opened || source.sha256 !== verified.sha256 || source.schemaName !== verified.schemaName
     || await precomputeSha256(source.bytes) !== verified.sha256) {
     throw new Error('Mergevoorbereiding: bron, openingsindex en geopende planning horen niet bij elkaar.');
   }
-  return prepareIfcWrite(source.opened, source, undefined, undefined, { verified });
+  return prepareIfcWrite(source.opened, source, undefined, undefined, { verified, projectCalendarId });
 }
 
 export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning): Promise<Uint8Array> {
@@ -448,9 +454,9 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
   observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions): Promise<PreparedIfcWrite>;
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
-  observe: undefined, baseline: { readonly verified: VerifiedOpenMergeIndex }): Promise<MergeBaseline>;
+  observe: undefined, baseline: VerifiedMergeBaseline): Promise<MergeBaseline>;
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions | { readonly verified: VerifiedOpenMergeIndex }):
+  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions | VerifiedMergeBaseline):
   Promise<PreparedIfcWrite | MergeBaseline> {
   input = freeze(structuredClone(input), true);
   if (!source.foreign) {
@@ -517,7 +523,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     });
   }
-  const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
+  const projectCalendarId = IFC_MERGE_COMPARISON && baseline && 'verified' in baseline
+    ? baseline.projectCalendarId ?? input.calendar.id : input.calendar.id;
+  const ids = mergeIdPlan(index, cls, source.stepIds, projectCalendarId, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
   const plan: WriterMergeIds = {
     ...ids.plan, unusedAssignmentKeys: unusedKeysForWriter(source, index),
