@@ -774,5 +774,10 @@
     "actualFinish": "Actual finish, entered as progress",
     "constraint": "Constraint on this date: {{type}}, {{date}}",
     "legend": "A = actual date · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }
