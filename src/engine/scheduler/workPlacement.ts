@@ -40,6 +40,7 @@ export type WorkPlacement = {
 export interface PlacementResult {
   days: PlacementDay[];
   finish: Date;
+  capped?: true;
 }
 
 const AXIS_EPS = 1e-9;
@@ -54,11 +55,14 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   const gaps = (placement.gaps ?? []).filter(g => Number.isFinite(g.afterMinutes)
     && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
     .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const bounded = engine.hasBoundedWorkingTimes();
   if (measure === 'workdays') {
-    const spanEnd = placement.duration !== undefined
-      ? engine.addMeasuredWorkdays(start, measuredSpanDays(placement.duration, gaps, engine)).getTime()
+    const span = placement.duration !== undefined
+      ? engine.addMeasuredWorkdaysChecked(start, measuredSpanDays(placement.duration, gaps, engine))
       : undefined;
-    return measuredWorkdayWalk(engine, start, Math.min(endMs, spanEnd ?? Infinity), remaining, gaps, spanEnd);
+    const spanEnd = span?.date.getTime();
+    const result = measuredWorkdayWalk(engine, start, Math.min(endMs, spanEnd ?? Infinity), remaining, gaps, spanEnd);
+    return bounded && span?.capped ? { ...result, capped: true } : result;
   }
   const toMs = CalendarEngine.walkMs;
   let axisEndMs = placement.duration !== undefined ? toMs(splitTotalSpanMinutes(gaps, remaining)) : Infinity;
@@ -105,9 +109,12 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       share: ranges.reduce((sum, r) => sum + r.share, 0),
       ...(dayResidue > 0 ? { residueMinutes: dayResidue } : {}),
     });
-    day = addCalendarDays(day, 1);
+    const next = bounded ? engine.nextWorkDayAfter(day) : addCalendarDays(day, 1);
+    if (next.getTime() === day.getTime()) break;
+    day = next;
   }
-  if (rest > 0 && Number.isFinite(rest) && lastStepDay) {
+  const capped = bounded && placement.duration !== undefined && axisMs < axisEndMs;
+  if (!capped && rest > 0 && Number.isFinite(rest) && lastStepDay) {
     const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
@@ -122,7 +129,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       });
     }
   }
-  return { days, finish };
+  return capped ? { days, finish, capped: true } : { days, finish };
 }
 
 function capacityFraction(days: readonly PlacementDay[]): number {
@@ -211,6 +218,7 @@ function measuredWorkdayWalk(
   let gapIndex = 0;
   let axis = 0;
   let finish = start;
+  const bounded = engine.hasBoundedWorkingTimes();
   let day = addCalendarDays(utcDayStart(start), -2);
   for (let scanned = 0; scanned < 200_000 && day.getTime() < endMs && remaining > AXIS_EPS; scanned++) {
     const dayMs = day.getTime();
@@ -246,7 +254,9 @@ function measuredWorkdayWalk(
       minutes: ranges.reduce((sum, r) => sum + r.minutes, 0),
       share: ranges.reduce((sum, r) => sum + r.share, 0),
     });
-    day = addCalendarDays(day, 1);
+    const next = bounded ? engine.nextWorkDayAfter(day) : addCalendarDays(day, 1);
+    if (next.getTime() === dayMs) break;
+    day = next;
   }
   if (spanEnd !== undefined && days.length > 0) finish = new Date(spanEnd);
   return { days, finish };

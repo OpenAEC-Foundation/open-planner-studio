@@ -351,6 +351,7 @@ for (const size of [1000, 5000]) {
     holidays: 'inhoud',
     generation: 'inhoud',
     workTime: 'inhoud',
+    boundedWorkingTimes: 'inhoud',
     shift: 'inhoud',
     workingExceptions: 'inhoud',
     ifcTimePeriods: 'herkomst',
@@ -364,22 +365,27 @@ for (const size of [1000, 5000]) {
 
   const p = pool();
   const WE = [{ name: 'Inhaalzaterdag', startDate: '2026-06-06', endDate: '2026-06-06' }];
-  const poolCal: WorkCalendar = { ...cal('pc1', 'Ploegkalender'), simpleBreakStartMinute: 750, simpleBreakDurationMinutes: 30, workingExceptions: WE };
+  const bounded = [{ name: 'Extra werkdag', startDate: '2026-06-13', endDate: '2026-06-13' }];
+  const poolCal: WorkCalendar = { ...cal('pc1', 'Ploegkalender'), simpleBreakStartMinute: 750, simpleBreakDurationMinutes: 30,
+    workingExceptions: WE, boundedWorkingTimes: bounded };
   const copy: WorkCalendar = { ...cal('local-c', 'Ploegkalender'), simpleBreakStartMinute: 720, simpleBreakDurationMinutes: 60, libraryOrigin: makeOrigin(p, 'pc1') };
   const withPool: CompanyPool = { ...p, calendars: [poolCal] };
   const d = diffCalendarVsPool(copy, withPool);
   const changed = d.status === 'changed' ? d.fields.map((f) => f.field).sort() : [];
-  assert(JSON.stringify(changed) === JSON.stringify(['simpleBreakDurationMinutes', 'simpleBreakStartMinute', 'workingExceptions']),
+  assert(JSON.stringify(changed) === JSON.stringify(['boundedWorkingTimes', 'simpleBreakDurationMinutes', 'simpleBreakStartMinute', 'workingExceptions']),
     `R2: diff ziet pauze en werkende uitzonderingen (kreeg ${JSON.stringify(changed)})`);
   const updated = applyCalendarUpdate(copy, withPool);
   assert(updated.simpleBreakStartMinute === 750 && updated.simpleBreakDurationMinutes === 30,
     'R2: applyCalendarUpdate neemt het pauzepatroon van de bibliotheek over');
   assert(JSON.stringify(updated.workingExceptions) === JSON.stringify(WE), 'R2: applyCalendarUpdate neemt de werkende uitzonderingen over');
+  assert(JSON.stringify(updated.boundedWorkingTimes) === JSON.stringify(bounded), 'R2: applyCalendarUpdate neemt ook datumgebonden werktijden over');
   assert(diffCalendarVsPool(updated, withPool).status === 'up-to-date', 'R2: na verversen is de kopie up-to-date');
   assert(computeCalendarHash({ ...poolCal, simpleBreakStartMinute: 780 }) !== computeCalendarHash(poolCal),
     'R2: een verschoven pauze (zelfde duur) verandert de hash');
   assert(computeCalendarHash({ ...poolCal, workingExceptions: undefined }) !== computeCalendarHash(poolCal),
     'R2: werkende uitzonderingen tellen mee in de hash');
+  assert(computeCalendarHash({ ...poolCal, boundedWorkingTimes: undefined }) !== computeCalendarHash(poolCal),
+    'R2: datumgebonden werktijden tellen mee in de hash');
 }
 
 {
