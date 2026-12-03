@@ -38,6 +38,7 @@ import {
 } from './relationMath';
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
 import { isFiniteNumber } from '@/utils/guards';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 
 const EXTERNAL_SEQUENCE_TYPE: Record<ExternalLink['relType'], Sequence['type']> = {
   FS: 'FINISH_START', SS: 'START_START', FF: 'FINISH_FINISH', SF: 'START_FINISH',
@@ -2594,7 +2595,7 @@ export class CPMSolver {
     succCal: CalendarEngine, succEarly: { es: Date; ef: Date } | undefined,
   ): boolean {
     if (!succEarly || (seq.type !== 'FINISH_FINISH' && seq.type !== 'START_FINISH')
-      || !this.usesBoundedPlacement(succ, succCal) || succ.manuallyScheduled || succ.isHammock
+      || !this.usesBoundedPlacement(succ, succCal) || isManuallyScheduled(succ) || succ.isHammock
       || this.hardPinFinish(succ, succCal)) return true;
     const floor = this.probeCalendarWalk(() =>
       forwardBoundedFinishFloor(this.relDeps, placement, pred, seq, succ, predCal, succCal));
