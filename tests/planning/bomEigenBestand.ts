@@ -943,6 +943,9 @@ function proofReadBeforeMainCheck(main: string, pr: string): boolean {
 const stampedWaitPoints = (main: string, pr: string): boolean =>
   waitPoints(pr) === waitPoints(main).replace(/stat:doel read_file:doel hash(?= |$)/, 'stat:doel');
 
+const ownBytesWaitPoints = (main: string, pr: string): boolean =>
+  waitPoints(pr) === waitPoints(main).replace(/((?:^| )(?:read_file:doel|lezen)) hash(?= |$)/g, '$1');
+
 export function proofWaitPoints(main: string, pr: string): boolean {
   const m = waitPoints(main), p = waitPoints(pr);
   return p === m || p === waitPoints(withoutOpeningScan(main)) || proofReadBeforeMainCheck(m, p);
@@ -1001,7 +1004,7 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
     const events = lstatBesideCheck(p.events);
-    if (p.openingProof ? !proofWaitPoints(m.events, events) : waitPoints(m.events) !== waitPoints(events) && !stampedWaitPoints(m.events, events)) {
+    if (p.openingProof ? !proofWaitPoints(m.events, events) : waitPoints(m.events) !== waitPoints(events) && !stampedWaitPoints(m.events, events) && !ownBytesWaitPoints(m.events, events)) {
       out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
     }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);
