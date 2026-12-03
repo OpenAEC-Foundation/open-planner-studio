@@ -10,6 +10,7 @@ import { buildExportIFCInput, buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
+import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
@@ -1084,6 +1085,288 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
   store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone && !skip.includes(t.id))!;
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
+
+await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de baselines niet wissen', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const property = "#4253=IFCPROPERTYSINGLEVALUE('ExactFloat',";
+  const encoded = valid.replace(property + '$,', property + "'Section \\S\\' note',");
+  const currentApp = "#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');";
+  const mixedAuthors = encoded.replace(currentApp, currentApp + "\n#99999=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');");
+  const competing = "'Path C:\\S\\''/* title suffix' /* trailing comment */";
+  const hybrid = mixedAuthors.replace(
+    /(=IFCTASK\('[^']+',)#6,'CPT soundings & soil investigation'/,
+    (_, prefix: string) => prefix + '$,' + competing,
+  );
+  assert.notEqual(encoded, valid);
+  assert.notEqual(mixedAuthors, encoded);
+  assert.notEqual(hybrid, mixedAuthors);
+  assert.equal((await openForeign(new TextEncoder().encode(mixedAuthors))).baselines?.length, 2);
+
+  const data = new TextEncoder().encode(hybrid);
+  const name = 'tegenstrijdige-quotegrenzen.ifc';
+  const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+  handleFiles.set(name, data);
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  const doc = store.getState().activeDocumentId;
+  const browser = browserDownload(), unregister = recoveryRounds(store);
+  try {
+    await store.getState().openOpenedFile({ name, content: '', bytes: data, ref: { kind: 'handle', handle } });
+    if (store.getState().ifcSource) {
+      store.getState().setProject({ description: 'Gewijzigde projectomschrijving' });
+      assert.equal(await ctrlS(store), true, 'Ctrl+S schrijft het geopende bestand');
+      const saved = await openForeign(fileOf(name));
+      assert.equal(saved.baselines?.length ?? 0, 2, 'Ctrl+S behoudt beide baselines');
+    }
+    assertNotice(store, 'notifications.ifcForeignOpenUnsafe');
+    assert.equal(store.getState().activeDocumentId, doc);
+    assert.equal(store.getState().fileHandle, null);
+    assert.deepEqual(fileOf(name), data);
+  } finally { unregister(); browser.dispose(); handleFiles.delete(name); }
+});
+
+for (const [label, fixture, stepId, before, after, taskName, taskDescription] of [
+  ["oude taak in gemengd IFC", "oud-eigen-0.1-plus-model.ifc", 42, "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Set up site',$,",
+    "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Path C:\\S\\''/* original task title' /* trailing comment */,$,", "Path C:\\S\\'/* original task title", ""],
+  ["oude taak met een regelafbreking in gemengd IFC", "oud-eigen-0.1-plus-model.ifc", 42, "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Set up site',$,",
+    "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Path C:\\S\\\n''/* original task title' /* trailing comment */,$,", "Path C:\\S\\\n'/* original task title", ""],
+  ["letterlijk pad gevolgd door een hekje in de omschrijving", "eigen-plus-model.ifc", 51, "#51=IFCTASK('2bl5huCqaJNQoiPDoJLdX4',#6,'Set up site',$,",
+    "#51=IFCTASK('2bl5huCqaJNQoiPDoJLdX4',#6,'Pad C:\\S\\','detail #987654',", "Pad C:\\S\\", "detail #987654"],
+] as const) {
+  await check(`handle Ctrl+S behoudt STEP-taakvelden bij ${label}`, async () => {
+    const source = readFileSync(join(root, 'tests/fixtures/ifc-foreign', fixture), 'utf8');
+    const updated = source.replace(before, after);
+    assert.notEqual(updated, source, 'het taakargument is gewijzigd in de fixture');
+    const input = new TextEncoder().encode(updated);
+    const { store, name, handle } = await openHandle(input), unregister = recoveryRounds(store), browser = browserDownload();
+    try {
+      const opened = store.getState(), stepIds = opened.ifcSource!.stepIds;
+      const task = opened.tasks.find(task => stepIds[`task:${task.id}`] === stepId);
+      assert(task, `taak #${stepId} is geopend`);
+      assert.equal(opened.ifcSource!.buildingModel, true);
+      const projectDescription = 'Alleen de projectomschrijving is gewijzigd';
+      opened.setProject({ description: projectDescription });
+      clearNotices(store); writableLog.length = 0;
+      assert.equal(await ctrlS(store), true, 'Ctrl+S vervangt het geopende bestand');
+      assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+      assert.equal(browser.downloads.length, 0);
+      assert.equal(store.getState().isDirty, false);
+      const output = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      const reopened = (await openAt({ kind: 'handle', handle: handle as unknown as FileSystemFileHandle }, output)).getState();
+      const savedTask = reopened.tasks.find(candidate => candidate.id === task.id);
+      assert.deepEqual([savedTask?.name, savedTask?.description], [taskName, taskDescription], 'na heropenen zijn naam en omschrijving compleet');
+      assert.deepEqual([task.name, task.description], [taskName, taskDescription], 'bij openen zijn naam en omschrijving compleet');
+      assert.equal(reopened.project.description, projectDescription);
+      assert.equal(reopened.ifcSource!.buildingModel, true);
+      assert.deepEqual(mergeProblems(input, output), [], 'het vreemde deel blijft bytegelijk');
+    } finally { unregister(); browser.dispose(); handleFiles.delete(name); await clearRecovery(); }
+  });
+}
+
+await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie met commentaar op ENDSEC', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const literalName = "Pad C:\\S\\";
+  const changedTitle = valid.replace("'CPT soundings & soil investigation'", `'${literalName}'`);
+  assert.notEqual(changedTitle, valid);
+  const change = changedTitle.replace('ENDSEC;\nEND-ISO-10303-21;', [
+    'ENDSEC/* einde eerste sectie */;',
+    'DATA;',
+    "#99991=IFCPROPERTYSINGLEVALUE('Baselines',$,IFCTEXT('[]'),$);",
+    "#99992=IFCPROPERTYSET('3TQ8p6p2SJWFd0MwwUOdr_',#6,'OPS_Baselines',$,(#99991));",
+    "#99993=IFCRELDEFINESBYPROPERTIES('0XgREwXgKPNUvSDU8q0bcJ',#6,$,$,(#47),#99992);",
+    'ENDSEC;', 'END-ISO-10303-21;',
+  ].join('\n'));
+  assert.notEqual(change, changedTitle);
+  const name = 'eerste-data-baselines.ifc';
+  const fake = new FakeHandle(name), handle = fake as unknown as FileSystemFileHandle;
+  const data = new TextEncoder().encode(change);
+  handleFiles.set(name, data);
+  const browser = browserDownload();
+  const { createAppStoreContext } = await loadStore();
+  const open = async (content: string) => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: false }; });
+    await store.getState().openOpenedFile({ name, content, ref: { kind: 'handle', handle } });
+    assert.equal(store.getState().fileHandle, handle, 'het document is met de gewone bestandsroute geopend');
+    return store;
+  };
+  try {
+    const store = await open(change);
+    const opened = store.getState();
+    const baselineIds = opened.baselines.map(item => item.id);
+    assert(opened.tasks.some(task => task.name === literalName));
+    opened.setProject({ description: 'Bewerking bij de eerste DATA-sectie' });
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+    assert.equal(browser.downloads.length, 0);
+    const reopened = (await open(new TextDecoder().decode(fileOf(name)))).getState();
+    assert.equal(reopened.project.description, 'Bewerking bij de eerste DATA-sectie');
+    assert.equal(reopened.baselines.length, 2, 'de tweede DATA-sectie wist de twee baselines niet');
+    assert.deepEqual(reopened.baselines.map(item => item.id), baselineIds);
+  } finally { browser.dispose(); handleFiles.delete(name); }
+});
+
+for (const owner of [
+  'zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA',
+  'dubbele quotegrens met eigenaar in eerste DATA', 'dubbele quotegrens met eigenaar in tweede DATA',
+] as const) {
+  await check('gewone handle Ctrl+S bewaart letterlijke OPS 0.1-tekst: ' + owner, async () => {
+    const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+    const pathTitle = "Pad C:\\S\\";
+    const competingQuotes = owner.startsWith('dubbele quotegrens');
+    const literalTitle = competingQuotes ? "Path C:\\S\\'/* title suffix"
+      : "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
+    const titleToken = "'" + literalTitle.replace(/'/g, "''") + "'" + (competingQuotes ? ' /* trailing comment */' : '');
+    const ownerRef = owner === 'zonder eigenaar' ? '$' : '#99002';
+    let input = valid
+      .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+      .replace("#6,'CPT soundings & soil investigation'", "#6,'" + pathTitle + "'")
+      .replace("#6,'Obtain building permit'", ownerRef + ',' + titleToken);
+    if (ownerRef !== '$') {
+      const app = "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');";
+      const history = "#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);";
+      const second = 'ENDSEC;\nDATA;';
+      const metadata = owner.endsWith('eerste DATA') ? [app, history]
+        : owner === 'toepassing in tweede DATA' ? [history, second, app] : [second, app, history];
+      const end = 'ENDSEC;\nEND-ISO-10303-21;';
+      assert(input.endsWith(end + '\n') || input.endsWith(end));
+      input = input.replace(end, [...metadata, end].join('\n'));
+      if (competingQuotes) {
+        const sections = input.split('\nDATA;');
+        const position = owner.endsWith('eerste DATA') ? 1 : 2;
+        assert(sections[position]?.includes(app) && sections[position].includes(history));
+      }
+    }
+    assert(input.includes("IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS')"));
+    assert(input.includes(ownerRef + ',' + titleToken));
+    assert(input.includes("#6,'" + pathTitle + "'"));
+    const name = 'letterlijke-tekst-' + owner + '.ifc';
+    const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+    handleFiles.set(name, new TextEncoder().encode(input));
+    const { createAppStoreContext } = await loadStore();
+    const open = async () => {
+      const { store } = createAppStoreContext();
+      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: false }; });
+      await store.getState().openOpenedFile({ name, content: new TextDecoder().decode(fileOf(name)), ref: { kind: 'handle', handle } });
+      assert.equal(store.getState().fileHandle, handle);
+      return store;
+    };
+    const namesOf = (store: Store) => store.getState().tasks.map(task => task.name);
+    try {
+      const store = await open();
+      const before = namesOf(store);
+      const description = 'Alleen de projectomschrijving gewijzigd';
+      store.getState().setProject({ description });
+      writableLog.length = 0;
+      assert.equal(await ctrlS(store), true);
+      assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+      const reopened = await open();
+      assert.equal(reopened.getState().project.description, description);
+      assert.deepEqual([before, namesOf(reopened)].map(names => [names.includes(pathTitle), names.includes(literalTitle)]),
+        [[true, true], [true, true]], 'beide titels blijven letterlijk bij openen en na Ctrl+S');
+    } finally { handleFiles.delete(name); }
+  });
+}
+
+await check('gewone handle Ctrl+S bewaart alle taken voorbij ENDSEC met spatie', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const earlyTitle = "Path C:\\S\\'/* title suffix";
+  const lateTitle = "Second C:\\S\\'/* another suffix";
+  const token = (title: string) => "'" + title.replace(/'/g, "''") + "' /* trailing comment */";
+  const input = valid.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+    .replace("'CPT soundings & soil investigation'", token(earlyTitle))
+    .replace("'Obtain building permit',$,", token(lateTitle) + ',$,')
+    .replace('\n#58=IFCTASK(', '\nENDSEC ;\nDATA;\n#58=IFCTASK(');
+  assert(input.includes('ENDSEC ;\nDATA;\n#58=IFCTASK(') && input.includes(token(earlyTitle)) && input.includes(token(lateTitle)));
+  const name = 'endsec-met-spatie.ifc';
+  const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+  handleFiles.set(name, new TextEncoder().encode(input));
+  const { createAppStoreContext } = await loadStore();
+  const open = async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: false }; });
+    await store.getState().openOpenedFile({ name, content: new TextDecoder().decode(fileOf(name)), ref: { kind: 'handle', handle } });
+    assert.equal(store.getState().fileHandle, handle);
+    return store;
+  };
+  try {
+    const store = await open();
+    const before = store.getState().tasks.map(task => task.name);
+    const description = 'Gewijzigde omschrijving met alle 260 taken';
+    store.getState().setProject({ description });
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+    const reopened = (await open()).getState();
+    assert.equal(reopened.project.description, description);
+    assert.deepEqual([before.length, reopened.tasks.length], [260, 260], 'alle taken bij openen en na Ctrl+S');
+    assert(before.includes(earlyTitle) && before.includes(lateTitle));
+    assert.deepEqual(reopened.tasks.map(task => task.name), before);
+  } finally { handleFiles.delete(name); }
+});
+
+await check('IFC2X3 houdt een letterlijke OPS 0.1-taaktitel met externe eigenaar bij Opslaan als', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const title = "Path C:\\S\\'/* title suffix";
+  const token = "'" + title.replace(/'/g, "''") + "' /* trailing comment */";
+  const input = valid
+    .replace(/FILE_SCHEMA\(.*?\);/, "FILE_SCHEMA(('IFC2X3'));")
+    .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+    .replace("'IfcSchemaConfirmed',$,IFCBOOLEAN(.T.)", "'IfcSchemaConfirmed',$,IFCBOOLEAN(.F.)")
+    .replace(/(\n#56=IFCTASK\('[^']+',)#6,'[^']+'/,
+      (_, prefix: string) => prefix + '#99002,' + token)
+    .replace('\nENDSEC;\nEND-ISO-10303-21;',
+      "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\n"
+      + '#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);\nENDSEC;\nEND-ISO-10303-21;');
+  assert(input.includes('#99002,' + token) && input.includes('#99002=IFCOWNERHISTORY'));
+  const name = 'letterlijke-ifc2x3-titel.ifc';
+  const handle = new FakeHandle(name);
+  const win = window as unknown as Record<string, unknown>;
+  handleFiles.set(name, new TextEncoder().encode(input));
+  const { createAppStoreContext } = await loadStore();
+  const open = async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({
+      name, content: '', bytes: fileOf(name), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle },
+    });
+    return store;
+  };
+  const browser = browserDownload();
+  win.showOpenFilePicker = () => { throw new Error('niet gebruikt'); };
+  win.showSaveFilePicker = async () => {
+    handleFiles.set(name, new Uint8Array());
+    return handle;
+  };
+  const schemaQuestions: string[] = [];
+  setIfcSchemaAsker(async question => {
+    schemaQuestions.push(question.fileSchema);
+    return 'IFC4X3_ADD2';
+  });
+  try {
+    const store = await open();
+    assert.equal(store.getState().fileHandle, handle);
+    assert.equal(store.getState().ifcSource, null, 'de gewone IFC2X3-terugval');
+    assert(store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifc2x3PlanningOnly'));
+    const openedTitles = store.getState().tasks.map(task => task.name);
+    const description = 'Alleen de IFC2X3-projectomschrijving gewijzigd';
+    store.getState().setProject({ description });
+    writableLog.length = 0;
+    await store.getState().saveFileAs();
+    assert.deepEqual(schemaQuestions, ['IFC2X3']);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`],
+      JSON.stringify(store.getState().ui.notifications.map(n => n.messageKey)));
+    assert.equal(browser.downloads.length, 0);
+    const reopened = (await open()).getState();
+    assert.equal(reopened.project.description, description);
+    assert.deepEqual([openedTitles.length, reopened.tasks.length], [260, 260]);
+    const savedTitles = reopened.tasks.map(task => task.name);
+    assert.deepEqual([openedTitles, savedTitles].map(titles => titles.find(name => name.startsWith('Path C:'))),
+      [title, title], 'de volledige titel blijft staan bij openen en na Opslaan als');
+    assert.deepEqual(savedTitles, openedTitles);
+  } finally { resetIfcSchemaAsker(); browser.dispose(); delete win.showOpenFilePicker; handleFiles.delete(name); }
+});
 
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();

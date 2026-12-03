@@ -1632,8 +1632,6 @@ async function main(): Promise<void> {
       ...dataKopBestanden(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'), 'utf8'))
         .map(([name, text]) => ({ name: `twee-data-${name}`, bytes: enc.encode(text), refuse: 'model' as const })),
       ...dataKopBestanden(modelText).map(([name, text]) => ({ name: `model-${name}`, bytes: enc.encode(text), refuse: 'model' as const })),
-      // PR 4: de hele C/A/V-indeling moet slagen. De 26 ondersteunde eigen kopvormen blijven schrijfbaar;
-      // de 16 al als scannerWeigert benoemde vormen krijgen 'unreadable' (96 routeasserties, knownbug 1134).
       // Dit zijn gemaakte vormen: kleine letters buiten de norm, of de bestaande scannergrens bij afdruk-/stuurtekens
       // en ANCHOR. De gewone lezer en de route met de flag uit veranderen niet.
       ...dataKopBestanden(ownText, 'scanner').map(([name, text]) => ({ name: `eigen-${name}`, bytes: enc.encode(text), refuse: null })),
