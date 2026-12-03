@@ -109,7 +109,7 @@ export const PROP = {
   Calendar: propNames(
     'LiteralTimes', 'RuleSetId', 'Region', 'BreakChoice', 'GeneratedFromYear', 'GeneratedToYear', 'LibraryOrigin',
     'HoursPerDay', 'WorkStartHour', 'WorkEndHour', 'SimpleBreakStart', 'SimpleBreakDuration', 'IsHourCalendar',
-    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
+    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'LegacyWorkTimeIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
   ),
   Library: propNames('pool'),
   Project: propNames('TimeModel'),
