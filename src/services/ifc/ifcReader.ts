@@ -3494,8 +3494,10 @@ function placeEquivalentAssignmentWindows(
     if (unnumberedRows.length === 0 || copyCount <= (!left || !right ? numberedRows.length : 0)) return false;
     const numberedBounds = (!left || left.numbered) && (!right || right.numbered)
       && (left?.numbered === true || right?.numbered === true);
-    const positionalBounds = left !== undefined && right !== undefined
-      && (left.numbered || left.positioned) && (right.numbered || right.positioned);
+    const positionalBounds = left && right
+      ? (left.numbered || left.positioned) && (right.numbered || right.positioned)
+      : (left ?? right)?.positioned === true && copyCount > 1
+        && copyCount === numberedRows.length + unnumberedRows.length;
     const bare = left?.bare ?? right?.bare;
     const bareBounds = bare !== undefined && (!left || left.numbered || left.bare === bare)
       && (!right || right.numbered || right.bare === bare) && unnumberedRows.every(row => rows[row].meta === bare);
@@ -3748,11 +3750,10 @@ function resolveAssignmentWindows(
     }
   }
   placeEquivalentAssignmentWindows(rows, anchoredSlots, matches, windows, fail, anchors, repeatedAliases);
-  const retained = new Set(matches);
-  const unplaced = match.selected.filter(record => !retained.has(record));
-  if (unplaced.length > 0) {
-    const aliases = new Set(matches.flatMap(record => record ? [assignmentWindowAliasKey(record)] : []));
-    if (unplaced.some(record => !aliases.has(assignmentWindowAliasKey(record)))) fail();
+  const retained = new Set(matches.filter(record => record !== undefined));
+  if (retained.size < windows.length) {
+    const aliases = new Set(Array.from(retained, assignmentWindowAliasKey));
+    if (windows.some(record => !retained.has(record) && !aliases.has(assignmentWindowAliasKey(record)))) fail();
   }
   rows.forEach((row, i) => { row.window = matches[i]?.[1]; });
 }
