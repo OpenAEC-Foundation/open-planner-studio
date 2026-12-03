@@ -719,7 +719,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const sourceForm = sourceFormPlan(plan, pristine, input, index, source.stepIds);
     const formPlan: WriterMergeIds = before && normalizeOwnedPlanning ? { ...sourceForm, writeLiteralTimesForSourceBands: true } : sourceForm;
     const writerInput = withOrphanRowGuids(input, rowGuid);
-    const projected = firstModelPlan && before && rename?.verifiedRename
+    const projected = firstModelPlan && before && (rename?.verifiedRename || rename?.deferAppend)
       ? writeIfcProjection(writerInput, writtenAt, formPlan, !!retainedAppend && independentNewPlanning)
       : undefined;
     const written = projected ?? writeIfcMergeLines(writerInput, formPlan, writtenAt);
