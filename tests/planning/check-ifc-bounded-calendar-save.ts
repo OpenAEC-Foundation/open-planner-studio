@@ -350,10 +350,10 @@ try {
     ...lastSaturday,
     boundedWorkingTimes: [{ ...lastSaturday.boundedWorkingTimes[0], bands: [{ start: 480.25, end: 720.25 }] }],
   };
-  const withExternalFinish = (relType: ExternalLink['relType'], anchorDate: string): Task => ({
+  const withExternalBound = (relType: ExternalLink['relType'], anchorDate: string, direction: ExternalLink['direction'] = 'predecessor'): Task => ({
     ...saturdayTask,
     externalLinks: [{
-      id: 'gebonden-externe-eindgrens', direction: 'predecessor', relType, lagMinutes: 0, anchorDate,
+      id: 'gebonden-externe-grens', direction, relType, lagMinutes: 0, anchorDate,
       sourceRef: { projectId: 'externe-planning', taskId: 'externe-taak', filePath: '/externe-planning.ifc' },
       sourceMissing: false,
     }],
@@ -418,9 +418,14 @@ try {
       dates: [lateStart, saturdayFinish] as const, lateDates: [lateStart, saturdayFinish] as const,
     })),
     ...(['FF', 'SF'] as const).flatMap(type => [
-      { name: `externe ${type}-eindvloer na de laatste dienst`, tasks: [withExternalFinish(type, mondayStart)] },
-      { name: `externe ${type}-eindvloer op de laatste tijdvakgrens`, tasks: [withExternalFinish(type, saturdayFinish)],
+      { name: `externe ${type}-eindvloer na de laatste dienst`, tasks: [withExternalBound(type, mondayStart)] },
+      { name: `externe ${type}-eindvloer op de laatste tijdvakgrens`, tasks: [withExternalBound(type, saturdayFinish)],
         dates: [lateStart, saturdayFinish] as const },
+    ]),
+    ...(['SS', 'SF'] as const).flatMap(type => [
+      { name: `externe ${type}-startgrens vóór de eerste dienst`, tasks: [withExternalBound(type, fridayStart, 'successor')] },
+      { name: `externe ${type}-startgrens op de eerste tijdvakgrens`, tasks: [withExternalBound(type, saturdayStart, 'successor')],
+        dates: [saturdayStart, lateStart] as const, lateDates: [saturdayStart, lateStart] as const },
     ]),
     { name: 'eind-eind op zaterdag houdt de finish en nul speling van de voorganger in kalendertijd',
       tasks: [fridayToSaturday, saturdayTask, mondayTask], sequences: [link(fridayToSaturday, 'FINISH_FINISH')],
@@ -449,8 +454,8 @@ try {
           assert.deepEqual(loaded?.boundedWorkingTimes?.[0]?.bands, lastSaturdayWithSeconds.boundedWorkingTimes[0].bands);
         }
         if (p6) assert.equal(effectiveSchedulingOptions(before.project).p6AlapPositionedFromSuccessors, true);
-        assert.deepEqual(target.externalLinks?.map(link => [link.relType, link.anchorDate]),
-          tasks.find(current => current.name === target.name)?.externalLinks?.map(link => [link.relType, link.anchorDate]));
+        assert.deepEqual(target.externalLinks?.map(link => [link.direction, link.relType, link.anchorDate]),
+          tasks.find(current => current.name === target.name)?.externalLinks?.map(link => [link.direction, link.relType, link.anchorDate]));
         assert.deepEqual(before.sequences.map(sequence => sequence.type), sequences.map(sequence => sequence.type));
         if (sequences.some(sequence => sequence.lagUnit === 'ELAPSEDTIME')) {
           assert.deepEqual(before.sequences.map(sequence => [sequence.lagUnit, sequence.lagMinutes]),

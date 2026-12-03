@@ -209,7 +209,7 @@ type Dates = [string | null, string | null];
 function foreignIfc(
   layout: 8 | 9,
   groups: [number[], [string, string][], Dates?][],
-  opts: { exceptions?: [string, string, string][]; predefinedType?: string } = {},
+  opts: { exceptions?: [string, string, string][]; predefinedType?: string; legacyWeekMarker?: boolean } = {},
 ): string {
   const lines: string[] = [];
   let id = 100;
@@ -229,7 +229,15 @@ function foreignIfc(
   const list = (ids: number[]) => (ids.length > 0 ? `(${ids.map((w) => `#${w}`).join(',')})` : '$');
   const args = ["'3Ext0000000000000000000'", '$', "'Extern'", '$', '$', ...(layout === 9 ? ['$'] : []),
     list(wtIds), list(excIds), opts.predefinedType ?? '.FIRSTSHIFT.'];
-  lines.push(`#${++id}=IFCWORKCALENDAR(${args.join(',')});`);
+  const calendarId = ++id;
+  lines.push(`#${calendarId}=IFCWORKCALENDAR(${args.join(',')});`);
+  if (opts.legacyWeekMarker) {
+    const propertyId = ++id;
+    lines.push(`#${propertyId}=IFCPROPERTYSINGLEVALUE('LegacyWorkTimeIds',$,IFCTEXT('["${wtIds[0]}"]'),$);`);
+    const psetId = ++id;
+    lines.push(`#${psetId}=IFCPROPERTYSET('2LegacyCalendarPset',$,'OPS_Calendar',$,(#${propertyId}));`);
+    lines.push(`#${++id}=IFCRELDEFINESBYPROPERTIES('2LegacyCalendarRelation',$,$,$,(#${calendarId}),#${psetId});`);
+  }
   return `ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`;
 }
 {
@@ -311,10 +319,20 @@ for (const layout of [9, 8] as const) {
     minutesOn(readIFC(write(holidaySaturday)).calendar, '2026-06-13'), 60);
   const KORT: [number[], [string, string][]] = [[1, 2, 3, 4], [['07:00', '15:00']]];
   const VR: [number[], [string, string][]] = [[5], [['07:00', '11:00']]];
-  const sentinel = foreignIfc(layout, [[[1, 2, 3, 4, 5], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']], KORT, VR])
+  const sentinel = foreignIfc(layout, [[[1, 2, 3, 4, 5], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']], KORT, VR],
+    { legacyWeekMarker: true })
     .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
   same(`§5j ${L} historische OPS-terugvalweek doet niet mee`,
     readIFC(sentinel).calendar.boundedWorkingTimes, undefined);
+  const unmarked = foreignIfc(layout, [
+    [[1, 2], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']],
+    [[2], [['07:00', '15:00']]], [[1], [['07:00', '11:00']]],
+  ]).replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
+  const extension = readIFC(unmarked).calendar;
+  const reopenedExtension = readIFC(write(extension)).calendar;
+  same(`§5j ${L} een verlengde maandag zonder historische markering blijft behouden bij openen en heropenen`,
+    [extension, reopenedExtension].map(calendar => [calendar.boundedWorkingTimes?.length, minutesOn(calendar, '1900-01-01'),
+      minutesOn(calendar, '1900-01-08')]), [[1, 480, 240], [1, 480, 240]]);
   const datedOnly = foreignIfc(layout, [[[1], [['08:00', '12:00']], ['1900-01-01', '1900-01-01']]])
     .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
   for (const calendar of [datedOnly, datedOnly.replace('.WEEKLY.,$,(1)', '.DAILY.,$,$')]) {

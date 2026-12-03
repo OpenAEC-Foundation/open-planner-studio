@@ -101,10 +101,10 @@ export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefine
   return undefined;
 }
 
-const ruleIdentity = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, rule.weekdays];
+const ruleWeekdays = (rule: BoundedWorkingTime) => rule.weekdays ? [...new Set(rule.weekdays)].sort((a, b) => a - b) : null;
+const ruleIdentity = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, ruleWeekdays(rule)];
 const ruleSchedule = (rule: BoundedWorkingTime) => [
-  rule.startDate, rule.endDate, rule.recurrence,
-  rule.weekdays ? [...new Set(rule.weekdays)].sort((a, b) => a - b) : null,
+  rule.startDate, rule.endDate, rule.recurrence, ruleWeekdays(rule),
   bands(rule.bands)?.sort(([aStart, aEnd], [bStart, bEnd]) => aStart - bStart || aEnd - bEnd) ?? null,
 ];
 

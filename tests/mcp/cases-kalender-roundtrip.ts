@@ -252,7 +252,7 @@ test('MCP-datumbewerking bewaart IFC-bronklokken in opslag en crashherstel', asy
   assertEq(offsets(reopened), [first], 'de geschrapte regel laat geen klokbinding achter');
 });
 
-test('MCP-hernoeming bewaart IFC-bronklokken bij herordende werkdagen en werkblokken', async () => {
+test('MCP bewaart IFC-bronklokken bij herordening van werkdagen en werkblokken', async () => {
   reset();
   const shift = {
     name: 'Oorspronkelijke ploeg', startDate: '2026-06-01', endDate: '2026-06-30',
@@ -270,20 +270,26 @@ test('MCP-hernoeming bewaart IFC-bronklokken bij herordende werkdagen en werkblo
   const clocks = (calendar: WorkCalendar | undefined) => calendar?.ifcTimePeriods?.filter(clock => clock.binding.startsWith('bounded:'))
     .map(clock => [clock.start, clock.startText, clock.endText]).sort(([a], [b]) => Number(a) - Number(b));
   const expected = [[481, '08:01:00+02:00', '11:59:00+02:00'], [781, '13:01:00+03:00', '16:59:00+03:00']];
-  for (const [label, weekdays, bands] of [
-    ['weekdagen', [...shift.weekdays].reverse(), shift.bands],
-    ['werkblokken', shift.weekdays, [...shift.bands].reverse()],
-    ['beide', [...shift.weekdays].reverse(), [...shift.bands].reverse()],
+  const reversedWeekdays = [...shift.weekdays].reverse();
+  const reversedBands = [...shift.bands].reverse();
+  const renamed = 'Hernoemde ploeg';
+  const extended = '2026-07-14';
+  for (const [label, change] of [
+    ['hernoemen en weekdagen', { name: renamed, weekdays: reversedWeekdays }],
+    ['hernoemen en werkblokken', { name: renamed, bands: reversedBands }],
+    ['hernoemen en beide', { name: renamed, weekdays: reversedWeekdays, bands: reversedBands }],
+    ['verlengen en weekdagen', { endDate: extended, weekdays: reversedWeekdays }],
+    ['verlengen en beide', { endDate: extended, weekdays: reversedWeekdays, bands: reversedBands }],
   ] as const) {
     S().applyLoadedProject(readIFC(source), { filePath: null, recompute: false });
     const calendar = S().calendars.find(candidate => candidate.name === name);
     assert(calendar, 'de bronkalender is werkelijk ingelezen');
     assertEq(clocks(calendar), expected, label + ': beide bronzones zijn aanwezig');
-    const renamed = { ...shift, name: 'Hernoemde ploeg', weekdays, bands };
-    const result = await dispatch('planner_update_calendar', { calendars: [{ id: calendar!.id, boundedWorkingTimes: [renamed] }] });
-    assertEq(rejections(result), [], label + ': MCP accepteert dezelfde werktijd onder de nieuwe naam');
+    const edited = { ...shift, ...change };
+    const result = await dispatch('planner_update_calendar', { calendars: [{ id: calendar!.id, boundedWorkingTimes: [edited] }] });
+    assertEq(rejections(result), [], label + ': MCP accepteert de bewerkte regel');
     const saved = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).resourceCalendars?.find(candidate => candidate.name === name);
-    assertEq(saved?.boundedWorkingTimes, [{ ...renamed, weekdays: shift.weekdays }], label + ': heropenen bewaart de hernoemde regel');
+    assertEq(saved?.boundedWorkingTimes, [{ ...edited, weekdays: shift.weekdays }], label + ': heropenen bewaart de bewerkte regel');
     assertEq(clocks(saved), expected, label + ': elke band houdt haar eigen bronzone');
   }
 });

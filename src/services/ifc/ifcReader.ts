@@ -2362,6 +2362,14 @@ function isLegacyFallbackWeek(wt: StepEntity, weeks: readonly StepEntity[], enti
     && JSON.stringify(fallbackPeriods) === JSON.stringify(weekPeriods[0]);
 }
 
+function hasLegacyFallbackMarker(
+  calendarId: string, workTimeId: string, entities: StepEntity[], entityMap: Map<string, StepEntity>,
+): boolean {
+  const markers = [...opsCalendarPsetProps(calendarId, entities, entityMap)].flat()
+    .filter(prop => stripQuotes(prop.args[0] ?? '') === PROP.Calendar.LegacyWorkTimeIds);
+  return markers.length === 1 && parseTypedValue(markers[0].args[2] ?? '') === JSON.stringify([workTimeId]);
+}
+
 function readBoundedWorkingTime(
   wt: StepEntity,
   entityMap: Map<string, StepEntity>,
@@ -2433,8 +2441,8 @@ function buildCalendarFromEntity(
     else undatedWithoutRecurrence = true;
   }
   const firstDated = datedWorkTimes[0];
-  if (firstDated && firstDated.id === workTimeRefs[0]
-    && isLegacyFallbackWeek(firstDated, recurrences, entityMap)) datedWorkTimes.shift();
+  if (firstDated && firstDated.id === workTimeRefs[0] && isLegacyFallbackWeek(firstDated, recurrences, entityMap)
+    && hasLegacyFallbackMarker(cal.id, firstDated.id, entities, entityMap)) datedWorkTimes.shift();
   const datedCalendar = datedWorkTimes.length > 0;
   const weekdaysOf = (rec: StepEntity): number[] => {
     if (!datedCalendar) return parseIntList(rec.args[2] || '');

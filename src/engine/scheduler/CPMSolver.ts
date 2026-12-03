@@ -2259,15 +2259,21 @@ export class CPMSolver {
     return null;
   }
 
-  private measuredStartDeadline(task: Task, eng: CalendarEngine): Date | null {
-    if (!this.usesMeasuredBoundedPlacement(task, eng) || this.hardPinFinish(task, eng)) return null;
+  private boundedPlacementStartDeadline(task: Task, eng: CalendarEngine): Date | null {
+    if (!this.usesBoundedPlacement(task, eng) || this.hardPinFinish(task, eng)) return null;
     let deadline: Date | null = null;
-    for (const constraint of [task.constraint, task.constraint2]) {
-      if (constraint?.type !== 'SNLT') continue;
-      const date = this.constraintInstant(constraint, eng);
-      if (!date) continue;
-      const bound = this.boundedDeadlineMoment(eng, date, !constraint.date?.includes('T'));
-      if (!deadline || bound < deadline) deadline = bound;
+    if (this.usesMeasuredBoundedPlacement(task, eng)) {
+      for (const constraint of [task.constraint, task.constraint2]) {
+        if (constraint?.type !== 'SNLT') continue;
+        const date = this.constraintInstant(constraint, eng);
+        if (!date) continue;
+        const bound = this.boundedDeadlineMoment(eng, date, !constraint.date?.includes('T'));
+        if (!deadline || bound < deadline) deadline = bound;
+      }
+    }
+    for (const link of task.externalLinks ?? []) {
+      const shift = this.externalSuccessorShift(task, link, eng);
+      if (shift && !shift.finishSide && (!deadline || shift.at < deadline)) deadline = shift.at;
     }
     return deadline;
   }
@@ -2405,7 +2411,9 @@ export class CPMSolver {
     if (isNaN(anchor.getTime())) return null;
     const finishSide = link.relType === 'FS' || link.relType === 'FF';
     const shift = this.externalLag(task, link, anchor, eng, -1);
-    if (!shift.foreign && isElapsedTask(task)) return { at: anchor, foreign: false, lagEng: eng, finishSide };
+    if (!shift.foreign && (isElapsedTask(task) || (!finishSide && this.usesBoundedPlacement(task, eng)))) {
+      return { ...shift, at: anchor, finishSide };
+    }
     return { ...shift, finishSide };
   }
 
@@ -2413,6 +2421,7 @@ export class CPMSolver {
     const shift = this.externalSuccessorShift(task, link, eng);
     if (!shift) return null;
     const { at: shifted, foreign, lagEng, finishSide } = shift;
+    if (!finishSide && this.usesBoundedPlacement(task, eng)) return null;
     const rel = link.relType;
     if (foreign) {
       if (!finishSide) return this.finishFromStart(eng, shifted, task);
@@ -2445,7 +2454,8 @@ export class CPMSolver {
         const actualStart = !shift.finishSide && task.time.actualStart ? parseInstant(task.time.actualStart) : null;
         const own = actualStart && !isNaN(actualStart.getTime()) ? actualStart : shift.finishSide ? early.ef : early.es;
         if (own.getTime() <= shift.at.getTime()) continue;
-        const late = isElapsedTask(task) || shift.lagEng.workMinutesBetween(shift.at, own) > 0;
+        const late = isElapsedTask(task) || (!shift.finishSide && this.usesBoundedPlacement(task, eng))
+          || shift.lagEng.workMinutesBetween(shift.at, own) > 0;
         if (late) out.push({ taskId: task.id, linkId: link.id });
       }
     }
@@ -2608,7 +2618,7 @@ export class CPMSolver {
     if (!elapsed && !isZeroDurationMilestone(task)) finish = this.snapOnOrBefore(cal, finish);
     const span = this.signedFloatMinutes(early.ef, finish, cal, task);
     if (!(span > 0)) return;
-    const startDeadline = this.measuredStartDeadline(task, cal);
+    const startDeadline = this.boundedPlacementStartDeadline(task, cal);
     const at = (ef: Date) => {
       if (!startDeadline) return { es: this.startFromFinish(cal, ef, task, true), ef };
       const placement = ef.getTime() === late.lf.getTime() ? late
@@ -2705,7 +2715,7 @@ export class CPMSolver {
       if (upper && finish > upper) finish = upper;
       const useBoundedPlacement = this.usesBoundedPlacement(task, cal);
       const placement = useBoundedPlacement ? this.latestBoundedPlacement(
-        task, cal, this.measuredStartDeadline(task, cal) ?? finish, finish, early.es,
+        task, cal, this.boundedPlacementStartDeadline(task, cal) ?? finish, finish, early.es,
       ) : null;
       if (useBoundedPlacement && !placement) {
         this.recordCappedTask(task, cal);
@@ -2989,7 +2999,7 @@ export class CPMSolver {
         ? leveledLateStart : undefined;
       let boundedDeadline: Date | null = null;
       if (this.usesBoundedPlacement(task, predCal) && !this.hardPinFinish(task, predCal)) {
-        boundedDeadline = this.measuredStartDeadline(task, predCal) ?? lateFinish;
+        boundedDeadline = this.boundedPlacementStartDeadline(task, predCal) ?? lateFinish;
         if (leveledDeadline && leveledDeadline < boundedDeadline) boundedDeadline = leveledDeadline;
       }
       const boundedPlacement = boundedDeadline && this.latestBoundedPlacement(
