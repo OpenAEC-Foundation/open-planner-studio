@@ -696,6 +696,9 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     };
     const paddedBoundaryWithBareSettings = boundedWithBareSettings([[0, '00'], [0, '000'], [3, '03'], [3, 3]]);
     const ambiguousBareSettings = boundedWithBareSettings([[0, '00'], [0, '000'], [3, '03']]);
+    const equivalentOutsideBoundaries = boundedWithBareSettings([[0, '00'], [0, 0], [3, 3], [3, '03']]);
+    const ambiguousOutsideBoundaries = boundedWithBareSettings([[0, '00'], [0, 0], [3, 3]]);
+    const conflictingOutsideBoundaries = boundedWithBareSettings([[0, '00'], [0, '000'], [0, 0], [3, 3], [3, '03']]);
     const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
     const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -763,6 +766,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['één extra venster past op twee rijen zonder instellingen', ambiguousUnnumberedRows],
       ['een numeriek anker met voorloopnul maakt één extra venster voor twee vrije rijen niet eenduidig', ambiguousPaddedBoundary],
       ['één extra venster past op twee vrije rijen met een gedeelde kale instelling', ambiguousBareSettings],
+      ['één alias buiten beide ankers past op twee vrije rijen', ambiguousOutsideBoundaries],
+      ['aliaskeuze buiten beide ankers levert verschillend werk op', conflictingOutsideBoundaries],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
@@ -830,6 +835,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
           workWindowFinish: thirdWindow.workWindowFinish, plannedWorkMinutes: thirdWindow.plannedWorkMinutes }, fourRows],
       ] as const),
       ['twee rijen met een gedeelde kale sleutel behouden hun eigen vensters', paddedBoundaryWithBareSettings,
+        [first, secondWithEqualWork, { ...fourRows, unitsPerDay: second.unitsPerDay, curve: second.curve }, fourRows]],
+      ['twee rijen met een gedeelde kale sleutel behouden ook gelijke vensters buiten de ankers', equivalentOutsideBoundaries,
         [first, secondWithEqualWork, { ...fourRows, unitsPerDay: second.unitsPerDay, curve: second.curve }, fourRows]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',

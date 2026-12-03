@@ -1165,6 +1165,12 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'twee rijen met een gedeelde kale sleutel naast een numeriek vensteranker',
       work: [early, {}, {}, late], expected: [early, early, late, late],
       groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], thirdSetting: 'bare-middle' },
+    { name: 'gelijke vensters aan weerszijden van beide genummerde ankers',
+      work: [early, {}, {}, late], expected: [early, early, late, late],
+      groups: [[[0, '00'], [0, 0], [3, 3], [3, '03']]], thirdSetting: 'bare-middle' },
+    { name: 'één gelijk venster tussen de ankers en één erbuiten',
+      work: [early, {}, {}, late], expected: [early, early, late, late],
+      groups: [[[0, '00'], [0, 0], [3, '03'], [3, 3]]], thirdSetting: 'bare-middle' },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),

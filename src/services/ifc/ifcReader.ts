@@ -3149,11 +3149,16 @@ function unambiguousRepeatedWindowOrder(candidates: readonly AssignmentWindowRec
 function orderedRepeatedWindows(
   windows: readonly AssignmentWindowRecord[], required: readonly AssignmentWindowRecord[], capacity: number,
 ): AssignmentWindowRecord[] | undefined {
-  const mandatory = new Set(required);
   const keys = new Set(required.map(assignmentWindowAliasKey));
   const candidates = windows.filter(record => keys.has(assignmentWindowAliasKey(record)));
   if (capacity === required.length) return unambiguousRepeatedWindowOrder(candidates) ? [...required] : undefined;
-  const count = Math.min(capacity, candidates.length);
+  return selectOrderedAssignmentWindows(candidates, required, Math.min(capacity, candidates.length));
+}
+
+function selectOrderedAssignmentWindows(
+  candidates: readonly AssignmentWindowRecord[], required: readonly AssignmentWindowRecord[], count: number,
+): AssignmentWindowRecord[] | undefined {
+  const mandatory = new Set(required);
   const result: AssignmentWindowRecord[] = [];
   let optional = count - required.length;
   let requiredBefore = 0;
@@ -3275,22 +3280,45 @@ function placeEquivalentAssignmentWindows(
   }
   gaps.push(gap);
 
-  for (const gap of gaps) {
-    const { left, right, unnumberedRows } = gap;
-    if (unnumberedRows.length === 0 || !left?.numbered || !right?.numbered || left.at >= right.at) continue;
-    const aliases = [...left.after, ...right.before].filter(record => {
-      const at = sourceOrder.get(record)!;
-      return left.at < at && at < right.at;
-    }).sort((a, b) => sourceOrder.get(a)! - sourceOrder.get(b)!);
-    if (aliases.length === 0) continue;
-    const freeRows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
-    if (gap.occupied.length > 0 || aliases.length < freeRows.length || (aliases.length > freeRows.length
-      && new Set(aliases.map(record => JSON.stringify(record[1]))).size !== 1)) fail();
-    freeRows.forEach((row, i) => { matches[row] = aliases[i]; });
-    const consumed = new Set(aliases.slice(0, freeRows.length));
-    left.after = left.after.filter(record => !consumed.has(record));
-    right.before = right.before.filter(record => !consumed.has(record));
-    gap.rows = [];
+  const bySource = (a: AssignmentWindowRecord, b: AssignmentWindowRecord) => sourceOrder.get(a)! - sourceOrder.get(b)!;
+  const hasOtherRows = (gap: Gap | undefined) => gap && (gap.rows.length + gap.unnumberedRows.length + gap.occupied.length > 0);
+  for (const allowFallback of [false, true]) {
+    for (const [i, gap] of gaps.entries()) {
+      const { left, right, unnumberedRows } = gap;
+      if (unnumberedRows.length === 0 || !left?.numbered || !right?.numbered || left.at >= right.at) continue;
+      const freeRows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
+      const preferred = [...left.after, ...right.before].filter(record => {
+        const at = sourceOrder.get(record)!;
+        return left.at < at && at < right.at;
+      }).sort(bySource);
+      const needsFallback = preferred.length < freeRows.length;
+      if (needsFallback !== allowFallback) continue;
+      let chosen: AssignmentWindowRecord[] | undefined;
+      if (needsFallback) {
+        const leftOutside = [...left.before, ...left.after.filter(record => sourceOrder.get(record)! >= right.at)];
+        const rightOutside = [...right.after, ...right.before.filter(record => sourceOrder.get(record)! <= left.at)];
+        if (preferred.length + leftOutside.length + rightOutside.length === 0) continue;
+        const candidates = [
+          ...preferred,
+          ...(hasOtherRows(gaps[i - 1]) ? [] : leftOutside),
+          ...(hasOtherRows(gaps[i + 1]) ? [] : rightOutside),
+        ].sort(bySource);
+        if (candidates.length < freeRows.length) fail();
+        chosen = selectOrderedAssignmentWindows(candidates, preferred, freeRows.length);
+      } else {
+        if (preferred.length > freeRows.length && new Set(preferred.map(record => JSON.stringify(record[1]))).size !== 1) fail();
+        chosen = preferred.slice(0, freeRows.length);
+      }
+      if (!chosen || gap.occupied.length > 0) fail();
+      for (const [index, row] of freeRows.entries()) matches[row] = chosen[index];
+      const consumed = new Set(chosen);
+      left.before = left.before.filter(record => !consumed.has(record));
+      left.after = left.after.filter(record => !consumed.has(record));
+      right.before = right.before.filter(record => !consumed.has(record));
+      right.after = right.after.filter(record => !consumed.has(record));
+      gap.rows = [];
+      gap.unnumberedRows = [];
+    }
   }
 
   const workOf = (copies: Copies | undefined) => (copies?.before[0] ?? copies?.after[0])?.[1];

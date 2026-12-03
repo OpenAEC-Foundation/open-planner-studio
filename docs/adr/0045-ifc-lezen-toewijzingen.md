@@ -58,8 +58,9 @@ venster beschrijven. Dat geldt voor een rij met een kale sleutel. Een rij zonder
 alleen als de andere rijen door hun genummerde instellingen exact of via een unieke numerieke overeenkomst aan
 hun venster zijn gekoppeld.
 Tussen twee exacte of uniek numerieke genummerde koppelingen kunnen ook meerdere rijen met een kale sleutel
-of zonder instellingen een gelijkwaardig venster krijgen. De vensters tussen die koppelingen volgen hun
-bronvolgorde en moeten de vrije rijen eenduidig vullen.
+of zonder instellingen een gelijkwaardig venster krijgen. Vensters tussen die koppelingen krijgen voorrang.
+Zijn daar te weinig passende vensters, dan tellen ook gelijke vensters buiten de koppelingen mee als ze geen
+andere vrije rij naast hun eigen koppeling kunnen vullen. De bronvolgorde moet de vrije rijen eenduidig vullen.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 
