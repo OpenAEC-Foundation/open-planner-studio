@@ -37,7 +37,7 @@ const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplace
 const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
 const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
 const { appendedStepIndex, appendedSuffixIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
-const { StepIndex: FlatStepIndex, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
+const { StepIndex: FlatStepIndex, retainedStepTargets, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classifyVerifiedSuffix, retainedAppendClaims, validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
@@ -134,6 +134,17 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const appended = appendedSuffixIndex(suffix, scan.index, rawModel, owned);
   const claims = retainedAppendClaims(scan.index, rawModel);
   assert.ok(appended);
+  const firstOwned = scan.index.count - 1, lastOwned = index.count - 1;
+  const crossesIntoModel = new Set<number>();
+  for (let part = firstOwned; part < lastOwned; part++) {
+    for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) {
+      const target = index.outTarget(ref);
+      if (target < firstOwned) crossesIntoModel.add(target);
+    }
+  }
+  assert(crossesIntoModel.size > 0);
+  assert.deepEqual(new Set(retainedStepTargets(appended, firstOwned, lastOwned)), crossesIntoModel);
+  assert.equal(retainedStepTargets(appended, firstOwned, lastOwned - 1), undefined);
   assert.deepEqual(classifyVerifiedSuffix(appended, scan.classification, rawModel, claims)?.classes, result.source.classes);
   const footer = suffix.slice();
   footer[footer.length - 2] ^= 1;

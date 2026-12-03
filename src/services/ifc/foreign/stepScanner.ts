@@ -115,6 +115,7 @@ export let stepIndexData: (index: StepIndex, offset?: (position: number) => numb
 export let stepTailData: (index: StepIndex) => Pick<StepIndexData, 'start' | 'idNum'>;
 export let prepareStepTailSource: (index: StepIndex) => void;
 export let hasStepGlobalIdToken: (index: StepIndex, part: number) => boolean;
+export let retainedStepTargets: (index: StepIndex, start: number, end: number) => Iterable<number> | undefined;
 
 type InEdges = readonly (readonly [source: number, argument: number])[];
 interface ArgumentCuts { readonly offsets: Int32Array; readonly positions: Int32Array }
@@ -223,6 +224,8 @@ export class StepIndex {
 
   static {
     stepTailData = index => ({ start: index.#start, idNum: index.#idNum });
+    retainedStepTargets = (index, start, end) => index.#prefix && start === index.#first && end === index.count - 1
+      ? index.#joinedIncoming.keys() : undefined;
     prepareStepTailSource = index => { index.#fileCodingInfo(); index.#hasLegacyApplication(); };
     hasStepGlobalIdToken = (index, part) => {
       const start = index.#firstQuotedArg(part);

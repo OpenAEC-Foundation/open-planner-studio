@@ -11,7 +11,7 @@ import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
 import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
-import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
+import { COMPLEX_TYPE, isKnownRootType, retainedStepTargets, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { partialDateTime, pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
@@ -626,8 +626,13 @@ function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: numb
     queue.push(part);
   };
   include(project);
-  for (let part = first; part < end; part++) {
-    for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
+  const targets = retainedStepTargets(index, first, end);
+  if (targets) {
+    for (const target of targets) include(target);
+  } else {
+    for (let part = first; part < end; part++) {
+      for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
+    }
   }
   for (let at = 0; at < queue.length; at++) {
     const part = queue[at];
