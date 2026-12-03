@@ -400,7 +400,8 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   hun bronklokken wanneer de bibliotheek die niet levert. Als de bestaande klok niet bij de
   vervangende werktijden past, blijft de projectkalender staan en toont de bibliotheek een afwijking.
   Bij een MCP-bewerking houden herkenbare datumregels hun oorspronkelijke bronklokken voor ongewijzigde
-  tijdvakken. Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
+  tijdvakken. Een hernoemde regel houdt haar bronklokken als het rooster haar eenduidig identificeert.
+  Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
   De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
   voordat taakdatums of speling worden bijgewerkt.

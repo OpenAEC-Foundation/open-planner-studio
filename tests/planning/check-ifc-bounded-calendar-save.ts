@@ -19,7 +19,7 @@ import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { loadRecovery, clearRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
-import type { Task } from '@/types/task';
+import type { ExternalLink, Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { openInStore, loadStore } from './ifcAppRoute';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -350,6 +350,14 @@ try {
     ...lastSaturday,
     boundedWorkingTimes: [{ ...lastSaturday.boundedWorkingTimes[0], bands: [{ start: 480.25, end: 720.25 }] }],
   };
+  const withExternalFinish = (relType: ExternalLink['relType'], anchorDate: string): Task => ({
+    ...saturdayTask,
+    externalLinks: [{
+      id: 'gebonden-externe-eindgrens', direction: 'predecessor', relType, lagMinutes: 0, anchorDate,
+      sourceRef: { projectId: 'externe-planning', taskId: 'externe-taak', filePath: '/externe-planning.ifc' },
+      sourceMissing: false,
+    }],
+  });
   const placements: {
     name: string; tasks: Task[]; sequences?: Sequence[]; p6?: boolean; dates?: readonly [string, string];
     taskCalendar?: typeof lastSaturday; lateDates?: readonly [string, string]; predecessorFinish?: string; predecessorStart?: string;
@@ -394,10 +402,26 @@ try {
       dates: [saturdayStart, lateStart] as const, lateDates: [lateStart, saturdayFinish] as const,
       predecessorStart: '2026-06-12T14:59', predecessorFinish: '2026-06-12T16:59', recheckAtPredecessorLateStart: true,
     })),
-    { name: 'eind-start met nul werklag vanaf een startmijlpaal',
-      tasks: [fridayMilestone, saturdayTask, mondayTask], sequences: [link(fridayMilestone, 'FINISH_START')],
-      dates: [saturdayStart, lateStart], lateDates: [lateStart, saturdayFinish],
-      predecessorStart: '2026-06-12T16:59', predecessorFinish: '2026-06-12T16:59', recheckAtPredecessorLateStart: true },
+    ...(['FINISH_START', 'START_START', 'START_FINISH'] as const).map(type => ({
+      name: `${type} met nul werklag vanaf een startmijlpaal`,
+      tasks: [fridayMilestone, saturdayTask, mondayTask], sequences: [link(fridayMilestone, type)],
+      dates: [saturdayStart, lateStart] as const, lateDates: [lateStart, saturdayFinish] as const,
+      predecessorStart: '2026-06-12T16:59', predecessorFinish: '2026-06-12T16:59', recheckAtPredecessorLateStart: true,
+    })),
+    ...[mondayStart, '2026-06-15'].map(date => ({
+      name: `verplicht einde buiten de laatste dienst: ${date}`,
+      tasks: [{ ...saturdayTask, constraint: { type: 'MFO' as const, date, hard: true } }],
+    })),
+    ...[saturdayFinish, '2026-06-13'].map(date => ({
+      name: `verplicht einde op de laatste tijdvakgrens: ${date}`,
+      tasks: [{ ...saturdayTask, constraint: { type: 'MFO' as const, date, hard: true } }],
+      dates: [lateStart, saturdayFinish] as const, lateDates: [lateStart, saturdayFinish] as const,
+    })),
+    ...(['FF', 'SF'] as const).flatMap(type => [
+      { name: `externe ${type}-eindvloer na de laatste dienst`, tasks: [withExternalFinish(type, mondayStart)] },
+      { name: `externe ${type}-eindvloer op de laatste tijdvakgrens`, tasks: [withExternalFinish(type, saturdayFinish)],
+        dates: [lateStart, saturdayFinish] as const },
+    ]),
     { name: 'eind-eind op zaterdag houdt de finish en nul speling van de voorganger in kalendertijd',
       tasks: [fridayToSaturday, saturdayTask, mondayTask], sequences: [link(fridayToSaturday, 'FINISH_FINISH')],
       dates: [lateStart, saturdayFinish], predecessorStart: fridayStart, predecessorFinish: saturdayFinish, predecessorFloat: 0 },
@@ -425,6 +449,8 @@ try {
           assert.deepEqual(loaded?.boundedWorkingTimes?.[0]?.bands, lastSaturdayWithSeconds.boundedWorkingTimes[0].bands);
         }
         if (p6) assert.equal(effectiveSchedulingOptions(before.project).p6AlapPositionedFromSuccessors, true);
+        assert.deepEqual(target.externalLinks?.map(link => [link.relType, link.anchorDate]),
+          tasks.find(current => current.name === target.name)?.externalLinks?.map(link => [link.relType, link.anchorDate]));
         assert.deepEqual(before.sequences.map(sequence => sequence.type), sequences.map(sequence => sequence.type));
         if (sequences.some(sequence => sequence.lagUnit === 'ELAPSEDTIME')) {
           assert.deepEqual(before.sequences.map(sequence => [sequence.lagUnit, sequence.lagMinutes]),

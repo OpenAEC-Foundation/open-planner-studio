@@ -102,6 +102,7 @@ export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefine
 }
 
 const ruleIdentity = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, rule.weekdays];
+const ruleSchedule = (rule: BoundedWorkingTime) => ruleLayout(rule).slice(1);
 
 function groupRules(rules: readonly BoundedWorkingTime[], pending: ReadonlySet<number>, key: (rule: BoundedWorkingTime) => unknown) {
   const groups = new Map<string, number[]>();
@@ -124,14 +125,18 @@ export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly Boun
   const pendingNext = new Set(next.map((_, index) => index));
   const owners = new Set(bounded.map(period => Number(period.binding.split(':')[1])));
   const destinations = new Map<number, number>();
-  for (const key of [ruleLayout, boundedRuleScope, (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], ruleIdentity]) {
+  const matchKeys = [
+    ruleLayout, boundedRuleScope, ruleSchedule,
+    (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], ruleIdentity,
+  ];
+  for (const key of matchKeys) {
     const older = groupRules(previous, pendingPrevious, key);
     const newer = groupRules(next, pendingNext, key);
     for (const [label, from] of older) {
       const to = newer.get(label);
       if (!to) continue;
       if (from.length !== 1 || to.length !== 1) {
-        if ((key === ruleLayout || key === ruleIdentity) && from.some(index => owners.has(index))) return null;
+        if ((key === ruleLayout || key === ruleSchedule || key === ruleIdentity) && from.some(index => owners.has(index))) return null;
         continue;
       }
       destinations.set(from[0], to[0]);

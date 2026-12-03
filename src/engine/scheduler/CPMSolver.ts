@@ -1117,7 +1117,7 @@ export class CPMSolver {
     const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
     const milestone = isZeroDurationMilestone(predTask);
-    if (boundedSuccessor && seq.type !== 'FINISH_FINISH' && (!milestone || seq.type === 'FINISH_START')) {
+    if (boundedSuccessor && seq.type !== 'FINISH_FINISH') {
       const finishSide = seq.type === 'START_FINISH';
       const successorBound = finishSide ? successor.lf : successor.ls;
       const milestoneBound = milestone ? this.probeCalendarWalk(solveBound) : null;
@@ -1932,6 +1932,12 @@ export class CPMSolver {
         || cal.prevWorkInstantOrNull(earlyFinish)?.getTime() !== earlyFinish.getTime())) {
         this.recordCappedTask(task, cal);
       }
+      const mandatoryDate = hardFinishPin && task.constraint?.type === 'MFO' ? task.constraint.date : undefined;
+      if (usesBoundedPlacement && mandatoryDate) {
+        const moment = parseInstant(mandatoryDate);
+        const required = mandatoryDate.includes('T') ? moment : this.dayLastBandEnd(cal, moment);
+        if (!required || earlyFinish.getTime() !== required.getTime()) this.recordCappedTask(task, cal);
+      }
       if (!hardFinishPin && usesBoundedPlacement
         && [task.constraint, task.constraint2].some(constraint => {
           const floor = constraint?.type === 'FNET' ? this.constraintInstant(constraint, cal) : null;
@@ -2368,13 +2374,16 @@ export class CPMSolver {
     return { at: this.shiftLagPred(lagEng, anchor, seq, task, sign), foreign: true, lagEng };
   }
 
-  private externalForwardBound(task: Task, link: ExternalLink, eng: CalendarEngine): Date | null {
+  private externalForwardBound(task: Task, link: ExternalLink, eng: CalendarEngine, start?: Date): Date | null {
     if (link.direction !== 'predecessor') return null;
     const anchor = parseInstant(link.anchorDate);
     if (isNaN(anchor.getTime())) return null;
     const rel = link.relType;
     const startSide = rel === 'FS' || rel === 'SS';
     const { at: shifted, foreign, lagEng } = this.externalLag(task, link, anchor, eng, 1);
+    if (!startSide && start && this.usesBoundedPlacement(task, eng)) {
+      return this.boundedStartForFinishFloor(task, eng, start, foreign ? shifted : anchor);
+    }
     if (foreign) {
       if (startSide && isElapsedTask(task)) return shifted;
       if (rel === 'FS') return finishStartLaggedStart(this.relDeps, lagEng, eng, shifted, this.isFinishMilestone(task, eng));
@@ -2463,7 +2472,7 @@ export class CPMSolver {
     }
     if (task.externalLinks && task.externalLinks.length > 0) {
       for (const link of task.externalLinks) {
-        const bound = this.externalForwardBound(task, link, eng);
+        const bound = this.externalForwardBound(task, link, eng, es);
         if (bound && bound > es) es = bound;
       }
     }

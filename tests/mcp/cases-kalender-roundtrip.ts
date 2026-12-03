@@ -216,25 +216,39 @@ test('MCP-datumbewerking bewaart IFC-bronklokken in opslag en crashherstel', asy
 
   const extended = { ...saturday, endDate: '2026-06-20' };
   assertEq(rejections(await update([later, extended])), [], 'een herkenbare verschoven regel kan worden opgeslagen');
-  for (const [label, ifc] of [
+  const snapshots = () => [
     ['IFC-opslag', writeIFC(buildWriteIFCInput(S(), 'planOnly'))],
     ['crashherstel', serializeRecoverySnapshot(S())],
-  ] as const) {
-    const reopened = readIFC(ifc).resourceCalendars?.find(candidate => candidate.name === name);
-    assertEq(reopened?.boundedWorkingTimes, [later, extended], label + ' bewaart de nieuwe datums in de gekozen volgorde');
-    assertEq(offsets(reopened), [
-      ['bounded:0:0', second[1], second[2]], ['bounded:1:0', first[1], first[2]],
-    ], label + ' bewaart het oorspronkelijke klokschrift bij elke regel');
-  }
+  ] as const;
+  const checkSnapshots = (rules: WorkCalendar['boundedWorkingTimes']) => {
+    for (const [label, ifc] of snapshots()) {
+      const reopened = readIFC(ifc).resourceCalendars?.find(candidate => candidate.name === name);
+      assertEq(reopened?.boundedWorkingTimes, rules, label + ' bewaart de regels in de gekozen volgorde');
+      assertEq(offsets(reopened), [
+        ['bounded:0:0', second[1], second[2]], ['bounded:1:0', first[1], first[2]],
+      ], label + ' bewaart het oorspronkelijke klokschrift bij elke regel');
+    }
+  };
+  checkSnapshots([later, extended]);
 
   const before = calById(targetId);
   const refused = await update([{ ...saturday, startDate: '2026-06-27', endDate: '2026-06-27' }]);
   assertEq(rejections(refused).length, 1, 'overlappende bronaanwijzingen weigeren een onzekere datumbewerking');
   assertEq(calById(targetId), before, 'een weigering laat de kalender en klokbindingen intact');
 
-  assertEq(rejections(await update([extended])), [], 'een regel kan expliciet weg');
+  const renamed = { ...extended, name: 'Verlengde werkzaterdag' };
+  assertEq(rejections(await update([later, renamed])), [], 'alleen de naam van een herkenbare regel kan wijzigen');
+  checkSnapshots([later, renamed]);
+  const duplicate = { ...renamed, name: 'Andere regel met hetzelfde rooster' };
+  assertEq(rejections(await update([later, renamed, duplicate])), [], 'een tweede regel kan hetzelfde rooster hebben');
+  const beforeRename = calById(targetId);
+  assertEq(rejections(await update([later, { ...renamed, name: 'Nieuwe naam' }, { ...duplicate, name: 'Tweede nieuwe naam' }])).length,
+    1, 'twee gelijktijdige hernoemingen met hetzelfde rooster weigeren');
+  assertEq(calById(targetId), beforeRename, 'de originele klokbinding blijft bij een onzekere hernoeming behouden');
+
+  assertEq(rejections(await update([renamed])), [], 'een regel kan expliciet weg');
   const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).resourceCalendars?.find(candidate => candidate.name === name);
-  assertEq(reopened?.boundedWorkingTimes, [extended], 'de bedoelde regel blijft staan');
+  assertEq(reopened?.boundedWorkingTimes, [renamed], 'de bedoelde regel blijft staan');
   assertEq(offsets(reopened), [first], 'de geschrapte regel laat geen klokbinding achter');
 });
 
