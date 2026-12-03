@@ -22,6 +22,11 @@ function same(label: string, got: unknown, want: unknown): void {
   }
 }
 
+function minutesOn(calendar: WorkCalendar, date: string): number {
+  const start = new Date(date);
+  return new CalendarEngine(calendar).workMinutesBetween(start, new Date(start.getTime() + 86_400_000));
+}
+
 type Band = { start: number; end: number };
 type Day = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 const DAYS: readonly Day[] = [1, 2, 3, 4, 5, 6, 7];
@@ -263,10 +268,6 @@ for (const layout of [9, 8] as const) {
 
   const BASIS: [number[], [string, string][]] = [[1, 2, 3, 4, 5], [['08:00', '12:00'], ['13:00', '17:00']]];
   const basis = shape(read([BASIS]));
-  const minutesOn = (c: WorkCalendar, date: string) => {
-    const start = new Date(date);
-    return new CalendarEngine(c).workMinutesBetween(start, new Date(start.getTime() + 86_400_000));
-  };
   const zomer = read([BASIS, [[1, 2, 3, 4, 5], [['07:00', '16:00']], ['2026-04-01', '2026-09-30']]]);
   same(`§5e ${L} overlappende zomerweek en basisweek tellen samen zonder dubbeltelling`,
     [minutesOn(zomer, '2026-06-15'), minutesOn(zomer, '2026-10-05')], [600, 480]);
