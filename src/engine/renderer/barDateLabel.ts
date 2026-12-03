@@ -151,11 +151,13 @@ export function fitAfterBar(
   name: string, pieces: Omit<BarLabelWidths, 'name'>, room: number, rule: AfterBarRule, fit: LabelNameFit,
 ): FittedBarLabel | null {
   if (pieces.dates <= 0) return null;
-  const keepName = rule.keepName && name !== '';
+  if (rule.keepName && name !== '') {
+    const whole = { ...pieces, name: fit.measure(name) };
+    return whole.name <= rule.nameMax && barLabelWidth(whole, rule.gap) <= room ? { name, widths: whole } : null;
+  }
   const tail = pieces.separator + 2 * rule.gap + pieces.dates;
-  const nameRoom = keepName ? rule.nameMax : Math.min(rule.nameMax, room - tail);
+  const nameRoom = Math.min(rule.nameMax, room - tail);
   const shown = name && nameRoom >= rule.minNameRoom ? fit.shorten(name, nameRoom) : '';
-  if (keepName && !shown) return null;
   const widths = { ...pieces, name: shown ? fit.measure(shown) : 0 };
   return barLabelWidth(widths, rule.gap) <= room ? { name: shown, widths } : null;
 }
@@ -232,6 +234,13 @@ export interface InsidePlacement {
   indent?: number;
   viewport: { left: number; right: number };
   clip: boolean;
+  minWidth?: number;
+}
+
+export interface InsideBarLabel {
+  left: number;
+  right: number;
+  pieces: PlacedLabelPiece[];
 }
 
 const REGION_SEAM = 0.5;
@@ -250,26 +259,64 @@ function regionsUnder(from: number, to: number, regions: readonly LabelRegion[])
   return reach >= to - REGION_SEAM ? under : null;
 }
 
-export function placeInsideBar(
-  widths: BarLabelWidths, barLeft: number, barRight: number, regions: readonly LabelRegion[],
+function visiblePaintedRuns(
+  barLeft: number, barRight: number, regions: readonly LabelRegion[], viewport: InsidePlacement['viewport'],
+): { from: number; to: number }[] {
+  const from = Math.max(barLeft, viewport.left);
+  const to = Math.min(barRight, viewport.right);
+  const runs: { from: number; to: number }[] = [];
+  for (const region of [...regions].sort((a, b) => a.from - b.from)) {
+    const left = Math.max(region.from, from);
+    const right = Math.min(region.to, to);
+    if (right <= left) continue;
+    const last = runs[runs.length - 1];
+    if (last && left <= last.to + REGION_SEAM) last.to = Math.max(last.to, right);
+    else runs.push({ from: left, to: right });
+  }
+  return runs;
+}
+
+function placeBetween(
+  widths: BarLabelWidths, left: number, right: number, regions: readonly LabelRegion[],
   spacing: BarLabelSpacing, placement: InsidePlacement,
-): PlacedLabelPiece[] | null {
+): InsideBarLabel | null {
   const indent = placement.indent ?? 0;
-  if (!fitsInsideBar(widths, barRight - barLeft, spacing, indent)) return null;
-  const layout = layoutInsideBar(widths, barLeft, barRight, spacing, placement.rtl === true, indent);
+  if (right - left <= (placement.minWidth ?? 0) || !fitsInsideBar(widths, right - left, spacing, indent)) return null;
+  const layout = layoutInsideBar(widths, left, right, spacing, placement.rtl === true, indent);
   const spans: [BarLabelPiece, number | null, number][] = [
     ['name', layout.nameX, widths.name],
     ['separator', layout.separatorX, widths.separator],
     ['dates', layout.datesX, widths.dates],
   ];
-  const placed: PlacedLabelPiece[] = [];
+  const pieces: PlacedLabelPiece[] = [];
   for (const [piece, x, width] of spans) {
     if (x === null || width <= 0) continue;
-    if (x < placement.viewport.left || x + width > placement.viewport.right) return null;
     const under = regionsUnder(x, x + width, regions);
     if (!under || under.length === 0) return null;
     if (!placement.clip && under.some(region => region.color !== under[0].color)) return null;
-    placed.push({ piece, x, regions: under });
+    pieces.push({ piece, x, regions: under });
   }
-  return placed.length > 0 ? placed : null;
+  return pieces.length > 0 ? { left, right, pieces } : null;
+}
+
+export function placeInsideBar(
+  widths: BarLabelWidths, barLeft: number, barRight: number, regions: readonly LabelRegion[],
+  spacing: BarLabelSpacing, placement: InsidePlacement,
+): InsideBarLabel | null {
+  const runs = visiblePaintedRuns(barLeft, barRight, regions, placement.viewport);
+  if (runs.length === 0) return null;
+  return placeBetween(widths, runs[0].from, runs[runs.length - 1].to, regions, spacing, placement);
+}
+
+export function placeNameInsideBar(
+  nameWidth: number, barLeft: number, barRight: number, regions: readonly LabelRegion[],
+  spacing: BarLabelSpacing, placement: InsidePlacement,
+): InsideBarLabel | null {
+  const runs = visiblePaintedRuns(barLeft, barRight, regions, placement.viewport);
+  const widths = { name: nameWidth, separator: 0, dates: 0 };
+  for (const run of placement.rtl === true ? runs.reverse() : runs) {
+    const placed = placeBetween(widths, run.from, run.to, regions, spacing, placement);
+    if (placed) return placed;
+  }
+  return null;
 }

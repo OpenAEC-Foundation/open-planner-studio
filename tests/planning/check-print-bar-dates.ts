@@ -251,6 +251,16 @@ S().runCPM();
     stukken.length === 2 && eerste.w < 40 && laatste.x > eerste.x + eerste.w + 200);
   ok(`gesplitst: niets in het gat, het label staat achter de balk (${fmt(r)})`,
     laatste !== undefined && r.some(t => t.text === 'Gesplitst') && r.every(t => t.x >= laatste.x + laatste.w));
+  S().updateTask(G, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 * 3, source: 'user' }] });
+  const vak = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-03', to: '2026-07-31' } });
+  const vr = vak.inRow(rij);
+  const vstukken = vak.bars(rij);
+  const zichtbaar = vstukken[0];
+  ok(`gesplitst, tijdvak begint in de pauze: opzet, alleen het tweede stuk is getekend, rechts van de tabelrand (${JSON.stringify(vstukken)}, tabel ${vak.tableWidth})`,
+    vstukken.length === 1 && zichtbaar.x > vak.tableWidth + 2 * INSET);
+  ok(`gesplitst, tijdvak begint in de pauze: het label in het getekende stuk, niet in de pauze (${fmt(vr)})`,
+    zichtbaar !== undefined && vr.some(t => t.text === 'Gesplitst' && near(t.x, zichtbaar.x + INSET))
+    && vr.every(t => t.x >= zichtbaar.x && t.x + w(t.text) <= zichtbaar.x + zichtbaar.w));
   S().deleteTask(G);
   S().runCPM();
 }

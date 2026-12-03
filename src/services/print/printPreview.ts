@@ -733,7 +733,7 @@ function drawBarLabelWithDates(
       })
     : null;
   if (placed) {
-    for (const piece of placed) {
+    for (const piece of placed.pieces) {
       const color = piece.regions[0].color;
       if (piece.piece === 'name') {
         d2d.font = m.font(9, bold);

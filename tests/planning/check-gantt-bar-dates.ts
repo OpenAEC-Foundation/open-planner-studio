@@ -7,8 +7,8 @@ import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttR
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import {
-  barDateText, barLabelWidth, fitsInsideBar, labelRegions, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
-  placeInsideBar, taskBarDateText, type BarMoment,
+  barDateText, barLabelWidth, fitAfterBar, fitsInsideBar, labelRegions, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
+  placeInsideBar, placeNameInsideBar, taskBarDateText, type BarMoment,
 } from '@/engine/renderer/barDateLabel';
 import type { WorkCalendar } from '@/types/calendar';
 import { BAR_LABEL_DARK, BAR_LABEL_LIGHT } from '@/engine/renderer/themePalette';
@@ -163,12 +163,32 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   const vlak = (from: number, to: number) => labelRegions([{ from, to, base: '#111111' }], -Infinity, false);
   const scherm = { left: 0, right: 1000 };
   ok('plaatsing: in één vlak past het', placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: scherm, clip: true }) !== null);
-  ok('plaatsing: datums voorbij de rechterrand ⇒ niet binnen',
-    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 0, right: 490 }, clip: true }) === null);
-  ok('plaatsing rtl: naam voorbij de rechterrand ⇒ niet binnen',
-    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { rtl: true, viewport: { left: 0, right: 490 }, clip: true }) === null);
-  ok('plaatsing: naam voorbij de linkerrand ⇒ niet binnen',
-    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 110, right: 1000 }, clip: true }) === null);
+  const x = (placed: ReturnType<typeof placeInsideBar>, piece: string) => placed?.pieces.find(p => p.piece === piece)?.x;
+  const rechtsAf = placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 0, right: 490 }, clip: true });
+  ok(`plaatsing: balk voorbij de rechterrand ⇒ datums tegen de rand van het zichtbare deel (${JSON.stringify(rechtsAf)})`,
+    x(rechtsAf, 'name') === 106 && x(rechtsAf, 'dates') === 490 - INSET - 138);
+  const rechtsAfRtl = placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { rtl: true, viewport: { left: 0, right: 490 }, clip: true });
+  ok(`plaatsing rtl: balk voorbij de rechterrand ⇒ naam tegen de rand van het zichtbare deel (${JSON.stringify(rechtsAfRtl)})`,
+    x(rechtsAfRtl, 'name') === 490 - INSET - 54 && x(rechtsAfRtl, 'dates') === 106);
+  const linksAf = placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 110, right: 1000 }, clip: true });
+  ok(`plaatsing: balk voorbij de linkerrand ⇒ naam tegen de rand van het zichtbare deel (${JSON.stringify(linksAf)})`,
+    x(linksAf, 'name') === 110 + INSET && x(linksAf, 'dates') === 500 - INSET - 138);
+  ok('plaatsing: zichtbaar deel te smal ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 300, right: 1000 }, clip: true }) === null);
+  ok('plaatsing: balk helemaal buiten beeld ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 600, right: 1000 }, clip: true }) === null);
+  const pauzeVooraan = placeInsideBar(widths, 100, 500, [...vlak(100, 120), ...vlak(150, 500)], spacing, { viewport: { left: 110, right: 1000 }, clip: true });
+  ok(`plaatsing: zichtbaar deel begint met een kort stuk en een pauze ⇒ niet binnen, net als een kort eerste stuk (${JSON.stringify(pauzeVooraan)})`,
+    pauzeVooraan === null);
+  const pauzeBuitenBeeld = placeInsideBar(widths, 100, 500, [...vlak(100, 120), ...vlak(150, 500)], spacing, { viewport: { left: 130, right: 1000 }, clip: true });
+  ok(`plaatsing: de pauze aan de rand telt niet, het zichtbare deel begint bij het volgende stuk (${JSON.stringify(pauzeBuitenBeeld)})`,
+    pauzeBuitenBeeld?.left === 150 && x(pauzeBuitenBeeld, 'name') === 150 + INSET);
+  const alleenNaam = placeNameInsideBar(54, 100, 500, [...vlak(100, 120), ...vlak(150, 500)], spacing, { viewport: { left: 0, right: 1000 }, clip: true });
+  ok(`plaatsing naam: in het eerste stuk waar hij heel past (${JSON.stringify(alleenNaam)})`,
+    alleenNaam?.pieces.length === 1 && alleenNaam.left === 150 && x(alleenNaam, 'name') === 150 + INSET);
+  const alleenNaamRtl = placeNameInsideBar(54, 100, 500, [...vlak(100, 300), ...vlak(320, 340)], spacing, { rtl: true, viewport: { left: 0, right: 1000 }, clip: true });
+  ok(`plaatsing naam rtl: van rechts af het eerste stuk waar hij heel past (${JSON.stringify(alleenNaamRtl)})`,
+    alleenNaamRtl?.right === 300 && x(alleenNaamRtl, 'name') === 300 - INSET - 54);
   const gat = [...vlak(100, 200), ...vlak(220, 500)];
   ok('plaatsing: naam en datums elk in een eigen stuk mag', placeInsideBar(widths, 100, 500, gat, spacing, { viewport: scherm, clip: true }) !== null);
   ok('plaatsing: een stuk over een pauze ⇒ niet binnen',
@@ -179,13 +199,13 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   ];
   const geknipt = placeInsideBar(widths, 100, 500, tweeKleuren, spacing, { viewport: scherm, clip: true });
   ok(`plaatsing: met knippen krijgt de naam twee kleuren (${JSON.stringify(geknipt)})`,
-    geknipt !== null && geknipt.find(p => p.piece === 'name')?.regions.length === 2);
+    geknipt !== null && geknipt.pieces.find(p => p.piece === 'name')?.regions.length === 2);
   ok('plaatsing: zonder knippen en met twee kleuren onder de naam ⇒ niet binnen',
     placeInsideBar(widths, 100, 500, tweeKleuren, spacing, { viewport: scherm, clip: false }) === null);
   const voortgang = labelRegions([{ from: 100, to: 500, base: '#111111' }], 300, false);
   const papier = placeInsideBar(widths, 100, 500, voortgang, spacing, { viewport: scherm, clip: false });
   ok(`plaatsing: de naam aan de voltooide kant, de datums ervoorbij (${JSON.stringify(papier)})`,
-    papier !== null && papier.find(p => p.piece === 'name')?.regions[0].color !== papier.find(p => p.piece === 'dates')?.regions[0].color);
+    papier !== null && papier.pieces.find(p => p.piece === 'name')?.regions[0].color !== papier.pieces.find(p => p.piece === 'dates')?.regions[0].color);
 }
 
 {
@@ -390,9 +410,10 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
     const bar = renderer.getTaskBarRect('breed');
     const r4 = inRow(texts, 4);
     ok(`rand${rtl ? ' rtl' : ''}: opzet, de brede balk loopt over de canvasrand (${JSON.stringify(bar)})`, bar !== null && bar.right > 720);
-    ok(`rand${rtl ? ' rtl' : ''}: geen datums die aan de rand worden afgekapt (${fmt(r4)})`, !r4.some(t => t.text === RANGE_BREED || t.text === SEP));
-    ok(`rand${rtl ? ' rtl' : ''}: alleen de naam, in de balk, binnen beeld (${fmt(r4)})`,
-      bar !== null && r4.some(t => t.text === KORT && near(t.x, bar.left + 6) && t.x + w(t.text) <= 720));
+    ok(`rand${rtl ? ' rtl' : ''}: niets wordt aan de rand afgekapt (${fmt(r4)})`, r4.every(t => t.x + w(t.text) <= 720));
+    ok(`rand${rtl ? ' rtl' : ''}: naam en datums in het zichtbare deel van de balk (${fmt(r4)})`,
+      bar !== null && r4.some(t => t.text === KORT && near(rtl ? t.x + w(t.text) : t.x, rtl ? 720 - INSET : bar.left + INSET))
+      && r4.some(t => t.text === RANGE_BREED && near(rtl ? t.x : t.x + w(t.text), rtl ? bar.left + INSET : 720 - INSET)));
   }
 }
 
@@ -518,12 +539,48 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
   const voor = renderTasks([breed], { canvasWidth: 350 }).renderer.getTaskBarRect('breed');
   ok('verschoven brede balk: opzet', voor !== null);
   if (voor) {
-    const { texts, renderer } = renderTasks([breed], { canvasWidth: 350, view: { ...S().view, scrollX: voor.left + 20, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START } });
-    const bar = renderer.getTaskBarRect('breed');
-    const r0 = inRow(texts, 0);
-    ok(`verschoven brede balk: opzet, de balk loopt over beide randen (${JSON.stringify(bar)})`, bar !== null && near(bar.left, -20) && bar.right > 350);
-    ok(`verschoven brede balk: niets begint links buiten beeld (${fmt(r0)})`, r0.every(t => t.x >= 0));
-    ok(`verschoven brede balk: de hele naam binnen beeld (${fmt(r0)})`, r0.some(t => t.text === KORT && t.x >= 0 && t.x + w(KORT) <= 350));
+    for (const rtl of [false, true]) {
+      const tag = rtl ? ' rtl' : '';
+      const { texts, renderer } = renderTasks([breed], { canvasWidth: 350, rtl, view: { ...S().view, scrollX: voor.left + 44, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START } });
+      const bar = renderer.getTaskBarRect('breed');
+      const r0 = inRow(texts, 0);
+      const naam = r0.find(t => t.text === KORT);
+      const datums = r0.find(t => t.text === RANGE_BREED);
+      ok(`verschoven brede balk${tag}: opzet, de balk loopt over beide randen (${JSON.stringify(bar)})`, bar !== null && near(bar.left, -44) && bar.right > 350);
+      ok(`verschoven brede balk${tag}: niets begint links buiten beeld (${fmt(r0)})`, r0.every(t => t.x >= 0));
+      ok(`verschoven brede balk${tag}: de hele naam binnen beeld (${fmt(r0)})`, naam !== undefined && naam.x >= 0 && naam.x + w(KORT) <= 350);
+      ok(`verschoven brede balk${tag}: naam, scheiding en datums passen in het zichtbare deel van de balk (${fmt(r0)})`,
+        naam !== undefined && datums !== undefined && r0.some(t => t.text === SEP)
+        && r0.every(t => t.x >= 0 && t.x + w(t.text) <= 350));
+      ok(`verschoven brede balk${tag}: ${rtl ? 'datums links, naam rechts' : 'naam links, datums rechts'} in het zichtbare deel (${fmt(r0)})`,
+        naam !== undefined && datums !== undefined && (rtl
+          ? near(datums.x, INSET) && near(naam.x + w(KORT), 350 - INSET)
+          : near(naam.x, INSET) && near(datums.x + w(RANGE_BREED), 350 - INSET)));
+    }
+  }
+}
+
+{
+  const gepauzeerd: Task = { ...breed, id: 'gepauzeerd', splitGaps: [{ afterMinutes: 480, gapMinutes: 960, source: 'user' }] } as Task;
+  const voor = renderTasks([gepauzeerd], {}).renderer.getTaskBarRect('gepauzeerd');
+  ok('verschoven gesplitste balk: opzet', voor !== null);
+  if (voor) {
+    const view = { ...S().view, scrollX: voor.left + 44, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START };
+    const tweedeStuk = -44 + 3 * ZOOM;
+    const breedBeeld = inRow(renderTasks([gepauzeerd], { canvasWidth: 350, view }).texts, 0);
+    const naamBreed = breedBeeld.find(t => t.text === KORT);
+    ok(`verschoven gesplitste balk: opzet, het tweede stuk begint op ${tweedeStuk} (${fmt(breedBeeld)})`, tweedeStuk === 28);
+    ok(`verschoven gesplitste balk: het hele label in het tweede stuk, niet over de pauze (${fmt(breedBeeld)})`,
+      naamBreed !== undefined && near(naamBreed.x, tweedeStuk + INSET)
+      && breedBeeld.some(t => t.text === RANGE_BREED && near(t.x + w(RANGE_BREED), 350 - INSET)));
+    const smalBeeld = inRow(renderTasks([gepauzeerd], { canvasWidth: 240, view }).texts, 0);
+    const naamSmal = smalBeeld.filter(t => t.text === KORT);
+    ok(`verschoven gesplitste balk, smal: alleen de naam (${fmt(smalBeeld)})`,
+      naamSmal.length > 0 && !smalBeeld.some(t => t.text === RANGE_BREED || t.text === SEP));
+    ok(`verschoven gesplitste balk, smal: de naam begint in het tweede stuk, niet in de pauze (${fmt(smalBeeld)})`,
+      naamSmal.every(t => near(t.x, tweedeStuk + INSET)));
+    ok(`verschoven gesplitste balk, smal: de naam in de labelkleur van dat stuk (${JSON.stringify(naamSmal)}, ${JSON.stringify(naamBreed)})`,
+      naamBreed !== undefined && naamSmal.every(t => t.color === naamBreed.color));
   }
 }
 
@@ -540,6 +597,35 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
         r0.some(t => t.text === '09-01-2026') === beide && r0.some(t => t.text === SEP) === beide);
     }
   }
+}
+
+{
+  const LANGE_MIJLPAAL = 'Handover of the main mechanical plant';
+  const lange: Task = { ...mijlpaal, id: 'lange-mijlpaal', name: LANGE_MIJLPAAL } as Task;
+  const vrij = inRow(renderTasks([lange], {}).texts, 0).find(t => t.text.startsWith('Handover'));
+  ok('lange mijlpaalnaam: opzet', vrij !== undefined);
+  if (vrij) {
+    for (const room of [281, 1000]) {
+      const canvasWidth = vrij.x + 4 + room;
+      const aan = inRow(renderTasks([lange], { canvasWidth }).texts, 0);
+      const uit = inRow(renderTasks([lange], { canvasWidth, showBarDates: false }).texts, 0);
+      ok(`lange mijlpaalnaam, ruimte ${room}: geen datum naast een ingekorte naam (${fmt(aan)})`,
+        !aan.some(t => t.text === '09-01-2026' || t.text === SEP));
+      ok(`lange mijlpaalnaam, ruimte ${room}: de naam precies als zonder datums (${fmt(aan)} tegen ${fmt(uit)})`,
+        fmt(aan) === fmt(uit));
+    }
+  }
+  const fit = { measure: (t: string) => w(t), shorten: (t: string, max: number) => (w(t) <= max ? t : `${t.slice(0, Math.max(0, Math.floor(max / CHAR_W) - 1))}…`) };
+  const stukken = { separator: w(SEP), dates: w('09-01-2026') };
+  const scherm = { gap: GAP, keepName: true, nameMax: 200, minNameRoom: 16 };
+  const papier = { gap: GAP, keepName: true, nameMax: Infinity, minNameRoom: 0 };
+  const heel = w(LANGE_MIJLPAAL) + 2 * GAP + w(SEP) + w('09-01-2026');
+  ok('naam eerst, scherm: een naam boven de grens krijgt nooit een datum', fitAfterBar(LANGE_MIJLPAAL, stukken, 1000, scherm, fit) === null);
+  ok('naam eerst, papier: de hele naam met datum als het past',
+    fitAfterBar(LANGE_MIJLPAAL, stukken, heel, papier, fit)?.name === LANGE_MIJLPAAL);
+  ok('naam eerst, papier: één pixel te weinig ⇒ geen datum', fitAfterBar(LANGE_MIJLPAAL, stukken, heel - 1, papier, fit) === null);
+  ok('naam eerst, scherm: een naam binnen de grens met datum als het past',
+    fitAfterBar('Oplevering', stukken, 1000, scherm, fit)?.name === 'Oplevering');
 }
 
 if (diffs.length) {

@@ -14,8 +14,10 @@ dat laatste vond ik geen toets.
   binnenkomende relatielijnen vrij blijven. Alles of niets: past het hele label (naam, scheiding, datums en de marge)
   in een taakbalk, dan staat het erin, de naam links en de datums rechts; anders staat het hele label rechts achter de
   balk. Scherm en afdruk kiezen dat met dezelfde functie (`placeInsideBar`, met de vlakken uit `labelRegions`): elk
-  stuk (naam, scheiding, datums) moet binnen beeld en op een getekend deel van de balk staan, nooit over een pauze
-  van een gesplitste balk. Het scherm knipt een stuk op de grens van voortgang of kleur en geeft elk deel de
+  stuk (naam, scheiding, datums) moet op een getekend deel van de balk staan, nooit over een pauze
+  van een gesplitste balk. De randen van de balk zijn daarbij die van het zichtbare getekende deel: loopt een balk
+  over de rand van het beeld (een verschoven scherm, een tijdvak op papier), dan staat het label tegen die rand; ligt
+  er een pauze aan de rand, dan begint het zichtbare deel bij het volgende stuk. Het scherm knipt een stuk op de grens van voortgang of kleur en geeft elk deel de
   leesbare kleur; `Draw2D` kent geen clip, dus op papier moet elk stuk op één kleur staan (niet over de
   voortgangsgrens of een kleurwissel) en krijgt het de tekstkleur van die kleur. Een samenvattingsbalk, een hammock
   en een mijlpaal dragen het label altijd erachter.
