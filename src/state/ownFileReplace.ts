@@ -27,6 +27,7 @@ interface OwnPathReplaceInput {
   commit: () => void;
   stopBeforeWrite: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
+  verifyBeforeDisplace?: () => Promise<boolean>;
   planningChanged?: () => boolean;
   replaceAllowed?: () => boolean;
   fs?: OwnFileReplaceFs;
@@ -60,6 +61,7 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
           path: input.path, id, bytes: input.prepared.bytes, source: input.source.bytes,
           ...(target.mode === undefined ? {} : { mode: target.mode }), label: replaceCopyLabel(input.now),
           refuseBeforePlace: input.refuseBeforePlace,
+          verifyBeforeDisplace: input.verifyBeforeDisplace,
           planningChanged: input.planningChanged, replaceAllowed: input.replaceAllowed,
         });
         nothingWritten = outcome.code === 'save-as-only' && outcome.nothingWritten === true;

@@ -60,6 +60,10 @@ export interface OpenedFile {
   bytes?: Uint8Array;
   ref: FileRef | null;
   replaceRemnants?: RemnantEvent[];
+  desktopRead?: {
+    isCurrent: () => boolean;
+    reread: () => Promise<OpenedFile>;
+  };
 }
 
 export interface OpenDialogOpts {

@@ -1,9 +1,10 @@
 import {
   canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, knownTargetContent, localTargetName, pickSavePath, pickSaveTarget,
-  sameFileRefSync, saveDataDialog,
+  readBytesFromRef, sameFileRefSync, saveDataDialog,
   saveDataToPath, saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
+import { compareFilePaths, type FileIdentity } from '@/services/fileAccess/fileIdentity';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import { ownPathReplaceNotices, replaceOwnHandleWithRecovery, replaceOwnPathWithRecovery } from '../../ownFileReplace';
 import { isSiteConflict, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
@@ -49,7 +50,7 @@ import {
 } from '../../knownTargetGuard';
 import { buildWriteIFCInput, sameIFCSource, unchangedSaveFields, type IFCSaveSource, type IFCWriteInput } from '../../ifcSaveInput';
 import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
-import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { beginQueuedDesktopPlacement, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { isTauri } from '@/utils/platform';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { writerOutput } from '@/services/ifc/saveWorker/ifcSaveProtocol';
@@ -359,7 +360,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const result = await replaceOwnPathWithRecovery({
         documentId, path: ref.path, prepared,
         source: { bytes: state.ifcSource!.bytes, sha256: state.ifcSource!.sha256 },
-        stopBeforeWrite: queued ? async () => await targetCheck(ref) || !(await queued.verify()) : () => targetCheck(ref),
+        stopBeforeWrite: () => targetCheck(ref),
+        verifyBeforeDisplace: queued?.verify,
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write) || queued?.refuse() === true,
         replaceAllowed: queued && (() => !queued.refuse()),
         commit: () => {
@@ -533,9 +535,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const protectedPeer = ref && desktopPeerWriteProtection(target, ref);
       const queuedRef = written?.queuedOnlyRef;
       if (protectedPeer && ref?.kind === 'path') {
-        target.queuedSaveTarget = {
-          ref, fingerprint: fingerprint ?? protectedPeer.fingerprint, verifyOnWrite: true,
-        };
+        target.queuedSaveTarget = fingerprint ? { ref, fingerprint, verifyOnWrite: true } : protectedPeer;
       } else {
         target.queuedSaveTarget = written && ref && queuedRef && sameFileRefSync(queuedRef, ref)
           ? { ref: queuedRef, fingerprint: written } : null;
@@ -610,7 +610,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   ): QueuedDesktopCheck => {
     type Compared = Awaited<ReturnType<typeof compareOtherDocumentDesktopTargets>>;
     let different: Extract<Compared, { comparison: 'different' }> | null = null;
-    let peers: { document: DocumentContentRef; ref: DesktopTarget }[] = [];
+    let peers: { document: DocumentContentRef; ref: DesktopTarget; binding?: FileIdentity }[] = [];
     return {
       verify: async () => {
         const observed = get();
@@ -626,9 +626,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
         if (compared.comparison !== 'different') return notifyUnperformedSave(state);
         different = compared;
-        peers = compared.peers.flatMap(({ id, ref }) => {
+        peers = compared.peers.flatMap(({ id, ref, binding }) => {
           const document = documentContentOf(observed, id);
-          return document ? [{ document, ref }] : [];
+          return document ? [{ document, ref, binding }] : [];
         });
         return true;
       },
@@ -640,16 +640,54 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         return true;
       },
       protectPeers: () => set(draft => {
-        for (const { document, ref } of peers) {
+        for (const { document, ref, binding } of peers) {
           if (!sameDocumentContent(draft, document)) continue;
           const peer = draft.activeDocumentId === document.id ? draft
             : draft.documents.find(entry => entry.id === document.id)?.payload;
           const liveTarget = peer && saveTargetRef(peer);
           if (!peer || !liveTarget || !sameFileRefSync(liveTarget, ref)) continue;
-          peer.queuedSaveTarget = { ref, fingerprint: openedTargetFingerprint(peer, ref), verifyOnWrite: true };
+          const fingerprint = openedTargetFingerprint(peer, ref);
+          peer.queuedSaveTarget = fingerprint
+            ? { ref, fingerprint, verifyOnWrite: true }
+            : { ref, fingerprint: null, verifyOnWrite: true, binding };
         }
       }),
     };
+  };
+
+  const replaceQueuedDesktop = async (
+    state: AppState, ref: DesktopTarget, write: IfcOutput, bytes: Uint8Array,
+    previous: TargetFingerprint, next: WrittenTargetFingerprint,
+  ): Promise<boolean> => {
+    const finish = beginQueuedDesktopPlacement();
+    try {
+      const queued = queuedDesktopCheck(ref, state, previous, next);
+      if (!(await queued.verify())) return false;
+      const source = await readBytesFromRef(ref);
+      if (!source || source.byteLength !== previous.byteLength || await precomputeSha256(source) !== previous.sha256) {
+        get().notify(ownTargetContentNotice(source ? 'changed' : 'unreadable'));
+        return false;
+      }
+      const refuse = () => refuseChangedDocumentWrite(state, write) || queued.refuse();
+      let committed = false;
+      const result = await replaceOwnPathWithRecovery({
+        documentId: null, path: ref.path,
+        prepared: { bytes, sha256: next.sha256 }, source: { bytes: source, sha256: previous.sha256 },
+        stopBeforeWrite: async () => refuse(),
+        verifyBeforeDisplace: queued.verify,
+        refuseBeforePlace: refuse,
+        replaceAllowed: () => !refuse(),
+        commit: () => {
+          queued.protectPeers();
+          committed = commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, next, localTargetName(ref));
+        },
+      });
+      for (const notice of ownPathReplaceNotices(result, ref.path)) get().notify(notice);
+      if (result.code === 'unknown' || result.code === 'previous-stranded' || result.code === 'target-taken') {
+        get().forgetKnownTargetFingerprint(state.activeDocumentId);
+      }
+      return committed;
+    } finally { finish(); }
   };
 
   let saveAttemptSequence = 0;
@@ -740,8 +778,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         const queued = sleeping ? queuedDesktopCheck(ownPath, state,
           { sha256: source.sha256, byteLength: source.bytes.byteLength, origin: 'opened' },
           { sha256: write.prepared.sha256, byteLength: write.prepared.bytes.byteLength, origin: 'written' }) : undefined;
-        if (queued && !(await queued.verify())) return false;
-        return await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey, queued);
+        const finish = queued ? beginQueuedDesktopPlacement() : undefined;
+        try {
+          if (queued && !(await queued.verify())) return false;
+          return await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey, queued);
+        } finally { finish?.(); }
       }
       if (ref?.kind === 'site' && siteStorageAvailable()) {
         siteName = documentFileName(state);
@@ -773,30 +814,27 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (refuseChangedDocumentWrite(state, write)) return false;
           const data = write.prepared ? write.prepared.bytes : bomData ?? writerData(write);
           const hashing = bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, data);
-          let queued: QueuedDesktopCheck | undefined;
-          let writeProof: WrittenTargetFingerprint | null = null;
           if (sleeping && ref.kind === 'path') {
             const previous = ownVersion ?? openedTargetFingerprint(state, ref);
-            writeProof = await (hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, data, ref));
+            const writeProof = await (hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, data, ref));
             if (!previous || !writeProof) return notifyUnperformedSave(state);
-            queued = queuedDesktopCheck(ref, state, previous, writeProof);
-            if (!(await queued.verify())) return false;
+            const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+            return await replaceQueuedDesktop(state, ref, write, bytes, previous, writeProof);
           }
           const protectedPeer = desktopPeerWriteProtection(state, ref);
-          const verifyBeforePlace = queued?.verify ?? (protectedPeer && ref.kind === 'path' ? async () => {
-            const content = await replacementVersionContent(ref, protectedPeer.fingerprint);
+          const verifyBeforePlace = protectedPeer && ref.kind === 'path' ? async () => {
+            const content = await replacementVersionContent(ref, protectedPeer.fingerprint, protectedPeer.binding);
             if (content === 'same') return true;
             get().notify(ownTargetContentNotice(content));
             return false;
-          } : undefined);
-          const last = lastWriteCheck(state, write, queued?.refuse);
+          } : undefined;
+          const last = lastWriteCheck(state, write);
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
             : await saveToRef(ref, data, last.refuse, ref.kind === 'handle', verifyBeforePlace);
           if (last.refused() || (!saved && verifyBeforePlace)) return false;
           if (saved) {
-            queued?.protectPeers();
-            const fingerprint = writeProof ?? await (hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, data, ref));
+            const fingerprint = await (hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, data, ref));
             return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }
@@ -983,17 +1021,28 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     },
     confirmForeignChangesWrite,
     commitSavedDocument,
-    settleFingerprintAfterExport: (documentId, written) => {
-      if (!ifcForeignContentEnabled(get().ui.featureFlags)) return undefined;
+    settleFingerprintAfterExport: (documentId, written, destination) => {
+      if (!destination || destination.kind === 'site') return undefined;
       const documentFields = (s: AppState) => s.activeDocumentId === documentId ? s
         : s.documents.find(document => document.id === documentId)?.payload;
       const content = documentContentOf(get(), documentId);
       const current = documentFields(get());
-      const ref = current?.knownTargetFingerprint ? saveTargetRef(current) : null;
-      if (!content || !ref || ref.kind === 'site') return undefined;
-      const own = ref;
+      const own = current ? saveTargetRef(current) : null;
+      if (!content || !current || !own || own.kind === 'site') return undefined;
+      const known = ifcForeignContentEnabled(get().ui.featureFlags) && current.knownTargetFingerprint !== null;
+      const protectedPeer = desktopPeerWriteProtection(current, own);
+      if (!known && !protectedPeer) return undefined;
       const bytes = typeof written === 'string' ? new TextEncoder().encode(written) : written;
       return (async () => {
+        let writeToPeerTarget = false;
+        if (protectedPeer && own.kind === 'path' && destination.kind === 'path') {
+          writeToPeerTarget = sameFileRefSync(own, destination);
+          if (!writeToPeerTarget) {
+            const fs = await fileIdentityFs().catch(() => undefined);
+            writeToPeerTarget = !!fs && await compareFilePaths(fs, own.path, destination.path) === 'same';
+          }
+        }
+        if (!known && !writeToPeerTarget) return;
         if (await sourceTargetContent(own, bytes) !== 'same') return;
         const sha256 = await precomputeSha256(bytes);
         set((s) => {
@@ -1001,8 +1050,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const now = target ? saveTargetRef(target) : null;
           if (!target || !now || !sameFileRefSync(now, own) || !sameDocumentContent(s, content)) return;
           const fingerprint: TargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) };
-          target.knownTargetFingerprint = fingerprint;
-          if (desktopPeerWriteProtection(target, own)) {
+          if (known) target.knownTargetFingerprint = fingerprint;
+          if (writeToPeerTarget && desktopPeerWriteProtection(target, own)) {
             target.queuedSaveTarget = { ref: own, fingerprint, verifyOnWrite: true };
           }
           clearChangedOnDisk(s, documentId);

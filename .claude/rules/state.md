@@ -106,14 +106,13 @@ als de job `hashBytes` draagt, zie `tauri-ifc.md`; zonder worker start `precompu
 route er ná het bevestigde schrijven op, nooit tussen de laatste controle en het plaatsen). Zonder bekende bytes, na een
 download, op de site en met de flag uit: `null`. Na een geschreven export
 (Exporteren → IFC, beide delen van de export met de resourcebibliotheek, Bestand → Bibliotheek, `planner_export_ifc`)
-roept de route `settleFingerprintAfterExport(documentId, written)` aan, binnen dezelfde beurt van de schrijfrij
-(`runProjectFileWrite`). Alleen met de flag aan; ze neemt niets mee van vóór de beurt behalve het document-id en de
-geschreven bytes. Ze leest het actuele eigen doel en de actuele vingerafdruk van dat document; heeft het document er
-een en een eigen pad of handle, dan vergelijkt ze dat doel met de geschreven bytes (`sourceTargetContent`: eerst de
-grootte, bij gelijke grootte byte voor byte). Gelijk: de vingerafdruk wordt die van de geschreven bytes, zonder
-vergelijking met een oude waarde, als de documentinhoud en het eigen doel tijdens de nacontrole niet veranderden;
-anders blijft ze. Er wordt geen pad vergeleken. Met de flag uit of bij annuleren gebeurt niets, ook geen `stat`. De
-letterlijke kalenders houden `exportHitsOwnFile`. De flag uitzetten (`setUI`) wist de vingerafdruk van elk tabblad.
+roept de route `settleFingerprintAfterExport(documentId, written, destination)` aan, binnen dezelfde beurt van de
+schrijfrij (`runProjectFileWrite`). Met de flag aan vergelijkt ze een eigen pad of handle met een bekende vingerafdruk
+met de geschreven bytes (`sourceTargetContent`). Zijn de bytes gelijk en blijven doel en documentinhoud dezelfde,
+dan krijgt het doel de vingerafdruk van de geschreven bytes. Een doel dat na een wachtende desktopopslag wordt bewaakt,
+krijgt die vingerafdruk met beide vlagstanden als de export aantoonbaar naar datzelfde doel schreef. Bij annuleren
+wordt niets bijgewerkt. De letterlijke kalenders houden `exportHitsOwnFile`. De flag uitzetten (`setUI`) wist de gewone
+vingerafdruk van elk tabblad.
 Een geweigerde opslag laat het veld staan.
 Een mislukte schrijfactie naar het eigen pad (Ctrl+S, Automatisch opslaan) en een onzekere vervanging met herstel
 (`unknown`, `previous-stranded`, `target-taken`) maken het `null`; een rekenfout vóór het schrijven niet.
@@ -121,14 +120,15 @@ Proef: `check-tabblad-schijfversie.ts` (de A2-tabel); grenzen: knownbug 2065, 20
 **Wachtende Ctrl+S voor een inactief tabblad.** Een browserhandle geeft een foutmelding met de documentnaam.
 De browser kan het sluiten van een schrijfstream niet aan de gecontroleerde bestandsversie koppelen.
 Opnieuw Ctrl+S in het actieve tabblad volgt de gewone opslagroute. Op desktop controleert de wachtende
-opslag de versie van het eigen pad en de andere open doelen opnieuw vóór plaatsing of directe terugval.
-Ontbreken bestands-ID's, dan moeten beide doelen nog hun eigen geopende of opgeslagen versies bevatten en
+opslag de versie van het eigen pad en de andere open doelen opnieuw nadat het tijdelijke bestand is geschreven.
+De bestaande exclusieve vervanging met herstel bewaart een externe schijfversie die bij het opzijzetten wordt
+gevonden. Ontbreken bestands-ID's, dan moeten beide doelen nog hun eigen geopende of opgeslagen versies bevatten en
 moeten die versies verschillen. Een open doel zonder bewijs in de laatste vergelijking houdt de opslag tegen.
-De vergeleken documenten behouden versiecontrole bij latere opslag op hetzelfde doel, zodat een omgeleide
-mapalias geen intussen opgeslagen werk kan vervangen.
-`queuedSaveTarget` houdt het eigen doel en de SHA-256 met bytegrootte bij, buiten undo en crashherstel.
-Openen via de kiezer en via Recent bewaart de ruwe IFC-bytes. Succesvolle Ctrl+S, Opslaan als en AutoSave
-werken de versie bij. Het herkennen van open tabbladen gebruikt dit veld niet.
+`queuedSaveTarget` bewaart voor de vergeleken documenten het geopende of opgeslagen bytebewijs. Voor een hersteld
+tabblad zonder bytebewijs bewaart het de aangetoonde bestandsidentiteit. Ctrl+S en Automatisch opslaan toetsen dit
+bewijs bij een latere opslag op hetzelfde doel. Succesvolle opslag of export naar dat doel werkt het bytebewijs bij.
+Het veld blijft buiten undo en crashherstel. Een desktop-openactie die de wachtende vervanging kruist, leest haar
+bestand opnieuw vóór activering. Het herkennen van open tabbladen gebruikt het veld niet.
 **Een IFCX-document (regel F, #804 F3-4).** `fileFormat` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, vers `'ifc'`) zet de lezer
 bij openen (`applyLoadedProject`: `ReadImportResult.ifcxRead` → `'ifcx'`; IFC toepassen en laden zonder nieuw doel houden het
 oude formaat); een kopie houdt het, `commitSavedDocument` met een nieuw doel zet het geschreven formaat

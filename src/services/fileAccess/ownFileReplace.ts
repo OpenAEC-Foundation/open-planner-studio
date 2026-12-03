@@ -142,6 +142,7 @@ interface OwnFileReplaceInput {
   label: ReplaceCopyLabel;
   /** Knownbug 1896: vlak vóór stap 3, het opzijzetten van het doel. `true` = stoppen (uitkomst `stopped`). */
   refuseBeforePlace: RefuseBeforePlace;
+  verifyBeforeDisplace?: () => Promise<boolean>;
   planningChanged?: () => boolean;
   replaceAllowed?: () => boolean;
 }
@@ -172,6 +173,11 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
   const created = await createOwnTemp(fs, temp, bytes, input.mode);
   if (created.failed === 'forbidden') return { code: 'save-as-only', why: 'forbidden path', nothingWritten: true };
   if (created.failed) return { code: 'failed', detail: errorText(created.cause) };
+
+  if (input.verifyBeforeDisplace && !(await input.verifyBeforeDisplace())) {
+    await removeOwnTemp();
+    return { code: 'stopped' };
+  }
 
   // Stap 2.
   const content = await fs.content(path, source);

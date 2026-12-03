@@ -519,7 +519,7 @@ export function createFileAutoSaveController(deps: {
       const protectedPeer = desktopPeerWriteProtection(current, target);
       let protectionRefused = false;
       const verifyBeforePlace = protectedPeer && target.kind === 'path' ? async () => {
-        if (await replacementVersionContent(target, protectedPeer.fingerprint) === 'same') return true;
+        if (await replacementVersionContent(target, protectedPeer.fingerprint, protectedPeer.binding) === 'same') return true;
         protectionRefused = true;
         stopFor(candidate.id, target, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE);
         return false;

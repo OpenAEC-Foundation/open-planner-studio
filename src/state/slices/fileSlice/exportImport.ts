@@ -409,7 +409,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
   }, () => null);
 
   const settleAfterExport = (documentId: string, outcome: SaveOutcome, written: FileData) =>
-    outcome.viaDownload ? undefined : get().settleFingerprintAfterExport(documentId, written);
+    outcome.viaDownload ? undefined : get().settleFingerprintAfterExport(documentId, written, outcome.ref);
 
   const recordOwnFileExport = async (
     state: AppState, outcome: SaveOutcome, ids: readonly string[], written: FileData,
@@ -530,6 +530,23 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     }
     get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
     offerFormatNotice(opened.name, opened.content);
+  };
+
+  const prepareOpenedFile = async (opened: OpenedFile, labels: ImportLabels | undefined) => {
+    const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
+    const queuedSaveTarget = opened.ref && opened.ref.kind !== 'site' && opened.bytes && readFormatForFile(opened.name).id === 'ifc'
+      ? { ref: opened.ref, fingerprint: await openedFingerprint(opened.bytes) }
+      : undefined;
+    if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
+      const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
+        const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
+        return ref?.kind === 'handle' ? [ref.handle] : [];
+      });
+      handles.push(...get().recentFiles.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []));
+      await findIfcxModel(parsed.ifcxReferences, opened.ref, handles,
+        path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs());
+    }
+    return { parsed, queuedSaveTarget };
   };
 
   const readLocalRef = async (
@@ -890,23 +907,27 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
     openOpenedFile: async (opened, labels, options) => {
       try {
-        for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
-        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
-        const queuedSaveTarget = opened.ref && opened.ref.kind !== 'site' && opened.bytes && readFormatForFile(opened.name).id === 'ifc'
-          ? { ref: opened.ref, fingerprint: await openedFingerprint(opened.bytes) }
-          : undefined;
-        if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
-          const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
-            const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
-            return ref?.kind === 'handle' ? [ref.handle] : [];
+        let prepared: Awaited<ReturnType<typeof prepareOpenedFile>>;
+        while (true) {
+          for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
+          const read = opened.desktopRead;
+          const candidate = read?.isCurrent() === false ? null : await prepareOpenedFile(opened, labels).catch(error => {
+            if (read?.isCurrent() === false) return null;
+            throw error;
           });
-          handles.push(...get().recentFiles.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []));
-          await findIfcxModel(parsed.ifcxReferences, opened.ref, handles,
-            path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs());
+          if (candidate) {
+            while (read?.isCurrent() !== false && options?.waitWhile?.()) {
+              await new Promise(resolve => setTimeout(resolve, OPEN_WAIT_POLL_MS));
+            }
+            if (read?.isCurrent() !== false) {
+              prepared = candidate;
+              break;
+            }
+          }
+          if (!read || options?.stale?.()) return;
+          opened = { ...await read.reread(), name: opened.name };
         }
-        if (options?.waitWhile) {
-          while (options.waitWhile()) await new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_POLL_MS));
-        }
+        const { parsed, queuedSaveTarget } = prepared;
         // In dezelfde synchrone stap: staat dit bestand nu al in een tabblad, dan dat tabblad (een startbestand, #1091).
         const oneTab = oneTabPerFile(get().ui.featureFlags, parsed);
         const read = oneTab && opened.ref ? readVersionOf(opened.ref, parsed) : null;
@@ -932,7 +953,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         await pushRecent(opened.ref, opened.name);
       } catch (err) {
         console.error('Failed to open file:', err);
-        get().notify(importFailureNotice(err, saveErrorDetail(err)));
+        for (const notice of openFailureNotices(err)) get().notify(notice);
       }
     },
 

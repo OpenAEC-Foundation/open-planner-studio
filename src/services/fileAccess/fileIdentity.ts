@@ -12,10 +12,20 @@ export interface FileIdentityFs {
 
 export type FileIdentityComparison = 'same' | 'different' | 'unknown';
 
-function usableIdentity(info: FileIdentityInfo): boolean {
-  return info.isFile && info.dev !== null && info.ino !== null
-    && Number.isSafeInteger(info.dev) && info.dev >= 0
-    && Number.isSafeInteger(info.ino) && info.ino > 0;
+export interface FileIdentity {
+  readonly dev: number;
+  readonly ino: number;
+}
+
+export function identifiedFile(info: FileIdentityInfo): FileIdentity | null {
+  const { isFile, dev, ino } = info;
+  return isFile && dev !== null && ino !== null
+    && Number.isSafeInteger(dev) && dev >= 0
+    && Number.isSafeInteger(ino) && ino > 0 ? { dev, ino } : null;
+}
+
+export function sameFileIdentity(left: FileIdentity, right: FileIdentity): boolean {
+  return left.dev === right.dev && left.ino === right.ino;
 }
 
 export function missingTarget(error: unknown): boolean {
@@ -26,7 +36,11 @@ export function missingTarget(error: unknown): boolean {
 
 export async function compareFilePaths(
   fs: FileIdentityFs, target: string, source: string,
-  options?: { treatMissingTargetAsUnknown?: boolean; compareUnidentified?: () => Promise<FileIdentityComparison> },
+  options?: {
+    treatMissingTargetAsUnknown?: boolean;
+    compareUnidentified?: () => Promise<FileIdentityComparison>;
+    onDistinctSourceIdentity?: (identity: FileIdentity) => void;
+  },
 ): Promise<FileIdentityComparison> {
   if (target === source) return 'same';
   let targetInfo: FileIdentityInfo;
@@ -37,11 +51,15 @@ export async function compareFilePaths(
   }
   try {
     const sourceInfo = await fs.stat(source);
-    if (!usableIdentity(targetInfo) || !usableIdentity(sourceInfo)) {
+    const targetIdentity = identifiedFile(targetInfo);
+    const sourceIdentity = identifiedFile(sourceInfo);
+    if (!targetIdentity || !sourceIdentity) {
       return targetInfo.isFile && sourceInfo.isFile && options?.compareUnidentified
         ? await options.compareUnidentified() : 'unknown';
     }
-    return targetInfo.dev === sourceInfo.dev && targetInfo.ino === sourceInfo.ino ? 'same' : 'different';
+    if (sameFileIdentity(targetIdentity, sourceIdentity)) return 'same';
+    options?.onDistinctSourceIdentity?.(sourceIdentity);
+    return 'different';
   } catch {
     return 'unknown';
   }

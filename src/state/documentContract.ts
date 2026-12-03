@@ -16,6 +16,7 @@ import type { ImportResult, ReadImportResult } from '@/services/importTypes';
 import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
 import type { XerSourceArchive } from '@/services/xerSourceArchive';
 import type { FileRef } from '@/services/fileAccess';
+import type { FileIdentity } from '@/services/fileAccess/fileIdentity';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark, ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecovery } from '@/services/ifc/foreign/foreignSourceMark';
@@ -85,10 +86,12 @@ export type QueuedSaveTarget = {
   readonly ref: Exclude<FileRef, { kind: 'site' }>;
   readonly fingerprint: TargetFingerprint;
   readonly verifyOnWrite?: true;
+  readonly binding?: never;
 } | {
   readonly ref: Extract<FileRef, { kind: 'path' }>;
   readonly fingerprint: null;
   readonly verifyOnWrite: true;
+  readonly binding?: FileIdentity;
 };
 
 export type WrittenTargetFingerprint = TargetFingerprint & { readonly queuedOnlyRef?: QueuedSaveTarget['ref'] };

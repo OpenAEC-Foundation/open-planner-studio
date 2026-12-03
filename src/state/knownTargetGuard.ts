@@ -1,4 +1,5 @@
-import { knownTargetContent, sameFileRefSync, type FileRef } from '@/services/fileAccess';
+import { fileIdentityFs, knownTargetContent, sameFileRefSync, type FileRef } from '@/services/fileAccess';
+import { identifiedFile, missingTarget, sameFileIdentity, type FileIdentity } from '@/services/fileAccess/fileIdentity';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import type { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from './versionGuard';
@@ -29,8 +30,20 @@ export function desktopPeerWriteProtection(document: FileVersionState, ref: File
   return ref.kind === 'path' && queued?.verifyOnWrite && sameFileRefSync(ref, queued.ref) ? queued : null;
 }
 
-export function replacementVersionContent(ref: Extract<FileRef, { kind: 'path' }>, expected: TargetFingerprint | null): Promise<SourceTargetContent> {
-  return expected ? knownTargetContent(ref, expected) : Promise.resolve('unreadable');
+export async function replacementVersionContent(
+  ref: Extract<FileRef, { kind: 'path' }>, expected: TargetFingerprint | null, binding?: FileIdentity,
+): Promise<SourceTargetContent> {
+  if (expected) return knownTargetContent(ref, expected);
+  if (!binding) return 'unreadable';
+  try {
+    const fs = await fileIdentityFs();
+    if (!fs) return 'unreadable';
+    const current = identifiedFile(await fs.stat(ref.path));
+    if (!current) return 'unreadable';
+    return sameFileIdentity(current, binding) ? 'same' : 'changed';
+  } catch (error) {
+    return missingTarget(error) ? 'missing' : 'unreadable';
+  }
 }
 
 export function writtenKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {

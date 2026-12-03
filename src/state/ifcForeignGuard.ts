@@ -12,7 +12,7 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { compareFilePaths, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import { compareFilePaths, missingTarget, type FileIdentity, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { knownTargetContent, type FileRef, type PickedSaveTarget } from '@/services/fileAccess';
 import { openedTargetFingerprint } from './knownTargetGuard';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
@@ -299,9 +299,15 @@ type DesktopPeerState = {
 
 type DesktopTarget = Extract<FileRef, { kind: 'path' }>;
 
+interface ComparedDesktopPeer {
+  id: string;
+  ref: DesktopTarget;
+  binding?: FileIdentity;
+}
+
 type OtherDesktopTargets =
   | { comparison: 'same' | 'unknown' }
-  | { comparison: 'different'; peers: readonly { id: string; ref: DesktopTarget }[]; stillCovered: (current: DesktopPeerState) => boolean };
+  | { comparison: 'different'; peers: readonly ComparedDesktopPeer[]; stillCovered: (current: DesktopPeerState) => boolean };
 
 export async function compareOtherDocumentDesktopTargets(
   s: DesktopPeerState, target: DesktopTarget, identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
@@ -319,10 +325,13 @@ export async function compareOtherDocumentDesktopTargets(
     try { fs = await identityFs(); } catch { fs = undefined; }
     if (!fs) return { comparison: 'unknown' };
   }
-  for (const { ref, payload } of peers) {
+  const comparedPeers: ComparedDesktopPeer[] = [];
+  for (const { id, ref, payload } of peers) {
     if (!fs) return { comparison: 'unknown' };
+    const peer: ComparedDesktopPeer = { id, ref };
     const match = await compareFilePaths(fs, target.path, ref.path, {
       treatMissingTargetAsUnknown: true,
+      onDistinctSourceIdentity: binding => { peer.binding = binding; },
       compareUnidentified: async () => {
         const proof = openedTargetFingerprint(payload, ref);
         if (!proof || proof.sha256 === previous.sha256 || proof.sha256 === next.sha256) return 'unknown';
@@ -330,8 +339,9 @@ export async function compareOtherDocumentDesktopTargets(
       },
     });
     if (match !== 'different') return { comparison: match };
+    comparedPeers.push(peer);
   }
-  return { comparison: 'different', peers: peers.map(({ id, ref }) => ({ id, ref })), stillCovered };
+  return { comparison: 'different', peers: comparedPeers, stillCovered };
 }
 
 async function isOpenIfcxFile(

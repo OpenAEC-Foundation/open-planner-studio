@@ -22,7 +22,7 @@ import type { ExportFormat } from '@/services/formatRegistry';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import type { IFCSaveSource } from '../../ifcSaveInput';
-import type { FileData, OpenedFile, SaveTargetCheck } from '@/services/fileAccess';
+import type { FileData, FileRef, OpenedFile, SaveTargetCheck } from '@/services/fileAccess';
 import type { DocumentContentRef } from '../../documentSaveState';
 import type { WrittenTargetFingerprint } from '../../documentContract';
 import type { ImportLabels, OpenedImport, ReadImportResult, ImportResult } from '@/services/importTypes';
@@ -59,7 +59,7 @@ export interface FileSlice {
   exportProjectWithPool: () => Promise<ExportResult>;
   recordLiteralCalendarsWritten: (documentId: string, ids: readonly string[]) => void;
   forgetKnownTargetFingerprint: (documentId: string) => void;
-  settleFingerprintAfterExport: (documentId: string, written: FileData) => Promise<void> | undefined;
+  settleFingerprintAfterExport: (documentId: string, written: FileData, destination: FileRef | null) => Promise<void> | undefined;
   foreignTargetCheck: (exceptDocumentId: string | null) => SaveTargetCheck;
   exportLibrary: (companyId: string) => Promise<void>;
   recentFiles: RecentEntry[];
