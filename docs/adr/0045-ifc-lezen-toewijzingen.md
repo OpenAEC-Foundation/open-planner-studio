@@ -67,15 +67,19 @@ zonder instellingen aan een vaste positie grenzen. Eén overgebleven spelling en
 instellingen leveren op zichzelf geen bewijs voor een tweede venster. Heeft het venster meerdere exacte
 genummerde koppelingen, dan kan een overgebleven kopie aan elke koppeling grenzen. Zij vult de eerste passende
 genummerde rij. Concurrerende kopieën worden samen verdeeld over de rijen die per gat in aanmerking komen,
-ook over rijen zonder nummer. De vaste koppelingen houden hun werkgegevens. De lezer bewaart zo veel mogelijk
-vensters en gebruikt de voorkeurskant uit de bronvolgorde bij een gelijk aantal. Een gat dat meerdere rijen
-met en zonder nummer samen gebruikt, moet volledig en eenduidig gevuld kunnen worden.
+ook over rijen zonder nummer. Twee vaste koppelingen mogen een gat begrenzen
+als elke koppeling rust op een genummerde instelling of een unieke positieovereenkomst. De vaste koppelingen
+houden hun werkgegevens. De lezer bewaart zo veel mogelijk vensters en gebruikt de voorkeurskant uit de
+bronvolgorde bij een gelijk aantal. Een gat dat meerdere rijen met en zonder nummer samen gebruikt, moet
+volledig en eenduidig gevuld kunnen worden.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
 dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
 ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen
 in omgekeerde bronvolgorde, dan moeten beide leesrichtingen dezelfde werkgegevens opleveren.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
-andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
+andere leeg. Kan de lezer een afzonderlijk bewaard venster niet eenduidig plaatsen, dan weigert hij de invoer
+met `assignment-windows`. Een overtollige spelling mag alleen vervallen als de lezer een gelijkwaardig venster
+uit dezelfde eigenschappenset op dezelfde genormaliseerde index heeft behouden.
 
 ## Gevolgen
 

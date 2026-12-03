@@ -3431,7 +3431,7 @@ function placeEquivalentAssignmentWindows(
   };
 
   type Copies = { key: string; before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number;
-    numbered: boolean; bare?: AssignmentMeta; exactKey?: string };
+    numbered: boolean; positioned: boolean; bare?: AssignmentMeta; exactKey?: string };
   type Gap = { rows: number[]; unnumberedRows: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
   const gaps: Gap[] = [];
   const exactCounts = new Map<string, number>();
@@ -3445,11 +3445,14 @@ function placeEquivalentAssignmentWindows(
       const index = sourceOrder.get(match)!;
       const slot = slots[i];
       const position = slot === undefined ? undefined : canonicalAssignmentIndex(slot);
-      const uniqueNumeric = position !== undefined && slotCounts.get(position) === 1 && uniqueAliasesByIndex.get(position) === key;
+      const uniquePosition = position !== undefined && slotCounts.get(position) === 1;
+      const uniqueNumeric = uniquePosition && uniqueAliasesByIndex.get(position) === key;
       const bare = meta && !('index' in meta) && (slot === match[0] || uniqueNumeric) ? meta : undefined;
       const exactKey = meta && 'index' in meta && meta.index === match[0] ? key : undefined;
       if (exactKey !== undefined) exactCounts.set(exactKey, (exactCounts.get(exactKey) ?? 0) + 1);
-      const copies: Copies = { key, before: [], after: [], at: index, numbered: isNumberedAnchor(i, match), bare, exactKey };
+      const positioned = meta === undefined && uniquePosition && (slot === match[0] || uniqueNumeric);
+      const copies: Copies = { key, before: [], after: [], at: index,
+        numbered: isNumberedAnchor(i, match), positioned, bare, exactKey };
       for (const record of pending) {
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
       }
@@ -3491,10 +3494,12 @@ function placeEquivalentAssignmentWindows(
     if (unnumberedRows.length === 0 || copyCount <= (!left || !right ? numberedRows.length : 0)) return false;
     const numberedBounds = (!left || left.numbered) && (!right || right.numbered)
       && (left?.numbered === true || right?.numbered === true);
+    const positionalBounds = left !== undefined && right !== undefined
+      && (left.numbered || left.positioned) && (right.numbered || right.positioned);
     const bare = left?.bare ?? right?.bare;
     const bareBounds = bare !== undefined && (!left || left.numbered || left.bare === bare)
       && (!right || right.numbered || right.bare === bare) && unnumberedRows.every(row => rows[row].meta === bare);
-    return numberedBounds || bareBounds;
+    return numberedBounds || positionalBounds || bareBounds;
   };
 
   const pending = windows.filter(record => !placed.has(record));
@@ -3743,6 +3748,12 @@ function resolveAssignmentWindows(
     }
   }
   placeEquivalentAssignmentWindows(rows, anchoredSlots, matches, windows, fail, anchors, repeatedAliases);
+  const retained = new Set(matches);
+  const unplaced = match.selected.filter(record => !retained.has(record));
+  if (unplaced.length > 0) {
+    const aliases = new Set(matches.flatMap(record => record ? [assignmentWindowAliasKey(record)] : []));
+    if (unplaced.some(record => !aliases.has(assignmentWindowAliasKey(record)))) fail();
+  }
   rows.forEach((row, i) => { row.window = matches[i]?.[1]; });
 }
 
