@@ -475,8 +475,8 @@ for (const route of [
       assert.equal(store.getState().activeDocumentId, b);
       assert.equal(store.getState().isDirty, false);
       assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, shared || windows);
-      const expectedError = windows && shared ? 'notifications.ifcForeignTargetChanged'
-        : windows || unknownHandle ? 'notifications.saveFailed' : 'notifications.ifcForeignTargetOpenInTab';
+      const expectedError = unknownHandle || (windows && shared) ? 'notifications.ifcForeignTargetChanged'
+        : windows ? 'notifications.saveFailed' : 'notifications.ifcForeignTargetOpenInTab';
       assert.deepEqual(errors(store), shared || windows ? [expectedError] : []);
       if (!shared && !windows) {
         const reopenedA = await readIfcFromText(textOf(pathA, firstHandle));
