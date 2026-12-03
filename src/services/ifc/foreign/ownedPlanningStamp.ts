@@ -153,7 +153,7 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   const renameProof = source.renameProof && { ...source.renameProof, sha256 };
   const base = append?.tailWrite ?? prepared;
   const sealed = { ...base, bytes, sha256, source: { ...base.source, bytes, sha256, chunkStarts, renameProof } };
-  const descriptors = Object.getOwnPropertyDescriptors(index);
+  const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(index);
   descriptors.data = { configurable: true, enumerable: true, get() {
     const data = index.data;
     const end = data.end.slice();
