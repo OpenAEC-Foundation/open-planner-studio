@@ -259,17 +259,22 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
   await expect(nameHeader).toHaveAttribute('aria-sort', 'none');
 
-  const durationHeader = header(page, surface, 'task.time.scheduleDuration');
-  await durationHeader.locator('.task-grid-column-label').click();
-  const durationArrow = durationHeader.locator('.task-grid-column-sort');
-  await durationArrow.hover();
-  const arrowBox = (await durationArrow.boundingBox())!;
-  const removeBox = (await durationHeader.locator('.task-grid-remove-column').boundingBox())!;
+  const durationOnlyHeader = header(page, surface, 'task.time.scheduleDuration');
+  await expect(durationOnlyHeader).not.toHaveAttribute('aria-sort', /.*/);
+  await durationOnlyHeader.locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+
+  const finishHeader = header(page, surface, 'task.time.finish');
+  await finishHeader.locator('.task-grid-column-label').click();
+  const finishArrow = finishHeader.locator('.task-grid-column-sort');
+  await finishArrow.hover();
+  const arrowBox = (await finishArrow.boundingBox())!;
+  const removeBox = (await finishHeader.locator('.task-grid-remove-column').boundingBox())!;
   expect(arrowBox.x + arrowBox.width).toBeLessThanOrEqual(removeBox.x);
-  await durationArrow.click();
-  await expect(durationHeader).toHaveAttribute('aria-sort', 'descending');
-  expect((await storeColumns(page, surface)).some(column => column.id === 'task.time.scheduleDuration')).toBe(true);
-  await durationHeader.locator('.task-grid-column-label').click();
+  await finishArrow.click();
+  await expect(finishHeader).toHaveAttribute('aria-sort', 'descending');
+  expect((await storeColumns(page, surface)).some(column => column.id === 'task.time.finish')).toBe(true);
+  await finishHeader.locator('.task-grid-column-label').click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
 
   const floatHeader = header(page, surface, 'task.time.totalFloat');

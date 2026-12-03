@@ -6,7 +6,6 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { GroupLevel, SortLevel } from '@/types/view';
 import { checkVoltooid } from './checkKit';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -36,7 +35,7 @@ const assignments = [
 ];
 const tasks = ['t-graven', 't-storten', 't-ploeg', 't-leeg'].map(task);
 const ctx: ViewContext = {
-  activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel: '(geen)',
+  activityCodeTypes: [], customFieldDefs: [], resources, assignments, noneLabel: '(geen)',
   resourceTypeLabels: { LABOR: 'Arbeid', CREW: 'Ploeg', SUBCONTRACTOR: 'Onderaannemer', EQUIPMENT: 'Materieel', MATERIAL: 'Materiaal' },
 };
 const opts = (group: GroupLevel[], sort: SortLevel[] = []): ViewRowOpts => ({

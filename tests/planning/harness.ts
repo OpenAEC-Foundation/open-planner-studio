@@ -1083,7 +1083,6 @@ function evaluateCase(c: Case, exp: CaseExpect, built: Built, cmp: Comparer): st
       customFieldDefs: S().customFieldDefs,
       resources: S().resources,
       assignments: S().assignments,
-      calendar: S().calendar,
       noneLabel: NONE_LABEL,
     };
     let rows: ViewRow[] = [];

@@ -189,7 +189,6 @@ function derivePayloadViewRows(payload: Readonly<DocumentPayload>): ViewRow[] {
     customFieldDefs: payload.customFieldDefs,
     resources: payload.resources,
     assignments: payload.assignments,
-    calendar: payload.calendar,
     noneLabel: getNoneLabelValue(),
     resourceTypeLabels: getResourceTypeLabelsValue(),
   };

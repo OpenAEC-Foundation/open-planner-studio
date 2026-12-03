@@ -10,12 +10,17 @@ export interface ColumnSortState {
   level: number;
 }
 
+function measureIsAmbiguous(field: FieldRef): boolean {
+  return field.src === 'builtin' && field.key === 'duration';
+}
+
 export function sortFieldsByColumn(
   fields: readonly FieldRef[],
   projectId: string,
 ): Map<TaskColumnId, FieldRef> {
   const byColumn = new Map<TaskColumnId, FieldRef>();
   for (const field of fields) {
+    if (measureIsAmbiguous(field)) continue;
     const columnId = fieldRefToTaskColumnId(field, projectId);
     if (columnId && !byColumn.has(columnId)) byColumn.set(columnId, field);
   }

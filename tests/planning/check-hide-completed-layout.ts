@@ -6,7 +6,6 @@ import { computeViewRows } from '@/engine/view/visibleRows';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { createCheckKit } from './checkKit';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
 const { eq, finish } = createCheckKit();
 const S = () => useAppStore.getState();
@@ -75,7 +74,7 @@ const metselwerk = imported.find(task => task.name === 'Metselwerk')!;
 eq('XER: lopend met 100 % fysieke voortgang en restduur', [metselwerk.status, metselwerk.time.completion], ['STARTED', 1]);
 const importedRows = computeViewRows(xer.tasks, {
   filter: hideCompleted.filter ?? null, group: [], sort: [], collapsedTaskIds: new Set(), collapsedGroupKeys: new Set(),
-}, { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], calendar: createDefaultCalendar(2026), noneLabel: '-' });
+}, { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], noneLabel: '-' });
 eq('XER: Voltooide verbergen houdt lopend werk op 100 % in beeld en in het rapport',
   importedRows.flatMap(row => (row.kind === 'task' && !row.task.isSummary ? [row.task.name] : [])), ['Metselwerk']);
 

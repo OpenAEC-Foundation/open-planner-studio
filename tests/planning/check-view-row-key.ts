@@ -8,7 +8,6 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { FilterNode, GroupLevel } from '@/types/view';
 import type { ViewContext, ViewRow, ViewRowOpts } from '@/engine/view/visibleRows';
 import { checkVoltooid } from './checkKit';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
 type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 type TaskRowCursor = { rowKey: string; rowIndex: number; taskId: string };
@@ -81,7 +80,7 @@ const ctx: ViewContext = {
   customFieldDefs: [],
   resources: [],
   assignments: [],
-  calendar: createDefaultCalendar(2026), noneLabel: '(geen)',
+  noneLabel: '(geen)',
 };
 
 {

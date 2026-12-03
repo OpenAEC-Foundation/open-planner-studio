@@ -5,11 +5,10 @@ import type { FilterNode } from '@/types/view';
 
 const S = () => useAppStore.getState();
 import { createCheckKit } from './checkKit';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 const { eq, finish } = createCheckKit();
 
 const task = (id: string): Task => S().tasks.find(t => t.id === id)!;
-const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], calendar: createDefaultCalendar(2026), noneLabel: '(geen)' };
+const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], noneLabel: '(geen)' };
 
 const rule = (value?: string, value2?: string): FilterNode => ({
   kind: 'rule',

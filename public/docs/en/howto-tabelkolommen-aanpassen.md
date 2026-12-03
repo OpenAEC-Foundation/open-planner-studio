@@ -61,7 +61,7 @@ Open the *Choose column* window and click *Reset to default* at the bottom. The 
 
 **Columns are on your device, not in the project.** The app keeps your column choice for all your projects on this device and does not store it in the project file. It also does not make the project "modified". You can undo every column change with *Undo* (Ctrl+Z); the steps are called, for example, *Add column Deadline* and *Resize column Task name*.
 
-**A column does not sort.** Only columns with a field that you can also sort in a layout respond to a click, such as WBS, name, duration, start, finish, completion, float, activity codes, custom fields and resources. A header that sorts shows a hand when you move over it.
+**A column does not sort.** Only columns with a field that you can also sort in a layout respond to a click, such as WBS, name, start, finish, completion, float, activity codes, custom fields and resources. A header that sorts shows a hand when you move over it. The *Duration* column does not sort from its header: it shows hours or days, depending on the task and the view, and a click could give an order other than the one you see in the column. To sort on duration, use a layout, as described in [Creating and using a layout](docs://howto-layouts-gebruiken).
 
 ## See also
 

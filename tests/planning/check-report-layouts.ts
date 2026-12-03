@@ -16,7 +16,6 @@ import type { FieldRef, FilterNode, Layout } from '@/types/view';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { missingFilterFields, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
 import { checkVoltooid } from './checkKit';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`XX ${msg}`); failures++; };
@@ -79,7 +78,7 @@ const assignments: ResourceAssignment[] = [
 const locale = 'nl';
 const noneLabel = '(geen)';
 const typeLabels = { LABOR: 'Arbeid', CREW: 'Ploeg', SUBCONTRACTOR: 'Onderaannemer', EQUIPMENT: 'Materieel', MATERIAL: 'Materiaal' };
-const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel, resourceTypeLabels: typeLabels };
+const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources, assignments, noneLabel, resourceTypeLabels: typeLabels };
 const tLabel = ((key: string) => key) as Parameters<typeof builtinLayouts>[0];
 
 const base = (over: Partial<PrintOptions>): PrintOptions => ({

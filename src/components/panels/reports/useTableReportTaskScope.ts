@@ -30,11 +30,10 @@ export function useTableReportTaskScope(reportType: ReportType, options: TableRe
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
   const resources = useAppStore(s => s.resources);
   const assignments = useAppStore(s => s.assignments);
-  const calendar = useAppStore(s => s.calendar);
   const viewCtx = useMemo<ViewContext>(() => ({
-    activityCodeTypes, customFieldDefs, resources, assignments, calendar,
+    activityCodeTypes, customFieldDefs, resources, assignments,
     noneLabel: getNoneLabelValue(), resourceTypeLabels: getResourceTypeLabelsValue(),
-  }), [activityCodeTypes, customFieldDefs, resources, assignments, calendar]);
+  }), [activityCodeTypes, customFieldDefs, resources, assignments]);
 
   const resolved = useMemo(
     () => resolveTableReportScope(source, viewFilter, filterLayouts.layouts, filterLayouts.status),

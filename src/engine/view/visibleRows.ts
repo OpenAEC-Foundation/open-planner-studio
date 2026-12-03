@@ -7,9 +7,8 @@ import {
   type FieldValue, type ViewContext,
 } from './filterEval';
 import { isLeafTask } from '@/utils/taskHierarchy';
-import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
-import { durationHoursPerDay, effHoursPerDay } from '@/utils/taskDuration';
 
 export type { ViewContext } from './filterEval';
 
@@ -121,22 +120,12 @@ function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldVa
   return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
 }
 
-export function sortFollowsProjectCalendar(sort: readonly SortLevel[]): boolean {
-  return sort.some(level => level.field.src === 'builtin' && level.field.key === 'duration');
-}
-
-function durationSortMinutes(task: Task, projectHoursPerDay: number): number {
-  if (taskDurationUnit(task) === 'hours') return task.time.durationMinutes ?? 0;
-  return task.time.scheduleDuration * durationHoursPerDay(task, projectHoursPerDay) * 60;
-}
-
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
   if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
     return types.length > 0 ? resourceTypeRank(types[0]) : undefined;
   }
-  if (field.src === 'builtin' && field.key === 'duration') return durationSortMinutes(task, effHoursPerDay(ctx.calendar));
   return resolveField(field, task, ctx);
 }
 

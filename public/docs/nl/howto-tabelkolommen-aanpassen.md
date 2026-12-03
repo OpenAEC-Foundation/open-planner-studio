@@ -61,7 +61,7 @@ Open het venster *Kolom kiezen* en klik onderaan op *Herstel standaard*. De knop
 
 **Kolommen staan op je apparaat, niet in het project.** De app bewaart je kolomkeuze voor al je projecten op dit apparaat en slaat hem niet in het projectbestand op. Het project wordt er ook niet door "gewijzigd". Wel kun je elke kolomwijziging terugdraaien met *Ongedaan* (Ctrl+Z); de stappen heten bijvoorbeeld *Kolom Deadline toevoegen* en *Breedte van kolom Taaknaam wijzigen*.
 
-**Een kolom sorteert niet.** Alleen kolommen met een veld dat je ook in een layout kunt sorteren reageren op een klik, zoals WBS, naam, duur, start, einde, voltooiing, speling, activiteitscodes, eigen velden en resources. Een kop die sorteert, toont een handje als je erover beweegt.
+**Een kolom sorteert niet.** Alleen kolommen met een veld dat je ook in een layout kunt sorteren reageren op een klik, zoals WBS, naam, start, einde, voltooiing, speling, activiteitscodes, eigen velden en resources. Een kop die sorteert, toont een handje als je erover beweegt. De kolom *Duur* sorteert niet vanuit de kop: hij toont uren of dagen, afhankelijk van de taak en de weergave, en een klik zou een andere volgorde kunnen geven dan je in de kolom ziet. Sorteren op duur doe je met een layout, zoals beschreven in [Een layout maken en gebruiken](docs://howto-layouts-gebruiken).
 
 ## Zie ook
 

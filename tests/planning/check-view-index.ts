@@ -5,7 +5,6 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 
 import { createCheckKit } from './checkKit';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 const { diffs, eq, addCheck, finish } = createCheckKit();
 
 const task = (id: string): Task => ({ id } as unknown as Task);
@@ -15,7 +14,7 @@ const asg = (taskId: string, resourceId: string): ResourceAssignment =>
   ({ taskId, resourceId } as unknown as ResourceAssignment);
 
 const ctxWith = (resources: Resource[], assignments: ResourceAssignment[]): ViewContext => ({
-  activityCodeTypes: [], customFieldDefs: [], resources, assignments, calendar: createDefaultCalendar(2026), noneLabel: '(geen)',
+  activityCodeTypes: [], customFieldDefs: [], resources, assignments, noneLabel: '(geen)',
 });
 
 function oldResourceNames(t: Task, ctx: ViewContext): string[] {

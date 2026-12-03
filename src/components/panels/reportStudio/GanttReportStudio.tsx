@@ -232,8 +232,8 @@ export function GanttReportStudio() {
   const noneLabel = tTask('structure.none');
   const resourceTypeLabels = useResourceTypeLabels();
   const locale = i18n.language;
-  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, resources, assignments, calendar, noneLabel, resourceTypeLabels }),
-    [activityCodeTypes, customFieldDefs, resources, assignments, calendar, noneLabel, resourceTypeLabels]);
+  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, resources, assignments, noneLabel, resourceTypeLabels }),
+    [activityCodeTypes, customFieldDefs, resources, assignments, noneLabel, resourceTypeLabels]);
   const layoutRows = useMemo(() => (chosenLayout ? computeLayoutReportRows(chosenLayout, { tasks, ctx: layoutCtx }, {
     includeUnassigned: resourceOptions.includeUnassigned, groupByType: resourceOptions.groupByType,
     window: periodWindow, locale, typeLabels: resourceTypeLabels,
@@ -260,7 +260,7 @@ export function GanttReportStudio() {
       passes = filter ? leaf => evaluate(filter, leaf, layoutCtx) : undefined;
     } else if (source.kind === 'view') {
       const { opts, ctx } = viewRowInputs({
-        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments, calendar,
+        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments,
       });
       rows = computeViewRows(tasks, { ...opts, within }, ctx);
       const filter = opts.filter;
@@ -270,7 +270,7 @@ export function GanttReportStudio() {
     }
     return { rowSource: { ...base, rows, window: periodWindow }, outsidePeriod: leavesOutsidePeriod(tasks, periodWindow, passes) };
   }, [layoutRows, resourceOptions, periodWindow, source.kind, viewRows, viewGroup, tasks, view, collapsedTaskIds,
-    activityCodeTypes, customFieldDefs, resources, assignments, calendar, chosenLayout, layoutCtx]);
+    activityCodeTypes, customFieldDefs, resources, assignments, chosenLayout, layoutCtx]);
   const multiBand = rowSource.multiBand;
   const resourceResult = rowSource.resource?.result ?? null;
   const fileName = `${fileBase}-${t(resourceResult ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt')}.pdf`;
