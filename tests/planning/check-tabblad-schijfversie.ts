@@ -387,17 +387,22 @@ await check('1814, een wachtende Ctrl+S voor een browserhandle meldt de bestands
 for (const route of ['versie', 'conflictkopie', 'schemavraag', 'ankervraag', 'geen basisversie'] as const) {
   await check(`1814, wachtende Ctrl+S op de site: ${route}`, async () => {
     const win = window as unknown as Record<string, unknown>;
-    const requests: { id?: string; baseVersion?: string; data: Blob }[] = [];
+    const requests: { id?: string; baseVersion?: string; text: string }[] = [];
     let questions = 0;
     setIfcSchemaAsker(async () => { questions++; return 'IFC4'; });
     setDependentAnchorAsker(async () => { questions++; return true; });
-    win.openaecHost = { storage: {
-      list: async () => [], versions: async () => [], open: async () => null,
-      save: async (request: typeof requests[number]) => {
-        requests.push(request);
-        return route === 'conflictkopie'
-          ? { id: 'kopie', name: 'conflict.ifc', version: 'v2', conflictCopy: true }
-          : { id: 'bron', name: 'bron.ifc', version: 'v2' };
+    const readMethods = { list: async () => [], versions: async () => [], open: async () => null };
+    win.openaecHost = route === 'conflictkopie' ? {
+      ...readMethods,
+      save: async (data: Uint8Array, { id, expectedVersion }: { id?: string; expectedVersion?: string }) => {
+        requests.push({ id, baseVersion: expectedVersion, text: new TextDecoder().decode(data) });
+        return { id: 'kopie', name: 'conflict.ifc', version: 'v2' };
+      },
+    } : { storage: {
+      ...readMethods,
+      save: async ({ id, baseVersion, data }: { id?: string; baseVersion?: string; data: Blob }) => {
+        requests.push({ id, baseVersion, text: await data.text() });
+        return { id: 'bron', name: 'bron.ifc', version: 'v2' };
       },
     } };
     const queue = holdWriteQueue();
@@ -435,7 +440,7 @@ for (const route of ['versie', 'conflictkopie', 'schemavraag', 'ankervraag', 'ge
         assert.equal(requests.length, 1);
         assert.equal(requests[0].id, 'bron');
         assert.equal(requests[0].baseVersion, 'v1');
-        const reopened = await readIfcFromText(await requests[0].data.text());
+        const reopened = await readIfcFromText(requests[0].text);
         assert(reopened.tasks.some(task => task.name === taskName));
         assert.equal(saved?.siteFileVersion, 'v2');
         assert.equal(saved?.siteFileId, route === 'conflictkopie' ? 'kopie' : 'bron');
