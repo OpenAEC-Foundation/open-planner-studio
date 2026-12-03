@@ -989,6 +989,9 @@ const DROPS = /^(?:afbreken|remove:tijdelijk)$/;
 const READS_BESIDE_WRITE = /^(?:stat|read_file|open):(?:doel|koppeling)$|^(?:lezen|hash|hash-uitvoer|read|seek|close)$/;
 const PREPARED = (token: string) => PREPARES.test(token) || token === 'hash-uitvoer';
 
+export const withoutPlacedStamp = (events: string): string =>
+  events.replace(/((?:^| )(?:rename|sluiten|write(?:_text)?_file:(?:doel|koppeling))) stat:(?:doel|koppeling)(?= |$)/g, '$1');
+
 export function writeBesideCheck(events: string, dropUnplaced: boolean): string {
   const tokens = events ? events.split(' ') : [];
   const out: string[] = [];
@@ -1030,7 +1033,7 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
     }
     const sameWaits = (events: string) => (p.openingProof ? proofWaitPoints(m.events, events)
       : waitPoints(m.events) === waitPoints(events) || stampedWaitPoints(m.events, events) || ownBytesWaitPoints(m.events, events));
-    if (![false, true].some(drop => sameWaits(lstatBesideCheck(writeBesideCheck(p.events, drop))))) {
+    if (![false, true].some(drop => sameWaits(lstatBesideCheck(writeBesideCheck(withoutPlacedStamp(p.events), drop))))) {
       out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
     }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);

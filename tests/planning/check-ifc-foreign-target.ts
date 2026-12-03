@@ -1105,14 +1105,14 @@ async function main(): Promise<void> {
       dialogAnswer = exportPath;
       const firstExportAt = ipc.calls.length;
       await S().exportAs('ifc');
-      const placedAt = ipc.calls.length, exportCalls = ipc.calls.slice(firstExportAt);
+      const exportCalls = ipc.calls.slice(firstExportAt);
       const renameAt = exportCalls.findIndex(c => c.command === 'plugin:fs|rename');
-      eq('stempel, Tauri: de export vraagt geen stempel van het eigen hulpbestand en direct na de plaatsing geen stempel van het doel',
-        [renameAt >= 0, exportCalls.filter((c, i) => c.command === 'plugin:fs|stat' && (c.path?.endsWith('.ops-save.tmp') || (i > renameAt && c.path === exportPath))).length], [true, 0]);
+      eq('stempel, Tauri: de export vraagt geen stempel van het eigen hulpbestand',
+        [renameAt >= 0, exportCalls.filter(c => c.command === 'plugin:fs|stat' && c.path?.endsWith('.ops-save.tmp')).length], [true, 0]);
       utimesSync(exportPath, new Date(Date.UTC(2026, 0, 4)), new Date(Date.UTC(2026, 0, 4)));
       await writtenStampsSettled();
-      eq('stempel, Tauri: een tik na de export bevestigt een stat en een lezing van het doel de stempel',
-        ipc.calls.slice(placedAt).filter(c => c.path === exportPath).map(c => c.command), ['plugin:fs|stat', 'plugin:fs|read_file']);
+      eq('stempel, Tauri: met wijzigtijden in hele seconden bevestigen een stat direct na de plaatsing, een stat een tik later en een lezing van het doel de stempel',
+        ipc.calls.slice(firstExportAt + renameAt + 1).filter(c => c.path === exportPath).map(c => c.command), ['plugin:fs|stat', 'plugin:fs|stat', 'plugin:fs|read_file']);
       from = ipc.bytesRead();
       S().addTask({ name: 'Werk voor de tweede export' });
       const second = await S().exportAs('ifc');

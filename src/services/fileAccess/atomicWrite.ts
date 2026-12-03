@@ -132,7 +132,7 @@ export async function replaceUserFile<D extends FileData>(
     return true;
   }
   const { stamp, read } = fs;
-  if (stampOut && stamp && read) placedOn(stampOut, { stamp: () => stamp(path), bytes: () => read(path) }, data, Date.now());
+  if (stampOut && stamp && read) placedOn(stampOut, { stamp: () => stamp(path), bytes: () => read(path) }, data);
   return true;
 }
 

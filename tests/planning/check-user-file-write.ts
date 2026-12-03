@@ -18,7 +18,7 @@ import {
   type UserFileFs,
 } from '@/services/fileAccess/atomicWrite';
 import {
-  STAMP_TICK_MS, fingerprintPlaced, fingerprintSeenOn, fingerprintStillOn, handleStamp, openStarted, pathStamp, type FileStamp, type StampOut,
+  STAMP_TICK_MS, fineStamp, fingerprintPlaced, fingerprintSeenOn, fingerprintStillOn, handleStamp, openStarted, pathStamp, type FileStamp, type StampOut,
 } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
@@ -221,7 +221,7 @@ async function main(): Promise<void> {
     const stamp = async (p: string) => {
       made.calls.push(`stamp ${p}`);
       const when = at(), size = new TextEncoder().encode(made.files.get(p)!.data).byteLength;
-      return { size, key: `stempel:${size}:${when}`, at: when, settled: when <= Date.now() - STAMP_TICK_MS };
+      return { size, key: `stempel:${size}:${when}`, at: when, settled: fineStamp(when) || when <= Date.now() - STAMP_TICK_MS };
     };
     const read = async (p: string) => new TextEncoder().encode(onTarget?.() ?? made.files.get(p)!.data);
     return { ...made, fs: { ...made.fs, stamp, read } };
@@ -240,27 +240,40 @@ async function main(): Promise<void> {
     await replaceUserFile(fs, P, NIEUW, null, out);
     eq('6d staat er na het schrijven andere inhoud van dezelfde grootte, dan geen stempel', await out.later, null);
   }
+  const wholeSecond = () => Math.floor(Date.now() / 1000) * 1000;
   {
-    const written = Date.now();
+    const written = wholeSecond();
     const { fs, calls } = stampedFs(() => written);
     const out: StampOut = {};
     await replaceUserFile(fs, P, NIEUW, null, out);
     const stamp = await out.later;
-    truthy('6e een stempel van het eigen schrijven telt pas een tik na de wijzigtijd', Date.now() >= written + STAMP_TICK_MS && stamp?.settled === true);
-    eq('6e na het schrijven geen stat, na de tik één stempel en dan de inhoud', calls.filter(c => c.startsWith('stamp ')).length, 1);
+    truthy('6e een stempel in hele seconden van het eigen schrijven telt pas een tik na de wijzigtijd', Date.now() >= written + STAMP_TICK_MS && stamp?.settled === true);
+    eq('6e na het schrijven één stat, na de tik nog één stempel en dan de inhoud', calls.filter(c => c.startsWith('stamp ')).length, 2);
   }
   {
-    const { fs } = stampedFs(() => Date.now());
+    const written = wholeSecond() + 1;
+    let reads = 0;
+    const { fs, calls } = stampedFs(() => written, () => { reads++; return NIEUW; });
     const out: StampOut = {};
     await replaceUserFile(fs, P, NIEUW, null, out);
-    eq('6f krijgt het doel binnen de tik steeds een nieuwe wijzigtijd, dan geen stempel', await out.later, null);
+    const stamp = await out.later;
+    eq('6e een stempel met milliseconden van het eigen schrijven telt meteen, na één stat en één vergelijking van de inhoud', [
+      Date.now() < written + STAMP_TICK_MS, stamp?.settled, calls.filter(c => c.startsWith('stamp ')).length, reads,
+    ], [true, true, 1, 1]);
   }
   {
-    const now = Date.now(), old = now - STAMP_TICK_MS - 1;
-    eq('6g een stempel met een wijzigtijd binnen één tik is niet vast, een oudere wel (pad en handle)', [
+    const { fs } = stampedFs(wholeSecond);
+    const out: StampOut = {};
+    await replaceUserFile(fs, P, NIEUW, null, out);
+    eq('6f krijgt het doel binnen de tik steeds een nieuwe wijzigtijd in hele seconden, dan geen stempel', await out.later, null);
+  }
+  {
+    const now = wholeSecond(), old = now - STAMP_TICK_MS;
+    eq('6g een stempel in hele seconden binnen één tik is niet vast, een oudere wel; een stempel met milliseconden is meteen vast (pad en handle)', [
       pathStamp({ size: 1, mtime: new Date(now) })?.settled, pathStamp({ size: 1, mtime: new Date(old) })?.settled,
       handleStamp(new File(['x'], 'x', { lastModified: now })).settled, handleStamp(new File(['x'], 'x', { lastModified: old })).settled,
-    ], [false, true, false, true]);
+      pathStamp({ size: 1, mtime: new Date(now + 1) })?.settled, handleStamp(new File(['x'], 'x', { lastModified: now + 1 })).settled,
+    ], [false, true, false, true, true, true]);
     const young = pathStamp({ size: 1, mtime: new Date(now) }), settled = pathStamp({ size: 1, mtime: new Date(old) });
     const print = (): TargetFingerprint => ({ sha256: 'a'.repeat(64), byteLength: 1, origin: 'written' });
     const youngPrint = print(), settledPrint = print();
@@ -272,7 +285,7 @@ async function main(): Promise<void> {
     const ours = new TextEncoder().encode('EIGEN GESCHREVEN VERSIE');
     const theirs = ours.slice();
     theirs[0] ^= 1;
-    const lastModified = Date.now();
+    const lastModified = wholeSecond();
     const handleOf = (data: Uint8Array) => ({
       getFile: async () => new File([data.slice()], 'plan.ifc', { lastModified }),
     }) as unknown as FileSystemFileHandle;
@@ -286,7 +299,7 @@ async function main(): Promise<void> {
       const same = await knownTargetContentOfHandle(handleOf(ours), known);
       const sameDigests = digests;
       const foreign = await knownTargetContentOfHandle(handleOf(theirs), known);
-      eq('6k binnen één tik na het eigen schrijven vergelijkt de toets het doel met de geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde wijzigtijd is anders', [
+      eq('6k met een wijzigtijd in hele seconden binnen één tik na het eigen schrijven vergelijkt de toets het doel met de geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde wijzigtijd is anders', [
         same, sameDigests, foreign, digests,
       ], ['same', 0, 'changed', 0]);
       confirm(null);
@@ -308,17 +321,20 @@ async function main(): Promise<void> {
       calls.some(c => c.startsWith('rename ')), done, files.get(P)?.data, [...files.keys()].length,
     ], [true, true, false, !refuse, !refuse, refuse ? OUD : NIEUW, 1]);
   }
-  for (const [when, expected] of [['na het schrijven', [null, 0, 0]], ['tijdens de stat', [null, 1, 0]], ['tijdens de lezing', [null, 1, 1]]] as const) {
+  for (const [fine, when, expected] of [
+    [false, 'na het schrijven', [null, 1, 0]], [false, 'tijdens de stat', [null, 1, 0]], [false, 'tijdens de lezing', [null, 2, 1]],
+    [true, 'tijdens de stat', [null, 1, 0]], [true, 'tijdens de lezing', [null, 1, 1]],
+  ] as const) {
     let reads = 0;
     const { fs, calls } = stampedFs(
-      () => { if (when === 'tijdens de stat') openStarted(); return Date.now() - 10 * STAMP_TICK_MS; },
+      () => { if (when === 'tijdens de stat') openStarted(); return wholeSecond() - 10 * STAMP_TICK_MS + (fine ? 1 : 0); },
       () => { reads++; if (when === 'tijdens de lezing') openStarted(); return NIEUW; },
     );
     const out: StampOut = {};
     await replaceUserFile(fs, P, NIEUW, null, out);
     if (when === 'na het schrijven') openStarted();
     const stamp = await out.later;
-    eq(`6i begint ${when} een open-actie, dan geen stempel en daarna geen stat of lezing van het doel meer`, [stamp, calls.filter(c => c.startsWith('stamp ')).length, reads], expected);
+    eq(`6i stempel ${fine ? 'met milliseconden' : 'in hele seconden'}: begint ${when} een open-actie, dan geen stempel en daarna geen stat of lezing van het doel meer`, [stamp, calls.filter(c => c.startsWith('stamp ')).length, reads], expected);
   }
   {
     const root = mkdtempSync(join(tmpdir(), 'ops-user-stamp-'));

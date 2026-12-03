@@ -1473,7 +1473,15 @@ const PLAIN_SAVE_CALLS: Record<'aan, onbekend' | 'aan, zelf geschreven' | 'uit',
     'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
   uit: ['plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
 };
-const sameSaveCalls = (seen: string[], expected: string[], overlapping: boolean) => {
+const placedCalls = (calls: string[]): string[] => {
+  const placed = calls.indexOf('plugin:fs|rename ');
+  if (placed < 0) return calls;
+  const after = calls.slice(placed + 1);
+  assert(after.every(call => call === 'plugin:fs|stat <map>/model.ifc') && after.length <= 1, `na de plaatsing hooguit de stat van de stempel: ${JSON.stringify(calls)}`);
+  return calls.slice(0, placed + 1);
+};
+const sameSaveCalls = (calls: string[], expected: string[], overlapping: boolean) => {
+  const seen = placedCalls(calls);
   if (!overlapping) return assert.deepEqual(seen, expected, JSON.stringify(seen));
   assert.deepEqual([...seen].sort(), [...expected].sort(), JSON.stringify(seen));
   assert.equal(seen.at(-1), expected.at(-1), JSON.stringify(seen));
@@ -1524,7 +1532,7 @@ for (const flag of [true, false]) {
     const fromUnknown = ipc.calls.length;
     await store.getState().saveFile();
     const seenUnknown = ipc.calls.slice(fromUnknown).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seenUnknown, PLAIN_SAVE_CALLS[flag ? 'aan, onbekend' : 'uit'], JSON.stringify(seenUnknown));
+    assert.deepEqual(placedCalls(seenUnknown), PLAIN_SAVE_CALLS[flag ? 'aan, onbekend' : 'uit'], JSON.stringify(seenUnknown));
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag zonder bekende versie'));
     assert.equal(store.getState().knownTargetFingerprint?.origin ?? null, flag ? 'written' : null);
     const id = store.getState().activeDocumentId;

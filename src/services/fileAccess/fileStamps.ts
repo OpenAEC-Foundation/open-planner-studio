@@ -58,7 +58,8 @@ export function unlessOpenedSince(run: () => void): () => void {
 const fingerprintStamps = new WeakMap<TargetFingerprint, FileStamp>();
 const plainTargets: { readonly target: StampedTarget; readonly stamp: FileStamp }[] = [];
 
-const settledAt = (at: number): boolean => at <= Date.now() - STAMP_TICK_MS;
+export const fineStamp = (at: number): boolean => at % 1000 !== 0;
+const settledAt = (at: number): boolean => fineStamp(at) || at <= Date.now() - STAMP_TICK_MS;
 
 export const handleStamp = (file: File): FileStamp => ({
   size: file.size, key: `handle:${file.size}:${file.lastModified}`, at: file.lastModified, settled: settledAt(file.lastModified),
@@ -150,30 +151,30 @@ export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
   return true;
 };
 
-async function confirmWritten(
-  target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null, generation: number,
-): Promise<FileStamp | null> {
+async function confirmWritten(target: WrittenTarget, written: Uint8Array | string, generation: number): Promise<FileStamp | null> {
   const opens = opensStarted;
   const quiet = () => generation === writtenStampGeneration && opens === opensStarted;
-  const at = writtenBy ?? (await target.stamp())?.at;
-  if (at === null || at === undefined) return null;
-  const wait = Math.min(at + STAMP_TICK_MS + 1 - Date.now(), STAMP_TICK_MS + 1);
-  if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-  await idle();
-  if (!quiet()) return null;
-  const stamp = await target.stamp();
+  let stamp = await target.stamp();
+  if (stamp?.at == null) return null;
+  if (!fineStamp(stamp.at)) {
+    const wait = Math.min(stamp.at + STAMP_TICK_MS + 1 - Date.now(), STAMP_TICK_MS + 1);
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    await idle();
+    if (!quiet()) return null;
+    stamp = await target.stamp();
+  }
   const ours = typeof written === 'string' ? new TextEncoder().encode(written) : written;
   if (!stamp?.settled || stamp.size !== ours.byteLength || !quiet()) return null;
   return sameBytes(await target.bytes(), ours) && quiet() ? stamp : null;
 }
 
-export function placedOn(out: StampOut, target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null = null): void {
-  out.later = stampOfWritten(target, written, writtenBy);
+export function placedOn(out: StampOut, target: WrittenTarget, written: Uint8Array | string): void {
+  out.later = stampOfWritten(target, written);
   out.written = written;
 }
 
-function stampOfWritten(target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null): Promise<FileStamp | null> {
-  const confirmed = confirmWritten(target, written, writtenBy, writtenStampGeneration).catch(() => null);
+function stampOfWritten(target: WrittenTarget, written: Uint8Array | string): Promise<FileStamp | null> {
+  const confirmed = confirmWritten(target, written, writtenStampGeneration).catch(() => null);
   pendingWrittenStamps.add(confirmed);
   void confirmed.then(() => pendingWrittenStamps.delete(confirmed));
   return confirmed;

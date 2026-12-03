@@ -1465,10 +1465,13 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
     const ipc = desktop(), path = fileAt(`${name}.ifc`, plainBytes());
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     const scansBefore = ipc.calls.length;
-    const opens = () => ipc.calls.slice(scansBefore)
+    const opensIn = (calls: typeof ipc.calls) => calls
       .filter(call => call.command === 'plugin:fs|open' && call.path === path && call.options?.read && !call.options.write).length;
+    const opens = () => opensIn(ipc.calls.slice(scansBefore));
+    const contentReadsIn = (calls: typeof ipc.calls) => opensIn(calls) + calls.filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length;
     return {
       store, dispose: () => ipc.dispose(),
+      granule: (ms: number | null) => { ipc.faults.mtimeGranuleMs = ms; },
       put: (data: Uint8Array) => {
         const before = statSync(path).mtimeMs;
         writeFileSync(path, data);
@@ -1484,8 +1487,13 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
       aged: () => utimesSync(path, new Date(), new Date(Date.now() - 10 * STAMP_TICK_MS)),
       now: () => onDisk(path),
       fullScans: opens,
-      contentReads: () => opens() + ipc.calls.slice(scansBefore).filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length,
-      readsUpToWrite: () => opens() + ipc.calls.slice(scansBefore).filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length,
+      contentReads: () => contentReadsIn(ipc.calls.slice(scansBefore)),
+      readsUpToWrite: () => {
+        const calls = ipc.calls.slice(scansBefore);
+        let placed = calls.length;
+        while (placed > 0 && calls[placed - 1].command !== 'plugin:fs|rename') placed--;
+        return contentReadsIn(calls.slice(0, placed));
+      },
       beforeNextWrite: () => {},
     };
   }
@@ -1507,6 +1515,7 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
     raw: () => handleFiles.get(handle.name)!,
     remove: () => { handleFiles.delete(handle.name); },
     aged: () => {},
+    granule: (_ms: number | null) => {},
     now: () => onHandle(handle),
     fullScans: () => streams,
     contentReads: () => streams + buffers,
@@ -1577,33 +1586,59 @@ for (const route of ['pad', 'handle'] as const) {
   });
 
   if (route === 'pad') {
-    await check('vlaggen aan, gewone planning via het eigen pad: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel en vergelijkt het met de zojuist geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde stempel weigert', async () => {
-      const own = await plainOwnTarget(route, 'binnen-een-tik');
-      const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+    for (const granule of [1000, 2000]) {
+      await check(`vlaggen aan, gewone planning via het eigen pad, stempels in hele ${granule / 1000} s: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel en vergelijkt het met de zojuist geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde stempel weigert`, async () => {
+        const own = await plainOwnTarget(route, `binnen-een-tik-${granule}`);
+        const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+        try {
+          own.granule(granule);
+          edit(own.store);
+          assert.equal(await ctrlS(own.store), true);
+          const first = known(own.store)!;
+          let targetDigests = 0;
+          subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+            if (data.byteLength === first.byteLength) targetDigests++;
+            return digest.call(subtle, algorithm, data);
+          }) as SubtleCrypto['digest'];
+          const before = own.contentReads();
+          edit(own.store);
+          assert.equal(await ctrlS(own.store), true);
+          assert(own.contentReads() > before, 'binnen de tik leest de toets het doel');
+          assert.equal(targetDigests, 0, 'en hasht het niet');
+          assert.deepEqual(known(own.store), own.now());
+          const raw = own.raw();
+          const foreign = new TextEncoder().encode(new TextDecoder().decode(raw).replace('Toegevoegd voor de schijfversie', 'Toegevoegt voor de schijfversie'));
+          assert.equal(foreign.byteLength, raw.byteLength, 'even groot');
+          own.sameStamp(foreign);
+          edit(own.store);
+          assert.equal(await quietly(() => ctrlS(own.store)), false);
+          assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+          assert.deepEqual(own.now(), print(foreign), 'het doel bleef zoals het was');
+        } finally { subtle.digest = digest; own.dispose(); }
+      });
+    }
+
+    await check('vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel niet; een vreemde versie met een andere stempel weigert', async () => {
+      const own = await plainOwnTarget(route, 'binnen-een-tik-fijn');
       try {
+        own.granule(null);
         edit(own.store);
         assert.equal(await ctrlS(own.store), true);
-        const first = known(own.store)!;
-        let targetDigests = 0;
-        subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
-          if (data.byteLength === first.byteLength) targetDigests++;
-          return digest.call(subtle, algorithm, data);
-        }) as SubtleCrypto['digest'];
+        await writtenStampsSettled();
         const before = own.contentReads();
+        own.beforeNextWrite();
         edit(own.store);
         assert.equal(await ctrlS(own.store), true);
-        assert(own.contentReads() > before, 'binnen de tik leest de toets het doel');
-        assert.equal(targetDigests, 0, 'en hasht het niet');
+        assert.equal(own.readsUpToWrite() - before, 0, 'binnen de tik leest de toets het doel niet');
         assert.deepEqual(known(own.store), own.now());
-        const raw = own.raw();
-        const foreign = new TextEncoder().encode(new TextDecoder().decode(raw).replace('Toegevoegd voor de schijfversie', 'Toegevoegt voor de schijfversie'));
-        assert.equal(foreign.byteLength, raw.byteLength, 'even groot');
-        own.sameStamp(foreign);
+        await writtenStampsSettled();
+        const other = otherPlainBytes();
+        own.put(other);
         edit(own.store);
         assert.equal(await quietly(() => ctrlS(own.store)), false);
         assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
-        assert.deepEqual(own.now(), print(foreign), 'het doel bleef zoals het was');
-      } finally { subtle.digest = digest; own.dispose(); }
+        assert.deepEqual(own.now(), print(other), 'het doel bleef zoals het was');
+      } finally { own.dispose(); }
     });
   }
 
