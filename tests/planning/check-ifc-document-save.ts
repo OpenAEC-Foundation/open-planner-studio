@@ -1211,7 +1211,7 @@ for (const owner of [
   'zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA',
   'dubbele quotegrens met eigenaar in eerste DATA', 'dubbele quotegrens met eigenaar in tweede DATA',
 ] as const) {
-  await check('gewone handle Ctrl+S bewaart letterlijke OPS 0.1-tekst: ' + owner, async () => {
+  await check('gewone handle Ctrl+S bewaart OPS 0.1-tekst letterlijk en vreemde tekst standaard: ' + owner, async () => {
     const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
     const pathTitle = "Pad C:\\S\\";
     const competingQuotes = owner.startsWith('dubbele quotegrens');
@@ -1308,7 +1308,7 @@ await check('gewone handle Ctrl+S bewaart alle taken voorbij ENDSEC met spatie',
   } finally { handleFiles.delete(name); }
 });
 
-await check('IFC2X3 houdt een letterlijke OPS 0.1-taaktitel met externe eigenaar bij Opslaan als', async () => {
+await check('IFC2X3 leest een taaktitel met externe eigenaar in een OPS 0.1-bestand standaard bij Opslaan als', async () => {
   const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
   const title = "Path C:\\S\\'/* title suffix";
   const token = "'" + title.replace(/'/g, "''") + "' /* trailing comment */";
