@@ -27,6 +27,8 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, replacementTaskGlobalId } from './ifcWriter';
 import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair, IfcStepRepairs } from './planningRepairs';
+import { resolveAcyclicParents } from './acyclicParents';
+import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
 import { IfcParseError } from './ifcErrors';
 import {
   IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex,
@@ -279,7 +281,9 @@ export function readIFC(
   extractTimephasedDurationWalksMeta(entities, entityMap, taskById, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
 
-  const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
+  const taskGuidConflicts = collectTaskGlobalIds(entityMap, taskStepIdMap, guidLog, repairPlanning, options.preserveTaskGlobalIds);
+  const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } =
+    extractBaselines(entities, entityMap, taskStepIdMap, taskGuidConflicts, guidLog);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
   const sequences = extractSequences(
@@ -331,8 +335,7 @@ export function readIFC(
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }
 
-  const taskGuidConflicts = collectTaskGlobalIds(entityMap, taskStepIdMap, guidLog, repairPlanning, options.preserveTaskGlobalIds);
-  const taskRepairs = taskGuidConflicts && repairTaskGlobalIds(taskGuidConflicts, entityMap, taskById, taskIdentityByStepId, guidLog, options);
+  const taskRepairs = taskGuidConflicts && repairTaskGlobalIds(taskGuidConflicts, entities, entityMap, taskById, taskIdentityByStepId, guidLog, options);
   const repairs = taskRepairs && nesting ? taskRepairs.notices.concat(nesting.repairs) : taskRepairs?.notices ?? nesting?.repairs;
   const stepGlobalIds = taskRepairs?.stepGlobalIds;
   const internalTaskIds = taskRepairs?.internalTaskIds;
@@ -405,6 +408,7 @@ function collectTaskGlobalIds(
 
 function repairTaskGlobalIds(
   conflicts: readonly TaskGuidConflict[],
+  entities: StepEntity[],
   entityMap: ReadonlyMap<string, StepEntity>,
   taskById: ReadonlyMap<string, Task>,
   persistedIds: ReadonlyMap<string, string>,
@@ -419,6 +423,18 @@ function repairTaskGlobalIds(
   for (const entity of entityMap.values()) {
     const guid = ifcSlotText(entity.args[0]);
     if (guid) reserved.add(guid);
+  }
+  for (const { pset, property, kind } of taskGuidMetadataProperties) {
+    for (const set of propertySetsNamed(entities, pset)) {
+      for (const propRef of parseRefs(set.args[4] || '')) {
+        const prop = entityMap.get(propRef);
+        if (prop?.type !== 'IFCPROPERTYSINGLEVALUE' || stripQuotes(prop.args[0] || '') !== property) continue;
+        const metadata = readTaskGuidMetadata(parseTypedValue(prop.args[2] || ''), kind);
+        if (!metadata) continue;
+        const guids = kind === 'taskTypes' ? Object.keys(metadata.guids) : Object.values(metadata.guids);
+        for (const guid of guids) if (typeof guid === 'string') reserved.add(guid);
+      }
+    }
   }
   const repeats = new Map<string, number>();
   const notices: IfcPlanningRepair[] = [];
@@ -2070,6 +2086,7 @@ function extractNesting(
 ): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } | undefined {
   const nestsByParent = new Map<string, Map<string, string>>();
   let competingNests: Map<Task, IfcNestConflict> | undefined;
+  let possibleCycle = false;
 
   for (const ne of nestEntities) {
     const parentRef = parseRef(ne.args[4] || '');
@@ -2089,6 +2106,7 @@ function extractNesting(
       if (!child) continue;
       const firstNest = firstNestOfChild.get(childId);
       const previousParent = child.parentId;
+      if (repairPlanning && (parent === child || (parent.parentId !== null && child.childIds.length > 0))) possibleCycle = true;
       if (repairPlanning && previousParent !== null && firstNest !== ne.id) {
         competingNests ??= new Map();
         let conflict = competingNests.get(child);
@@ -2107,7 +2125,10 @@ function extractNesting(
       }
     }
   }
-  if (!competingNests) return;
+  if (!competingNests) {
+    if (possibleCycle && !resolveAcyclicParents(taskById)) throw taskParentCycle();
+    return;
+  }
   return repairCompetingNests(competingNests, nestsByParent, nestEntities, taskById, taskStepIdMap, options);
 }
 
@@ -2122,13 +2143,23 @@ function repairCompetingNests(
   for (const [child, conflict] of competingNests) conflict.current = nestsByParent.get(child.parentId!)!.get(child.id)!;
   const bytes = options.foreignSourceBytes;
   const preferred = bytes && options.chooseIfcNests?.(bytes, competingNests.values());
-  const chosen = preferred && acyclicNestChoices(competingNests, preferred, taskById);
+  const preferredParents = new Map<string, string>();
+  const alternatives = new Map<string, string[]>();
+  for (const [child, { childRef, nests, current }] of competingNests) {
+    const preferredNest = nests.find(nest => nest.relation === (preferred?.get(childRef) ?? current))!;
+    preferredParents.set(child.id, preferredNest.parent);
+    alternatives.set(child.id, [child.parentId!, ...nests.map(nest => nest.parent)]);
+  }
+  const changed = resolveAcyclicParents(taskById, alternatives, preferredParents);
+  if (!changed) throw taskParentCycle();
   const repairs: IfcPlanningRepair[] = [];
   let nestMembers: IfcStepRepairs['nestMembers'];
   const affectedParents = new Map<string, Task>();
   for (const [child, { childRef, nests, current }] of competingNests) {
-    const relation = chosen?.get(childRef) ?? current;
-    const keep = nests.find(nest => nest.relation === relation)!;
+    const relation = preferred?.get(childRef) ?? current;
+    const parentId = changed.get(child.id);
+    const keep = (parentId === undefined ? undefined : nests.find(nest => nest.parent === parentId && nest.relation === current)
+      ?? nests.find(nest => nest.parent === parentId)) ?? nests.find(nest => nest.relation === relation)!;
     child.parentId = keep.parent;
     const parent = taskById.get(keep.parent)!;
     affectedParents.set(parent.id, parent);
@@ -2164,36 +2195,8 @@ function repairCompetingNests(
   return { repairs, nestMembers };
 }
 
-function acyclicNestChoices(conflicts: ReadonlyMap<Task, IfcNestConflict>, preferred: ReadonlyMap<string, string>,
-  taskById: ReadonlyMap<string, Task>): ReadonlyMap<string, string> {
-  const chosen = new Map(preferred);
-  const originalParents = new Map<Task, string>();
-  for (const [child, { childRef, nests }] of conflicts) {
-    const relation = preferred.get(childRef);
-    if (relation === undefined) continue;
-    const parent = nests.find(nest => nest.relation === relation)?.parent;
-    if (parent === undefined || parent === child.parentId) continue;
-    originalParents.set(child, child.parentId!);
-    child.parentId = parent;
-  }
-  let reverted: boolean;
-  do {
-    reverted = false;
-    for (const [child, originalParent] of originalParents) {
-      const seen = new Set([child.id]);
-      let parent = child.parentId;
-      while (parent && !seen.has(parent)) {
-        seen.add(parent);
-        parent = taskById.get(parent)?.parentId ?? null;
-      }
-      if (parent !== child.id) continue;
-      child.parentId = originalParent;
-      chosen.delete(conflicts.get(child)!.childRef);
-      originalParents.delete(child);
-      reverted = true;
-    }
-  } while (reverted);
-  return chosen;
+function taskParentCycle(): IfcParseError {
+  return new IfcParseError('task-parent-cycle', 'De IFC-taakboom bevat een cyclus zonder bruikbare andere ouder.');
 }
 
 function extractResources(
@@ -3180,6 +3183,8 @@ function extractBaselines(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
+  taskGuidConflicts: readonly TaskGuidConflict[] | undefined,
+  guidLog: Readonly<Record<string, string>>,
 ): { baselines: Baseline[]; activeBaselineId: string | null; comparedBaselineIds: ComparedBaselineIds;
   orphanGuids: Record<string, string>; rawOrphanGuids: Record<string, unknown> } {
   let baselines: Baseline[] = [];
@@ -3217,6 +3222,8 @@ function extractBaselines(
   const orphanGuids: Record<string, string> = Object.create(null);
   const rawOrphanGuids: Record<string, unknown> = Object.create(null);
   const guidToTaskId = new Map<string, string>();
+  const repaired = baselines.length && taskGuidConflicts ? new Set(taskGuidConflicts.map(conflict => conflict.taskId)) : undefined;
+  const shared = repaired && new Set(taskGuidConflicts!.map(conflict => conflict.from));
   if (baselines.length > 0) {
     for (const e of entities) {
       if (e.type !== 'IFCTASK') continue;
@@ -3230,7 +3237,9 @@ function extractBaselines(
       const raw = taskGuids && Object.prototype.hasOwnProperty.call(taskGuids, bt.taskId) ? taskGuids[bt.taskId] : undefined;
       const guid = raw ?? ifcGuid(bt.taskId);
       if (typeof guid === 'string') {
-        const remapped = guidToTaskId.get(guid);
+        const linked = guidToTaskId.get(guid);
+        const remapped = repaired ? baselineTaskIdForRepair(bt.taskId, guid, linked,
+          guidLog[ifcObjectSeed('task', bt.taskId)], typeof raw === 'string' && repaired.has(bt.taskId), shared!.has(guid)) : linked;
         if (remapped) bt.taskId = remapped;
         else if (raw === null) rawOrphanGuids[bt.taskId] = raw;
         else orphanGuids[bt.taskId] = guid;

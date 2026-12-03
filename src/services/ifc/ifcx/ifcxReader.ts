@@ -12,6 +12,7 @@ import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
 import { isCompleteTaskContribution, repairDuplicateTaskPaths, uniquePathGlobalId } from './pathUuid';
 import type { IfcPlanningRepair } from '../planningRepairs';
+import { resolveAcyclicParents } from '../acyclicParents';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument } from './projection';
@@ -291,13 +292,15 @@ function differenceFrom(text: string, document: Record<string, unknown>, own: Ow
 }
 
 function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown,
-  sharedParents?: ReadonlyMap<string, string>, originalPaths?: ReadonlyMap<string, string>): void {
+  originalParents?: ReadonlyMap<string, { ops: string; shared: string }>, originalPaths?: ReadonlyMap<string, string>): void {
   const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred'));
   const expected = legacyDocument ? { ...own, document: legacyDocumentProjection(own.document, question) } : own;
-  if (sharedParents) {
+  if (originalParents) {
     for (const entry of expected.document.data) {
-      const parent = sharedParents.get(entry.path);
-      if (parent) entry.attributes[ATTRIBUTE.activity]!.parent = parent;
+      const parents = originalParents.get(entry.path);
+      if (!parents) continue;
+      entry.attributes[ATTRIBUTE.opsTask]!.parent = parents.ops;
+      entry.attributes[ATTRIBUTE.activity]!.parent = parents.shared;
     }
   }
   const original = originalPaths ? { ...expected, document: { ...expected.document,
@@ -381,7 +384,9 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     return target;
   });
   const taskIdAt = new Map(taskTargets.map(target => [target.path, target.task.id]));
-  let sharedParents: Map<string, string> | undefined;
+  const taskById = new Map(taskTargets.map(target => [target.task.id, target.task]));
+  let originalParents: Map<string, { ops: string; shared: string }> | undefined;
+  let alternateParents: Map<string, string[]> | undefined;
   let repairs: IfcPlanningRepair[] | undefined = pathRepairs?.repairs;
   const childrenOf = new Map<string, TaskReadTarget[]>();
   for (let i = 0; i < taskTargets.length; i++) {
@@ -390,25 +395,29 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     const parentPath = reference(target.parentPath, 'task', { ...place, field: 'parent' });
     const sharedParent = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.parent;
     if (parentPath && typeof sharedParent === 'string' && sharedParent !== parentPath && taskIdAt.has(sharedParent)) {
-      (sharedParents ??= new Map()).set(target.path, sharedParent);
+      (originalParents ??= new Map()).set(target.path, { ops: parentPath, shared: sharedParent });
+      (alternateParents ??= new Map()).set(target.task.id, [taskIdAt.get(sharedParent)!]);
     }
     target.task.parentId = parentPath === undefined ? null : taskIdAt.get(parentPath)!;
-    if (parentPath !== undefined) {
-      const siblings = childrenOf.get(parentPath);
-      if (siblings) siblings.push(target); else childrenOf.set(parentPath, [target]);
-    }
     const calendarPath = reference(target.calendarPath, 'calendar', { ...place, field: 'calendar' });
     if (calendarPath !== undefined) target.task.calendarId = calendarIdAt.get(calendarPath)!;
   }
-  if (sharedParents) {
-    const names = new Map(taskTargets.map(({ task }) => [task.id, task.name || task.id]));
-    for (const { path, task } of taskTargets) {
-      if (sharedParents.has(path)) (repairs ??= []).push({ kind: 'parent', task: task.name || task.id, parent: names.get(task.parentId!)! });
+  const resolvedParents = resolveAcyclicParents(taskById, alternateParents);
+  if (!resolvedParents) throw invalid('De IFCX-taakboom bevat een cyclus zonder bruikbare andere ouder', { attribute: ATTRIBUTE.opsTask, field: 'parent' });
+  for (const target of taskTargets) {
+    const { task } = target;
+    if (resolvedParents.has(task.id)) task.parentId = resolvedParents.get(task.id)!;
+    if (task.parentId === null) continue;
+    const siblings = childrenOf.get(task.parentId);
+    if (siblings) siblings.push(target); else childrenOf.set(task.parentId, [target]);
+    if (originalParents?.has(target.path)) {
+      const parent = taskById.get(task.parentId)!;
+      (repairs ??= []).push({ kind: 'parent', task: task.name || task.id, parent: parent.name || parent.id });
     }
   }
   for (const target of taskTargets) {
     const { task } = target;
-    task.childIds = childrenInPlace(childrenOf.get(target.path) ?? [], child => child.place).map(child => child.task.id);
+    task.childIds = childrenInPlace(childrenOf.get(task.id) ?? [], child => child.place).map(child => child.task.id);
     const calendar = resolveCalendar(task.calendarId, resourceCalendars, projectCalendar);
     if (hourDurationIsDerived(task, calendar)) task.time.scheduleDuration = hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
     if (remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
@@ -511,7 +520,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents, pathRepairs?.originalPaths);
+  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, originalParents, pathRepairs?.originalPaths);
   return read;
 }
 

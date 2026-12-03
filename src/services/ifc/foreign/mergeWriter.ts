@@ -73,6 +73,7 @@ import { openMergePlanning } from '@/state/ifcMergePlanning';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
+import { outsideRepairComments, uncarriedRepairComments, type RepairComments } from './repairTokens';
 import { departuresOf, type Departure } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
@@ -289,10 +290,8 @@ function highestHashNumber(bytes: Uint8Array, start: number, end: number): numbe
   return max;
 }
 
-async function repairSourceForMerge(source: IfcSource): Promise<IfcSource> {
-  const firstId = source.stepRepairs?.internalTaskIds
-    ? highestHashNumber(source.bytes, 0, source.bytes.length) + 1 : 1;
-  return (await import('./repairSource')).repairIfcSource(source, firstId);
+async function repairSourceForMerge(source: IfcSource) {
+  return (await import('./repairSource')).repairIfcSource(source);
 }
 
 function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean {
@@ -444,7 +443,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
-  if (source.stepRepairs) source = await repairSourceForMerge(source);
+  const repaired = source.stepRepairs && await repairSourceForMerge(source);
+  if (repaired) source = repaired.source;
   const index = scanForeignStep(source.bytes);
   const cls = classify(index);
   index.cachePlanningArgs(cls.classes);
@@ -452,7 +452,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
   if (source.opened && sameWrittenPlanning(input, source.opened)) {
-    await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
+    await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe, undefined, undefined, repaired?.comments);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
@@ -506,7 +506,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
-    const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
+    const from = index.start(i), to = index.entityStart(i);
+    let hidden = 0;
+    if (repaired?.comments) {
+      for (const [start, end] of outsideRepairComments(source.bytes, from, to, repaired.comments)) {
+        hidden = Math.max(hidden, highestHashNumber(source.bytes, start, end));
+      }
+    } else hidden = highestHashNumber(source.bytes, from, to);
     if (hidden > 0) {
       caseAt('verstopt-stuk', i, `vóór ${label(i)} staat buiten de tokens een # met een getal (#${hidden}); daar kan volgens de norm een stuk staan,`
         + ' en dat schrijft de merge niet terug');
@@ -1110,7 +1116,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
     const assembled = concatParts(assemble(source, index, cls, placed.block.map(textOf), undefined, outputEdits,
-      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended));
+      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended, repaired?.comments));
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
@@ -1138,7 +1144,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       } : {}),
     };
     observe?.(own);
-    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written);
+    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, repaired?.comments);
     const writerLines = new Set(outLines.map(line => line.id));
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     for (let k = 0; k < ids.length; k++) {
@@ -1274,13 +1280,14 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
  *  uitvoer). Gooit `MergeNeedsPhase2Error` zoals bij opslaan. */
 export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   own?: Omit<OwnOutputCheck, 'sourceRowGuid' | 'rawOrphanTaskGuids'>, changes: readonly ForeignChange[] = []): Promise<void> {
-  if (source.stepRepairs) source = await repairSourceForMerge(source);
+  const repaired = source.stepRepairs && await repairSourceForMerge(source);
+  if (repaired) source = repaired.source;
   const index = scanForeignStep(source.bytes), cls = classify(index);
   assertSameSource(index, cls, source);
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.
   const pristine = own && await pristineDomain(index, cls, source);
   const checked = own && pristine && { ...own, sourceRowGuid: assumedRowGuid(pristine), rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids };
-  await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
+  await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes, repaired?.comments);
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
@@ -1294,7 +1301,7 @@ function concatParts(parts: readonly Uint8Array[]): Uint8Array {
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
 async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: OpenMergePlanning, own?: OwnOutputCheck,
-  changes: readonly ForeignChange[] = []) {
+  changes: readonly ForeignChange[] = [], repairComments?: RepairComments) {
   let actual: ReturnType<typeof validateMergeOutput>;
   let shown: WriteIFCInput, wanted: WriteIFCInput;
   let parsed: ImportResult;
@@ -1303,7 +1310,9 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const slotInput = own && input.recordedSourceFormat ? input : undefined;
   const readings = new Map<string, TaskTimeReading>();
   try {
-    actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
+    actual = validateMergeOutput(index, cls, source.bytes, bytes, {
+      changes, repairComments, planning: { stepIds: source.stepIds, before: opened, after: input },
+    });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
     parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
@@ -1682,7 +1691,8 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
 
 function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly string[],
   skip: (i: number) => boolean = () => false, edits: ReadonlyMap<number, Uint8Array | null> = new Map(),
-  after: ReadonlyMap<number, readonly string[]> = new Map(), appended: readonly Uint8Array[] = []): Uint8Array[] {
+  after: ReadonlyMap<number, readonly string[]> = new Map(), appended: readonly Uint8Array[] = [],
+  repairComments?: RepairComments): Uint8Array[] {
   const n = index.count;
   const bytes = source.bytes;
   const starts = source.chunkStarts;
@@ -1697,6 +1707,7 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
   };
   const enc = new TextEncoder();
   const le = source.lineEnding;
+  const lineBreak = repairComments && enc.encode(le);
   const BATCH = 2000;
   for (let i = 0; i < n; i++) {
     const moved = i > 0 ? after.get(i - 1) : undefined;
@@ -1704,13 +1715,22 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
       flush(i);
       parts.push(enc.encode(le + moved.join(le)));
     }
+    const skipped = cls.classes[i] === 1 || skip(i);
+    const edited = edits.get(i);
+    if (repairComments && lineBreak && (skipped || edited !== undefined)) {
+      const missing = uncarriedRepairComments(bytes, starts[i], starts[i + 1], index.entityLiteralQuotes(i),
+        skipped ? undefined : edited ?? undefined, repairComments);
+      if (missing.length) {
+        flush(i);
+        parts.push(lineBreak, ...missing, lineBreak);
+      }
+    }
     if (i === insertAt) {
       flush(i);
       for (let b = 0; b < block.length; b += BATCH) parts.push(enc.encode(le + block.slice(b, b + BATCH).join(le)));
       for (const piece of appended) parts.push(enc.encode(le), piece);
     }
-    if (cls.classes[i] === 1 || skip(i)) { flush(i); continue; }
-    const edited = edits.get(i);
+    if (skipped) { flush(i); continue; }
     if (edited !== undefined) {
       flush(i);
       if (edited) parts.push(edited);

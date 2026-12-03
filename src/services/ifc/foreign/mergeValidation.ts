@@ -7,6 +7,7 @@ import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
+import { countStepComments, isCarriedRepairPrefix, type RepairComments } from './repairTokens';
 
 export function psetOwners(index: StepIndex, pset: number): number[] {
   const owners: number[] = [];
@@ -19,9 +20,10 @@ export function psetOwners(index: StepIndex, pset: number): number[] {
   return owners;
 }
 
-function equalChunks(source: StepIndex, a: Uint8Array, i: number, index: StepIndex, b: Uint8Array, j: number): boolean {
-  const from = source.start(i), at = index.start(j), length = source.end(i) - from;
-  if (index.end(j) - at !== length) return false;
+function equalChunk(a: Uint8Array, from: number, to: number, b: Uint8Array, start: number, end: number,
+  comments?: RepairComments): boolean {
+  const length = to - from, at = end - length;
+  if (at < start || (at > start && (!comments || !isCarriedRepairPrefix(b, start, at, comments)))) return false;
   for (let k = 0; k < length; k++) if (a[from + k] !== b[at + k]) return false;
   return true;
 }
@@ -490,9 +492,15 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 }
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
-  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
+  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; repairComments?: RepairComments } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
+  if (options.repairComments) {
+    const actual = countStepComments(bytes, index, options.repairComments);
+    if ([...options.repairComments].some(([key, count]) => (actual.get(key) ?? 0) < count)) {
+      problems.push('Broncommentaar bij het IFC-herstel ontbreekt of is gewijzigd.');
+    }
+  }
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
   const gone = goneFromOutput(source, sourceClasses, index);
   const preservedAll = new Int32Array(source.count);
@@ -519,17 +527,20 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   if (preserved.length !== actual.length) problems.push(`niet-P-stukken: ${preserved.length} → ${actual.length}`);
   for (let j = 0; j < Math.min(preserved.length, actual.length); j++) {
     const before = preserved[j], after = actual[j], change = listed.get(before);
+    const start = index.start(after), end = index.end(after);
     if (source.id(before) !== index.id(after)) {
       problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} ontbreekt, is gewijzigd of verplaatst`);
     } else if (restored.has(before)) {
-      if (!equalBytes(restored.get(before)!, bytes, index.start(after), index.end(after))) {
+      const want = restored.get(before)!;
+      if (!equalChunk(want, 0, want.length, bytes, start, end, options.repairComments)) {
         problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} heeft niet de teruggezette bytes van de wijzigingslijst`);
       }
     } else if (change?.kind === 'gewijzigd') {
-      if (!equalBytes(change.newBytes, bytes, index.start(after), index.end(after))) {
+      const want = change.newBytes;
+      if (!equalChunk(want, 0, want.length, bytes, start, end, options.repairComments)) {
         problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} heeft niet de nieuwe bytes van de wijzigingslijst`);
       }
-    } else if (!equalChunks(source, sourceBytes, before, index, bytes, after)) {
+    } else if (!equalChunk(sourceBytes, source.start(before), source.end(before), bytes, start, end, options.repairComments)) {
       problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} ontbreekt, is gewijzigd of verplaatst`);
     }
   }
