@@ -15,6 +15,15 @@ function withReleaseSubject(before: string, subject: string): [string, string, n
   return [REPAIR_SKILL, lines.join('\n'), index + 2];
 }
 
+const stopHeading = repairLines.indexOf('## Stoppen om 14:00');
+const nextHeading = repairLines.indexOf('## Blokkade melden', stopHeading + 1);
+if (stopHeading < 0 || nextHeading < 0) throw new Error('Bestaande reparatiestop ontbreekt');
+function withStopSectionClaim(index: number): [string, string, number] {
+  const lines = [...repairLines];
+  lines.splice(index, 0, 'De maandagrelease stopt dan, ook als het werk nog loopt.');
+  return [REPAIR_SKILL, lines.join('\n'), stopHeading + 1];
+}
+
 const cases: Array<[string, string, number | undefined]> = [
   [release, '# Release\nStop om 14:00.', 2],
   [release, '# Release\nStel de deadline vast.', 2],
@@ -26,6 +35,8 @@ const cases: Array<[string, string, number | undefined]> = [
   [release, 'De release draait op zaterdag.', 1],
   [REPAIR_SKILL, repair, undefined],
   [REPAIR_SKILL, repairLines.join('\r\n'), undefined],
+  withStopSectionClaim(stopHeading + 1),
+  withStopSectionClaim(nextHeading),
   withReleaseSubject(
     "**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan",
     'De maandagrelease gaat',
@@ -41,7 +52,7 @@ const cases: Array<[string, string, number | undefined]> = [
   [REPAIR_SKILL, '# Release\nStop om 14:00.', 2],
   [REPAIR_SKILL, '## Stoppen om 14:00, ook voor de release', 1],
   [release, '## Stoppen om 14:00', 1],
-  [REPAIR_SKILL, '## Stoppen om 14:00\nStop om 14:00.', 2],
+  [REPAIR_SKILL, '## Stoppen om 14:00\nStop om 14:00.', 1],
 ];
 for (const [path, text, expected] of cases) {
   const actual = staleReleaseDocLine(path, text);

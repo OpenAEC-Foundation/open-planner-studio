@@ -13,6 +13,15 @@ const repairStopPassages = [
   ],
   [
     "## Stoppen om 14:00",
+    "",
+    "Doe geen nieuwe merge of dispatch meer. Open fix-PR's blijven staan; door het label `zelf-mergen` merget niemand",
+    "ze na de stop. Schrijf de stand in het issue. Het issue blijft",
+    "open. Zet bovenaan het eindrapport wat er nog rood is, voor Ethan. De volgende reparatie hervat dit werk: de",
+    "ochtendtaak (zie *Taken die nu draaien*), de eerstvolgende dag van maandag tot en met zaterdag om 08:00.",
+    "Zaterdag na 23:50 en op zondag werkt niemand; een reparatie die dan nog openstaat, wacht tot maandag 08:00, en de",
+    "release wacht zolang op het issue.",
+    "",
+    "## Blokkade melden",
   ],
   [
     "opmerking in het issue een tekst die begint met `REPARATIE GEBLOKKEERD`, gevolgd door de reden. De release leest",

@@ -4316,11 +4316,6 @@ en noem het in je rapport of PR-tekst.
      (toewijzing `a1` in `check-ifc-roundtrip.ts`) en raakt dit niet. Richting: bij het lezen de index uit de sleutel bewaren en per
      toewijzing aan de positie in de taak koppelen, zoals de writer hem telt. Gevonden door de review van #1085 (Sol).
      — B (proef met `writeIFC`/`readIFC`)
-1962. **Werktijden met een datum in `WorkingTimes` leest OPS nog niet.** `buildCalendarFromEntity` (`ifcReader.ts:2267`)
-     laat een `IfcWorkTime` met StartDate of FinishDate buiten de week; alleen als alle werktijden een datum hebben, neemt
-     de lezer het eerste patroon met een datum als gewone week. Een zomer- en winterweek of een losse werkzaterdag uit een
-     ander programma gaat zo verloren of geldt elke week. Staat ook als "(nog)" in `docs/ifc-round-trip.md`. Gezien in de
-     code. — B
 1963. **Corrupte JSON in een OPS-pset valt bij het lezen stil weg, zonder melding.** De lege `catch` in
      `readTaskTypeDefinitions`, `extractSequenceMeta`, `extractStructure` (structuurdefinities en bibliotheekpool),
      `extractResourceMeta`, `extractCalendarLibraryOrigin`, `extractBaselines`, `extractSchedulingProfile` en
@@ -7184,12 +7179,12 @@ en noem het in je rapport of PR-tekst.
      heeft. — B
 
 
-1721. **VERVOLG (#949, controle 7g in `verify:docs`): ze verwart verboden woorden met verboden releasegedrag.**
-     `scripts/verify-docs.ts` keurt elke `14:00` of `deadline` buiten de reparatieskill af, en stelt de hele
-     reparatieskill ervan vrij. Gedraaid in het geheugen: `De release heeft geen deadline.` wordt afgekeurd; een
-     toelichting in de releaseskill dat de reparatie om 14:00 stopt wordt afgekeurd; `Om 14:00 stopt ook de release`
-     in de reparatieskill wordt geaccepteerd. Richting: de controle en de uitzondering beperken tot de bedoelde
-     afspraken, niet tot een heel bestand. Gevonden door de review van #949 (Sol, ronde 2). — B
+1721. **VERVOLG (#949, controle 7g in `verify:docs`): een juiste beschrijving van de maandagrelease kan worden afgekeurd.**
+     `De release draait door zonder deadline.` is inhoudelijk juist, maar `scripts/lib/release-docs-check.ts`
+     keurt die zin af. De letterlijke uitzondering accepteert bijvoorbeeld `De release heeft geen deadline.`
+     Reproduceer door de eerste zin in een gecontroleerd releasedocument te zetten en `npm run verify:docs`
+     te draaien. Richting: deze juiste bewoording accepteren zonder een vaste release-eindtijd toe te staan.
+     Gevonden door de review van #949 (Sol, ronde 2); reproductie bijgewerkt in #1065. — B
 
 1722. **VERVOLG (#949, `ci.yml`): de cron op vrijdag 22:00 is overbodig naast de avondrun.** `.github/workflows/ci.yml`
      heeft `cron: '0 22 * * 5'` (`timezone: Europe/Amsterdam`); sinds 2026-11-06 start de geplande Trias-taak elke
