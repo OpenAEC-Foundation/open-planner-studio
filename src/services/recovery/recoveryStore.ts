@@ -747,6 +747,7 @@ const openRecoveryDb = async (): Promise<IDBDatabase> => {
 };
 const SESSION_KEY = 'ops-recovery-session';
 const HELD_KEY = `${SESSION_KEY}:held`;
+const LEGACY_SHARED_SESSION_ID = 'default';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const CLAIM_RETRY_MS = 150;
@@ -815,6 +816,7 @@ async function claimWithRetry(id: string): Promise<ReleaseLock | null> {
 interface WebRecoverySession {
   id: string;
   held: string[];
+  hasLegacyHeldSession: boolean;
 }
 
 function readHeldSessionIds(raw: string | null): string[] {
@@ -824,6 +826,10 @@ function readHeldSessionIds(raw: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+function heldSessionPointers(held: readonly string[], hasLegacyHeldSession: boolean): readonly string[] {
+  return hasLegacyHeldSession ? [...held, LEGACY_SHARED_SESSION_ID] : held;
 }
 
 function persistWebSession(
@@ -866,7 +872,7 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     const stored = storage.getItem(SESSION_KEY);
     const rawHeld = storage.getItem(HELD_KEY);
     const inherited = readHeldSessionIds(rawHeld);
-    if (stored === 'default' || inherited.includes('default')) {
+    if (stored === LEGACY_SHARED_SESSION_ID) {
       throw new Error('De gedeelde herstelsessie kan niet aan dit tabblad worden toegewezen.');
     }
     let id = stored || newRecoveryId();
@@ -879,15 +885,17 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     claims.push(release);
     const held: string[] = [];
     for (const previous of new Set(inherited)) {
-      if (previous === id) continue;
+      if (previous === id || previous === LEGACY_SHARED_SESSION_ID) continue;
       const releaseHeld = await claimWithRetry(previous);
       if (releaseHeld) {
         claims.push(releaseHeld);
         held.push(previous);
       }
     }
-    persistWebSession(storage, id, stored, rawHeld, held.length === inherited.length ? undefined : held);
-    return { id, held };
+    const hasLegacyHeldSession = inherited.includes(LEGACY_SHARED_SESSION_ID);
+    const pointers = heldSessionPointers(held, hasLegacyHeldSession);
+    persistWebSession(storage, id, stored, rawHeld, pointers.length === inherited.length ? undefined : pointers);
+    return { id, held, hasLegacyHeldSession };
   } catch (error) {
     for (const release of claims) release();
     throw pauseWebRecovery(error);
@@ -926,7 +934,7 @@ async function holdWeb(): Promise<void> {
   try {
     checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
     const nextHeld = [...held, current];
-    persistWebSession(storage, fresh, current, rawHeld, nextHeld);
+    persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
     session.held = nextHeld;
     session.id = fresh;
     setWebHoldError(null);
@@ -1211,12 +1219,14 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
               if (key.startsWith(ownDocPrefix) && !keep.has(key)) store.delete(key);
               continue;
             }
-            if (unknownManifest) continue;
+            if (unknownManifest || keySession === LEGACY_SHARED_SESSION_ID) continue;
             const other = keySession !== null ? manifests.get(keySession) : undefined;
             if (!other || now - other.addedAt > MAX_AGE_MS) store.delete(key);
           }
           for (const [session, other] of manifests) {
-            if (session !== sid && now - other.addedAt <= MAX_AGE_MS) survivingManifests.push(other);
+            if (session !== sid && (session === LEGACY_SHARED_SESSION_ID || now - other.addedAt <= MAX_AGE_MS)) {
+              survivingManifests.push(other);
+            }
           }
           const stillReferenced = webArchiveReferences(survivingManifests);
           if (!unknownManifest) {
@@ -1345,7 +1355,10 @@ async function clearWeb(): Promise<void> {
         const orphanArchives = (unknownManifest ? [] : keysRequest.result as IDBValidKey[])
           .filter((key): key is string => typeof key === 'string' && !stillReferenced.has(key));
         for (const key of orphanArchives) archiveStore.delete(key);
-        try { sessionStorage.removeItem(HELD_KEY); } catch { }
+        try {
+          if (session.hasLegacyHeldSession) sessionStorage.setItem(HELD_KEY, JSON.stringify([LEGACY_SHARED_SESSION_ID]));
+          else sessionStorage.removeItem(HELD_KEY);
+        } catch { }
         session.held = [];
         if (ours.length === 0 && orphanArchives.length === 0) queueMicrotask(resolve);
       };

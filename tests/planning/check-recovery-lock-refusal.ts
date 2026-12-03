@@ -9,7 +9,7 @@ import { checkVoltooid } from './checkKit';
 const routes = [
   'getter', 'request', 'reject', 'occupied', 'missing', 'granted', 'rotate', 'rotate-held', 'storage-getter',
   'storage-read', 'held-read', 'storage-write', 'storage-noop', 'fresh-write', 'legacy-default',
-  'hold-rollback', 'hold-rollback-noop',
+  'legacy-held-default', 'hold-rollback', 'hold-rollback-noop',
 ] as const;
 const route = process.argv[2];
 if (!route) {
@@ -40,7 +40,8 @@ const heldKey = activeKey + ':held';
 const oldId = 'gekopieerde-sessie';
 const heldId = 'uitgestelde-sessie';
 const reloadPointers = process.argv[3];
-const session = new Map<string, string>(reloadPointers ? JSON.parse(reloadPointers) : [[heldKey, JSON.stringify([heldId])]]);
+const initiallyHeld = route === 'legacy-held-default' ? ['default', heldId] : [heldId];
+const session = new Map<string, string>(reloadPointers ? JSON.parse(reloadPointers) : [[heldKey, JSON.stringify(initiallyHeld)]]);
 if (!reloadPointers && route !== 'storage-noop') session.set(activeKey, route === 'legacy-default' ? 'default' : oldId);
 const beforePointers = [...session];
 let failHoldReadback = false;
@@ -88,14 +89,27 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
     return route === 'missing' ? undefined : locks;
   },
 } });
+const legacyArchive = 'gedeeld-xer-archief';
 for (const sid of [oldId, heldId, 'default']) {
+  const legacyUpgrade = sid === 'default' && route === 'legacy-held-default';
+  const addedAt = legacyUpgrade ? Date.now() - 8 * 24 * 60 * 60 * 1000 : Date.now();
+  const ifc = sid + '::doc::' + sid;
+  const manifestDocs = legacyUpgrade
+    ? { version: 3, documents: [{ id: sid, ifc, xerArchive: legacyArchive }] }
+    : { docIds: [sid] };
   idb.store('records').set(sid + '::manifest', {
-    id: sid + '::manifest', kind: 'manifest', sessionId: sid, docIds: [sid], activeDocumentId: sid, addedAt: Date.now(),
+    id: sid + '::manifest', kind: 'manifest', sessionId: sid, activeDocumentId: sid, addedAt, ...manifestDocs,
   });
-  idb.store('records').set(sid + '::doc::' + sid, {
-    id: sid + '::doc::' + sid, kind: 'doc', sessionId: sid, docId: sid, ifc: sid, addedAt: Date.now(),
-  });
+  idb.store('records').set(ifc, { id: ifc, kind: 'doc', sessionId: sid, docId: sid, ifc: sid, addedAt });
+  if (legacyUpgrade) {
+    idb.store('xer-archives').set(legacyArchive, { id: legacyArchive, bytes: new Uint8Array([0, 17, 255]), addedAt });
+  }
 }
+const legacyRecords = () => [
+  idb.store('records').get('default::manifest'), idb.store('records').get('default::doc::default'),
+  idb.store('xer-archives').get(legacyArchive),
+];
+const beforeLegacy = legacyRecords();
 idb.store('xer-archives').set('ongewijzigd', { id: 'ongewijzigd', bytes: new Uint8Array([0, 255, 42]) });
 const records = () => [...idb.store('records'), ...idb.store('xer-archives')];
 const beforeRecords = records();
@@ -120,6 +134,21 @@ if (reloadPointers) {
     { encoding: 'utf8', timeout: 10_000 });
   eq('nieuwe pagina kan beide generaties weer laden', reopened.status, 0);
   if (reopened.status !== 0) console.error(reopened.stdout, reopened.stderr);
+} else if (route === 'legacy-held-default') {
+  eq('opstart biedt beide bewezen generaties aan', (await loadRecovery()).docs.map(doc => doc.id), [oldId, heldId]);
+  eq('opstart claimt de gedeelde id niet', calls, [activeKey + ':' + oldId, activeKey + ':' + heldId]);
+  eq('opstart laat de oude verwijzing intact', JSON.parse(session.get(heldKey) ?? '[]'), initiallyHeld);
+  await holdRecoveryForLater();
+  eq('uitstellen bewaart de gedeelde verwijzing en de twee eigen generaties',
+    JSON.parse(session.get(heldKey) ?? '[]').sort(), ['default', heldId, oldId].sort());
+  await save();
+  eq('nieuwe ronde biedt alleen eigen en bewezen uitgestelde kopieën aan',
+    (await loadRecovery()).docs.map(doc => doc.id), ['A', oldId, heldId]);
+  eq('opruimen op leeftijd bewaart de oude gedeelde generatie en haar archief', legacyRecords(), beforeLegacy);
+  await clearRecovery();
+  eq('verwerpen verwijdert alleen de aangeboden generaties', (await loadRecovery()).docs, []);
+  eq('verwerpen bewaart de gedeelde records en hun archief', legacyRecords(), beforeLegacy);
+  eq('verwerpen bewaart de oude verwijzing', JSON.parse(session.get(heldKey) ?? '[]'), ['default']);
 } else if (route === 'granted' || route === 'rotate' || route === 'rotate-held') {
   const prior = route === 'granted' ? [oldId, heldId] : route === 'rotate' ? [heldId] : [];
   eq('opstart leest bewezen generaties', (await loadRecovery()).docs.map(d => d.id), prior);
@@ -143,7 +172,7 @@ if (reloadPointers) {
   if (route === 'occupied') eq('bezet id krijgt één retry en een verse poging', calls.length, 3);
   if (route === 'storage-write' || route === 'storage-noop') eq('mislukte opstart geeft alle verkregen locks vrij', released, calls);
 }
-const paused = !reloadPointers && !['granted', 'rotate', 'rotate-held'].includes(route);
+const paused = !reloadPointers && !['granted', 'rotate', 'rotate-held', 'legacy-held-default'].includes(route);
 eq('de waarschuwing volgt de actuele paginastatus', recoveryPauseReason(), paused ? 'session' : null);
 eq('abonnees krijgen alleen de overgang naar gepauzeerd', statusChanges, paused ? ['session'] : []);
 unsubscribe();

@@ -23,6 +23,9 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
   niet kan worden vastgelegd.
 - `loadWeb` wacht totdat de actieve en uitgestelde sessies zijn beoordeeld. Bij bezette locks blijven alleen de
   geclaimde uitgestelde generaties beschikbaar in de kopie. Een fout bij de claim pauzeert de hele route.
+  Een oude gedeelde verwijzing naar `default` in de uitstellijst blijft bewaard. De pagina claimt die id
+  niet en kan de andere generaties gewoon aanbieden. Opslaan, verwerpen en opruiming laten de gedeelde
+  records en hun archief staan. Een nog actieve gedeelde id kan niet worden toegewezen en pauzeert herstel.
   De proeven `check-recovery-lock-refusal.ts` en `check-recovery-web-claim-order.ts` controleren deze grens.
 - Uitstellen (`holdWeb`, via `holdRecoveryForLater`). Een herlaad houdt dezelfde sessie-id, dus zonder vasthouden
   overschreef de eerste ronde het manifest en wiste ze de documentrecords die niet meer open waren: precies de
