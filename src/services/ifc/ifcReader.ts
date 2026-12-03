@@ -122,6 +122,7 @@ export interface TaskTimeReading {
 
 const STEP_TERMINATOR = 'END-ISO-10303-21;';
 const CLASSIC_DATA_END = 'ENDSEC;';
+const STEP_DATA_CHUNK = 'data';
 const TERMINATOR_PROBE = 4096;
 
 export function assertIfcIntegrity(content: string): void {
@@ -935,7 +936,7 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
     const dataByte = encoder.encode(content.slice(0, dataAt)).byteLength;
     const scope = { start: index.count, end: index.count };
     for (let i = 0; i < index.count; i++) {
-      if (index.kind(i) !== 'data') continue;
+      if (index.kind(i) !== STEP_DATA_CHUNK) continue;
       if (scope.start !== index.count) { scope.end = i; break; }
       if (index.start(i) <= dataByte && dataByte < index.end(i)) scope.start = i + 1;
     }
