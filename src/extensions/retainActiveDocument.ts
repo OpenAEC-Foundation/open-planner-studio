@@ -20,7 +20,7 @@ export const TASK_SOURCE_FIELDS = [
 ] as const satisfies readonly (keyof Task)[];
 export const SEQUENCE_SOURCE_FIELDS = ['p6StartAtPredecessorFinishBoundary'] as const satisfies readonly (keyof Sequence)[];
 export const CALENDAR_SOURCE_FIELDS = [
-  'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState', 'generation', 'ifcTimePeriods',
+  'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState', 'generation', 'ifcTimePeriods', 'boundedWorkingTimes',
 ] as const satisfies readonly (keyof WorkCalendar)[];
 export const ASSIGNMENT_SOURCE_FIELDS = ['plannedUnitsPerDay'] as const satisfies readonly (keyof ResourceAssignment)[];
 

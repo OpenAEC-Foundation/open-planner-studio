@@ -187,6 +187,9 @@ export function effectiveWorkTimeBands(calendar: WorkCalendar): WorkTimeBands | 
 
 export function calendarWithEffectiveWorkTime(calendar: WorkCalendar): WorkCalendar | undefined {
   const workTime = effectiveWorkTimeBands(calendar);
+  if (!workTime && calendar.boundedWorkingTimes?.length) {
+    return { ...calendar, workTime: calendar.workTime ?? makeBands([], []) };
+  }
   return workTime ? { ...calendar, workTime } : undefined;
 }
 
