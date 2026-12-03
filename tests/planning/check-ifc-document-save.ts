@@ -1205,6 +1205,44 @@ await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie me
   } finally { browser.dispose(); handleFiles.delete(name); }
 });
 
+await check('gewone handle Ctrl+S bewaart ook letterlijke OPS 0.1-tekst zonder OwnerHistory', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const pathTitle = "Pad C:\\S\\";
+  const ownerlessTitle = "Original \\X2\\0041\\X0\\ text";
+  const input = valid
+    .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+    .replace("#6,'CPT soundings & soil investigation'", "#6,'" + pathTitle + "'")
+    .replace("#6,'Obtain building permit'", "$,'" + ownerlessTitle + "'");
+  assert(input.includes("IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS')"));
+  assert(input.includes("$,'" + ownerlessTitle + "'"));
+  assert(input.includes("#6,'" + pathTitle + "'"));
+  const name = 'letterlijke-tekst-zonder-maker.ifc';
+  const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+  handleFiles.set(name, new TextEncoder().encode(input));
+  const { createAppStoreContext } = await loadStore();
+  const open = async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: false }; });
+    await store.getState().openOpenedFile({ name, content: new TextDecoder().decode(fileOf(name)), ref: { kind: 'handle', handle } });
+    assert.equal(store.getState().fileHandle, handle);
+    return store;
+  };
+  const namesOf = (store: Store) => store.getState().tasks.map(task => task.name);
+  try {
+    const store = await open();
+    const before = namesOf(store);
+    const description = 'Alleen de projectomschrijving gewijzigd';
+    store.getState().setProject({ description });
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+    const reopened = await open();
+    assert.equal(reopened.getState().project.description, description);
+    assert.deepEqual([before, namesOf(reopened)].map(names => [names.includes(pathTitle), names.includes(ownerlessTitle)]),
+      [[true, true], [true, true]], 'beide titels blijven letterlijk bij openen en na Ctrl+S');
+  } finally { handleFiles.delete(name); }
+});
+
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {

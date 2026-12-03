@@ -27,7 +27,7 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
-import { IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError } from './foreign/stepScanner';
+import { IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex } from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -164,9 +164,19 @@ export function readIFC(
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  const literalStepIds = options.literalStepIds ?? stepQuotes?.literalStepIds;
-  if (content.includes('\\') && (literalStepIds || stringsAreStepEncoded(entities))) {
-    decodeEntityStrings(entities, literalStrings, literalStepIds, quoteOverrides);
+  if (content.includes('\\')) {
+    const literalByDefault = !stringsAreStepEncoded(entities);
+    const literalStepIds = options.literalStepIds;
+    if (literalStepIds || stepQuotes || !literalByDefault) {
+      const index = stepQuotes?.index;
+      const isLiteralText = (id: string, key: string): boolean => {
+        if (literalStepIds) return literalStepIds.has(id) || literalStepIds.has(key);
+        if (!index) return literalByDefault;
+        const chunk = index.chunkOf(key);
+        return (chunk < 0 ? undefined : index.authoringDialect(chunk, undefined)) ?? literalByDefault;
+      };
+      decodeEntityStrings(entities, literalStrings, isLiteralText, quoteOverrides);
+    }
   }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
@@ -911,8 +921,13 @@ function fitsUtf8ScanBudget(content: string, limit: number): boolean {
   return true;
 }
 
-function scanEntityQuoteOverrides(content: string, limit: number): Pick<IfcReadOptions,
-  'literalStepIds' | 'literalStepQuotes' | 'literalStepQuoteOverrides'> | undefined {
+interface StepQuoteResolution {
+  index: StepIndex;
+  literalStepQuotes: boolean;
+  literalStepQuoteOverrides: ReadonlySet<string>;
+}
+
+function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteResolution | undefined {
   if (!fitsUtf8ScanBudget(content, limit)) {
     throw new IfcParseError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'IFC-tekstgrenzen kunnen boven de scangrens niet worden vastgesteld.');
   }
@@ -923,11 +938,7 @@ function scanEntityQuoteOverrides(content: string, limit: number): Pick<IfcReadO
       if (index.isEntity(i) && index.entityLiteralQuotes(i) !== index.literalQuotes) overrides.add(index.id(i));
     }
     if (overrides.size === 0) return undefined;
-    const literalStepIds = new Set<string>();
-    for (let i = 0; i < index.count; i++) {
-      if (index.isEntity(i) && index.literalText(i)) literalStepIds.add(index.id(i));
-    }
-    return { literalStepIds, literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
+    return { index, literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
   } catch (error) {
     if (!(error instanceof StepScanError)) throw error;
     if (error.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcParseError(error.reason, error.message);
@@ -1037,13 +1048,14 @@ function stringsAreStepEncoded(entities: StepEntity[]): boolean {
 }
 
 function decodeEntityStrings(
-  entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds'],
+  entities: StepEntity[], literalStrings: boolean, isLiteralText: (id: string, key: string) => boolean,
   quoteOverrides?: ReadonlySet<string>,
 ): void {
   for (const e of entities) {
-    const id = stepQuoteKey(e.id);
-    if (literalStepIds?.has(e.id) || literalStepIds?.has(id)) continue;
     const args = e.args;
+    if (!args.some(arg => arg.includes('\\'))) continue;
+    const id = stepQuoteKey(e.id);
+    if (isLiteralText(e.id, id)) continue;
     const literalQuotes = quoteOverrides?.has(e.id) || quoteOverrides?.has(id) ? !literalStrings : literalStrings;
     for (let k = 0; k < args.length; k++) {
       if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k], literalQuotes);
