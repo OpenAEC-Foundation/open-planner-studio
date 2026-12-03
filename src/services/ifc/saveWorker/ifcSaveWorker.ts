@@ -88,11 +88,6 @@ export function defaultCreateIfcSaveWorker(): IfcSaveWorkerPort | null {
   return new Worker(new URL('./ifcSave.worker.ts', import.meta.url), { type: 'module' });
 }
 
-interface CachedPreparation {
-  readonly verified: MergePreparationRequest['verified'];
-  readonly calendars: Map<string | undefined, Promise<MergePreparationResult>>;
-}
-
 type AskedRequest = Extract<IfcSaveWorkerRequest, { readonly id: number }>;
 type SaveTransport = WorkerTransport<AskedRequest, IfcSaveResponse>;
 
