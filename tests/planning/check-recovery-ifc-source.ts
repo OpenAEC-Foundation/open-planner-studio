@@ -386,10 +386,10 @@ async function main(): Promise<void> {
       assert.equal(recovered.getState().ifcSource?.sha256, sha, 'de uitgestelde bronkopie is werkelijk gebruikt');
       await retainRestoredRecovery(held.docs);
       durationEdit(recovered);
-      const beforeWrite = copyWrites;
+      const writesBeforeReplacement: number = copyWrites;
       const replacement = await tick(recovered, false);
       assert.deepEqual(replacement.docs.map(doc => [doc.id, doc.ifcSource]), [[id, undefined]]);
-      assert.equal(copyWrites, beforeWrite, 'de vervangende herstelronde schrijft geen nieuwe bronkopie');
+      assert.equal(copyWrites - writesBeforeReplacement, 0, 'de vervangende herstelronde schrijft geen nieuwe bronkopie');
       assert.equal(idb.store('records').has(sourceCopyDocumentKey), false, 'de uitgestelde generatie is vervangen');
       assert.equal(copyRefs().has(heldReference), false, 'de verwijzing van de vervangen generatie is opgeruimd');
       assert.equal(copyRefs().has(otherReference), sharedWithOtherTab, 'alleen de verwijzing van het andere tabblad blijft staan');
