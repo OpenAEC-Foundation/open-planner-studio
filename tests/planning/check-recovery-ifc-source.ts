@@ -277,6 +277,7 @@ async function main(): Promise<void> {
   const browser = await openAt(bytes, { kind: 'handle', handle }); durationEdit(browser);
   const handleRecovery = await tick(browser);
   assert.equal(handleRecovery.docs[0].ifcSource?.handle?.name, handle.name);
+  assert.equal(handleRecovery.docs[0].ifcSource?.handleIsSaveTarget, true);
   const browserRestored = await restore(handleRecovery);
   assert(browserRestored.getState().ifcSource?.foreign);
   assert.equal(browserRestored.getState().foreignSourceMark?.sourceMissing, undefined);
@@ -353,8 +354,14 @@ async function main(): Promise<void> {
   }
   // Een oude kopie kan wél als terugval dienen bij geweigerde handletoegang; geen kopie voor handles bijbouwen.
   const denied = new Handle('geen-toestemming') as unknown as FileSystemFileHandle;
-  const withDeniedHandle = { ...browserCrash, docs: browserCrash.docs.map(d => ({ ...d, ifcSource: { ...d.ifcSource!, handle: denied } })) };
-  assert.equal((await restore(withDeniedHandle)).getState().foreignSourceMark?.sourceMissing, undefined);
+  const withDeniedHandle = { ...browserCrash, docs: browserCrash.docs.map(d => ({
+    ...d, ifcSource: { ...d.ifcSource!, handle: denied, handleIsSaveTarget: true as const },
+  })) };
+  const fallback = (await restore(withDeniedHandle)).getState();
+  assert.equal(fallback.ifcSource?.sha256, hash(bytes));
+  assert.equal(fallback.foreignSourceMark?.sourceMissing, undefined);
+  assert.equal(fallback.foreignSourceMark?.handle, null);
+  assert.equal(fallback.fileHandle, null);
   await clearRecovery(); assert.equal(sourceStore().size, 0); assert.equal(copyRefs().size, 0);
   console.log('PROEF 9b browser: download en heropenen volledig; gewiste/beschadigde kopie geweigerd; handle-terugval.');
 
