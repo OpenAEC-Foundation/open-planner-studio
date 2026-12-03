@@ -759,8 +759,11 @@ eigenaar-applicatie na in elk veld gelijk is aan de bron-history (verwijzingen o
 hetzelfde. Een meegevoerde history die geen veld verandert, staat met de bytes van de bron in de uitvoer; de
 uitvoercontrole vergelijkt haar op tokens.
 
-Tekstcodering per record: het formaatteken van het bestand is dat van main (de eerste OPS-applicatie; zonder die
-betekent een `OPS_`-pset letterlijk). Alleen als OPS-applicaties met beide coderingen (0.1 en later) via een owner
+Tekstcodering per record: het formaatteken van het bestand is de eerste OPS-applicatie (0.1 = letterlijk). Zonder
+OPS-applicatie geldt een `OPS_`-pset alleen in een bestand zonder enige `IFCAPPLICATION` als letterlijk (de terugval van
+main); een bestand dat een ander programma als schrijver noemt, leest gewone STEP. Dezelfde regel staat in de lezer
+(`stringsAreStepEncoded`), de scanner (`#fileCodingInfo`) en de grammatica (`literalStrings`); de tekstcontrole van de
+kern (`targetForeignScan`) leest de bron met de scanner. Alleen als OPS-applicaties met beide coderingen (0.1 en later) via een owner
 history records bezitten, kiest elk record de codering van de applicatie van zijn eigen owner history
 (`StepIndex.literalText`, `readIFC` via `fileTextCoding`); een record zonder owner history houdt de codering van het
 bestand. Een owner history van een ander programma (Revit) of een `IFCAPPLICATION` zonder owner history is geen bewijs

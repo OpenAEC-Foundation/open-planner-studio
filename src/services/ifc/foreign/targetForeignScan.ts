@@ -7,8 +7,6 @@ import { classify, hasOwnOrigin } from './classify';
 import { IFC_SLOT_TABLES, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_BASELINE_SCHEDULE_SLOTS, IFC_LIVE_SCHEDULE_SLOTS, workControlSlots } from '../ifcWorkControlSlots';
 import type { SlotPositions } from '../ifcSlotSoort';
-import { OPS_LEGACY_LITERAL_APP_VERSION } from '../ifcPsets';
-import { decodeStepText } from '../stepText';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 
 export type TargetForeignScan = TargetModelScan | 'foreign';
@@ -103,18 +101,6 @@ function slotRows(index: StepIndex): { rows: SlotRow[]; keyOf: Map<number, strin
 
 const isEmpty = (token: string | undefined) => token === undefined || token === '$';
 
-function readsLiterally(index: StepIndex): boolean {
-  let opsPset = false;
-  let application = false;
-  for (let i = 0; i < index.count; i++) {
-    const app = index.application(i);
-    if (app?.identifier === 'OPS') return app.version === OPS_LEGACY_LITERAL_APP_VERSION;
-    application ||= app !== undefined;
-    opsPset ||= index.type(i) === 'IFCPROPERTYSET' && (index.argTokens(i)?.[2] ?? '').startsWith("'OPS_");
-  }
-  return !application && opsPset;
-}
-
 function valueOf(row: SlotRow, key: string, text: (row: SlotRow, token: string) => string): string {
   const token = row.args[row.at[key]];
   if (isEmpty(token)) return '$';
@@ -127,11 +113,7 @@ const EARLIER_LIVE_SCHEDULE_NAME = "'Bouwplanning v1.0";
 function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
   const out = slotRows(written);
   const writtenText = (row: SlotRow, token: string) => written.tokenText(row.chunk, token);
-  const literal = readsLiterally(source);
-  const sourceText = (_row: SlotRow, token: string) => {
-    const body = token.slice(1, -1).replace(/''/g, "'");
-    return literal ? body : decodeStepText(body);
-  };
+  const sourceText = (row: SlotRow, token: string) => source.tokenText(row.chunk, token);
   const constants = new Map<string, Set<string>>([[LIVE_SCHEDULE_NAME_SLOT, new Set([EARLIER_LIVE_SCHEDULE_NAME])]]);
   const twins = new Map<string, SlotRow>();
   for (const row of out.rows) {

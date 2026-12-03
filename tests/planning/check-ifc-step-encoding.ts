@@ -76,9 +76,10 @@ eq('ander pakket met OPS_-psets: projectnaam gedecodeerd', foreignOpsPsetBack.pr
   const literal = Array.from({ length: index.count }, (_, c) => c).filter((c) => index.isEntity(c) && index.literalText(c));
   eq('ander pakket met OPS_-psets: de scanner leest niets letterlijk', literal.length, 0);
   eq('ander pakket met OPS_-psets: het formaat van het bestand is ontsnapt', fileReadsLiteral(new TextEncoder().encode(foreignOpsPset)), false);
-  const check = textWriteCheck(foreignOpsPset);
-  eq('ander pakket met OPS_-psets: de tekstcontrole van de kern leest bron en uitvoer met dezelfde codering als de scanner',
-    typeof check === 'function' ? check(foreignOpsPset) : check, null);
+  eq('ander pakket met OPS_-psets: de tekstcontrole van de kern weigert het bestand vóór elke tekstvergelijking', textWriteCheck(foreignOpsPset), 'foreign');
+  const ownCheck = textWriteCheck(text);
+  eq('eigen bestand: de tekstcontrole van de kern leest bron en uitvoer met de codering van de scanner',
+    typeof ownCheck === 'function' ? ownCheck(text) : ownCheck, null);
   const zonderApplicatie = legacy.split('\n').filter((l) => !/=IFCAPPLICATION\(/.test(l)).join('\n');
   eq('zonder applicatie en met OPS_-psets: letterlijk, zoals main', readIFC(zonderApplicatie).tasks.find((t) => t.id === oldId)?.name, "C:\\temp\\né 't");
   eq('zonder applicatie en met OPS_-psets: het formaat van het bestand is letterlijk', fileReadsLiteral(new TextEncoder().encode(zonderApplicatie)), true);
