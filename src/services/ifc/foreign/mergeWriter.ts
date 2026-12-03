@@ -1326,7 +1326,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   try {
     actual = validateMergeOutput(originalIndex, originalClasses, originalSource.bytes, bytes, {
       changes, repairComments, planning: { stepIds: source.stepIds, before: opened, after: input },
-      nestRepairs: original?.nests, taskGuidRepairs: original?.source.stepRepairs?.globalIds,
+      nestRepairs: original?.nests, recoveredPrefixes: original?.recoveredPrefixes, taskGuidRepairs: original?.source.stepRepairs?.globalIds,
     });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
@@ -1723,11 +1723,14 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
   const enc = new TextEncoder();
   const le = source.lineEnding;
   const lineBreak = repairComments && enc.encode(le);
+  const comments: Uint8Array[] = [];
+  let firstWrittenPlanning: number | undefined;
   const BATCH = 2000;
   for (let i = 0; i < n; i++) {
     const moved = i > 0 ? after.get(i - 1) : undefined;
-    if (moved) {
+    if (moved?.length) {
       flush(i);
+      firstWrittenPlanning ??= parts.length;
       parts.push(enc.encode(le + moved.join(le)));
     }
     const skipped = cls.classes[i] === 1 || skip(i);
@@ -1736,12 +1739,13 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
       const missing = repairComments.uncarried(bytes, starts[i], starts[i + 1], index.entityLiteralQuotes(i),
         skipped ? undefined : edited ?? undefined);
       if (missing.length) {
-        flush(i);
-        parts.push(lineBreak, ...missing, lineBreak);
+        comments.push(lineBreak);
+        for (const comment of missing) comments.push(comment);
       }
     }
     if (i === insertAt) {
       flush(i);
+      if (block.length) firstWrittenPlanning ??= parts.length;
       for (let b = 0; b < block.length; b += BATCH) parts.push(enc.encode(le + block.slice(b, b + BATCH).join(le)));
       for (const piece of appended) parts.push(enc.encode(le), piece);
     }
@@ -1754,7 +1758,11 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
     if (runStart < 0) runStart = i;
   }
   flush(n);
-  return parts;
+  if (!comments.length) return parts;
+  if (firstWrittenPlanning === undefined) {
+    throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: 'Er is geen geschreven planningstuk voor het broncommentaar.' }]);
+  }
+  return parts.slice(0, firstWrittenPlanning).concat(comments, parts.slice(firstWrittenPlanning));
 }
 
 /** Een dagduur in de oude vormen van OPS, ook met een breuk, minteken of exponent. */

@@ -27,6 +27,7 @@ export interface SourceRepairAudit {
   index: StepIndex;
   classification: Classification;
   nests: ReadonlyMap<number, Uint8Array | null>;
+  recoveredPrefixes: ReadonlySet<number>;
   argsOf(index: StepIndex, chunk: number): string[] | undefined;
 }
 
@@ -132,9 +133,11 @@ export async function repairIfcSource(source: IfcSource): Promise<{ source: IfcS
   const bytes = source.bytes;
   const index = scanForeignStep(bytes), classification = classify(index);
   const nests = new Map<number, Uint8Array | null>();
+  const removedNests = new Map<number, boolean>();
+  const recoveredPrefixes = new Set<number>();
   const changedArgs = new Map<string, number>();
   const audit: SourceRepairAudit = {
-    source, index, classification, nests,
+    source, index, classification, nests, recoveredPrefixes,
     argsOf(view, chunk) {
       const id = view.id(chunk), original = index.chunkOf(id);
       if (original < 0) return view.argTokens(chunk);
@@ -185,7 +188,9 @@ export async function repairIfcSource(source: IfcSource): Promise<{ source: IfcS
     const updated = hasMembers ? withoutNestMembers(bytes, entityStart, end, lost, literalQuotes)
       : standaloneComments(bytes, entityStart, end, literalQuotes);
     const prefix = bytes.subarray(index.start(chunk), entityStart);
-    const start = !hasMembers && !updated.length && prefix.every(isStepSpaceChar) ? index.start(chunk) : entityStart;
+    const keepsPrefix = !!updated.length || !prefix.every(isStepSpaceChar);
+    if (!hasMembers) removedNests.set(chunk, keepsPrefix);
+    const start = !hasMembers && !keepsPrefix ? index.start(chunk) : entityStart;
     edits.push({ start, end, bytes: updated, ...(hasMembers ? { slot: { id: stepId, arg: 5 } } : {}) });
     if (cls !== 1) {
       if (!hasMembers) nests.set(chunk, null);
@@ -196,6 +201,12 @@ export async function repairIfcSource(source: IfcSource): Promise<{ source: IfcS
         nests.set(chunk, expected);
       }
     }
+  }
+  for (const [chunk, keepsPrefix] of removedNests) {
+    if (!keepsPrefix) continue;
+    let next = chunk + 1;
+    while (removedNests.has(next)) next++;
+    recoveredPrefixes.add(next);
   }
 
   const identities = repairs.internalTaskIds ?? new Map<string, string>();

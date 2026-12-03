@@ -220,6 +220,12 @@ for (const file of corpus) {
     }
     const leaf = opened.tasks.find(t => t.childIds.length === 0);
     const renamed = leaf && await roundTrip(`${file} met een hernoemde taak`, bytes, d => storeEdit(d, s => { s.updateTask(leaf.id, { name: `${leaf.name} (hernoemd)` }); }));
+    if (file === 'crlf-commentaar.ifc') {
+      const countComments = (content: Uint8Array) => text(content).split('/* commentaar vr een taak; met ; en ) erin */').length - 1;
+      const expected = countComments(bytes);
+      if (edited) eq(`${file}: commentaar na wijziging van de projectbeschrijving`, countComments(edited.out), expected);
+      if (renamed) eq(`${file}: commentaar na hernoemen van een taak`, countComments(renamed.out), expected);
+    }
     if (renamed) {
       const sourceIndex = scanStep(bytes), outIndex = scanStep(renamed.out);
       const KEPT: Readonly<Record<string, readonly string[]>> = { IfcTask: ['ownerHistory', 'status'], IfcWorkPlan: ['ownerHistory', 'creators'],

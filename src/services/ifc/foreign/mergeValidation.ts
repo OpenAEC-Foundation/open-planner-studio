@@ -43,7 +43,7 @@ interface ListedPieces {
 }
 
 function listedPieces(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, changes: readonly ForeignChange[],
-  problems: string[], nestRepairs?: ReadonlyMap<number, Uint8Array | null>, comments?: RepairComments): ListedPieces {
+  problems: string[], nestRepairs: ReadonlyMap<number, Uint8Array | null> | undefined, commentsAt: (chunk: number) => RepairComments | undefined): ListedPieces {
   const listed = new Map<number, Exclude<ForeignChange, RestoredForeignPiece>>(), rewritten = new Uint8Array(source.count);
   const restored = new Map<number, Uint8Array>(), added = new Map<string, Uint8Array>();
   for (const change of changes) {
@@ -59,7 +59,7 @@ function listedPieces(source: StepIndex, sourceClasses: Classification, sourceBy
     if (chunk < 0 || sourceClasses.classes[chunk] === 1 || listed.has(chunk)) {
       problems.push(`wijzigingslijst: #${change.id} is geen niet-P-stuk van de bron, of staat er twee keer op`);
     } else if (nestRepairs?.has(chunk)
-      ? !sameNestBytes(change.oldBytes, nestRepairs.get(chunk), comments)
+      ? !sameNestBytes(change.oldBytes, nestRepairs.get(chunk), commentsAt(chunk))
       : !equalBytes(change.oldBytes, sourceBytes, source.start(chunk), source.end(chunk))) {
       problems.push(`wijzigingslijst: de oude bytes van #${change.id} zijn niet die van de bron`);
     } else {
@@ -515,15 +515,17 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; repairComments?: RepairComments;
-    nestRepairs?: ReadonlyMap<number, Uint8Array | null>; taskGuidRepairs?: ReadonlyMap<string, string> } = {}): { index: StepIndex; classification: Classification; problems: string[];
+    nestRepairs?: ReadonlyMap<number, Uint8Array | null>; recoveredPrefixes?: ReadonlySet<number>;
+    taskGuidRepairs?: ReadonlyMap<string, string> } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
   if (options.repairComments && !options.repairComments.preservedIn(bytes, index)) {
     problems.push('IFC-broncommentaar ontbreekt of is gewijzigd.');
   }
   const { nestRepairs } = options;
+  const commentsAt = (chunk: number) => options.recoveredPrefixes?.has(chunk) ? options.repairComments : undefined;
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems,
-    nestRepairs, options.repairComments);
+    nestRepairs, commentsAt);
   for (const chunk of nestRepairs?.keys() ?? []) rewritten[chunk] = 1;
   const gone = goneFromOutput(source, sourceClasses, index);
   const preservedAll = new Int32Array(source.count);
@@ -552,22 +554,23 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   for (let j = 0; j < Math.min(preserved.length, actual.length); j++) {
     const before = preserved[j], after = actual[j], change = listed.get(before);
     const start = index.start(after), end = index.end(after);
+    const comments = commentsAt(before);
     if (source.id(before) !== index.id(after)) {
       problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} ontbreekt, is gewijzigd of verplaatst`);
     } else if (restored.has(before)) {
       const want = restored.get(before)!;
-      if (!equalChunk(want, 0, want.length, bytes, start, end, options.repairComments)) {
+      if (!equalChunk(want, 0, want.length, bytes, start, end, comments)) {
         problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} heeft niet de teruggezette bytes van de wijzigingslijst`);
       }
     } else if (change?.kind === 'gewijzigd') {
       const want = change.newBytes;
-      if (!equalChunk(want, 0, want.length, bytes, start, end, options.repairComments)) {
+      if (!equalChunk(want, 0, want.length, bytes, start, end, comments)) {
         problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} heeft niet de nieuwe bytes van de wijzigingslijst`);
       }
     } else {
       const repaired = nestRepairs?.get(before);
-      const same = repaired ? equalChunk(repaired, 0, repaired.length, bytes, start, end, options.repairComments)
-        : equalChunk(sourceBytes, source.start(before), source.end(before), bytes, start, end, options.repairComments);
+      const same = repaired ? equalChunk(repaired, 0, repaired.length, bytes, start, end, comments)
+        : equalChunk(sourceBytes, source.start(before), source.end(before), bytes, start, end, comments);
       if (!same) problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} ontbreekt, is gewijzigd of verplaatst`);
     }
   }
