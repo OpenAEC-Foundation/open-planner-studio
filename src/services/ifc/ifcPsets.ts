@@ -280,6 +280,15 @@ export function taskIdentityProps(id: string): PropSpec[] {
   return [{ name: PROP.TaskIdentity.InternalTaskId, value: `IFCTEXT(${ifcStr(id)})` }];
 }
 
+export function isValidPersistedIfcId(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return false;
+  }
+  return true;
+}
+
 export const TASK_IDENTITY_PSET: PerTaskPset = {
   name: PSET.TaskIdentity, psetSeed: 'pset_tid_', relSeed: 'rel_tid_',
   readProps: propList(PROP.TaskIdentity),

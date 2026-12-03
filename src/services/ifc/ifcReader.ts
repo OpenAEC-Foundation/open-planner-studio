@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import { stepStringEnd, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, isValidPersistedIfcId, milestoneWasAtDayEnd } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -205,7 +205,7 @@ export function readIFC(
     taskEntities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
-    entities, entityMap, new Set(taskStepIdMap.keys()),
+    entities, entityMap, taskStepIdMap,
   );
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
 
@@ -1404,15 +1404,6 @@ function extractTaskIdentityByStepId(
   return out;
 }
 
-function isValidPersistedIfcId(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false;
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 31 || code === 127) return false;
-  }
-  return true;
-}
-
 function stableIfcTaskId(
   entity: StepEntity,
   persistedId: string | undefined,
@@ -1689,7 +1680,7 @@ function extractSequences(
 function extractSequenceMeta(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
-  liveTaskStepIds: ReadonlySet<string>,
+  liveTaskStepIds: ReadonlyMap<string, string>,
 ): { boundaryGuids: Set<string>; dayMeasureLags: Map<string, DayMeasureRecord>; exactMinuteLags: Map<string, ExactMinutesRecord> } {
   const relevantScheduleIds = new Set<string>();
   for (const entity of entities) {
@@ -1821,6 +1812,7 @@ function extractStructure(
   const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
 
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
+    if (psetName === PSET.TaskIdentity) continue;
     const props = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))
       .filter((p): p is StepEntity => !!p);

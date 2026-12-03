@@ -1,7 +1,7 @@
 import { classOf, classify, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, isValidPersistedIfcId, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
 import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
@@ -262,7 +262,7 @@ function persistedTaskIds(index: StepIndex): Map<number, string | undefined> {
     for (const prop of index.refsAt(pset, 4)) {
       if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.TaskIdentity.InternalTaskId) continue;
       const id = index.propertyText(prop);
-      if (!id) continue;
+      if (!isValidPersistedIfcId(id)) continue;
       if (identity !== undefined) { identity = undefined; break; }
       identity = id;
     }
