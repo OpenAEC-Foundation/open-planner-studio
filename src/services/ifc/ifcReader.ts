@@ -166,12 +166,14 @@ export function readIFC(
   const entityMap = new Map<string, StepEntity>();
   const taskEntities: StepEntity[] = [];
   const nestEntities: StepEntity[] = [];
+  const sequenceEntities: StepEntity[] = [];
   for (const entity of entities) {
     const type = entity.type;
     if (IFC_BUILDING_MODEL_TYPES.has(type)) throw buildingModel();
     entityMap.set(entity.id, entity);
     if (type === 'IFCTASK') taskEntities.push(entity);
     else if (type === 'IFCRELNESTS') nestEntities.push(entity);
+    else if (type === 'IFCRELSEQUENCE') sequenceEntities.push(entity);
   }
   if (content.includes('\\') && (options.literalStepIds || stringsAreStepEncoded(entities))) {
     decodeEntityStrings(entities, literalStrings, options.literalStepIds);
@@ -262,7 +264,7 @@ export function readIFC(
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
   const sequences = extractSequences(
-    entities, entityMap, taskStepIdMap, p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags, calendar.hoursPerDay, guidLog,
+    sequenceEntities, entityMap, taskStepIdMap, p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags, guidLog,
     stepLog,
     (predId, succId) => {
       const mode = schedulingOptions?.lagCalendar;
@@ -363,19 +365,21 @@ function collectTaskGlobalIds(
   repairPlanning: boolean,
   preservedGuids: ReadonlySet<string> | undefined,
 ): TaskGuidConflict[] | undefined {
-  const seen = repairPlanning ? new Set<string>() : undefined;
+  const seen = repairPlanning && taskStepIdMap.size > 1 ? new Set<string>() : undefined;
+  let seenCount = 0;
   let conflicts: TaskGuidConflict[] | undefined;
-  for (const [stepId, taskId] of taskStepIdMap) {
+  taskStepIdMap.forEach((taskId, stepId) => {
     const from = ifcSlotText(entityMap.get(stepId)?.args[TASK_SLOT.globalId]);
-    if (!from) continue;
+    if (!from) return;
     guidLog[ifcObjectSeed('task', taskId)] = from;
     if (seen) {
-      const size = seen.size;
-      if (seen.add(from).size === size && !preservedGuids?.has(from)) {
+      const count = seen.add(from).size;
+      if (count === seenCount && !preservedGuids?.has(from)) {
         (conflicts ??= []).push({ stepId, taskId, from });
       }
+      seenCount = count;
     }
-  }
+  });
   return conflicts;
 }
 
@@ -435,18 +439,22 @@ function collectIfcGlobalIds(
 function stableIdFromGuid(
   kind: 'res' | 'cal' | 'seq',
   prefix: string,
-  entity: StepEntity,
-  usedIds: Set<string>,
+  stepId: string,
+  guid: string,
+  usedIdsWithoutGuid: Set<string>,
   guidLog: Record<string, string>,
   stepLog?: Record<string, string>,
 ): string {
-  const guid = ifcSlotText(entity.args[0]);
-  const base = guid ? `${prefix}-ifc-${guid}` : `${prefix}-ifc-step-${entity.id}`;
+  const base = guid ? `${prefix}-ifc-${guid}` : `${prefix}-ifc-step-${stepId}`;
   let id = base;
-  for (let duplicate = 2; usedIds.has(id); duplicate++) id = `${base}-dup-${duplicate}`;
-  usedIds.add(id);
-  if (guid) guidLog[ifcObjectSeed(kind, id)] = guid;
-  if (stepLog) stepLog[ifcObjectSeed(kind, id)] = entity.id;
+  let seed = ifcObjectSeed(kind, id);
+  for (let duplicate = 2; guidLog[seed] !== undefined || (usedIdsWithoutGuid.size > 0 && usedIdsWithoutGuid.has(id)); duplicate++) {
+    id = `${base}-dup-${duplicate}`;
+    seed = ifcObjectSeed(kind, id);
+  }
+  if (guid) guidLog[seed] = guid;
+  else usedIdsWithoutGuid.add(id);
+  if (stepLog) stepLog[seed] = stepId;
   return id;
 }
 
@@ -1097,10 +1105,6 @@ function parseDurationDays(s: string, hoursPerDay: number): number {
   return duration.days + (duration.timeMinutes ?? 0) / (hoursPerDay * 60);
 }
 
-function isoDurationLeadingDays(iso: string): number {
-  return !iso || iso === '$' ? 0 : parseIfcDuration(iso).days;
-}
-
 function parseTaskType(s: string): TaskType {
   const clean = s.replace(/\./g, '').trim();
   return TASK_TYPES.includes(clean as TaskType) ? (clean as TaskType) : 'CONSTRUCTION';
@@ -1598,22 +1602,20 @@ function parseTaskTime(e: StepEntity, hoursPerDay: number): TaskTime {
 }
 
 function extractSequences(
-  entities: StepEntity[],
+  sequenceEntities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
   p6BoundarySequenceGuids: ReadonlySet<string>,
   dayMeasureLags: ReadonlyMap<string, DayMeasureRecord>,
   exactMinuteLags: ReadonlyMap<string, ExactMinutesRecord>,
-  hoursPerDay: number,
   guidLog: Record<string, string>,
   stepLog: Record<string, string> | undefined,
   lagHoursPerDay: (predId: string, succId: string) => number,
 ): Sequence[] {
-  const seqEntities = entities.filter(e => e.type === 'IFCRELSEQUENCE');
   const sequences: Sequence[] = [];
-  const usedIds = new Set<string>();
+  const usedIdsWithoutGuid = new Set<string>();
 
-  for (const se of seqEntities) {
+  for (const se of sequenceEntities) {
     const predRef = parseRef(se.args[SEQUENCE_SLOT.relatingProcess] || '');
     const succRef = parseRef(se.args[SEQUENCE_SLOT.relatedProcess] || '');
     if (!predRef || !succRef) continue;
@@ -1632,34 +1634,32 @@ function extractSequences(
       if (lagEntity && lagEntity.type === 'IFCLAGTIME') {
         const lagValue = lagValueSlot(lagEntity.args);
         const durType = (lagEntity.args[lagTimeSlots(lagEntity.args).durationType] || '').trim();
+        const elapsed = /ELAPSEDTIME/i.test(durType);
         if (lagValue.kind === LAG_SLOT.ratio) {
           lagPercent = Math.round(parseFloat(lagValue.text) * 100 * 1e6) / 1e6;
-        } else {
-          const raw = stripQuotes(lagValue.text);
-          const timeMinutes = isoDurationToMinutes(raw);
-          if (timeMinutes != null) {
-            lagMinutes = timeMinutes + isoDurationLeadingDays(raw) * (/ELAPSEDTIME/i.test(durType) ? 1440 : lagHoursPerDay(predId, succId) * 60);
-            lagDays = 0;
-          } else {
-            lagMinutes = undefined;
-            lagDays = parseDurationDays(lagValue.text, hoursPerDay);
-          }
+        } else if (lagValue.text && lagValue.text !== '$') {
+          const { days, timeMinutes } = parseIfcDuration(stripQuotes(lagValue.text));
+          if (timeMinutes === null) lagDays = days;
+          else lagMinutes = timeMinutes + days * (elapsed ? 1440 : lagHoursPerDay(predId, succId) * 60);
         }
-        if (/ELAPSEDTIME/i.test(durType)) lagUnit = 'ELAPSEDTIME';
+        if (elapsed) lagUnit = 'ELAPSEDTIME';
       }
     }
-    const dayRecord = dayMeasureLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
-    if (dayRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === dayRecord[1]) {
-      lagDays = dayRecord[0];
-      lagMinutes = undefined;
-    }
-    const exactRecord = exactMinuteLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
-    if (exactRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === exactRecord[1]) {
-      lagMinutes = exactRecord[0];
+    const guidSlot = se.args[SEQUENCE_SLOT.globalId] || '';
+    const guid = stripQuotes(guidSlot);
+    if (lagMinutes !== undefined && lagPercent === undefined) {
+      const dayRecord = dayMeasureLags.get(guid);
+      if (dayRecord && lagMinutes === dayRecord[1]) {
+        lagDays = dayRecord[0];
+        lagMinutes = undefined;
+      } else {
+        const exactRecord = exactMinuteLags.get(guid);
+        if (exactRecord && lagMinutes === exactRecord[1]) lagMinutes = exactRecord[0];
+      }
     }
 
     const seq: Sequence = {
-      id: stableIdFromGuid('seq', 'seq', se, usedIds, guidLog, stepLog),
+      id: stableIdFromGuid('seq', 'seq', se.id, guidSlot === '$' ? '' : guid, usedIdsWithoutGuid, guidLog, stepLog),
       predecessorId: predId,
       successorId: succId,
       type: parseSequenceType(se.args[SEQUENCE_SLOT.sequenceType] || ''),
@@ -1668,7 +1668,7 @@ function extractSequences(
     if (lagUnit) seq.lagUnit = lagUnit;
     if (lagPercent !== undefined) seq.lagPercent = lagPercent;
     if (lagMinutes !== undefined) seq.lagMinutes = lagMinutes;
-    if (p6BoundarySequenceGuids.has(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''))) {
+    if (p6BoundarySequenceGuids.has(guid)) {
       seq.p6StartAtPredecessorFinishBoundary = true;
     }
     sequences.push(seq);
@@ -2017,7 +2017,7 @@ function extractResources(
   guidLog: Record<string, string>,
 ): { resources: Resource[]; resourceStepIdMap: Map<string, string>; resourceGuidMap: Map<string, string> } {
   const resources: Resource[] = [];
-  const usedIds = new Set<string>();
+  const usedIdsWithoutGuid = new Set<string>();
   const resourceStepIdMap = new Map<string, string>();
   const resourceGuidMap = new Map<string, string>();
 
@@ -2030,7 +2030,7 @@ function extractResources(
       ? 'COST'
       : mappedType;
 
-    const id = stableIdFromGuid('res', 'res', e, usedIds, guidLog);
+    const id = stableIdFromGuid('res', 'res', e.id, ifcSlotText(e.args[0]), usedIdsWithoutGuid, guidLog);
     resourceStepIdMap.set(e.id, id);
     resourceGuidMap.set(stripQuotes(e.args[RESOURCE_SLOT.globalId] || ''), id);
 
@@ -2679,7 +2679,7 @@ function extractCalendarLibrary(
   stepLog?: Record<string, string>,
 ): { calendars: WorkCalendar[]; idByGuid: Map<string, string> } {
   const projectCalendarEntity = entities.find(e => e.type === 'IFCWORKCALENDAR');
-  const usedIds = new Set<string>([DEFAULT_CALENDAR_ID]);
+  const usedIdsWithoutGuid = new Set<string>([DEFAULT_CALENDAR_ID]);
   const resourceById = new Map(resources.map(r => [r.id, r]));
   const calendars: WorkCalendar[] = [];
   const calByStepId = new Map<string, WorkCalendar>();
@@ -2696,7 +2696,7 @@ function extractCalendarLibrary(
     let cal = calByStepId.get(controlRef);
     if (!cal) {
       cal = buildCalendarFromEntity(controlEntity, entityMap, entities);
-      cal.id = stableIdFromGuid('cal', 'rescal', controlEntity, usedIds, guidLog, stepLog);
+      cal.id = stableIdFromGuid('cal', 'rescal', controlEntity.id, ifcSlotText(controlEntity.args[0]), usedIdsWithoutGuid, guidLog, stepLog);
       calByStepId.set(controlRef, cal);
       calendars.push(cal);
       idByGuid.set(stripQuotes(controlEntity.args[CALENDAR_SLOT.globalId] || ''), cal.id);
@@ -2723,7 +2723,7 @@ function extractCalendarLibrary(
     if (projectCalendarEntity && ce.id === projectCalendarEntity.id) continue;
     if (calByStepId.has(ce.id)) continue;
     const cal = buildCalendarFromEntity(ce, entityMap, entities);
-    cal.id = stableIdFromGuid('cal', 'rescal', ce, usedIds, guidLog, stepLog);
+    cal.id = stableIdFromGuid('cal', 'rescal', ce.id, ifcSlotText(ce.args[0]), usedIdsWithoutGuid, guidLog, stepLog);
     calByStepId.set(ce.id, cal);
     calendars.push(cal);
     idByGuid.set(stripQuotes(ce.args[CALENDAR_SLOT.globalId] || ''), cal.id);
