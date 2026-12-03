@@ -3765,6 +3765,40 @@ for (const restored of [true, false]) {
   });
 }
 
+for (const appendFails of [false, true]) await check(`klaarzetten van een model en planning in twee rauwe schrijfacties, ${appendFails ? 'de tweede faalt' : 'beide slagen'}`, async () => {
+  const c = await opened();
+  const invoke = internal.invoke;
+  try {
+    const prefixLength = 64;
+    assert.deepEqual(c.prepared.bytes.subarray(0, prefixLength), bytes.subarray(0, prefixLength));
+    const prepared = {
+      get bytes(): Uint8Array { throw new Error('klaarzetten vraagt geen samengevoegde bytes'); },
+      sha256: c.prepared.sha256,
+      appended: { model: bytes, prefixLength, suffix: c.prepared.bytes.subarray(prefixLength), tailWrite: c.prepared },
+    };
+    let attempts = 0;
+    const from = ipc.calls.length;
+    internal.invoke = (command, ...args) => {
+      if (command === 'plugin:fs|write_file' && pathOfCall(command, args)?.startsWith(c.dir)
+        && ++attempts === 2 && appendFails) return Promise.reject('schijf vol');
+      return invoke(command, ...args);
+    };
+    const result = await runProjectFileWrite(() => replaceOwnPathWithRecovery({
+      documentId: null, path: c.path, prepared, source: { bytes, sha256: hash(bytes) },
+      commit: () => {}, stopBeforeWrite: async () => false, refuseBeforePlace: () => false, now: NOW,
+    }), () => { throw new Error('de schrijfpoort is dicht'); });
+    assert.equal(result.code, appendFails ? 'failed' : 'replaced');
+    assert.equal(fileHash(c, 'model.ifc'), appendFails ? hash(bytes) : prepared.sha256);
+    const writes = ipc.calls.slice(from).filter(call => call.command === 'plugin:fs|write_file' && call.path?.startsWith(c.dir));
+    assert.equal(writes.length, appendFails ? 1 : 2);
+    assert(writes.every(call => call.rawBody && !call.bytesInObject && call.path === writes[0].path));
+    assert.equal(writes[0].options?.createNew, true);
+    if (!appendFails) assert.deepEqual([writes[1].options?.append, writes[1].options?.create], [true, false]);
+    noHelpers(c.dir);
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { internal.invoke = invoke; await tidy(c); }
+});
+
 await check('De laatste controles vóór de definitieve plaatsing en de aanroep van die plaatsing vallen in dezelfde synchrone stap', async () => {
   const c = await opened();
   try {

@@ -15,6 +15,7 @@ import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason 
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { cacheIfcModelBlob } from '@/services/ifc/foreign/ifcAppendBytes';
+import { openedFromFile } from '@/services/fileAccess/webBackend';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import { computeIfcOutputHere, prepareIfcOutput, IfcWriteBlockedError, type IfcOutputCompute } from '@/state/prepareIfcOutput';
@@ -1091,7 +1092,11 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
 
-await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even lange externe wijziging vlak voor close', async () => {
+for (const { label, openedAt, replacementAt, expectedReads, saved } of [
+  { label: 'hele seconde, gewijzigde bytes', openedAt: 1000, replacementAt: 1000, expectedReads: 1, saved: false },
+  { label: 'fijne stempel, gewijzigde stempel', openedAt: 1011, replacementAt: 1012, expectedReads: 0, saved: false },
+  { label: 'fijne stempel, gelijk doel', openedAt: 1011, replacementAt: undefined, expectedReads: 0, saved: true },
+]) await check(`eerste modelopslag: ${label} vlak voor close`, async () => {
   const raw = new TextEncoder().encode(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8').replace(/\r?\n/g, '\r\n'));
   const changed = raw.slice();
   const nameAt = Buffer.from(raw).indexOf('Wand A');
@@ -1105,8 +1110,9 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
   const unregister = recoveryRounds(store);
   const getFile = FakeHandle.prototype.getFile;
   let bytesRead = 0;
+  let modified = openedAt;
   const readTarget = async () => {
-    const file = new File([new Uint8Array(fileOf(name)).buffer], name, { lastModified: 1 });
+    const file = new File([new Uint8Array(fileOf(name)).buffer], name, { lastModified: modified });
     const read = file.arrayBuffer.bind(file);
     file.arrayBuffer = () => { bytesRead++; return read(); };
     return file;
@@ -1114,8 +1120,9 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
   handleFiles.set(name, raw);
   try {
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-    await store.getState().openOpenedFile({ name, content: '', bytes: raw,
-      ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    const ref = { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } as const;
+    await store.getState().openOpenedFile(await openedFromFile(await readTarget(), ref, { binaryExtensions: ['ifc'] }));
+    bytesRead = 0;
     const state = store.getState();
     const { activeDocumentId, ifcSource } = state;
     assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
@@ -1129,17 +1136,28 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
     store.getState().runCPM();
     FakeHandle.prototype.getFile = function() { return this.name === name ? readTarget() : getFile.call(this); };
     let stagedBlob = false;
-    handleFaults.set(name, { onWrite: (_, part) => { stagedBlob = part instanceof Blob; handleFiles.set(name, changed); } });
+    handleFaults.set(name, { onWrite: (_, part) => {
+      stagedBlob = part instanceof Blob;
+      if (replacementAt !== undefined) {
+        modified = replacementAt;
+        handleFiles.set(name, changed);
+      }
+    } });
     writableLog.length = 0;
-    assert.equal(await ctrlS(store), false);
-    assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`], JSON.stringify(store.getState().ui.notifications));
+    assert.equal(await ctrlS(store), saved, JSON.stringify(store.getState().ui.notifications));
+    assert.deepEqual(writableLog, [`create ${name}`, `${saved ? 'close' : 'abort'} ${name}`]);
     assert(worker.requests().some(({ job }) => job && 'openingSha256' in job && !('source' in job)),
       'de worker gebruikt de geauthenticeerde bron zonder de modelbytes opnieuw te ontvangen');
     assert(stagedBlob, 'de browser ontvangt het bewaarde model en de planning als Blob');
-    assert.equal(bytesRead, 1, 'alleen de controle vlak voor close leest de doelbytes');
-    assert.deepEqual(fileOf(name), changed);
-    assertNotice(store, 'notifications.ifcForeignTargetChanged');
-    assert(store.getState().isDirty);
+    assert.equal(bytesRead, expectedReads, 'alleen een grove stempel vereist de doelbytes');
+    if (saved) {
+      assert(fileOf(name).length > raw.length);
+      assert(!store.getState().isDirty);
+    } else {
+      assert.deepEqual(fileOf(name), changed);
+      assertNotice(store, 'notifications.ifcForeignTargetChanged');
+      assert(store.getState().isDirty);
+    }
   } finally {
     FakeHandle.prototype.getFile = getFile;
     worker.client.dispose();

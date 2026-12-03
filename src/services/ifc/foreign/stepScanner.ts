@@ -112,6 +112,17 @@ export interface StepIndexData {
 
 export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
 export let stepIndexData: (index: StepIndex, offset?: (position: number) => number, unchangedBefore?: number) => StepIndexData;
+export let stepTailData: (index: StepIndex) => Pick<StepIndexData, 'start' | 'idNum'>;
+export let prepareStepTailSource: (index: StepIndex) => void;
+
+type InEdges = readonly (readonly [source: number, argument: number])[];
+interface JoinedIncoming {
+  readonly start: number;
+  readonly end: number;
+  readonly previous: number;
+  readonly inherited: number;
+  readonly extra: InEdges;
+}
 
 export class StepIndex {
   readonly #bytes: Uint8Array;
@@ -134,10 +145,22 @@ export class StepIndex {
   readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
   readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
   readonly #shiftApostrophes: boolean;
+  readonly #prefix?: StepIndex;
+  readonly #first: number;
+  readonly #byteOffset: number;
+  readonly #outBase: number;
+  readonly #inBase: number;
+  readonly #joinedAt: number;
+  readonly #joinedIncoming = new Map<number, JoinedIncoming>();
+  readonly #incomingByOffset: JoinedIncoming[] = [];
+  readonly #tailArgs?: (string[] | null | undefined)[];
+  #flat?: StepIndexData;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
+  #names?: Map<number, string>;
+  #applications?: Map<number, ApplicationFields>;
 
   readonly count: number;
   readonly entityCount: number;
@@ -146,7 +169,8 @@ export class StepIndex {
   readonly literalQuotes: boolean;
 
   /** @internal */
-  constructor(parts: StepIndexData & { bytes: Uint8Array }, appended?: { from: number; tokens: string[][] }) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }, appended?: { from: number; tokens: string[][] },
+    prefix?: { index: StepIndex; offset: number; incoming: ReadonlyMap<number, InEdges> }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -162,11 +186,28 @@ export class StepIndex {
     this.#inOff = parts.inOff;
     this.#inSource = parts.inSource;
     this.#inArg = parts.inArg;
-    this.count = parts.kind.length;
+    this.#prefix = prefix?.index;
+    if (prefix) this.#tailArgs = [];
+    this.#first = this.#prefix ? this.#prefix.count - 1 : 0;
+    this.#byteOffset = prefix?.offset ?? 0;
+    this.#outBase = this.#prefix?.outStart(this.#first) ?? 0;
+    this.#inBase = this.#prefix?.inEnd(this.#first) ?? 0;
+    this.#joinedAt = this.#inBase + (parts.inOff[parts.kind.length] ?? 0);
+    this.count = this.#first + parts.kind.length;
+    if (prefix) {
+      let next = this.#joinedAt;
+      for (const [part, extra] of prefix.incoming) {
+        const previous = prefix.index.inStart(part), inherited = prefix.index.inEnd(part) - previous;
+        const range = { start: next, end: next + inherited + extra.length, previous, inherited, extra };
+        this.#joinedIncoming.set(part, range);
+        this.#incomingByOffset.push(range);
+        next = range.end;
+      }
+    }
     if (appended) this.#appendedArgs = { ...appended, end: this.count - 1 };
     let entities = 0;
-    for (let i = 0; i < this.count; i++) if (parts.kind[i] === KIND_ENTITEIT) entities++;
-    this.entityCount = entities;
+    for (let i = 0; i < parts.kind.length; i++) if (parts.kind[i] === KIND_ENTITEIT) entities++;
+    this.entityCount = entities + (this.#prefix?.entityCount ?? 0);
     this.lineEnding = parts.lineEnding;
     this.danglingRefCount = parts.danglingRefCount;
     this.literalQuotes = parts.literalQuotes;
@@ -176,6 +217,8 @@ export class StepIndex {
   }
 
   static {
+    stepTailData = index => ({ start: index.#start, idNum: index.#idNum });
+    prepareStepTailSource = index => { index.#fileCodingInfo(); };
     stepIndexData = (index, offset, unchangedBefore = 0) => {
       const positions = (values: Int32Array) => {
         if (!offset) return values;
@@ -185,41 +228,51 @@ export class StepIndex {
       };
       const moveQuotes = (modes: ReadonlyMap<number, boolean> | undefined) =>
         offset && modes?.size ? new Map(Array.from(modes, ([at, mode]) => [offset(at), mode])) : modes;
-      return {
-        kind: index.#kind, start: positions(index.#start),
-        end: positions(index.#end), entStart: positions(index.#entStart),
+      const data = index.#prefix ? index.#flat ??= index.#flatten() : {
+        kind: index.#kind, start: index.#start, end: index.#end, entStart: index.#entStart,
         typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
         outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
         inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
         lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
-        literalQuotes: index.literalQuotes, entityQuoteModes: moveQuotes(index.#entityQuoteModes),
-        confirmedDialects: moveQuotes(index.#confirmedDialects),
+        literalQuotes: index.literalQuotes, entityQuoteModes: index.#entityQuoteModes,
+        confirmedDialects: index.#confirmedDialects,
         shiftApostrophes: index.#shiftApostrophes,
       };
+      return offset ? { ...data, start: positions(data.start), end: positions(data.end), entStart: positions(data.entStart),
+        entityQuoteModes: moveQuotes(data.entityQuoteModes), confirmedDialects: moveQuotes(data.confirmedDialects) } : data;
     };
     if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
       stepIndexDataForComparison = stepIndexData;
     }
   }
 
-  kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
+  kind(i: number): ChunkKind { return i < this.#first && this.#prefix ? this.#prefix.kind(i) : KIND_NAMES[this.#kind[i - this.#first]]; }
   indexesBytes(bytes: Uint8Array): boolean { return this.#bytes === bytes; }
-  isEntity(i: number): boolean { return this.#kind[i] === KIND_ENTITEIT; }
-  start(i: number): number { return this.#start[i]; }
-  end(i: number): number { return this.#end[i]; }
-  entityStart(i: number): number { return this.#entStart[i]; }
-  entityLiteralQuotes(i: number): boolean { return this.#entityQuoteModes.get(this.#entStart[i]) ?? this.literalQuotes; }
-  type(i: number): string { return this.#typeNames[this.#typeCode[i]]; }
+  isEntity(i: number): boolean { return i >= 0 && (i < this.#first ? this.#prefix!.isEntity(i) : this.#kind[i - this.#first] === KIND_ENTITEIT); }
+  start(i: number): number { return i < this.#first && this.#prefix ? this.#prefix.start(i) : this.#start[i - this.#first] + this.#byteOffset; }
+  end(i: number): number { return i < this.#first && this.#prefix ? this.#prefix.end(i) : this.#end[i - this.#first] + this.#byteOffset; }
+  entityStart(i: number): number {
+    if (i < this.#first) return this.#prefix?.entityStart(i) ?? -1;
+    const local = this.#entStart[i - this.#first];
+    return local < 0 ? local : local + this.#byteOffset;
+  }
+  entityLiteralQuotes(i: number): boolean {
+    return i < this.#first ? this.#prefix?.entityLiteralQuotes(i) ?? this.literalQuotes
+      : this.#entityQuoteModes.get(this.#entStart[i - this.#first]) ?? this.literalQuotes;
+  }
+  type(i: number): string { return i < this.#first && this.#prefix ? this.#prefix.type(i) : this.#typeNames[this.#typeCode[i - this.#first]]; }
   id(i: number): string {
-    const n = this.#idNum[i];
+    if (i < this.#first) return this.#prefix?.id(i) ?? '';
+    const n = this.#idNum[i - this.#first];
     return n >= 0 ? String(n) : '';
   }
   idLabel(i: number): string {
+    if (i < this.#first) return this.#prefix?.idLabel(i) ?? '';
     if (this.#isAppended(i)) return this.id(i);
-    const from = this.#entStart[i] + 1;
+    const from = this.#entStart[i - this.#first] + 1;
     if (from <= 0) return '';
     let to = from;
-    while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
+    while (to < this.#end[i - this.#first] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
   chunkOf(id: string | number | undefined): number {
@@ -227,7 +280,9 @@ export class StepIndex {
       if (!/^\d{1,10}$/.test(id)) return -1;
       id = Number(id);
     }
-    return id !== undefined && Number.isInteger(id) && id >= 0 && id <= MAX_STEP_ID ? this.#lookupNum(id) : -1;
+    if (id === undefined || !Number.isInteger(id) || id < 0 || id > MAX_STEP_ID) return -1;
+    const local = this.#lookupNum(id);
+    return local >= 0 ? local + this.#first : this.#prefix?.chunkOf(id) ?? -1;
   }
   #lookupNum(n: number): number {
     const t = this.#byNum;
@@ -235,25 +290,95 @@ export class StepIndex {
     return t.get(n) ?? -1;
   }
 
-  outStart(i: number): number { return this.#outOff[i]; }
-  outEnd(i: number): number { return this.#outOff[i + 1]; }
-  outTarget(k: number): number { return this.#outTarget[k]; }
-  outArg(k: number): number { return this.#outArg[k]; }
-  inStart(i: number): number { return this.#inOff[i]; }
-  inEnd(i: number): number { return this.#inOff[i + 1]; }
-  inSource(k: number): number { return this.#inSource[k]; }
-  inArg(k: number): number { return this.#inArg[k]; }
+  outStart(i: number): number { return i < this.#first && this.#prefix ? this.#prefix.outStart(i) : this.#outBase + this.#outOff[i - this.#first]; }
+  outEnd(i: number): number { return i < this.#first && this.#prefix ? this.#prefix.outEnd(i) : this.#outBase + this.#outOff[i - this.#first + 1]; }
+  outTarget(k: number): number { return k < this.#outBase && this.#prefix ? this.#prefix.outTarget(k) : this.#outTarget[k - this.#outBase]; }
+  outArg(k: number): number { return k < this.#outBase && this.#prefix ? this.#prefix.outArg(k) : this.#outArg[k - this.#outBase]; }
+  inStart(i: number): number {
+    return i < this.#first && this.#prefix
+      ? this.#joinedIncoming.get(i)?.start ?? this.#prefix.inStart(i) : this.#inBase + this.#inOff[i - this.#first];
+  }
+  inEnd(i: number): number {
+    return i < this.#first && this.#prefix
+      ? this.#joinedIncoming.get(i)?.end ?? this.#prefix.inEnd(i) : this.#inBase + this.#inOff[i - this.#first + 1];
+  }
+  inSource(k: number): number {
+    if (k < this.#inBase && this.#prefix) return this.#prefix.inSource(k);
+    return k >= this.#joinedAt ? this.#joinedEdge(k, false) : this.#inSource[k - this.#inBase];
+  }
+  inArg(k: number): number {
+    if (k < this.#inBase && this.#prefix) return this.#prefix.inArg(k);
+    return k >= this.#joinedAt ? this.#joinedEdge(k, true) : this.#inArg[k - this.#inBase];
+  }
+
+  #joinedEdge(k: number, argument: boolean): number {
+    let lo = 0, hi = this.#incomingByOffset.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1, range = this.#incomingByOffset[mid];
+      if (k >= range.end) { lo = mid + 1; continue; }
+      if (k < range.start) { hi = mid; continue; }
+      const offset = k - range.start;
+      if (offset >= range.inherited) return range.extra[offset - range.inherited][argument ? 1 : 0];
+      const original = range.previous + offset;
+      return argument ? this.#prefix!.inArg(original) : this.#prefix!.inSource(original);
+    }
+    return this.#inSource[k - this.#inBase];
+  }
+
+  #flatten(): StepIndexData {
+    const prefix = stepIndexData(this.#prefix!);
+    const kind = new Uint8Array(this.count);
+    const start = new Int32Array(this.count), end = new Int32Array(this.count), entStart = new Int32Array(this.count);
+    const typeCode = new Int32Array(this.count), idNum = new Int32Array(this.count);
+    const typeNames = [...prefix.typeNames];
+    const types = new Map(typeNames.map((name, i) => [name, i]));
+    const tailTypes = this.#typeNames.map(name => {
+      const old = types.get(name);
+      if (old !== undefined) return old;
+      const next = typeNames.length;
+      typeNames.push(name);
+      return next;
+    });
+    const byNum = new Map<number, number>();
+    const outOff = new Int32Array(this.count + 1), inOff = new Int32Array(this.count + 1);
+    for (let part = 0; part < this.count; part++) {
+      const tail = part - this.#first;
+      kind[part] = tail < 0 ? prefix.kind[part] : this.#kind[tail];
+      typeCode[part] = tail < 0 ? prefix.typeCode[part] : tailTypes[this.#typeCode[tail]];
+      idNum[part] = tail < 0 ? prefix.idNum[part] : this.#idNum[tail];
+      if (idNum[part] >= 0) byNum.set(idNum[part], part);
+      start[part] = this.start(part);
+      end[part] = this.end(part);
+      entStart[part] = this.entityStart(part);
+      outOff[part + 1] = this.outEnd(part);
+      inOff[part + 1] = inOff[part] + this.inEnd(part) - this.inStart(part);
+    }
+    const outTarget = new Int32Array(outOff[this.count]), outArg = new Int32Array(outOff[this.count]);
+    outTarget.set(prefix.outTarget.subarray(0, this.#outBase)); outTarget.set(this.#outTarget, this.#outBase);
+    outArg.set(prefix.outArg.subarray(0, this.#outBase)); outArg.set(this.#outArg, this.#outBase);
+    const inSource = new Int32Array(inOff[this.count]), inArg = new Int32Array(inOff[this.count]);
+    for (let part = 0; part < this.count; part++) {
+      let output = inOff[part];
+      for (let at = this.inStart(part), limit = this.inEnd(part); at < limit; at++) {
+        inSource[output] = this.inSource(at);
+        inArg[output++] = this.inArg(at);
+      }
+    }
+    return { kind, start, end, entStart, typeCode, typeNames, idNum, byNum, outOff, outTarget, outArg,
+      inOff, inSource, inArg, lineEnding: this.lineEnding, danglingRefCount: this.danglingRefCount,
+      literalQuotes: this.literalQuotes, entityQuoteModes: prefix.entityQuoteModes, confirmedDialects: prefix.confirmedDialects };
+  }
 
   refsAt(i: number, arg: number): number[] {
     const out: number[] = [];
-    for (let k = this.#outOff[i]; k < this.#outOff[i + 1]; k++) {
-      if (this.#outArg[k] === arg && this.#outTarget[k] >= 0) out.push(this.#outTarget[k]);
+    for (let k = this.outStart(i), end = this.outEnd(i); k < end; k++) {
+      if (this.outArg(k) === arg && this.outTarget(k) >= 0) out.push(this.outTarget(k));
     }
     return out;
   }
   refAt(i: number, arg: number): number {
-    for (let k = this.#outOff[i]; k < this.#outOff[i + 1]; k++) {
-      if (this.#outArg[k] === arg) return this.#outTarget[k];
+    for (let k = this.outStart(i), end = this.outEnd(i); k < end; k++) {
+      if (this.outArg(k) === arg) return this.outTarget(k);
     }
     return -1;
   }
@@ -272,7 +397,8 @@ export class StepIndex {
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
-    if (this.#isAppended(i)) return unquoteStepToken(this.#rawArgs(i)?.[0], this.entityLiteralQuotes(i));
+    if (i < this.#first && this.#prefix) return this.#prefix.globalId(i);
+    if (this.#appendedArgs && this.#isAppended(i)) return unquoteStepToken(this.#rawArgs(i)?.[0], this.entityLiteralQuotes(i));
     const start = this.#firstQuotedArg(i);
     if (start < 0) return '';
     const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
@@ -282,6 +408,7 @@ export class StepIndex {
   }
 
   decodedGlobalId(i: number): string {
+    if (i < this.#first && this.#prefix) return this.#prefix.decodedGlobalId(i);
     const cache = this.#decodedGlobalIds ??= new Map<number, string>();
     const cached = cache.get(i);
     if (cached !== undefined) return cached;
@@ -301,7 +428,8 @@ export class StepIndex {
     }
 
     const bytes = this.#bytes;
-    for (let i = 0; i < this.count; i++) {
+    if (this.#prefix) yield* this.#prefix.matchingGlobalIds(wanted);
+    for (let i = this.#first; i < this.count; i++) {
       if (this.#isAppended(i)) {
         const id = this.decodedGlobalId(i);
         if (wanted.has(id)) yield [i, id];
@@ -332,8 +460,14 @@ export class StepIndex {
   name(i: number): string | undefined {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
+    const names = this.#prefix ? this.#names ??= new Map<number, string>() : undefined;
+    const prior = names?.get(i);
+    if (prior !== undefined) return prior;
     const args = this.#rawArgs(i);
-    return args ? this.#text(i, args[pos]) : undefined;
+    if (!args) return undefined;
+    const name = this.#text(i, args[pos]);
+    names?.set(i, name);
+    return name;
   }
 
   templateType(i: number): string {
@@ -377,25 +511,32 @@ export class StepIndex {
 
   application(i: number): ApplicationFields | undefined {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
+    const applications = this.#applications ??= new Map<number, ApplicationFields>();
+    const prior = applications.get(i);
+    if (prior) return prior;
     const args = this.#rawArgs(i);
     if (!args) return undefined;
-    return { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
+    const found = { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
+    applications.set(i, found);
+    return found;
   }
 
   literalText(i: number): boolean { return this.#literal(i); }
 
   #isAppended(i: number): boolean {
+    if (this.#prefix && i >= this.#first && i < this.count - 1) return true;
     const range = this.#appendedArgs;
     return range !== undefined && i >= range.from && i < range.end;
   }
 
   #rawArgs(i: number): string[] | undefined {
+    if (i < this.#first && this.#prefix) return this.#prefix.#rawArgs(i);
     const appended = this.#appendedArgs;
     const written = appended && i >= appended.from && i < appended.end;
     const planning = this.#planningArgs;
-    const tokens = written ? appended.tokens : planning?.classes[i] === 1 ? planning.tokens : undefined;
+    const tokens = written ? appended.tokens : this.#tailArgs ?? (planning?.classes[i] === 1 ? planning.tokens : undefined);
     if (!tokens) return this.#parseArgs(i);
-    const at = written ? i - appended.from : i;
+    const at = written ? i - appended.from : i - this.#first;
     const cached = tokens[at];
     if (cached !== undefined) return cached ?? undefined;
     const parsed = this.#parseArgs(i);
@@ -404,14 +545,19 @@ export class StepIndex {
   }
 
   #parseArgs(i: number): string[] | undefined {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return undefined;
+    if (!this.isEntity(i) || this.type(i) === COMPLEX_TYPE) return undefined;
+    const local = i - this.#first;
     const b = this.#bytes;
-    const p = openParenOf(b, this.#entStart[i]);
+    const p = openParenOf(b, this.#entStart[local]);
     const argsStart = p + 1;
     const literalQuotes = this.entityLiteralQuotes(i);
+    const last = this.#end[local] - 2;
+    if (this.#prefix && b[last] === CH_RPAREN) {
+      return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, last)), literalQuotes), literalQuotes);
+    }
     let depth = 0;
     let argsEnd = -1;
-    for (let k = p; k < this.#end[i];) {
+    for (let k = p; k < this.#end[local];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
         const skip = skipQuotedOrComment(b, k, literalQuotes);
@@ -426,9 +572,9 @@ export class StepIndex {
   }
 
   #firstQuotedArg(i: number): number {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
+    if (!this.isEntity(i) || this.type(i) === COMPLEX_TYPE) return -1;
     const b = this.#bytes;
-    const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
+    const p = skipBlank(b, openParenOf(b, this.#entStart[i - this.#first]) + 1);
     return b[p] === CH_QUOTE ? p : -1;
   }
 
@@ -443,12 +589,13 @@ export class StepIndex {
   }
 
   #literal(i: number): boolean {
+    if (i < this.#first && this.#prefix) return this.#prefix.#literal(i);
     const confirmed = this.#confirmedDialects?.get(this.entityStart(i));
     if (confirmed !== undefined) return confirmed;
     const file = this.#fileCodingInfo();
     if (!file.hasApplication) return file.legacyLiteral;
-    if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
-    const cached = this.#literalCache[i];
+    if (!this.#literalCache) this.#literalCache = new Int8Array(this.count - this.#first).fill(-1);
+    const cached = this.#literalCache[i - this.#first];
     if (cached >= 0) return cached === 1;
     let value = false;
     let cur = i;
@@ -458,14 +605,15 @@ export class StepIndex {
         value = oh >= 0 && this.#isLiteralOwnerHistory(oh);
         break;
       }
-      cur = this.#inOff[cur] < this.#inOff[cur + 1] ? this.#inSource[this.#inOff[cur]] : -1;
+      const incoming = this.inStart(cur);
+      cur = incoming < this.inEnd(cur) ? this.inSource(incoming) : -1;
     }
-    this.#literalCache[i] = value ? 1 : 0;
+    this.#literalCache[i - this.#first] = value ? 1 : 0;
     return value;
   }
 
   #ownerHistoryOf(i: number, inScope?: (chunk: number) => boolean): number | undefined {
-    if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
+    if (!this.isEntity(i)) return undefined;
     const referenced = this.refAt(i, 1);
     const target = inScope && !inScope(referenced) ? -1 : referenced;
     if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
@@ -507,8 +655,8 @@ export class StepIndex {
         return true;
       }
       if (depth === 3) return true;
-      for (let k = this.#inOff[chunk]; k < this.#inOff[chunk + 1]; k++) {
-        if (!visit(this.#inSource[k], depth + 1)) return false;
+      for (let k = this.inStart(chunk), end = this.inEnd(chunk); k < end; k++) {
+        if (!visit(this.inSource(k), depth + 1)) return false;
       }
       return true;
     };
@@ -530,11 +678,12 @@ export class StepIndex {
 
   #fileCodingInfo(scope?: StepChunkScope): { hasApplication: boolean; legacyLiteral: boolean } {
     if (!scope && this.#fileCoding) return this.#fileCoding;
-    const start = scope?.start ?? 0;
+    const start = scope?.start ?? this.#first;
     const end = scope?.end ?? this.count;
-    let hasApplication = false;
+    const opening = !scope && this.#prefix ? this.#prefix.#fileCodingInfo() : undefined;
+    let hasApplication = opening?.hasApplication ?? false;
     for (let i = start; i < end && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
-    let opsPset = false;
+    let opsPset = opening?.legacyLiteral ?? false;
     for (let i = start; i < end && !hasApplication && !opsPset; i++) {
       if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
     }
@@ -793,7 +942,12 @@ export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): St
   return index;
 }
 
-function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates): StepIndex {
+export function scanStepTail(bytes: Uint8Array, source: StepIndex, offset: number): StepIndex {
+  return scanStepWithQuotes(bytes, false, undefined, { source, offset });
+}
+
+function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates,
+  append?: { source: StepIndex; offset: number }): StepIndex {
   const b = bytes;
   const n = b.length;
   const estimate = Math.max(64, Math.floor(n / 60));
@@ -976,12 +1130,12 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   let headIssue: StepScanError | undefined;
   let headerIssue: StepScanError | undefined;
   let sectionIssue: StepScanError | undefined;
-  let state = S_BEGIN;
+  let state = append ? S_DATA : S_BEGIN;
   let stateAtEnd = S_BEGIN;
   let statements = 0;
   let lastIsEnd = false;
   let pending = 0;
-  let firstData = true;
+  let firstData = !append;
   let i = utf8BomLength(b);
   for (;;) {
     i = skipBlankStrict(b, i);
@@ -1114,10 +1268,17 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   const lookup = (v: number): number => (byNum instanceof Int32Array ? (v < byNum.length ? byNum[v] : -1) : (byNum.get(v) ?? -1));
   const raw = refRaw.done();
   const outTarget = new Int32Array(raw.length);
+  const first = append ? append.source.count - 1 : 0;
+  if (append) for (let k = 0; k < idNumArr.length - 1; k++) {
+    if (idNumArr[k] >= 0 && append.source.chunkOf(idNumArr[k]) >= 0) {
+      throw new StepScanError('dubbel-id', `#${idNumArr[k]} komt twee keer voor.`, entStartArr[k]);
+    }
+  }
   let danglingRefCount = 0;
   for (let k = 0; k < raw.length; k++) {
     const v = raw[k];
-    const t = v >= 0 ? lookup(v) : -1;
+    const local = v >= 0 ? lookup(v) : -1;
+    const t = local >= 0 ? first + local : append?.source.chunkOf(v) ?? -1;
     outTarget[k] = t;
     if (t < 0) danglingRefCount++;
   }
@@ -1125,18 +1286,26 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   const outArgArr = outArg.done();
 
   const inOff = new Int32Array(total + 1);
-  for (let k = 0; k < outTarget.length; k++) if (outTarget[k] >= 0) inOff[outTarget[k] + 1]++;
+  for (let k = 0; k < outTarget.length; k++) if (outTarget[k] >= first) inOff[outTarget[k] - first + 1]++;
   for (let k = 0; k < total; k++) inOff[k + 1] += inOff[k];
   const fill = inOff.slice(0, total);
   const inSource = new Int32Array(inOff[total]);
   const inArg = new Int32Array(inOff[total]);
+  const incoming = append ? new Map<number, [number, number][]>() : undefined;
   for (let k = 0; k < total; k++) {
     for (let r = outOffArr[k]; r < outOffArr[k + 1]; r++) {
       const t = outTarget[r];
       if (t < 0) continue;
-      const at = fill[t]++;
-      inSource[at] = k;
-      inArg[at] = outArgArr[r];
+      if (t < first) {
+        const refs = incoming!.get(t);
+        const edge: [number, number] = [first + k, outArgArr[r]];
+        if (refs) refs.push(edge);
+        else incoming!.set(t, [edge]);
+      } else {
+        const at = fill[t - first]++;
+        inSource[at] = first + k;
+        inArg[at] = outArgArr[r];
+      }
     }
   }
 
@@ -1152,7 +1321,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     bytes: b, kind: kindArr, start: start.done(), end: end.done(), entStart: entStartArr,
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
-    lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
+    lineEnding: append?.source.lineEnding ?? lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
     shiftApostrophes: candidates !== undefined,
-  });
+  }, undefined, append && { index: append.source, offset: append.offset, incoming: incoming! });
 }

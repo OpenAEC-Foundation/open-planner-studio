@@ -6,8 +6,8 @@ import {
 } from '@/services/fileAccess/ownFileReplace';
 import { tauriReplaceRecords, whileReplaceRuns, type ReplaceRecordStore } from '@/services/fileAccess/replaceRecords';
 import { userFileHelperId } from '@/services/fileAccess/atomicWrite';
-import { replaceHandleWithBytes, sourceTargetContent, type FileRef, type RefuseBeforePlace } from '@/services/fileAccess';
-import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
+import { replaceHandleWithBytes, type FileRef, type RefuseBeforePlace } from '@/services/fileAccess';
+import { sourceTargetContentOfHandle, type SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import { replaceCopyLabel } from '@/i18n/replaceCopyName';
 import {
   EXPORT_REPLACE_NEW_TARGET_ONLY_NOTICE, EXPORT_REPLACE_NOT_RECORDED_NOTICE, EXPORT_REPLACE_TARGET_CHANGED_NOTICE,
@@ -25,7 +25,7 @@ export type OwnPathReplaceResult = OwnFileReplaceOutcome | { code: 'not-recorded
 interface OwnPathReplaceInput {
   documentId: string | null;
   path: string;
-  prepared: { bytes: Uint8Array; sha256: string };
+  prepared: Pick<PreparedIfcWrite, 'bytes' | 'sha256' | 'appended'>;
   recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: { bytes: Uint8Array; sha256: string };
   commit: () => void;
@@ -60,8 +60,11 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
           nothingWritten = true;
           return false;
         }
+        const append = input.prepared.appended;
+        const parts = append && (target.mode === undefined || (target.mode & 0o200) !== 0)
+          ? [append.model.subarray(0, append.prefixLength), append.suffix] as const : undefined;
         outcome = await replaceOwnFileBytes(fs, {
-          path: input.path, id, bytes: input.prepared.bytes, source: input.source.bytes,
+          path: input.path, id, get bytes() { return input.prepared.bytes; }, parts, source: input.source.bytes,
           ...(target.mode === undefined ? {} : { mode: target.mode }), label: replaceCopyLabel(input.now),
           refuseBeforePlace: input.refuseBeforePlace,
           planningChanged: input.planningChanged, replaceAllowed: input.replaceAllowed,
@@ -111,7 +114,7 @@ export async function replaceOwnHandleWithRecovery(input: {
       const data = (appended && ifcAppendBlob(appended)) ?? input.prepared.bytes;
       return replaceHandleWithBytes(input.ref, data, async () => {
         if (!await ready) return false;
-        const content = await sourceTargetContent(input.ref, input.source);
+        const content = await sourceTargetContentOfHandle(input.ref.handle, input.source, true);
         if (content !== 'same') changed = content;
         return content === 'same';
       }, input.refuseBeforePlace);

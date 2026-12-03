@@ -37,6 +37,7 @@ const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplace
 const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
 const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
 const { appendedStepIndex, appendedSuffixIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
+const { StepIndex: FlatStepIndex, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classifyVerifiedSuffix, retainedAppendClaims, validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
@@ -137,6 +138,15 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const footer = suffix.slice();
   footer[footer.length - 2] ^= 1;
   assert.equal(appendedSuffixIndex(footer, scan.index, rawModel, owned), undefined);
+  const flattened = new FlatStepIndex({ ...stepIndexData(appended), bytes: result.bytes });
+  const outgoing = (scan: StepIndex, part: number) => Array.from({ length: scan.outEnd(part) - scan.outStart(part) }, (_, offset) => {
+    const ref = scan.outStart(part) + offset;
+    return [scan.outArg(ref), scan.outTarget(ref)];
+  });
+  const incoming = (scan: StepIndex, part: number) => Array.from({ length: scan.inEnd(part) - scan.inStart(part) }, (_, offset) => {
+    const ref = scan.inStart(part) + offset;
+    return [scan.inArg(ref), scan.inSource(ref)];
+  });
   for (let part = 0; part < placed.count; part++) {
     assert.equal(placed.id(part), index.id(part));
     assert.equal(placed.type(part), index.type(part));
@@ -144,6 +154,12 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
     assert.equal(placed.end(part), index.end(part));
     assert.deepEqual(placed.argTokens(part), index.argTokens(part));
     assert.deepEqual(appended.argTokens(part), index.argTokens(part));
+    for (const tailIndex of [appended, flattened]) {
+      assert.deepEqual([tailIndex.start(part), tailIndex.end(part), tailIndex.id(part), tailIndex.type(part)],
+        [index.start(part), index.end(part), index.id(part), index.type(part)]);
+      assert.deepEqual(outgoing(tailIndex, part), outgoing(index, part));
+      assert.deepEqual(incoming(tailIndex, part), incoming(index, part));
+    }
     assert.equal(placed.outStart(part), index.outStart(part));
     assert.equal(placed.outEnd(part), index.outEnd(part));
     for (let ref = placed.outStart(part); ref < placed.outEnd(part); ref++) {

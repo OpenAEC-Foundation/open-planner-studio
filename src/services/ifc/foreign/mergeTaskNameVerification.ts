@@ -69,12 +69,13 @@ export function renameSourceIndex(index: StepIndex, classes: Uint8Array, schedul
   if (clockOwner >= 0) {
     for (const piece of affectedForeignReferences(index, classes, [clockOwner])) clockReferences.add(piece);
   }
-  return { data: stepIndexData(index), clockOwner, clockReferences };
+  return { get data() { return stepIndexData(index); }, clockOwner, clockReferences };
 }
 
 export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
   const { inD, workPlan, liveSchedules } = selection;
-  return { ...renameSourceIndex(index, classes, liveSchedules.length === 1 ? liveSchedules[0] : -1),
+  const source = renameSourceIndex(index, classes, liveSchedules.length === 1 ? liveSchedules[0] : -1);
+  return { get data() { return source.data; }, clockOwner: source.clockOwner, clockReferences: source.clockReferences,
     selection: { inD, workPlan, liveSchedules }, literalCalendarIds };
 }
 

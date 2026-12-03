@@ -356,6 +356,7 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
     ? { ...kept, bytes: job.source.bytes } : undefined;
   let ready: RenameIndex | undefined;
   let recoverFromAppend = false;
+  let suffixIndex: StepIndex | undefined;
   const retainedAppend = authenticatedOpening ? await kept?.retainedAppend : undefined;
   let prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
@@ -365,12 +366,13 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
     verifiedRename: (out, index, classification, projection, writtenInput, storedOutput) =>
       {
         const normalized = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput);
+        suffixIndex = projection?.retainedPlan ? index : undefined;
         recoverFromAppend = !!(projection && normalized?.taskStructure?.independentPrefix && normalized.recoveryPlan?.snapshot);
         ready = normalized ?? renameIndex(index, classification, out.literalCalendarIds);
       },
   });
   if (ready) {
-    const sealed = await stampVerifiedPlanning({ prepared, index: ready }, retainedAppend);
+    const sealed = await stampVerifiedPlanning({ prepared, index: ready }, retainedAppend, suffixIndex);
     prepared = sealed.prepared;
     if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
   }

@@ -4,6 +4,15 @@ export type SourceTargetContent = 'same' | 'changed' | 'missing' | 'unreadable';
 
 export const TARGET_CHUNK_BYTES = 1 << 20;
 
+const openedHandles = new WeakMap<Uint8Array, { handle: FileSystemFileHandle; lastModified: number }>();
+
+export function rememberOpenedHandle(bytes: Uint8Array, file: File, handle: FileSystemFileHandle): Uint8Array {
+  if (Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0 && file.size === bytes.length) {
+    openedHandles.set(bytes, { handle, lastModified: file.lastModified });
+  }
+  return bytes;
+}
+
 export async function compareTargetChunks(
   next: () => Promise<Uint8Array | null>, expected: Uint8Array,
 ): Promise<'same' | 'changed'> {
@@ -17,11 +26,15 @@ export async function compareTargetChunks(
 }
 
 export async function sourceTargetContentOfHandle(
-  handle: FileSystemFileHandle, expected: Uint8Array,
+  handle: FileSystemFileHandle, expected: Uint8Array, trustOpeningStamp = false,
 ): Promise<SourceTargetContent> {
   const file = await readTargetFile(handle);
   if (typeof file === 'string') return file;
   if (file.size !== expected.length) return 'changed';
+  const opened = trustOpeningStamp ? openedHandles.get(expected) : undefined;
+  if (opened?.handle === handle && Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0) {
+    return file.lastModified === opened.lastModified ? 'same' : 'changed';
+  }
   let offset = 0;
   try {
     if (file.size <= 2 * TARGET_CHUNK_BYTES) {

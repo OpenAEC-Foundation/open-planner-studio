@@ -459,10 +459,12 @@ function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, fi
   if (index.danglingRefCount) return false;
   const guids = new Set<string>(), memberships = new Set<string>();
   const literalDangling = new Map<string, number>();
+  const suffix = retained !== undefined && hasSuffixPlacement(index, retained.index);
   for (let part = first; part < tail; part++) {
     if (classes.classes[part] !== 1) return false;
     const literal = index.entityLiteralQuotes(part);
-    const guid = literal || index.argCount(part) >= 5 ? countEntity(index, part, literal ? literalDangling : undefined) : undefined;
+    const guid = literal || (suffix ? /^[0-9A-Za-z_$]{22}$/.test(index.globalId(part)) : index.argCount(part) >= 5)
+      ? countEntity(index, part, literal ? literalDangling : undefined) : undefined;
     if (literalDangling.size) return false;
     if (guid !== undefined) {
       if (guids.has(guid)) return false;

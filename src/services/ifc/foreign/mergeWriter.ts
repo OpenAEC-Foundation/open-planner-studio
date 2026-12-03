@@ -72,7 +72,7 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256, sha256Prefix } from '@/services/xerSourceArchive';
 import { appendIfcBytes } from './ifcAppendBytes';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
+import { MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
 import { appendedStepIndex, appendedSuffixIndex } from './mergeStepLayout';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
@@ -482,6 +482,7 @@ export interface RetainedRawAppend {
 
 export function prepareRetainedRawAppend(index: StepIndex, classification: Classification, bytes: Uint8Array,
   scan: ForeignScanResult): RetainedRawAppend {
+  prepareStepTailSource(index);
   const digest = sha256Prefix(bytes.subarray(0, index.start(index.count - 1)));
   return { claims: retainedAppendClaims(index, bytes), ids: mergeIdPlan(index, classification, {}, '', bytes),
     scan, highestId: scan.chunkIds.reduce((high, id) => Math.max(high, id), 0),
@@ -1316,11 +1317,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const prefixLength = index.start(index.count - 1);
     const suffix = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && independentNewPlanning && retainedAppend && appended
       ? concatParts(parts.slice(1)) : undefined;
-    const suffixIndex = suffix && retainedAppend ? appendedSuffixIndex(suffix, index, source.bytes, placed.block, retainedAppend.highestId) : undefined;
+    const suffixIndex = suffix && retainedAppend ? appendedSuffixIndex(suffix, index, source.bytes, placed.block) : undefined;
     const suffixClasses = suffixIndex && retainedAppend && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);
     const segmented = suffix && suffixIndex && suffixClasses && retainedAppend
       ? { bytes: suffix, index: suffixIndex, classification: suffixClasses,
-        scan: writtenAppendScan(suffixIndex, suffixClasses, prefixLength + suffix.length, source.buildingModel),
+        scan: writtenAppendScan(suffixIndex, suffixClasses, prefixLength + suffix.length, source.buildingModel, source, prefixLength),
         unusedKeys: undefined, appendedAt: index.count - 1, parsed: undefined } : undefined;
     const assembled = segmented?.bytes ?? concatParts(parts);
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
@@ -1558,13 +1559,22 @@ async function checkUnchangedInOracle(...args: Parameters<typeof checkedBytes>):
   return await checkedBytes(...args);
 }
 
-function writtenAppendScan(index: StepIndex, classification: Classification, length: number, buildingModel: boolean): WrittenScan {
-  const { start, idNum, lineEnding } = stepIndexData(index);
+function writtenAppendScan(index: StepIndex, classification: Classification, length: number, buildingModel: boolean,
+  source?: IfcSource, offset = 0): WrittenScan {
+  const { start, idNum } = stepTailData(index);
   const { classes, counts } = classification;
-  const chunkStarts = new Uint32Array(start.length + 1);
-  chunkStarts.set(start);
-  chunkStarts[start.length] = length;
-  return { chunkStarts, chunkIds: idNum.slice(), classes, counts, buildingModel, lineEnding };
+  const chunkStarts = new Uint32Array(index.count + 1);
+  const chunkIds = new Int32Array(index.count);
+  const first = index.count - start.length;
+  if (source) {
+    chunkStarts.set(source.chunkStarts.subarray(0, first));
+    chunkIds.set(source.chunkIds.subarray(0, first));
+  }
+  chunkStarts.set(start, first);
+  if (offset) for (let part = first; part < index.count; part++) chunkStarts[part] += offset;
+  chunkStarts[index.count] = length;
+  chunkIds.set(idNum, first);
+  return { chunkStarts, chunkIds, classes, counts, buildingModel, lineEnding: index.lineEnding };
 }
 
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */

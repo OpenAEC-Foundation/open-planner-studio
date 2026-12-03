@@ -472,7 +472,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (!opened?.project.startDate || opened.xerSourceArchive || opened.recordedSourceFormat || opened.withheldTaskTimeFields
     || source.detached || source.unusedKeys?.length
     || !selection.liveSchedules.length || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
-  const layout = ownedPlanningLayout(index, classes);
+  const layout = ownedPlanningLayout(index, classes, projection?.retainedPlan?.claims.index.count);
   if (!layout) return undefined;
   const { first, foreignAt, interrupted } = layout;
   const schedule = selection.liveSchedules[0];
@@ -600,7 +600,9 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const ready = renameIndex(index, { ...classification, selection: { ...selection, liveSchedules: [schedule] } }, writer.literalCalendarIds);
   const independentPrefix = retained || ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);
   return {
-    ...ready, clockOwner: owner, recoveryPlan, taskSpans: writer.taskSpans,
+    get data() { return ready.data; },
+    selection: ready.selection, literalCalendarIds: ready.literalCalendarIds, clockReferences: ready.clockReferences,
+    clockOwner: owner, recoveryPlan, taskSpans: writer.taskSpans,
     get taskProperties() { return remappedTaskProperties ?? properties.get?.() ?? properties.value!; },
     ...(foreign ? { mixedPlanning: foreign.proof } : {}),
     ...(retainedMetadata.length ? { retainedCalendarMetadata: retainedMetadata } : {}),

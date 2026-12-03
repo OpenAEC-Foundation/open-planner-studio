@@ -52,8 +52,8 @@ async function blockDigests(bytes: Uint8Array, block: OwnedBlock, mark: NonNulla
   ]);
 }
 
-export function ownedPlanningLayout(index: StepIndex, classes: Uint8Array) {
-  const first = classes.indexOf(1), last = classes.lastIndexOf(1);
+export function ownedPlanningLayout(index: StepIndex, classes: Uint8Array, retainedCount?: number) {
+  const first = classes.indexOf(1, retainedCount === undefined ? 0 : retainedCount - 1), last = classes.lastIndexOf(1);
   if (first < 0 || last >= index.count - 1) return undefined;
   let interrupted = false;
   for (let part = first; part <= last; part++) {
@@ -112,12 +112,15 @@ export async function restampCopiedPlanning(source: Uint8Array, candidate: Uint8
   checkedStamps.set(candidate, { block, digests: [owned, cached.digests[1], cached.digests[2], cached.digests[3]], text, mixed: cached.mixed });
 }
 
-export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrite; index: RenameIndex }, retained?: RetainedRawAppend): Promise<typeof written> {
+export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrite; index: RenameIndex },
+  retained?: RetainedRawAppend, suffixIndex?: StepIndex): Promise<typeof written> {
   const { prepared, index } = written;
   const { source } = prepared;
   const layout = index.taskStructure;
-  if (!layout || layout.lineOffset !== undefined || index.data.danglingRefCount) return written;
-  const block = { start: index.data.entStart[layout.first], end: index.data.end[layout.foreignAt - 1], tail: index.data.start[index.data.start.length - 1] };
+  if (!layout || layout.lineOffset !== undefined || (suffixIndex?.danglingRefCount ?? index.data.danglingRefCount)) return written;
+  const block = suffixIndex
+    ? { start: suffixIndex.entityStart(layout.first), end: suffixIndex.end(layout.foreignAt - 1), tail: suffixIndex.start(suffixIndex.count - 1) }
+    : { start: index.data.entStart[layout.first], end: index.data.end[layout.foreignAt - 1], tail: index.data.start[index.data.start.length - 1] };
   const append = retained && prepared.appended && block.start === prepared.appended.prefixLength + source.lineEnding.length
     ? prepared.appended : undefined;
   const old = append?.suffix ?? prepared.bytes;
@@ -147,13 +150,16 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   const length = offset + bytes.length;
   const chunkStarts = source.chunkStarts.slice();
   chunkStarts[chunkStarts.length - 1] = length;
-  const end = index.data.end.slice();
-  end[end.length - 1] = length;
   const renameProof = source.renameProof && { ...source.renameProof, sha256 };
   const base = append?.tailWrite ?? prepared;
   const sealed = { ...base, bytes, sha256, source: { ...base.source, bytes, sha256, chunkStarts, renameProof } };
   const descriptors = Object.getOwnPropertyDescriptors(index);
-  descriptors.data.value = { ...index.data, end };
+  descriptors.data = { configurable: true, enumerable: true, get() {
+    const data = index.data;
+    const end = data.end.slice();
+    end[end.length - 1] = length;
+    return { ...data, end };
+  } };
   return { prepared: append ? appendIfcBytes(sealed, offset, append.model, source.opened!, registerStamp) : sealed,
     index: Object.defineProperties({} as RenameIndex, descriptors) };
 }

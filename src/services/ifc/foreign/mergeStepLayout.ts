@@ -1,7 +1,7 @@
 import { equalByteSpan } from '@/utils/equalByteSpan';
 import { readIndexedIfcEntity } from '../ifcReader';
 import { forEachStepReference } from './lossCheck';
-import { MAX_STEP_ID, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
+import { MAX_STEP_ID, scanStepTail, StepIndex, StepScanError, stepIndexData, type StepIndexData } from './stepScanner';
 
 export interface StepPlacements {
   readonly original: Int32Array;
@@ -30,26 +30,41 @@ export function hasAppendPlacement(index: StepIndex, source: StepIndex, sourceBy
 
 export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
   rows: readonly { readonly id: number }[]): StepIndex | undefined {
-  const placed = placeAppendedRows(bytes, 0, source, sourceBytes, rows);
+  const placed = placeAppendedRows(bytes, source, sourceBytes, rows);
   if (placed) appendedPlacements.set(placed, { source, sourceBytes, bytes });
   return placed;
 }
 
 export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
-  rows: readonly { readonly id: number }[], highestSourceId?: number): StepIndex | undefined {
-  if (!source.indexesBytes(sourceBytes)) return undefined;
-  const first = source.start(source.count - 1);
+  rows: readonly { readonly id: number }[]): StepIndex | undefined {
+  const prefixParts = source.count - 1;
+  if (!source.indexesBytes(sourceBytes) || source.literalQuotes || source.danglingRefCount || stepIndexData(source).shiftApostrophes
+    || !rows.length || !source.isEntity(prefixParts - 1) || source.isEntity(prefixParts)) return undefined;
+  const first = source.start(prefixParts);
   const footerLength = sourceBytes.length - first;
   if (suffix.length < footerLength || !equalByteSpan(sourceBytes, first, suffix, suffix.length - footerLength, footerLength)) return undefined;
-  const placed = placeAppendedRows(suffix, first, source, sourceBytes, rows, highestSourceId);
-  if (placed) appendedSuffixPlacements.set(placed, source);
+  let placed: StepIndex;
+  try { placed = scanStepTail(suffix, source, first); }
+  catch (error) {
+    if (error instanceof StepScanError) return undefined;
+    throw error;
+  }
+  const tail = placed.count - 1;
+  if (placed.danglingRefCount || tail !== prefixParts + rows.length || placed.start(tail) !== first + suffix.length - footerLength) return undefined;
+  const separator = new TextEncoder().encode(source.lineEnding);
+  for (let i = 0; i < rows.length; i++) {
+    const part = prefixParts + i, at = placed.start(part);
+    if (!placed.isEntity(part) || placed.chunkOf(rows[i].id) !== part || placed.entityStart(part) !== at + separator.length
+      || !equalByteSpan(suffix, at - first, separator, 0, separator.length)) return undefined;
+  }
+  appendedSuffixPlacements.set(placed, source);
   return placed;
 }
 
-function placeAppendedRows(bytes: Uint8Array, from: number, source: StepIndex, sourceBytes: Uint8Array,
-  rows: readonly { readonly id: number }[], highestSourceId?: number): StepIndex | undefined {
+function placeAppendedRows(bytes: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
+  rows: readonly { readonly id: number }[]): StepIndex | undefined {
   const tail = source.count - 1;
-  const growth = from + bytes.length - sourceBytes.length;
+  const growth = bytes.length - sourceBytes.length;
   if (!rows.length || growth <= 0 || !source.isEntity(tail - 1) || source.isEntity(tail) || source.danglingRefCount) return undefined;
   if (source.end(tail) !== sourceBytes.length) return undefined;
   const prefixEnd = source.start(tail), startOfTail = prefixEnd + growth;
@@ -58,15 +73,15 @@ function placeAppendedRows(bytes: Uint8Array, from: number, source: StepIndex, s
   const original = new Int32Array(last + 1).fill(-1), shifts = new Int32Array(last + 1);
   const written = new Map<number, { id: number; start: number; end: number }>();
   const separator = new TextEncoder().encode(source.lineEnding);
-  let start = prefixEnd, high = highestSourceId ?? 0;
+  let start = prefixEnd, high = 0;
   for (let part = 0; part < tail; part++) {
     original[part] = part;
-    if (highestSourceId === undefined) high = Math.max(high, data.idNum[part]);
+    high = Math.max(high, data.idNum[part]);
   }
   for (let i = 0; i < rows.length; i++) {
-    if (separator.some((byte, position) => bytes[start - from + position] !== byte)) return undefined;
-    const lineFeed = i === rows.length - 1 ? -1 : bytes.indexOf(10, start - from + separator.length);
-    const end = i === rows.length - 1 ? startOfTail : lineFeed + from + 1 - separator.length;
+    if (separator.some((byte, position) => bytes[start + position] !== byte)) return undefined;
+    const lineFeed = i === rows.length - 1 ? -1 : bytes.indexOf(10, start + separator.length);
+    const end = i === rows.length - 1 ? startOfTail : lineFeed + 1 - separator.length;
     if (end <= start + separator.length || end > startOfTail) return undefined;
     const { id } = rows[i];
     written.set(tail + i, { id, start, end });
@@ -75,8 +90,8 @@ function placeAppendedRows(bytes: Uint8Array, from: number, source: StepIndex, s
   }
   original[last] = tail;
   shifts[last] = growth;
-  return stepIndexForPlacement(from ? sourceBytes : bytes, data, { original, shifts, written, independentPrefix: tail, appendedAt: tail },
-    data.kind[tail - 1], false, high, from ? { bytes, from } : undefined)?.index;
+  return stepIndexForPlacement(bytes, data, { original, shifts, written, independentPrefix: tail, appendedAt: tail },
+    data.kind[tail - 1], false, high)?.index;
 }
 
 function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[], from: number): boolean {
@@ -98,9 +113,9 @@ function sameReferenceTargets(source: StepIndexData, previous: number, targets: 
 }
 
 export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: StepPlacements,
-  entityKind: number, sameIds: boolean, maxId?: number, suffix?: { bytes: Uint8Array; from: number }): { index: StepIndex; oldToNew: Int32Array } | undefined {
+  entityKind: number, sameIds: boolean, maxId?: number): { index: StepIndex; oldToNew: Int32Array } | undefined {
   if (source.shiftApostrophes) return undefined;
-  const length = suffix ? suffix.from + suffix.bytes.length : bytes.length;
+  const length = bytes.length;
   const { original, shifts, written } = placements;
   const count = original.length;
   const kind = new Uint8Array(count);
@@ -154,8 +169,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       const piece = written.get(i);
       if (!piece) return undefined;
       const entityStart = piece.start + source.lineEnding.length;
-      const offset = suffix?.from ?? 0;
-      const entity = readIndexedIfcEntity(decode.decode((suffix?.bytes ?? bytes).subarray(entityStart - offset, piece.end - offset)));
+      const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(entityStart, piece.end)));
       if (!entity || entity.id !== String(piece.id)) return undefined;
       const previous = originalForId(piece.id);
       if (sameIds && previous < 0 || previous >= 0 && oldToNew[previous] !== -1) return undefined;
