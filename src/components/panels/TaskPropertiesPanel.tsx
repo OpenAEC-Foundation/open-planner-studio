@@ -13,6 +13,7 @@ import { TaskFreePeriodWarning } from '@/components/task-sections/TaskFreePeriod
 import { TaskTimephasedNotice } from '@/components/task-sections/TaskTimephasedNotice';
 import { TaskElementLinksNotice } from '@/components/task-sections/TaskElementLinksNotice';
 import { TaskHammockFields } from '@/components/task-sections/TaskHammockFields';
+import { TaskManualSchedulingField } from '@/components/task-sections/TaskManualSchedulingField';
 import { TaskConstraintFields } from '@/components/task-sections/TaskConstraintFields';
 import { TaskDeadlineField } from '@/components/task-sections/TaskDeadlineField';
 import { TaskProgressFields } from '@/components/task-sections/TaskProgressFields';
@@ -95,6 +96,8 @@ export function TaskPropertiesPanel() {
       <TaskTimephasedNotice taskId={task.id} />
 
       <TaskElementLinksNotice taskId={task.id} />
+
+      <TaskManualSchedulingField task={task} onChange={update} />
 
       <TaskHammockFields task={task} onChange={update} />
 

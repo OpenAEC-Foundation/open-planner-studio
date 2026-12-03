@@ -117,6 +117,7 @@ export function TaskGrid({
       width: previewWidths.get(preference.id) ?? preference.width,
       pinned: preference.pinned,
       align: option.align,
+      headerTooltip: option.headerTooltip,
     }];
   }), [surfacePreferences.columns, optionsById, previewWidths]);
 

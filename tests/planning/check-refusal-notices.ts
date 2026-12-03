@@ -22,7 +22,7 @@ import { useAppStore } from '@/state/appStore';
 import { MAX_NOTIFICATIONS } from '@/state/slices/uiSlice';
 import { durationBelowDoneWorkNotice } from '@/state/progressEntryNotice';
 import { startEditNotifications } from '@/state/startConstraintNotice';
-import { milestoneRefusalNotices, phaseRefusalNotice } from '@/state/structuralTransition';
+import { manualSchedulingRefusalNotices, milestoneRefusalNotices, phaseRefusalNotice } from '@/state/structuralTransition';
 import { notifyHierarchyCycle } from '@/state/hierarchyRelationNotice';
 import { createRelationWithFeedback } from '@/state/relationActions';
 import { REFUSED_NAMES_SHOWN } from '@/state/refusalNotice';
@@ -64,6 +64,15 @@ const describe = { tasks: [], resources: [], assignments: [] };
 eq('1g phaseRefusedNoAssignableChild', kind(phaseRefusalNotice(describe, { kind: 'noAssignableChild', phaseId: 'p' })), RED);
 eq('1h phaseRefusedDuplicateResource',
   kind(phaseRefusalNotice(describe, { kind: 'duplicateResource', phaseId: 'p', childId: 'c', resourceId: 'r' })), RED);
+eq('1i manualSchedulingRefusedSummary + Hammock + Many',
+  [
+    ...manualSchedulingRefusalNotices([{ id: 'f', name: 'F', refusal: 'summary' }, { id: 'h', name: 'H', refusal: 'hammock' }]),
+    ...manualSchedulingRefusalNotices([{ id: 'f', name: 'F', refusal: 'summary' }, { id: 'g', name: 'G', refusal: 'summary' }]),
+  ].map(n => [n.messageKey, kind(n)]),
+  [
+    ['notifications.manualSchedulingRefusedSummary', RED], ['notifications.manualSchedulingRefusedHammock', RED],
+    ['notifications.manualSchedulingRefusedSummaryMany', RED],
+  ]);
 const captured: NotifyInput[] = [];
 notifyHierarchyCycle({ tasks: [], notify: (n) => captured.push(n) }, ['a', 'b', 'a']);
 eq('1i hierarchyCycle', [captured[0]?.messageKey, kind(captured[0])], ['notifications.hierarchyCycle', RED]);
@@ -166,6 +175,8 @@ const REFUSAL_KEYS = [
   'startBlockedByConstraint', 'startBlockedByConstraintNoDate', 'startBlockedByConstraintMany',
   'dragStartIsActual', 'dragDatesAreActual', 'milestoneRefusedAssignments', 'milestoneRefusedSummary',
   'milestoneRefusedAssignmentsMany', 'milestoneRefusedSummaryMany',
+  'manualSchedulingRefusedSummary', 'manualSchedulingRefusedSummaryMany',
+  'manualSchedulingRefusedHammock', 'manualSchedulingRefusedHammockMany',
   'phaseRefusedNoAssignableChild', 'phaseRefusedDuplicateResource', 'taskEditRevertBlocked', 'pasteSkippedReadOnly',
   'relationsSkippedOnInsert', 'relationsSkippedOnDissolve', 'schedulingTemplateLimit', 'phaseQuestionOutdated', 'ambiguousThousands',
   'ifcForeignSaveBlocked', 'ifcForeignSourceMissing', 'ifcForeignSourceMissingFlagOff',

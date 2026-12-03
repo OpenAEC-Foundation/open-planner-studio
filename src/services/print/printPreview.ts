@@ -9,12 +9,14 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { printableWidthLogicalPx } from '@/services/print/tileLayout';
+import type { PaperSize } from '@/services/print/paperSizes';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
 import { isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { taskSplitSegments } from '@/engine/renderer/splitBarGeometry';
 import { milestoneAnchorX, milestoneMoment, taskBarSpan, type TaskBarSpan } from '@/engine/renderer/barSpan';
 import { taskDateLabel } from '@/utils/taskDateLabel';
-import { paintProgressBarPiece } from '@/engine/renderer/barPaint';
+import { paintManualBrackets, paintProgressBarPiece } from '@/engine/renderer/barPaint';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { snapToChoice } from '@/utils/numberChoice';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import {
@@ -548,7 +550,7 @@ export interface PrintOptions {
   showBaselineOverlay?: boolean;
   autoFit: boolean;
   customZoom: number;
-  paperSize: 'A4' | 'A3' | 'A2' | 'A1';
+  paperSize: PaperSize;
   orientation: 'landscape' | 'portrait';
   companyName: string;
   labels?: {
@@ -743,7 +745,7 @@ export function renderReport(
   rowWindow?: ReportRowWindowRequest,
 ): RenderReportResult {
   const printableWidth = printableWidthLogicalPx(
-    options.paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1',
+    options.paperSize,
     options.orientation,
   );
   let assignmentColumns = !!options.assignmentColumns;
@@ -840,6 +842,7 @@ export function renderReport(
   const canvasWidth = m.tableWidth + chartWidth;
   const windowed = !!options.timeWindow;
   const clampX = (x: number) => (windowed ? Math.min(canvasWidth, Math.max(m.tableWidth, x)) : x);
+  const chartBounds = windowed ? { min: m.tableWidth, max: canvasWidth } : undefined;
   const windowFromMs = minDate.getTime();
   const windowToMs = maxDate.getTime();
   const inWindowTime = (start: Date, endExclusive: Date) => endExclusive.getTime() > windowFromMs && start.getTime() < windowToMs;
@@ -1120,6 +1123,10 @@ export function renderReport(
         d2d.fill();
         if (advies.outline) d2d.stroke();
 
+        if (isManuallyScheduled(task)) {
+          paintManualBrackets(d2d, cx - size, cx + size, cy - size, 2 * size, PRINT_COLORS.text, undefined, chartBounds);
+        }
+
         if (wantBarLabel) {
           barLabelJobs.push(barLabel(task, { barRightX: cx + size, barLeftX: cx - size, y: cy + m.s(3), bold: false }, true));
         }
@@ -1241,6 +1248,10 @@ export function renderReport(
           d2d.roundRect(sx1, y, sw, barHeight, 3);
           d2d.stroke();
         }
+      }
+
+      if (isManuallyScheduled(task)) {
+        paintManualBrackets(d2d, x1, windowed ? x2 : x1 + width, y, barHeight, PRINT_COLORS.text, { left: x1 === rawX1, right: x2 === rawX2 }, chartBounds);
       }
 
       const bandEnd = options.showFloat && !isDone ? floatBandEnd(task) : null;

@@ -504,6 +504,10 @@ export const HOLIDAY_SETS: Record<HolidayCountry, HolidaySet> = {
   ES: ES_SET, IT: IT_SET, PL: PL_SET, PT: PT_SET, CZ: CZ_SET, SE: SE_SET, DK: DK_SET, NO: NO_SET, FI: FI_SET,
 };
 
+export function isHolidayCountry(country: string): country is HolidayCountry {
+  return Object.prototype.hasOwnProperty.call(HOLIDAY_SETS, country);
+}
+
 function bouwvakApprox(year: number, weekOffset: number): { start: string; end: string } {
   let d = utc(year, 7, 1);
   while (isoDayOfWeek(d) !== 1) d = addCalendarDays(d, 1);
@@ -544,11 +548,15 @@ const NL_BOUWVAK: RegionalBreakTable = {
   },
 };
 
+export function isBouwvakRegion(choice: string): choice is keyof RegionalBreakTable['byRegion'] {
+  return Object.prototype.hasOwnProperty.call(NL_BOUWVAK.byRegion, choice);
+}
+
 export function generateRegionalBreak(
-  choice: 'noord' | 'midden' | 'zuid', fromYear: number, toYear: number,
+  choice: keyof RegionalBreakTable['byRegion'], fromYear: number, toYear: number,
 ): Holiday[] {
+  if (!isBouwvakRegion(choice)) return [];
   const region = NL_BOUWVAK.byRegion[choice];
-  if (!region) return [];
   const label = choice === 'noord' ? 'Noord' : choice === 'midden' ? 'Midden' : 'Zuid';
   const out: Holiday[] = [];
   for (let y = fromYear; y <= toYear; y++) {

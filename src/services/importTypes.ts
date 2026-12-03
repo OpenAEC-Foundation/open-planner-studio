@@ -319,6 +319,7 @@ export interface ImportResult {
    *  van de bron, zonder tweede afleiding. Bewust geen documentveld: `payloadFromImport` neemt het niet over, en het gaat
    *  dus niet naar het document, undo, herstel of de gewone writer. */
   baselineOrphanGuids?: Readonly<Record<string, string>>;
+  baselineRawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
   /** De kalenders die in het geopende IFC `LiteralTimes = .T.` hadden (`OPS_Calendar`, alleen `readIFC`). Knownbug 1026;
    *  het waarom en de afwijking van T17 staan bij `DocumentPayload.ifcLiteralCalendarIds`. */
   ifcLiteralCalendarIds?: string[];

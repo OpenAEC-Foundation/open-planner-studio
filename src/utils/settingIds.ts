@@ -18,6 +18,7 @@ export const SETTING_IDS = [
   'fontScale',
   'dateNotation',
   'timeNotation',
+  'dateMarkers',
   'durationDisplay',
   'weekStartDay',
   'compressNonWorkdays',
