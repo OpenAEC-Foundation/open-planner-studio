@@ -8,6 +8,84 @@ import subprocess
 from pathlib import Path
 
 
+def replace_once(text, before, after):
+    assert text.count(before) == 1, before
+    return text.replace(before, after)
+
+
+def profile_references(revision, fixture_file, output):
+    root = Path("..", revision).resolve()
+    if revision == "previous":
+        (root / "node_modules").symlink_to(Path("node_modules").resolve(), target_is_directory=True)
+    validator = root / "src/services/ifc/foreign/mergeValidation.ts"
+    scanner = root / "src/services/ifc/foreign/stepScanner.ts"
+    probe = root / "scripts/proef/meet-validator-kern-tijdelijk.ts"
+    original_validator, original_scanner = validator.read_text(), scanner.read_text()
+    start = "  if (problems.length === 0 && sourceBytes !== bytes) {"
+    shared = "      const problem = targets.checkSharedGuids(options.planning);"
+    end = "  }\n  for (const problem of changeListProblems("
+    instrumented = replace_once(original_validator, start, start + """
+    const probe = (globalThis as any).validatorDoelProbe;
+    const started = performance.now();
+    probe.active = true;""")
+    instrumented = replace_once(instrumented, shared, """
+      probe.rowMs = performance.now() - started;
+      const sharedStarted = performance.now();
+""" + shared + """
+      probe.sharedMs = performance.now() - sharedStarted;""")
+    instrumented = replace_once(instrumented, end, """
+    probe.active = false;
+    probe.totalMs = performance.now() - started;
+""" + end)
+    if revision == "previous":
+        marker = "    if (utf8) return this.#utf8.decode(b.subarray(p, end));"
+        instrumented_scanner = replace_once(original_scanner, marker, """    if (utf8) {
+      const probe = (globalThis as any).validatorDoelProbe;
+      if (probe.active) probe.tokens++;
+      return this.#utf8.decode(b.subarray(p, end));
+    }""")
+    else:
+        marker = "    const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));"
+        instrumented_scanner = replace_once(original_scanner, marker, """    const probe = (globalThis as any).validatorDoelProbe;
+    if (probe.active && parsedToken === undefined) probe.tokens++;
+""" + marker)
+    probe.write_text("""import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { scanForeignStep } from '../../src/services/ifc/foreign/oldOwnHeader';
+import { classify } from '../../src/services/ifc/foreign/classify';
+import { validateMergeOutput } from '../../src/services/ifc/foreign/mergeValidation';
+
+const bytes = new Uint8Array(readFileSync(process.argv[2]));
+const samples = [];
+for (let i = 0; i < 7; i++) {
+  const source = scanForeignStep(bytes), classification = classify(source);
+  const timing = { active: false, tokens: 0, rowMs: 0, sharedMs: 0, totalMs: 0 };
+  (globalThis as any).validatorDoelProbe = timing;
+  const validated = validateMergeOutput(source, classification, bytes, bytes.slice());
+  assert.deepEqual(validated.problems, []);
+  assert(timing.tokens > 0 && timing.sharedMs > 0);
+  samples.push({ ...timing, sourceEntities: source.entityCount, outputEntities: validated.index.entityCount });
+}
+console.log(JSON.stringify(samples.slice(2)));
+""")
+    try:
+        validator.write_text(instrumented)
+        scanner.write_text(instrumented_scanner)
+        run = subprocess.run(
+            ["node", "scripts/run-ts.mjs", str(probe.relative_to(root)), str(fixture_file.resolve())],
+            cwd=root, check=True, stdout=subprocess.PIPE, text=True,
+        )
+        samples = json.loads(run.stdout.strip().splitlines()[-1])
+        commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+        output.write_text(json.dumps({"commit": commit, "samples": samples}, indent=2))
+        medians = {k: statistics.median(sample[k] for sample in samples) for k in ("tokens", "rowMs", "sharedMs", "totalMs")}
+        print(f"Validator {revision} {commit}: {medians}", flush=True)
+    finally:
+        validator.write_text(original_validator)
+        scanner.write_text(original_scanner)
+        probe.unlink()
+
+
 size = int(os.environ["TASKS"])
 fixture = Path(os.environ["RUNNER_TEMP"]) / "fixture"
 evidence = Path("validator-meting")
@@ -91,6 +169,10 @@ for repeat, order in enumerate(orders, 1):
             for error in data.get("results", [{}])[0].get("runs", [{}])[0].get("errors", []):
                 print(error, flush=True)
             raise SystemExit(1)
+
+if size == 10000:
+    for revision in ("previous", "head"):
+        profile_references(revision, path, evidence / f"validator-werk-{revision}.json")
 
 summary = [
     "| Handeling | Base mediaan (ms) | Main mediaan (ms) | Head mediaan (ms) | Head / main |",
