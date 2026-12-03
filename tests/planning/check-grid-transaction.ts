@@ -906,9 +906,9 @@ function observed(state: AppState): unknown {
   const controllerSetLiteral = /const CONTROLLER_COLUMN_IDS = new Set\(\[\n([\s\S]*?)\n {2}\]\);/
     .exec(gridTransactionSource)?.[1] ?? '';
   const controllerIdsInSource = [...controllerSetLiteral.matchAll(/'([^']+)'/g)].map(match => match[1]).sort();
-  eq('CONTROLLER_COLUMN_IDS in de bron bevat exact de vier gecertificeerde controllervelden',
+  eq('CONTROLLER_COLUMN_IDS in de bron bevat exact de vijf gecertificeerde controllervelden',
     controllerIdsInSource,
-    ['task.constraint.type', 'task.constraint2.type', 'task.isHammock', 'task.isMilestone'].sort());
+    ['task.constraint.type', 'task.constraint2.type', 'task.isHammock', 'task.isMilestone', 'task.manuallyScheduled'].sort());
 
   const registryDescriptors = buildTaskColumnRegistry({
     projectId: 'aanbeveling-4-pin', activityCodeTypes: [], customFieldDefs: [], baselines: [],
@@ -928,11 +928,12 @@ function observed(state: AppState): unknown {
       'task.time.finish', 'task.time.scheduleFinish', 'task.time.start',
       'task.status', 'task.time.actualStart', 'task.time.actualFinish', 'task.time.actualDuration',
       'task.time.remainingTime', 'task.time.completion',
-      'task.workRule',
+      'task.workRule', 'task.manuallyScheduled',
     ].sort());
   const manuallyScheduledDescriptor = byId.get('task.manuallyScheduled');
-  ok('task.manuallyScheduled is nooit los via een paste schrijfbaar (geen parse-functie)',
-    manuallyScheduledDescriptor !== undefined && typeof manuallyScheduledDescriptor.parse !== 'function');
+  ok('task.manuallyScheduled is via cell-edit schrijfbaar (#814)',
+    manuallyScheduledDescriptor !== undefined && typeof manuallyScheduledDescriptor.parse === 'function'
+      && typeof manuallyScheduledDescriptor.planWrite === 'function');
   for (const controllerId of controllerIdsInSource) {
     ok(`Controllerveld ${controllerId} bestaat als echte, via cell-edit schrijfbare kolom`,
       byId.has(controllerId) && typeof byId.get(controllerId)?.parse === 'function');

@@ -1763,7 +1763,7 @@ const RES_PROP_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 /** Een kalender (`writeCalendar`): de werkweek (WorkingTimes, slot 6, met alles wat eronder hangt) en de uitzonderingen
  *  (ExceptionTimes, slot 7). */
-const WEEK_FIELDS = ['workDays', 'workTime', 'workStartHour', 'workEndHour'];
+const WEEK_FIELDS = ['workDays', 'workTime', 'workStartHour', 'workEndHour', 'boundedWorkingTimes'];
 const EXCEPTION_FIELDS = ['holidays', 'workingExceptions'];
 const CAL_SLOT_FIELDS: Readonly<Record<number, readonly string[]>> = {
   2: ['name'], 3: ['description'], 4: ['shift'], 6: WEEK_FIELDS, 7: EXCEPTION_FIELDS, 8: ['shift'],
