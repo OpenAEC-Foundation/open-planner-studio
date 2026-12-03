@@ -212,6 +212,7 @@ function orderWritesForDependentTransitions(
 ): readonly GridWriteIntent[] {
   const targets = new Map<string, boolean>();
   const hammockTargets = new Map<string, boolean>();
+  const manualTargets = new Set<string>();
   const primaryConstraintTargets = new Map<string, string>();
   const secondaryConstraintTargets = new Map<string, string | undefined>();
   for (const write of writes) {
@@ -221,6 +222,8 @@ function orderWritesForDependentTransitions(
       targets.set(write.taskId, write.value);
     } else if (columnId === 'task.isHammock' && typeof write.value === 'boolean') {
       hammockTargets.set(write.taskId, write.value);
+    } else if (columnId === 'task.manuallyScheduled') {
+      manualTargets.add(write.taskId);
     } else if (columnId === 'task.constraint.type' && typeof write.value === 'string') {
       primaryConstraintTargets.set(write.taskId, write.value);
     } else if (columnId === 'task.constraint2.type'
@@ -231,7 +234,7 @@ function orderWritesForDependentTransitions(
   const assignmentTaskIds = new Set(writes.flatMap(write => (
     write.kind === 'assignment-set' || write.kind === 'assignment-work-paste' ? [write.taskId] : []
   )));
-  if (targets.size === 0 && hammockTargets.size === 0 && primaryConstraintTargets.size === 0
+  if (targets.size === 0 && hammockTargets.size === 0 && manualTargets.size === 0 && primaryConstraintTargets.size === 0
     && secondaryConstraintTargets.size === 0 && assignmentTaskIds.size === 0) return writes;
 
   const isEmptyDependentValue = (value: unknown): boolean => (
@@ -254,7 +257,7 @@ function orderWritesForDependentTransitions(
 
   const ordered = [...filtered];
   const affectedTaskIds = new Set([
-    ...targets.keys(), ...hammockTargets.keys(),
+    ...targets.keys(), ...hammockTargets.keys(), ...manualTargets,
     ...primaryConstraintTargets.keys(), ...secondaryConstraintTargets.keys(),
     ...assignmentTaskIds,
   ]);
@@ -305,6 +308,7 @@ function orderWritesForDependentTransitions(
         if (targetHammock === true && columnId === 'task.time.scheduleDuration') value -= 30;
         if (columnId === 'task.isHammock') value -= 20;
       }
+      if (manualTargets.has(taskId) && columnId === 'task.manuallyScheduled') value -= 15;
       if (primaryConstraintTargets.has(taskId)) {
         if (columnId === 'task.constraint.type') value -= 10;
       }
@@ -635,7 +639,7 @@ function applyCellEdits(
   };
 
   const CONTROLLER_COLUMN_IDS = new Set([
-    'task.isMilestone', 'task.isHammock', 'task.constraint.type', 'task.constraint2.type',
+    'task.isMilestone', 'task.isHammock', 'task.manuallyScheduled', 'task.constraint.type', 'task.constraint2.type',
   ]);
 
   const skippedConditionalEdits = new Set<CellEditIntent>();

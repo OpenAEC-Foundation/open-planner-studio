@@ -906,9 +906,9 @@ function observed(state: AppState): unknown {
   const controllerSetLiteral = /const CONTROLLER_COLUMN_IDS = new Set\(\[\n([\s\S]*?)\n {2}\]\);/
     .exec(gridTransactionSource)?.[1] ?? '';
   const controllerIdsInSource = [...controllerSetLiteral.matchAll(/'([^']+)'/g)].map(match => match[1]).sort();
-  eq('CONTROLLER_COLUMN_IDS in de bron bevat exact de vier gecertificeerde controllervelden',
+  eq('CONTROLLER_COLUMN_IDS in de bron bevat exact de vijf gecertificeerde controllervelden',
     controllerIdsInSource,
-    ['task.constraint.type', 'task.constraint2.type', 'task.isHammock', 'task.isMilestone'].sort());
+    ['task.constraint.type', 'task.constraint2.type', 'task.isHammock', 'task.isMilestone', 'task.manuallyScheduled'].sort());
 
   const registryDescriptors = buildTaskColumnRegistry({
     projectId: 'aanbeveling-4-pin', activityCodeTypes: [], customFieldDefs: [], baselines: [],

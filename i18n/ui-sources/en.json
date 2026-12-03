@@ -140,6 +140,8 @@
     "notifications.manualSchedulingRefusedSummaryMany": "a257e2d6bc730636",
     "notifications.manualSchedulingRefusedHammock": "ad041ed89f061709",
     "notifications.manualSchedulingRefusedHammockMany": "ee9298bd20fd753c",
+    "notifications.manualSchedulingClearedOnPhase": "b25967479eb0abc5",
+    "notifications.manualSchedulingClearedOnPhaseMany": "9e7d22651a30104a",
     "notifications.assignmentsMovedToSubtask": "ebd466dec22237e1",
     "notifications.assignmentsMovedToSubtasks": "7cead153e2cb8d1a",
     "notifications.milestoneClearedOnPhase": "f4b6ab5a98756ec0",

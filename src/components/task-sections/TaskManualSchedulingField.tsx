@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Task } from '@/types/task';
-import { isManuallyScheduled, manualSchedulingPatch, manualSchedulingRefusal } from '@/utils/manualScheduling';
+import { isManuallyScheduled, manualSchedulingRefusal } from '@/utils/manualScheduling';
 
 export function TaskManualSchedulingField({ task, onChange }: {
   task: Task;
@@ -20,7 +20,7 @@ export function TaskManualSchedulingField({ task, onChange }: {
           type="checkbox"
           checked={manual}
           disabled={refusal !== null}
-          onChange={e => onChange(manualSchedulingPatch(task, e.target.checked))}
+          onChange={e => onChange({ manuallyScheduled: e.target.checked ? true : undefined })}
           className="accent-accent"
           data-ops-manual-scheduling-toggle
         />

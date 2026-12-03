@@ -1,9 +1,19 @@
 import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { runGridMutation } from '@/state/gridTransaction';
-import { computedStart } from '@/utils/taskDates';
+import { computedFinish, computedStart } from '@/utils/taskDates';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
+import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
+import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
+import { createEmptyGridSelection, updateGridSelection } from '@/engine/taskGrid/selection';
+import { copyTaskGridSelection, planTaskGridPaste, type TaskGridClipboardEnvironment } from '@/engine/taskGrid/clipboard';
+import { formatGridDateTime } from '@/engine/taskGrid/editors';
 import type { Task } from '@/types/task';
-import type { CellEditIntent } from '@/types/taskGrid';
+import type { CellEditIntent, TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
 import { createCheckKit } from './checkKit';
 
 const { eq, finish } = createCheckKit();
@@ -138,6 +148,188 @@ function manualEdit(taskId: string, value: unknown): CellEditIntent {
   const back = runGridMutation([manualEdit(e, false)]);
   eq('raster: cel uit slaagt', back.ok, true);
   eq('raster: vlag weg', taskOf(e).manuallyScheduled, undefined);
+}
+
+function gridEnvironment(taskId: string, columnIds: readonly string[]): TaskGridClipboardEnvironment {
+  const state = S();
+  const task = taskOf(taskId);
+  const columns = columnIds.map(id => taskColumnId(id));
+  const descriptors = buildTaskColumnRegistry({
+    projectId: state.project.id, activityCodeTypes: [], customFieldDefs: [], baselines: [],
+  });
+  const context: TaskColumnContext = {
+    projectId: state.project.id,
+    tasksById: new Map(state.tasks.map(candidate => [candidate.id, candidate])),
+    relationIndex: buildTaskRelationIndex(state.tasks, state.sequences, state.cpmResult),
+    assignmentsByTaskId: new Map(), resourcesById: new Map(), baselinesById: new Map(),
+    scheduleStale: state.scheduleStale, effectiveHoursPerDay: () => 8,
+  };
+  const rowIndex = createTaskGridRowIndex([{ kind: 'task', rowKey: task.id, task, depth: 0, dimmed: false }]);
+  let selection = updateGridSelection(createEmptyGridSelection(), { rowKey: task.id, columnId: columns[0] }, rowIndex, columns, 'replace');
+  if (columns.length > 1) {
+    selection = updateGridSelection(selection, { rowKey: task.id, columnId: columns[columns.length - 1] }, rowIndex, columns, 'extend');
+  }
+  return {
+    selection, rowIndex, columns: columns as readonly TaskColumnId[],
+    descriptors: new Map(descriptors.map(descriptor => [descriptor.id, descriptor])),
+    context, dateNotation: 'dmy', booleanLabels: { true: 'Ja', false: 'Nee' },
+  };
+}
+
+function paste(text: string, taskId: string, columnIds: readonly string[]): { planned: boolean; committed: boolean } {
+  const planned = planTaskGridPaste(text, gridEnvironment(taskId, columnIds));
+  if (!planned.ok) return { planned: false, committed: false };
+  return { planned: true, committed: runGridMutation([planned.value]).ok };
+}
+
+const guidanceOf = (task: Task) => ({
+  anchor: task.timephasedStartAnchor, floor: task.timephasedFinishFloor, walks: task.timephasedDurationWalks?.length ?? 0,
+});
+
+{
+  reset();
+  const a = leaf('Grondwerk', 5);
+  const b = leaf('Heien', 3);
+  S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 });
+  settle();
+  const guidance = { anchor: '2026-06-08T08:00', floor: '2026-06-12T17:00', walks: 1 };
+  const withGuidance = (id: string) => useAppStore.setState(state => {
+    const t = state.tasks.find(x => x.id === id)!;
+    t.timephasedStartAnchor = guidance.anchor;
+    t.timephasedFinishFloor = guidance.floor;
+    t.timephasedDurationWalks = [{ anchor: guidance.anchor, resourceCalendarId: 'standaard', workMinutes: 480 }];
+  });
+  withGuidance(b);
+  eq('sturing: berekende start wijkt af van het planningsanker', computedStart(taskOf(b)) !== taskOf(b).time.scheduleStart, true);
+  const pinned = { start: computedStart(taskOf(b)), finish: computedFinish(taskOf(b)) };
+
+  S().setTasksManuallyScheduled([b], true);
+  eq('sturing: aanzetten legt de berekende datums vast', [taskOf(b).time.scheduleStart, taskOf(b).time.scheduleFinish], [pinned.start, pinned.finish]);
+  eq('sturing: aanzetten bewaart het startanker, de eindvloer en de duurwandelingen', guidanceOf(taskOf(b)), guidance);
+
+  const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).tasks.find(t => t.name === 'Heien')!;
+  eq('sturing: IFC-heen-en-terug houdt de vlag', reopened.manuallyScheduled, true);
+  eq('sturing: IFC-heen-en-terug houdt het venster', [reopened.timephasedStartAnchor, reopened.timephasedFinishFloor], [guidance.anchor, guidance.floor]);
+
+  S().setTasksManuallyScheduled([b], false);
+  eq('sturing: uitzetten vindt de sturing terug', guidanceOf(taskOf(b)), guidance);
+
+  S().updateTask(b, { manuallyScheduled: true });
+  eq('sturing: paneelroute bewaart de sturing', guidanceOf(taskOf(b)), guidance);
+  S().updateTask(b, { manuallyScheduled: undefined });
+
+  const grid = runGridMutation([manualEdit(b, true)]);
+  eq('sturing: rastercel aan slaagt', grid.ok, true);
+  eq('sturing: rastercel bewaart de sturing', guidanceOf(taskOf(b)), guidance);
+
+  S().updateTask(b, { time: { ...taskOf(b).time, scheduleFinish: '2026-06-19T17:00' } });
+  eq('sturing: een echte einddatumbewerking ruimt het venster nog op', [taskOf(b).timephasedStartAnchor, taskOf(b).timephasedFinishFloor], [undefined, undefined]);
+}
+
+{
+  reset();
+  const auto = leaf('Kozijnen', 2);
+  const manual = leaf('Glas', 2);
+  settle();
+  S().setTasksManuallyScheduled([manual], true);
+  settle();
+
+  const copied = copyTaskGridSelection(gridEnvironment(auto, ['task.description', 'task.manuallyScheduled']));
+  eq('plakken: automatisch kopieert als expliciet nee', copied.ok ? copied.value.split('\t')[1] : copied.errors, 'Nee');
+  S().updateTask(auto, { description: 'Gekopieerd' });
+  const copiedAgain = copyTaskGridSelection(gridEnvironment(auto, ['task.description', 'task.manuallyScheduled']));
+  const pasted = paste(copiedAgain.ok ? copiedAgain.value : '', manual, ['task.description', 'task.manuallyScheduled']);
+  eq('plakken: rij van een automatische taak op een handmatige slaagt', pasted, { planned: true, committed: true });
+  eq('plakken: omschrijving overgenomen', taskOf(manual).description, 'Gekopieerd');
+  eq('plakken: de taak wordt automatisch', taskOf(manual).manuallyScheduled, undefined);
+
+  S().setTasksManuallyScheduled([manual], true);
+  settle();
+  const blank = paste('Leeg\t', manual, ['task.description', 'task.manuallyScheduled']);
+  eq('plakken: een lege handmatig-cel breekt het plakken niet af', blank, { planned: true, committed: true });
+  eq('plakken: leeg betekent automatisch', taskOf(manual).manuallyScheduled, undefined);
+}
+
+{
+  reset();
+  const a = leaf('Stelwerk', 4);
+  const b = leaf('Afmontage', 3);
+  S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 });
+  settle();
+  const newStart = '2026-06-22T08:00';
+  const newFinish = '2026-06-26T17:00';
+  const fmt = (iso: string) => formatGridDateTime(iso, 'dmy', '24h');
+  const columns = ['task.time.scheduleStart', 'task.manuallyScheduled', 'task.time.scheduleFinish'];
+  const pasted = paste(`${fmt(newStart)}\tJa\t${fmt(newFinish)}`, b, columns);
+  eq('plakken met datums: slaagt', pasted, { planned: true, committed: true });
+  eq('plakken met datums: handmatig', taskOf(b).manuallyScheduled, true);
+  eq('plakken met datums: geplakte start blijft staan', taskOf(b).time.scheduleStart, newStart);
+  eq('plakken met datums: geplakt einde ontgrendeld en geschreven', taskOf(b).time.scheduleFinish, newFinish);
+  S().runCPM();
+  eq('plakken met datums: na berekenen op de geplakte plek', [computedStart(taskOf(b)), computedFinish(taskOf(b))], [newStart, newFinish]);
+
+  S().undo();
+  S().undo();
+  settle();
+  const reversed = paste(`Ja\t${fmt(newStart)}`, b, ['task.manuallyScheduled', 'task.time.scheduleStart']);
+  eq('plakken met datums: omgekeerde kolomvolgorde slaagt', reversed, { planned: true, committed: true });
+  eq('plakken met datums: omgekeerde volgorde houdt dezelfde start', taskOf(b).time.scheduleStart, newStart);
+}
+
+{
+  reset();
+  const phase = leaf('Gevelbekleding', 3);
+  const child = leaf('Regelwerk', 10);
+  S().setTasksManuallyScheduled([phase], true);
+  settle();
+  S().indentTasks([child]);
+  eq('fase door inspringen: krijgt een kind', taskOf(phase).childIds, [child]);
+  eq('fase door inspringen: handmatig vervalt', taskOf(phase).manuallyScheduled, undefined);
+  eq('fase door inspringen: melding', noticeKeys().includes('notifications.manualSchedulingClearedOnPhase'), true);
+  eq('fase door inspringen: één ongedaan-stap', historyCount(), 1);
+  S().undo();
+  eq('fase door inspringen: ongedaan maken zet handmatig terug', [taskOf(phase).manuallyScheduled, taskOf(phase).childIds], [true, []]);
+  S().redo();
+  S().runCPM();
+  eq('fase door inspringen: fase eindigt met haar kind', computedFinish(taskOf(phase)), computedFinish(taskOf(child)));
+
+  const other = leaf('Plinten', 2);
+  S().setTasksManuallyScheduled([other], true);
+  settle();
+  const added = S().addTask({ name: 'Isolatie', parentId: other });
+  eq('fase door toevoegen: kind toegevoegd', taskOf(other).childIds, [added]);
+  eq('fase door toevoegen: handmatig vervalt', taskOf(other).manuallyScheduled, undefined);
+
+  reset();
+  const hammock = leaf('Steiger', 2);
+  S().setTasksManuallyScheduled([hammock], true);
+  settle();
+  S().updateTask(hammock, { isHammock: true });
+  eq('hamertaak via updateTask: hamertaak', taskOf(hammock).isHammock, true);
+  eq('hamertaak via updateTask: handmatig vervalt', taskOf(hammock).manuallyScheduled, undefined);
+  eq('hamertaak via updateTask: één stap', historyCount(), 1);
+
+  const gridHammock = leaf('Bouwlift', 2);
+  S().setTasksManuallyScheduled([gridHammock], true);
+  settle();
+  const viaGrid = runGridMutation([{ kind: 'cell-edit', taskId: gridHammock, columnId: 'task.isHammock' as CellEditIntent['columnId'], route: 'task-hammock', value: true }]);
+  eq('hamertaak via raster: slaagt', viaGrid.ok, true);
+  eq('hamertaak via raster: handmatig vervalt', [taskOf(gridHammock).isHammock, taskOf(gridHammock).manuallyScheduled], [true, undefined]);
+
+  const both = leaf('Bouwweg', 2);
+  settle();
+  S().updateTask(both, { isHammock: true, manuallyScheduled: true });
+  eq('hamertaak en handmatig tegelijk: handmatig geweigerd', [taskOf(both).isHammock, taskOf(both).manuallyScheduled], [undefined, undefined]);
+}
+
+{
+  reset();
+  const wbs = S().addTask({ name: 'WBS-kop' });
+  useAppStore.setState(state => { state.tasks.find(t => t.id === wbs)!.isSummary = true; });
+  settle();
+  const outcome = S().setTasksManuallyScheduled([wbs], true);
+  eq('lege samenvattingsrij: geweigerd als samenvatting', outcome.refused.map(r => r.refusal), ['summary']);
+  eq('lege samenvattingsrij: blijft automatisch', taskOf(wbs).manuallyScheduled, undefined);
 }
 
 finish('check-handmatig-plannen');

@@ -382,6 +382,8 @@ export type NotificationMessageKey =
   | 'notifications.manualSchedulingRefusedSummaryMany'
   | 'notifications.manualSchedulingRefusedHammock'
   | 'notifications.manualSchedulingRefusedHammockMany'
+  | 'notifications.manualSchedulingClearedOnPhase'
+  | 'notifications.manualSchedulingClearedOnPhaseMany'
   | 'notifications.assignmentsMovedToSubtask'
   | 'notifications.assignmentsMovedToSubtasks'
   | 'notifications.milestoneClearedOnPhase'

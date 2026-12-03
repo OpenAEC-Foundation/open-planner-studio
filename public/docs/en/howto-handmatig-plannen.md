@@ -17,19 +17,21 @@ The routes to *Manual*:
 - On the ribbon: *Planning › Scheduling mode › Manual*.
 - Right-click a task in the task list, the Gantt or the table and choose *Scheduling mode › Manually schedule*. This applies to the same scope as the other items in that menu.
 - Tick *Manually scheduled* in the *Properties* panel (one task).
-- Turn on the *Manually scheduled* column under *Planning* in the table.
+- Turn on the *Manually scheduled* column under *Planning* in the table. An empty cell means automatic, also when you paste.
 
 Automatic again: choose *Planning › Scheduling mode › Auto*, or *Scheduling mode › Auto schedule* in the context menu, or clear the tick. After **Calculate** the task follows its relationships, constraints and calendar again. Its start remains the starting point, its duration sets the finish.
 
 Switching a selection is one step: *Undo* (Ctrl+Z) reverts all tasks at once.
 
-In the Gantt a manually scheduled task sits between two square brackets in the text colour, on screen and in print.
+In the Gantt a manually scheduled task sits between two square brackets in the text colour, on screen and in print. For a milestone the brackets surround the diamond. When milestones on the same day share one diamond, that diamond gets brackets as soon as at least one of them is manually scheduled.
 
 Example: *Deliver window frames* follows *Shell construction* on Monday 8 June. You set it to manual. If *Shell construction* runs three working days late, *Deliver window frames* stays on 8 June after **Calculate**. *Install window frames*, which waits for the delivery, still starts after 8 June.
 
 ## Pitfalls and what the app does
 
 **A summary task or hammock.** These follow other tasks and cannot be manually scheduled. In *Properties* the tick box is then disabled with the reason below it, in the table the cell is read-only. If one is in your selection, the app still switches the other tasks and reports, for example, *'Finishing' is a summary task and cannot be manually scheduled.* Set the tasks below the phase to manual instead. A summary task that was already manually scheduled (from an import) can be set to automatic.
+
+**A manual task becomes a phase or hammock.** When a manually scheduled task gets its first subtask, by adding or indenting, the app sets it to automatic in the same step: a phase follows its subtasks. The app reports this. Turning it into a hammock also switches manual scheduling off. *Undo* restores both.
 
 **A manual task falls behind its predecessor.** The app does not move the task, not even when its predecessor now finishes after it starts. Check the dates after **Calculate**, or set the task back to automatic.
 

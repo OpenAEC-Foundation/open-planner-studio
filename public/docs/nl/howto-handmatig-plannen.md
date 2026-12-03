@@ -17,19 +17,21 @@ De routes naar *Handmatig*:
 - Op het lint: *Planning › Planningswijze › Handmatig*.
 - Rechtsklik op een taak in de takenlijst, de Gantt of de tabel en kies *Planningswijze › Handmatig plannen*. Dit geldt voor hetzelfde bereik als de andere items in dat menu.
 - Vink *Handmatig gepland* aan in het paneel *Eigenschappen* (één taak).
-- Zet in de tabel de kolom *Handmatig gepland* onder *Planning* aan.
+- Zet in de tabel de kolom *Handmatig gepland* onder *Planning* aan. Een lege cel betekent automatisch, ook als je plakt.
 
 Weer automatisch: kies *Planning › Planningswijze › Automatisch*, of *Planningswijze › Automatisch plannen* in het contextmenu, of zet het vinkje uit. Na **Bereken** volgt de taak weer zijn relaties, constraints en kalender. Zijn start blijft het vertrekpunt, zijn duur bepaalt het einde.
 
 Een selectie omzetten is één stap: *Ongedaan maken* (Ctrl+Z) zet alle taken tegelijk terug.
 
-In de Gantt staat een handmatig geplande taak tussen twee rechte haken in de tekstkleur, op het scherm en op de afdruk.
+In de Gantt staat een handmatig geplande taak tussen twee rechte haken in de tekstkleur, op het scherm en op de afdruk. Bij een mijlpaal staan de haken om het ruitje. Vallen mijlpalen op één dag samen in één ruitje, dan krijgt dat ruitje haken zodra er minstens één handmatig gepland is.
 
 Voorbeeld: *Kozijnen leveren* staat na *Ruwbouw* op maandag 8 juni. Je zet hem op handmatig. Loopt *Ruwbouw* drie werkdagen uit, dan blijft *Kozijnen leveren* na **Bereken** op 8 juni staan. *Kozijnen plaatsen*, dat op de levering wacht, begint nog steeds na 8 juni.
 
 ## Valkuilen en wat de app dan doet
 
 **Een samenvattingstaak of hammock.** Die volgen andere taken en kunnen niet handmatig gepland worden. In *Eigenschappen* is het vinkje dan uitgeschakeld met de reden eronder, in de tabel is de cel alleen-lezen. Zit er een in je selectie, dan zet de app de andere taken wel om en meldt bijvoorbeeld *'Afbouw' is een samenvattingstaak en kan niet handmatig gepland worden.* Zet de taken onder de fase op handmatig. Een samenvattingstaak die al handmatig gepland was (uit een import) kun je wel op automatisch zetten.
+
+**Een handmatige taak wordt een fase of hammock.** Krijgt een handmatig geplande taak haar eerste subtaak, door toevoegen of inspringen, dan zet de app haar in dezelfde stap op automatisch: een fase volgt haar subtaken. De app meldt dat. Maak je er een hammock van, dan gaat handmatig plannen ook uit. *Ongedaan maken* zet beide terug.
 
 **Een handmatige taak loopt achter op zijn voorganger.** De app verschuift de taak niet, ook niet als zijn voorganger nu later eindigt dan hij begint. Kijk na **Bereken** of de datums nog kloppen, of zet de taak weer op automatisch.
 

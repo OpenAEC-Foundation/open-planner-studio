@@ -32,7 +32,9 @@ import {
 } from '@/state/taskTree';
 import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
-import { isManuallyScheduled, manualSchedulingPatch, manualSchedulingRefusal, type ManualSchedulingRefusal } from '@/utils/manualScheduling';
+import {
+  applyManualScheduling, isManuallyScheduled, manualSchedulingRefusal, withManualScheduling, type ManualSchedulingRefusal,
+} from '@/utils/manualScheduling';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from '@/state/refusalNotice';
 import { headerTransfers, planDissolve } from '@/state/dissolveTasks';
@@ -743,30 +745,46 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           return false;
         }
       }
-      if ('manuallyScheduled' in updates && (updates.manuallyScheduled === true) !== isManuallyScheduled(task)) {
-        const manual = updates.manuallyScheduled === true;
-        const refusal = manualSchedulingRefusal(task, manual);
-        if (refusal) {
-          refusedNotices = manualSchedulingRefusalNotices([{ id: task.id, name: task.name, refusal }]);
-          return;
+      let mode: boolean | null = null;
+      if ('manuallyScheduled' in updates) {
+        const { manuallyScheduled, ...others } = updates;
+        updates = others;
+        const manual = manuallyScheduled === true;
+        if (manual !== isManuallyScheduled(task)) {
+          const shape = { ...task, isHammock: 'isHammock' in updates ? updates.isHammock : task.isHammock };
+          const refusal = manualSchedulingRefusal(shape, manual);
+          if (refusal) {
+            refusedNotices = manualSchedulingRefusalNotices([{ id: task.id, name: task.name, refusal }]);
+            return false;
+          }
+          mode = manual;
         }
-        const patch = manualSchedulingPatch(task, manual);
-        updates = { ...updates, ...patch, ...(patch.time ? { time: { ...patch.time, ...updates.time } } : {}) };
       }
-      const next = normalizeTaskDates(mergeTaskUpdate(task, updates), s);
-      if (updates.time && routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
+      if (updates.isHammock === true && task.isHammock !== true && isManuallyScheduled(task)) mode = false;
+      const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode), s);
+      const next = normalizeTaskDates(mergeTaskUpdate(base, updates), s);
+      if (updates.time && routeFixedWorkDurationToHours(next, base.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
         updates = { ...updates, time: { ...updates.time, ...hourSourceOf(next.time) } };
       }
       updates = normalizeTaskPatch(updates, next);
-      if (sameValue(task, next)) return false;
-      let keepsRecordedMode = s.datesAsRecorded && changesOnlyDateNeutralFields(task, next);
-      if (taskTriggerChanges(task, next).timeBase) {
-        const refusal = durationEditRefusal(task, next.time, taskCalendarHoursPerDay(next, s.calendars, s.calendar));
+      if (sameValue(base, next)) {
+        if (mode === null) return false;
+        applyManualScheduling(task, mode);
+        Object.assign(task, normalizeTaskDates(task, s));
+        return { stale: true };
+      }
+      let keepsRecordedMode = mode === null && s.datesAsRecorded && changesOnlyDateNeutralFields(base, next);
+      if (taskTriggerChanges(base, next).timeBase) {
+        const refusal = durationEditRefusal(base, next.time, taskCalendarHoursPerDay(next, s.calendars, s.calendar));
         if (refusal) {
           refusedNotices = [durationBelowDoneWorkNotice(task)];
           return false;
         }
+      }
+      if (mode !== null) {
+        applyManualScheduling(task, mode);
+        Object.assign(task, normalizeTaskDates(task, s));
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
