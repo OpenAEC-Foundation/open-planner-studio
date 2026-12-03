@@ -175,6 +175,7 @@ export interface WriterMergeIds {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
+  readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
 }
@@ -488,7 +489,8 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
   emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords);
-  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId);
+  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId,
+    tasks);
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
@@ -780,16 +782,23 @@ function writeBaselineMeta(
   activeBaselineId: string | null,
   comparedBaselineIds: readonly (string | null)[] | undefined,
   ownerHistId: number,
+  tasks: readonly Task[],
 ): void {
   if (baselines.length === 0) return;
   const json = JSON.stringify(baselines);
   const props: number[] = [];
   props.push(addLine(ctx, '_ps_baselines_json',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Baselines.Baselines)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`));
-  const baselineTaskGuids: Record<string, string> = {};
+  const raw = ctx.merge?.rawOrphanTaskGuids;
+  const liveTaskIds = raw && new Set(tasks.map(task => task.id));
+  const baselineTaskGuids: Record<string, unknown> = Object.create(null);
   for (const b of baselines) {
     for (const bt of b.tasks ?? []) {
-      if (bt.taskId) baselineTaskGuids[bt.taskId] = objectGuid(ctx, 'task', bt.taskId);
+      const id = bt.taskId;
+      if (!id) continue;
+      const rawOrphan = raw && Object.prototype.hasOwnProperty.call(raw, id) ? raw[id] : undefined;
+      baselineTaskGuids[id] = rawOrphan !== undefined && !liveTaskIds?.has(id) && !ctx.preservedGuids.has(ifcObjectSeed('task', id))
+        ? rawOrphan : objectGuid(ctx, 'task', id);
     }
   }
   if (Object.keys(baselineTaskGuids).length > 0) {
