@@ -1120,13 +1120,13 @@ async function cleanupWebSourceCopies(generations: ReadonlySet<string>): Promise
 
 let sourceCopiesUsed = false;
 const failedSourceCopies = new Set<string>();
-let restoredWebSourceIds: ReadonlySet<string> | undefined;
+let restoredWebSources: ReadonlyMap<string, 'loaded' | 'missing'> | undefined;
 let consumeHeldAfterWebRestore = false;
 
 async function prepareWebSourceCopies(input: RecoverySaveInput) {
   const deferred = new Set<string>(), failed: string[] = [], missing = new Set<string>();
   for (const document of input.documents) {
-    if (restoredWebSourceIds?.has(document.id) && !document.ifcSource) deferred.add(document.id);
+    if (restoredWebSources?.get(document.id) === 'missing' && !document.ifcSource) deferred.add(document.id);
   }
   if (!input.ifcSourceCopies?.size && deferred.size === 0) return { input, failed, deferred };
   const bindings = new Map<string, string>();
@@ -1140,7 +1140,7 @@ async function prepareWebSourceCopies(input: RecoverySaveInput) {
   for (const document of input.documents) {
     const copy = input.ifcSourceCopies?.get(document.id);
     if (!session || !copy || !document.ifcSource) continue;
-    const restored = restoredWebSourceIds?.has(document.id);
+    const restored = restoredWebSources?.has(document.id);
     if (!restored && failedSourceCopies.has(document.id)) { missing.add(document.id); continue; }
     try {
       const binding = await writeRecoverySourceCopy(docKey(session.id, document.id), document.ifcSource.sha256, copy);
@@ -1186,7 +1186,7 @@ function webIfcSourceFields(document: RecoveryDocMetadata, previous: RecoveryMan
 async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>): Promise<Set<string>> {
   const session = await webSession();
   const { id: sid, held } = session;
-  const replacingRestoredWeb = restoredWebSourceIds !== undefined;
+  const replacingRestoredWeb = restoredWebSources !== undefined;
   const unserializedIds = new Set(replacingRestoredWeb ? input.openDocumentIds : undefined);
   for (const id of deferred) unserializedIds.add(id);
   for (const document of input.documents) unserializedIds.delete(document.id);
@@ -1362,7 +1362,7 @@ async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>):
     for (const release of cleanupClaims.values()) release();
   });
   if (handoffComplete) {
-    restoredWebSourceIds = undefined;
+    restoredWebSources = undefined;
     if (consumeHeldAfterWebRestore) clearHeldWebSessions(session);
     consumeHeldAfterWebRestore = false;
   }
@@ -1488,7 +1488,7 @@ async function clearWeb(): Promise<void> {
       };
     };
   });
-  restoredWebSourceIds = undefined;
+  restoredWebSources = undefined;
   consumeHeldAfterWebRestore = false;
   clearHeldWebSessions(session);
 }
@@ -1516,7 +1516,7 @@ export function saveRecovery(input: RecoverySaveInput): Promise<ReadonlySet<stri
     if (webHoldError) throw webHoldError;
     try {
       const prepared = await prepareWebSourceCopies(input);
-      const hadRestoredWeb = restoredWebSourceIds !== undefined;
+      const hadRestoredWeb = restoredWebSources !== undefined;
       const generations = await saveWeb(prepared.input, prepared.deferred);
       webStorageProven = true;
       for (const id of prepared.failed) input.onSourceCopyFailure?.(id);
@@ -1558,7 +1558,9 @@ export function holdRecoveryForLater(restoredDocumentIds: readonly string[] = []
   return serializeRecoveryWrite(() => (isTauri() ? holdTauri(restoredDocumentIds) : quietWhenRefused(holdWeb)));
 }
 
-export function retainRestoredRecovery(docs: readonly LoadedRecoveryDoc[], mode: 'complete' | 'partial' = 'complete'): Promise<void> {
+export function retainRestoredRecovery(
+  docs: readonly LoadedRecoveryDoc[], mode: 'complete' | 'partial' = 'complete', loadedSourceIds?: ReadonlySet<string>,
+): Promise<void> {
   return serializeRecoveryWrite(async () => {
     if (isTauri()) {
       if (mode === 'partial') {
@@ -1575,7 +1577,9 @@ export function retainRestoredRecovery(docs: readonly LoadedRecoveryDoc[], mode:
         });
       }
     } else {
-      restoredWebSourceIds = new Set(docs.filter(doc => doc.ifcSource && doc.sourceCopyDocumentKey).map(doc => doc.id));
+      restoredWebSources = new Map(docs.filter(doc => doc.ifcSource && doc.sourceCopyDocumentKey).map(doc => [
+        doc.id, loadedSourceIds && !loadedSourceIds.has(doc.id) ? 'missing' : 'loaded',
+      ]));
       consumeHeldAfterWebRestore = mode === 'complete';
       if (mode === 'partial') await quietWhenRefused(holdWeb);
     }
@@ -1583,5 +1587,5 @@ export function retainRestoredRecovery(docs: readonly LoadedRecoveryDoc[], mode:
 }
 
 export function recoveryHandoffPending(): boolean {
-  return restoredIfc.size > 0 || restoredWebSourceIds !== undefined;
+  return restoredIfc.size > 0 || restoredWebSources !== undefined;
 }

@@ -103,9 +103,11 @@ export function useRecoveryRestore(): RecoveryRestore {
                   : [];
                 setRecovery(null);
                 restoredAny = restored.length > skipped.length;
-                const accepted = new Set(restored.filter(doc => !skipped.includes(doc.id)).map(doc => doc.id));
-                await retainRestoredRecovery(loaded.docs.filter(doc => accepted.has(doc.id)),
-                  failed === 0 && skipped.length === 0 ? 'complete' : 'partial');
+                const accepted = restored.filter(doc => !skipped.includes(doc.id));
+                const acceptedIds = new Set(accepted.map(doc => doc.id));
+                const loadedSourceIds = new Set(accepted.filter(doc => doc.sourceRestored).map(doc => doc.id));
+                await retainRestoredRecovery(loaded.docs.filter(doc => acceptedIds.has(doc.id)),
+                  failed === 0 && skipped.length === 0 ? 'complete' : 'partial', loadedSourceIds);
               } catch (err) {
                 console.error('Recovery: herstellen mislukt — snapshots blijven staan:', err);
                 if (!notifyRecoveryError(err, useAppStore.getState().notify)) useAppStore.getState().notify({

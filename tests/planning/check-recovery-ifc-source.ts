@@ -395,7 +395,7 @@ async function main(): Promise<void> {
       assert.equal(held.docs[0]?.sourceCopyDocumentKey, sourceCopyDocumentKey);
       const recovered = await restore(held);
       assert.equal(recovered.getState().ifcSource?.sha256, sha, 'de uitgestelde bronkopie is werkelijk gebruikt');
-      await retainRestoredRecovery(held.docs);
+      await retainRestoredRecovery(held.docs, 'complete', new Set([id]));
       durationEdit(recovered);
       const writesBeforeReplacement: number = copyWrites;
       const replacement = await tick(recovered, false);
@@ -469,7 +469,7 @@ async function main(): Promise<void> {
       recovered = await restore(held);
       assert.equal(recovered.getState().foreignSourceMark?.sourceMissing, true, disposition);
     } finally { failSourceRead = false; }
-    await retainRestoredRecovery(held.docs);
+    await retainRestoredRecovery(held.docs, 'complete', new Set());
     recovered.getState().newDocument();
     const healthy = recovered.getState().activeDocumentId;
     recovered.getState().addTask({ name: 'De tweede planning blijft schrijfbaar' });
