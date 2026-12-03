@@ -3,10 +3,8 @@ export interface FileFilter {
   extensions: string[];
 }
 
-export type FileRef =
-  | { kind: 'path'; path: string }
-  | { kind: 'handle'; handle: FileSystemFileHandle }
-  | { kind: 'site'; id: string };
+import type { FileRef } from './fileRef';
+export type { FileRef } from './fileRef';
 
 export interface SaveTargetFields {
   filePath: string | null;

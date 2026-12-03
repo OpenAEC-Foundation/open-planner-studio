@@ -17,26 +17,17 @@ import { sourceTargetContentOfHandle, type SourceTargetContent } from './sourceT
 import { knownTargetContentOfHandle } from './knownTargetContent';
 import type { TargetFingerprint } from '@/state/documentContractTypes';
 import type {
-  FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, PickedSaveTarget,
+  FileData, FileFilter, OpenDialogOpts, OpenedFile, PickedSaveTarget,
   RefuseBeforePlace, SaveDialogOpts, SaveOutcome, SaveTargetCheck, SaveTargetFields,
 } from './fileAccessTypes';
 export type {
-  FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, PickedSaveTarget,
+  FileData, FileFilter, OpenDialogOpts, OpenedFile, PickedSaveTarget,
   RefuseBeforePlace, SaveDialogOpts, SaveOutcome, SaveTargetCheck, SaveTargetFields,
 } from './fileAccessTypes';
+import type { FileRef } from './fileRef';
 
-export function sameFileRefSync(a: FileRef, b: FileRef): boolean {
-  if (a.kind === 'path' && b.kind === 'path') return a.path === b.path;
-  if (a.kind === 'site' && b.kind === 'site') return a.id === b.id;
-  return a.kind === 'handle' && b.kind === 'handle' && a.handle === b.handle;
-}
-
-export async function sameFileRef(a: FileRef, b: FileRef): Promise<boolean> {
-  if (a.kind === 'handle' && b.kind === 'handle') {
-    try { return await a.handle.isSameEntry(b.handle); } catch { return sameFileRefSync(a, b); }
-  }
-  return sameFileRefSync(a, b);
-}
+export { sameFileRef, sameFileRefSync } from './fileRef';
+export type { FileRef } from './fileRef';
 
 export function saveTargetRef(doc: SaveTargetFields, tauri: boolean = isTauri()): FileRef | null {
   if (doc.siteFileId) return { kind: 'site', id: doc.siteFileId };
