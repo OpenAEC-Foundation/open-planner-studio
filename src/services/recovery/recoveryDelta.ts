@@ -225,6 +225,7 @@ export class RecoveryDeltaTracker {
       activeDocumentId,
       documents: documents.map(document => this.manifestDocument(document)),
       upserts,
+      ...(this.skipped.size > 0 ? { skippedDocumentIds: new Set(this.skipped) } : {}),
       ...(archives.size > 0 ? { archives } : {}),
       ifcSourceCopies: new Map(documents.flatMap(d => d.sourceCopy ? [[d.id, d.sourceCopy] as const] : [])),
     };

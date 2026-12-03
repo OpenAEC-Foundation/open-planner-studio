@@ -17,9 +17,10 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearRecovery, holdRecoveryForLater, loadRecovery, retainRestoredRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
-import { recoverySnapshotInput } from '@/services/recovery/recoverySnapshotInput';
+import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { ownRecoveryNames } from '@/services/recovery/recoveryPaths';
@@ -500,6 +501,64 @@ async function main(): Promise<void> {
     await clearRecovery();
   }
   console.log('PROEF 1575 web: nieuwe bewerkingen en het bewezen model heropenen ook bij schrijfweigering na een wijziging van de sitebasis.');
+
+  {
+    const siteId = 'site-herstel-bij-overgeslagen-kalender';
+    const model = await openAt(bytes, { kind: 'site', id: siteId });
+    model.setState(s => { s.siteFileVersion = 'basisversie-model'; });
+    durationEdit(model);
+    const offered = await tick(model);
+    const [original] = offered.docs;
+    assert(original.ifcSource?.copyBinding && original.sourceCopyDocumentKey);
+    const oldRef = sourceCopyReferenceKey(original.sourceCopyDocumentKey, original.ifcSource.sha256, original.ifcSource.copyBinding);
+    const restored = await restore(offered);
+    await retainRestoredRecovery(offered.docs, 'complete', new Set([original.id]));
+    const changedSource = new Uint8Array(bytes.byteLength + 1);
+    changedSource.set(bytes);
+    changedSource[bytes.byteLength] = 10;
+    restored.setState(s => {
+      assert(s.ifcSource?.foreign);
+      s.ifcSource = castDraft({ ...s.ifcSource, bytes: changedSource, sha256: hash(changedSource) });
+      s.siteFileVersion = 'basisversie-na-vervanging';
+    });
+    const lastSaved = 'Laatste planning vóór de onschrijfbare kalender';
+    restored.getState().setProject({ description: lastSaved });
+    restored.getState().newDocument();
+    const healthy = restored.getState().activeDocumentId;
+    const tracker = new RecoveryDeltaTracker();
+    failSourceReference = true;
+    let first;
+    try { first = await tick(restored, true, tracker); }
+    finally { failSourceReference = false; }
+    const backup = first.docs.find(doc => doc.id !== original.id && doc.ifcSource?.sha256 === original.ifcSource?.sha256);
+    assert(backup && copyRefs().has(oldRef), 'de vorige planning met model is vóór de overgeslagen ronde aanwezig');
+
+    restored.getState().switchDocument(original.id);
+    const rejectedDescription = 'Planning met een onschrijfbare kalender';
+    restored.getState().setProject({ description: rejectedDescription });
+    restored.getState().switchDocument(healthy);
+    restored.getState().addTask({ name: 'Het andere tabblad schrijft door' });
+    const docs = restored.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+    let refused = 0;
+    assert.equal(await runRecoveryTick(tracker, healthy, docs, async (source, identities) => {
+      if (source.project.description === rejectedDescription) { refused++; throw new IfcCalendarTimePrecisionError(450.01); }
+      return writeRecoverySnapshot(recoverySnapshotInput(source, identities));
+    }), true);
+    assert.equal(refused, 1, 'alleen de gewijzigde modelplanning wordt overgeslagen');
+    const afterSkip = await loadRecovery();
+    assert(copyRefs().has(oldRef) && sourceStore().has(original.ifcSource.sha256), 'de overgeslagen ronde bewaart de oude modelverwijzing en bron');
+    const reopened = await restore(afterSkip);
+    const restoredDocs = new Map(reopened.getState().getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
+    assert.deepEqual(restoredDocs.get(backup.id)?.ifcSource?.bytes, bytes, 'de aparte kopie opent nog met het volledige model');
+    assert.equal(restoredDocs.get(original.id)?.project.description, lastSaved, 'de laatste opgeslagen planning komt terug');
+    assert.equal(restoredDocs.get(original.id)?.siteFileId, null, 'de overgeslagen opslag bindt geen onbewezen site');
+    assert(restoredDocs.get(healthy)?.tasks.some(task => task.name === 'Het andere tabblad schrijft door'));
+
+    const replacement = await tick(restored, true, tracker);
+    assert(!replacement.docs.some(doc => doc.id === backup.id), 'pas de vastgelegde bronvervanging ruimt de aparte kopie op');
+    assert(!copyRefs().has(oldRef), 'de oude modelverwijzing komt pas na de vervanging vrij');
+    await clearRecovery();
+  }
 
   for (const disposition of ['huidig', 'uitgesteld'] as const) {
     const siteId = 'site-herstel-' + disposition, siteVersion = 'basisversie-voor-herstel';

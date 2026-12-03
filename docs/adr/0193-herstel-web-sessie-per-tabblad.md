@@ -48,6 +48,7 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
   planning. Alleen een kopie met dezelfde bevestigde bronhash mag daarbij het model leveren. Het sitedoel blijft
   alleen gebonden als ook het sitebestand en de basisversie overeenkomen. Is de bron gewijzigd, dan biedt herstel
   de vorige planning met model als aparte kopie aan totdat de nieuwe bronverwijzing is opgeslagen.
+  Een schrijfronde die het nog geopende document overslaat, neemt zijn vastgelegde planning en modelkopie mee.
   Een geslaagde bronvervanging, het sluiten van het document of expliciet verwerpen maakt de oude verwijzing
   vrij. Het opruimen toetst daarvoor ook de verwijzingen die andere manifesten nog gebruiken.
   Zolang een tabblad een uitgestelde generatie claimt, verloopt die generatie ook bij schrijfrondes van
