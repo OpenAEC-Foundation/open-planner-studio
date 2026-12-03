@@ -1,4 +1,4 @@
-import { sameFileRef, type FileRef } from './index';
+import { sameFileRef, type FileRef } from './fileRef';
 import { idbDelete, idbGetAll, openDb } from '@/utils/idb';
 import { generateId } from '@/utils/id';
 import { basename } from '@/utils/filePath';
