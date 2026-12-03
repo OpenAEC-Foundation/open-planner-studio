@@ -156,7 +156,8 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
 {
   const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const model = { ...doc('1575-gedeeltelijk-model'), ifcSource: { sha256, byteLength: bytes.byteLength, foreign: true as const } };
+  const model = { ...doc('1575-gedeeltelijk-model'), isDirty: false,
+    ifcSource: { sha256, byteLength: bytes.byteLength, foreign: true as const } };
   const skipped = doc('1575-gedeeltelijk-overgeslagen');
   const healthy = doc('1575-gedeeltelijk-gezond');
   const copies = new Map([[model.id, { bytes, siteFileId: null, siteFileVersion: null }]]);
@@ -194,6 +195,7 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
     const backup = offered.find(document => document.id !== model.id && document.ifcSource?.sha256 === sha256);
     backupId = backup?.id;
     eq('1575 gedeeltelijk: de vorige planning met model blijft apart beschikbaar', backup?.ifc, model.ifc);
+    eq('1575 gedeeltelijk: de losgekoppelde kopie vraagt om opslaan', backup?.isDirty, true);
     const old = backup?.sourceCopyDocumentKey;
     eq('1575 gedeeltelijk: de oorspronkelijke bronbytes zijn opnieuw leesbaar',
       old && (await readRecoverySourceCopy(old, sha256))?.bytes.byteLength, bytes.byteLength);
