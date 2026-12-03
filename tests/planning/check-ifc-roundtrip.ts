@@ -19,7 +19,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { crewEdgeResources } from './ifcCrewIndexFixture';
-import { attachFixturePropertySet, COST_RESOURCE_NAMES, fixture, nextFixtureStepId, plainTime, RMember, splitWindowSets, TM, TX } from './ifcRoundtripFixture';
+import {
+  attachFixturePropertySet, COST_RESOURCE_NAMES, fixture, nextFixtureStepId, plainTime, RMember, splitWindowSets, TM, TX,
+  type WindowKeys,
+} from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };

@@ -310,7 +310,7 @@ export const attachFixturePropertySet = (lines: string[], set: string, relation:
       .replace(',#' + setId + ');', ',#' + psetId + ');'),
   );
 };
-type WindowKeys = readonly (readonly [source: number, destination: number | string])[];
+export type WindowKeys = readonly (readonly [source: number, destination: number | string])[];
 export const splitWindowSets = (ifc: string, groups: readonly (WindowKeys | 'same-property')[]) => {
   const lines = ifc.split('\n');
   const line = lines.findIndex(text => /IFCPROPERTYSINGLEVALUE\('Windows',/.test(text));
