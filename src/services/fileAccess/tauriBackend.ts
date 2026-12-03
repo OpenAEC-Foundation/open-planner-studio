@@ -185,9 +185,12 @@ export async function saveDataToPathTauri(savedPath: string, data: FileData, opt
   return { ref: { kind: 'path', path: savedPath }, name: basename(savedPath) };
 }
 
-export async function saveToRefTauri(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export async function saveToRefTauri(
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
+  verifyBeforePlace?: () => Promise<boolean>,
+): Promise<boolean> {
   if (ref.kind !== 'path') return false;
-  return writeUserFileTauri(ref.path, data, refuseBeforePlace);
+  return writeUserFileTauri(ref.path, data, refuseBeforePlace, verifyBeforePlace);
 }
 
 export async function saveNewBytesDialogTauri(

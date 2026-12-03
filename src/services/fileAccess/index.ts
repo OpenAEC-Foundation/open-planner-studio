@@ -193,9 +193,12 @@ export function saveNewBytesToRef(ref: FileRef, bytes: Uint8Array, refuseBeforeP
 
 export function saveToRef(
   ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
+  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
+  return isTauri()
+    ? saveToRefTauri(ref, data, refuseBeforePlace, verifyBeforePlace)
+    : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
 }
 
 export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {

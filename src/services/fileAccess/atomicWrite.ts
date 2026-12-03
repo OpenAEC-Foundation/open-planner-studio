@@ -81,6 +81,7 @@ export function isForbiddenPathError(err: unknown): boolean {
 
 export async function replaceUserFile<D>(
   fs: UserFileFs<D>, path: string, data: D, refuseBeforePlace?: RefuseBeforePlace | null,
+  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   const refused = () => refuseBeforePlace?.() === true;
   let info: Awaited<ReturnType<UserFileFs<D>['lstat']>> | null = null;
@@ -89,7 +90,7 @@ export async function replaceUserFile<D>(
   } catch {
   }
   if (info && (info.isSymlink || (info.nlink ?? 1) > 1)) {
-    if (refused()) return false;
+    if ((verifyBeforePlace && !(await verifyBeforePlace())) || refused()) return false;
     await fs.write(path, data);
     return true;
   }
@@ -106,13 +107,20 @@ export async function replaceUserFile<D>(
       throw err.cause;
     }
     if (isForbiddenPathError(err)) {
-      if (refused()) return false;
+      if ((verifyBeforePlace && !(await verifyBeforePlace())) || refused()) return false;
       await fs.write(path, data);
       return true;
     }
     throw err;
   }
-  if (refused()) {
+  let canRename: boolean;
+  try {
+    canRename = (!verifyBeforePlace || await verifyBeforePlace()) && !refused();
+  } catch (error) {
+    await removeOwnTemp();
+    throw error;
+  }
+  if (!canRename) {
     await removeOwnTemp();
     return false;
   }
@@ -120,7 +128,7 @@ export async function replaceUserFile<D>(
     await fs.rename(tmp, path);
   } catch {
     await removeOwnTemp();
-    if (refused()) return false;
+    if ((verifyBeforePlace && !(await verifyBeforePlace())) || refused()) return false;
     await fs.write(path, data);
   }
   return true;
@@ -151,11 +159,14 @@ export async function writeUserTextFileTauri(path: string, text: string): Promis
   await writeUserFileTauri(path, text);
 }
 
-export async function writeUserFileTauri(path: string, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export async function writeUserFileTauri(
+  path: string, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
+  verifyBeforePlace?: () => Promise<boolean>,
+): Promise<boolean> {
   const fs = await import('@tauri-apps/plugin-fs');
   return typeof data === 'string'
-    ? replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o)), path, data, refuseBeforePlace)
-    : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace);
+    ? replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o)), path, data, refuseBeforePlace, verifyBeforePlace)
+    : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace, verifyBeforePlace);
 }
 
 type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {

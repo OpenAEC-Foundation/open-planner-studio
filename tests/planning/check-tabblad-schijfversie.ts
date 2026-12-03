@@ -488,14 +488,15 @@ for (const route of [
 
 for (const route of [
   'mapalias', 'gelijke kopie', 'verschillende inhoud', 'onleesbaar tweede pad', 'latere schijfwijziging', 'verdwenen doel via mapalias',
+  'externe wijziging met POSIX-bestands-ID', 'mapalias verlegd tijdens schrijven',
 ] as const) {
-  await check(`1814, Windows zonder bestands-ID en met ongewijzigd doel bij aanvang: ${route}`, async () => {
+  await check(`1814, wachtend bureaubladbestand: ${route}`, async () => {
     const data = plainBytes();
     const different = new TextEncoder().encode(new TextDecoder().decode(data).replace('Zuidas Office Building', 'andere Office Building'));
     assert.equal(different.byteLength, data.byteLength);
     assert.notEqual(sha(different), sha(data));
     const workDir = mkdtempSync(join(dir, 'wachtende-windows-opslag-'));
-    const pathB = join(workDir, 'werkelijk.ifc');
+    let pathB = join(workDir, 'werkelijk.ifc');
     writeFileSync(pathB, route === 'verschillende inhoud' || route === 'latere schijfwijziging' ? different : data);
     let pathA = join(workDir, 'wachtend.ifc');
     const missing = route === 'verdwenen doel via mapalias';
@@ -506,8 +507,21 @@ for (const route of [
       pathA = join(junction, basename(pathB));
     } else writeFileSync(pathA, data);
 
+    const retarget = route === 'mapalias verlegd tijdens schrijven';
+    const externalChange = route === 'externe wijziging met POSIX-bestands-ID';
+    const junction = workDir + '-peer';
+    if (retarget) {
+      const otherDir = mkdtempSync(join(dir, 'wachtende-peer-'));
+      writeFileSync(join(otherDir, basename(pathA)), different);
+      symlinkSync(otherDir, junction, 'junction');
+      pathB = join(junction, basename(pathA));
+    }
+    const colleagueTask = 'Nieuwe taaktekst van collega';
+    const colleagueBytes = new TextEncoder().encode(new TextDecoder().decode(data).replace("'Set up site'", "'" + colleagueTask + "'"));
+    assert.notEqual(sha(colleagueBytes), sha(data));
+
     const ipc = desktop();
-    ipc.faults.noIdentity = true;
+    ipc.faults.noIdentity = !externalChange;
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     let earlierWrite: Promise<void> | undefined;
@@ -527,8 +541,16 @@ for (const route of [
       const beforeA = onDisk(pathA);
       const beforeB = onDisk(pathB);
       if (missing) rmSync(pathB);
+      if (externalChange) writeFileSync(pathA, colleagueBytes);
       let readOwn = false;
+      let removedTemp: string | undefined;
       ipc.faults.onCall = (command, path) => {
+        if (retarget && !removedTemp && path?.endsWith('.ops-save.tmp')
+          && (command === 'plugin:fs|write_file' || command === 'plugin:fs|write_text_file')) {
+          removedTemp = path;
+          rmSync(junction);
+          symlinkSync(workDir, junction, 'junction');
+        }
         if (route === 'onleesbaar tweede pad' && command === 'plugin:fs|read_file' && path === pathB) {
           throw new Error('Bestand kan niet worden gelezen');
         }
@@ -544,6 +566,13 @@ for (const route of [
       const afterA = existsSync(pathA) ? onDisk(pathA) : null;
       const dirtyA = store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty;
       assert.equal(store.getState().activeDocumentId, b);
+      if (retarget) {
+        assert(removedTemp && !existsSync(removedTemp), 'de mapalias wijzigt tijdens het schrijven en de tijdelijke kopie wordt opgeruimd');
+      }
+      if (externalChange) {
+        const disk = await readIfcFromText(readFileSync(pathA, 'utf8'));
+        assert(disk.tasks.some(task => task.name === colleagueTask), 'de wijziging van de collega staat na heropenen nog op schijf');
+      }
       store.getState().addTask({ name: 'Latere wijziging van B' });
       assert.equal(await ctrlS(store), true);
       const reopenedB = await readIfcFromText(readFileSync(pathB, 'utf8'));
@@ -556,16 +585,16 @@ for (const route of [
         assert(reopenedA.tasks.some(task => task.name === 'Wachtende wijziging van A'));
         assert.deepEqual(errors(store), []);
       } else {
-        const changed = route === 'latere schijfwijziging';
-        const expected = missing ? null : changed ? print(different) : beforeA;
+        const changed = route === 'latere schijfwijziging' || externalChange;
+        const expected = missing ? null : externalChange ? print(colleagueBytes) : changed ? print(different) : beforeA;
         assert.deepEqual(afterA, expected);
         const error = store.getState().ui.notifications.find(n => n.severity === 'error');
         assert.equal(error?.messageKey, missing ? 'notifications.ifcForeignTargetGone'
           : changed ? 'notifications.ifcForeignTargetChanged' : 'notifications.saveFailed');
         if (!missing && !changed) assert.equal(error?.detail, basename(pathA));
       }
-      if (!sameDestination) assert.deepEqual(onDisk(pathA), afterA, 'B schrijft alleen naar zijn eigen doel');
-      else assert.deepEqual(beforeA, beforeB, 'beide tabbladen begonnen met dezelfde schijfversie');
+      if (sameDestination) assert.deepEqual(beforeA, beforeB, 'beide tabbladen begonnen met dezelfde schijfversie');
+      else if (!retarget) assert.deepEqual(onDisk(pathA), afterA, 'B schrijft alleen naar zijn eigen doel');
     } finally {
       release();
       await Promise.allSettled([earlierWrite, waiting]);
@@ -573,6 +602,41 @@ for (const route of [
     }
   });
 }
+
+await check('1814, onbekende browserhandle met alleen een vingerafdruk voor het wachtende tabblad', async () => {
+  const data = plainBytes();
+  const activeHandle = newHandle(data);
+  const queuedHandle = new FakeHandle(activeHandle.name);
+  const { store } = await openAt(handleRef(activeHandle), data, undefined, false);
+  const b = store.getState().activeDocumentId;
+  assert.equal(known(store, b), null);
+  const failIdentity = async () => { throw new DOMException('onbeschikbaar', 'NotAllowedError'); };
+  activeHandle.isSameEntry = queuedHandle.isSameEntry = failIdentity;
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'Dezelfde planning.ifc', content: '', bytes: data, ref: handleRef(queuedHandle) });
+  const a = store.getState().activeDocumentId;
+  assert.notEqual(a, b);
+  assert.deepEqual(known(store, a), onHandle(queuedHandle));
+  store.getState().addTask({ name: 'Wachtende wijziging via A' });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const earlierWrite = runProjectFileWrite(() => gate, () => undefined);
+  const waiting = ctrlS(store);
+  try {
+    assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
+    store.getState().switchDocument(b);
+  } finally { release(); }
+  await earlierWrite;
+  const saved = await waiting;
+  const afterA = onHandle(activeHandle);
+  const dirtyA = store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty;
+  store.getState().addTask({ name: 'Latere wijziging via B' });
+  assert.equal(await ctrlS(store), true);
+  const disk = await readIfcFromText(new TextDecoder().decode(handleFiles.get(activeHandle.name)));
+  assert(disk.tasks.some(task => task.name === 'Latere wijziging via B'));
+  assert(!disk.tasks.some(task => task.name === 'Wachtende wijziging via A'));
+  assert.deepEqual([saved, dirtyA, afterA, errors(store)], [false, true, print(data), ['notifications.saveFailed']]);
+});
 
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
