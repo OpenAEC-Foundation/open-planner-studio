@@ -51,6 +51,7 @@ export interface ProgressCurveResult {
   weighting: ProgressCurveWeighting;
   cost?: ProgressCurveCost;
   costMissing: boolean;
+  costNotPositiveTotal?: number;
   statusDate: string;
   statusDateMissing: boolean;
   hasBaseline: boolean;
@@ -147,7 +148,7 @@ function curveOver(
     const win = windowOf(it);
     if (!win) continue;
     const scale = valueScale(it);
-    if (it.weight * scale <= 0) continue;
+    if (!(scale > 0)) continue;
     const i0 = Math.max(0, Math.ceil((isoDayNumber(win.start) - first) / step));
     const iFull = Math.max(0, Math.ceil((isoDayNumber(win.finish) - first) / step));
     for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += earnedIn(it, win, scale, samples[i]);
@@ -156,7 +157,7 @@ function curveOver(
   let acc = 0;
   return sums.map((v, i) => {
     acc += full[i];
-    return totalWeight > 0 ? Math.min(100, ((v + acc) / totalWeight) * 100) : 0;
+    return totalWeight > 0 ? ((v + acc) / totalWeight) * 100 : 0;
   });
 }
 
@@ -176,6 +177,22 @@ function win(start: string | undefined, finish: string | undefined, timing: Wind
   return f < s
     ? { start: s, finish: s, startAt: start, finishAt: start, timing }
     : { start: s, finish: f, startAt: start, finishAt: finish, timing };
+}
+
+const NET_ZERO_TOLERANCE = 1e-9;
+
+const PERCENT_TICK_STEP = 25;
+
+export function curvePercentTicks(curves: readonly (readonly CurvePoint[] | undefined)[]): number[] {
+  let lo = 0;
+  let hi = 100;
+  for (const c of curves) for (const p of c ?? []) {
+    lo = Math.min(lo, p.pct);
+    hi = Math.max(hi, p.pct);
+  }
+  const ticks: number[] = [];
+  for (let v = Math.floor(lo / PERCENT_TICK_STEP) * PERCENT_TICK_STEP; v <= Math.ceil(hi / PERCENT_TICK_STEP) * PERCENT_TICK_STEP; v += PERCENT_TICK_STEP) ticks.push(v);
+  return ticks;
 }
 
 function round2(n: number): number {
@@ -222,18 +239,33 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
   let hasProgress = false;
   const started = (t: Task) => t.time.completion > 0 || progressState(t) !== 'notStarted';
   for (const t of leaves) if (started(t)) hasProgress = true;
-  for (const t of costs ? ctx.tasks : leaves) {
-    const cost = costs?.byTask.get(t.id);
-    const weight = costs ? cost?.total ?? 0 : durationDays(ctx, t);
-    if (!(weight > 0)) continue;
-    const item: Weighted = {
-      task: t, weight, work: cost?.work ?? EVEN_COST_SHAPE, span: cost?.span ?? EVEN_COST_SHAPE, placed: cost?.placed ?? EVEN_COST_SHAPE,
-      measure: cost?.measure, eng: engines.forTask(t),
-    };
-    if (costs && started(t)) hasProgress = true;
+  const pushItem = (task: Task, weight: number, shapes: Pick<Weighted, 'work' | 'span' | 'placed' | 'measure'>) => {
+    const item: Weighted = { task, weight, ...shapes, eng: engines.forTask(task) };
     items.push(item);
     totalWeight += weight;
-    actualSum += earned(item, item.work, 1, clamp(progressState(t) === 'complete' ? 1 : t.time.completion, 0, 1));
+    actualSum += earned(item, item.work, 1, clamp(progressState(task) === 'complete' ? 1 : task.time.completion, 0, 1));
+  };
+  if (costs) {
+    for (const t of ctx.tasks) {
+      const cost = costs.byTask.get(t.id);
+      if (!cost) continue;
+      if (started(t)) hasProgress = true;
+      for (const part of cost.parts) pushItem(t, part.amount, { work: part.work, span: part.span, placed: part.placed, measure: cost.measure });
+    }
+  } else {
+    for (const t of leaves) {
+      const weight = durationDays(ctx, t);
+      if (weight > 0) pushItem(t, weight, { work: EVEN_COST_SHAPE, span: EVEN_COST_SHAPE, placed: EVEN_COST_SHAPE });
+    }
+  }
+  const grossWeight = items.reduce((sum, it) => sum + Math.abs(it.weight), 0);
+  const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight > grossWeight * NET_ZERO_TOLERANCE)
+    ? (Math.abs(totalWeight) > grossWeight * NET_ZERO_TOLERANCE ? totalWeight : 0)
+    : undefined;
+  if (costNotPositiveTotal !== undefined) {
+    items.length = 0;
+    totalWeight = 0;
+    actualSum = 0;
   }
 
   const earlyWin = (w: Weighted) => win(taskStart(w.task), taskFinish(w.task));
@@ -368,6 +400,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
       ? { total: totalWeight, planned: (plannedPct / 100) * totalWeight, actual: actualSum }
       : undefined,
     costMissing: !!costs && !(totalWeight > 0),
+    ...(costNotPositiveTotal !== undefined ? { costNotPositiveTotal } : {}),
     statusDate: ref,
     statusDateMissing,
     hasBaseline,
@@ -376,7 +409,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     actualPct: round1(actualPct),
     hasProgress,
     hasLateDates,
-    weightedTasks: items.length,
+    weightedTasks: new Set(items.map(it => it.task.id)).size,
     axis,
     plannedCurve,
     earlyCurve,

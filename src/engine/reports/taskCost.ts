@@ -7,10 +7,11 @@ import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMea
 import { isPinnedComplete } from '@/engine/scheduler/duration';
 import { taskAxisMinutes } from '@/engine/contour/contourEngine';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { isCostResource, type Resource, type ResourceAssignment } from '@/types/resource';
+import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task, TaskSplitGap, TaskTimephasedContour } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { parseDate } from '@/utils/dateUtils';
+import { fixedCost, workCost } from '@/utils/resourceCostTotals';
 import type { ReportContext } from './reportCommon';
 
 export interface CostShape {
@@ -20,12 +21,17 @@ export interface CostShape {
 
 export type CostWorkMeasure = 'minutes' | 'workdays';
 
-export interface TaskCost {
-  total: number;
-  measure: CostWorkMeasure;
+export interface CostPart {
+  amount: number;
   work: CostShape;
   span: CostShape;
   placed: CostShape;
+}
+
+export interface TaskCost {
+  total: number;
+  measure: CostWorkMeasure;
+  parts: readonly CostPart[];
 }
 
 export interface ProjectCosts {
@@ -208,6 +214,8 @@ function spanShapes(pieces: readonly SpanPiece[], work: CostShape): { span: Cost
   return { span: closed(span), placed: closed(placed) };
 }
 
+interface SignedAxis { debit: AxisPart[]; credit: AxisPart[] }
+
 export function computeTaskCosts(
   ctx: Pick<ReportContext, 'tasks' | 'resources' | 'assignments' | 'calendar' | 'calendars'>,
   loadOptions: LoadOptions,
@@ -216,44 +224,51 @@ export function computeTaskCosts(
   const leafIds = new Set(ctx.tasks.filter(t => t.childIds.length === 0).map(t => t.id));
   const taskById = new Map(ctx.tasks.map(t => [t.id, t]));
   const engines = createTaskEngineCache(ctx.calendars as WorkCalendar[], ctx.calendar);
-  const partsByTask = new Map<string, AxisPart[]>();
-  const add = (taskId: string, parts: readonly AxisPart[], cost: number) => {
+  const axisByTask = new Map<string, SignedAxis>();
+  const add = (taskId: string, parts: readonly AxisPart[], cost: number | undefined) => {
+    if (cost === undefined || !Number.isFinite(cost) || cost === 0) return;
     const sum = parts.reduce((s, p) => s + p.amount, 0);
-    const own = partsByTask.get(taskId) ?? [];
-    partsByTask.set(taskId, own);
-    for (const p of sum > 0 ? parts : WHOLE_AXIS) own.push({ from: p.from, to: p.to, amount: cost * (p.amount / (sum > 0 ? sum : 1)) });
+    const own = axisByTask.get(taskId) ?? { debit: [], credit: [] };
+    axisByTask.set(taskId, own);
+    const side = cost > 0 ? own.debit : own.credit;
+    for (const p of sum > 0 ? parts : WHOLE_AXIS) side.push({ from: p.from, to: p.to, amount: Math.abs(cost) * (p.amount / (sum > 0 ? sum : 1)) });
   };
 
   computeResourceLoad(
     ctx.resources as Resource[], ctx.assignments as ResourceAssignment[], ctx.tasks as Task[],
     ctx.calendar, ctx.calendars as WorkCalendar[], loadOptions,
     (assignment, { units, contour }, hours) => {
-      const rate = resourceById.get(assignment.resourceId)?.costPerHour;
-      if (rate == null || !(rate > 0) || !(hours > 0)) return;
+      const cost = workCost(resourceById.get(assignment.resourceId), hours);
+      if (cost === undefined || cost === 0) return;
       const task = taskById.get(assignment.taskId);
       const booked = units.reduce((sum, u) => sum + Math.max(0, u), 0);
       const parts = task && booked > 0 ? assignmentParts(task, assignment, contour, engines.forTask(task), units) : WHOLE_AXIS;
-      add(assignment.taskId, parts, hours * rate);
+      add(assignment.taskId, parts, cost);
     },
   );
 
   for (const a of ctx.assignments) {
-    if (!leafIds.has(a.taskId) || !isCostResource(resourceById.get(a.resourceId))) continue;
-    if (a.costAmount !== undefined && a.costAmount > 0) add(a.taskId, WHOLE_AXIS, a.costAmount);
+    if (leafIds.has(a.taskId)) add(a.taskId, WHOLE_AXIS, fixedCost(resourceById.get(a.resourceId), a));
   }
 
   const byTask = new Map<string, TaskCost>();
   let total = 0;
-  for (const [taskId, parts] of partsByTask) {
-    const taskTotal = parts.reduce((sum, p) => sum + p.amount, 0);
-    if (!(taskTotal > 0)) continue;
-    total += taskTotal;
+  for (const [taskId, axis] of axisByTask) {
     const task = taskById.get(taskId);
-    const evenOnly = parts.every(p => p.from === 0 && p.to === 1);
-    const work = evenOnly ? EVEN_COST_SHAPE : workShape(parts);
+    const pieces = task ? spanPieces(task, engines.forTask(task), loadOptions) : undefined;
+    const parts: CostPart[] = [];
+    for (const [sign, side] of [[1, axis.debit], [-1, axis.credit]] as const) {
+      const magnitude = side.reduce((sum, p) => sum + p.amount, 0);
+      if (!(magnitude > 0)) continue;
+      const work = side.every(p => p.from === 0 && p.to === 1) ? EVEN_COST_SHAPE : workShape(side);
+      const shapes = pieces ? spanShapes(pieces, work) : { span: work, placed: EVEN_COST_SHAPE };
+      parts.push({ amount: sign * magnitude, work, ...shapes });
+    }
+    if (parts.length === 0) continue;
+    const taskTotal = parts.reduce((sum, p) => sum + p.amount, 0);
+    total += taskTotal;
     const measure: CostWorkMeasure = task && taskCountsInWorkdays(task, loadOptions) ? 'workdays' : 'minutes';
-    const shapes = task ? spanShapes(spanPieces(task, engines.forTask(task), loadOptions), work) : { span: work, placed: EVEN_COST_SHAPE };
-    byTask.set(taskId, { total: taskTotal, measure, work, ...shapes });
+    byTask.set(taskId, { total: taskTotal, measure, parts });
   }
   return { byTask, total };
 }

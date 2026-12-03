@@ -1,8 +1,9 @@
 import { useAppStore } from '@/state/appStore';
 import {
   type SolvedReportContext, type CurvePoint,
-  computeProgressCurve, computeTaskCosts, costShareAt, EVEN_COST_SHAPE,
+  computeProgressCurve, computeTaskCosts, costShareAt, curvePercentTicks, EVEN_COST_SHAPE,
 } from '@/engine/reports';
+import { layoutCurveChart } from '@/services/pdf/pdfCurveChart';
 import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { DEFAULT_TABLE_REPORT_OPTIONS, parseTableReportOptions } from '@/utils/reportSettings';
@@ -77,14 +78,15 @@ const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const,
   const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
   near('kosten: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
 
-  near('kostenresource: gelijkmatig over de taak', costShareAt(costs.byTask.get(C)!.work, 0.3), 0.3);
-  const eShape = costs.byTask.get(E)!.work;
+  near('kostenresource: gelijkmatig over de taak', costShareAt(costs.byTask.get(C)!.parts[0].work, 0.3), 0.3);
+  const eShape = costs.byTask.get(E)!.parts[0].work;
   const eCost = eShape.cost;
   ok('contour: vorm stijgt van 0 tot 1', eCost[0] === 0 && eCost[eCost.length - 1] === 1 && eCost.every((v, i) => i === 0 || v >= eCost[i - 1]));
   ok('contour: tijdas stijgt van 0 tot 1', eShape.time[0] === 0 && eShape.time[eShape.time.length - 1] === 1 && eShape.time.length === eCost.length);
   near('contour: na een kwart van E is de helft van de kosten verdiend', costShareAt(eShape, 0.25), 0.5);
+  eq('alleen positieve kosten: één deel per taak', costs.byTask.get(B)?.parts.length, 1);
   near('contour: na de helft van E is alles verdiend', costShareAt(eShape, 0.5), 1);
-  near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.work, 0.3), 0.3);
+  near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.parts[0].work, 0.3), 0.3);
   near('gelijke vorm: aandeel = fractie', costShareAt(EVEN_COST_SHAPE, 0.4), 0.4);
 }
 
@@ -376,6 +378,109 @@ const splitAfterBaseline = (label: string, minutes: number, assign: (T: string) 
   const r = computeProgressCurve(ctx, costOptions(ctx));
   near('mijlpaal: op het moment zelf is het hele bedrag gepland', r.cost?.planned, 100);
   near('mijlpaal: curve op die dag op 100 %', pointAt(r.earlyCurve, '2026-09-07'), 100);
+}
+
+const tableTotal = () => {
+  const s = S();
+  return Object.values(resourceCostTotals(s.resources, s.assignments, s.resourceLoadResult?.hours))
+    .reduce<number>((sum, v) => sum + (v ?? 0), 0);
+};
+
+{
+  freshProject('Negatief tarief');
+  const T = task('T twee toewijzingen', 1);
+  S().assignResource(T, rate('Timmerman', 10), 1);
+  S().assignResource(T, rate('Korting', -2), 1);
+  S().runCPM();
+  const ctx = ctxOf();
+  near('negatief tarief: resourcetabel 80 − 16', tableTotal(), 64);
+  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  near('negatief tarief: taakkosten = resourcetabel', costs.byTask.get(T)?.total, 64);
+  near('negatief tarief: totaal = resourcetabel', costs.total, 64);
+  eq('negatief tarief: een positief en een negatief deel', costs.byTask.get(T)?.parts.map(p => Math.sign(p.amount)).sort(), [-1, 1]);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  eq('negatief tarief: geen melding', r.costMissing, false);
+  near('negatief tarief: 100 % = 64', r.cost?.total, 64);
+  eq('negatief tarief: één taak gewogen', r.weightedTasks, 1);
+  eq('negatief tarief: huidige curve eindigt op 100 %', r.earlyCurve[r.earlyCurve.length - 1].pct, 100);
+  const done = { ...ctx, tasks: ctx.tasks.map(t => (t.id === T ? { ...t, time: { ...t.time, completion: 0.5 } } as Task : t)) };
+  near('negatief tarief: half gereed verdient de helft van 64', computeProgressCurve(done, costOptions(done)).cost?.actual, 32);
+}
+
+{
+  freshProject('Taak met creditbedrag');
+  const P = task('P werk', 2);
+  const N = task('N creditering', 1);
+  const Z = task('Z netto nul', 2);
+  S().addSequence({ predecessorId: P, successorId: N, type: 'FINISH_START', lagDays: 0 });
+  S().assignResource(P, rate('Timmerman', 10), 1);
+  S().assignResource(N, rate('Creditering', -5), 1);
+  S().assignResource(Z, rate('Monteur', 10), 1);
+  S().assignResource(Z, rate('Teruggave', -10), 1, 'BACK_LOADED');
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  S().setStatusDate('2026-09-09');
+  S().setActualStart(P, '2026-09-07');
+  S().setActualFinish(P, '2026-09-08');
+  S().runCPM();
+  const ctx = ctxOf();
+  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  near('credit: N kost netto −40', costs.byTask.get(N)?.total, -40);
+  near('credit: Z kost netto 0', costs.byTask.get(Z)?.total, 0);
+  near('credit: totaal 160 − 40 = resourcetabel', costs.total, tableTotal());
+  near('credit: totaal 120', costs.total, 120);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  eq('credit: geen melding', r.costMissing, false);
+  near('credit: 100 % = 120', r.cost?.total, 120);
+  eq('credit: drie taken gewogen', r.weightedTasks, 3);
+  near('credit: verdiend = P', r.cost?.actual, 160);
+  near('credit: werkelijk % boven 100', r.actualPct, 133.3, 0.051);
+  near('credit: huidige curve na P op 160 / 120', pointAt(r.earlyCurve, '2026-09-08'), 400 / 3);
+  for (const [label, c] of [['huidig', r.earlyCurve], ['gepland', r.plannedCurve ?? []]] as const) {
+    eq(`credit: ${label} eindigt op 100 %`, c[c.length - 1]?.pct, 100);
+    ok(`credit: ${label} heeft alleen eindige punten`, c.every(p => Number.isFinite(p.pct)));
+  }
+  const highest = Math.max(...[r.earlyCurve, r.actualCurve, r.plannedCurve ?? [], r.lateCurve ?? []].flat().map(p => p.pct));
+  ok('credit: een curve komt boven 100 %', highest > 100, String(highest));
+  const all = curvePercentTicks([r.plannedCurve, r.earlyCurve, r.lateCurve, r.actualCurve]);
+  ok('credit: as dekt de hoogste waarde', all[all.length - 1] >= highest && all[all.length - 2] < highest, `${all} / ${highest}`);
+  const ticks = curvePercentTicks([r.actualCurve]);
+  eq('credit: as loopt door tot boven de hoogste waarde', ticks, [0, 25, 50, 75, 100, 125, 150]);
+  eq('credit: een dip onder nul krijgt een negatieve streep', curvePercentTicks([[{ day: '2026-09-07', pct: -10 }]]), [-25, 0, 25, 50, 75, 100]);
+  const layout = layoutCurveChart({
+    from: r.axis!.from, to: r.axis!.to, xTicks: [], ariaLabel: '',
+    series: [{ key: 'early', label: '', color: '#000', points: [{ day: '2026-09-08', pct: 400 / 3 }] }],
+    yTicks: ticks.map(pct => ({ pct, label: String(pct) })),
+  });
+  const y100 = layout.yTicks[ticks.indexOf(100)].y;
+  const yTop = layout.yTicks[ticks.length - 1].y;
+  const yPoint = layout.lines[0].pts[0][1];
+  ok('credit: grafiek tekent 133 % boven 100 % en onder 150 %', yPoint < y100 && yPoint > yTop, `${yTop} < ${yPoint} < ${y100}`);
+  eq('werkdagen: as blijft 0 tot 100', curvePercentTicks([[{ day: '2026-09-07', pct: 40 }]]), [0, 25, 50, 75, 100]);
+}
+
+{
+  freshProject('Alleen creditbedragen');
+  const T = task('T teruggave', 1);
+  S().assignResource(T, rate('Teruggave', -5), 1);
+  S().runCPM();
+  const ctx = ctxOf();
+  near('alleen credit: resourcetabel −40', tableTotal(), -40);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  eq('alleen credit: melding, geen bedragen en geen curve', [r.costMissing, r.cost, r.weightedTasks, r.axis, r.earlyCurve.length], [true, undefined, 0, undefined, 0]);
+  near('alleen credit: totaal voor de melding', r.costNotPositiveTotal, -40);
+
+  const S2 = task('S werk', 1);
+  S().assignResource(S2, rate('Timmerman', 5), 1);
+  S().runCPM();
+  const zero = ctxOf();
+  const z = computeProgressCurve(zero, costOptions(zero));
+  eq('netto nul: melding en geen curve', [z.costMissing, z.cost, z.axis], [true, undefined, undefined]);
+  near('netto nul: totaal voor de melding', z.costNotPositiveTotal, 0);
+
+  const none = { ...zero, assignments: [] };
+  eq('geen kosten: geen totaal in de melding', computeProgressCurve(none, costOptions(none)).costNotPositiveTotal, undefined);
 }
 
 finish('voortgangscurve naar kosten');

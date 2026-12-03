@@ -432,10 +432,13 @@
       "costFootnote": "100% = the total cost ({{total}}).",
       "emptyChart": "No tasks with a duration: there is no curve to draw.",
       "noCostChart": "This project has no costs: there is no cost curve to draw.",
+      "costNotPositiveChart": "The costs add up to zero or less: there is no cost curve to draw.",
       "noBaselineNote": "No active baseline: there is no planned curve. Planned comes from the current schedule.",
       "noProgressNote": "No progress entered yet: the actual curve is at 0%.",
       "noCostNote": "This project has no costs. Give resources a cost per hour or assign a cost resource with an amount, or choose Weighting: Work days.",
+      "costNotPositiveNote": "This project's costs add up to {{total}}: negative rates (credits) cancel out or exceed the positive costs. Without a positive total there is no 100%, so there is no cost curve. Choose Weighting: Work days, or check the negative rates.",
       "noCostKpi": "no costs",
+      "costNotPositiveKpi": "costs zero or negative",
       "riskHeading": "Tasks at risk: late or negative float",
       "riskEmpty": "No late tasks and no negative float."
     },

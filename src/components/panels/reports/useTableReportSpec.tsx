@@ -26,7 +26,7 @@ import {
   type ReportContext, type SolvedReportContext, type LookAheadRow, type CriticalRow, type ProgressRow, type HealthCheck, type HealthItem,
   type DcmaMetric, DCMA_DAYS, type ResourceLoadingRow, type ResourceAssignmentRow, type WbsSummaryRow,
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
-  computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, type ProgressCurveRiskRow,
+  computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, curvePercentTicks, type ProgressCurveRiskRow,
   narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
@@ -275,7 +275,9 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
     : { weighting: 'workDays' });
   const p = 'tableReports.progressCurve';
   const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
-  if (r.costMissing) notes.push(t(`${p}.noCostNote`));
+  const notPositiveTotal = r.costNotPositiveTotal;
+  const notPositive = notPositiveTotal !== undefined;
+  if (r.costMissing) notes.push(notPositive ? t(`${p}.costNotPositiveNote`, { total: dd.num(notPositiveTotal) }) : t(`${p}.noCostNote`));
   else {
     if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
     if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
@@ -289,7 +291,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
     : `${dd.date(m.day)} · ${t(`${p}.milestoneAgo`, { count: -m.daysUntil })}`;
   const kpis = [
     r.costMissing
-      ? { label: t(`${p}.kpiComplete`), value: '—', detail: t(`${p}.noCostKpi`) }
+      ? { label: t(`${p}.kpiComplete`), value: '—', detail: t(notPositive ? `${p}.costNotPositiveKpi` : `${p}.noCostKpi`) }
       : {
         label: t(`${p}.kpiComplete`),
         value: `${dd.num(r.actualPct)}%`,
@@ -336,7 +338,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       band: r.lateCurve ? { key: 'band', label: t(`${p}.band`), color: CURVE_COLORS.band, upper: r.earlyCurve, lower: r.lateCurve } : undefined,
       marker: { day: r.statusDate, label: t('tableReports.statusDate'), color: CURVE_COLORS.marker },
       xTicks: r.ticks.map(tk => ({ day: tk.day, label: tk.kind === 'month' ? monthLabel(tk.day) : dd.date(tk.day) })),
-      yTicks: [0, 25, 50, 75, 100].map(v => ({ pct: v, label: `${dd.num(v)}%` })),
+      yTicks: curvePercentTicks([r.plannedCurve, r.earlyCurve, r.lateCurve, r.actualCurve]).map(v => ({ pct: v, label: `${dd.num(v)}%` })),
       ariaLabel: t(`${p}.chartLabel`),
       footnotes: r.cost
         ? [t(`${p}.costActualFootnote`), t(`${p}.costFootnote`, { total: dd.num(r.cost.total) })]
@@ -378,7 +380,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       { label: t('tableReports.progress.finishVariance'), value: r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays), color: varianceColor },
     ],
     kpis,
-    chart: { spec: chart, emptyText: r.costMissing ? t(`${p}.noCostChart`) : t(`${p}.emptyChart`) },
+    chart: { spec: chart, emptyText: t(!r.costMissing ? `${p}.emptyChart` : notPositive ? `${p}.costNotPositiveChart` : `${p}.noCostChart`) },
     sections: [section<ProgressCurveRiskRow>({ key: 'risk', heading: t(`${p}.riskHeading`), columns, rows: r.riskRows, emptyText: t(`${p}.riskEmpty`) })],
     fileSuffix: t('fileSuffix.progressCurve'),
   };

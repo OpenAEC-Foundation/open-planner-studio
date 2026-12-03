@@ -58,4 +58,15 @@ gelijkmatig over het werk van de taak.
   kosten: een taak die precies volgens plan loopt, valt zo op de geplande lijn.
 - Een project zonder kosten tekent geen curve maar geeft een melding; een vlakke lijn op 0 % zou "achter" lijken. De
   meldingen over de grafiek (geen baseline, geen voortgang) vallen dan weg.
+- **Negatieve tarieven tellen mee met hun teken** (besluit eigenaar, PR #1501). Het bedrag per toewijzing komt uit
+  `workCost` en `fixedCost` in `src/utils/resourceCostTotals.ts`, dezelfde regel waarmee de resourcetabel haar kolom
+  *Totaal* rekent; rapport en tabel kunnen zo niet uit elkaar lopen. Per taak splitst `computeTaskCosts` de kosten in
+  een positief en een negatief deel (`TaskCost.parts`), elk met een eigen vorm (`work`, `span`, `placed`) op zijn eigen
+  grootte. Een vorm op een getekende som is niet bepaald als die som nul is; een deel met één teken loopt altijd van 0
+  naar 1. De curve weegt elk deel met zijn getekende bedrag, dus een taak weegt met haar netto kosten, ook als die nul
+  of negatief zijn. Een curve kan daardoor boven 100 % komen of dalen; de y-as (`curvePercentTicks`) loopt dan in
+  stappen van 25 % mee, en de grafiek (`layoutCurveChart`) kapt niet meer af op 0 en 100 %.
+- Is het projecttotaal nul of minder, dan heeft de procentas geen 100 %. Het rapport tekent dan geen curve en geeft een
+  eigen melding met dat totaal (`costNotPositiveTotal`), zoals bij een project zonder kosten. Een netto totaal binnen
+  1e-9 van de bruto som telt als nul, zodat afronding van +80 en −80 geen deling door bijna nul geeft.
 - Met *Werkdagen* blijft de berekening byte-gelijk aan die van vóór deze keuze.
