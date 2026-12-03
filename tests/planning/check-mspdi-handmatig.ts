@@ -6,6 +6,9 @@ import type { ImportResult, OpenedImport } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import { activeImportResult, isMultiDocumentImport } from '@/services/importTypes';
 import { msProjectImportNotice } from '@/state/msProjectImportNotice';
+import i18next from 'i18next';
+import enCommon from '@/i18n/locales/en/common.json';
+import nlCommon from '@/i18n/locales/nl/common.json';
 import { installDOMParser } from './xmldom-shim';
 import { createCheckKit } from './checkKit';
 
@@ -320,6 +323,75 @@ async function main(): Promise<void> {
     `${timephased(2, '2026-03-02', '07:00', '10:00', 'PT3H0M0S')}${timephased(1, '2026-03-03')}`));
   eq('10g werk om 07:00 vóór een anker om 13:00 opent nog steeds als op main',
     readMSPDI(earlierXml).msProjectReport?.manualDatesIgnored, 1);
+
+  const minuteSlots = (slots: [string, string, string, string][]) => slots.map(([start, end, kind, value]) => [start.slice(0, 16), end.slice(0, 16), kind, value]);
+  const slotsOf = (xml: string) => minuteSlots(timephasedSlots(xml));
+  const AFTERNOON_SLOTS = [
+    ['2026-03-02T13:00', '2026-03-02T16:00', 'actual', 'PT3H0M0S'],
+    ['2026-03-03T07:00', '2026-03-03T16:00', 'remaining', 'PT8H0M0S'],
+  ];
+  eq('10h na een verschoven werkelijke start: het resterende werk blijft op 3 maart, ook na opnieuw openen',
+    [slotsOf(afternoonExport), slotsOf(afternoonAgain)], [AFTERNOON_SLOTS, AFTERNOON_SLOTS]);
+  eq('10i opnieuw geopend: dezelfde perioden als bij het eerste openen',
+    contourPeriods(live('Middaganker')), [[0, 'actual', 180], [180, 'remaining', 480]]);
+
+  const { steps: automatic } = await roundTrip('Middaganker', withoutManual(afternoonXml));
+  eq('11a automatische taak om 13:00: de urenverdeling volgt de werktijd van de eerste dag',
+    automatic.read, [[0, 'actual', 180], [180, 'remaining', 480]]);
+  eq('11b de export schrijft het resterende werk op 3 maart (#1541)', minuteSlots(automatic.exported), AFTERNOON_SLOTS);
+  eq('11c opnieuw geopend en geëxporteerd: dezelfde perioden', [automatic.reopened, automatic.exportedAgain],
+    [automatic.read, automatic.exported]);
+
+  const malformedXml = wrap(task(1, 'Onleesbare periode', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
+    `<Manual>1</Manual><ManualStart>2026-03-02T13:00:00</ManualStart><ManualFinish>2026-03-03T16:00:00</ManualFinish>
+    <ActualStart>2026-03-02T07:00:00</ActualStart><PercentComplete>27</PercentComplete>`), '',
+  workAssignment('PT11H0M0S', 'PT3H0M0S', 'PT8H0M0S',
+    `<TimephasedData><Type>1</Type><UID>1</UID><Start>NA</Start><Finish>2026-03-03T16:00:00</Finish><Unit>2</Unit><Value>PT8H0M0S</Value></TimephasedData>
+    ${timephased(2, '2026-03-02', '07:00', '10:00', 'PT3H0M0S')}`));
+  const malformedRead = readMSPDI(malformedXml);
+  eq('12a een periode met <Start>NA</Start> verbergt het ochtendwerk vóór het anker niet',
+    [byName(malformedRead, 'Onleesbare periode')?.manuallyScheduled, malformedRead.msProjectReport?.manualDatesIgnored],
+    [undefined, 1]);
+  eq('12b de taak opent met <Start>/<Finish>', day(byName(malformedRead, 'Onleesbare periode')?.time.scheduleStart), '2026-03-02');
+
+  const halfReadableRead = readMSPDI(wrap(task(1, 'Einde onleesbaar', '2026-03-02T13:00:00', '2026-03-03T16:00:00',
+    `<Manual>1</Manual><ManualStart>2026-03-02T13:00:00</ManualStart><ManualFinish>2026-03-03T16:00:00</ManualFinish>`), '',
+  workAssignment('PT11H0M0S', 'PT0H0M0S', 'PT11H0M0S',
+    `<TimephasedData><Type>1</Type><UID>1</UID><Start>2026-03-02T07:00:00</Start><Finish>NA</Finish><Unit>2</Unit><Value>PT3H0M0S</Value></TimephasedData>
+    ${timephased(1, '2026-03-02', '13:00', '16:00', 'PT3H0M0S')}${timephased(1, '2026-03-03')}`)));
+  eq('12c een periode met <Finish>NA</Finish> vóór het anker start de terugval niet',
+    [byName(halfReadableRead, 'Einde onleesbaar')?.manuallyScheduled, halfReadableRead.msProjectReport?.manualDatesIgnored ?? 0], [true, 0]);
+
+  const lateEarlyXml = wrap(task(1, 'Vroege start na werktijd', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
+    `<ActualStart>2026-03-02T07:00:00</ActualStart><PercentComplete>27</PercentComplete>
+    <EarlyStart>2026-03-02T18:00:00</EarlyStart><EarlyFinish>2026-03-04T16:00:00</EarlyFinish>`), '',
+  workAssignment('PT11H0M0S', 'PT3H0M0S', 'PT8H0M0S',
+    `${timephased(2, '2026-03-02', '07:00', '10:00', 'PT3H0M0S')}${timephased(1, '2026-03-03')}`));
+  const openRecorded = async (name: string, text: string) => {
+    const opened = await parseOpenedFile({ name, text });
+    S().newProject();
+    S().applyOpenedImport(opened, { filePath: null, recompute: true, fit: false, linkedOpen: true });
+    return { opened, recorded: S().datesAsRecorded, periods: contourPeriods(live('Vroege start na werktijd')), xml: exportApp(opened) };
+  };
+  const lateFirst = await openRecorded('laat.xml', lateEarlyXml);
+  const lateSecond = await openRecorded('laat-terug.xml', lateFirst.xml);
+  const MORNING_SLOTS = [
+    ['2026-03-02T07:00', '2026-03-02T10:00', 'actual', 'PT3H0M0S'],
+    ['2026-03-03T07:00', '2026-03-03T16:00', 'remaining', 'PT8H0M0S'],
+  ];
+  eq('14a vastgelegde vroege start om 18:00: de export uit vastgelegde datums bewaart het ochtendwerk',
+    [lateFirst.recorded, slotsOf(lateFirst.xml)], [true, MORNING_SLOTS]);
+  eq('14b opnieuw geopend en geëxporteerd: dezelfde perioden',
+    [lateSecond.periods, slotsOf(lateSecond.xml)], [lateFirst.periods, MORNING_SLOTS]);
+  eq('14c elke geëxporteerde periode met werk heeft een begin vóór het einde',
+    [...timephasedSlots(lateFirst.xml), ...timephasedSlots(afternoonExport), ...automatic.exported].every(([start, end]) => start < end), true);
+
+  await i18next.init({ lng: 'en', fallbackLng: 'en', resources: { nl: { common: nlCommon }, en: { common: enCommon } } });
+  const plural = (lng: string, key: string) => i18next.getFixedT(lng, 'common')(`notifications.${key}`, { count: 2 });
+  eq('13a meervoud in het Engels', ['msProjectIgnoredManualDates', 'msProjectLostManualScheduleTexts']
+    .map(key => plural('en', key).includes('2 manually scheduled tasks')), [true, true]);
+  eq('13b meervoud in het Nederlands', ['msProjectIgnoredManualDates', 'msProjectLostManualScheduleTexts']
+    .map(key => plural('nl', key).includes('2 handmatig geplande taken')), [true, true]);
 }
 
 main().then(() => finish('mspdi-handmatig'), (error: unknown) => {

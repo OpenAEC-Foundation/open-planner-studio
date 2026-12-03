@@ -20,6 +20,10 @@ export interface AbsoluteWorkItem {
   kind: ContourKind;
 }
 
+export function isReadableWorkItem(it: AbsoluteWorkItem): boolean {
+  return !isNaN(it.start.getTime()) && !isNaN(it.finish.getTime()) && Number.isFinite(it.workMinutes);
+}
+
 export function slotMinutesOf(engine: CalendarEngine): number {
   return Math.max(1, engine.hoursPerDay * 60);
 }
@@ -46,7 +50,7 @@ export function absoluteItemsToContourPeriods(
 ): TimephasedContourPeriod[] {
   const out: TimephasedContourPeriod[] = [];
   for (const it of items) {
-    if (isNaN(it.start.getTime()) || isNaN(it.finish.getTime()) || !Number.isFinite(it.workMinutes)) continue;
+    if (!isReadableWorkItem(it)) continue;
     const after = axisOffsetMinutes(engine, taskStart, it.start, false);
     const end = axisOffsetMinutes(engine, taskStart, it.finish, true);
     const minutes = end - after;
@@ -143,6 +147,10 @@ export function contourPeriodsToDayItems(
   for (const kind of kinds) {
     const own = periods.filter((p) => p.kind === kind);
     if (own.length === 0) continue;
+    if (engine.isHourMode) {
+      out.push(...workTimeDayItems(engine, taskStart, kind, own));
+      continue;
+    }
     const slots = periodsToSlotWork(own, mpd, 0);
     let first = -1;
     let last = -1;
@@ -167,10 +175,51 @@ export function contourPeriodsToDayItems(
   return out;
 }
 
+function workTimeDayItems(
+  engine: CalendarEngine,
+  origin: Date,
+  kind: ContourKind,
+  periods: readonly TimephasedContourPeriod[],
+): ContourDayItem[] {
+  const out: ContourDayItem[] = [];
+  let axisEnd = NaN;
+  const ordered = periods
+    .filter((p) => Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && p.minutes > 0 && Number.isFinite(p.workMinutes))
+    .sort((a, b) => a.afterMinutes - b.afterMinutes);
+  for (const p of ordered) {
+    const intervals = engine.workIntervalsBetween(
+      engine.addWorkMinutes(origin, Math.max(0, p.afterMinutes)),
+      engine.addWorkMinutes(origin, Math.max(0, p.afterMinutes + p.minutes)),
+    );
+    const total = intervals.reduce((n, iv) => n + iv.end.getTime() - iv.start.getTime(), 0);
+    if (!(total > 0)) continue;
+    let axis = Math.max(0, p.afterMinutes);
+    for (const iv of intervals) {
+      const span = iv.end.getTime() - iv.start.getTime();
+      const workMinutes = Math.max(0, p.workMinutes) * span / total;
+      const iso = formatDate(utcDayStart(iv.start));
+      const last = out[out.length - 1];
+      if (last && last.iso === iso && Math.abs(axis - axisEnd) < AXIS_EPS) {
+        last.finish = iv.end;
+        last.workMinutes += workMinutes;
+      } else {
+        out.push({ iso, start: iv.start, finish: iv.end, workMinutes, kind });
+      }
+      axis += span / 60_000;
+      axisEnd = axis;
+    }
+  }
+  while (out.length > 0 && !(out[0].workMinutes > 0)) out.shift();
+  while (out.length > 0 && !(out[out.length - 1].workMinutes > 0)) out.pop();
+  return out;
+}
+
+const AXIS_EPS = 1e-3;
+
 function dayInstantsFrom(engine: CalendarEngine, calendar: WorkCalendar, day: Date, origin: Date): { start: Date; finish: Date } {
   const span = dayInstants(engine, calendar, day);
-  if (origin.getTime() <= span.start.getTime()) return span;
-  return { start: origin, finish: new Date(Math.max(span.finish.getTime(), origin.getTime())) };
+  if (origin.getTime() <= span.start.getTime() || origin.getTime() >= span.finish.getTime()) return span;
+  return { start: origin, finish: span.finish };
 }
 
 function dayInstants(engine: CalendarEngine, calendar: WorkCalendar, day: Date): { start: Date; finish: Date } {

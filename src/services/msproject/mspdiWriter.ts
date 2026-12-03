@@ -37,7 +37,7 @@ import { contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdi
 import { parseInstant, formatInstant } from '@/utils/dateUtils';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { invertRecord } from '@/utils/collections';
-import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
+import { shownStart, shownFinish } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
 
 export const OPS_DURATION_UNIT_FIELD_ID = '188744016';
@@ -117,7 +117,7 @@ function lagFields(seq: Sequence, minutesPerLagDay: number): { linkLag: number; 
 }
 
 function contourOrigin(task: Task): string {
-  return task.manuallyScheduled ? task.time.scheduleStart : computedStart(task);
+  return task.manuallyScheduled ? task.time.scheduleStart : shownStart(task);
 }
 
 function dateTimeXmlText(iso: string): string {

@@ -60,7 +60,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
 import { MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
 import {
-  absoluteItemsToContourPeriods, attachContours, collectContour, mspdiValueToMinutes, type AbsoluteWorkItem,
+  absoluteItemsToContourPeriods, attachContours, collectContour, isReadableWorkItem, mspdiValueToMinutes, type AbsoluteWorkItem,
 } from '@/services/contourIo';
 import type { TaskTimephasedContour } from '@/types/task';
 import { importedWorkFields, mspTaskTypeFromCode } from '@/engine/work/workRuleMapping';
@@ -214,7 +214,7 @@ function earliestRecordedWork(assignmentEls: readonly Element[]): number {
   let earliest = Infinity;
   for (const asgnEl of assignmentEls) {
     for (const item of timephasedWorkItems(asgnEl)) {
-      if (item.workMinutes > 0) earliest = Math.min(earliest, item.start.getTime());
+      if (isReadableWorkItem(item) && item.workMinutes > 0) earliest = Math.min(earliest, item.start.getTime());
     }
   }
   return earliest;
