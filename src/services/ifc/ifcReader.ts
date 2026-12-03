@@ -2832,6 +2832,15 @@ function taskCompactionLayout(
   const positions = previous.map((_, slot) => String(slot));
   if (previous.every((slot, i) => slot === positions[i])) return undefined;
 
+  const currentSlots = new Set(positions);
+  const currentPairsIntact = groups.every(group => {
+    if (group.numbered.length !== group.rows.length) return false;
+    const keys = new Set(group.numbered.map(meta => meta.index));
+    return group.numbered.every(meta => currentSlots.delete(meta.index))
+      && (group.windows ?? []).every(([raw]) => keys.delete(raw));
+  });
+  if (currentPairsIntact) return undefined;
+
   const formerSlots = new Set(previous);
   const formerPairsIntact = groups.every(group => {
     if (group.numbered.length > group.rows.length
@@ -3097,32 +3106,52 @@ function placeEquivalentAssignmentWindows(
     else equivalents.set(key, [record]);
   }
 
-  type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[] };
-  const gaps: { rows: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies }[] = [];
-  let gap: (typeof gaps)[number] = { rows: [], occupied: [] };
+  type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number; exact: boolean };
+  type Gap = { rows: number[]; withoutSettings: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
+  const gaps: Gap[] = [];
+  let gap: Gap = { rows: [], withoutSettings: [], occupied: [] };
   for (const [i, match] of anchors.entries()) {
+    const meta = rows[i].meta;
     if (match) {
       const key = assignmentWindowAliasKey(match);
       const pending = equivalents.get(key) ?? [];
       equivalents.delete(key);
       const index = sourceOrder.get(match)!;
-      const copies: Copies = { before: [], after: [] };
+      const copies: Copies = { before: [], after: [], at: index, exact: !!meta && 'index' in meta && meta.index === match[0] };
       for (const record of pending) {
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
       }
       gap.right = copies;
       gaps.push(gap);
-      gap = { rows: [], occupied: [], left: copies };
+      gap = { rows: [], withoutSettings: [], occupied: [], left: copies };
       continue;
     }
-    const meta = rows[i].meta;
+    const occupied = matches[i];
+    if (!meta && !occupied) gap.withoutSettings.push(i);
     const slot = slots[i];
     if (!meta || !('index' in meta) || slot === undefined || slotCounts.get(canonicalAssignmentIndex(slot)) !== 1) continue;
-    const occupied = matches[i];
     if (!occupied) gap.rows.push(i);
     else if (repeatedAliases?.has(occupied)) gap.occupied.push(occupied);
   }
   gaps.push(gap);
+
+  for (const gap of gaps) {
+    const { left, right, withoutSettings } = gap;
+    if (withoutSettings.length === 0 || !left?.exact || !right?.exact || left.at >= right.at) continue;
+    const aliases = [...left.after, ...right.before].filter(record => {
+      const at = sourceOrder.get(record)!;
+      return left.at < at && at < right.at;
+    }).sort((a, b) => sourceOrder.get(a)! - sourceOrder.get(b)!);
+    if (aliases.length === 0) continue;
+    const freeRows = [...gap.rows, ...withoutSettings].sort((a, b) => a - b);
+    if (gap.occupied.length > 0 || aliases.length < freeRows.length || (aliases.length > freeRows.length
+      && new Set(aliases.map(record => JSON.stringify(record[1]))).size !== 1)) fail();
+    freeRows.forEach((row, i) => { matches[row] = aliases[i]; });
+    const consumed = new Set(aliases.slice(0, freeRows.length));
+    left.after = left.after.filter(record => !consumed.has(record));
+    right.before = right.before.filter(record => !consumed.has(record));
+    gap.rows = [];
+  }
 
   const workOf = (copies: Copies | undefined) => (copies?.before[0] ?? copies?.after[0])?.[1];
   const placements = assignWindowGaps(gaps.map(({ rows, left, right }) => {

@@ -310,17 +310,20 @@ export const attachFixturePropertySet = (lines: string[], set: string, relation:
       .replace(',#' + setId + ');', ',#' + psetId + ');'),
   );
 };
-export function removeThirdAssignmentSetting(ifc: string): string {
+export function removeAssignmentSettings(ifc: string, indices: readonly number[]): string {
   const lines = ifc.split('\n');
   const set = lines.findIndex(line => line.includes("'OPS_Assignments'"));
-  const property = lines.findIndex(line => /^#\d+=IFCPROPERTYSINGLEVALUE\('[^']+#2',/.test(line));
-  if (set < 0 || property < 0) throw new Error('De derde toewijzingsinstelling ontbreekt in de fixture.');
-  const id = /^#(\d+)=/.exec(lines[property])![1];
-  const reference = new RegExp(',#' + id + '(?=\\)\\);$)');
-  if (!reference.test(lines[set])) throw new Error('De derde instelling moet de laatste verwijzing in OPS_Assignments zijn.');
-  lines[set] = lines[set].replace(reference, '');
-  lines.splice(property, 1);
-  return lines.join('\n');
+  const removed = new Set(lines.flatMap(line => {
+    const property = /^(#\d+)=IFCPROPERTYSINGLEVALUE\('[^']+#(\d+)',/.exec(line);
+    return property && indices.includes(Number(property[2])) ? [property[1]] : [];
+  }));
+  const references = set < 0 ? undefined : /,\((#\d+(?:,#\d+)*)\)\);$/.exec(lines[set]);
+  const ids = references?.[1].split(',') ?? [];
+  if (!references || removed.size !== indices.length || [...removed].some(id => !ids.includes(id))) {
+    throw new Error('De te verwijderen instellingen staan niet in OPS_Assignments.');
+  }
+  lines[set] = lines[set].slice(0, references.index) + ',(' + ids.filter(id => !removed.has(id)).join(',') + '));';
+  return lines.filter(line => !removed.has(line.split('=', 1)[0])).join('\n');
 }
 
 export type WindowKeys = readonly (readonly [source: number, destination: number | string])[];

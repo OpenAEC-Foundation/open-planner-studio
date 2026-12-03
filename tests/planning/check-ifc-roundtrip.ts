@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { crewEdgeResources } from './ifcCrewIndexFixture';
 import {
-  attachFixturePropertySet, COST_RESOURCE_NAMES, fixture, nextFixtureStepId, plainTime, removeThirdAssignmentSetting, RMember, splitWindowSets, TM, TX,
+  attachFixturePropertySet, COST_RESOURCE_NAMES, fixture, nextFixtureStepId, plainTime, removeAssignmentSettings, RMember, splitWindowSets, TM, TX,
   type WindowKeys,
 } from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
@@ -606,6 +606,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const partialOverlap = overlappingRenumbering([[1, 0], [2, 1]]);
     const ambiguousOverlap = overlappingRenumbering([[1, 1]]);
     const intactAfterLeadingCost = splitWindowSets(overlappingMeta, [[[1, 1]]]).replace(removeOneLeadingCost, '$1$3,$3$4');
+    const compactPairsAfterLeadingCost = splitWindowSets(overlappingMeta, [[[2, 1]]])
+      .replace(removeOneLeadingCost, '$1$3,$3$4')
+      .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/, '$1#0$2')
+      .replace(secondInterleavedKey, '$1#1$2');
     assert(removeOneLeadingCost.test(overlappingMeta) && !removeOneLeadingCost.test(partialOverlap)
       && /#1'.*,IFCTEXT\('0\.75\|BELL'\)/.test(partialOverlap) && !secondInterleavedKey.test(partialOverlap)
       && removeTwoLeadingCosts.test(staleMetaSparseWindows) && !removeTwoLeadingCosts.test(partialSparseRenumbering)
@@ -671,10 +675,15 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       .replace(bareThirdKey, '$1$2');
     const aliasesForOnlyFreeRow = splitWindowSets(write([first, second, third]), [[[0, 0], [1, 1], [1, '01'], [1, '001']]]);
     const aliasesForOnlyBareRow = aliasesForOnlyFreeRow.replace(bareThirdKey, '$1$2');
-    const aliasesWithoutThirdSetting = removeThirdAssignmentSetting(aliasesForOnlyFreeRow);
-    const paddedAliasesWithoutThirdSetting = removeThirdAssignmentSetting(
-      splitWindowSets(write([first, second, third]), [[[0, 0], [1, '01'], [1, '001']]]),
+    const aliasesWithoutThirdSetting = removeAssignmentSettings(aliasesForOnlyFreeRow, [2]);
+    const paddedAliasesWithoutThirdSetting = removeAssignmentSettings(
+      splitWindowSets(write([first, second, third]), [[[0, 0], [1, '01'], [1, '001']]]), [2],
     );
+    const boundedWithoutSettings = (windows: WindowKeys) => removeAssignmentSettings(
+      splitWindowSets(write([first, second, third, fourRows]), [windows]), [1, 2],
+    );
+    const sourceOrderedUnnumberedRows = boundedWithoutSettings([[0, 0], [0, '00'], [3, '03'], [3, 3]]);
+    const ambiguousUnnumberedRows = boundedWithoutSettings([[0, 0], [0, '00'], [3, 3]]);
     const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
     const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -739,6 +748,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         conflictingFixedAndRepeatedAliases],
       ['exacte voorloopnul sluit een tweede afwijkend venster voor één rij uit', bothSpellings.replace(firstKey, '$1#00$2')],
       ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
+      ['één extra venster past op twee rijen zonder instellingen', ambiguousUnnumberedRows],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
@@ -796,6 +806,9 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['twee gelijke spellingen vullen samen de enige rij zonder instellingen', aliasesWithoutThirdSetting, [first, second, thirdWithSecondWork]],
       ['een numeriek anker met voorloopnul behoudt de enige rij zonder instellingen',
         paddedAliasesWithoutThirdSetting, [first, second, thirdWithSecondWork]],
+      ['twee ongenummerde rijen volgen de vensters tussen hun vaste koppelingen', sourceOrderedUnnumberedRows,
+        [first, withoutMeta(secondWithEqualWork), { ...third, workWindowStart: fourRows.workWindowStart,
+          workWindowFinish: fourRows.workWindowFinish, plannedWorkMinutes: fourRows.plannedWorkMinutes }, fourRows]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
         equivalentWindowsAcrossGaps, round13Expected],
@@ -814,6 +827,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['oude metadata wint van een toevallig passende compacte sleutel voor een andere rij', partialOverlap, [first, second]],
       ['een verwijderde kostenrij laat twee intacte genummerde instellingen en hun venster staan',
         intactAfterLeadingCost, [first, blankSecond]],
+      ['een oude kosteninstelling wijzigt de volledige huidige reeks met een exacte vensterkoppeling niet',
+        compactPairsAfterLeadingCost, [emptyFirst, second]],
       ['een kale andere resource zonder venster laat de intacte genummerde koppeling staan',
         intactWithBareSibling, [first, blankSecond]],
       ['oude metadata blijft behouden naast één compact venster en een lege rij', partialSparseRenumbering, [first, blankSecond]],

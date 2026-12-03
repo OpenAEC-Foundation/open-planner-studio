@@ -32,6 +32,8 @@ posities gebruiken. Een positie die onder beide lezingen bij dezelfde resource h
 de relatie vult alleen nog vrije posities. Waar twee lezingen voor genummerde metadata passen, krijgt de reeks
 met de genummerde rijen vóór de kale rijen voorrang. Botsende koppelingen geven een leesfout. Een losse
 kostenresource in de projectbibliotheek is geen bewijs.
+Hebben alle overgebleven rijen samen de volledige reeks huidige instellingen en vinden alle vensters daarin een
+exacte sleutel, dan geldt die huidige koppeling ook met achtergebleven instellingen van een verwijderde kostenrij.
 
 Voor vensters gaat een unieke exacte sleutel voor op een unieke numerieke overeenkomst zonder voorloopnullen.
 Binnen een eigenschappenset kunnen twee spellingen van een index naar hetzelfde venster verwijzen als ook de
@@ -55,6 +57,8 @@ Na de genummerde rijen krijgt de enige nog vrije rij één kopie als alle overge
 venster beschrijven. Dat geldt voor een rij met een kale sleutel. Een rij zonder toewijzingsmetadata krijgt de kopie
 alleen als de andere rijen door hun genummerde instellingen exact of via een unieke numerieke overeenkomst aan
 hun venster zijn gekoppeld.
+Tussen twee exacte genummerde koppelingen kunnen ook meerdere rijen zonder instellingen een gelijkwaardig venster
+krijgen. De vensters tussen die twee koppelingen volgen hun bronvolgorde en moeten de vrije rijen eenduidig vullen.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 

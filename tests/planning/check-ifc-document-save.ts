@@ -29,7 +29,7 @@ import {
 } from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
-import { fixture as roundtripFixture, removeThirdAssignmentSetting, RMember, splitWindowSets, TX } from './ifcRoundtripFixture';
+import { fixture as roundtripFixture, removeAssignmentSettings, RMember, splitWindowSets, TX } from './ifcRoundtripFixture';
 import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -1154,6 +1154,9 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'enige vrije rij zonder instellingen naast een numeriek anker met voorloopnul',
       work: [early, late, {}], expected: [early, late, late],
       groups: [[[0, 0], [1, '01'], [1, '001']]], thirdSetting: 'missing' },
+    { name: 'twee rijen zonder instellingen tussen vaste koppelingen',
+      work: [early, {}, {}, late], expected: [early, early, late, late],
+      groups: [[[0, 0], [0, '00'], [3, '03'], [3, 3]]], thirdSetting: 'missing-middle' },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
@@ -1172,9 +1175,10 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     const fixture = splitWindowSets(written, groups);
     const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
     if (thirdSetting === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const input = new TextEncoder().encode(thirdSetting === 'missing' ? removeThirdAssignmentSetting(fixture)
+    const missing = thirdSetting === 'missing' ? [2] : thirdSetting === 'missing-middle' ? [1, 2] : [];
+    const input = new TextEncoder().encode(missing.length ? removeAssignmentSettings(fixture, missing)
       : thirdSetting === 'bare' ? withBareKey : fixture);
-    const expectedUnits = work.map((_, index) => thirdSetting === 'missing' && index === 2 ? 1 : (index + 1) / 4);
+    const expectedUnits = work.map((_, index) => missing.includes(index) ? 1 : (index + 1) / 4);
 
     for (const flag of [false, true]) {
       const label = name + ', ' + schema + ', flag ' + flag;
