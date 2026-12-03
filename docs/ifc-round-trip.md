@@ -840,6 +840,33 @@ twee keer op één taak, dan herhaalt OPS hem daar; de lezer telt elke herhaling
 IfcOpenShell meldt dit niet. Een andere codering raakt de lezer en oudere OPS-versies; dat vraagt een
 eigen besluit.
 
+## Uitvoercontrole bij opslag met een vreemd model
+
+De bewaakte merge controleert bij opslag de plaatsing van de nieuwe STEP-regels, de bytes van het
+bewaarde model, de verwijzingen en de sluiting van de uitvoer. De schrijfprojectie levert de
+bronmetadata wanneer de eerste opslag alleen planning achter het bewaarde model toevoegt. Bij
+bestaande planning kan de bronmetadata ook de lezing van opgeslagen vormen en ongebruikte
+toewijzingssleutels nodig hebben.
+
+De ontwikkelserver en de planningstests voeren bovendien de planningsproef uit. De bewaakte
+schrijver leest zijn uitvoer, vergelijkt beide planningen na de normale openingsberekening en toetst
+de exacte getallen en eigen uitvoer. De bewezen route toetst bij deze builds ook de heropende
+planning. De productiebouw van de app en de kern heeft deze planningsproef uitgeschakeld bij het
+bundelen. De bouw controleert op achtergebleven proefcode.
+
+De CI-job **IFC merge save oracle** kruist de IFC4- en IFC4.3-modelfixtures met gegenereerde
+planningen en voert bekende eerste-opslaggevallen opnieuw uit. Een mislukking vermeldt een zaad of
+een verkleinde invoer. Voer het gemelde geval opnieuw uit vanuit de hoofdmap van de repository:
+
+```bash
+TZ=Europe/Amsterdam OPS_IFC_ORACLE_SEED=804 bash tests/planning/run.sh ifc-save-oracle.ts
+TZ=Europe/Amsterdam OPS_IFC_ORACLE_LEGACY_SEED=1:0 bash tests/planning/run.sh ifc-save-oracle.ts
+```
+
+In het eerste commando accepteert `OPS_IFC_ORACLE_SEED` ook het volledige JSON-geval uit de foutmelding.
+De PR-job heeft een limiet van tien minuten en loopt bij wijzigingen in IFC of zijn opslagroutes.
+Op vrijdag om 22:00 Nederlandse tijd heeft de run op main zestig minuten.
+
 ## Waar het echt staat
 
 | onderwerp | bestand |

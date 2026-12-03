@@ -486,6 +486,7 @@ interface PreparedGuardedSource {
 }
 
 const preparedGuardedSources = new WeakMap<StepIndex, PreparedGuardedSource>();
+const IFC_FIRST_SAVE_ORACLE = typeof __OPS_IFC_FIRST_SAVE_ORACLE__ !== 'undefined' && __OPS_IFC_FIRST_SAVE_ORACLE__;
 
 function stableSourceClock(input: WriteIFCInput): boolean {
   return !!input.project.startDate && (input.baselines ?? []).every(baseline => !!baseline.createdAt);
@@ -547,7 +548,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (rename && !probe && await precomputeSha256(source.bytes) !== source.sha256) {
       throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
     }
-    if (!sourceScan || probe) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
+    if (IFC_FIRST_SAVE_ORACLE || !sourceScan) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
@@ -1193,15 +1194,19 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // over (`restoredOwnSlots`, op O1 vóór de bewerkingen). Een verwijzing naar een stuk dat de writer niet schrijft (het
   // `IfcProject` van een ander programma), leest het type uit de bron.
   const chosen = built.chosen.filter(e => byId.get(e.id)?.drop === false);
-  const restored = restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen);
-  const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
-  const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
+  const restored = IFC_FIRST_SAVE_ORACLE
+    ? restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen)
+    : undefined;
+  const preview = IFC_FIRST_SAVE_ORACLE
+    ? renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView)
+    : undefined;
+  const readEdits = preview ? withInPlace(index, pieceEdits, preview.inPlace) : pieceEdits;
   const readBlock = () => lines.filter(line => !line.drop).map(line => ({
     id: line.id, text: line.text, literalQuotes: (line.literalQuoteArgs?.size ?? 0) > 0,
   }));
-  const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
-  const checkAtOutput = firstModelPlan && !probe && !edits.length && !readEdits.size && !preview.appended.length;
-  const checkSourceForm = form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
+  const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview?.appended ?? []);
+  const checkAtOutput = firstModelPlan && !probe && !edits.length && !readEdits.size && !preview?.appended.length;
+  const checkSourceForm = !IFC_FIRST_SAVE_ORACLE || form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
     const problems = sourceFormProblems(form.checked, input, parsed);
     if (problems.length === 0) return;
     throw new MergeNeedsPhase2Error([{ kind: 'bronvorm-leest-anders',
@@ -1211,7 +1216,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (checkSourceForm) checkSourceForm(await read(readBlock()));
   };
   if (cases.length === 0 && edits.length > 0) {
-    const plain = readBlock();
+    const plain = IFC_FIRST_SAVE_ORACLE ? readBlock() : undefined;
     for (const e of edits) {
       const line = byId.get(e.id)!;
       const args = [...line.args];
@@ -1221,18 +1226,20 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // Herlezen (§4.5: "het token geeft in de codering van de uitvoer dezelfde waarde"): een bronwaarde mag de planning niet
     // veranderen. Leest de lezer de uitvoer met (b) anders dan zonder (b), dan weigert de merge: de waarde hangt dan af van
     // een ander veld dat wel veranderde (bijvoorbeeld een status die bij een andere voortgang iets anders betekent).
-    const changed = changedScopes(orphanRowsWithoutId(await read(readBlock())) as unknown as WriteIFCInput,
-      orphanRowsWithoutId(await read(plain)));
-    if (changed.any) {
-      const shown = edits.slice(0, 3).map(e => `${label(e.chunk)} argument ${e.arg}`).join(', ');
-      caseAt('niet-gedragen', edits[0].chunk,
-        `de bronwaarden (${edits.length}: ${shown}${edits.length > 3 ? ', …' : ''}) zouden na herlezen een andere planning geven (${[...changed.keys].slice(0, 3).join(', ') || 'project'})`);
+    if (IFC_FIRST_SAVE_ORACLE && plain) {
+      const changed = changedScopes(orphanRowsWithoutId(await read(readBlock())) as unknown as WriteIFCInput,
+        orphanRowsWithoutId(await read(plain)));
+      if (changed.any) {
+        const shown = edits.slice(0, 3).map(e => `${label(e.chunk)} argument ${e.arg}`).join(', ');
+        caseAt('niet-gedragen', edits[0].chunk,
+          `de bronwaarden (${edits.length}: ${shown}${edits.length > 3 ? ', …' : ''}) zouden na herlezen een andere planning geven (${[...changed.keys].slice(0, 3).join(', ') || 'project'})`);
+      }
     }
   }
 
   // De herleestoets van de vorm van de bron (#886): wat de omzetting bij openen maakte, moet na herlezen en
   // dezelfde omzetting weer geven wat de planner zag.
-  if (cases.length === 0 && !checkAtOutput && checkSourceForm) await checkPreparedForm();
+  if (IFC_FIRST_SAVE_ORACLE && cases.length === 0 && !checkAtOutput && checkSourceForm) await checkPreparedForm();
 
   if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
 
@@ -1279,7 +1286,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // zonder een tweede koppelalgoritme of domein-ids van een nieuwe lezing te gebruiken.
     // De regel van elk slot van (b) in de uitvoer, door dezelfde hernummering. Een regel buiten de kaart: (c) slaat zijn groep
     // over, zoals vóór PR A.
-    const unmapped = new Set(restored.slots.filter(s => !remap.has(s.id)).map(s => s.group));
     const renumbered = new Map(candidate.map(line => [line.id, line]));
     for (const e of chosen) {
       if (refsOutsideText(e.token, e.literalQuotes).length === 0) continue;
@@ -1287,23 +1293,27 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (line?.args[e.arg]?.trim() === e.token.trim()) continue;
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
     }
-    const own: OwnOutputCheck = {
-      stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]), literalBeforeOpen,
-      rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids,
-      slots: restored.slots.filter(s => !unmapped.has(s.group)).map(s => ({ ...s, id: remap.get(s.id)! })),
-      ...(input.recordedSourceFormat ? {
-        sourceTokens: new Map(edits.filter(e => byId.get(e.id)?.type === 'IFCTASKTIME')
-          .map(e => [`${remap.get(e.id) ?? e.id}#${e.arg}`, e.token])),
-        emptySourceSlots: form.emptySlots,
-      } : {}),
-    };
-    observe?.(own);
+    let own: OwnOutputCheck | undefined;
+    if (IFC_FIRST_SAVE_ORACLE && restored) {
+      const unmapped = new Set(restored.slots.filter(s => !remap.has(s.id)).map(s => s.group));
+      own = {
+        stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]), literalBeforeOpen,
+        rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids,
+        slots: restored.slots.filter(s => !unmapped.has(s.group)).map(s => ({ ...s, id: remap.get(s.id)! })),
+        ...(input.recordedSourceFormat ? {
+          sourceTokens: new Map(edits.filter(e => byId.get(e.id)?.type === 'IFCTASKTIME')
+            .map(e => [`${remap.get(e.id) ?? e.id}#${e.arg}`, e.token])),
+          emptySourceSlots: form.emptySlots,
+        } : {}),
+      };
+      observe?.(own);
+    }
     const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
     const placedIndex = appended
       ? appendedStepIndex(assembled, index, source.bytes, placed.block) : undefined;
-    if (checkAtOutput && !appended) await checkPreparedForm();
+    if (IFC_FIRST_SAVE_ORACLE && checkAtOutput && !appended) await checkPreparedForm();
     const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, {
-      placedIndex, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
+      placedIndex, stepIds, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
     });
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     if (actual.appendedAt === undefined) {
@@ -1468,6 +1478,12 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
   await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
 }
 
+export async function checkProvenMergeOutput(source: IfcSource, written: PreparedIfcWrite): Promise<void> {
+  const input = written.source.opened;
+  if (!input) throw new Error('Geen planning om te heropenen voor de opslagproef');
+  await checkMergeOutput(written.bytes, input, source, undefined, written.foreignChanges);
+}
+
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
 function concatParts(parts: readonly Uint8Array[]): Uint8Array {
   const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
@@ -1479,14 +1495,15 @@ function concatParts(parts: readonly Uint8Array[]): Uint8Array {
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
 async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: OpenMergePlanning, own?: OwnOutputCheck,
-  changes: readonly ForeignChange[] = [], placement?: { placedIndex?: StepIndex; checkSourceForm?: (parsed: ImportResult) => void }) {
+  changes: readonly ForeignChange[] = [], placement?: { placedIndex?: StepIndex; stepIds: OwnOutputCheck['stepIds']; checkSourceForm?: (parsed: ImportResult) => void }) {
   let actual: ReturnType<typeof validateMergeOutput>;
-  let shown: WriteIFCInput, wanted: WriteIFCInput;
-  let parsed: ImportResult;
+  let reopened: { shown: WriteIFCInput; wanted: WriteIFCInput } | undefined;
+  let parsed: ImportResult | undefined;
   let outputScan: ForeignScanResult;
   const writtenUnusedKeys = new Map<string, string[]>();
-  const slotInput = own && input.recordedSourceFormat ? input : undefined;
-  const readings = new Map<string, TaskTimeReading>();
+  const stepIds = placement?.stepIds ?? own?.stepIds;
+  const slotInput = IFC_FIRST_SAVE_ORACLE && own && input.recordedSourceFormat ? input : undefined;
+  const readings = slotInput ? new Map<string, TaskTimeReading>() : undefined;
   try {
     actual = validateMergeOutput(index, cls, source.bytes, bytes, {
       changes, planning: { stepIds: source.stepIds, before: opened, after: input }, placedIndex: placement?.placedIndex,
@@ -1494,11 +1511,17 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     actual.index.cachePlanningArgs(actual.classification.classes);
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
-    parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
-    placement?.checkSourceForm?.(parsed);
-    // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
-    shown = openMergePlanning(parsed, 'uitvoer');
-    wanted = openMergePlanning(own?.literalBeforeOpen ? { ...input, ifcLiteralCalendarIds: own.literalBeforeOpen } : input, 'domein');
+    if (IFC_FIRST_SAVE_ORACLE || (stepIds && actual.appendedAt === undefined)) {
+      parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, readings);
+    }
+    if (IFC_FIRST_SAVE_ORACLE && parsed) {
+      placement?.checkSourceForm?.(parsed);
+      // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
+      reopened = {
+        shown: openMergePlanning(parsed, 'uitvoer'),
+        wanted: openMergePlanning(own?.literalBeforeOpen ? { ...input, ifcLiteralCalendarIds: own.literalBeforeOpen } : input, 'domein'),
+      };
+    }
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) throw e;
     throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `uitvoer scannen of heropenen: ${String(e)}` }]);
@@ -1506,9 +1529,19 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const unusedKeys = unusedKeysFromRead(writtenUnusedKeys);
   const taskIds = input.tasks.map(t => t.id);
   const unusedProblem = droppedUnusedKeysProblem(source, index, changes, actual.index)
-    ?? (own && (unusedKeysProblem(source, index, taskIds, unusedKeys, actual.index, own.stepIds)
-    ?? duplicateAssignmentKeyProblem(source, index, taskIds, actual.index, own.stepIds)));
+    ?? (stepIds && (unusedKeysProblem(source, index, taskIds, unusedKeys, actual.index, stepIds)
+    ?? duplicateAssignmentKeyProblem(source, index, taskIds, actual.index, stepIds)));
   if (unusedProblem) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: unusedProblem }]);
+  if (IFC_FIRST_SAVE_ORACLE && parsed && reopened) {
+    await compareReopenedOutput(bytes, actual, index, cls, input, opened, parsed, reopened, own, probe, slotInput, readings);
+  }
+  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys, appendedAt: actual.appendedAt, parsed };
+}
+
+async function compareReopenedOutput(bytes: Uint8Array, actual: ReturnType<typeof validateMergeOutput>, index: StepIndex,
+  cls: Classification, input: WriteIFCInput, opened: WriteIFCInput, parsed: ImportResult,
+  { shown, wanted }: { shown: WriteIFCInput; wanted: WriteIFCInput }, own: OwnOutputCheck | undefined,
+  probe: OpenMergePlanning | undefined, slotInput: WriteIFCInput | undefined, readings: Map<string, TaskTimeReading> | undefined): Promise<void> {
   if (probe) {
     for (const [side, probeOpened] of [['uitvoer', shown], ['domein', wanted]] as const) {
       const copy = freeze(structuredClone(probeOpened), true);
@@ -1529,14 +1562,13 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   if (planningCanon(wanted) !== planningCanon(shown)) {
     throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: planningDifference(wanted, shown) }]);
   }
-  const slotProblem = slotInput && own && taskTimeSlotProblem(slotInput, readings, parsed.milestonesAtDayEnd, own);
+  const slotProblem = slotInput && readings && own && taskTimeSlotProblem(slotInput, readings, parsed.milestonesAtDayEnd, own);
   if (slotProblem) throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: slotProblem }]);
   const numberProblem = unchangedPlanningNumberProblem(input, opened, wanted, shown);
   if (numberProblem) throw new MergeNeedsPhase2Error([{ kind: 'ongewijzigd-getal', detail: numberProblem }]);
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
-  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys, appendedAt: actual.appendedAt, parsed };
 }
 
 /**

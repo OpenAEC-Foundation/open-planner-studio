@@ -66,6 +66,7 @@ ESBUILD_ARGS=(
 ops_esbuild_base_args "$ROOT"
 ESBUILD_ARGS+=(--external:react-dom/server)
 ops_esbuild_defines test
+ESBUILD_ARGS+=(--define:__OPS_IFC_FIRST_SAVE_ORACLE__=true)
 ESBUILD_ARGS+=(--define:__OPS_IFC_MERGE_COMPARISON__=true --inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
@@ -323,7 +324,7 @@ if [ "$#" -gt 0 ]; then
           SEEN_CASE_FILES[$f]=1
         fi
         ;;
-      check-*.ts)
+      check-*.ts|ifc-save-oracle.ts)
         if [ ! -f "$DIR/$f" ]; then
           UNKNOWN_ARGS+=("$f")
         elif [ -z "${SEEN_CHECK_NAMES[$f]:-}" ]; then

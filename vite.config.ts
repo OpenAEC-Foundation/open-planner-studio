@@ -47,7 +47,20 @@ function linkedPackageRoots(modules: string): string[] {
 // @ts-expect-error — dev-port.mjs is plain JS zonder types
 import { worktreeRoot, readRecordedPort } from './scripts/dev-port.mjs';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
-import { STUBBED, stubModuleSource, zustandWithoutReactSource } from './scripts/lib/headless-bundle.mjs';
+import { STUBBED, assertNoIfcSaveOracle, stubModuleSource, zustandWithoutReactSource } from './scripts/lib/headless-bundle.mjs';
+
+function ifcSaveOracleBoundary(): Plugin {
+  return {
+    name: 'ops-ifc-save-oracle-boundary',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const [file, output] of Object.entries(bundle)) {
+        if (output.type === 'chunk') assertNoIfcSaveOracle(file, output.code);
+        else if (file.endsWith('.js')) assertNoIfcSaveOracle(file, output.source.toString());
+      }
+    },
+  };
+}
 
 /**
  * De grens van de workerbundels (#804 stap 4), dezelfde als die van de headless kern (`scripts/lib/headless-bundle.mjs`).
@@ -84,11 +97,12 @@ function workerBoundary(): Plugin {
 const PLATFORM_MODE = 'platform';
 const PLATFORM_OUT_DIR = 'dist-platform';
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [react(), ifcSaveOracleBoundary()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __OPS_IFC_MERGE_COMPARISON__: 'false',
+    __OPS_IFC_FIRST_SAVE_ORACLE__: JSON.stringify(command === 'serve'),
     // Per-worktree instance slug (set by scripts/tauri-dev.mjs); '' in a plain
     // build. Used to isolate the auto-save recovery file across worktrees.
     __OPS_DEV_INSTANCE__: JSON.stringify(process.env.OPS_DEV_INSTANCE ?? ''),
@@ -104,7 +118,7 @@ export default defineConfig(({ mode }) => ({
   },
   // Web Workers (nivelleren op de achtergrond, `services/leveling/`): ES-modules, zodat een worker
   // die engine-code met dynamische imports meeneemt ook in de productiebuild bundelt.
-  worker: { format: 'es', plugins: () => [workerBoundary()] },
+  worker: { format: 'es', plugins: () => [workerBoundary(), ifcSaveOracleBoundary()] },
   server: {
     // Port comes from scripts/tauri-dev.mjs (OPS_DEV_PORT) so the desktop
     // window's devUrl always matches. strictPort makes a clash fail loudly

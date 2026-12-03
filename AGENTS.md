@@ -51,6 +51,10 @@ Single suites: `npm run test:planning`, `npm run test:library`, `npm run test:mc
 `npm run test:browser:x11` runs headed locally and needs `OPS_XER_CORPUS` + a desktop display; it does not
 replace the corpus-free CI gate.
 One battery: `bash tests/planning/run.sh cases-<x>.json` or `bash tests/planning/run.sh check-<x>.ts`.
+The generated IFC merge-save oracle runs with `bash tests/planning/run.sh ifc-save-oracle.ts`.
+CI runs it in parallel for PRs that change IFC or its save routes (10-minute job limit), and in the Friday
+22:00 Amsterdam run on main (60-minute job limit). The job is skipped on other PRs. See
+[`docs/ifc-round-trip.md`](docs/ifc-round-trip.md) for reproduction from a seed.
 A new `check-*.ts` runs automatically (also in the timezone matrix); add your own `if bundle_check` line in
 `tests/planning/run.sh` only for an environment variable, a fixed order or no matrix (grep a neighbouring check).
 Every check must also be listed in `tests/planning/expected-checks.txt`, otherwise the full run is red:

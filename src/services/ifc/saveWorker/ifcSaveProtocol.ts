@@ -1,7 +1,7 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
-import { MergeNeedsPhase2Error, mergeIdPlan, prepareIfcWrite, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
+import { checkProvenMergeOutput, MergeNeedsPhase2Error, mergeIdPlan, prepareIfcWrite, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
@@ -285,22 +285,20 @@ async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, int
   const slot = renameSlot(mirrors, document);
   const { cached } = slot;
   if (!cached || cached.sha256 !== sha256 || cached.schemaName !== schemaName || cached.index.requiresWholePlanningProjection) return undefined;
-  if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
-    const written = await writeOwnedEdit(cached.source, cached.index, intent).catch(() => undefined);
-    if (!written) return undefined;
-    const { prepared, index } = await stampVerifiedPlanning(written);
-    if (!slot.retain(prepared.source, index)) return undefined;
-    return { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } };
-  }
   const written = await (intent.kind === 'rename'
     ? import('@/services/ifc/foreign/mergeTaskNameVerification').then(({ writeVerifiedTaskRename }) =>
       writeVerifiedTaskRename(cached.source, cached.index, intent.edit))
-    : import('@/services/ifc/foreign/mergeTaskTimeVerification').then(({ writeVerifiedTaskTimes }) =>
-      writeVerifiedTaskTimes(cached.source, cached.index, intent.edits))).catch(() => undefined);
+    : intent.kind === 'task-time' ? import('@/services/ifc/foreign/mergeTaskTimeVerification').then(({ writeVerifiedTaskTimes }) =>
+      writeVerifiedTaskTimes(cached.source, cached.index, intent.edits))
+    : writeOwnedEdit(cached.source, cached.index, intent)).catch(() => undefined);
   if (!written) return undefined;
+  if (typeof __OPS_IFC_FIRST_SAVE_ORACLE__ !== 'undefined' && __OPS_IFC_FIRST_SAVE_ORACLE__) {
+    await checkProvenMergeOutput(cached.source, written.prepared);
+  }
   const { prepared, index } = await stampVerifiedPlanning(written);
   if (!slot.retain(prepared.source, index)) return undefined;
-  return cached.fromOpen ? { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } }
+  return cached.fromOpen || (intent.kind !== 'rename' && intent.kind !== 'task-time')
+    ? { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } }
     : { kind: intent.kind === 'rename' ? 'merge-rename' : 'merge-task-time',
       bytes: prepared.bytes, sha256: prepared.sha256, chunkStarts: prepared.source.chunkStarts,
       literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}) };
@@ -422,6 +420,9 @@ export async function handleIfcSaveRequest(
         const { writeVerifiedPlanning } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
         const written = await writeVerifiedPlanning(cached.source, cached.index, input).catch(() => undefined);
         if (written) {
+          if (typeof __OPS_IFC_FIRST_SAVE_ORACLE__ !== 'undefined' && __OPS_IFC_FIRST_SAVE_ORACLE__) {
+            await checkProvenMergeOutput(cached.source, written.prepared);
+          }
           const { prepared, index } = await stampVerifiedPlanning(written);
           if (slot.retain(prepared.source, index)) return { response: { id: request.id,
             result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } } }, transfer: [] };
