@@ -24,7 +24,7 @@ import {
 import {
   materializeHolidays, computeGenerateSpan, DEFAULT_GEN_PARAMS, type HolidayGenParams,
 } from '@/engine/calendar/generateCalendarHolidays';
-import { isHolidayCountry } from '@/engine/calendar/holidays';
+import { isBouwvakRegion, isHolidayCountry } from '@/engine/calendar/holidays';
 import { orderedWeekDays } from '@/utils/weekDays';
 import {
   calendarScalarBreakIssue, inferredSimpleBreak, scalarBreakIssue, scalarTimesValid, simpleBreakPatch,
@@ -193,12 +193,16 @@ export function CalendarForm({
       simpleBreakDurationMinutes: undefined,
     });
   };
+  const generation = draft.generation;
+  const supportedGeneration = generation && isHolidayCountry(generation.ruleSetId)
+    && (generation.breakChoice === undefined || isBouwvakRegion(generation.breakChoice))
+    ? generation : undefined;
   const [genParams, setGenParams] = useState<Omit<HolidayGenParams, 'country'> & {
     country: HolidayGenParams['country'] | '';
   }>(() => {
     if (!draft.generation) return DEFAULT_GEN_PARAMS;
-    const { ruleSetId, region, breakChoice } = draft.generation;
-    if (!isHolidayCountry(ruleSetId)) return { ...DEFAULT_GEN_PARAMS, country: '' };
+    if (!supportedGeneration) return { ...DEFAULT_GEN_PARAMS, country: '' };
+    const { ruleSetId, region, breakChoice } = supportedGeneration;
     return { country: ruleSetId, region, bouwvak: breakChoice ?? 'geen' };
   });
 
@@ -209,8 +213,6 @@ export function CalendarForm({
 
   const { country } = genParams;
   const canGenerate = country !== '';
-  const supportedGeneration = draft.generation && isHolidayCountry(draft.generation.ruleSetId)
-    ? draft.generation : undefined;
   const needsRegen = !!supportedGeneration && !!projectYearSpan
     && (projectYearSpan.from < supportedGeneration.generatedFromYear
       || projectYearSpan.to > supportedGeneration.generatedToYear);
