@@ -400,7 +400,7 @@ export class StepIndex {
         else escapedOwner = true;
       }
     }
-    const literal = ops >= 0 ? this.#isLiteralApplication(ops) : opsPset;
+    const literal = ops >= 0 ? this.#isLiteralApplication(ops) : !hasApplication && opsPset;
     this.#fileCoding = { hasApplication, opsPset, mixed: literalOwner && escapedOwner, literal };
     return this.#fileCoding;
   }

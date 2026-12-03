@@ -105,12 +105,14 @@ const isEmpty = (token: string | undefined) => token === undefined || token === 
 
 function readsLiterally(index: StepIndex): boolean {
   let opsPset = false;
+  let application = false;
   for (let i = 0; i < index.count; i++) {
     const app = index.application(i);
     if (app?.identifier === 'OPS') return app.version === OPS_LEGACY_LITERAL_APP_VERSION;
+    application ||= app !== undefined;
     opsPset ||= index.type(i) === 'IFCPROPERTYSET' && (index.argTokens(i)?.[2] ?? '').startsWith("'OPS_");
   }
-  return opsPset;
+  return !application && opsPset;
 }
 
 function valueOf(row: SlotRow, key: string, text: (row: SlotRow, token: string) => string): string {

@@ -141,7 +141,8 @@ export class StepFileGrammar {
   private appIdentifier = false;
   private opsApplicationLiteral: boolean | undefined;
   private opsPset = false;
-  get literalStrings(): boolean { return this.opsApplicationLiteral ?? this.opsPset; }
+  private application = false;
+  get literalStrings(): boolean { return this.opsApplicationLiteral ?? (!this.application && this.opsPset); }
 
   private result: StepGrammarState = 'running';
   private lex = Lex.Code;
@@ -765,6 +766,7 @@ export class StepFileGrammar {
       this.instStart = -1;
       this.instArgStart = -1;
     }
+    if (this.meta === 'application') this.application = true;
     if (this.meta === 'application' && this.appIdentifier && this.opsApplicationLiteral === undefined) {
       this.opsApplicationLiteral = this.appVersion;
     }

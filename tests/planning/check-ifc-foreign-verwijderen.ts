@@ -17,6 +17,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { twoTasksAndChain } from './ifcTwoTasksChain';
 import { RENAME_FIXTURE } from './ifcHistoryMatrix';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { IFC_BUILDING_MODEL_TYPES } from '@/services/ifc/ifcBuildingModelTypes';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { arrayAndCollectionOperations } from './operationCount';
 import { checkVoltooid } from './checkKit';
@@ -1153,6 +1154,59 @@ for (const [label, bron] of [['een Revit-history op #42', VILLA_REVIT], ['#42 zo
     });
   }
 }
+
+const BONSAI_OPS_PSET = withLines(text('tests/fixtures/ifc-foreign/bonsai-4d.ifc').replace("#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',#29,'Wand A bouwen',$,",
+  "#104=IFCTASK('22icVZXFsEZ1Ius5rjnii6',#29,'Wand A bouwen','Hekken \\X2\\2014\\X0\\ poort',"), [
+  "#90080=IFCPROPERTYSINGLEVALUE('Bron',$,IFCLABEL('extern'),$);",
+  "#90081=IFCPROPERTYSET('3OpsExternalMetadata00',#5,'OPS_ExternalMetadata',$,(#90080));",
+  '#90082=IFCRELDEFINESBYPROPERTIES(\'3OpsExternalMetadataRl\',#5,$,$,(#6),#90081);']);
+const zonderModel = (content: string) => {
+  const idOf = (line: string) => line.slice(0, line.indexOf('='));
+  const isRecord = (line: string) => /^#\d+=/.test(line);
+  let lines = content.split('\n');
+  const gone = new Set(lines.filter(l => IFC_BUILDING_MODEL_TYPES.has(/^#\d+=(\w+)\(/.exec(l)?.[1] ?? '')).map(idOf));
+  for (;;) {
+    lines = lines.filter(l => !(isRecord(l) && gone.has(idOf(l))));
+    const ids = new Set(lines.filter(isRecord).map(idOf));
+    const dangling = lines.filter(l => isRecord(l) && (l.slice(l.indexOf('=')).match(/#\d+/g) ?? []).some(r => !ids.has(r)));
+    if (dangling.length === 0) return lines.join('\n');
+    for (const l of dangling) gone.add(idOf(l));
+  }
+};
+const STREEPJE = 'Hekken — poort';
+const wandVan = (o: Opened) => o.store.getState().tasks.find(t => t.name.startsWith('Wand A bouwen'))?.description;
+
+for (const [label, bron, foreign] of [['met model, flag aan', BONSAI_OPS_PSET, true], ['zonder model, flag aan', zonderModel(BONSAI_OPS_PSET), true],
+  ['zonder model, flag uit', zonderModel(BONSAI_OPS_PSET), false]] as const) {
+  await check(`ronde 11, punt 1: IfcOpenShell-bestand met een OPS_-pset en zonder OPS-applicatie (${label}): Opslaan als en heropenen houden het streepje`, async () => {
+    assert(bron.includes("'OPS_ExternalMetadata'") && bron.includes("'IfcOpenShell');") && opsAppLines(encode(bron)).length === 0, 'een ander programma, een OPS_-pset, geen OPS-applicatie');
+    assert.equal(/=IFCWALL\(/.test(bron), label.startsWith('met'), 'het model is er wel of niet');
+    const opened = await openInStore(encode(bron), 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.equal(wandVan(opened), STREEPJE, 'na openen leest #104 het streepje');
+    opened.store.getState().updateTask(taskId(opened, 'Wand A bouwen'), { name: 'Wand A bouwen R' });
+    const eerste = await saveAs(opened, PLUS_30_DAGEN);
+    assert(!decode(eerste).includes('\\\\X2\\\\'), 'geen verdubbelde backslashes in de uitvoer');
+    for (const flag of label.startsWith('met') ? [true] : [false, true]) {
+      const terug = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: flag });
+      assert.deepEqual([terug.store.getState().tasks.find(t => t.name === 'Wand A bouwen R')?.description], [STREEPJE], `heropend met de flag ${flag ? 'aan' : 'uit'}`);
+    }
+    const heropend = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: foreign });
+    heropend.store.getState().setProject({ description: 'Tweede opslag ronde 11' });
+    const tweede = await saveAs(heropend, 2 * PLUS_30_DAGEN);
+    assert(!decode(tweede).includes('\\\\X2\\\\'), 'ook na de tweede opslag niet');
+    const laatst = await openInStore(tweede, 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.deepEqual([wandVan(laatst), laatst.store.getState().project.description], [STREEPJE, 'Tweede opslag ronde 11'], 'na de tweede opslag');
+  });
+}
+
+await check('ronde 11, punt 2a: projectinstellingen in een IFCPROPERTYSETDEFINITIONSET aan het project tellen zoals een directe verwijzing', async () => {
+  const bron = OUD_DUBBEL.replace("#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Contractor'),$);", "#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Opgeslagen auteur'),$);");
+  const verpakt = bron.replace("#184=IFCRELDEFINESBYPROPERTIES('0zb3H$8vmQwuiRsOtbGYfn',#9282,$,$,(#13),#183);",
+    "#184=IFCRELDEFINESBYPROPERTIES('0zb3H$8vmQwuiRsOtbGYfn',#9282,$,$,(#13),IFCPROPERTYSETDEFINITIONSET((#183)));");
+  assert(bron !== OUD_DUBBEL && verpakt !== bron, 'de bronnen zijn aangepast');
+  const auteur = async (content: string) => (await openInStore(encode(content), 'bron.ifc', { ifcForeignContent: true })).store.getState().project.author;
+  assert.deepEqual([await auteur(bron), await auteur(verpakt)], ['Opgeslagen auteur', 'Opgeslagen auteur'], 'direct en verpakt dezelfde opgeslagen auteur');
+});
 
 const REVIT_GEDEELD = REVIT_HISTORY.replace('#90072=IFCOWNERHISTORY(#3,#90073,$,.MODIFIED.,1793100000,#3,#90073,1793014266);',
   '#90072=IFCOWNERHISTORY(#3,#90073,$,.MODIFIED.,1793100000,#3,#90071,1793014266);');

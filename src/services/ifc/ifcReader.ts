@@ -987,8 +987,7 @@ function projectSettingsSets(entities: StepEntity[]): StepEntity[] {
   const onProject = new Set<string>();
   for (const rel of entities) {
     if (rel.type !== 'IFCRELDEFINESBYPROPERTIES' || !parseRefs(rel.args[4] || '').includes(project.id)) continue;
-    const set = parseRef(rel.args[5] || '');
-    if (set) onProject.add(set);
+    for (const set of parseRefs(rel.args[5] || '')) onProject.add(set);
   }
   return sets.filter(set => onProject.has(set.id));
 }
@@ -1016,12 +1015,13 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
 }
 
 function stringsAreStepEncoded(entities: StepEntity[]): boolean {
+  let application = false;
   for (const e of entities) {
-    if (e.type === 'IFCAPPLICATION' && stripQuotes(e.args[3] || '') === 'OPS') {
-      return stripQuotes(e.args[1] || '') !== OPS_LEGACY_LITERAL_APP_VERSION;
-    }
+    if (e.type !== 'IFCAPPLICATION') continue;
+    if (stripQuotes(e.args[3] || '') === 'OPS') return stripQuotes(e.args[1] || '') !== OPS_LEGACY_LITERAL_APP_VERSION;
+    application = true;
   }
-  return !isOpsAuthoredIfc(entities);
+  return application || !isOpsAuthoredIfc(entities);
 }
 
 function decodeEntityStrings(entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds']): void {

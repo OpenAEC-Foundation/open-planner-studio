@@ -5,7 +5,8 @@ import { encodeStepText, asciiJson } from '@/services/ifc/ifcPsets';
 import { stepStringEnd, stepText, unquoteStepToken } from '@/services/ifc/stepLexical';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
-import { escapedStepForm, literalStepForm } from '@/services/ifc/foreign/textForm';
+import { escapedStepForm, fileReadsLiteral, literalStepForm } from '@/services/ifc/foreign/textForm';
+import { textWriteCheck } from '@/services/ifc/foreign/targetForeignScan';
 import { checkVoltooid } from './checkKit';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -64,6 +65,26 @@ const foreign = text
 const foreignBack = readIFC(foreign);
 eq('ander pakket: taaknaam gedecodeerd', foreignBack.tasks.some((t) => t.name === taskName), true);
 eq('ander pakket: projectnaam gedecodeerd', foreignBack.project.name, 'Café Zuidas €');
+
+const foreignOpsPset = text.replace("'Open Planner Studio','OPS'", "'Ander Pakket','XYZ'");
+eq('ander pakket met OPS_-psets: de bron houdt de psets', foreignOpsPset.includes("'OPS_") && !foreignOpsPset.includes("'OPS');"), true);
+const foreignOpsPsetBack = readIFC(foreignOpsPset);
+eq('ander pakket met OPS_-psets: taaknaam gedecodeerd', foreignOpsPsetBack.tasks.some((t) => t.name === taskName), true);
+eq('ander pakket met OPS_-psets: projectnaam gedecodeerd', foreignOpsPsetBack.project.name, 'Café Zuidas €');
+{
+  const index = scanForeignStep(new TextEncoder().encode(foreignOpsPset));
+  const literal = Array.from({ length: index.count }, (_, c) => c).filter((c) => index.isEntity(c) && index.literalText(c));
+  eq('ander pakket met OPS_-psets: de scanner leest niets letterlijk', literal.length, 0);
+  eq('ander pakket met OPS_-psets: het formaat van het bestand is ontsnapt', fileReadsLiteral(new TextEncoder().encode(foreignOpsPset)), false);
+  const check = textWriteCheck(foreignOpsPset);
+  eq('ander pakket met OPS_-psets: de tekstcontrole van de kern leest bron en uitvoer met dezelfde codering als de scanner',
+    typeof check === 'function' ? check(foreignOpsPset) : check, null);
+  const zonderApplicatie = legacy.split('\n').filter((l) => !/=IFCAPPLICATION\(/.test(l)).join('\n');
+  eq('zonder applicatie en met OPS_-psets: letterlijk, zoals main', readIFC(zonderApplicatie).tasks.find((t) => t.id === oldId)?.name, "C:\\temp\\né 't");
+  eq('zonder applicatie en met OPS_-psets: het formaat van het bestand is letterlijk', fileReadsLiteral(new TextEncoder().encode(zonderApplicatie)), true);
+  const oud = scanForeignStep(new TextEncoder().encode(zonderApplicatie));
+  eq('zonder applicatie en met OPS_-psets: de scanner leest letterlijk', oud.literalText(oud.chunkOf(oud.id(Array.from({ length: oud.count }, (_, c) => c).find((c) => oud.type(c) === 'IFCTASK')!))), true);
+}
 
 {
   eq('asciiJson: accent en emoji', asciiJson(JSON.stringify('é😀')), '"\\u00e9\\ud83d\\ude00"');
