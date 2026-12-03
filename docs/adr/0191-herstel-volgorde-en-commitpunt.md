@@ -22,6 +22,8 @@ schrijfactie bij een crash een afgekapte snapshot achterlaat, precies wat herste
   het manifest. Mislukt die, dan blijven het oude manifest, de oude snapshot en zijn bescherming staan
   (`check-recovery-web-hold.ts`, deel 3 van de desktop: "oude manifest blijft intact bij commitfout").
 - `clearOwnTauri` herschrijft eerst het manifest en haalt pas daarna de eigen snapshots weg.
+- Als afsluiten of expliciet verwerpen het manifest moet verwijderen, moet die stap slagen voordat de gekoppelde
+  snapshots worden gewist. Een mislukte manifestverwijdering laat de herstelset leesbaar.
 - `fullRecoverySave` maakt van elk document een upsert. Productiecode gebruikt het niet; alleen tests doen dat. In een
   gewone ronde zou het alle snapshots herschrijven, tegen de grens in de gids dat één inhoudsbewerking precies één
   upsert levert.

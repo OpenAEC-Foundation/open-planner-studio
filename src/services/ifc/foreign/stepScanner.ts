@@ -109,6 +109,7 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
+  #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #literalCache: Int8Array | undefined;
   #nameCache: (string | null)[] | undefined;
   readonly #applicationCache = new Map<number, Readonly<ApplicationFields> | undefined>();
@@ -204,7 +205,12 @@ export class StepIndex {
 
   argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
 
-  argTokens(i: number): string[] | undefined { return this.#rawArgs(i); }
+  cachePlanningArgs(classes: Uint8Array): void { this.#planningArgs = { classes, tokens: [] }; }
+
+  argTokens(i: number): string[] | undefined {
+    const args = this.#rawArgs(i);
+    return this.#planningArgs?.classes[i] === 1 ? args?.slice() : args;
+  }
 
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
@@ -278,6 +284,16 @@ export class StepIndex {
   literalText(i: number): boolean { return this.#literal(i); }
 
   #rawArgs(i: number): string[] | undefined {
+    const cache = this.#planningArgs;
+    if (cache?.classes[i] !== 1) return this.#parseArgs(i);
+    const cached = cache.tokens[i];
+    if (cached !== undefined) return cached ?? undefined;
+    const parsed = this.#parseArgs(i);
+    cache.tokens[i] = parsed ?? null;
+    return parsed;
+  }
+
+  #parseArgs(i: number): string[] | undefined {
     if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return undefined;
     const b = this.#bytes;
     const p = openParenOf(b, this.#entStart[i]);
@@ -376,7 +392,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application', 'cachePlanningArgs',
   'literalText',
   'argTokens', 'tokenText',
 ]);
@@ -442,7 +458,7 @@ function splitArgs(argsStr: string): string[] {
   return args;
 }
 
-function stripComments(text: string): string {
+export function stripComments(text: string): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;
