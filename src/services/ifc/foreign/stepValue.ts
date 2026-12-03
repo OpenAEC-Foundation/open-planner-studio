@@ -1,3 +1,5 @@
+import { stepStringEnd } from '../stepLexical';
+
 export type StepValue =
   | { readonly kind: 'atom'; readonly text: string }
   | { readonly kind: 'list'; readonly items: readonly StepValue[] }
@@ -6,15 +8,15 @@ export type StepValue =
 
 const QUOTE = "'";
 
-function compact(text: string): string {
+function compact(text: string, literalQuotes: boolean): string | undefined {
   let out = '';
   for (let i = 0; i < text.length;) {
     const c = text[i];
     if (c === QUOTE) {
-      let j = i + 1;
-      while (j < text.length && !(text[j] === QUOTE && text[j + 1] !== QUOTE)) j += text[j] === QUOTE ? 2 : 1;
-      out += text.slice(i, j + 1);
-      i = j + 1;
+      const close = stepStringEnd(text, i, literalQuotes);
+      if (close < 0) return undefined;
+      out += text.slice(i, close + 1);
+      i = close + 1;
     } else if (c === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
       i = end < 0 ? text.length : end + 2;
@@ -28,12 +30,12 @@ function compact(text: string): string {
 
 type Parsed = readonly [StepValue, number] | undefined;
 
-function parseItems(text: string, at: number, separated: boolean): readonly [StepValue[], number] | undefined {
+function parseItems(text: string, at: number, separated: boolean, literalQuotes: boolean): readonly [StepValue[], number] | undefined {
   const items: StepValue[] = [];
   let i = at + 1;
   if (text[i] === ')') return [items, i + 1];
   for (;;) {
-    const item = parseItem(text, i);
+    const item = parseItem(text, i, literalQuotes);
     if (!item || item[1] <= i) return undefined;
     items.push(item[0]);
     i = item[1];
@@ -44,35 +46,37 @@ function parseItems(text: string, at: number, separated: boolean): readonly [Ste
   }
 }
 
-function parseItem(text: string, at: number): Parsed {
+function parseItem(text: string, at: number, literalQuotes: boolean): Parsed {
   if (text[at] === '(') {
-    const list = parseItems(text, at, true);
+    const list = parseItems(text, at, true, literalQuotes);
     return list && [{ kind: 'list', items: list[0] }, list[1]];
   }
   const keyword = /^[A-Z_][A-Z0-9_]*/.exec(text.slice(at, at + 200))?.[0];
   if (keyword && text[at + keyword.length] === '(') {
-    const items = parseItems(text, at + keyword.length, true);
+    const items = parseItems(text, at + keyword.length, true, literalQuotes);
     return items && [{ kind: 'typed', name: keyword, items: items[0] }, items[1]];
   }
   let i = at;
   while (i < text.length && text[i] !== ',' && text[i] !== ')') {
     if (text[i] === QUOTE) {
-      i++;
-      while (i < text.length && !(text[i] === QUOTE && text[i + 1] !== QUOTE)) i += text[i] === QUOTE ? 2 : 1;
+      const close = stepStringEnd(text, i, literalQuotes);
+      if (close < 0) return undefined;
+      i = close;
     }
     i++;
   }
   return i > at ? [{ kind: 'atom', text: text.slice(at, i) }, i] : undefined;
 }
 
-export function entityValue(bytes: Uint8Array, entityStart: number, end: number): StepValue | undefined {
-  const text = compact(new TextDecoder('utf-8').decode(bytes.subarray(entityStart, end)));
+export function entityValue(bytes: Uint8Array, entityStart: number, end: number, literalQuotes: boolean): StepValue | undefined {
+  const text = compact(new TextDecoder('utf-8').decode(bytes.subarray(entityStart, end)), literalQuotes);
+  if (text === undefined) return undefined;
   const body = text.slice(text.indexOf('=') + 1, text.lastIndexOf(';'));
   if (body.startsWith('(')) {
-    const items = parseItems(body, 0, false);
+    const items = parseItems(body, 0, false, literalQuotes);
     return items && items[1] === body.length ? { kind: 'complex', items: items[0] } : undefined;
   }
-  const value = parseItem(body, 0);
+  const value = parseItem(body, 0, literalQuotes);
   return value && value[1] === body.length ? value[0] : undefined;
 }
 

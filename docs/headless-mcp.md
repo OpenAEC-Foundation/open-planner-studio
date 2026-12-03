@@ -160,7 +160,7 @@ de inhoudsweigering niet op. Nieuwe bestanden en volledig eigen IFC-uitvoer blij
 weigert; alleen bewezen ontbreken is een nieuw doel. De indeling gebruikt `scanForeign` (C/A/V), met de bestaande
 300 MiB-grens; er is geen kleinere grens uit het ontwerp overgenomen. De gemeten oude eigen kop gebruikt de
 gedeelde herkenning; de ongewijzigde v2026.7.12-fixtures met een apostrof of DATA; in de naam blijven gewone doelen.
-De zestien gemaakte kopvormen die de bestaande scanner niet ondersteunt, weigeren veilig (knownbug 1134).
+De vijftien gemaakte kopvormen buiten het bereik van de scanner weigeren veilig (knownbug 1134).
 Gegevens van een ander programma gaan sinds #804 fase 2 (PR 10b) niet meer stil verloren; zie *Gegevens van een ander
 programma* hieronder.
 

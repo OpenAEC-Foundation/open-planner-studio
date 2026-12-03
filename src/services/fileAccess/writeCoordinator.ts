@@ -12,8 +12,9 @@
 // - een ronde met een gebouwmodel (`runYieldingProjectFileWrite`) krijgt haar beurt en wijkt alleen voor een handmatige
 //   actie; na haar grens (`YieldingTurn.pass`) loopt ze af.
 // Met de flag uit bestaan er geen modelrondes en is de rij dezelfde als vóór stap 8.
-let busy = false;
-let tail: Promise<void> = Promise.resolve();
+import { createSerialQueue } from '@/services/asyncUtil';
+
+const writeQueue = createSerialQueue();
 let autoSaveWithQuestion: Promise<void> | null = null;
 /** Hoeveel afsluitfasen de poort dicht houden (afsluiten en de updater kunnen elkaar overlappen). */
 let closers = 0;
@@ -70,7 +71,7 @@ export function claimProjectFileWrite(): () => void {
 }
 
 export function isProjectFileWriteBusy(): boolean {
-  return busy;
+  return writeQueue.isBusy();
 }
 
 /**
@@ -106,7 +107,7 @@ export function whenProjectFileWritesIdle(reason?: 'close'): Promise<void> | nul
   // op de desktop), wacht niet op het rekenen van een ronde van Automatisch opslaan.
   const saveWithQuestion = reason === 'close' ? autoSaveWithQuestion : null;
   if (!saveWithQuestion) yieldBackgroundWrites();
-  const last = saveWithQuestion ?? (busy ? tail : null);
+  const last = saveWithQuestion ?? writeQueue.idle();
   return last && last.then(() => whenProjectFileWritesIdle(reason) ?? undefined);
 }
 
@@ -197,22 +198,13 @@ export async function runYieldingProjectFileWrite<T>(work: (turn: YieldingTurn) 
 
 async function enqueue<T>(work: () => Promise<T>, closed: () => T, kind: 'manual' | 'tick' | 'model'): Promise<T> {
   if (closers > 0) return closed();
-  busy = true;
   if (kind === 'manual') manual++;
-  let release: (() => void) | undefined;
-  const turn = new Promise<void>((resolve) => { release = resolve; });
-  const previous = tail;
-  const mine = previous.then(() => turn);
-  tail = mine;
-  await previous;
-  turnsStarted++;
   try {
-    return await work();
+    return await writeQueue.run(async () => {
+      turnsStarted++;
+      return work();
+    });
   } finally {
-    release!();
     if (kind === 'manual') manual--;
-    // Een volgende wachtrijhouder houdt de vlag terecht hoog; pas als dit de staart was is de
-    // volgende timer-run weer toegestaan.
-    if (tail === mine) busy = false;
   }
 }

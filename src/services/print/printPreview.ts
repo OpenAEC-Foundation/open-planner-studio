@@ -9,6 +9,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { printableWidthLogicalPx } from '@/services/print/tileLayout';
+import type { PaperSize } from '@/services/print/paperSizes';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
 import {
   BAR_LABEL_SEPARATOR, fitAfterBar, labelRegions, layoutAfterBar, placeInsideBar, taskBarDateText,
@@ -554,7 +555,7 @@ export interface PrintOptions {
   showBaselineOverlay?: boolean;
   autoFit: boolean;
   customZoom: number;
-  paperSize: 'A4' | 'A3' | 'A2' | 'A1';
+  paperSize: PaperSize;
   orientation: 'landscape' | 'portrait';
   companyName: string;
   labels?: {
@@ -792,7 +793,7 @@ export function renderReport(
   rowWindow?: ReportRowWindowRequest,
 ): RenderReportResult {
   const printableWidth = printableWidthLogicalPx(
-    options.paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1',
+    options.paperSize,
     options.orientation,
   );
   let assignmentColumns = !!options.assignmentColumns;
