@@ -5,7 +5,7 @@ import { baselineRowIds, baselineTaskIdForRepair, readTaskGuidMetadata } from '.
 import { isStepSpaceChar } from '../stepCharClasses';
 import { classify, type Classification } from './classify';
 import type { IfcSource } from './ifcSource';
-import { hasRemainingNestMembers, withoutNestMembers } from './foreignReferences';
+import { hasRemainingNestMembers, nestCarriesText, withoutNestMembers } from './foreignReferences';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, skipQuotedOrComment, type StepIndex } from './stepScanner';
 import { hiddenStepId, memberListEnd, nominalTextSpan, sourceStepIds, standaloneComments } from './repairTokens';
@@ -182,6 +182,9 @@ export async function repairIfcSource(source: IfcSource): Promise<{ source: IfcS
     if (hiddenStepId(bytes, entityStart, end, literalQuotes)) {
       throw new SourceRepairRefusal('bronherstel', `IFCRELNESTS #${stepId} bevat een verborgen STEP-nummer.`, Number(stepId));
     }
+    if (!hasMembers && nestCarriesText(index, chunk)) {
+      throw new SourceRepairRefusal('bronherstel', `De lege IFCRELNESTS #${stepId} heeft een naam of beschrijving die bij weghalen verloren gaat.`, Number(stepId));
+    }
     if (!hasMembers && (index.inStart(chunk) !== index.inEnd(chunk) || (stepIds().occurrences.get(Number(stepId)) ?? 0) > 1)) {
       throw new SourceRepairRefusal('bronherstel', `Een ander bronrecord verwijst naar de lege IFCRELNESTS #${stepId}.`, Number(stepId));
     }
@@ -213,7 +216,7 @@ export async function repairIfcSource(source: IfcSource): Promise<{ source: IfcS
   if (identities.size || addedBaselineGuids) {
     const reservedGuids = new Set(repairs.globalIds?.values());
     for (let chunk = 0; chunk < index.count; chunk++) {
-      const guid = index.globalId(chunk);
+      const guid = index.decodedGlobalId(chunk);
       if (guid) reservedGuids.add(guid);
     }
     for (const [stepId, taskId] of identities) {

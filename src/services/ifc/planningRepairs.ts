@@ -1,7 +1,8 @@
 export type IfcPlanningRepair =
   | { kind: 'globalId'; task: string; from: string; to: string }
   | { kind: 'parent'; task: string; parent: string }
-  | { kind: 'nestSourceAction'; nest: string; records: string };
+  | { kind: 'nestSourceAction'; nest: string; records: string }
+  | { kind: 'nestText'; nest: string };
 
 export interface IfcStepRepairs {
   globalIds?: Map<string, string>;

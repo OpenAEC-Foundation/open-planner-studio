@@ -27,7 +27,7 @@ import type { IfcSource } from './ifcSource';
 import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 import { scanForeignStep } from './oldOwnHeader';
-import { hasRemainingNestMembers } from './foreignReferences';
+import { hasRemainingNestMembers, nestCarriesText } from './foreignReferences';
 import type { IfcNestConflict, IfcPlanningRepair, IfcStepRepairs } from '../planningRepairs';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -223,7 +223,9 @@ function blockedNestActions(bytes: Uint8Array, nests: NonNullable<IfcStepRepairs
   for (const [stepId, members] of nests) {
     const chunk = index.chunkOf(stepId);
     const first = index.inStart(chunk), end = index.inEnd(chunk);
-    if (first === end || hasRemainingNestMembers(bytes, index, chunk, new Set(Array.from(members, Number)))) continue;
+    if (hasRemainingNestMembers(bytes, index, chunk, new Set(Array.from(members, Number)))) continue;
+    if (nestCarriesText(index, chunk)) (actions ??= []).push({ kind: 'nestText', nest: `#${stepId}` });
+    if (first === end) continue;
     const records = new Set<string>();
     for (let i = first; i < end; i++) records.add(`#${index.id(index.inSource(i))}`);
     (actions ??= []).push({ kind: 'nestSourceAction', nest: `#${stepId}`, records: [...records].join(', ') });
@@ -235,7 +237,7 @@ function sourceGlobalIds(bytes: Uint8Array): Set<string> {
   const index = scanForeignStep(bytes);
   const used = new Set<string>();
   for (let i = 0; i < index.count; i++) {
-    const guid = index.globalId(i);
+    const guid = index.decodedGlobalId(i);
     if (guid) used.add(guid);
   }
   return used;

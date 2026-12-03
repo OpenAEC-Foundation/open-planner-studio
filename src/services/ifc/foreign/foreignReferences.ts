@@ -192,6 +192,11 @@ export function hasRemainingNestMembers(bytes: Uint8Array, index: StepIndex, chu
   return lists.length !== 1 || lists[0].some(member => !removed.has(member.ref));
 }
 
+export function nestCarriesText(index: StepIndex, chunk: number): boolean {
+  const args = index.argTokens(chunk);
+  return !args || [2, 3].some(arg => args[arg] !== '$' && index.tokenText(chunk, args[arg]) !== '');
+}
+
 export function withoutNestMembers(bytes: Uint8Array, start: number, end: number, lost: ReadonlySet<number>, literalQuotes: boolean): Uint8Array {
   const lists = entityReferences(bytes, start, end, literalQuotes).lists;
   if (lists.length !== 1) throw new Error('Ouderherstel: de ledenlijst van het nest is niet eenduidig.');

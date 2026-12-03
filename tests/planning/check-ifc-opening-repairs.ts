@@ -388,25 +388,7 @@ await check('als elk kandidaatnest leeg zou worden met een bronverwijzing noemt 
   assert.ok(output.includes(correctedRecord) && output.includes(secondRef));
 });
 
-await check('een herstelde taak krijgt geen GlobalId dat al bij een bewaarde wand hoort', async () => {
-  const source = readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc', 'utf8');
-  const taskGuid = '22icVZXFsEZ1Ius5rjnii6';
-  const wallGuid = ifcGuid128(`task-globalid-repair:${taskGuid}:2:0`);
-  const bytes = encode(source.replace("#30=IFCWALL('1aALy$zGOcIqnTsDxwVNtC'", `#30=IFCWALL('${wallGuid}'`));
-  const { store } = await openInStore(bytes, 'dubbele-taak-met-bewaarconflict.ifc', both);
-  const state = store.getState();
-  const repaired = state.tasks.find(task => task.name === 'Wand B bouwen')!;
-  assert.equal(state.ifcGlobalIds?.[ifcObjectSeed('task', repaired.id)], ifcGuid128(`task-globalid-repair:${taskGuid}:2:1`));
-  const prepared = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
-  const index = scanForeignStep(prepared.bytes);
-  assert.equal(index.globalId(index.chunkOf('30')), wallGuid);
-});
-
-await check('Opslaan als behoudt de bytes tussen leden van een ingekort IFC-nest', async () => {
-  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
-  const kept = '\r\n\t/* Vendor: meetpunt voor wand #30, maat 25 µm. */  #30 ';
-  const relation = `#90000=IFCRELNESTS('${ifcGuid128('gemengd-ouderconflict-met-commentaar')}',#168,$,$,#131,( #104,${kept}));`;
-  const { store } = await openInStore(encode(original.replace('DATA;\n', `DATA;\n${relation}\n`)), 'nest-met-commentaar.ifc', both);
+async function saveAsDownloads(store: Store): Promise<Blob[]> {
   store.getState().setUI({ foreignChangesQuestion: false });
   const downloads: Blob[] = [];
   const documentBefore = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -424,6 +406,70 @@ await check('Opslaan als behoudt de bytes tussen leden van een ingekort IFC-nest
     if (documentBefore) Object.defineProperty(globalThis, 'document', documentBefore);
     else Reflect.deleteProperty(globalThis, 'document');
   }
+  return downloads;
+}
+
+await check('Opslaan als haalt geen leeg IFC-nest met naam of beschrijving weg en de melding noemt het record', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const named = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-met-tekst')}',#168,'Survey order','Signed off after survey',#131,(#104));`;
+  const damaged = encode(original.replace('DATA;\n', `DATA;\n${named}\n`));
+  const { store } = await openInStore(damaged, 'nest-met-tekst.ifc', both);
+  assert.equal(notices(store).length, 1);
+  assert.ok(notices(store)[0].detailLines?.some(line =>
+    line.messageKey === 'notifications.ifcRepairedNestText' && line.params?.nest === '#90000'));
+  const before = store.getState();
+  assert.ok(before.ifcSource);
+  await assert.rejects(prepareIfcWrite(buildWriteIFCInput(before, 'merge'), before.ifcSource),
+    (error: unknown) => error instanceof MergeNeedsPhase2Error && error.cases.some(item => item.kind === 'bronherstel' && item.sourceId === 90000));
+  const downloads = await saveAsDownloads(store);
+  const saved = downloads.length ? new Uint8Array(await downloads[0].arrayBuffer()) : undefined;
+  assert.ok(!saved || new TextDecoder().decode(saved).includes(named), 'de kopie verloor de naam of beschrijving van #90000');
+  assert.deepEqual(store.getState().ifcSource?.bytes, damaged);
+  const reopened = await openInStore(saved ?? damaged, 'nest-met-tekst-opnieuw.ifc', both);
+  assert.deepEqual(stateOf(reopened.store), stateOf(store));
+  assert.deepEqual(notices(reopened.store)[0]?.detailLines, notices(store)[0].detailLines);
+
+  const plain = encode(original.replace('DATA;\n', `DATA;\n${named.replace("'Survey order','Signed off after survey'", '$,$')}\n`));
+  const control = await openInStore(plain, 'nest-zonder-tekst.ifc', both);
+  assert.ok(notices(control.store)[0].detailLines?.every(line => line.messageKey !== 'notifications.ifcRepairedNestText'));
+  const copies = await saveAsDownloads(control.store);
+  assert.equal(copies.length, 1, JSON.stringify(control.store.getState().ui.notifications));
+  const copy = new Uint8Array(await copies[0].arrayBuffer());
+  assert.equal(scanForeignStep(copy).chunkOf('90000'), -1);
+  const back = await openInStore(copy, 'nest-zonder-tekst-kopie.ifc', both);
+  assert.deepEqual(stateOf(back.store), stateOf(control.store));
+  assert.equal(notices(back.store).length, 0);
+});
+
+for (const escaped of [false, true]) await check(`een herstelde taak krijgt geen GlobalId dat al bij een bewaarde wand hoort${escaped ? ' (STEP-escape)' : ''}`, async () => {
+  const source = readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc', 'utf8');
+  const taskGuid = '22icVZXFsEZ1Ius5rjnii6';
+  const wallGuid = ifcGuid128(`task-globalid-repair:${taskGuid}:2:0`);
+  const spelled = escaped
+    ? `\\X2\\${wallGuid.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\${wallGuid.slice(1)}` : wallGuid;
+  const bytes = encode(source.replace("#30=IFCWALL('1aALy$zGOcIqnTsDxwVNtC'", `#30=IFCWALL('${spelled}'`));
+  const { store } = await openInStore(bytes, 'dubbele-taak-met-bewaarconflict.ifc', both);
+  const state = store.getState();
+  const repaired = state.tasks.find(task => task.name === 'Wand B bouwen')!;
+  assert.equal(state.ifcGlobalIds?.[ifcObjectSeed('task', repaired.id)], ifcGuid128(`task-globalid-repair:${taskGuid}:2:1`));
+  const prepared = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
+  const index = scanForeignStep(prepared.bytes);
+  assert.equal(index.globalId(index.chunkOf('30')), spelled);
+  assert.equal(index.decodedGlobalId(index.chunkOf('30')), wallGuid);
+  const decoded = new Map<string, string[]>();
+  for (let i = 0; i < index.count; i++) {
+    const guid = index.isEntity(i) ? index.decodedGlobalId(i) : '';
+    if (guid) decoded.set(guid, [...decoded.get(guid) ?? [], index.id(i)]);
+  }
+  assert.deepEqual(decoded.get(wallGuid), ['30']);
+});
+
+await check('Opslaan als behoudt de bytes tussen leden van een ingekort IFC-nest', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const kept = '\r\n\t/* Vendor: meetpunt voor wand #30, maat 25 µm. */  #30 ';
+  const relation = `#90000=IFCRELNESTS('${ifcGuid128('gemengd-ouderconflict-met-commentaar')}',#168,$,$,#131,( #104,${kept}));`;
+  const { store } = await openInStore(encode(original.replace('DATA;\n', `DATA;\n${relation}\n`)), 'nest-met-commentaar.ifc', both);
+  const downloads = await saveAsDownloads(store);
   assert.equal(downloads.length, 1, JSON.stringify(store.getState().ui.notifications));
   const bytes = new Uint8Array(await downloads[0].arrayBuffer());
   const expected = relation.replace('#104,', '');
@@ -679,7 +725,7 @@ for (const kind of ['taaktypes', 'basislijn'] as const) {
 for (const [edited, anchor] of [[false, 'DATA;\n'], [true, 'DATA;\n'], [true, '#98=']] as const) await check(`een verdwenen IFC-nest behoudt zijn broncommentaar (${edited ? `na taakbewerking bij ${anchor.trim()}` : 'kopie'})`, async () => {
   const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
   const comments = ['/* Meetpunt: peil 17,45 m. */', '/* Origineel #104, vóór de inmeting. */'];
-  const nest = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-met-meetnotities')}',#168,'/* geen broncommentaar */',$,#131,(${comments[0]}#104\r\n\t${comments[1]}));`;
+  const nest = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-met-meetnotities')}',#168,$,$,#131,(${comments[0]}#104\r\n\t${comments[1]}));`;
   const source = encode(original.replace(anchor, anchor === '#98=' ? `${nest}\n${anchor}` : `${anchor}${nest}\n`));
   const { store } = await openInStore(source, 'leeg-nest-met-meetnotities.ifc', both);
   const state = store.getState();
@@ -692,7 +738,6 @@ for (const [edited, anchor] of [[false, 'DATA;\n'], [true, 'DATA;\n'], [true, '#
   assert.equal(scanForeignStep(bytes).chunkOf('90000'), -1);
   const retained = comments.join('\r\n\t');
   assert.ok(text.includes(edited ? retained : `${anchor}${retained}\n`));
-  assert.ok(!text.includes('/* geen broncommentaar */'));
   await assert.rejects(checkMergeOutput(encode(text.replace(comments[0], '')), inputAfter, ifcSource),
     error => error instanceof MergeNeedsPhase2Error && error.cases.some(item => /broncommentaar/i.test(item.detail)));
   const reopened = await openInStore(bytes, 'meetnotities-heropend.ifc', both);
