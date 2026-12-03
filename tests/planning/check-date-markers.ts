@@ -269,7 +269,7 @@ let legendCases = 0;
 for (let rowCount = 1; rowCount <= 80; rowCount++) {
   const { texts, dims } = pdfTexts(rowCount, 'A = actual date · * = constraint');
   const layout = computeTileLayout({
-    paperSize: 'a4', orientation: 'landscape', mode: 'fit-width',
+    paperSize: 'A4', orientation: 'landscape', mode: 'fit-width',
     logicalWidth: dims.width, logicalHeight: dims.height, frozenColumnWidthPx: 0, breakOffsetsPx: dims.breakOffsets,
   });
   const lastRowY = texts.find(t => t.text === `rij-${rowCount}`)!.y;
