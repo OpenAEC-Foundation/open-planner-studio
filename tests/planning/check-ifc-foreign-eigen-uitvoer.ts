@@ -696,24 +696,36 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
 {
   let removed = '';
   const b = await base('weesrij: één afleiding', await savedCatalog(SOURCES.eigen), orphanEdit(id => { removed = id; }));
-  const assumed = async (bytes: Uint8Array): Promise<unknown> =>
-    (await readIfcBytesDetailed(bytes, {}, { createWorker: () => null })).result.baselineOrphanGuids?.[removed];
-  for (const [label, edit, number] of [
-    ['een getal als waarde', (v: Record<string, unknown>) => { v[removed] = 12345; }, true],
-    ['geen sleutel', (v: Record<string, unknown>) => { delete v[removed]; }, false],
-  ] as const) {
-    const source = mutated(b.bytes, alterJson('TaskGuids', edit));
+  const read = async (bytes: Uint8Array) =>
+    (await readIfcBytesDetailed(bytes, {}, { createWorker: () => null })).result;
+  const assumed = async (bytes: Uint8Array): Promise<unknown> => {
+    const result = await read(bytes);
+    const raw = result.baselineRawOrphanTaskGuids?.[removed];
+    return raw === undefined ? result.baselineOrphanGuids?.[removed] : raw;
+  };
+  for (const [label, expected] of [['een getal als waarde', 12345], ['een boolean als waarde', false], ['expliciete null als waarde', null], ['geen sleutel', undefined]] as const) {
+    const source = mutated(b.bytes, alterJson('TaskGuids', value => {
+      if (expected !== undefined) value[removed] = expected;
+      else delete value[removed];
+    }));
     const fromReader = await assumed(source);
-    ok(`één afleiding ${label}: de lezer nam voor de weesrij een GlobalId aan`, fromReader !== undefined && (!number || fromReader === 12345), String(fromReader));
+    const raw = expected !== undefined;
+    const reading = await read(source);
+    ok(`één afleiding ${label}: de lezer nam voor de weesrij een GlobalId aan`,
+      raw ? fromReader === expected : typeof fromReader === 'string', String(fromReader));
+    ok(`één afleiding ${label}: ruwe waarden blijven buiten de identiteitskaarten`,
+      (!raw || (reading.baselineOrphanGuids?.[removed] === undefined && reading.baselineRawOrphanTaskGuids?.[removed] === expected))
+      && Object.values(reading.ifcGlobalIds ?? {}).every(value => typeof value === 'string'));
     // Het veld staat alleen in de lezing: niet in de store na openen (document, undo, herstel), en de gewone writer schrijft
     // met en zonder het veld dezelfde tekst.
     {
       const reading = (await readIfcBytesDetailed(source, {}, { createWorker: () => null })).result as WriteIFCInput;
       const withoutField = { ...reading };
-      delete (withoutField as { baselineOrphanGuids?: unknown }).baselineOrphanGuids;
+      delete withoutField.baselineOrphanGuids;
+      delete withoutField.baselineRawOrphanTaskGuids;
       ok(`één afleiding ${label}: de gewone writer negeert het veld`, writeIFCForComparison(reading) === writeIFCForComparison(withoutField));
       const { store } = await openInStore(source);
-      ok(`één afleiding ${label}: het veld staat nergens in de store na openen`, !hasKey(store.getState(), 'baselineOrphanGuids'));
+      ok(`één afleiding ${label}: het veld staat nergens in de store na openen`, !hasKey(store.getState(), 'baselineOrphanGuids') && !hasKey(store.getState(), 'baselineRawOrphanTaskGuids'));
     }
     for (const [what, change] of [['een taak en een baseline erbij', se(s => { addTask(s, 'Eén afleiding'); s.saveBaseline('Eén afleiding'); })],
       ['alleen de projectbeschrijving', se(s => { s.setProject({ description: 'Eén afleiding' }); })]] as const) {
@@ -721,14 +733,20 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
       // taak en een baseline erbij schrijft. Die geeft `TaskGuids` een nieuwe sleutel, dus daar schrijft de writer de kaart
       // zelf, en zet (b) haar niet terug: alleen daar ziet de proef een eigen afleiding van de merge (een baseline alleen
       // geeft dezelfde kaart, en dan zet (b) de bronwaarde terug). Zonder sleutel: de uitkomst wordt hier alleen gemeten.
-      const { o } = await edited(`één afleiding ${label}: ${what}`, source, change, number);
+      const { o, d, opened } = await edited(`één afleiding ${label}: ${what}`, source, change, raw);
       if (!o.ok) { console.log(`ÉÉN AFLEIDING ${label}: ${what}: ${o.kinds.join(',')}: ${o.detail.slice(0, 200)}`); continue; }
       const guids = json(o.bytes, 'TaskGuids') as Record<string, unknown>;
       ok(`één afleiding ${label}: ${what}: de naam van het veld staat niet in het bestand`, !latin1(o.bytes).includes('baselineOrphanGuids'));
       console.log(`ÉÉN AFLEIDING ${label}: ${what}: lezer ${JSON.stringify(fromReader)}, TaskGuids ${removed in guids ? JSON.stringify(guids[removed]) : '(geen sleutel)'}`);
-      if (number || removed in guids) ok(`één afleiding ${label}: ${what}: de merge schrijft wat de lezer aannam`, guids[removed] === fromReader,
+      if (raw || removed in guids) ok(`één afleiding ${label}: ${what}: de merge schrijft wat de lezer aannam`, guids[removed] === fromReader,
         `${JSON.stringify(fromReader)} → ${removed in guids ? JSON.stringify(guids[removed]) : '(geen sleutel)'}`);
       ok(`één afleiding ${label}: ${what}: de lezer van de uitvoer neemt hetzelfde aan`, (await assumed(o.bytes)) === fromReader);
+      if (expected === false && what === 'een taak en een baseline erbij') {
+        await counterProof({
+          bytes: o.bytes, input: d, source: opened.ifcSource!,
+          own: { stepIds: o.next.stepIds, writtenAt: new Date(BASE), skip: new Set(o.restored?.skip), slots: o.restored?.slots ?? [] },
+        }, 'ruwe weesrijwaarde gewijzigd', alterJson('TaskGuids', value => { value[removed] = true; }), true);
+      }
     }
   }
 }
