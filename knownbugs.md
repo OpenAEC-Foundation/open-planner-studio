@@ -4312,17 +4312,6 @@ en noem het in je rapport of PR-tekst.
      export op een eerdere opslag wacht, dan meldt de app "het document veranderde" en schrijft niets; opnieuw
      exporteren werkt. Richting: dezelfde binding aan het document van de momentopname als bij Opslaan. Gevonden bij
      #804 stap 3, uit de code. — S
-1819. **Tijdens de laatste fase van afsluiten blijft een keuzevenster aan `document.body` bedienbaar, en de laatste
-     controle staat vóór een wachtstap.** De wortel van de app is dan `inert` (`App.tsx`), maar de datumkiezer hangt
-     aan `document.body` (`DatePicker.tsx`) en de statusdatum in het lint gebruikt zijn dagkeuze voor een directe
-     documentbewerking (`ribbonWidgets.tsx`). De laatste controle op een gewijzigd document
-     (`appQuitController.ts`) staat vóór het wachten op de MCP-ontdekking (`useAppCloseGuard.ts`, hoogstens 1,5 s). In
-     de proef van de review werd in dat venster de actie voor de statusdatum aangeroepen: bij de native sluitaanroep
-     was het document gewijzigd, stonden er nul herstelsnapshots en waren de IFC-bytes onveranderd. De echte klik in
-     de desktopwebview is niet uitgevoerd; de wijziging moet precies tussen de laatste controle en `destroy` vallen.
-     Richting: interactieve portals onder dezelfde inerte grens, en de bestaande controle verplaatsen tot na het
-     wachten op MCP, direct vóór `destroy`; één controle volstaat. Gevonden door de review van #987 (Sol, ronde 3).
-     — B (proef van de review)
 1824. **Tijdens het downloaden van een update kan F11 de sluitvraag verbergen waarop de updater wacht.** F11 blijft
      toegestaan bij een updatedialoog (`shortcutRegistry.ts`), en in de presentatieweergave rendert `App` de sluitvraag
      niet (`App.tsx`, `CloseDocumentDialogControl.tsx`). In de proef van de review: update gestart, F11, een

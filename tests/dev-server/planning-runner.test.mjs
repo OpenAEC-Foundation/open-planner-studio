@@ -13,7 +13,7 @@ function copyOfRunner(checks) {
   const dir = mkdtempSync(join(tmpdir(), 'ops-planning-runner-'));
   const copy = join(dir, 'tests', 'planning');
   mkdirSync(copy, { recursive: true });
-  for (const name of ['node_modules', 'src', 'tsconfig.json', 'tsconfig.tests.json']) symlinkSync(join(root, name), join(dir, name));
+  for (const name of ['node_modules', 'src', 'scripts', 'tsconfig.json', 'tsconfig.tests.json']) symlinkSync(join(root, name), join(dir, name));
   for (const name of readdirSync(planning)) if (!name.startsWith('.')) symlinkSync(join(planning, name), join(copy, name));
   for (const [name, body] of Object.entries(checks)) writeFileSync(join(copy, name), body);
   return { dir, runner: join(copy, 'run.sh') };

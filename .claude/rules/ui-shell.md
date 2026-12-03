@@ -73,8 +73,8 @@ bij afsluiten ziet de afsluitronde het gewijzigde document en breekt af. *Niet o
 sneltoetsen en de schil zoals een wachtende vraag, en `isBlockingDialogOpen`/`BLOCKING_UI_FLAGS` blokkeren. Wacht de opslag
 op een vraag aan de planner (`saveQuestionOpen`), dan staat die vraag en niet de aanduiding. In de laatste fase van
 afsluiten (niets meer ongeopgeslagen, de poort voor projectopslag dicht) maakt `ui.appClosing` de hele app inert (de
-wortel in `App.tsx`, `data-ops-app-root`), ook een dialoog die al openstond en het werkvlak, zonder eigen melding, tot
-het venster weg is; `useDialogKeys` negeert Escape en Enter zolang de wortel inert is. Alles blijft gemount, dus na
+hele `document.body` in `App.tsx`), ook portalen en dialogen die al openstonden, zonder eigen melding, tot
+het venster weg is. `useDialogKeys` negeert Escape en Enter zolang de body inert is. Alles blijft gemount, dus na
 afbreken staat een dialoog er nog met zijn invoer.
 
 **Besluiten in `src/components/common/`** (gedeelde velden, zwevende panelen, de tooltip en het extensie-icoon) staan in

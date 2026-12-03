@@ -2,15 +2,14 @@ import { errorText } from '@/utils/errors';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { withRetry } from '@/services/asyncRetry';
 import { cleanupRecoverySourceCopies, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
-import { ifcSourceMetaFields, type RecoveryIfcSource } from './recoveryIfcSource';
-import { snapshotIdentityFields, type RecoverySnapshotIdentities } from './recoveryIdentity';
+import { ifcSourceMetaFields } from './recoveryIfcSource';
+import { snapshotIdentityFields } from './recoveryIdentity';
 import { ifcxMetaFields } from './recoveryIfcx';
-import type { RecoveryIfcxMark } from '@/state/documentContract';
 import { isTauri } from '@/utils/platform';
 import { IndexedDbUpgradeBlockedError, openDbStores } from '@/utils/idb';
 import {
   ownRecoveryNames, recoveryTmpSuffix,
-  type RecoveryNames, type RecoveryManifest, type RecoveryManifestDoc,
+  type RecoveryDocRecord, type RecoveryNames, type RecoveryManifest, type RecoveryManifestDoc,
 } from '@/services/recovery/recoveryPaths';
 import { writeBytesFileAtomic, writeTextFileAtomic } from '@/services/fileAccess/atomicWrite';
 import { missingTarget } from '@/services/fileAccess/fileIdentity';
@@ -19,20 +18,7 @@ import { parseForeignSourceTarget, sameForeignSourceTarget, type ForeignSourceTa
 import { checkRecoveryDocumentIds, checkRecoveryDocuments, checkRecoveryManifestVersion, RecoveryManifestError, recoveryManifestVersion } from './recoveryManifest';
 export { RECOVERY_MANIFEST_VERSION, RecoveryManifestError } from './recoveryManifest';
 
-export interface RecoveryDocContent {
-  id: string;
-  ifc: string;
-  filePath: string | null;
-  isDirty: boolean;
-  datesAsRecorded: boolean;
-  xerArchive?: string;
-  siteFileId?: string | null;
-  siteFileVersion?: string | null;
-  foreignSource?: ForeignSourceTarget | null;
-  ifcSource?: RecoveryIfcSource;
-  snapshotIdentities?: RecoverySnapshotIdentities;
-  ifcx?: RecoveryIfcxMark;
-}
+export type RecoveryDocContent = RecoveryDocRecord;
 
 export function recoverySiteMeta(record: object | null | undefined): {
   siteFileId: string | null;
@@ -54,19 +40,7 @@ export function sameRecoverySiteMeta(
     && (a.siteFileVersion ?? null) === (b.siteFileVersion ?? null);
 }
 
-export interface RecoveryDocMetadata {
-  id: string;
-  filePath: string | null;
-  isDirty: boolean;
-  datesAsRecorded: boolean;
-  xerArchive?: string;
-  siteFileId?: string | null;
-  siteFileVersion?: string | null;
-  foreignSource?: ForeignSourceTarget | null;
-  ifcSource?: RecoveryIfcSource;
-  snapshotIdentities?: RecoverySnapshotIdentities;
-  ifcx?: RecoveryIfcxMark;
-}
+export type RecoveryDocMetadata = Omit<RecoveryDocRecord, 'ifc'>;
 
 export type RecoveryArchiveSupplier = () => Uint8Array;
 

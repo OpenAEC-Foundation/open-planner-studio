@@ -1,6 +1,7 @@
 import type { RecoveryIfcSource } from '@/services/recovery/recoveryIfcSource';
 import type { RecoverySnapshotIdentities } from '@/services/recovery/recoveryIdentity';
 import type { RecoveryIfcxMark } from '@/state/documentContract';
+import type { ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
 export const recoveryBase = __OPS_DEV_INSTANCE__ ? `recovery.${__OPS_DEV_INSTANCE__}` : 'recovery';
 
 export const recoveryTmpSuffix = '.tmp';
@@ -62,20 +63,22 @@ export const recoveryManifestName = ownRecoveryNames.manifest;
 export const legacyRecoveryFile = ownRecoveryNames.legacy;
 export const recoveryIfcName = ownRecoveryNames.ifcName;
 
-export interface RecoveryManifestDoc {
+export interface RecoveryDocRecord {
   id: string;
   ifc: string;
   filePath: string | null;
   isDirty: boolean;
-  datesAsRecorded?: boolean;
+  datesAsRecorded: boolean;
   xerArchive?: string;
   siteFileId?: string | null;
   siteFileVersion?: string | null;
-  foreignSource?: { filePath?: string | null; siteFileId?: string | null };
+  foreignSource?: ForeignSourceTarget | null;
   ifcSource?: RecoveryIfcSource;
   snapshotIdentities?: RecoverySnapshotIdentities;
   ifcx?: RecoveryIfcxMark;
 }
+
+export type RecoveryManifestDoc = Omit<RecoveryDocRecord, 'datesAsRecorded'> & { datesAsRecorded?: boolean };
 
 export interface RecoveryManifest {
   version: number;

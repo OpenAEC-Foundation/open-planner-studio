@@ -13,6 +13,11 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 
+source "$ROOT/scripts/lib/esbuild-args.sh"
+ESBUILD_ARGS=()
+ops_esbuild_base_args "$ROOT"
+ops_esbuild_defines test
+
 if [ "$#" -gt 0 ]; then
   FILES=()
   for f in "$@"; do FILES+=("$DIR/$f"); done
@@ -28,12 +33,7 @@ for src in "${FILES[@]}"; do
   name="$(basename "$src")"
   out="$DIR/.$(basename "$src" .ts).mjs"
   if ! "$ROOT/node_modules/.bin/esbuild" "$src" \
-      --log-level=error \
-      --bundle --platform=node --format=esm --alias:@="$ROOT/src" \
-      --define:import.meta.env.DEV=false \
-      --define:import.meta.env.PROD=true \
-      --define:import.meta.env.MODE='"production"' \
-      --define:__OPS_DEV_INSTANCE__='"test"' \
+      "${ESBUILD_ARGS[@]}" \
       --outfile="$out" >/dev/null; then
     echo "  BUILD-FAIL  $name"
     FAIL=$((FAIL + 1)); STATUS=1
