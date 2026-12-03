@@ -854,8 +854,8 @@ de exacte getallen en eigen uitvoer. De bewezen route toetst bij deze builds ook
 planning. De productiebouw van de app en de kern heeft deze planningsproef uitgeschakeld bij het
 bundelen. De bouw controleert op achtergebleven proefcode.
 
-De CI-job **IFC merge save oracle** kruist de IFC4- en IFC4.3-modelfixtures met gegenereerde
-planningen en voert bekende eerste-opslaggevallen opnieuw uit. Een mislukking vermeldt een zaad of
+De CI-job **IFC merge save oracle** kruist de IFC4- en IFC4.3-modelfixtures en het KIT-gebouwmodel
+met gegenereerde planningen en voert bekende eerste-opslaggevallen opnieuw uit. Een mislukking vermeldt een zaad of
 een verkleinde invoer. Voer het gemelde geval opnieuw uit vanuit de hoofdmap van de repository:
 
 ```bash
@@ -864,6 +864,9 @@ TZ=Europe/Amsterdam OPS_IFC_ORACLE_LEGACY_SEED=1:0 bash tests/planning/run.sh if
 ```
 
 In het eerste commando accepteert `OPS_IFC_ORACLE_SEED` ook het volledige JSON-geval uit de foutmelding.
+Voor een geval met `"model":"KIT"` zet je `OPS_IFC_ORACLE_MODEL` op het pad van het
+[gepinde KIT-model](https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/88c83d0ca5feb93fdaa571c606b910e58a2bbf76/tests/ifcfiles/public/C20-Institute-Var-2.ifc).
+De proef verifieert de SHA-256 van het model.
 De PR-job heeft een limiet van tien minuten en loopt bij wijzigingen in IFC of zijn opslagroutes.
 Op vrijdag om 22:00 Nederlandse tijd heeft de run op main zestig minuten.
 

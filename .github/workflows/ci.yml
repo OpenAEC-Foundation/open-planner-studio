@@ -302,9 +302,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - name: Fetch the pinned KIT building model
+        run: curl --retry 2 -fsSLo "$RUNNER_TEMP/kit.ifc" 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/88c83d0ca5feb93fdaa571c606b910e58a2bbf76/tests/ifcfiles/public/C20-Institute-Var-2.ifc'
       - name: Save and verify generated plans
         env:
           TZ: Europe/Amsterdam
+          OPS_IFC_ORACLE_MODEL: ${{ runner.temp }}/kit.ifc
           OPS_IFC_ORACLE_CASES: ${{ github.event_name == 'schedule' && '2400' || '180' }}
           OPS_IFC_ORACLE_SECONDS: ${{ github.event_name == 'schedule' && '3120' || '420' }}
         run: bash tests/planning/run.sh ifc-save-oracle.ts

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
@@ -13,6 +14,8 @@ import { installDeterminism } from './ifcPariteitKern';
 
 const reseed = installDeterminism();
 const models = ['model-ifc4.ifc', 'model-ifc4x3.ifc'] as const;
+const kitDigest = 'cfb2124497b25d9a72101075e84be0feb44ff669cb1bd3251be11efebeea945c';
+let kitBytes: Buffer | undefined;
 const commonLegacyActions = {
   'baseline-vastleggen': 1, duur: 1, 'kalender-erbij': 1, 'resource-erbij': 1, 'taak-erbij': 1, voortgang: 1,
 };
@@ -33,6 +36,7 @@ const legacyFixtures: readonly { path: string; actions: LegacyActions; count: nu
 
 type Sample = {
   seed: number;
+  model: (typeof models)[number] | 'KIT';
   tasks: number;
   resources: number;
   forms: readonly ('calendar' | 'notes' | 'splits' | 'bom' | 'crlf')[];
@@ -43,6 +47,7 @@ function sample(seed: number): Sample {
   reseed(seed);
   return {
     seed,
+    model: seed % 30 === 0 && process.env.OPS_IFC_ORACLE_MODEL ? 'KIT' : models[seed % models.length],
     tasks: 8 + Math.floor(Math.random() * 33),
     resources: Math.floor(Math.random() * 8),
     forms: (['calendar', 'notes', 'splits', 'bom', 'crlf'] as const).filter(() => Math.random() < 0.6),
@@ -80,15 +85,26 @@ async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnTy
   assert.equal(response.result.prepared.source.renameProof?.checked, 'full');
 }
 
-async function generated({ seed, tasks, resources, forms, edits }: Sample) {
+function modelBytes(name: Sample['model']): Buffer {
+  if (name !== 'KIT') return readFileSync(new URL(`../fixtures/ifc-foreign/${name}`, import.meta.url));
+  if (!kitBytes) {
+    const path = process.env.OPS_IFC_ORACLE_MODEL;
+    assert(path, 'Geef het KIT-model mee via OPS_IFC_ORACLE_MODEL');
+    const bytes = readFileSync(path);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), kitDigest, 'Andere KIT-bron');
+    kitBytes = bytes;
+  }
+  return kitBytes;
+}
+
+async function generated({ seed, model: name, tasks, resources, forms, edits }: Sample) {
   reseed(seed);
-  const name = models[seed % models.length];
-  const model = readFileSync(new URL(`../fixtures/ifc-foreign/${name}`, import.meta.url));
+  const model = modelBytes(name);
   const bytes = forms.includes('crlf') || forms.includes('bom')
     ? new TextEncoder().encode((forms.includes('bom') ? '\uFEFF' : '') + (forms.includes('crlf')
       ? model.toString('utf8').replace(/\r?\n/g, '\r\n') : model.toString('utf8')))
     : new Uint8Array(model);
-  const { store, snapshot } = await openInStore(bytes, name);
+  const { store, snapshot } = await openInStore(bytes, name === 'KIT' ? 'KIT.ifc' : name);
   const initial = snapshot(store);
   const source = initial.ifcSource;
   assert(source?.buildingModel && initial.tasks.length === 0);
