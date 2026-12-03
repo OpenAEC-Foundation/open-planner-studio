@@ -1100,6 +1100,7 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
   const { createAppStoreContext } = await loadStore();
   const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.client.scanIfcForSave });
   const unregister = recoveryRounds(store);
+  const getFile = FakeHandle.prototype.getFile;
   let bytesRead = 0;
   const readTarget = async () => {
     const file = new File([new Uint8Array(fileOf(name)).buffer], name, { lastModified: 1 });
@@ -1122,15 +1123,17 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
       ifcGlobalIds: state.ifcGlobalIds ?? undefined, calendar: { ...planning.calendar, id: state.calendar.id }, timeModel: MINUTE_MODEL_TIME_MODEL,
     });
     store.getState().runCPM();
-    handle.getFile = readTarget;
+    FakeHandle.prototype.getFile = function() { return this.name === name ? readTarget() : getFile.call(this); };
     handleFaults.set(name, { onWrite: () => { handleFiles.set(name, changed); } });
     writableLog.length = 0;
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`], JSON.stringify(store.getState().ui.notifications));
     assert.equal(bytesRead, 1, 'alleen de controle vlak voor close leest de doelbytes');
     assert.deepEqual(fileOf(name), changed);
+    assertNotice(store, 'notifications.ifcForeignTargetChanged');
     assert(store.getState().isDirty);
   } finally {
+    FakeHandle.prototype.getFile = getFile;
     worker.client.dispose();
     unregister();
     handleFiles.delete(name);
