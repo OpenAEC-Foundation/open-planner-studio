@@ -100,6 +100,8 @@
     "autoSaveNotWritable": "Auto-save failed: the existing project file is not writable.",
     "recoveryManifestBlocked": "The recovery data has an unknown version or an invalid structure. This app leaves it untouched and cannot read or update this recovery set. Try the app version that created the copies or a newer version. Save new work yourself.",
     "recoveryStorageBlocked": "Recovery storage is temporarily blocked by another open connection. Existing copies are kept; this page will not create new recovery copies. Save your work yourself, close other tabs running this app and reload this page to try recovery again.",
+    "recoveryHoldBlocked": "Recovery could not be deferred. Existing recovery copies are kept. Save new work manually and reload this page to see the recovery copies again.",
+    "recoverySessionPaused": "Crash recovery is paused because this tab could not establish its own recovery session. Existing recovery copies are kept. Save your work manually. Use Save As for an IFC with a building model.",
     "recoveryReadFailed": "Recovered file could not be read",
     "recoveryRestoreFailed": "Restore failed",
     "hostSettingsUnavailable": "The site settings did not load. Settings you change in this session will not be saved.",
@@ -2116,7 +2118,7 @@
       "noPlanning": "This IFCX file contains no supported scheduling data or local building elements."
     },
     "writeRefused": "The IFCX file was not written. This schedule contains data that the app does not yet keep in IFCX, or the check after writing found a difference. Keep the schedule with Export → IFC.",
-    "flagOff": "This is an IFCX file. Turn on the experimental feature Open and save IFCX to save it, or save the schedule as IFC with Save As.",
+    "flagOff": "This is an IFCX file. Turn on the experimental feature Open and save IFCX to save it. If the schedule has no IFCX model references, you can also use Save As to save it as IFC.",
     "nameMismatch": "This name does not match the file format of the schedule. Choose a name ending in .ifc for IFC or .ifcx for IFCX. Nothing was written to this file.",
     "saveAs": {
       "title": "Save as IFCX",

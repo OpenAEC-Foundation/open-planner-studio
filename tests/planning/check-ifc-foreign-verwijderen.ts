@@ -3,7 +3,8 @@ import { castDraft } from 'immer';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { checkMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { replaceRefsOutsideText } from '@/services/ifc/foreign/lossCheck';
 import { validateMergeOutput } from '@/services/ifc/foreign/mergeValidation';
 import { applyForeignRule, foreignChangeCount, goneStepIds, newForeignChangeCount, type ForeignChange, type ForeignReferences } from '@/services/ifc/foreign/changeList';
 import { foreignChangeList, foreignReferences } from '@/services/ifc/foreign/foreignReferences';
@@ -75,6 +76,158 @@ await check('plan: 4D-bestand, taak met IfcRelAssignsToProduct wissen, opslaan: 
 
 const EIGEN = twoTasksAndChain(text('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'));
 const ALL_DROPPED_FOR_SET_UP_SITE = ['vervallen #9001', 'vervallen #9002', 'gewijzigd #9003', 'vervallen #9004', 'vervallen #9005', 'vervallen #9006', 'vervallen #9009'];
+
+await check('gecodeerde omschrijving blijft staan bij het verwijderen van een modelkoppeling', async () => {
+  const source = EIGEN.replace(/^#9003=.*$/m, line => line.replace(
+    ",$,$,$,(#51,#53),$,#354);", ",$,$,'Section \\S\\' note',(#51,#53),$,#354);",
+  ));
+  assert.notEqual(source, EIGEN);
+  const opened = await openInStore(encode(source));
+  opened.store.getState().deleteTask(taskId(opened, 'Set up site'));
+  const prepared = await save(opened);
+  assert.deepEqual(listed(prepared.foreignChanges), ALL_DROPPED_FOR_SET_UP_SITE);
+  const before = lineOf(encode(source), 9003)!;
+  assert.equal(lineOf(prepared.bytes, 9003), before.replace('(#51,#53)', '(#53)'));
+  assert.equal(lineOf(prepared.bytes, 354), lineOf(encode(source), 354));
+  const reopened = await openForeign(prepared.bytes);
+  const task = reopened.tasks.find(t => t.name === 'Demolish existing extension');
+  assert.ok(task);
+  assert.equal(reopened.ifcSource?.elementLinks.get(task.id)?.some(link => link.target === '242F3AJ$ylGv3IUzUFH5GZ' && link.found), true);
+});
+
+const eigenMetResourceRelatie = (leden: string) => encode(withLines(text('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'),
+  [`#90008=IFCRELASSIGNSTORESOURCE('${guid('1VreemdeToewijzing')}',$,$,$,(${leden}),$,#109);`]));
+
+function hernummerPlanning(bytes: Uint8Array, ids: ReadonlyMap<number, number>): Uint8Array {
+  const index = scanForeignStep(bytes), { classes } = classify(index);
+  const parts: string[] = [];
+  for (let i = 0; i < index.count; i++) {
+    const line = decode(bytes.subarray(index.start(i), index.end(i)));
+    parts.push(classes[i] === 1 ? replaceRefsOutsideText(line, id => ids.has(id) ? `#${ids.get(id)}` : undefined) : line);
+  }
+  return encode(parts.join(''));
+}
+
+await check('uitvoercontrole weigert de verwisselde taken #55 en #57 achter ongewijzigde #90008', async () => {
+  const opened = await openInStore(eigenMetResourceRelatie('#55'));
+  const state = opened.store.getState(), source = state.ifcSource!;
+  state.updateTask(taskId(opened, 'Earthworks for extension'), { name: 'Gewijzigde taak' });
+  const input = cloneDomain(opened.snapshot(opened.store));
+  const prepared = await save(opened);
+  const controle = hernummerPlanning(prepared.bytes, new Map([[57, 90050]]));
+  assert.notEqual(lineOf(controle, 90050), undefined);
+  assert.equal(lineOf(controle, 55), lineOf(prepared.bytes, 55));
+  assert.equal(lineOf(controle, 90008), lineOf(source.bytes, 90008));
+  await checkMergeOutput(controle, input, source);
+
+  const wissel = hernummerPlanning(prepared.bytes, new Map([[55, 57], [57, 55]]));
+  assert.equal(lineOf(wissel, 90008), lineOf(source.bytes, 90008));
+  assert.match(lineOf(wissel, 55)!, /^#55=IFCTASK\('1n\$lOdfCwYOPEw0xCwJfs4'/);
+  await assert.rejects(checkMergeOutput(wissel, input, source), (error: unknown) =>
+    error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));
+});
+
+const fundamentGuid = '1qOfn8Yx3kGTKbDGoubasg';
+const grondwerkGuid = '1n$lOdfCwYOPEw0xCwJfs4';
+const taakGuid = (bestand: Uint8Array, nr: number, globalId: string) => encode(decode(bestand).replace(
+  new RegExp(`^#${nr}=IFCTASK\\('[^']*',`, 'm'), () => `#${nr}=IFCTASK('${globalId}',`));
+
+for (const escape of ['\\X\\31', '\\X2\\0031\\X0\\']) {
+  await check(`opslaan na hernoemen behoudt het doel met GlobalId in STEP-vorm ${escape}`, async () => {
+    const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, escape + fundamentGuid.slice(1));
+    const opened = await openInStore(bron);
+    assert(opened.store.getState().ifcSource?.foreign);
+    const id = taskId(opened, '2. Foundations & structure');
+    opened.store.getState().updateTask(id, { name: 'Gewijzigde fundering' });
+    const prepared = await save(opened);
+    assert(lineOf(prepared.bytes, 55)?.startsWith(`#55=IFCTASK('${fundamentGuid}',`));
+    assert.equal(lineOf(prepared.bytes, 90008), lineOf(bron, 90008));
+    assert.equal(taskId(await openInStore(prepared.bytes), 'Gewijzigde fundering'), id);
+  });
+}
+
+const kalenderBron = decode(eigenMetResourceRelatie('#38'));
+const kalenderGuid = '2GA09wPbkE$RrSwEmUNTsf';
+const gelijkeKalenderwaarde = [
+  ['IfcPerson.Identification', 90009, withLines(kalenderBron, [
+    `#90009=IFCPERSON('${kalenderGuid}',$,'Persoon',$,$,$,$,$);`,
+  ])],
+  ['IfcWall.GlobalId', 354, kalenderBron.replace(/^#354=IFCWALL\('[^']+'/m, () => `#354=IFCWALL('${kalenderGuid}'`)],
+] as const;
+
+for (const [veld, vreemdId, bronTekst] of gelijkeKalenderwaarde) {
+  await check(`opslaan na hernoemen behoudt de vreemde kalenderverwijzing bij gelijke ${veld}`, async () => {
+    const bron = encode(bronTekst);
+    const opened = await openInStore(bron);
+    assert(opened.store.getState().ifcSource?.foreign);
+    const id = taskId(opened, '2. Foundations & structure');
+    const vreemdeRegel = lineOf(bron, vreemdId);
+    assert(vreemdeRegel?.includes(`'${kalenderGuid}'`));
+    opened.store.getState().updateTask(id, { name: 'Gewijzigde fundering' });
+    const prepared = await save(opened);
+    assert.equal(lineOf(prepared.bytes, 90008), lineOf(bron, 90008));
+    assert.equal(lineOf(prepared.bytes, vreemdId), vreemdeRegel);
+    assert(lineOf(prepared.bytes, 38)?.startsWith(`#38=IFCWORKCALENDAR('${kalenderGuid}',`));
+    assert.equal(taskId(await openInStore(prepared.bytes), 'Gewijzigde fundering'), id);
+  });
+}
+
+for (const globalId of [grondwerkGuid, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)]) {
+  await check(`uitvoercontrole weigert de verwisselde taken achter #90008 met gedeelde GlobalId ${globalId}`, async () => {
+    const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
+    const opened = await openInStore(bron);
+    const source = opened.store.getState().ifcSource!;
+    const input = cloneDomain(opened.snapshot(opened.store));
+    const wissel = taakGuid(hernummerPlanning(bron, new Map([[55, 57], [57, 55]])), 57, globalId);
+    assert.equal(lineOf(wissel, 90008), lineOf(bron, 90008));
+    assert.match(lineOf(wissel, 55)!, /'Earthworks for extension'/);
+    await assert.rejects(checkMergeOutput(wissel, input, source), (error: unknown) =>
+      error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));
+  });
+}
+
+await check('uitvoercontrole accepteert een gedeelde GlobalId bij dezelfde interne taakidentiteit', async () => {
+  const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
+  const opened = await openInStore(bron);
+  const source = opened.store.getState().ifcSource!;
+  const input = cloneDomain(opened.snapshot(opened.store));
+  await checkMergeOutput(bron.slice(), input, source);
+  await checkMergeOutput(taakGuid(bron, 57, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)), input, source);
+});
+
+await check('uitvoercontrole volgt canonieke doelen zonder GlobalId bij hernummering en herkent een ander doel', async () => {
+  const bron = encode(decode(eigenMetResourceRelatie('#55')).replace(
+    /^#(55|57)=IFCTASK\('[^']*',/gm, '#$1=IFCTASK($,').replace(
+    /^#54=IFCTASKTIME\('[^']*',\.PREDICTED\.,/m, "#54=IFCTASKTIME('1234567890123456789012',$,"));
+  const index = scanForeignStep(bron), classification = classify(index);
+  for (const id of ['55', '57']) {
+    assert.equal(classification.classes[index.chunkOf(id)], 1);
+    assert.equal(index.globalId(index.chunkOf(id)), '');
+  }
+  const problems = (bytes: Uint8Array) => validateMergeOutput(index, classification, bron, bytes).problems;
+  assert.deepEqual(problems(hernummerPlanning(bron, new Map([[54, 90050]]))), []);
+  const andereTaaktijd = encode(decode(bron).replace(/^#54=.*$/m, lineOf(bron, 54)!.replace('P0Y0M16D', 'P0Y0M17D')));
+  assert(problems(andereTaaktijd).some(detail => /#90008.*#55/.test(detail)));
+  const wissel = hernummerPlanning(bron, new Map([[55, 57], [57, 55]]));
+  assert.equal(lineOf(wissel, 90008), lineOf(bron, 90008));
+  assert(problems(wissel).some(detail => /#90008.*#55/.test(detail)));
+});
+
+await check('uitvoercontrole accepteert een gewist lijstlid en controleert elk overgebleven doel', async () => {
+  const opened = await openInStore(eigenMetResourceRelatie('#53,#55,#57'));
+  const state = opened.store.getState(), source = state.ifcSource!;
+  state.deleteTask(taskId(opened, 'Earthworks for extension'));
+  const input = cloneDomain(opened.snapshot(opened.store));
+  const prepared = await save(opened);
+  assert.deepEqual(listed(prepared.foreignChanges), ['gewijzigd #90008']);
+  const regel = lineOf(prepared.bytes, 90008);
+  assert.match(regel!, /\(#53,#55\)/);
+  await checkMergeOutput(prepared.bytes, input, source, undefined, prepared.foreignChanges);
+  const wissel = hernummerPlanning(prepared.bytes, new Map([[55, 59], [59, 55]]));
+  assert.equal(lineOf(wissel, 90008), regel);
+  await assert.rejects(checkMergeOutput(wissel, input, source, undefined, prepared.foreignChanges), (error: unknown) =>
+    error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));
+});
 
 await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staat is byte-gelijk', async () => {
   const opened = await openInStore(encode(EIGEN));
