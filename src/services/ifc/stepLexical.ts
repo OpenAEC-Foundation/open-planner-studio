@@ -26,11 +26,27 @@ export function stepString(state: StepStringState, c: number, literal = false): 
   }
 }
 
-export function stepStringEnd(text: string, at: number, literal = false): number {
+const STEP_SHIFT_APOSTROPHE_TAIL = [0x53, 0x5c, 0x27] as const;
+
+export function stepShiftApostropheAt(text: string | Uint8Array, at: number): boolean {
+  let i = at + 1;
+  for (const expected of STEP_SHIFT_APOSTROPHE_TAIL) {
+    let c = typeof text === 'string' ? text.charCodeAt(i) : text[i];
+    while (isStepControl(c)) {
+      i++;
+      c = typeof text === 'string' ? text.charCodeAt(i) : text[i];
+    }
+    if (c !== expected) return false;
+    i++;
+  }
+  return true;
+}
+
+export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
   let state = StepStringState.Text;
   let quote = -1;
   for (let i = at + 1; i < text.length; i++) {
-    const next = stepString(state, text.charCodeAt(i), literal);
+    const next = stepString(state, typeof text === 'string' ? text.charCodeAt(i) : text[i], literal);
     if (next === StepStringState.End) return quote;
     if (state !== StepStringState.Quote && next === StepStringState.Quote) quote = i;
     state = next;
@@ -79,15 +95,16 @@ export function stripStepComments(text: string, literalStrings = false): string 
   return out + text.slice(copiedFrom);
 }
 
-export function unquoteStepToken(token: string | undefined): string {
+export function unquoteStepToken(token: string | undefined, literalQuotes = true): string {
   const t = (token ?? '').trim();
   if (t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27) return '';
   const body = t.slice(1, -1);
-  return body.includes("''") ? body.replace(/''/g, "'") : body;
+  if (!body.includes("''")) return body;
+  return literalQuotes ? body.replace(/''/g, "'") : unescapeStepQuotes(body);
 }
 
-export function stepText(token: string | undefined, literal = false): string {
-  const body = unquoteStepToken(token);
+export function stepText(token: string | undefined, literal = false, literalQuotes = literal): string {
+  const body = unquoteStepToken(token, literalQuotes);
   return literal ? body : decodeStepText(body);
 }
 
