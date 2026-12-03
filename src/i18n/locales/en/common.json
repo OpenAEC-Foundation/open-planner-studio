@@ -113,6 +113,7 @@
     "externalOpenSourceUnsaved": "{{file}} has unsaved changes; the anchor comes from the saved version.",
     "scheduleFailed": "Schedule could not be calculated",
     "ifcParseFailed": "IFC could not be read",
+    "ifcAssignmentWindowsConflict": "Could not match work windows to the assignments for IFC resource {{resourceGlobalId}}.",
     "templateSaved": "Branch saved as template '{{name}}'",
     "relationDuplicate": "That relation already exists",
     "relationAncestorEndpoint": "A relation between a task and its own (grand)parent summary task is not allowed.",
