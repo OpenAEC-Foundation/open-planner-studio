@@ -4,6 +4,7 @@ import { gridSelectionCells, type GridCellAddress, type GridSelectionState } fro
 import type { TaskGridRowIndex } from './rowIndex';
 import type { DateNotation } from '@/types/view';
 import type {
+  AssignmentWorkPasteIntent,
   CellValidationError,
   GridResult,
   GridWriteIntent,
@@ -189,18 +190,33 @@ export function planTaskGridPaste(
   if (!target.ok) return target;
   const sourceRows = parsed.value.length;
   const sourceColumns = parsed.value[0]?.length ?? 0;
+  const calendarOffset = target.value.columns.findIndex(id => id === 'task.calendarId');
+  const calendarDescriptor = calendarOffset >= 0
+    && target.value.columns.some(id => id === 'task.time.scheduleDuration')
+    ? environment.descriptors.get(target.value.columns[calendarOffset])
+    : undefined;
   const writes: GridWriteIntent[] = [];
   const byTarget = new Map<string, unknown>();
+  const workSourcesByTask = new Map<string, AssignmentWorkPasteIntent['sources'][number][]>();
   let skippedReadOnlyCount = 0;
   const skippedReadOnlyTaskIds = new Set<string>();
 
   for (let rowOffset = 0; rowOffset < target.value.rows.length; rowOffset++) {
     const rowKey = target.value.rows[rowOffset];
     const task = environment.rowIndex.taskByRowKey.get(rowKey)!.task;
+    const sourceRow = parsed.value[rowOffset % sourceRows];
+    const calendar = calendarDescriptor?.available(environment.context)
+      ? calendarDescriptor.parse?.(sourceRow[calendarOffset % sourceColumns], task, environment.context)
+      : undefined;
+    const durationTask = calendar?.ok
+      && (typeof calendar.value === 'string' || calendar.value === undefined)
+      && calendar.value !== task.calendarId
+      ? { ...task, calendarId: calendar.value }
+      : task;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
-      const source = parsed.value[rowOffset % sourceRows][columnOffset % sourceColumns];
+      const source = sourceRow[columnOffset % sourceColumns];
       const descriptor = environment.descriptors.get(columnId);
       if (!descriptor || !descriptor.available(environment.context)) {
         return { ok: false, errors: [error('plannerNotAvailable', source, cell, task.id)] };
@@ -210,8 +226,19 @@ export function planTaskGridPaste(
         if (options.skipReadOnlyCells) { skippedReadOnlyCount++; skippedReadOnlyTaskIds.add(task.id); continue; }
         return { ok: false, errors: [error('readOnly', source, cell, task.id)] };
       }
+      if (columnId === 'assignment.remainingWork') {
+        let sources = workSourcesByTask.get(task.id);
+        if (!sources) {
+          sources = [];
+          workSourcesByTask.set(task.id, sources);
+          writes.push({ kind: 'assignment-work-paste', taskId: task.id, columnId, sources });
+        }
+        sources.push({ text: source, rowKey, numberLocale: environment.context.numberLocale });
+        continue;
+      }
       const parsedValue = parseGridEditorText(
-        descriptor, source, task, environment.context, environment.dateNotation, environment.booleanLabels,
+        descriptor, source, columnId === 'task.time.scheduleDuration' ? durationTask : task,
+        environment.context, environment.dateNotation, environment.booleanLabels,
       );
       if (!parsedValue.ok) {
         const first = parsedValue.errors[0] ?? error('invalid', source);
@@ -234,25 +261,37 @@ export function planTaskGridPaste(
       }
       byTarget.set(key, validated.value);
 
-      const currentText = copyGridEditorValue(
-        descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
-      );
-      const parsedCurrent = parseGridEditorText(
-        descriptor, currentText, task, environment.context, environment.dateNotation, environment.booleanLabels,
-      );
-      const validatedCurrent = parsedCurrent.ok && descriptor.validate
-        ? descriptor.validate(parsedCurrent.value, task, environment.context)
-        : parsedCurrent;
-      if (validatedCurrent.ok
-        && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
-        continue;
+      const compareDurationAfterCalendar = columnId === 'task.time.scheduleDuration' && durationTask !== task
+        && !(typeof descriptor.readOnly === 'function' && descriptor.readOnly(task, environment.context));
+      if (!compareDurationAfterCalendar) {
+        const currentText = copyGridEditorValue(
+          descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
+        );
+        const parsedCurrent = parseGridEditorText(
+          descriptor, currentText, task, environment.context, environment.dateNotation, environment.booleanLabels,
+        );
+        const validatedCurrent = parsedCurrent.ok && descriptor.validate
+          ? descriptor.validate(parsedCurrent.value, task, environment.context)
+          : parsedCurrent;
+        if (validatedCurrent.ok
+          && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
+          continue;
+        }
       }
       const planned = planWrite(validated.value, task, environment.context);
       if (!planned.ok) {
         const first = planned.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
-      writes.push(...planned.value);
+      for (const write of planned.value) {
+        writes.push(compareDurationAfterCalendar && write.kind === 'cell-edit' ? {
+          ...write,
+          durationPasteDisplay: {
+            durationDisplay: environment.context.durationDisplay,
+            workdayDurationMeasure: environment.context.workdayDurationMeasure,
+          },
+        } : write);
+      }
     }
   }
   return {

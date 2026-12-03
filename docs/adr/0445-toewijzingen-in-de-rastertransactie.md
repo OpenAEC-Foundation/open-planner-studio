@@ -1,7 +1,7 @@
 # Toewijzingen in de rastertransactie
 
-Een write in een toewijzingskolom van het raster (`assignment.resources`, `assignment.unitsPerDay`,
-`assignment.curve`, `assignment.remainingWork`) komt als `assignment-set` binnen en gaat door `applyAssignmentSet` in
+Een geldige bewerking in een toewijzingskolom van het raster (`assignment.resources`, `assignment.unitsPerDay`,
+`assignment.curve`, `assignment.remainingWork`) gaat als `assignment-set` door `applyAssignmentSet` in
 `src/state/gridTransaction.ts`. Die plant de nieuwe set met `planTaskAssignmentSet`, past hem toe met
 `applyTaskAssignmentPlan` en laat daarna de werkregelbrug inzet, werk en duur laten kloppen (`settleAssignmentPlan`,
 regel `taaktypes`). We kozen ervoor dat een kolom voor één eigenschap alleen die eigenschap verandert: de andere
@@ -24,11 +24,14 @@ eigenschappen van elke toewijzing komen uit de huidige toewijzing en niet uit de
   is, slaat ze over. Reden: een toewijzing die de planner niet aanraakte, krijgt anders haar afgeleide getal als
   vastgelegd werk. `check-work-rule-store.ts` (o2 en o3) toetst dat een toewijzing op haar getoonde waarde geen eigen
   restwerk krijgt. Een uitgevoerde werkbewerking zet `taskTypesVisible`.
-- Dat werkdeel draait alleen met een momentopname van de driehoek. Valt de taak buiten de werkregel
-  (`workRuleApplies`: samenvattingstaak, mijlpaal, hangmat of kalendertijd), dan geeft `captureTriangle` er geen en
-  slaat `applyAssignmentSet` de hele werkregelstap over (`settleAssignmentPlan` en de werkbewerking). Bij een taak in
-  kalendertijd komt een write in *Resterend werk* zo ver: de waarde valt weg zonder fout en zonder melding, terwijl de
-  andere writes van dezelfde plakactie gelden (knownbug 2485).
+- Voor *Resterend werk* toetst de transactie eerst dezelfde schrijfbaarheid als de editor, met de taak en
+  toewijzingen na de eerdere writes op de transactiekopie. Buiten `workRuleApplies` (samenvatting, mijlpaal,
+  hangmat of kalendertijd) of zonder werktoewijzing slaat Ctrl+V de cel over en meldt dit (ADR 0443).
+  Een bewerking zonder overslaan wordt geweigerd. Restwerk volgt op de taakvelden en de keuze van de resources.
+  Ten opzichte van inzet en curve blijft de plakvolgorde gelden. Een bedrag dat voor het plakken al getoond werd,
+  is geen werkbewerking. De voortgang uit een andere geplakte cel kan dat bedrag dus wijzigen. De werkregelroute
+  verwerkt daadwerkelijke wijzigingen in klembordvolgorde. Binnen die cel blijven opgeslagen uren van de andere
+  toewijzingen behouden, ook wanneer ze ontbreken in de plaktekst. Afgeleid restwerk blijft afgeleid.
 - Verandert de duur door de toewijzingen, dan volgt dezelfde nazorg als bij een duurbewerking
   (`settleDurationAftermath`, met het werk en de `finishBasis` van vóór het plan) en `markDateMutation`.
 - Na alle writes valideert de transactie de uiteindelijke toewijzingen nog eens met `planTaskAssignmentSet`, voor elke
