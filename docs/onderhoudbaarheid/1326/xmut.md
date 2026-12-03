@@ -158,14 +158,47 @@ history 64 → 5 (gelijk aan vóór de rename), 292 ms → 14 ms, +51,7 MiB → 
 blijven gedeeld; per gedeelde basis hooguit één renamed array) — met de oude code faalt die
 check met 45 identity-breaks.
 
-## Verificatie (lokaal, deze worktree, na round 3)
+## Round 4 (review PR #1525): array-mutators, casts/literal keys, helper-callbacks, detached copies
+
+De round-4 walk scherpt de poort op vier punten:
+
+- **array-mutators**: `push/pop/shift/unshift/splice/sort/reverse/fill/copyWithin` op een
+  draft-veld of item-alias wordt als mutatie herkend (`s.sequences.push(…)`, `item.tags.push(…)`);
+- **genormaliseerde write-target**: parens/`as`/`satisfies`/non-null worden bij elke stap
+  van de walk afgepeld, en een element access met string-literal key telt mee als veldnaam
+  (`delete (s.view as …).columns`, `s["betas"][0].label = …`, `Object.assign(item, …)` op een
+  alias-receiver);
+- **alleen draft-behoudende call-results**: de alias-walk volgt nog slechts `find`/`filter`/`at`/`slice`;
+  `map(b => ({ …b }))` kopieert en levert een detached copy op — daarop schrijven is géén
+  draft-mutatie (geen false positive meer);
+- **callbacks naar geimporteerde helpers** worden niet gevolgd: de helper in `src/state/` is
+  eigenaar van de mutatie (alleen `set`/`produce`/`StoreRuntime.mutate` en same-file lokale
+  functies binden draft-roots).
+
+Nieuwe helpers in round 4:
+
+| helper | bestand | veld(en) |
+|---|---|---|
+| `appendTasks` | `collectionFields.ts` | `tasks` (paste: `selectionSlice` pushed eerst direct in `s.tasks`) |
+| `appendChildLinks` | `taskTree.ts` | items van `tasks` (`parent.childIds.push` bij paste) |
+| `appendAssignments` | `assignmentMutations.ts` | `assignments` (paste: `selectionSlice` pushte direct) |
+| `appendSequences` | `taskTree.ts` | `sequences` (dissolve-brug in `taskSlice`, plus `s.sequences.push` in de transfer-helper van `taskSlice:277`) |
+| `clearLegacyViewColumns` | `layoutView.ts` | `view.columns` (legacy-delete uit `taskGridSlice` — de cast omzeilde de oude walk) |
+| `replaceCalendarsFromLibrary` | `calendarTasks.ts` | `calendars` + `calendar`-cache (rond `applyCalendarLibraryChange`; de callbacks in `librarySlice:738/:763` schreven eerst `d.calendars` inline) |
+
+`tests/planning/check-store-runtime-boundaries.ts` telt nu 26 checks (nieuw: 19 push op
+cross-slice veld, 20 push op item-alias, 21 delete via cast, 22 string-literal key,
+23 Object.assign op alias — alle gemeld; 24 detached copy via `map` toegestaan,
+25 draft-callback naar geimporteerde helper niet gevolgd, 26 push op eigen veld toegestaan).
+
+## Verificatie (lokaal, deze worktree, na round 4)
 
 - `flock /tmp/ops-zwaar.lock npm run typecheck` — EXIT=0
-- `flock /tmp/ops-zwaar.lock npm run verify:store-boundaries` — OK, 22 slice-units zonder cross-slice veld-mutaties (met de round-3 walk: item-aliases via lookup/index/iteratie, per-identity resolving van receivers/callees)
+- `flock /tmp/ops-zwaar.lock npm run verify:store-boundaries` — OK, 22 slice-units zonder cross-slice veld-mutaties (met de round-4 walk: array-mutators, genormaliseerde casts/literal keys, alleen draft-behoudende call-results)
 - `flock /tmp/ops-zwaar.lock npm run verify:comments` — OK, geen nieuw commentaar
 - `flock /tmp/ops-zwaar.lock npm run verify:cycles` — OK, geen circulaire imports
 - `flock /tmp/ops-zwaar.lock npm run verify:conventions` — OK
-- `bash tests/planning/run.sh check-store-runtime-boundaries.ts` — GROEN, 25 checks (round 2: 12 geïndexeerde write, 13 draft-naar-same-file-functie, 14 unrelated data.mutate toegestaan; round 3: 15 item-alias write via lookup, 16 iteratie-delete via for..of, 17 shadowed runtime-param, 18 dubbele lokale functienaam)
+- `bash tests/planning/run.sh check-store-runtime-boundaries.ts` — GROEN, 26 checks (round 2: 12-14; round 3: 15-18; round 4: 19 push op veld, 20 push op alias, 21 delete via cast, 22 literal key, 23 Object.assign op alias, 24 detached map-copy, 25 helper-callback, 26 push op eigen veld)
 - `bash tests/planning/run.sh check-custom-task-types.ts` — GROEN (nieuw: identity-invariant renameUnusedProjectTaskType; oude code faalt hierop)
 - `bash tests/planning/run.sh check-store-factory.ts` — GROEN
 - `bash tests/planning/run.sh check-store-runtime-isolation.ts` — GROEN

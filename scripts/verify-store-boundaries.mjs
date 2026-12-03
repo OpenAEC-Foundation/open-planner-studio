@@ -439,14 +439,19 @@ for (const file of sliceUnitFiles) {
     }
     return current;
   }
+  const draftPreservingCalls = new Set(['find', 'filter', 'at', 'slice']);
   function draftFieldKeyOfExpr(expression) {
     let base = unwrapExpr(expression);
     let key = null;
     while (ts.isCallExpression(base) || ts.isPropertyAccessExpression(base) || ts.isElementAccessExpression(base)) {
       if (ts.isCallExpression(base)) {
+        const callee = unwrapExpr(base.expression);
+        if (!ts.isPropertyAccessExpression(callee) || !draftPreservingCalls.has(callee.name.text)) return null;
+        base = callee;
+      } else if (ts.isElementAccessExpression(base)) {
         base = unwrapExpr(base.expression);
       } else {
-        if (ts.isPropertyAccessExpression(base)) key = base.name.text;
+        key = base.name.text;
         base = unwrapExpr(base.expression);
       }
     }
@@ -526,29 +531,59 @@ for (const file of sliceUnitFiles) {
     }
   }
   propagateDraftBindings();
+  const arrayMutators = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']);
+  function writeTargetKey(target, allowBareIdentifier) {
+    let access = target;
+    if (ts.isIdentifier(access)) {
+      if (!allowBareIdentifier) return null;
+      const binding = resolveNameBinding(access);
+      return (binding && draftAliases.get(binding)) || null;
+    }
+    if (!ts.isPropertyAccessExpression(access) && !ts.isElementAccessExpression(access)) return null;
+    for (;;) {
+      const base = unwrapExpr(access.expression);
+      if (ts.isIdentifier(base)) break;
+      if (ts.isPropertyAccessExpression(base) || ts.isElementAccessExpression(base)) {
+        access = base;
+        continue;
+      }
+      return null;
+    }
+    const baseId = unwrapExpr(access.expression);
+    if (!ts.isIdentifier(baseId)) return null;
+    const binding = resolveNameBinding(baseId);
+    if (!binding) return null;
+    if (draftRootIds.has(binding)) {
+      if (ts.isPropertyAccessExpression(access)) return access.name.text;
+      if (ts.isElementAccessExpression(access) && ts.isStringLiteral(access.argumentExpression)) {
+        return access.argumentExpression.text;
+      }
+      return null;
+    }
+    return draftAliases.get(binding) ?? null;
+  }
   function visitWrites(node) {
     let target = null;
+    let allowBareIdentifier = false;
     if (ts.isBinaryExpression(node) && assignmentOperators.has(node.operatorToken.kind)) target = node.left;
     else if (ts.isDeleteExpression(node)) target = node.expression;
     else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
         && (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) target = node.operand;
     else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
         && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'Object'
-        && node.expression.name.text === 'assign' && node.arguments.length > 0) target = node.arguments[0];
-    if (target && (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target))) {
-      let inner = target;
-      while (ts.isPropertyAccessExpression(inner.expression) || ts.isElementAccessExpression(inner.expression)) {
-        inner = inner.expression;
-      }
-      if (ts.isIdentifier(inner.expression) && ts.isPropertyAccessExpression(inner)) {
-        const binding = resolveNameBinding(inner.expression);
-        if (binding && (draftRootIds.has(binding) || draftAliases.has(binding))) {
-          const key = draftRootIds.has(binding) ? inner.name.text : draftAliases.get(binding);
-          if (sliceKeyOwner.has(key) && sliceKeyOwner.get(key) !== unit) {
-            report(file, sourceFile, node,
-              `slicebestand muteert veld '${key}' van ${ownPath(sliceKeyOwner.get(key))}; gedeelde veld-logica hoort in de owning slice of een helper in src/state/`);
-          }
-        }
+        && node.expression.name.text === 'assign' && node.arguments.length > 0) {
+      target = node.arguments[0];
+      allowBareIdentifier = true;
+    } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        && arrayMutators.has(node.expression.name.text)) {
+      target = node.expression.expression;
+      allowBareIdentifier = true;
+    }
+    if (target) {
+      const key = writeTargetKey(target, allowBareIdentifier);
+      if (key && sliceKeyOwner.has(key) && sliceKeyOwner.get(key) !== unit) {
+        report(file, sourceFile, node,
+          `slicebestand muteert veld '${key}' van ${ownPath(sliceKeyOwner.get(key))}; gedeelde veld-logica hoort in de owning slice of een helper in src/state/`);
       }
     }
     ts.forEachChild(node, visitWrites);

@@ -6,6 +6,10 @@ import type { LibraryOrigin } from '@/types/libraryOrigin';
 import type { Resource } from '@/types/resource';
 import type { Task } from '@/types/task';
 
+export function appendTasks(s: { tasks: Task[] }, tasks: readonly Task[]): void {
+  s.tasks.push(...tasks);
+}
+
 export function replaceTasks(s: { tasks: Task[] }, tasks: Task[]): void {
   s.tasks = tasks;
 }

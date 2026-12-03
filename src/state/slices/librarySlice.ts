@@ -44,6 +44,7 @@ import { applyActivationResults } from '../documentActivation';
 import { applyDerivedResults } from '../viewRows';
 import {
   applyCalendarLibraryChange, mergeDocumentPendingWorkRuleSettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE,
+  replaceCalendarsFromLibrary,
 } from '../calendarTasks';
 
 const DISTRIBUTION_HISTORY_LABEL = 'Verdeling toepassen';
@@ -734,10 +735,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         if (docChanged > 0) {
           if (ress.resChanged > 0) replaceResources(s, ress.items);
           if (cals.calChanged > 0) {
-            activeSettle = applyCalendarLibraryChange(s, (d) => {
-              d.calendars = cals.items;
-              refreshProjectCalendarCache(d);
-            });
+            activeSettle = replaceCalendarsFromLibrary(s, cals.items);
           }
           refreshProjectCalendarCache(s);
           if (cals.calChanged > 0) {
@@ -759,10 +757,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         if (docChanged > 0) {
           if (ress.resChanged > 0) replaceDocumentResources(s, doc.id, ress.items);
           if (cals.calChanged > 0) {
-            const settled = applyCalendarLibraryChange(payload, (p) => {
-              p.calendars = cals.items;
-              refreshProjectCalendarCache(p);
-            });
+            const settled = replaceCalendarsFromLibrary(payload, cals.items);
             if (settled.changed + settled.lost > 0) {
               mergeDocumentPendingWorkRuleSettle(s, doc.id, settled);
             }

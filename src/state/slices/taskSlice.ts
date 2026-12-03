@@ -28,7 +28,7 @@ import {
 import { durationBelowDoneWorkNotice, statusDateSetTodayNotice } from '@/state/progressEntryNotice';
 import type { WbsTemplate } from '@/utils/wbsTemplates';
 import {
-  detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
+  appendSequences, detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
 } from '@/state/taskTree';
 import { selectNeighbourAfterRemoval, selectSingleTask } from '@/state/selectionAfterRowChange';
 import { setPendingPhaseAssignmentQuestion } from '@/state/uiFields';
@@ -274,7 +274,7 @@ function dissolveSummaryHeader(s: AppState, id: string): string[] {
     if (verdict.ok) {
       const added = { ...relation, id: generateId('seq') };
       sequences.push(added);
-      s.sequences.push(added);
+      appendSequences(s, [added]);
     } else if (verdict.reason !== 'duplicate') {
       refused.push(`${name(relation.predecessorId)} → ${name(relation.successorId)}`);
     }
@@ -953,7 +953,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         const plain = currentAppState(s);
         const plan = planDissolve(plain.tasks, plain.sequences, roots);
         removeTaskSubtrees(s, roots);
-        for (const bridge of plan.bridges) s.sequences.push({ ...bridge, id: generateId('seq') });
+        appendSequences(s, plan.bridges.map(bridge => ({ ...bridge, id: generateId('seq') })));
         for (const { taskId, link } of plan.externalBridges) {
           const target = s.tasks.find(task => task.id === taskId);
           if (!target) continue;

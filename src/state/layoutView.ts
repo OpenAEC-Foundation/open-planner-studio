@@ -13,6 +13,10 @@ interface LayoutViewInputs {
   taskGridSurfaces: Record<TaskGridSurfaceId, TaskGridSurfacePreferences>;
 }
 
+export function clearLegacyViewColumns(view: ViewState): void {
+  delete (view as ViewState & { columns?: unknown }).columns;
+}
+
 export function currentLayoutParts(state: LayoutViewInputs): LayoutViewParts {
   const surface = taskGridSurfaceForRibbonTab(state.ui.activeRibbonTab);
   return {
