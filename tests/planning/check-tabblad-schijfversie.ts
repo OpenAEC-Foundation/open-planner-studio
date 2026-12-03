@@ -275,7 +275,8 @@ for (const route of ['opslagworker', 'hoofdthread', 'worker start niet'] as cons
       }
       assert.notDeepEqual(known(store), opened);
       if (sw) {
-        assert.deepEqual(sw.results().map(result => 'sha256' in result), [false, false], 'de worker antwoordt zonder hash; die loopt naast het schrijven');
+        assert.deepEqual(sw.results().map(result => result.kind === 'writer' && result.sha256 === sha(result.bytes)), [true, true],
+          'de worker antwoordt met de hash van zijn eigen bytes, zonder kopie die naast het schrijven loopt');
       }
       assert.deepEqual(errors(store), []);
     } finally { ipc.dispose(); sw?.dispose(); fallback?.dispose(); }
@@ -501,7 +502,8 @@ for (const route of ['opslagworker', 'hoofdthread'] as const) {
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
       }
       assert.notDeepEqual(known(store), opened);
-      if (sw) assert.deepEqual(sw.results().map(result => 'sha256' in result), [false, false], 'de worker antwoordt zonder hash');
+      if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && result.sha256 === sha(result.bytes)), [true, true],
+        'de worker antwoordt met de hash van zijn eigen bytes');
     } finally { ipc.dispose(); sw?.dispose(); }
   });
 }
