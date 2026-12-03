@@ -204,6 +204,7 @@ export interface SlotEdit { readonly id: number; readonly arg: number; readonly 
 export interface LossCheckInput {
   readonly index: StepIndex;
   readonly cls: Classification;
+  readonly sourceArgTokens?: (chunk: number) => string[] | undefined;
   /** De vaste ids van de merge (`stepIds` en de baselinekoppen). */
   readonly fixed: ReadonlySet<number>;
   /** bron-#id → het domeinobject (soort en id), uit `mergeIdPlan`. */
@@ -486,7 +487,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       const line = p1b.out.get(p1b.pairedOut.get(chunk)?.[0] ?? -1);
       if (!line) continue;
       const arg = codes ? 6 : 2;
-      const d = { chunk, arg, outArg: arg, source: index.argTokens(chunk)![arg], out: line.args[arg] };
+      const d = { chunk, arg, outArg: arg, source: sourceArgs(input, chunk)![arg], out: line.args[arg] };
       const projectChecks: readonly ProjectExplainer[] = codes
         ? [explainCodeDefinitions]
         : [explainOwnMapGrowth, explainActiveBaseline];
@@ -1034,6 +1035,10 @@ function releasesKeptTarget(input: LossCheckInput, d: LossDiff): boolean {
 
 /** Vergelijk elk paar veld voor veld, en meld de P-stukken zonder tegenhanger. `ownerOut`: de eigen owner history van de
  *  writer in deze uitvoer (de schrijfvelden). */
+function sourceArgs(input: LossCheckInput, chunk: number): string[] | undefined {
+  return input.sourceArgTokens ? input.sourceArgTokens(chunk) : input.index.argTokens(chunk);
+}
+
 function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined): LossDiff[] {
   const { index, cls, fixed } = input;
   const n = index.count;
@@ -1174,7 +1179,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const type = index.type(s);
     if (!line) continue;
     if (line.type !== type) { push({ chunk: s, arg: -1, source: type, out: line.type, whole: 'type' }); continue; }
-    const a = index.argTokens(s) ?? [];
+    const a = sourceArgs(input, s) ?? [];
     const b = line.args;
     const map = type === 'IFCLAGTIME' ? lagAlignment(s, a, b) : alignment(type, a, b.length);
     if (!map) { push({ chunk: s, arg: -1, source: String(a.length), out: String(b.length), whole: 'aantal' }); continue; }
@@ -1255,7 +1260,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   }
   for (let u = 0; u < n; u++) {
     if (!alive[u] || matched[u]) continue;
-    const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
+    const first = (sourceArgs(input, u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
   const repl = input.appReplacement;

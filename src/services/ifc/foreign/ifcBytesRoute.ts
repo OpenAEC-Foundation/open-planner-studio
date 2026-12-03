@@ -180,7 +180,7 @@ function chooseIfcNests(bytes: Uint8Array, conflicts: Iterable<IfcNestConflict>)
   const protectedNests = new Map<string, string[]>();
   for (const [relation, { before, others }] of candidates) {
     const movable = [...before, ...others];
-    if (!hasRemainingNestMembers(index, index.chunkOf(relation), new Set(movable.map(Number)))) protectedNests.set(relation, movable);
+    if (!hasRemainingNestMembers(bytes, index, index.chunkOf(relation), new Set(movable.map(Number)))) protectedNests.set(relation, movable);
   }
   if (protectedNests.size === 0) return;
   const assigned = new Map<string, string>();
@@ -223,7 +223,7 @@ function blockedNestActions(bytes: Uint8Array, nests: NonNullable<IfcStepRepairs
   for (const [stepId, members] of nests) {
     const chunk = index.chunkOf(stepId);
     const first = index.inStart(chunk), end = index.inEnd(chunk);
-    if (first === end || hasRemainingNestMembers(index, chunk, new Set(Array.from(members, Number)))) continue;
+    if (first === end || hasRemainingNestMembers(bytes, index, chunk, new Set(Array.from(members, Number)))) continue;
     const records = new Set<string>();
     for (let i = first; i < end; i++) records.add(`#${index.id(index.inSource(i))}`);
     (actions ??= []).push({ kind: 'nestSourceAction', nest: `#${stepId}`, records: [...records].join(', ') });

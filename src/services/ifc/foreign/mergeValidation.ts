@@ -43,7 +43,7 @@ interface ListedPieces {
 }
 
 function listedPieces(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, changes: readonly ForeignChange[],
-  problems: string[]): ListedPieces {
+  problems: string[], nestRepairs?: ReadonlyMap<number, Uint8Array | null>, comments?: RepairComments): ListedPieces {
   const listed = new Map<number, Exclude<ForeignChange, RestoredForeignPiece>>(), rewritten = new Uint8Array(source.count);
   const restored = new Map<number, Uint8Array>(), added = new Map<string, Uint8Array>();
   for (const change of changes) {
@@ -58,7 +58,9 @@ function listedPieces(source: StepIndex, sourceClasses: Classification, sourceBy
     }
     if (chunk < 0 || sourceClasses.classes[chunk] === 1 || listed.has(chunk)) {
       problems.push(`wijzigingslijst: #${change.id} is geen niet-P-stuk van de bron, of staat er twee keer op`);
-    } else if (!equalBytes(change.oldBytes, sourceBytes, source.start(chunk), source.end(chunk))) {
+    } else if (nestRepairs?.has(chunk)
+      ? !sameNestBytes(change.oldBytes, nestRepairs.get(chunk), comments)
+      : !equalBytes(change.oldBytes, sourceBytes, source.start(chunk), source.end(chunk))) {
       problems.push(`wijzigingslijst: de oude bytes van #${change.id} zijn niet die van de bron`);
     } else {
       listed.set(chunk, change);
@@ -66,6 +68,10 @@ function listedPieces(source: StepIndex, sourceClasses: Classification, sourceBy
     }
   }
   return { listed, restored, added, rewritten };
+}
+
+function sameNestBytes(bytes: Uint8Array, nest: Uint8Array | null | undefined, comments?: RepairComments): boolean {
+  return !!nest && equalChunk(nest, 0, nest.length, bytes, 0, bytes.length, comments);
 }
 
 function goneFromOutput(source: StepIndex, sourceClasses: Classification, index: StepIndex): Set<number> {
@@ -129,13 +135,18 @@ function ownNameInOutput(source: StepIndex, sourceClasses: Classification, index
 
 function changeListProblems(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, index: StepIndex, classes: Classification,
   bytes: Uint8Array, listed: ReadonlyMap<number, Exclude<ForeignChange, RestoredForeignPiece>>, gone: ReadonlySet<number>,
-  restored: ReadonlyMap<number, Uint8Array>, checks: Checks): string[] {
+  restored: ReadonlyMap<number, Uint8Array>, checks: Checks, nestRepairs?: ReadonlyMap<number, Uint8Array | null>): string[] {
   const problems: string[] = [];
   const removed = new Set(gone);
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
     chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk), ix.entityLiteralQuotes(chunk));
+  const sourceValue = (chunk: number) => {
+    const nest = nestRepairs?.get(chunk);
+    if (!nest) return valueOf(source, sourceBytes, chunk);
+    return entityValue(nest, source.entityStart(chunk) - source.start(chunk), nest.length, source.entityLiteralQuotes(chunk));
+  };
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
-    .map(([chunk, change]) => ({ id: change.id, value: valueOf(source, sourceBytes, chunk) }));
+    .map(([chunk, change]) => ({ id: change.id, value: sourceValue(chunk) }));
   const watchers = new Map<number, { readonly id: number; readonly list?: { left: number } }[]>();
   const watch = (ref: number, watcher: { readonly id: number; readonly list?: { left: number } }) => {
     const list = watchers.get(ref);
@@ -169,7 +180,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   }
   for (const [chunk, change] of listed) {
     if (change.kind !== 'gewijzigd') continue;
-    const before = valueOf(source, sourceBytes, chunk), after = valueOf(index, bytes, index.chunkOf(String(change.id)));
+    const before = sourceValue(chunk), after = valueOf(index, bytes, index.chunkOf(String(change.id)));
     if (!before || !after) {
       problems.push(`wijzigingslijst: gewijzigd stuk #${change.id} is niet te lezen`);
       continue;
@@ -187,7 +198,8 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
     if (inD[d] !== 1) continue;
     for (let k = source.inStart(d); k < source.inEnd(d); k++) {
       const from = source.inSource(k);
-      if (from >= 0 && sourceClasses.classes[from] !== 1 && !listed.has(from) && !restored.has(from)) candidates.add(from);
+      if (from >= 0 && sourceClasses.classes[from] !== 1 && !listed.has(from) && !restored.has(from)
+        && nestRepairs?.get(from) !== null) candidates.add(from);
     }
   }
   for (const chunk of [...candidates].sort((a, b) => a - b)) {
@@ -297,9 +309,17 @@ function chunksByTaskId(chunks: readonly number[], identity: (chunk: number) => 
 }
 
 function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
-  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
+  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>,
+  planning?: PlanningChange, repairedGuids?: ReadonlyMap<string, string>) {
   const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
   const guidTargets = new Map<string, GuidTargetGroup>();
+  let sessionIds: Map<string, string> | undefined;
+  const taskIds = () => sessionIds ??= new Map(Object.entries(planning?.stepIds ?? {}).flatMap(([seed, id]) =>
+    seed.startsWith('task:') ? [[String(id), seed.slice(5)] as const] : []));
+  let sourceIds: Map<number, string | undefined> | undefined, outputIds: Map<number, string | undefined> | undefined;
+  const sourceTaskId = (chunk: number) => source.type(chunk) === 'IFCTASK'
+    ? taskIds().get(source.id(chunk)) ?? (sourceIds ??= persistedTaskIds(source)).get(chunk) : undefined;
+  const savedTaskIds = () => outputIds ??= persistedTaskIds(index);
   const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
   const sameTarget = (row: number, before: number, after: number): boolean => {
     if (matched.get(before) === after) return true;
@@ -320,6 +340,12 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
       matched.set(s, t);
       const guid = source.decodedGlobalId(s);
       if (guid && rootWithGuid(source, s, guid, classes)) {
+        const repairedGuid = repairedGuids?.get(source.id(s));
+        if (repairedGuid !== undefined) {
+          const taskId = sourceTaskId(s);
+          if (repairedGuid !== index.decodedGlobalId(t) || taskId === undefined || savedTaskIds().get(t) !== taskId) return false;
+          continue;
+        }
         if (guid !== index.decodedGlobalId(t)) return false;
         const key = guidTargetKey(source.type(s), guid);
         const group = guidTargets.get(key), target = { row, before: s, after: t };
@@ -357,21 +383,17 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
       }
     }
   };
-  const checkSharedGuids = (planning: PlanningChange | undefined): string | undefined => {
+  const checkSharedGuids = (): string | undefined => {
     if (guidTargets.size === 0) return undefined;
     const wanted = new Set(Array.from(guidTargets.values(), group => group.guid));
     const before = guidOccurrences(source, classes, wanted, guidTargets);
     const after = guidOccurrences(index, outputClasses, wanted, guidTargets);
-    let sessionIds: Map<string, string> | undefined;
-    let sourceIds: Map<number, string | undefined> | undefined, outputIds: Map<number, string | undefined> | undefined;
-    const sourceTaskId = (chunk: number) => source.type(chunk) === 'IFCTASK'
-      ? sessionIds?.get(source.id(chunk)) ?? (sourceIds ??= persistedTaskIds(source)).get(chunk) : undefined;
     for (const [key, { guid, pairs }] of guidTargets) {
-      const old = before.get(key) ?? [], next = after.get(key) ?? [];
+      const original = before.get(key) ?? [];
+      const old = repairedGuids ? original.filter(chunk => !repairedGuids.has(source.id(chunk))) : original;
+      const next = after.get(key) ?? [];
       if (old.length === 1 && old[0] === pairs[0].before && next.length === 1 && next[0] === pairs[0].after) continue;
-      sessionIds ??= new Map(Object.entries(planning?.stepIds ?? {}).flatMap(([seed, id]) =>
-        seed.startsWith('task:') ? [[String(id), seed.slice(5)] as const] : []));
-      const savedIds = outputIds ??= persistedTaskIds(index);
+      const savedIds = savedTaskIds();
       const oldIds = chunksByTaskId(old, sourceTaskId);
       const nextIds = chunksByTaskId(next, chunk => savedIds.get(chunk));
       for (const pair of pairs) {
@@ -492,18 +514,23 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 }
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
-  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; repairComments?: RepairComments } = {}): { index: StepIndex; classification: Classification; problems: string[];
+  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; repairComments?: RepairComments;
+    nestRepairs?: ReadonlyMap<number, Uint8Array | null>; taskGuidRepairs?: ReadonlyMap<string, string> } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
   if (options.repairComments && !options.repairComments.preservedIn(bytes, index)) {
-    problems.push('Broncommentaar bij het IFC-herstel ontbreekt of is gewijzigd.');
+    problems.push('IFC-broncommentaar ontbreekt of is gewijzigd.');
   }
-  const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
+  const { nestRepairs } = options;
+  const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems,
+    nestRepairs, options.repairComments);
+  for (const chunk of nestRepairs?.keys() ?? []) rewritten[chunk] = 1;
   const gone = goneFromOutput(source, sourceClasses, index);
   const preservedAll = new Int32Array(source.count);
   let preservedCount = 0;
   for (let i = 0; i < source.count; i++) {
-    if (sourceClasses.classes[i] !== 1 && (listed.get(i)?.kind !== 'vervallen' || restored.has(i))) preservedAll[preservedCount++] = i;
+    if (sourceClasses.classes[i] !== 1 && nestRepairs?.get(i) !== null
+      && (listed.get(i)?.kind !== 'vervallen' || restored.has(i))) preservedAll[preservedCount++] = i;
   }
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
@@ -537,13 +564,17 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       if (!equalChunk(want, 0, want.length, bytes, start, end, options.repairComments)) {
         problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} heeft niet de nieuwe bytes van de wijzigingslijst`);
       }
-    } else if (!equalChunk(sourceBytes, source.start(before), source.end(before), bytes, start, end, options.repairComments)) {
-      problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} ontbreekt, is gewijzigd of verplaatst`);
+    } else {
+      const repaired = nestRepairs?.get(before);
+      const same = repaired ? equalChunk(repaired, 0, repaired.length, bytes, start, end, options.repairComments)
+        : equalChunk(sourceBytes, source.start(before), source.end(before), bytes, start, end, options.repairComments);
+      if (!same) problems.push(`niet-P-stuk op plek ${j}: #${source.id(before)} ontbreekt, is gewijzigd of verplaatst`);
     }
   }
   const counting = problems.length === 0 && !options.full ? 'verschil' : 'volledig';
   if (problems.length === 0 && sourceBytes !== bytes) {
-    const targets = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten);
+    const targets = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten,
+      options.planning, options.taskGuidRepairs);
     const hasForeignEdits = listed.size > 0 || restored.size > 0;
     for (let j = 0; j < preserved.length; j++) {
       const chunk = preserved[j], kind = classOf(sourceClasses, chunk);
@@ -552,12 +583,12 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       if (problem) { problems.push(problem); break; }
     }
     if (problems.length === 0) {
-      const problem = targets.checkSharedGuids(options.planning);
+      const problem = targets.checkSharedGuids();
       if (problem) problems.push(problem);
     }
   }
   for (const problem of changeListProblems(source, sourceClasses, sourceBytes, index, classification, bytes, listed, gone, restored,
-    checksFor(source, sourceClasses, options.planning))) problems.push(problem);
+    checksFor(source, sourceClasses, options.planning), nestRepairs)) problems.push(problem);
   for (const member of sourceClasses.foreignMembers) {
     if (listed.get(member)?.kind === 'vervallen') continue;
     const id = source.id(member), expected = bindings(source, id), shown = bindings(index, id);

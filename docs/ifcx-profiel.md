@@ -216,9 +216,11 @@ GlobalId uit. De lezer toetst hetzelfde op het model dat hij las en weigert met 
 Bij het openen kunnen twee volledige taakrecords hetzelfde pad hebben en elk een ander intern taak-id dragen.
 De eerste taak in bestandsvolgorde houdt het pad en de bijbehorende GlobalId. De volgende taak krijgt een vaste
 GlobalId en gebruikt bij opslag het pad van die vervanging. Verwijzingen naar het gedeelde pad blijven bij de
-eerste taak. Verschillende bestaande bronpaden blijven eigen paden. Een taak met twee verschillende geldige ouderpaden houdt de ouder uit
-`openaec::ops::task`. De lezer meldt deze reparaties aan de laadroute. De schrijver weigert uitvoer die bij zijn
-eigen herleestoets nog herstel nodig heeft.
+eerste taak. Verschillende bestaande bronpaden blijven eigen paden. De lezer van eigen IFCX geeft bij twee geldige
+ouderpaden voorrang aan `openaec::ops::task`. De lezer van vreemde IFCX geeft voorrang aan
+`openaec::planning::activity`. De lezer kiest een andere ouder als die een taakboom zonder cyclus oplevert en
+weigert het bestand als geen keuze een acyclische taakboom oplevert. De lezer meldt deze reparaties aan de laadroute.
+De schrijver weigert uitvoer die bij zijn eigen herleestoets nog herstel nodig heeft.
 
 De boom zelf (een kind dat niet bestaat, een ouder die het kind niet in zijn lijst heeft) valt niet onder R0: de
 STEP-rondgang maakt de boom uit de kinderlijsten, zoals STEP hem bewaart.

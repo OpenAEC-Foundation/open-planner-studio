@@ -187,12 +187,17 @@ export function foreignReferences(index: StepIndex, classes: ArrayLike<number>, 
   return builder.done();
 }
 
-export function hasRemainingNestMembers(index: StepIndex, chunk: number, removed: ReadonlySet<number>): boolean {
-  return index.refsAt(chunk, 5).some(member => !removed.has(Number(index.id(member))));
+export function hasRemainingNestMembers(bytes: Uint8Array, index: StepIndex, chunk: number, removed: ReadonlySet<number>): boolean {
+  const lists = entityReferences(bytes, index.entityStart(chunk), index.end(chunk), index.entityLiteralQuotes(chunk)).lists;
+  return lists.length !== 1 || lists[0].some(member => !removed.has(member.ref));
 }
 
 export function withoutNestMembers(bytes: Uint8Array, start: number, end: number, lost: ReadonlySet<number>, literalQuotes: boolean): Uint8Array {
-  const [members = []] = entityReferences(bytes, start, end, literalQuotes).lists;
+  const lists = entityReferences(bytes, start, end, literalQuotes).lists;
+  if (lists.length !== 1) throw new Error('Ouderherstel: de ledenlijst van het nest is niet eenduidig.');
+  const [members] = lists;
+  const memberIds = new Set(members.map(member => member.ref));
+  if ([...lost].some(id => !memberIds.has(id))) throw new Error('Ouderherstel: een gelezen taaklid ontbreekt in de bronlijst.');
   let lastKept = members.length - 1;
   while (lastKept >= 0 && lost.has(members[lastKept].ref)) lastKept--;
   if (lastKept < 0) throw new Error('Ouderherstel: een nest zou leeg worden');

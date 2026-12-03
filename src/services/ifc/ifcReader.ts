@@ -26,7 +26,7 @@ import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaseli
 import { generateId } from '@/utils/id';
 import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, replacementTaskGlobalId } from './ifcWriter';
-import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair, IfcStepRepairs } from './planningRepairs';
+import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair, IfcStepRepairs, IfcTaskGuidMetadataReads } from './planningRepairs';
 import { resolveAcyclicParents } from './acyclicParents';
 import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
 import { IfcParseError } from './ifcErrors';
@@ -277,13 +277,14 @@ export function readIFC(
     }
   }
   for (const task of tasks) reconcileP6SuspendResume(task);
-  const customTaskTypes = extractTaskTypeMeta(entities, entityMap, taskById, taskStepIdMap);
+  const taskGuidConflicts = collectTaskGlobalIds(entityMap, taskStepIdMap, guidLog, repairPlanning, options.preserveTaskGlobalIds);
+  const guidMetadata: IfcTaskGuidMetadataReads | undefined = taskGuidConflicts && options.foreignSourceBytes ? {} : undefined;
+  const customTaskTypes = extractTaskTypeMeta(entities, entityMap, taskById, taskStepIdMap, guidMetadata);
   extractTimephasedDurationWalksMeta(entities, entityMap, taskById, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
 
-  const taskGuidConflicts = collectTaskGlobalIds(entityMap, taskStepIdMap, guidLog, repairPlanning, options.preserveTaskGlobalIds);
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } =
-    extractBaselines(entities, entityMap, taskStepIdMap, taskGuidConflicts, guidLog);
+    extractBaselines(entities, entityMap, taskStepIdMap, taskGuidConflicts, guidLog, guidMetadata);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
   const sequences = extractSequences(
@@ -352,7 +353,7 @@ export function readIFC(
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
-    ...(stepGlobalIds || nestMembers ? { ifcStepRepairs: { globalIds: stepGlobalIds, internalTaskIds, nestMembers } } : {}),
+    ...(stepGlobalIds || nestMembers ? { ifcStepRepairs: { globalIds: stepGlobalIds, internalTaskIds, guidMetadata, nestMembers } } : {}),
     ...(timeModel ? { timeModel } : {}),
     milestonesAtDayEnd: new Set(tasks.filter(milestoneWasAtDayEnd).map(task => task.id)),
     activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars,
@@ -1639,6 +1640,7 @@ function extractTasks(
  * vrije kleur (`withTaskTypeColors`, #856), die het volgende opslaan meeschrijft. */
 function extractTaskTypeMeta(
   entities: StepEntity[], entityMap: Map<string, StepEntity>, taskById: ReadonlyMap<string, Task>, taskStepIdMap: Map<string, string>,
+  metadata?: IfcTaskGuidMetadataReads,
 ): CustomTaskType[] {
   let raw: unknown;
   for (const pset of propertySetsNamed(entities, PSET.TaskTypes)) {
@@ -1646,6 +1648,7 @@ function extractTaskTypeMeta(
       const prop = entityMap.get(ref);
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE' || stripQuotes(prop.args[0] || '') !== PROP.TaskTypes.TaskTypes) continue;
       raw = parseTypedValue(prop.args[2] || '');
+      if (metadata) metadata.taskTypes = typeof raw === 'string' ? { pset: pset.id, property: prop.id } : undefined;
     }
   }
   if (typeof raw !== 'string') return [];
@@ -2163,7 +2166,7 @@ function repairCompetingNests(
     child.parentId = keep.parent;
     const parent = taskById.get(keep.parent)!;
     affectedParents.set(parent.id, parent);
-    nestsByParent.get(parent.id)!.set(child.id, relation);
+    nestsByParent.get(parent.id)!.set(child.id, keep.relation);
     repairs.push({ kind: 'parent', task: child.name || child.id, parent: parent.name || parent.id });
     for (const nest of nests) {
       if (nest === keep) continue;
@@ -3327,6 +3330,7 @@ function extractBaselines(
   taskStepIdMap: Map<string, string>,
   taskGuidConflicts: readonly TaskGuidConflict[] | undefined,
   guidLog: Readonly<Record<string, string>>,
+  metadata?: IfcTaskGuidMetadataReads,
 ): { baselines: Baseline[]; activeBaselineId: string | null; comparedBaselineIds: ComparedBaselineIds;
   orphanGuids: Record<string, string>; rawOrphanGuids: Record<string, unknown> } {
   let baselines: Baseline[] = [];
@@ -3344,7 +3348,10 @@ function extractBaselines(
       if (name === PROP.Baselines.Baselines) {
         try {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) baselines = parsed as Baseline[];
+          if (Array.isArray(parsed)) {
+            baselines = parsed as Baseline[];
+            if (metadata) metadata.baselineRows = { pset: e.id, property: prop.id };
+          }
         } catch { }
       } else if (name === PROP.Baselines.ActiveBaselineId) {
         activeBaselineId = raw;
@@ -3355,6 +3362,7 @@ function extractBaselines(
           const parsed: unknown = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             taskGuids = parsed as Record<string, unknown>;
+            if (metadata) metadata.baselineGuids = { pset: e.id, property: prop.id };
           }
         } catch { }
       }
