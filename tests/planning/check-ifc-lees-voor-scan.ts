@@ -228,6 +228,27 @@ else {
   const other = { ...exampleScan, literal };
   check('andere letterlijke tekst past wel zonder backslash in de tekst', readFitsScan(exampleRead, other, exampleText) === !exampleText.includes('\\'));
   check('andere letterlijke tekst past niet met een backslash in de tekst', !readFitsScan(exampleRead, other, `${exampleText}\\`));
+  const otherQuotes = { ...exampleScan, literalQuotes: !exampleScan.literalQuotes };
+  check('een scan met een andere tekstgrensmodus past wel zonder backslash in de tekst', readFitsScan(exampleRead, otherQuotes, exampleText) === !exampleText.includes('\\'));
+  check('een scan met een andere tekstgrensmodus past niet met een backslash in de tekst', !readFitsScan(exampleRead, otherQuotes, `${exampleText}\\`));
+  const overrides = { ...exampleScan, literalQuoteOverrides: Int32Array.of(exampleScan.selection.tasks[0]) };
+  check('een scan met per entiteit afwijkende tekstgrenzen past niet met een backslash in de tekst', !readFitsScan(exampleRead, overrides, `${exampleText}\\`));
+  const shifted = encode(exampleText.replace("'Set up site'", "'Pad C:\\S\\'"));
+  const shiftedText = new TextDecoder().decode(shifted);
+  const { early: shiftedEarly } = await early(shifted);
+  const shiftedScan = scanForeign(shifted);
+  reseed(0x804);
+  const shiftedDeferred = await readIfcBytesDetailed(shifted, {}, { createWorker: () => null, deferScan: true });
+  const shiftedReference = shiftedScan.ok ? await referenceRead(shiftedText, shiftedScan) : undefined;
+  const { ifcSource: shiftedSource, pendingIfcSource: shiftedPending, ...shiftedResult } = shiftedDeferred.result;
+  const shiftedFacts = await readIFCWithXerReconstruction(shiftedText, {}, { scanFactsOut: {} }).then(() => 'gelezen', (error: unknown) => error);
+  check('met een verschoven apostrof leidt de lezer de letterlijke tekst niet zelf af', shiftedFacts instanceof ReaderScanFactsUnknown, String(shiftedFacts));
+  const shiftedAhead = readAhead(shifted);
+  console.log(`..  verschoven apostrof: grammatica ${shiftedAhead.grammar.state}, letterlijke tekst ${shiftedAhead.grammar.literalStrings}`);
+  check('met een verschoven apostrof leest de lezer niet vooruit en opent de route via de scan, ook als ze de scan niet hoeft af te wachten',
+    shiftedText !== exampleText && shiftedEarly === undefined && !shiftedDeferred.fallback && !!shiftedSource && shiftedPending === undefined
+      && !!shiftedReference && comparable(shiftedResult) === comparable(shiftedReference.result),
+    `vooruit=${shiftedEarly !== undefined} bron=${!!shiftedSource} wachtend=${!!shiftedPending}`);
   reseed(0x804);
   const viaRoute = await readIfcBytesDetailed(example, {}, { createWorker: () => null });
   const reference = await referenceRead(exampleText, exampleScan);
