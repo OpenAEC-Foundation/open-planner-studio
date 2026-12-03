@@ -1,5 +1,6 @@
 import { recognizeOldOwnHeader } from './oldOwnHeader';
 import { StepStringState, isStepControl, stepString } from './stepLexical';
+import { toUpperAscii } from './stepCharClasses';
 
 export const STEP_HEADER = 'ISO-10303-21;';
 
@@ -45,7 +46,7 @@ export class StepDataSectionFinder {
     const line = this.line;
     if (line === LINE_DEAD) return;
     if (line === 0 && (c === 0x20 || c === 0x09)) return;
-    const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
+    const u = toUpperAscii(c);
     if (u !== DATA[line]) { this.line = LINE_DEAD; return; }
     if (line === 0) this.lineAt = at;
     this.line = line + 1;
@@ -80,7 +81,7 @@ export class StepDataSectionFinder {
     }
     if (c === QUOTE) { this.strict = 0; this.mode = Mode.Str; this.stringState = StepStringState.Text; return false; }
     if (c === SLASH) { this.strict = 0; this.mode = Mode.Slash; return false; }
-    const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
+    const u = toUpperAscii(c);
     if (u === DATA[this.strict]) {
       this.strict++;
       if (this.strict === DATA.length) { this.strict = 0; return true; }
