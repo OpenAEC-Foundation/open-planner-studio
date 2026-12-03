@@ -58,13 +58,14 @@ export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBy
   return placed;
 }
 
-function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[]): boolean {
+function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[], from: number): boolean {
   const start = source.outOff[previous];
-  if (source.outOff[previous + 1] - start !== targets.length) return false;
+  if (source.outOff[previous + 1] - start !== targets.length - from) return false;
   const changed = new Map<number, Map<number, number>>();
-  for (let k = 0; k < targets.length; k++) {
-    const argument = args[k], previousId = source.idNum[source.outTarget[start + k]], id = targets[k];
-    if (source.outArg[start + k] !== argument) return false;
+  for (let k = from; k < targets.length; k++) {
+    const original = start + k - from;
+    const argument = args[k], previousId = source.idNum[source.outTarget[original]], id = targets[k];
+    if (source.outArg[original] !== argument) return false;
     if (previousId === id) continue;
     const counts = changed.get(argument) ?? new Map<number, number>();
     counts.set(previousId, (counts.get(previousId) ?? 0) - 1);
@@ -92,7 +93,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   const oldByNum = source.byNum;
   const originalForId = (id: number) => oldByNum instanceof Int32Array ? (oldByNum[id] ?? -1) : (oldByNum.get(id) ?? -1);
   const outOff = new Int32Array(count + 1);
-  const emitted = new Map<number, { targets: number[]; args: number[] }>();
+  const emittedTargets: number[] = [], emittedArgs: number[] = [];
   const appended = placements.appendedAt === undefined ? undefined : { from: placements.appendedAt, tokens: [] as string[][] };
   const prefix = dense && oldByNum instanceof Int32Array && dense.length >= oldByNum.length ? placements.independentPrefix ?? 0 : 0;
   const prefixReferences = source.outOff[prefix];
@@ -148,18 +149,17 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       end[i] = piece.end;
       typeCode[i] = code;
       idNum[i] = piece.id;
-      const targets: number[] = [], args: number[] = [];
+      const emittedFrom = emittedTargets.length;
       entity.args.forEach((value, argument) => {
         if (!value.includes('#')) return;
         forEachStepReference(value, id => {
-          targets.push(id);
-          args.push(argument);
+          emittedTargets.push(id);
+          emittedArgs.push(argument);
         });
       });
       if (appended && i >= appended.from) appended.tokens[i - appended.from] = entity.args;
-      if (sameIds && (code !== source.typeCode[previous] || !sameReferenceTargets(source, previous, targets, args))) return undefined;
-      emitted.set(i, { targets, args });
-      total += targets.length;
+      if (sameIds && (code !== source.typeCode[previous] || !sameReferenceTargets(source, previous, emittedTargets, emittedArgs, emittedFrom))) return undefined;
+      total += emittedTargets.length - emittedFrom;
     }
     const id = idNum[i];
     if (id >= 0) {
@@ -193,6 +193,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
     }
     if (inheritedCount !== prefixReferences) return undefined;
   }
+  let emittedAt = 0;
   for (let i = prefix; i < count; i++) {
     const sourceChunk = original[i];
     let at = outOff[i];
@@ -205,13 +206,12 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
         inOff[target + 1]++;
       }
     } else {
-      const refs = emitted.get(i)!;
-      for (let k = 0; k < refs.targets.length; k++) {
-        const id = refs.targets[k];
+      while (at < outOff[i + 1]) {
+        const id = emittedTargets[emittedAt];
         const target = dense ? dense[id] : sparse!.get(id);
         if (target === undefined || target < 0) return undefined;
         outTarget[at] = target;
-        outArg[at++] = refs.args[k];
+        outArg[at++] = emittedArgs[emittedAt++];
         inOff[target + 1]++;
       }
     }

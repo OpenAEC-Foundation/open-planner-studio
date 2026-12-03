@@ -449,6 +449,7 @@ interface ObserveMergeBaseline {
 export interface MergeWriteOptions {
   readonly checkRename: true;
   readonly prepareRenameBaseline?: true;
+  readonly workerInput?: true;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection,
     writtenInput?: WriteIFCInput, storedOutput?: WriteIFCInput) => void;
@@ -520,7 +521,8 @@ export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: 
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
   observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions | VerifiedMergeBaseline):
   Promise<PreparedIfcWrite | MergeBaseline> {
-  input = freeze(structuredClone(input), true);
+  const rename = options && 'checkRename' in options ? options : undefined;
+  input = freeze(rename?.workerInput ? input : structuredClone(input), true);
   if (!source.foreign) {
     const written = writeIFCWithChoices(input);
     const bytes = new TextEncoder().encode(written.content);
@@ -534,7 +536,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
-  const rename = options && 'checkRename' in options ? options : undefined;
   const baseline = IFC_MERGE_COMPARISON && options && !('checkRename' in options) ? options : undefined;
   const verified = baseline && 'verified' in baseline ? baseline.verified : undefined;
   const sourceScan = rename?.sourceScan?.bytes === source.bytes ? rename.sourceScan : undefined;
@@ -1287,7 +1288,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
     // blijft er niets van over: de buffer en zijn plek in die `WeakMap` vallen samen weg.
-    await precomputeSha256(assembled);
+    const fingerprint = precomputeSha256(assembled);
     // PR 7 behoudt de regelvolgorde. Draag zijn hernummering door naar de writerkaart,
     // zonder een tweede koppelalgoritme of domein-ids van een nieuwe lezing te gebruiken.
     // De regel van elk slot van (b) in de uitvoer, door dezelfde hernummering. Een regel buiten de kaart: (c) slaat zijn groep
@@ -1351,7 +1352,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       },
     });
     const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(line.id)), nextReferences, detached, actual.appendedAt);
+      outLines.map(line => actual.index.chunkOf(line.id)), nextReferences, detached, actual.appendedAt, await fingerprint);
     const checkedSource: IfcSource | undefined = rename && writtenVersion.foreign
       ? { ...writtenVersion, detached: undefined, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : undefined;
     const next = writtenVersion.detached ? writtenVersion : checkedSource ?? writtenVersion;
@@ -1447,13 +1448,13 @@ type WrittenScan = Pick<ForeignScanResult, 'chunkStarts' | 'chunkIds' | 'classes
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: WrittenScan,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached, appendedAt?: number): Promise<IfcSource> {
+  detached?: Detached, appendedAt?: number, sha256?: string): Promise<IfcSource> {
   const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
   const foreignObjectCount = classes === scan.classes
     ? scan.counts.C + scan.counts.A + scan.counts.V : classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
   return {
-    bytes, sha256: await precomputeSha256(bytes), schemaName,
+    bytes, sha256: sha256 ?? await precomputeSha256(bytes), schemaName,
     chunkStarts: scan.chunkStarts, chunkIds: scan.chunkIds, classes, stepIds, foreignMembers,
     elementLinks: elementLinksByTask(scanElementLinks(index, appendedAt), stepIds),
     ...(unusedKeys && foreignObjectCount > 0 ? { unusedKeys } : {}),

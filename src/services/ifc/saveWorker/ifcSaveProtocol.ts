@@ -17,6 +17,7 @@ import { stampVerifiedPlanning } from '@/services/ifc/foreign/ownedPlanningStamp
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
+import { equalByteSpan } from '@/utils/equalByteSpan';
 import {
   applyInputDelta, MirrorMismatchError, ValueBuilder, WorkerMirrors, type InputDelta, type MirroredInput, type SliceOps, type ValueChange,
 } from './writerInputMirror';
@@ -99,7 +100,7 @@ type CompactMergeWrite = { readonly bytes: Uint8Array; readonly sha256: string; 
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
-  | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite }
+  | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite; readonly appendPrefix?: number }
   | (CompactMergeWrite & ({ readonly kind: 'merge-rename' } | { readonly kind: 'merge-task-time' }))
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
@@ -319,18 +320,21 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
   }
 }
 
-async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, document: string, mirrors: WorkerMirrors): Promise<IfcSaveResult> {
+async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, document: string, mirrors: WorkerMirrors,
+  workerInput?: true): Promise<IfcSaveResult> {
   const slot = renameSlot(mirrors, document);
   const [{ renameIndex }, { verifyNormalizedOwnedProjection }] = await Promise.all([
     import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
   ]);
   const kept = slot.sourceScan;
   const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
-    && await precomputeSha256(job.source.bytes) === kept.sha256 ? { ...kept, bytes: job.source.bytes } : undefined;
+    && (kept.bytes === job.source.bytes || equalByteSpan(kept.bytes, 0, job.source.bytes, 0, kept.bytes.length))
+    ? { ...kept, bytes: job.source.bytes } : undefined;
   let ready: RenameIndex | undefined;
   let recoverFromAppend = false;
   let prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
+    workerInput,
     sourceScan,
     verifiedRename: (out, index, classification, projection, writtenInput, storedOutput) =>
       {
@@ -345,8 +349,11 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
     prepared = sealed.prepared;
     if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
   }
-  return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
-    : { kind: 'merge', prepared: recoverFromAppend ? { ...prepared, source: { ...prepared.source, opened: undefined } } : prepared };
+  if (prepared.source === job.source) return { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds };
+  if (!recoverFromAppend || !workerInput) return { kind: 'merge', prepared };
+  const appendPrefix = job.source.chunkStarts[job.source.chunkStarts.length - 2];
+  const bytes = prepared.bytes.slice(appendPrefix);
+  return { kind: 'merge', appendPrefix, prepared: { ...prepared, bytes, source: { ...prepared.source, bytes, opened: undefined } } };
 }
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
@@ -368,6 +375,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 export async function handleIfcSaveRequest(
   request: IfcOperationRequest,
   mirrors: WorkerMirrors = new WorkerMirrors(),
+  workerInput?: true,
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('scanOpen' in request) return await scanOpening(request, mirrors);
@@ -448,9 +456,11 @@ export async function handleIfcSaveRequest(
     }
     const doc = request.job.document;
     if (job.kind === 'merge' && job.checkRename && doc !== undefined) {
-      const result = await runCheckedMerge(job, doc, mirrors);
+      const result = await runCheckedMerge(job, doc, mirrors, workerInput);
       const retained = result.kind === 'merge' && result.prepared.source.renameProof !== undefined;
-      return { response: { id: request.id, result }, transfer: retained ? [] : resultTransfer(result) };
+      const transfer = result.kind === 'merge' && result.appendPrefix !== undefined ? [result.prepared.bytes.buffer as ArrayBuffer]
+        : retained ? [] : resultTransfer(result);
+      return { response: { id: request.id, result }, transfer };
     }
     const result = await runIfcSaveJob(job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
@@ -556,10 +566,17 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
   if (result.kind === 'merge-unchanged') return isStringList(result.literalCalendarIds);
   if (result.kind !== 'merge' || !isRecord(result.prepared)) return false;
   const { bytes, sha256, source, literalCalendarIds } = result.prepared;
-  return bytes instanceof Uint8Array && typeof sha256 === 'string' && isStringList(literalCalendarIds) && isRecord(source)
-    && recoveryPlanFits(result.prepared.recoveryPlan, bytes.byteLength)
-    && source.bytes === bytes && source.sha256 === sha256 && typeof source.schemaName === 'string'
-    && source.chunkStarts instanceof Uint32Array && source.chunkIds instanceof Int32Array && source.classes instanceof Uint8Array
+  if (!(bytes instanceof Uint8Array) || !isRecord(source)) return false;
+  const prefix = result.appendPrefix;
+  if (prefix !== undefined && (job.checkRename !== true || !job.source.buildingModel || typeof prefix !== 'number' || prefix <= 0
+    || prefix !== job.source.chunkStarts[job.source.chunkStarts.length - 2] || bytes.length <= job.source.bytes.length - prefix
+    || !isRecord(result.prepared.recoveryPlan) || !isRecord(result.prepared.recoveryPlan.snapshot)
+    || !isRecord(source.renameProof) || source.renameProof.checked !== 'full' || source.opened !== undefined)) return false;
+  const length = (prefix ?? 0) + bytes.length;
+  return typeof sha256 === 'string' && isStringList(literalCalendarIds) && recoveryPlanFits(result.prepared.recoveryPlan, length)
+    && source.bytes === bytes && source.sha256 === sha256 && typeof source.schemaName === 'string' && source.chunkStarts instanceof Uint32Array
+    && (prefix === undefined || source.chunkStarts[source.chunkStarts.length - 1] === length)
+    && source.chunkIds instanceof Int32Array && source.classes instanceof Uint8Array
     && isRecord(source.stepIds) && Array.isArray(source.foreignMembers) && isElementLinkMap(source.elementLinks)
     && (source.foreign === true ? isSourceSlots(source.sourceSlots) : source.sourceSlots === undefined)
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
@@ -597,8 +614,15 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
       renameProof: { version: 1, sha256, checked: result.kind === 'merge-rename' ? 'rename' : 'task-time' } };
     return { prepared: { bytes, sha256, source, literalCalendarIds, ...(recoveryPlan ? { recoveryPlan } : {}) }, literalCalendarIds };
   }
+  if (result.appendPrefix !== undefined) {
+    const bytes = new Uint8Array(result.appendPrefix + result.prepared.bytes.length);
+    bytes.set(job.source.bytes.subarray(0, result.appendPrefix));
+    bytes.set(result.prepared.bytes, result.appendPrefix);
+    const prepared = { ...result.prepared, bytes, source: { ...result.prepared.source, bytes, opened: freeze(job.input, true) } };
+    return { prepared, literalCalendarIds: prepared.literalCalendarIds };
+  }
   const proof = result.prepared.source.renameProof;
-  if (proof && (proof.checked !== 'full' || result.prepared.recoveryPlan?.snapshot) && result.prepared.source.opened === undefined) {
+  if (proof && proof.checked !== 'full' && result.prepared.source.opened === undefined) {
     const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
     return { prepared, literalCalendarIds: prepared.literalCalendarIds };
   }

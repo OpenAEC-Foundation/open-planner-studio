@@ -21,7 +21,7 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
-const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, outputFromResult, resultFits, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
 const { mergeIdPlan, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
@@ -201,11 +201,19 @@ function tellendeOpeningsscan(source: IfcSource) {
       ifcGlobalIds: state.ifcGlobalIds ?? undefined, calendar: { ...input.calendar, id: state.calendar.id },
       timeModel: MINUTE_MODEL_TIME_MODEL,
     });
-    const { response } = await handleIfcSaveRequest({ id: 804, job: { kind: 'merge', document: activeDocumentId,
-      source: ifcSource, input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } }, port.mirrors);
+    const job = { kind: 'merge', document: activeDocumentId, source: ifcSource,
+      input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } as const;
+    const { response, transfer } = await handleIfcSaveRequest({ id: 804, job }, port.mirrors, true);
     assert.ok('result' in response && response.result.kind === 'merge');
-    const candidate = response.result.prepared;
+    assert.ok(response.result.appendPrefix, 'de worker stuurt alleen de bijgeschreven stukken terug');
+    assert.deepEqual(transfer, [response.result.prepared.bytes.buffer]);
+    const wire = structuredClone(response.result, { transfer });
+    assert.ok(resultFits(job, wire));
+    assert.ok(!resultFits(job, { ...wire, appendPrefix: wire.appendPrefix! - 1 }), 'de grens moet uit de oorspronkelijke index komen');
+    const candidate = outputFromResult(job, wire).prepared!;
     const written = candidate.bytes;
+    assert.deepEqual(written.subarray(0, wire.appendPrefix), rawModel.subarray(0, wire.appendPrefix));
+    assert.equal(createHash('sha256').update(written).digest('hex'), candidate.sha256);
     assert(carriesPlanningStamp(written), 'de eerste eigen planning bewaart de WBS-keuze en krijgt een stempel');
     assert.ok(candidate.recoveryPlan?.snapshot, 'de eerste bewezen plaatsing draagt een herstelprojectie zonder modelobjecten');
     const expected = await readIfcBytes(written);
