@@ -13,9 +13,9 @@ leesroute en stelt hij zo nodig zelf de tekstgrenzen vast. Ontwerp: `docs/superp
   grenzen, ook als de tekstgrammatica anders zou kiezen. Bij een `\S\`-apostrof negeert de herkenning dezelfde
   stuurtekens als de STEP-lexer. De herkomst van de entiteit bepaalt welke tekstgrenzen gelden. Als de lezer
   die grenzen zelf moet bepalen, blijft de scan binnen dezelfde limiet van 300 MiB. Bij onbeslisbare grenzen
-  weigert het openen. Ook met gemengde tekstgrenzen eindigt de gewone leesroute bij de eerste `ENDSEC`, met of
-  zonder commentaar vóór de puntkomma. Voor het decoderen van een tekst met afwijkende quotegrenzen tellen
-  alleen eigenaar, toepassing en verwijzingen binnen de gegevenssectie die de gewone lezer opent.
+  weigert het openen. De gewone lezer stopt bij het eerste `ENDSEC;` na weglaten van commentaar. Bij `ENDSEC ;`
+  met echte witruimte leest hij door. De scanner die gemengde tekstgrenzen vaststelt, gebruikt hetzelfde bereik
+  voor entiteiten, eigenaars, toepassingen en verwijzingen.
 - `literalStepIds`: de codering per entiteit. De lezer decodeert de STEP-strings van elke entiteit die hier niet in
   staat. De keuze voor het hele bestand vervalt dan: zonder deze optie leest de lezer een eigen bestand met versie
   `'0.1'`, en een oud bestand met `OPS_`-psets zonder `IFCAPPLICATION` van OPS, letterlijk en de rest gecodeerd (ADR

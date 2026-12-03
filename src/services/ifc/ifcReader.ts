@@ -876,7 +876,7 @@ export function readStepGrammar(content: string, mode?: StepGrammarRunMode): Ste
     dataAt: budget > 0 ? indexOfDataSection(content) : -1,
     budget,
     read: readInstanceLikeClassicLoop,
-    endsReading: (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt),
+    endsReading: (keywordAt, semicolonAt) => classicDataEnd(content, keywordAt) === semicolonAt + 1,
   }, mode);
 }
 
@@ -886,8 +886,17 @@ function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEnt
   return out[0];
 }
 
-function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: number): boolean {
-  return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === CLASSIC_DATA_END;
+function classicDataEnd(content: string, at: number): number {
+  if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
+  for (const character of CLASSIC_DATA_END) {
+    while (content.charCodeAt(at) === CH_SLASH) {
+      const end = skipStepComment(content, at);
+      if (end < 0) break;
+      at = end;
+    }
+    if (content[at++] !== character) return -1;
+  }
+  return at;
 }
 
 export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar, includeRaw = true): StepEntity[] | undefined {
@@ -931,21 +940,26 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
     throw new IfcParseError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'IFC-tekstgrenzen kunnen boven de scangrens niet worden vastgesteld.');
   }
   try {
-    const encoder = new TextEncoder();
-    const firstDataScope = (index: StepIndex) => {
+    const encoder = new TextEncoder(), decoder = new TextDecoder();
+    const bytes = encoder.encode(content);
+    const classicDataScope = (index: StepIndex) => {
       const scope = { start: index.count, end: index.count };
       const dataAt = indexOfDataSection(content, index.literalQuotes);
       if (dataAt < 0) return scope;
       const dataByte = encoder.encode(content.slice(0, dataAt)).byteLength;
       for (let i = 0; i < index.count; i++) {
         if (index.kind(i) !== STEP_DATA_CHUNK) continue;
-        if (scope.start !== index.count) { scope.end = i; break; }
-        if (index.start(i) <= dataByte && dataByte < index.end(i)) scope.start = i + 1;
+        if (scope.start !== index.count) {
+          const separator = decoder.decode(bytes.subarray(index.start(i), index.end(i)));
+          if (classicDataEnd(separator, stepTriviaEnd(separator, 0, true)) >= 0) { scope.end = i; break; }
+        } else if (index.start(i) <= dataByte && dataByte < index.end(i)) {
+          scope.start = i + 1;
+        }
       }
       return scope;
     };
-    const index = scanStep(encoder.encode(content), { scope: firstDataScope, preserveLegacyOpsText: true });
-    const scope = firstDataScope(index);
+    const index = scanStep(bytes, { scope: classicDataScope, preserveLegacyOpsText: true });
+    const scope = classicDataScope(index);
     const overrides = new Set<string>();
     const literalTextByStepId = new Map<string, boolean>();
     for (let i = scope.start; i < scope.end; i++) {
@@ -1002,9 +1016,7 @@ function parseSTEPClassic(
       i = next > 0 ? next : i + 1;
       continue;
     }
-    if (c === CH_E && (data.startsWith(CLASSIC_DATA_END, i)
-      || (quoteOverrides && !isWordCode(data.charCodeAt(i - 1)) && data.startsWith('ENDSEC', i)
-        && data.charCodeAt(stepTriviaEnd(data, i + 'ENDSEC'.length, true)) === CH_SEMI))) break;
+    if (c === CH_E && (quoteOverrides ? classicDataEnd(data, i) >= 0 : data.startsWith(CLASSIC_DATA_END, i))) break;
     i++;
   }
 

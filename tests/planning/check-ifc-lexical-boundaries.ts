@@ -168,6 +168,20 @@ for (const laterData of [false, true]) await check('de gewone lezer bewaart de o
     : name === 'Obtain building permit' ? "Path C:\\S\\'/* title suffix" : name);
   assert.deepEqual(readIFC(withExternalOwner).tasks.map(t => t.name), want);
 });
+for (const boundary of ['ENDSEC ;', 'ENDSEC/* einde */;']) await check('quotegrens volgt de klassieke DATA-afsluiting: ' + boundary, () => {
+  const input = legacySource.replace(`'${original}'`, competing)
+    .replace("'Obtain building permit',$,", competing + ',$,')
+    .replace('\n#58=IFCTASK(', '\n' + boundary + '\nDATA;\n#58=IFCTASK(');
+  assert(input.includes(boundary + '\nDATA;\n#58=IFCTASK('));
+  const names = readIFC(input).tasks.map(task => task.name);
+  if (boundary === 'ENDSEC ;') {
+    assert.equal(names.length, legacyBaseline.length);
+    assert.equal(names.filter(name => name === "Path C:\\S\\'/* title suffix").length, 2);
+  } else {
+    assert.equal(names.length, 3);
+    assert.equal(names.filter(name => name === "Path C:\\S\\'/* title suffix").length, 1);
+  }
+});
 for (const [label, text, want] of [
   ['oud letterlijk pad', legacySource.replace(`'${original}'`, "'Pad C:\\S\\'"), legacyBaseline.map(n => n === original ? 'Pad C:\\S\\' : n)],
   ['tolerant letterlijk pad', source.replace(`'${original}'`, "'Pad C:\\S\\'"), baseline.map(n => n === original ? 'Pad C:\\S\\' : n)],

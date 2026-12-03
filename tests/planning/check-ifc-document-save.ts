@@ -1267,6 +1267,43 @@ for (const owner of [
   });
 }
 
+await check('gewone handle Ctrl+S bewaart alle taken voorbij ENDSEC met spatie', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const earlyTitle = "Path C:\\S\\'/* title suffix";
+  const lateTitle = "Second C:\\S\\'/* another suffix";
+  const token = (title: string) => "'" + title.replace(/'/g, "''") + "' /* trailing comment */";
+  const input = valid.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+    .replace("'CPT soundings & soil investigation'", token(earlyTitle))
+    .replace("'Obtain building permit',$,", token(lateTitle) + ',$,')
+    .replace('\n#58=IFCTASK(', '\nENDSEC ;\nDATA;\n#58=IFCTASK(');
+  assert(input.includes('ENDSEC ;\nDATA;\n#58=IFCTASK(') && input.includes(token(earlyTitle)) && input.includes(token(lateTitle)));
+  const name = 'endsec-met-spatie.ifc';
+  const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+  handleFiles.set(name, new TextEncoder().encode(input));
+  const { createAppStoreContext } = await loadStore();
+  const open = async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: false }; });
+    await store.getState().openOpenedFile({ name, content: new TextDecoder().decode(fileOf(name)), ref: { kind: 'handle', handle } });
+    assert.equal(store.getState().fileHandle, handle);
+    return store;
+  };
+  try {
+    const store = await open();
+    const before = store.getState().tasks.map(task => task.name);
+    const description = 'Gewijzigde omschrijving met alle 260 taken';
+    store.getState().setProject({ description });
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+    const reopened = (await open()).getState();
+    assert.equal(reopened.project.description, description);
+    assert.deepEqual([before.length, reopened.tasks.length], [260, 260], 'alle taken bij openen en na Ctrl+S');
+    assert(before.includes(earlyTitle) && before.includes(lateTitle));
+    assert.deepEqual(reopened.tasks.map(task => task.name), before);
+  } finally { handleFiles.delete(name); }
+});
+
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {
