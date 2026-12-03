@@ -1207,18 +1207,23 @@ await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie me
   } finally { browser.dispose(); handleFiles.delete(name); }
 });
 
-for (const owner of [
-  'zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA',
+const ownerVariants = [
+  'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA',
   'dubbele quotegrens met eigenaar in eerste DATA', 'dubbele quotegrens met eigenaar in tweede DATA',
-] as const) {
-  await check('gewone handle Ctrl+S bewaart OPS 0.1-tekst letterlijk en vreemde tekst standaard: ' + owner, async () => {
+] as const;
+for (const [owner, maker] of [
+  ['zonder eigenaar', 'geen'] as const,
+  ...ownerVariants.map(owner => [owner, 'Externe planner'] as const),
+  ...ownerVariants.map(owner => [owner, 'OPS 0.1'] as const),
+]) {
+  await check('gewone handle Ctrl+S bewaart OPS 0.1-tekst letterlijk en vreemde tekst standaard: ' + owner + ', maker ' + maker, async () => {
     const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
     const pathTitle = "Pad C:\\S\\";
     const competingQuotes = owner.startsWith('dubbele quotegrens');
     const literalTitle = competingQuotes ? "Path C:\\S\\'/* title suffix"
       : "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
     const titleToken = "'" + literalTitle.replace(/'/g, "''") + "'" + (competingQuotes ? ' /* trailing comment */' : '');
-    const shownTitle = owner === 'zonder eigenaar' ? literalTitle : competingQuotes ? 'Path C:§'
+    const shownTitle = maker !== 'Externe planner' ? literalTitle : competingQuotes ? 'Path C:§'
       : 'Original A text' + (owner.endsWith('tweede DATA') ? ' C:\\S\\' : '');
     const ownerRef = owner === 'zonder eigenaar' ? '$' : '#99002';
     let input = valid
@@ -1226,7 +1231,8 @@ for (const owner of [
       .replace("#6,'CPT soundings & soil investigation'", "#6,'" + pathTitle + "'")
       .replace("#6,'Obtain building permit'", ownerRef + ',' + titleToken);
     if (ownerRef !== '$') {
-      const app = "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');";
+      const app = maker === 'OPS 0.1' ? "#99001=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');"
+        : "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');";
       const history = "#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);";
       const second = 'ENDSEC;\nDATA;';
       const metadata = owner.endsWith('eerste DATA') ? [app, history]
@@ -1243,7 +1249,7 @@ for (const owner of [
     assert(input.includes("IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS')"));
     assert(input.includes(ownerRef + ',' + titleToken));
     assert(input.includes("#6,'" + pathTitle + "'"));
-    const name = 'letterlijke-tekst-' + owner + '.ifc';
+    const name = 'letterlijke-tekst-' + owner + '-' + maker + '.ifc';
     const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
     handleFiles.set(name, new TextEncoder().encode(input));
     const { createAppStoreContext } = await loadStore();
@@ -1266,7 +1272,7 @@ for (const owner of [
       const reopened = await open();
       assert.equal(reopened.getState().project.description, description);
       assert.deepEqual([before, namesOf(reopened)].map(names => [names.includes(pathTitle), names.includes(shownTitle)]),
-        [[true, true], [true, true]], 'de OPS 0.1-titel blijft letterlijk, een titel van de externe eigenaar leest standaard, bij openen en na Ctrl+S');
+        [[true, true], [true, true]], 'een titel van OPS 0.1 of zonder eigenaar blijft letterlijk, een titel van de externe eigenaar leest standaard, bij openen en na Ctrl+S');
     } finally { handleFiles.delete(name); }
   });
 }
