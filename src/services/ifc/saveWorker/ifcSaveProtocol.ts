@@ -39,6 +39,7 @@ export interface MergePreparationRequest {
   readonly generation: string;
   readonly source: IfcSource;
   readonly verified: VerifiedOpenMergeIndex;
+  readonly projectCalendarId?: string;
 }
 type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
 export type MergeSourcePreparation = Pick<MergePreparationRequest, 'source' | 'verified'>;
@@ -60,6 +61,7 @@ export interface MergePreparationResult extends MergeBaseline {
   readonly generation: string;
   readonly sourceSha256: string;
   readonly schemaName: string;
+  readonly projectCalendarId?: string;
 }
 export interface InputPart {
   readonly base: number | null;
@@ -323,11 +325,11 @@ export async function handleIfcSaveComparisonRequest(
   if ('classify' in request || 'job' in request || 'scanOpen' in request || 'prepareRename' in request || 'rename' in request) return handleIfcSaveRequest(request, mirrors);
   try {
     if ('prepare' in request) {
-      const { version, generation, source, verified } = request.prepare;
+      const { version, generation, source, verified, projectCalendarId } = request.prepare;
       if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
-      const summary = await prepareMergeBaseline(source, verified);
+      const summary = await prepareMergeBaseline(source, verified, projectCalendarId);
       return { response: { id: request.id, preparation: {
-        ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
+        ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName, projectCalendarId,
       } }, transfer: [] };
     }
     const { version, document, source, baseline, delta, prepare } = request.mergeIntent;
