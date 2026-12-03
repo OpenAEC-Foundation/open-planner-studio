@@ -9,7 +9,7 @@
 import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
-  RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError,
+  RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError, recoveryPauseReason, subscribeToRecoveryPause,
 } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -340,6 +340,8 @@ idb.store('records').set(webManifest.id, structuredClone(webManifest));
 idb.store('records').set(webRecord.id, structuredClone(webRecord));
 const unreadableWebBefore = webBytes();
 const unreadableSessionBefore = [...session];
+const holdStatusChanges: ReturnType<typeof recoveryPauseReason>[] = [];
+const unsubscribeHoldStatus = subscribeToRecoveryPause(() => { holdStatusChanges.push(recoveryPauseReason()); });
 failRecordRead = true;
 const holdReadError = await holdRecoveryForLater().catch((error: unknown) => error).finally(() => { failRecordRead = false; });
 eq('uitstellen na IDB-leesfout meldt dat handmatig opslaan nodig is', holdReadError instanceof RecoveryHoldError, true);
@@ -347,7 +349,11 @@ const blockedWrite = await saveRecovery(fullRecoverySave('nieuw', [doc('nieuw')]
 eq('uitstellen na IDB-leesfout blokkeert zelfs de volgende gezonde herstelronde', blockedWrite === holdReadError, true);
 eq('uitstellen na IDB-leesfout bewaart herstelbytes', webBytes(), unreadableWebBefore);
 eq('uitstellen na IDB-leesfout roteert niet', [...session], unreadableSessionBefore);
+eq('herstelstatus blijft op uitstelweigering staan', recoveryPauseReason(), 'hold');
 await clearRecovery();
+eq('expliciet verwerpen maakt de herstelstatus weer beschikbaar', recoveryPauseReason(), null);
+eq('de status verandert alleen bij weigering en hervatting', holdStatusChanges, ['hold', null]);
+unsubscribeHoldStatus();
 
 // Vreemde kandidaten: bescherm zowel hun fysieke sleutel als gedeclareerde/key-sessie en alle blobs.
 for (const aliasId of ['vreemd::manifest-v6', 'vreemd::doc::metadata', 'opaque-v6', 'andere-prefix::metadata']) {

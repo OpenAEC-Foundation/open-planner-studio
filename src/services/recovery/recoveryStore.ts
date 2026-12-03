@@ -760,23 +760,36 @@ export class RecoverySessionError extends Error {
 }
 
 let webSessionError: RecoverySessionError | null = null;
-const webSessionPauseListeners = new Set<() => void>();
+let webHoldError: RecoveryHoldError | null = null;
+const webRecoveryPauseListeners = new Set<() => void>();
 
-export function recoverySessionPaused(): boolean {
-  return webSessionError !== null;
+export function recoveryPauseReason(): 'session' | 'hold' | null {
+  return webSessionError ? 'session' : webHoldError ? 'hold' : null;
 }
 
-export function subscribeToRecoverySessionPause(listener: () => void): () => void {
-  webSessionPauseListeners.add(listener);
-  return () => { webSessionPauseListeners.delete(listener); };
+export function subscribeToRecoveryPause(listener: () => void): () => void {
+  webRecoveryPauseListeners.add(listener);
+  return () => { webRecoveryPauseListeners.delete(listener); };
+}
+
+function publishRecoveryPauseChange(previous: ReturnType<typeof recoveryPauseReason>): void {
+  if (recoveryPauseReason() === previous) return;
+  for (const listener of webRecoveryPauseListeners) listener();
 }
 
 function pauseWebRecovery(cause: unknown): RecoverySessionError {
   if (webSessionError) return webSessionError;
+  const previous = recoveryPauseReason();
   const error = cause instanceof RecoverySessionError ? cause : new RecoverySessionError(cause);
   webSessionError = error;
-  for (const listener of webSessionPauseListeners) listener();
+  publishRecoveryPauseChange(previous);
   return error;
+}
+
+function setWebHoldError(error: RecoveryHoldError | null): void {
+  const previous = recoveryPauseReason();
+  webHoldError = error;
+  publishRecoveryPauseChange(previous);
 }
 
 async function claimLock(id: string): Promise<ReleaseLock | null> {
@@ -894,8 +907,6 @@ export class RecoveryHoldError extends Error {
   }
 }
 
-let webHoldError: RecoveryHoldError | null = null;
-
 async function holdWeb(): Promise<void> {
   const session = await webSession();
   const { id: current, held } = session;
@@ -918,13 +929,14 @@ async function holdWeb(): Promise<void> {
     persistWebSession(storage, fresh, current, rawHeld, nextHeld);
     session.held = nextHeld;
     session.id = fresh;
-    webHoldError = null;
+    setWebHoldError(null);
   } catch (error) {
     release();
     if (error instanceof RecoverySessionError) throw pauseWebRecovery(error);
     if (error instanceof RecoveryManifestError || error instanceof IndexedDbUpgradeBlockedError || isStorageRefusal(error)) throw error;
-    webHoldError = new RecoveryHoldError(error);
-    throw webHoldError;
+    const holdError = new RecoveryHoldError(error);
+    setWebHoldError(holdError);
+    throw holdError;
   }
 }
 
@@ -1391,7 +1403,7 @@ export function clearRecovery(): Promise<void> {
     const { id, held } = await webSession();
     const generations = new Set([id, ...held]);
     await clearWeb();
-    webHoldError = null;
+    setWebHoldError(null);
     await cleanupWebSourceCopies(generations).catch(() => {});
   })));
 }

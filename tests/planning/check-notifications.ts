@@ -789,15 +789,11 @@ S().newDocument();
 notifyRecoveryError(new IndexedDbUpgradeBlockedError('ops-recovery', 3), S().notify);
 eq('B5 ook na wegklikken en documentwissel geen opslagmeldingsspam', N().length, 0);
 
-eq('1997 uitstellen met een schrijffout geeft een eigen herstelmelding',
-  notifyRecoveryError(new RecoveryHoldError(new Error('sessionStorage')), S().notify), true);
-eq('1997 de melding vraagt om handmatige opslag en linkt naar de bestaande herstelhulp',
-  N().map(n => [n.messageKey, n.severity, n.helpArticleId, n.count]),
-  [['notifications.recoveryHoldBlocked', 'error', 'howto-herstellen-na-een-crash', 1]]);
-notifyRecoveryError(new RecoveryHoldError(new Error('sessionStorage')), S().notify);
-eq('1997 geblokkeerde herstelrondes leveren geen herhaalde melding op', N()[0]?.count, 1);
+const holdError = new RecoveryHoldError(new Error('sessionStorage'));
+eq('1997 de permanente status handelt een uitstelweigering af', notifyRecoveryError(holdError, S().notify), true);
+notifyRecoveryError(holdError, S().notify);
+eq('1997 een uitstelweigering komt niet in de wachtrij van meldingen', N(), []);
 
-clearAll();
 const sessionError = new RecoverySessionError(new Error('Web Locks'));
 eq('1996 de permanente sessiestatus handelt een onbewezen herstelsessie af',
   notifyRecoveryError(sessionError, S().notify), true);

@@ -7,17 +7,16 @@ import { RecoveryHoldError, RecoverySessionError, RecoveryStorageUnavailableErro
 const notified = new Set<NotificationMessageKey>();
 
 export function notifyRecoveryError(error: unknown, notify: (notice: NotifyInput) => void): boolean {
-  if (error instanceof RecoverySessionError || error instanceof RecoveryStorageUnavailableError) return true;
+  if (error instanceof RecoverySessionError || error instanceof RecoveryHoldError
+    || error instanceof RecoveryStorageUnavailableError) return true;
   const messageKey = error instanceof RecoveryManifestError ? 'notifications.recoveryManifestBlocked'
-    : error instanceof IndexedDbUpgradeBlockedError ? 'notifications.recoveryStorageBlocked'
-      : error instanceof RecoveryHoldError ? 'notifications.recoveryHoldBlocked' : null;
+    : error instanceof IndexedDbUpgradeBlockedError ? 'notifications.recoveryStorageBlocked' : null;
   if (!messageKey) return false;
   if (!notified.has(messageKey)) {
     notified.add(messageKey);
     notify({
       severity: 'error', messageKey,
-      dedupeKey: error instanceof RecoveryManifestError ? 'recovery-manifest'
-        : error instanceof RecoveryHoldError ? 'recovery-hold' : 'recovery-storage',
+      dedupeKey: error instanceof RecoveryManifestError ? 'recovery-manifest' : 'recovery-storage',
       helpArticleId: RECOVERY_HELP_ARTICLE_ID,
     });
   }

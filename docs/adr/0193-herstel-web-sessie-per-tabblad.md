@@ -31,10 +31,11 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
   paginastart leest naast de eigen generatie alleen de generaties uit die lijst waarvan het tabblad de lock krijgt
   bij het opstarten. De rotatie geldt pas wanneer zowel
   de bijgewerkte lijst als het nieuwe sessie-id zijn gelezen na het schrijven. Bij een mislukte databaselezing of
-  schrijfcontrole meldt de app dat bestaande herstelkopieën behouden blijven. Nieuwe herstelrondes wachten op een
-  geslaagde uitstelactie, expliciet verwerpen of herladen. Bij een mislukte rotatie wordt de oude lijst pas
-  teruggezet zodra het oude actieve id aantoonbaar terugstaat. Kan de app dat niet bevestigen, dan blijft de oude
-  generatie in de lijst en wacht herstel op een herlaad, net als bij een geweigerde lock op de verse id.
+  schrijfcontrole meldt een vaste strook dat bestaande herstelkopieën behouden blijven. Die blijft zichtbaar tot
+  een geslaagde uitstelactie, expliciet verwerpen of herladen de wachtende herstelrondes weer mogelijk maakt.
+  Bij een mislukte rotatie wordt de oude lijst pas teruggezet zodra het oude actieve id aantoonbaar terugstaat.
+  Kan de app dat niet bevestigen, dan blijft de oude generatie in de lijst en wacht herstel op een herlaad,
+  net als bij een geweigerde lock op de verse id.
   Een geslaagde `clearWeb` wist de eigen en de vastgehouden generaties.
 - `loadWeb` leest de eigen generatie eerst en daarna de vastgehouden generaties van nieuw naar oud. Zo wint de
   nieuwste aanwezige versie per document, terwijl unieke oudere documenten in het aanbod blijven. Het eerste
