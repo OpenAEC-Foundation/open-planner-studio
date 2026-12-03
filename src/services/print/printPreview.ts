@@ -842,6 +842,7 @@ export function renderReport(
   const canvasWidth = m.tableWidth + chartWidth;
   const windowed = !!options.timeWindow;
   const clampX = (x: number) => (windowed ? Math.min(canvasWidth, Math.max(m.tableWidth, x)) : x);
+  const chartBounds = windowed ? { min: m.tableWidth, max: canvasWidth } : undefined;
   const windowFromMs = minDate.getTime();
   const windowToMs = maxDate.getTime();
   const inWindowTime = (start: Date, endExclusive: Date) => endExclusive.getTime() > windowFromMs && start.getTime() < windowToMs;
@@ -1122,6 +1123,10 @@ export function renderReport(
         d2d.fill();
         if (advies.outline) d2d.stroke();
 
+        if (isManuallyScheduled(task)) {
+          paintManualBrackets(d2d, cx - size, cx + size, cy - size, 2 * size, PRINT_COLORS.text, undefined, chartBounds);
+        }
+
         if (wantBarLabel) {
           barLabelJobs.push(barLabel(task, { barRightX: cx + size, barLeftX: cx - size, y: cy + m.s(3), bold: false }, true));
         }
@@ -1246,7 +1251,7 @@ export function renderReport(
       }
 
       if (isManuallyScheduled(task)) {
-        paintManualBrackets(d2d, x1, windowed ? x2 : x1 + width, y, barHeight, PRINT_COLORS.text, { left: x1 === rawX1, right: x2 === rawX2 });
+        paintManualBrackets(d2d, x1, windowed ? x2 : x1 + width, y, barHeight, PRINT_COLORS.text, { left: x1 === rawX1, right: x2 === rawX2 }, chartBounds);
       }
 
       const bandEnd = options.showFloat && !isDone ? floatBandEnd(task) : null;

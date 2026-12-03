@@ -1460,6 +1460,10 @@ export class GanttRenderer {
       ctx.stroke();
     }
 
+    if ((group ?? [task]).some(isManuallyScheduled)) {
+      paintManualBrackets(ctx, x - size, x + size, cy - size, 2 * size, this.colors.text);
+    }
+
     const labelStart = x + size + 6;
     let labelX = labelStart;
     if (group) {

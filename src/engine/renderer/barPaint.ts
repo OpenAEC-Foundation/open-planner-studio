@@ -48,19 +48,20 @@ export function paintManualBrackets(
   d: BracketPainter,
   x1: number, x2: number, y: number, h: number, color: string,
   sides: { left: boolean; right: boolean } = { left: true, right: true },
+  bounds: { min: number; max: number } = { min: -Infinity, max: Infinity },
 ): void {
   const { reach, stroke, lip } = MANUAL_BRACKET;
   const top = y - reach;
   const height = h + 2 * reach;
   d.fillStyle = color;
   if (sides.left) {
-    const x = x1 - reach;
+    const x = Math.max(x1 - reach, bounds.min);
     d.fillRect(x, top, stroke, height);
     d.fillRect(x, top, lip, stroke);
     d.fillRect(x, top + height - stroke, lip, stroke);
   }
   if (sides.right) {
-    const x = x2 + reach;
+    const x = Math.min(x2 + reach, bounds.max);
     d.fillRect(x - stroke, top, stroke, height);
     d.fillRect(x - lip, top, lip, stroke);
     d.fillRect(x - lip, top + height - stroke, lip, stroke);
