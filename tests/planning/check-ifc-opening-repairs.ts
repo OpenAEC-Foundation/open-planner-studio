@@ -483,7 +483,8 @@ await check('IFC-taakidentiteitsherstel wordt in de eerste DATA-sectie opgeslage
   const state = store.getState();
   const wall = state.tasks.find(task => task.name === 'Wand B bouwen')!;
   assert.equal(wall.id, 'task-ifc-22icVZXFsEZ1Ius5rjnii6-dup-2');
-  assert.ok(state.ifcSource?.stepRepairs?.internalTaskIds?.has('108'));
+  assert.ok(state.ifcSource);
+  assert.ok(state.ifcSource.stepRepairs?.internalTaskIds?.has('108'));
   const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource);
   const output = new TextDecoder().decode(saved.bytes);
   const firstSection = output.slice(output.indexOf('DATA;'), output.indexOf(extra));
