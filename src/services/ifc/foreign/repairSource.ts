@@ -16,7 +16,7 @@ export async function repairIfcSource(source: IfcSource, firstId: number): Promi
     const chunk = index.chunkOf(stepId);
     const start = index.firstQuotedArgumentStart(chunk);
     if (index.type(chunk) !== 'IFCTASK' || start < 0) throw new Error(`GlobalId-herstel: IFCTASK #${stepId} ontbreekt`);
-    edits.push({ start, end: skipQuotedOrComment(bytes, start), bytes: encoder.encode(ifcStr(guid)) });
+    edits.push({ start, end: skipQuotedOrComment(bytes, start, index.entityLiteralQuotes(chunk)), bytes: encoder.encode(ifcStr(guid)) });
   }
   for (const [stepId, members] of repairs.nestMembers ?? []) {
     const chunk = index.chunkOf(stepId);
@@ -27,7 +27,8 @@ export async function repairIfcSource(source: IfcSource, firstId: number): Promi
     if (!hasMembers && index.inStart(chunk) !== index.inEnd(chunk)) {
       throw new Error(`Ouderherstel: een ander bronrecord verwijst naar de lege IFCRELNESTS #${stepId}`);
     }
-    edits.push({ start: entityStart, end, bytes: hasMembers ? withoutNestMembers(bytes, entityStart, end, lost) : new Uint8Array() });
+    const updated = hasMembers ? withoutNestMembers(bytes, entityStart, end, lost, index.entityLiteralQuotes(chunk)) : new Uint8Array();
+    edits.push({ start: entityStart, end, bytes: updated });
   }
   if (repairs.internalTaskIds?.size) {
     const reservedGuids = new Set(repairs.globalIds?.values());
