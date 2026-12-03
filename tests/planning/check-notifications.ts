@@ -799,12 +799,10 @@ eq('1997 geblokkeerde herstelrondes leveren geen herhaalde melding op', N()[0]?.
 
 clearAll();
 const sessionError = new RecoverySessionError(new Error('Web Locks'));
-eq('1996 een onbewezen sessie geeft een eigen herstelmelding', notifyRecoveryError(sessionError, S().notify), true);
-eq('1996 de melding is blijvend en verwijst naar de herstelhulp',
-  N().map(n => [n.messageKey, n.severity, n.helpArticleId, n.count]),
-  [['notifications.recoverySessionPaused', 'error', 'howto-herstellen-na-een-crash', 1]]);
+eq('1996 de permanente sessiestatus handelt een onbewezen herstelsessie af',
+  notifyRecoveryError(sessionError, S().notify), true);
 notifyRecoveryError(sessionError, S().notify);
-eq('1996 herhaalde pogingen leveren geen nieuwe melding op', N()[0]?.count, 1);
+eq('1996 de permanente status komt niet in de wachtrij van meldingen', N(), []);
 
 // ── Uitkomst ────────────────────────────────────────────────────────────────
 if (diffs.length) {

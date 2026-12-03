@@ -857,6 +857,8 @@ test('zonder site: Ctrl+O en Ctrl+S gaan als vanouds naar bestandskiezer en down
   expect((await download).suggestedFilename()).toBe('Lokaal plan.ifc');
   await expect(saveDialog(page)).toHaveCount(0);
   expect((await doc(page)).siteFileId).toBeNull();
+  const warning = page.getByRole('alert').filter({ hasText: /Crashherstel is gepauzeerd|Crash recovery is paused/ });
+  await expect(warning).toHaveCount(0);
 
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'locks', { value: undefined });
@@ -864,9 +866,28 @@ test('zonder site: Ctrl+O en Ctrl+S gaan als vanouds naar bestandskiezer en down
   });
   await page.reload();
   await waitForOps(page);
-  const warning = page.getByRole('alert').filter({ hasText: /Crashherstel is gepauzeerd|Crash recovery is paused/ });
   await expect(warning).toBeVisible();
   await expect(page.locator('[data-ops-recovery-dialog]')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const { notify } = window.__OPS__!.store.getState();
+    for (let i = 1; i <= 4; i++) {
+      notify({
+        severity: 'error', messageKey: 'notifications.openFailed',
+        dedupeKey: `recovery-toast-${i}`, detail: `Fout bij openen ${i}`,
+      });
+    }
+  });
+  const toasts = page.locator('.ops-toast');
+  await expect(toasts).toHaveCount(3);
+  await expect(toasts.locator('.ops-toast-detail')).toHaveText(['Fout bij openen 2', 'Fout bij openen 3', 'Fout bij openen 4']);
+  await expect(warning).toBeVisible();
+  await expect(warning).toHaveAttribute('data-ops-recovery-session-paused');
+  await expect(warning.locator('[data-ops-toast-close]')).toHaveCount(0);
+  await toasts.last().locator('[data-ops-toast-close]').click();
+  await expect(toasts).toHaveCount(2);
+  await expect(warning).toBeVisible();
+
   await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Plan zonder crashherstel' }));
   await makeDirty(page, 'Gewijzigde taak');
   const saveAsDownload = page.waitForEvent('download');

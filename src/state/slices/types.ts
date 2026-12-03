@@ -327,7 +327,6 @@ export type NotificationMessageKey =
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryHoldBlocked'
-  | 'notifications.recoverySessionPaused'
   | 'notifications.recoveryReadFailed'
   | 'notifications.recoveryRestoreFailed'
   // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen

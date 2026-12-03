@@ -786,6 +786,24 @@ export class RecoverySessionError extends Error {
 }
 
 let webSessionError: RecoverySessionError | null = null;
+const webSessionPauseListeners = new Set<() => void>();
+
+export function recoverySessionPaused(): boolean {
+  return webSessionError !== null;
+}
+
+export function subscribeToRecoverySessionPause(listener: () => void): () => void {
+  webSessionPauseListeners.add(listener);
+  return () => { webSessionPauseListeners.delete(listener); };
+}
+
+function pauseWebRecovery(cause: unknown): RecoverySessionError {
+  if (webSessionError) return webSessionError;
+  const error = cause instanceof RecoverySessionError ? cause : new RecoverySessionError(cause);
+  webSessionError = error;
+  for (const listener of webSessionPauseListeners) listener();
+  return error;
+}
 
 async function claimLock(id: string): Promise<ReleaseLock | null> {
   const locks = navigator.locks;
@@ -885,8 +903,7 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     return { id, held };
   } catch (error) {
     for (const release of claims) release();
-    webSessionError = new RecoverySessionError(error);
-    throw webSessionError;
+    throw pauseWebRecovery(error);
   }
 }
 
@@ -919,8 +936,7 @@ async function holdWeb(): Promise<void> {
     release = await claimLock(fresh);
     if (!release) throw new Error('De nieuwe herstelsessie is bezet.');
   } catch (error) {
-    webSessionError = new RecoverySessionError(error);
-    throw webSessionError;
+    throw pauseWebRecovery(error);
   }
   try {
     checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
@@ -931,10 +947,7 @@ async function holdWeb(): Promise<void> {
     webHoldError = null;
   } catch (error) {
     release();
-    if (error instanceof RecoverySessionError) {
-      webSessionError = error;
-      throw error;
-    }
+    if (error instanceof RecoverySessionError) throw pauseWebRecovery(error);
     if (error instanceof RecoveryManifestError || error instanceof IndexedDbUpgradeBlockedError || isStorageRefusal(error)) throw error;
     webHoldError = new RecoveryHoldError(error);
     throw webHoldError;

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, recoveryStorageUnavailable,
-  RecoverySessionError, saveRecovery,
+  recoverySessionPaused, RecoverySessionError, saveRecovery, subscribeToRecoverySessionPause,
 } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { checkVoltooid } from './checkKit';
@@ -101,6 +101,9 @@ const records = () => [...idb.store('records'), ...idb.store('xer-archives')];
 const beforeRecords = records();
 const doc = { id: 'A', ifc: 'ISO-10303-21; /* lock test */', filePath: null, isDirty: true, datesAsRecorded: false };
 const save = () => saveRecovery(fullRecoverySave('A', [doc]));
+const statusChanges: boolean[] = [];
+const unsubscribe = subscribeToRecoverySessionPause(() => { statusChanges.push(recoverySessionPaused()); });
+eq('de onbeoordeelde sessie heeft nog geen waarschuwing', recoverySessionPaused(), false);
 if (reloadPointers) {
   eq('herladen biedt de oude en eerder uitgestelde generatie opnieuw aan',
     (await loadRecovery()).docs.map(doc => doc.id).sort(), [oldId, heldId].sort());
@@ -140,6 +143,10 @@ if (reloadPointers) {
   if (route === 'occupied') eq('bezet id krijgt één retry en een verse poging', calls.length, 3);
   if (route === 'storage-write' || route === 'storage-noop') eq('mislukte opstart geeft alle verkregen locks vrij', released, calls);
 }
+const paused = !reloadPointers && !['granted', 'rotate', 'rotate-held'].includes(route);
+eq('de waarschuwing volgt de actuele paginastatus', recoverySessionPaused(), paused);
+eq('abonnees krijgen alleen de overgang naar gepauzeerd', statusChanges, paused ? [true] : []);
+unsubscribe();
 if (diffs.length) {
   console.log(`XX  recovery-lock-refusal/${route}: ${diffs.length} van ${checks} checks FOUT`);
   for (const diff of diffs) console.log(`    - ${diff}`);

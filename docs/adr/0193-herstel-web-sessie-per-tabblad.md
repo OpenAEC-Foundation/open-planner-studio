@@ -14,8 +14,9 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
 
 - Een ontbrekende of weigerende Web Locks API, geweigerde `sessionStorage` of een mislukte claim op de verse id
   pauzeert crashherstel voor deze pagina (#1171, besluit 1 december 2026). Dat geldt ook voor gewone HTTP buiten
-  localhost, waar Web Locks ontbreekt. De pagina meldt de pauze bij het opstarten en laat bestaande records en
-  sessieverwijzingen intact. Ze opent de hersteldatabase dan niet, biedt geen documenten aan en voert geen
+  localhost, waar Web Locks ontbreekt. Een vaste strook meldt de pauze zolang die geldt. Zij volgt de herstelsessie
+  buiten de wachtrij van gewone meldingen. Bestaande records en sessieverwijzingen blijven intact. Bij een
+  onbewezen sessie opent de pagina de hersteldatabase niet, biedt zij geen documenten aan en voert zij geen
   herstelwrites, uitstelacties of opruiming uit. Een herlaad kan de toegang opnieuw proberen.
 - Handmatig opslaan, downloaden en Opslaan als naar een nieuw doel blijven beschikbaar. Vervanging van een bestaand
   IFC-bestand met gebouwmodel via het eigen browserhandle blijft geweigerd zolang de verplichte herstelregistratie
