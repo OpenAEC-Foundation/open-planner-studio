@@ -761,20 +761,26 @@ hetzelfde. Een meegevoerde history die geen veld verandert, staat met de bytes v
 uitvoercontrole vergelijkt haar op tokens.
 
 Tekstcodering per record: de codering volgt het programma dat de bytes serialiseerde, niet de maker van het object. Eén pure beslissing in
-`src/services/ifc/textCoding.ts` (`readsLiteral(eigenaar, bewijs)`) dient lezer, scanner en grammatica; elk levert alleen
-het bewijs uit zijn eigen datastructuur. De eigenaar is de `IFCAPPLICATION` achter de owner history in argument 1 van
-een record dat met een GlobalId-string begint (een record zonder owner history volgt de eerste verwijzer, tot vier
-stappen). OPS 0.1 ⇒ letterlijk; OPS vanaf 0.2 ⇒ gewone STEP (alleen de eigen writer serialiseert die). Een record van
-een ander programma of zonder eigenaar leest letterlijk als OPS 0.1 aantoonbaar records bezit (dan serialiseerde OPS
-0.1 het bestand, en de merge draagt vreemde records byte-gelijk mee), of in een bestand zonder enige `IFCAPPLICATION`
-met een `OPS_`-pset (de terugval van main); anders gewone STEP. Alleen bezit is bewijs: een applicatie zonder owner history, een owner
-history die niemand gebruikt, de volgorde van de applicaties en een `OPS_`-pset naast een applicatie tellen niet. De
-grammatica (`textCoding`, `literalStrings`) verzamelt het bezit tijdens het lezen; haar bestandsvlag (lexen,
-`fileReadsLiteral`) is waar zodra één record letterlijk leest, en dat is precies de beslissing voor een record zonder
-eigenaar. `readIFC` decodeert uniform als elke eigenaar dezelfde keuze geeft (`uniformTextCoding`), anders per record
-via `StepIndex.literalText`. Toets: `check-ifc-tekstcodering-matrix.ts` (alle combinaties tegen een eigen orakel).
-Decodering en bronslots zijn twee vragen: `sourceSlots.ts` slaat alleen stukken over die
-OPS 0.1 schreef (`StepIndex.ownedByLiteralHistory`, `writtenLiterally`; de regel van main), en zet de tokens van een stuk
+`src/services/ifc/textCoding.ts` (`textCoding(eigenaar, bewijs)`: `literal`, `standard` of `undecided`) dient lezer,
+scanner, grammatica en de quotegrenzen van #1520; elk levert alleen het bewijs uit zijn eigen datastructuur. Eerst de
+kop: noemt `FILE_NAME` (preprocessor_version, anders originating_system) een ander programma dan Open Planner Studio,
+dan leest elk record gewone STEP. Anders (OPS-kop, of geen/onleesbare kop) telt de eigenaar: de `IFCAPPLICATION` achter
+de owner history in argument 1 van een record dat met een GlobalId-string begint (een record zonder owner history volgt
+de eerste verwijzer, tot vier stappen). OPS 0.1 ⇒ letterlijk; OPS vanaf 0.2 ⇒ gewone STEP; een ander programma ⇒ gewone
+STEP (geen OPS-versie schreef ooit een vreemd record letterlijk: de 0.1-writers schreven alleen hun eigen owner history,
+en het meedragen van vreemde bytes begon op 2026-11-09 onder gewone STEP). Een record zonder eigenaar leest letterlijk
+als OPS 0.1 aantoonbaar records bezit, of in een bestand zonder enige `IFCAPPLICATION` met een `OPS_`-pset (de terugval
+van main); zonder OPS 0.1-applicatie gewone STEP; staat er wel een OPS 0.1-applicatie die niets bezit, dan is de
+codering onbeslist en weigert openen als de tekst in de twee coderingen verschilt (`onduidelijke-tekstgrenzen`; scanner
+`StepIndex.undecidedTextAt`, quotegrenzen in `resolveEntityQuotes`). Alleen bezit is bewijs: een applicatie zonder
+owner history, een owner history die niemand gebruikt en de volgorde van de applicaties tellen niet. De grammatica
+(`textCoding`, `literalStrings`) verzamelt kop en bezit tijdens het lezen; haar bestandsvlag (lexen, `fileReadsLiteral`)
+is de beslissing voor een record zonder eigenaar. `readIFC` decodeert uniform als elke eigenaar dezelfde keuze geeft
+(`uniformTextCoding`), anders per record via `StepIndex.literalText`. Toets: `check-ifc-tekstcodering-matrix.ts` (kop ×
+applicaties × pset tegen een eigen orakel).
+Eigendom en decodering zijn twee vragen: `sourceSlots.ts` en de merge-writer behandelen een stuk van een OPS
+0.1-history als eigen record dat de writer opnieuw schrijft (`StepIndex.ownedByLiteralHistory`, `legacyOpsRecord`),
+ook onder de kop van een ander programma; alleen de decodering volgt de kop. De bronslots zetten de tokens van een stuk
 dat letterlijk decodeert in de ontsnapte vorm van de uitvoer (`escapedStepForm`). Het hergebruik van een verse history
 en de verliescontrole gebruiken één predicaat (`isHistoryTwin` in `ownLine.ts`): de eigen applicatie na het delen van de
 keten (`shareChainRecords`) in argument 1, elk ander veld gelijk; zonder precies één treffer schrijft de merge een nieuwe. Het tekstformaat (`textForm.ts`) en

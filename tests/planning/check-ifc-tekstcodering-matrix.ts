@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { stepFileGrammar } from '@/services/ifc/stepFileGrammar';
-import { readsLiteral, type ApplicationKind } from '@/services/ifc/textCoding';
+import { textCoding, type ApplicationKind, type TextCoding } from '@/services/ifc/textCoding';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { fileReadsLiteral } from '@/services/ifc/foreign/textForm';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -57,16 +58,18 @@ function bestand(o: Opzet): string {
     ...regels, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
 }
 
-function orakel(eigenaar: Soort | 'geen', o: Opzet): boolean {
-  if (o.kop === 'ander' || o.kop === 'herschreven') return false;
-  if (eigenaar === 'legacy') return true;
-  if (eigenaar === 'ops') return false;
-  if (o.apps.legacy === 'gebruikt') return true;
-  return SOORTEN.every(s => o.apps[s] === 'afwezig') && o.pset;
+function orakel(eigenaar: Soort | 'geen', o: Opzet): TextCoding {
+  if (o.kop === 'ander' || o.kop === 'herschreven') return 'standard';
+  if (eigenaar === 'legacy') return 'literal';
+  if (eigenaar !== 'geen') return 'standard';
+  if (o.apps.legacy === 'gebruikt' || (SOORTEN.every(s => o.apps[s] === 'afwezig') && o.pset)) return 'literal';
+  return o.apps.legacy === 'afwezig' ? 'standard' : 'undecided';
 }
 
 const eigenaarsVan = (o: Opzet): (Soort | 'geen')[] => [...SOORTEN.filter(s => o.apps[s] === 'gebruikt'), 'geen'];
-const orakelBestand = (o: Opzet) => eigenaarsVan(o).some(e => orakel(e, o));
+const orakelBestand = (o: Opzet) => orakel('geen', o) === 'literal';
+const geweigerd = (o: Opzet) => orakel('geen', o) === 'undecided';
+const weigering = (e: unknown) => (e instanceof StepScanError ? e.reason : (e as { reason?: unknown }).reason) === STEP_AMBIGUOUS_TEXT_BOUNDARIES;
 
 const opzetten: Opzet[] = [];
 for (const legacy of STANDEN) for (const ops of STANDEN) for (const other of STANDEN) {
@@ -83,7 +86,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 };
 const leesbaar = (letterlijk: boolean, eigenaar: Soort | 'geen') => `${naamVan(eigenaar)} ${letterlijk ? PROBE : '— x'}`;
 const label = (o: Opzet) => `${SOORTEN.map(s => `${s}=${o.apps[s]}`).join(' ')} pset=${o.pset ? 'ja' : 'nee'}${o.omgekeerd ? ' omgekeerd' : ''} kop=${o.kop}`;
-const tabel: string[] = ['opzet\teigenaar\torakel\tlezer\tscanner\tgrammatica-snel\tgrammatica-stap\tbestand-orakel\tbestand-grammatica\tbestand-textForm'];
+const tabel: string[] = ['opzet\teigenaar\torakel\tlezer\tscanner\tgrammatica-snel\tgrammatica-stap\tbestand-orakel\tbestand-grammatica\tbestand-textForm\tgeweigerd'];
 
 for (const o of opzetten) {
   const content = bestand(o);
@@ -91,8 +94,15 @@ for (const o of opzetten) {
   const snel = stepFileGrammar(content);
   const stap = stepFileGrammar(content, undefined, 'step');
   eq(`${label(o)}: de grammatica slaagt`, [snel.failed, stap.failed], [false, false]);
-  const index = scanForeignStep(bytes);
-  const taken = readIFC(content).tasks;
+  let index: StepIndex | undefined;
+  let scanWeigert = false;
+  try { index = scanForeignStep(bytes); } catch (e) { if (!weigering(e)) throw e; scanWeigert = true; }
+  let taken: { name: string }[] = [];
+  let lezerWeigert = false;
+  try { taken = readIFC(content).tasks; } catch (e) { if (!weigering(e)) throw e; lezerWeigert = true; }
+  const weigert = geweigerd(o);
+  eq(`${label(o)}: de scanner weigert`, scanWeigert, weigert);
+  eq(`${label(o)}: de lezer weigert`, lezerWeigert, weigert);
   const bestandOrakel = orakelBestand(o);
   eq(`${label(o)}: bestandsvlag van de grammatica (snel)`, snel.literalStrings, bestandOrakel);
   eq(`${label(o)}: bestandsvlag van de grammatica (stap)`, stap.literalStrings, bestandOrakel);
@@ -101,16 +111,19 @@ for (const o of opzetten) {
     const want = orakel(eigenaar, o);
     const kind = eigenaar === 'geen' ? undefined : APP[eigenaar].kind;
     const naam = taken.find(t => t.name.startsWith(`${naamVan(eigenaar)} `))?.name;
-    const chunk = index.chunkOf(String(TAAK[eigenaar]));
-    const scanner = chunk >= 0 ? index.literalText(chunk) : undefined;
-    const viaSnel = 'textCoding' in snel ? readsLiteral(kind, snel.textCoding) : undefined;
-    const viaStap = 'textCoding' in stap ? readsLiteral(kind, stap.textCoding) : undefined;
-    eq(`${label(o)}, record van ${eigenaar}: lezer`, naam, leesbaar(want, eigenaar));
-    eq(`${label(o)}, record van ${eigenaar}: scanner`, scanner, want);
+    const chunk = index ? index.chunkOf(String(TAAK[eigenaar])) : -1;
+    const scanner = index && chunk >= 0 ? index.textCoding(chunk) : undefined;
+    const viaSnel = textCoding(kind, snel.textCoding);
+    const viaStap = textCoding(kind, stap.textCoding);
+    if (!weigert) {
+      eq(`${label(o)}, record van ${eigenaar}: lezer`, naam, leesbaar(want === 'literal', eigenaar));
+      eq(`${label(o)}, record van ${eigenaar}: scanner`, scanner, want);
+      eq(`${label(o)}, record van ${eigenaar}: scanner (literalText)`, index && chunk >= 0 ? index.literalText(chunk) : undefined, want === 'literal');
+    }
     eq(`${label(o)}, record van ${eigenaar}: grammatica (snel)`, viaSnel, want);
     eq(`${label(o)}, record van ${eigenaar}: grammatica (stap)`, viaStap, want);
-    const lezer = naam === leesbaar(true, eigenaar) ? true : naam === leesbaar(false, eigenaar) ? false : naam;
-    tabel.push([label(o), eigenaar, want, lezer, scanner, viaSnel, viaStap, bestandOrakel, snel.literalStrings, fileReadsLiteral(bytes)].join('\t'));
+    const lezer = naam === leesbaar(true, eigenaar) ? 'literal' : naam === leesbaar(false, eigenaar) ? 'standard' : naam;
+    tabel.push([label(o), eigenaar, want, lezer, scanner, viaSnel, viaStap, bestandOrakel, snel.literalStrings, fileReadsLiteral(bytes), weigert].join('\t'));
   }
 }
 if (process.env.OPS_TEKSTCODERING_TABEL) writeFileSync(process.env.OPS_TEKSTCODERING_TABEL, `${tabel.join('\n')}\n`);
@@ -118,11 +131,11 @@ if (process.env.OPS_TEKSTCODERING_TABEL) writeFileSync(process.env.OPS_TEKSTCODE
 const opzet = (legacy: Stand, ops: Stand, other: Stand, pset: boolean, kop: Kop = 'geen', omgekeerd = false): Opzet =>
   ({ apps: { legacy, ops, other }, pset, omgekeerd, kop });
 const OPSLAAN: readonly [string, Opzet][] = [
-  ['reviewer: ander pakket, ongebruikte OPS 0.1-applicatie, OPS_-pset', opzet('los', 'afwezig', 'gebruikt', true)],
-  ['ander pakket, OPS 0.1-applicatie achter een ongebruikte history', opzet('loze-history', 'afwezig', 'gebruikt', false)],
+  ['reviewer: ander pakket, ongebruikte OPS 0.1-applicatie, OPS_-pset', opzet('los', 'afwezig', 'gebruikt', true, 'ander')],
+  ['ander pakket, OPS 0.1-applicatie achter een ongebruikte history', opzet('loze-history', 'afwezig', 'gebruikt', false, 'ander')],
   ['OPS 0.1 met een record van een ander pakket', opzet('gebruikt', 'afwezig', 'gebruikt', false)],
   ['OPS 0.1 en OPS 0.2 bezitten elk een record', opzet('gebruikt', 'gebruikt', 'afwezig', true)],
-  ['OPS 0.2 met een losse OPS 0.1-applicatie', opzet('los', 'gebruikt', 'afwezig', true)],
+  ['OPS 0.2 met een losse OPS 0.1-applicatie, geschreven door een ander pakket', opzet('los', 'gebruikt', 'afwezig', true, 'ander')],
   ['geen applicatie, OPS_-pset', opzet('afwezig', 'afwezig', 'afwezig', true)],
   ['ronde 13, reviewer: IfcOpenShell serialiseerde, OPS 0.1 bezit een record, 0.2 vóór 0.1', opzet('gebruikt', 'gebruikt', 'gebruikt', true, 'ander', true)],
   ['OPS-kop: OPS 0.1 bezit een record, een record van een ander pakket', opzet('gebruikt', 'afwezig', 'gebruikt', false, 'ops')],
@@ -133,7 +146,7 @@ for (const [titel, o] of OPSLAAN) {
     try {
       const opened = await openInStore(new TextEncoder().encode(bestand(o)), 'matrix.ifc', { ifcForeignContent: flag });
       const namen = () => opened.store.getState().tasks.map(t => t.name).sort();
-      assert.deepEqual(namen(), eigenaarsVan(o).map(e => leesbaar(orakel(e, o), e)).sort(), 'na openen');
+      assert.deepEqual(namen(), eigenaarsVan(o).map(e => leesbaar(orakel(e, o) === 'literal', e)).sort(), 'na openen');
       const domein = cloneDomain(opened.snapshot(opened.store));
       const source = opened.store.getState().ifcSource;
       const uit = source ? (await prepareIfcWrite(domein, source)).bytes : new TextEncoder().encode(writeIFC(domein));

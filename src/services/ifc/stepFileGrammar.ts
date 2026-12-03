@@ -169,7 +169,8 @@ export class StepFileGrammar {
       if (kind !== undefined) owners.add(kind);
     }
     const serializer = serializerKind(capturedText(this.preprocessor), capturedText(this.originating));
-    return { serializer, application: this.application, opsPset: this.opsPset, owners };
+    const legacyApplication = [...this.applications.values()].includes('ops-legacy');
+    return { serializer, application: this.application, legacyApplication, opsPset: this.opsPset, owners };
   }
   get literalStrings(): boolean { return fileHasLiteralText(this.textCoding); }
 

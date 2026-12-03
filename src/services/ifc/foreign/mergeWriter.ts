@@ -365,7 +365,7 @@ function movedOffLiteralHistory(index: StepIndex, literal: ReadonlySet<number>, 
     const s = sources.o1.get(line.id);
     if (s === undefined || !literal.has(index.refAt(s, 1))) continue;
     const before = o0BySource.get(s);
-    if (!before || !index.ownedByLiteralHistory(s) || !same(line, before, true, new Set([line.id]))) moved.add(s);
+    if (!before || !same(line, before, true, new Set([line.id]))) moved.add(s);
   }
   return moved;
 }

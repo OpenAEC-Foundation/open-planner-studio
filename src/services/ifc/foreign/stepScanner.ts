@@ -1,7 +1,7 @@
 import { skipStepQuotedOrComment, stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
 import {
-  OPS_PSET_PREFIX, applicationKind, readsLiteral, serializerKind, uniformTextCoding, writtenLiterally, type ApplicationKind,
-  type SerializerKind, type TextCodingEvidence,
+  OPS_PSET_PREFIX, applicationKind, legacyOpsRecord, serializerKind, textCoding, uniformTextCoding, type ApplicationKind,
+  type SerializerKind, type TextCoding, type TextCodingEvidence,
 } from '../textCoding';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
@@ -34,6 +34,7 @@ const CH_SLASH = 47;
 const CH_SEMI = 59;
 const CH_EQ = 61;
 const CH_BACKSLASH = 92;
+const TEXT_CODINGS: readonly TextCoding[] = ['standard', 'literal', 'undecided'];
 const COMPRESSED_GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
 const globalIdPrefix = (a: number, b: number, c: number, d: number) => (a << 24) | (b << 16) | (c << 8) | d;
 
@@ -323,6 +324,27 @@ export class StepIndex {
   }
 
   literalText(i: number): boolean { return this.#literal(i); }
+  textCoding(i: number): TextCoding {
+    const file = this.#evidence();
+    const uniform = uniformTextCoding(file);
+    if (uniform !== undefined) return uniform ? 'literal' : 'standard';
+    if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
+    const cached = this.#literalCache[i];
+    if (cached >= 0) return TEXT_CODINGS[cached];
+    const value = textCoding(this.#ownerKind(i), file);
+    this.#literalCache[i] = TEXT_CODINGS.indexOf(value);
+    return value;
+  }
+  undecidedTextAt(scope?: StepChunkScope): number {
+    if (!this.#hasLegacyApplication() || uniformTextCoding(this.#evidence()) !== undefined) return -1;
+    for (let i = scope?.start ?? 0; i < (scope?.end ?? this.count); i++) {
+      if (this.#kind[i] !== KIND_ENTITEIT || !this.#bytes.subarray(this.#entStart[i], this.#end[i]).includes(CH_BACKSLASH)) continue;
+      if (this.textCoding(i) !== 'undecided') continue;
+      const literalQuotes = this.entityLiteralQuotes(i);
+      if (this.#rawArgs(i)?.some(arg => textReadsTwoWays(arg, literalQuotes))) return this.#entStart[i];
+    }
+    return -1;
+  }
   ownedByLiteralHistory(i: number): boolean { return this.#ownedLiteral(i); }
 
   #rawArgs(i: number): string[] | undefined {
@@ -375,24 +397,16 @@ export class StepIndex {
   }
 
   #literal(i: number): boolean {
-    const file = this.#textCoding();
-    const uniform = uniformTextCoding(file);
-    if (uniform !== undefined) return uniform;
-    if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
-    const cached = this.#literalCache[i];
-    if (cached >= 0) return cached === 1;
-    const value = readsLiteral(this.#ownerKind(i), file);
-    this.#literalCache[i] = value ? 1 : 0;
-    return value;
+    return this.textCoding(i) === 'literal';
   }
 
   #ownedLiteral(i: number): boolean {
-    const file = this.#textCoding();
-    if (!file.owners.has('ops-legacy')) return writtenLiterally(undefined, file);
+    const file = this.#evidence();
+    if (!file.owners.has('ops-legacy')) return legacyOpsRecord(undefined, file);
     if (!this.#ownedCache) this.#ownedCache = new Int8Array(this.count).fill(-1);
     const cached = this.#ownedCache[i];
     if (cached >= 0) return cached === 1;
-    const value = writtenLiterally(this.#ownerKind(i), file);
+    const value = legacyOpsRecord(this.#ownerKind(i), file);
     this.#ownedCache[i] = value ? 1 : 0;
     return value;
   }
@@ -430,6 +444,13 @@ export class StepIndex {
     return applicationKind(unquoteStepToken(args?.[3]), unquoteStepToken(args?.[1]));
   }
 
+  #hasLegacyApplication(): boolean {
+    for (let i = 0; i < this.count; i++) {
+      if (this.type(i) === 'IFCAPPLICATION' && this.#applicationKind(i) === 'ops-legacy') return true;
+    }
+    return false;
+  }
+
   #serializer(): SerializerKind | undefined {
     for (let i = 0; i < this.count; i++) {
       if (this.#kind[i] !== KIND_KOP) continue;
@@ -439,15 +460,17 @@ export class StepIndex {
     return undefined;
   }
 
-  #textCoding(): TextCodingEvidence {
+  #evidence(): TextCodingEvidence {
     if (this.#fileCoding) return this.#fileCoding;
     let application = false;
+    let legacyApplication = false;
     let opsPset = false;
     const owners = new Set<ApplicationKind>();
     for (let i = 0; i < this.count; i++) {
       const type = this.type(i);
       if (type === 'IFCAPPLICATION') {
         application = true;
+        legacyApplication ||= this.#applicationKind(i) === 'ops-legacy';
       } else if (type === 'IFCPROPERTYSET' && !opsPset) {
         opsPset = unquoteStepToken(this.#rawArgs(i)?.[2]).startsWith(OPS_PSET_PREFIX);
       } else if (type === 'IFCOWNERHISTORY') {
@@ -458,7 +481,7 @@ export class StepIndex {
         if (owns) owners.add(this.#applicationKind(app));
       }
     }
-    this.#fileCoding = { serializer: this.#serializer(), application, opsPset, owners };
+    this.#fileCoding = { serializer: this.#serializer(), application, legacyApplication, opsPset, owners };
     return this.#fileCoding;
   }
 }
@@ -468,7 +491,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'ownedByLiteralHistory', 'literalQuotes', 'entityLiteralQuotes',
+  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'textCoding', 'undecidedTextAt', 'ownedByLiteralHistory', 'literalQuotes', 'entityLiteralQuotes',
   'argTokens', 'tokenText',
 ]);
 
@@ -678,9 +701,31 @@ function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, opti
   const resolved = new Map<number, boolean>();
   for (let chunk = scope?.start ?? 0; chunk < (scope?.end ?? index.count); chunk++) {
     const at = index.entityStart(chunk);
-    if (candidates.ambiguous.has(at)) resolved.set(at, index.literalText(chunk));
+    if (!candidates.ambiguous.has(at)) continue;
+    const coding = index.textCoding(chunk);
+    if (coding === 'undecided') {
+      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+    }
+    resolved.set(at, coding === 'literal');
   }
   return resolved;
+}
+
+function textReadsTwoWays(arg: string, literalQuotes: boolean): boolean {
+  for (let k = arg.indexOf("'"); k >= 0; k = arg.indexOf("'", k)) {
+    const close = stepStringEnd(arg, k, literalQuotes);
+    if (close < 0) return false;
+    const token = arg.slice(k, close + 1);
+    if (stepText(token, true, literalQuotes) !== stepText(token, false, literalQuotes)) return true;
+    k = close + 1;
+  }
+  return false;
+}
+
+function decidedText(index: StepIndex, quoteOptions?: StepQuoteOptions): StepIndex {
+  const at = index.undecidedTextAt(quoteOptions?.scope(index));
+  if (at >= 0) throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstcodering van een IFC-entiteit is niet eenduidig.', at);
+  return index;
 }
 
 export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): StepIndex {
@@ -694,7 +739,7 @@ export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): St
     candidates?.ambiguous.clear();
     index = scanStepWithQuotes(bytes, true, candidates);
   }
-  if (!candidates) return index;
+  if (!candidates) return decidedText(index, quoteOptions);
   const resolved = resolveEntityQuotes(index, candidates, quoteOptions);
   let rescan = false;
   for (let chunk = 0; !rescan && chunk < index.count; chunk++) {
@@ -718,9 +763,9 @@ export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): St
         throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
       }
     }
-    return result;
+    return decidedText(result, quoteOptions);
   }
-  return index;
+  return decidedText(index, quoteOptions);
 }
 
 function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates): StepIndex {

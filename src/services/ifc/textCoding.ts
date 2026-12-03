@@ -4,10 +4,12 @@ export const OPS_SERIALIZER = 'Open Planner Studio';
 
 export type ApplicationKind = 'ops-legacy' | 'ops' | 'other';
 export type SerializerKind = 'ops' | 'other';
+export type TextCoding = 'literal' | 'standard' | 'undecided';
 
 export interface TextCodingEvidence {
   readonly serializer: SerializerKind | undefined;
   readonly application: boolean;
+  readonly legacyApplication: boolean;
   readonly opsPset: boolean;
   readonly owners: ReadonlySet<ApplicationKind>;
 }
@@ -23,14 +25,18 @@ export function serializerKind(preprocessor: string, originatingSystem: string):
   return name.startsWith(OPS_SERIALIZER) ? 'ops' : 'other';
 }
 
-export function writtenLiterally(owner: ApplicationKind | undefined, file: TextCodingEvidence): boolean {
-  if (file.serializer === 'other') return false;
+export function legacyOpsRecord(owner: ApplicationKind | undefined, file: TextCodingEvidence): boolean {
   return owner === undefined ? !file.application && file.opsPset : owner === 'ops-legacy';
 }
 
+export function textCoding(owner: ApplicationKind | undefined, file: TextCodingEvidence): TextCoding {
+  if (file.serializer === 'other' || owner === 'ops' || owner === 'other') return 'standard';
+  if (owner === 'ops-legacy' || file.owners.has('ops-legacy') || legacyOpsRecord(undefined, file)) return 'literal';
+  return file.legacyApplication ? 'undecided' : 'standard';
+}
+
 export function readsLiteral(owner: ApplicationKind | undefined, file: TextCodingEvidence): boolean {
-  if (file.serializer === 'other' || owner === 'ops') return false;
-  return owner === 'ops-legacy' || file.owners.has('ops-legacy') || writtenLiterally(undefined, file);
+  return textCoding(owner, file) === 'literal';
 }
 
 export function fileHasLiteralText(file: TextCodingEvidence): boolean {
@@ -38,7 +44,8 @@ export function fileHasLiteralText(file: TextCodingEvidence): boolean {
 }
 
 export function uniformTextCoding(file: TextCodingEvidence): boolean | undefined {
-  const ownerless = readsLiteral(undefined, file);
-  for (const owner of file.owners) if (readsLiteral(owner, file) !== ownerless) return undefined;
-  return ownerless;
+  const ownerless = textCoding(undefined, file);
+  if (ownerless === 'undecided') return undefined;
+  for (const owner of file.owners) if (textCoding(owner, file) !== ownerless) return undefined;
+  return ownerless === 'literal';
 }

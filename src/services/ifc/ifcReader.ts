@@ -958,7 +958,6 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
     for (let i = scope.start; i < scope.end; i++) {
       if (index.isEntity(i) && index.entityLiteralQuotes(i) !== index.literalQuotes) overrides.add(index.id(i));
     }
-    if (overrides.size === 0) return undefined;
     return { literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
   } catch (error) {
     if (!(error instanceof StepScanError)) throw error;
@@ -972,7 +971,7 @@ function parseSTEP(
   quoteOverrides?: ReadonlySet<string>,
 ): StepEntity[] {
   const mixed = quoteOverrides && quoteOverrides.size > 0 ? quoteOverrides : undefined;
-  const entities = literalStrings || mixed ? undefined : stepEntitiesFromGrammar(content, grammar, false);
+  const entities = literalStrings || mixed || grammar.literalStrings ? undefined : stepEntitiesFromGrammar(content, grammar, false);
   if (entities) return entities;
   grammar.releaseInstances();
   return parseSTEPClassic(content, literalStrings, false, mixed);
@@ -1066,7 +1065,8 @@ function mixedFileLiteralIds(content: string): Set<string> | undefined {
   let index: StepIndex;
   try {
     index = scanForeignStep(new TextEncoder().encode(content));
-  } catch {
+  } catch (error) {
+    if (error instanceof StepScanError && error.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcParseError(error.reason, error.message);
     return undefined;
   }
   const ids = new Set<string>();
