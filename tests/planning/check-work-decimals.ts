@@ -70,15 +70,15 @@ eq('en resterend werk', cellText('en', 'assignment.remainingWork'), 'Draughtman:
 eq('nl begrote inzet', cellText('nl', 'assignment.plannedUnits'), 'Draughtman: 2,5');
 eq('zonder taal: neutrale punt-notatie', cellText(undefined, 'assignment.unitsPerDay'), 'Draughtman: 1.71; Ploeg, Noord: 0.5');
 eq('bewerktekst inzet blijft exact (tekstroute rondt niet stil af)',
-  adapterFor('nl').getCell('occ-1', col('assignment.unitsPerDay'))?.editText, `Draughtman: ${UNITS}; Ploeg, Noord: 0.5`);
+  adapterFor('nl').editCellText('occ-1', col('assignment.unitsPerDay')), `Draughtman: ${UNITS}; Ploeg, Noord: 0.5`);
 
-const copyNl = adapterFor('nl').getCell('occ-1', col('assignment.unitsPerDay'))!.copyText;
+const copyNl = adapterFor('nl').copyCell('occ-1', col('assignment.unitsPerDay'))!;
 const marker = '⁣ops-assignment:';
 const [visible, encoded] = copyNl.split(marker);
 eq('kopie nl: zichtbare tekst met komma', visible, 'Draughtman: 1,71; Ploeg, Noord: 0,5');
 eq('kopie nl: tokens dragen de exacte inzet',
   (JSON.parse(decodeURIComponent(encoded)) as TaskAssignmentToken[]).map(token => token.unitsPerDay), [UNITS, 0.5]);
-const copyWork = adapterFor('nl').getCell('occ-1', col('assignment.remainingWork'))!.copyText;
+const copyWork = adapterFor('nl').copyCell('occ-1', col('assignment.remainingWork'))!;
 eq('kopie werk nl: tokens dragen de exacte minuten',
   (JSON.parse(decodeURIComponent(copyWork.split(marker)[1])) as TaskAssignmentToken[]).map(token => token.remainingWorkMinutes),
   [37028.57, 14400]);
