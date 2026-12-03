@@ -60,7 +60,8 @@ hun venster zijn gekoppeld.
 Ook rijen met een kale sleutel of zonder instellingen kunnen gelijkwaardige vensters krijgen tussen twee
 genummerde koppelingen of aan weerszijden van de eerste en laatste koppeling. Aan de buitenkant vullen
 vensterkopieën eerst de genummerde rijen, tenzij er meer kopieën dan zulke rijen beschikbaar zijn. Bij een
-exacte positieovereenkomst kan ook een kale sleutel de vaste koppeling leveren voor rijen die dezelfde sleutel delen.
+exacte of unieke numerieke positieovereenkomst kan ook een kale sleutel de vaste koppeling leveren voor rijen die
+dezelfde sleutel delen. Alleen spellingen uit dezelfde eigenschappenset met dezelfde werkgegevens delen dan een index.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
 dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
 ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen

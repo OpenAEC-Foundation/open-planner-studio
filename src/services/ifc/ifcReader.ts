@@ -3371,10 +3371,15 @@ function placeEquivalentAssignmentWindows(
     slotCounts.set(index, (slotCounts.get(index) ?? 0) + 1);
   }
   const equivalents = new Map<string, AssignmentWindowRecord[]>();
+  const uniqueAliasesByIndex = new Map<string, string | null>();
   for (let i = windows.length - 1; i >= 0; i--) {
     const record = windows[i];
-    if (placed.has(record)) continue;
     const key = assignmentWindowAliasKey(record);
+    const index = canonicalAssignmentIndex(record[0]);
+    const alias = uniqueAliasesByIndex.get(index);
+    if (alias === undefined) uniqueAliasesByIndex.set(index, key);
+    else if (alias !== key) uniqueAliasesByIndex.set(index, null);
+    if (placed.has(record)) continue;
     const group = equivalents.get(key);
     if (group) group.push(record);
     else equivalents.set(key, [record]);
@@ -3402,7 +3407,10 @@ function placeEquivalentAssignmentWindows(
       const pending = equivalents.get(key) ?? [];
       equivalents.delete(key);
       const index = sourceOrder.get(match)!;
-      const bare = meta && !('index' in meta) && slots[i] === match[0] ? meta : undefined;
+      const slot = slots[i];
+      const position = slot === undefined ? undefined : canonicalAssignmentIndex(slot);
+      const uniqueNumeric = position !== undefined && slotCounts.get(position) === 1 && uniqueAliasesByIndex.get(position) === key;
+      const bare = meta && !('index' in meta) && (slot === match[0] || uniqueNumeric) ? meta : undefined;
       const copies: Copies = { before: [], after: [], at: index, numbered: isNumberedAnchor(i, match), bare };
       for (const record of pending) {
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
