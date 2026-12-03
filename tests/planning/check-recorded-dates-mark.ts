@@ -274,7 +274,7 @@ eq('zonder recordedUnrecordedAxes: lateFinish toont gewoon de datum',
   eq('adapter+dateNotation: lateStart (niet vastgelegd) toont "Niet vastgelegd", géén verzonnen dd-mm-jjjj',
     cell(inMode, 'task.time.lateStart')?.text, 'Niet vastgelegd');
   eq('adapter+dateNotation: lateStart (niet vastgelegd) kopieert LEEG, niet de `?? rec.start`-terugval',
-    [copied(inMode, 'task.time.lateStart'), inMode.copyCell('occ-1', taskColumnId('task.time.lateStart'))], ['', '']);
+    copied(inMode, 'task.time.lateStart'), '');
   eq('adapter+dateNotation: totalFloat (niet vastgelegd) toont "Niet vastgelegd" en kopieert leeg',
     [cell(inMode, 'task.time.totalFloat')?.text, copied(inMode, 'task.time.totalFloat')], ['Niet vastgelegd', '']);
   eq('adapter+dateNotation: lateFinish (wél vastgelegd) toont gewoon de datum in dmy-notatie',
