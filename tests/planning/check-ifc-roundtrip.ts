@@ -690,6 +690,14 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
     const repeatedWithAnchor = splitWindowSets(threeWindows, [[[0, 0]], [[1, 1]], [[2, 0]]]);
     const repeatedBeforeAnchor = splitWindowSets(threeWindows, [[[0, 0]], [[2, 0]], [[1, 1]]]);
+    const fourthBlank = { ...third, id: 'legacy-fourth-blank' };
+    const repeatedWithSpareRow = splitWindowSets(write([first, second, thirdWithWindow, fourthBlank]), [[[0, 0]], [[2, 0]], [[1, 1]]]);
+    const bareThirdKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/;
+    const equivalentWithBareRow = sparseEquivalentWindows.replace(bareThirdKey, '$1$2');
+    assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
+    const thirdWithSecondWork = { ...third, workWindowStart: second.workWindowStart,
+      workWindowFinish: second.workWindowFinish, plannedWorkMinutes: second.plannedWorkMinutes };
+    const equivalentEitherSide = splitWindowSets(write([first, second, thirdWithSecondWork]), [[[0, 0], [0, '00'], [2, 2], [2, '02']]]);
     const completeAcrossSets = splitWindowSets(splitAssignmentSets(pair), [[[1, 1]], [[0, 0]]]);
     const sharedProperty = splitWindowSets(pair, [[[0, 0]], 'same-property']);
     const sparseWithCosts = write([costWithoutWindow, first, { ...costWithoutWindow, id: 'legacy-cost-second' }, second, third]);
@@ -774,6 +782,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['gelijke vensters binnen één set horen bij beide genummerde toewijzingen', sameSetEquivalentWindow, [first, secondWithEqualWork]],
       ['gelijke vensters binnen één set blijven één alias als er één werktoewijzing is', sameSetOneAssignment, [first]],
       ['twee gelijke vensters laten een derde genummerde toewijzing leeg', sparseEquivalentWindows, [first, secondWithEqualWork, third]],
+      ['twee gelijke vensters behouden hun genummerde rijen naast een kale rij', equivalentWithBareRow, [first, secondWithEqualWork, third]],
+      ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
+      ['een bezet anker houdt een herhaald venster voor de volgende vrije rij niet tegen', repeatedWithSpareRow,
+        [first, second, thirdWithWindow, fourthBlank]],
       ['twee gelijke vensters blijven beide staan als de voorloopnul voorop staat',
         sparseEquivalentReversed, [first, secondWithEqualWork, third]],
       ['twee herhaalde latere sleutels houden hun bronvolgorde naast een lege rij', sparseRepeatedWindows, [first, second, third]],

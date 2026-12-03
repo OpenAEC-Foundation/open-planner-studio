@@ -35,15 +35,17 @@ kostenresource in de projectbibliotheek is geen bewijs.
 
 Voor vensters gaat een unieke exacte sleutel voor op een unieke numerieke overeenkomst zonder voorloopnullen.
 Binnen een eigenschappenset kunnen twee spellingen van een index naar hetzelfde venster verwijzen als ook de
-werkgegevens gelijk zijn. Als er genoeg afzonderlijke genummerde rijen zijn voor alle vensterrecords, behoudt
-de lezer beide records. Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
+werkgegevens gelijk zijn. Na plaatsing van de afzonderlijke werkgegevens krijgen zulke gelijke records nog
+vrije, afzonderlijk genummerde rijen achter hun eerste koppeling en vóór de volgende bezette rij. Spellingen
+waarvoor in dat bereik geen rij is, delen het bestaande venster. Een kale sleutel elders verandert dit bereik niet.
+Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
 één venster voor dezelfde resource over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in
 volgorde tussen de vaste koppelingen.
 Elke eigenschappenset telt per taak één keer, ook als twee relaties ernaar verwijzen. Afzonderlijke sets blijven
 afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. De vrije rijen krijgen herhaalde
 vensters in de volgorde van de eigenschapsrelaties. Als er meer genummerde rijen dan vensters zijn, vult de lezer
-de eerste beschikbare rijen binnen elke reeks tussen vaste koppelingen. De overige rijen blijven leeg. Kan de
+de eerste beschikbare rijen en slaat vaste koppelingen over. De overige rijen blijven leeg. Kan de
 lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 
 ## Gevolgen
