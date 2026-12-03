@@ -38,8 +38,9 @@ publiceren.
   Iedere `kind: 'manifest'`-record en iedere canonieke manifestsleutel is kandidaat voor dezelfde
   controle bij lezen, schrijven, wissen, uitstellen en blobbeheer. Een afwijkende sleutel of een
   gezonde eerste kandidaat geeft geen uitzondering. Een andere ondersteunde generatie verloopt
-  als haar manifest ouder is dan 7 dagen of ontbreekt. Onbekende kandidaten en hun sessies blijven
-  behouden; zolang er één is, worden geen vreemde records of gedeelde archiefblobs opgeruimd.
+  als haar manifest ouder is dan 7 dagen of ontbreekt. Een door dit tabblad uitgestelde generatie
+  blijft tijdens de schrijfrondes beschikbaar. Onbekende kandidaten en hun sessies blijven behouden;
+  zolang er één is, worden geen vreemde records of gedeelde archiefblobs opgeruimd.
   De eigen ondersteunde herstelset kan wel worden bijgewerkt.
 - De SHA-256 van het bronarchief wordt bij openen en bij herstel vooraf native berekend
   (`precomputeSha256`, `crypto.subtle`; pure JS alleen als terugval). Zelfde algoritme, dus dezelfde

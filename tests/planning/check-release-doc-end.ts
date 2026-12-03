@@ -24,6 +24,19 @@ function withStopSectionClaim(index: number): [string, string, number] {
   return [REPAIR_SKILL, lines.join('\n'), stopHeading + 1];
 }
 
+function withRepairPassageClaim(startText: string, placement: 'before' | 'after' | 'beforeFence', eol = '\n'): [string, string, number] {
+  const start = repairLines.findIndex(line => line.startsWith(startText));
+  if (start < 0) throw new Error('Bestaande reparatiepassage ontbreekt');
+  const end = repairLines.findIndex((line, i) => i > start && (placement === 'beforeFence' ? line === '```' : !line.trim()));
+  const trigger = repairLines.findIndex((line, i) => i >= start && line.includes('14:00'));
+  if (end < 0 || trigger < start || trigger >= end) throw new Error('Reparatiepassage mist eindgrens of stoptijd');
+  const lines = [...repairLines];
+  const before = placement === 'before';
+  const indent = startText.startsWith('- ') ? '  ' : '';
+  lines.splice(before ? start : end, 0, indent + 'De maandagrelease stopt dan ook, ook als het werk nog loopt.');
+  return [REPAIR_SKILL, lines.join(eol), trigger + (before ? 2 : 1)];
+}
+
 const cases: Array<[string, string, number | undefined]> = [
   [release, '# Release\nStop om 14:00.', 2],
   [release, '# Release\nStel de deadline vast.', 2],
@@ -39,6 +52,13 @@ const cases: Array<[string, string, number | undefined]> = [
   [release, 'De release draait op zaterdag.', 1],
   [REPAIR_SKILL, repair, undefined],
   [REPAIR_SKILL, repairLines.join('\r\n'), undefined],
+  withRepairPassageClaim('**Tijd.**', 'after'),
+  withRepairPassageClaim('**Tijd.**', 'before', '\r\n'),
+  withRepairPassageClaim('Kom je er niet uit', 'after', '\r\n'),
+  withRepairPassageClaim('Kom je er niet uit', 'before'),
+  withRepairPassageClaim('- Registreer de PR bij T3', 'after'),
+  withRepairPassageClaim('- **Avondrun, 22:00.**', 'after'),
+  withRepairPassageClaim('```text', 'beforeFence'),
   withStopSectionClaim(stopHeading + 1),
   withStopSectionClaim(nextHeading),
   withReleaseSubject(
