@@ -9,7 +9,7 @@
 import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
-  RECOVERY_MANIFEST_VERSION, RecoveryManifestError,
+  RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError,
 } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -336,18 +336,18 @@ eq('afwijkende declaratie: geen overschrijving', webBytes(), crossSessionBefore)
 idb.store('records').clear();
 
 // Een mislukte kandidaatinventarisatie geeft uitstellen geen recht op rotatie.
-idb.store('records').set(webSid + '::manifest-v6', { ...webManifest, id: webSid + '::manifest-v6', version: 99 });
+idb.store('records').set(webManifest.id, structuredClone(webManifest));
 idb.store('records').set(webRecord.id, structuredClone(webRecord));
 const unreadableWebBefore = webBytes();
 const unreadableSessionBefore = [...session];
 failRecordRead = true;
-let holdReadRejected = false;
-try { await holdRecoveryForLater(); } catch { holdReadRejected = true; }
-finally { failRecordRead = false; }
-eq('uitstellen na IDB-leesfout wordt geweigerd', holdReadRejected, true);
+const holdReadError = await holdRecoveryForLater().catch((error: unknown) => error).finally(() => { failRecordRead = false; });
+eq('uitstellen na IDB-leesfout meldt dat handmatig opslaan nodig is', holdReadError instanceof RecoveryHoldError, true);
+const blockedWrite = await saveRecovery(fullRecoverySave('nieuw', [doc('nieuw')])).catch((error: unknown) => error);
+eq('uitstellen na IDB-leesfout blokkeert zelfs de volgende gezonde herstelronde', blockedWrite === holdReadError, true);
 eq('uitstellen na IDB-leesfout bewaart herstelbytes', webBytes(), unreadableWebBefore);
 eq('uitstellen na IDB-leesfout roteert niet', [...session], unreadableSessionBefore);
-idb.store('records').clear();
+await clearRecovery();
 
 // Vreemde kandidaten: bescherm zowel hun fysieke sleutel als gedeclareerde/key-sessie en alle blobs.
 for (const aliasId of ['vreemd::manifest-v6', 'vreemd::doc::metadata', 'opaque-v6', 'andere-prefix::metadata']) {

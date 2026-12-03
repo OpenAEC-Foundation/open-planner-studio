@@ -841,11 +841,15 @@ function persistWebSession(
     wroteId = true;
     if (sessionStorage.getItem(SESSION_KEY) !== id) throw new Error('De herstelsessie is niet opgeslagen.');
   } catch (error) {
-    try {
-      if (wroteId && id !== previousId) restore(SESSION_KEY, previousId);
-    } finally {
-      if (wroteHeld) restore(HELD_KEY, previousHeld);
+    if (wroteId && id !== previousId) {
+      try {
+        restore(SESSION_KEY, previousId);
+        if (sessionStorage.getItem(SESSION_KEY) !== previousId) throw new Error('De vorige herstelsessie is niet teruggezet.');
+      } catch (failure) {
+        throw new RecoverySessionError(failure);
+      }
     }
+    if (wroteHeld) restore(HELD_KEY, previousHeld);
     throw error;
   }
 }
@@ -921,18 +925,19 @@ async function holdWeb(): Promise<void> {
   try {
     checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
     const nextHeld = [...held, current];
-    try {
-      persistWebSession(storage, fresh, current, rawHeld, nextHeld);
-    } catch (error) {
-      webHoldError = new RecoveryHoldError(error);
-      throw webHoldError;
-    }
+    persistWebSession(storage, fresh, current, rawHeld, nextHeld);
     session.held = nextHeld;
     session.id = fresh;
     webHoldError = null;
   } catch (error) {
     release();
-    throw error;
+    if (error instanceof RecoverySessionError) {
+      webSessionError = error;
+      throw error;
+    }
+    if (error instanceof RecoveryManifestError || error instanceof IndexedDbUpgradeBlockedError || isStorageRefusal(error)) throw error;
+    webHoldError = new RecoveryHoldError(error);
+    throw webHoldError;
   }
 }
 

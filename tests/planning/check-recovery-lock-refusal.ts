@@ -9,6 +9,7 @@ import { checkVoltooid } from './checkKit';
 const routes = [
   'getter', 'request', 'reject', 'occupied', 'missing', 'granted', 'rotate', 'rotate-held', 'storage-getter',
   'storage-read', 'held-read', 'storage-write', 'storage-noop', 'fresh-write', 'legacy-default',
+  'hold-rollback', 'hold-rollback-noop',
 ] as const;
 const route = process.argv[2];
 if (!route) {
@@ -38,19 +39,31 @@ const activeKey = 'ops-recovery-session';
 const heldKey = activeKey + ':held';
 const oldId = 'gekopieerde-sessie';
 const heldId = 'uitgestelde-sessie';
-const session = new Map([[heldKey, JSON.stringify([heldId])]]);
-if (route !== 'storage-noop') session.set(activeKey, route === 'legacy-default' ? 'default' : oldId);
+const reloadPointers = process.argv[3];
+const session = new Map<string, string>(reloadPointers ? JSON.parse(reloadPointers) : [[heldKey, JSON.stringify([heldId])]]);
+if (!reloadPointers && route !== 'storage-noop') session.set(activeKey, route === 'legacy-default' ? 'default' : oldId);
 const beforePointers = [...session];
+let failHoldReadback = false;
+let failHoldRollback = false;
 const security = () => new DOMException('Browseropslag geweigerd', 'SecurityError');
 Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() {
   if (route === 'storage-getter') throw security();
   return {
     getItem: (key: string) => {
       if (route === 'storage-read' || (route === 'held-read' && key === heldKey)) throw security();
+      if (failHoldReadback && key === activeKey && session.get(key) !== oldId) {
+        failHoldReadback = false;
+        failHoldRollback = true;
+        throw security();
+      }
       return session.get(key) ?? null;
     },
     setItem: (key: string, value: string) => {
       if (key === activeKey && (route === 'storage-write' || route === 'fresh-write')) throw security();
+      if (failHoldRollback && key === activeKey && value === oldId) {
+        if (route === 'hold-rollback-noop') return;
+        throw security();
+      }
       if (key !== activeKey || route !== 'storage-noop') session.set(key, value);
     },
     removeItem: (key: string) => { session.delete(key); },
@@ -88,7 +101,23 @@ const records = () => [...idb.store('records'), ...idb.store('xer-archives')];
 const beforeRecords = records();
 const doc = { id: 'A', ifc: 'ISO-10303-21; /* lock test */', filePath: null, isDirty: true, datesAsRecorded: false };
 const save = () => saveRecovery(fullRecoverySave('A', [doc]));
-if (route === 'granted' || route === 'rotate' || route === 'rotate-held') {
+if (reloadPointers) {
+  eq('herladen biedt de oude en eerder uitgestelde generatie opnieuw aan',
+    (await loadRecovery()).docs.map(doc => doc.id).sort(), [oldId, heldId].sort());
+} else if (route === 'hold-rollback' || route === 'hold-rollback-noop') {
+  eq('voorwaarde: beide generaties zijn vóór het uitstellen leesbaar', (await loadRecovery()).docs.map(doc => doc.id), [oldId, heldId]);
+  failHoldReadback = true;
+  const error = await holdRecoveryForLater().catch((failure: unknown) => failure);
+  eq('een onbevestigde terugzetting pauzeert de sessie', error instanceof RecoverySessionError, true);
+  eq('de actieve verwijzing is niet teruggezet', session.get(activeKey) !== oldId, true);
+  eq('de uitgestelde verwijzingen bevatten de oude actieve generatie', JSON.parse(session.get(heldKey) ?? '[]'), [heldId, oldId]);
+  eq('geen schrijfbeurt voordat de sessie opnieuw is bewezen', await save().catch((failure: unknown) => failure) === error, true);
+  eq('de bestaande records zijn intact', records(), beforeRecords);
+  const reopened = spawnSync(process.execPath, [process.argv[1]!, 'granted', JSON.stringify([...session])],
+    { encoding: 'utf8', timeout: 10_000 });
+  eq('nieuwe pagina kan beide generaties weer laden', reopened.status, 0);
+  if (reopened.status !== 0) console.error(reopened.stdout, reopened.stderr);
+} else if (route === 'granted' || route === 'rotate' || route === 'rotate-held') {
   const prior = route === 'granted' ? [oldId, heldId] : route === 'rotate' ? [heldId] : [];
   eq('opstart leest bewezen generaties', (await loadRecovery()).docs.map(d => d.id), prior);
   eq('IndexedDB werd benaderd', opens > 0, true);
