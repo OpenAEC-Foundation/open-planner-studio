@@ -464,8 +464,9 @@ een gewiste baseline in de plaats van een blijvende, weigeren ook bij gelijke in
 weesrij de GlobalId die de lezer ervoor aannam (knownbug 1702), anders gaf hij na heropenen een nieuwe hash en was
 `OPS_Baselines` daarna niet meer gedragen. Die waarde komt uit de lezing van de bron zelf: `extractBaselines` zet per rij
 zonder levende taak de GlobalId waarmee hij haar zocht in `ImportResult.baselineOrphanGuids`, en de merge neemt die over
-(`assumedRowGuid` en `withOrphanRowGuids` in `foreign/sourceForm.ts`), zonder eigen afleiding. Het veld is geen documentveld:
-`payloadFromImport` neemt het niet over. Alleen verwijzingen buiten tekst naar een eigen regel of het `IfcProject` tellen: een vreemd lid
+(`assumedRowGuid` en `withOrphanRowGuids` in `foreign/sourceForm.ts`), zonder eigen afleiding. Een ruwe niet-tekstuele waarde uit
+`TaskGuids` gaat via `baselineRawOrphanTaskGuids` naar de STEP-merge en haar uitvoercontrole. IFCX `removedTasks` gebruikt
+alleen de tekstwaarden uit `baselineOrphanGuids`. `payloadFromImport` neemt beide velden niet over. Alleen verwijzingen buiten tekst naar een eigen regel of het `IfcProject` tellen: een vreemd lid
 van een pset, template of relatie niet. Een pset of `IfcRelDeclares` met een niet-lege ledenlijst van uitsluitend
 vreemde leden (die de merge schrijft om ze te bewaren) is geen groep; een lege lijst of minstens één eigen lid wel. Een slot dat (b) terugzette, toetst (c) apart (hieronder, per slot). Niet getoetst: een groep waarin (c) zo'n slot niet eenduidig aanwijst, en de bronbytes zelf.
 Een verschil weigert met `eigen-uitvoer`. De controle kan alleen extra weigeren. Proef: `check-ifc-foreign-eigen-uitvoer.ts`.
