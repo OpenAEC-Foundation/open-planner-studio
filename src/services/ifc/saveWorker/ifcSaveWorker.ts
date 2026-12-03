@@ -353,14 +353,19 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
               return result.source;
             },
             finishAfterPlacement: () => completion ??= (async () => {
-              const metadata = await t.ask({ completeAppend: { document, sha256 } }, data => {
-                if (!('appendSource' in data)) return undefined;
-                const candidate = { kind: 'merge', appendPrefix, prepared: { bytes: suffix, sha256, recoveryPlan,
-                  literalCalendarIds, source: { ...data.appendSource, bytes: suffix } } } as const;
-                return resultFits(job, candidate) ? candidate : undefined;
-              }, { limitMs: timeoutMs(job) }).catch((error: unknown) => {
-                stopIfCurrent(t, error instanceof Error ? error : stoppedError());
-                return undefined;
+              const metadata = await queue.run(async () => {
+                if (connection !== current) return undefined;
+                try {
+                  return await t.ask({ completeAppend: { document, sha256 } }, data => {
+                    if (!('appendSource' in data)) return undefined;
+                    const candidate = { kind: 'merge', appendPrefix, prepared: { bytes: suffix, sha256, recoveryPlan,
+                      literalCalendarIds, source: { ...data.appendSource, bytes: suffix } } } as const;
+                    return resultFits(job, candidate) ? candidate : undefined;
+                  }, { limitMs: timeoutMs(job) });
+                } catch (error) {
+                  stopIfCurrent(t, error instanceof Error ? error : stoppedError());
+                  return undefined;
+                }
               });
               if (!metadata) return result = await recoverPlacedAppend(job, preview);
               const complete = outputFromResult(job, metadata).prepared!;
