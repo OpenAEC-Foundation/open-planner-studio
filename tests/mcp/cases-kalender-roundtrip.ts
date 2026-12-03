@@ -11,6 +11,9 @@ import { calendarForEngine, effectiveWorkTimeBands } from '@/utils/effectiveWork
 import { parseDate } from '@/utils/dateUtils';
 import { shiftPresetPatch } from '@/utils/shiftPresets';
 import type { WorkCalendar } from '@/types/calendar';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 
 const store = useAppStore;
 const S = () => store.getState();
@@ -66,7 +69,7 @@ const FIELD_ROLE: Record<keyof WorkCalendar, 'id' | 'content' | 'ignored'> = {
   holidays: 'content',
   generation: 'content',
   workTime: 'content',
-  boundedWorkingTimes: 'ignored',
+  boundedWorkingTimes: 'content',
   shift: 'content',
   libraryOrigin: 'ignored',
   workingExceptions: 'content',
@@ -127,6 +130,52 @@ test('uurkalender met werkende uitzondering mét eigen banden: letterlijk overze
     workingExceptions: [{ name: 'Zaterdagdienst', startDate: '2026-06-13', endDate: '2026-06-13', bands: [{ start: 420, end: 720 }] }],
   });
   await assertLiteralRoundTrip(srcId, 'uurkalender');
+});
+
+test('datumgebonden IFC-werkzaterdag letterlijk overzetten via de MCP-dispatcher', async () => {
+  reset();
+  const saturday = {
+    name: 'Enige werkzaterdag', startDate: '2026-06-13', endDate: '2026-06-13',
+    recurrence: 'WEEKLY' as const, weekdays: [6], bands: [{ start: 480, end: 720 }],
+  };
+  const id = S().addCalendar({
+    name: 'Kalender uit IFC', description: '', workDays: [],
+    workStartHour: 8, workEndHour: 12, hoursPerDay: 4, holidays: [], boundedWorkingTimes: [saturday],
+  });
+  S().addTask({ name: 'Taak met eigen kalender', calendarId: id });
+  const ifc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
+  const parsed = readIFC(ifc);
+  S().applyLoadedProject(parsed, { filePath: null, recompute: false });
+  const imported = S().calendars.find(calendar => calendar.name === 'Kalender uit IFC');
+  assertEq(imported?.boundedWorkingTimes, [saturday], 'testvoorwaarde: de werkzaterdag komt uit een IFC-bestand');
+
+  const dispatch = async (name: string, args: unknown): Promise<McpToolResult> => {
+    const raw = await handleMcpMessage(JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
+    }), ctx());
+    const msg = JSON.parse(raw);
+    assert(msg.result?.structuredContent, `verwacht MCP-resultaat voor ${name}: ${raw.slice(0, 400)}`);
+    return msg.result.structuredContent;
+  };
+  const sources = okData(await dispatch('planner_get_calendars', {})).calendars as WorkCalendar[];
+  const source = sources.find(calendar => calendar.id === imported?.id);
+  assert(source, 'de gelezen kalender zit in het MCP-antwoord');
+  S().newDocument();
+  const res = await dispatch('planner_update_calendar', { calendars: [{ ...source, create: true }] });
+  assertEq(rejections(res), [], 'de ongewijzigde lezing mag naar het nieuwe document');
+  const row = okData(res).calendars[0];
+  assertEq(row.created, true, 'de kalender is in het nieuwe document aangemaakt');
+  const copy = await readCalendar(row.id);
+  for (const field of CONTENT_FIELDS) assertEq(copy[field], source![field], `veld ${field} kwam letterlijk over`);
+
+  const engine = new CalendarEngine(calById(row.id));
+  const minutesOn = (day: string) => engine.workMinutesBetween(new Date(`${day}T08:00:00Z`), new Date(`${day}T12:00:00Z`));
+  assertEq(minutesOn('2026-06-06'), 0, 'de eerdere zaterdag blijft vrij');
+  assertEq(minutesOn('2026-06-13'), 240, 'alleen op de geïmporteerde zaterdag staan vier werkuren');
+  assertEq(minutesOn('2026-06-20'), 0, 'de volgende zaterdag blijft vrij');
+  const cleared = await dispatch('planner_update_calendar', { calendars: [{ id: row.id, boundedWorkingTimes: [] }] });
+  assertEq(rejections(cleared), [], 'een lege lijst wist de regels');
+  assertEq(calById(row.id).boundedWorkingTimes, undefined, 'de kalender heeft geen datumgebonden regels meer');
 });
 
 test('pauzeduur alleen: de legacy-pauze wordt expliciet (12:00) en de netto uren volgen, zoals de dialoog', async () => {
@@ -208,6 +257,13 @@ test('ongeldige pauze of werkende uitzondering ⇒ zachte weigering met reden, k
     [{ workingExceptions: [{ name: 'Omgekeerd', startDate: '2026-06-13', endDate: '2026-06-06' }] }, /lies before startDate/],
     [{ workingExceptions: [{ name: 'Band', startDate: '2026-06-13', endDate: '2026-06-13', bands: [{ start: 720, end: 420 }] }] }, /does not lie after/],
     [{ workingExceptions: [{ name: 'X', startDate: '2026-06-13', endDate: '2026-06-13', color: 'rood' }] }, /unknown field/],
+    [{ boundedWorkingTimes: [{ name: 'Geen grens', recurrence: 'DAILY' }] }, /at least one date bound/],
+    [{ boundedWorkingTimes: [{ name: 'Ongeldige dag', startDate: '2026-02-30', recurrence: 'DAILY' }] }, /valid ISO date/],
+    [{ boundedWorkingTimes: [{ name: 'Omgekeerd', startDate: '2026-06-13', endDate: '2026-06-06' }] }, /lies before startDate/],
+    [{ boundedWorkingTimes: [{ name: 'Week', startDate: '2026-06-13', recurrence: 'WEEKLY', weekdays: [] }] }, /ISO weekday/],
+    [{ boundedWorkingTimes: [{ name: 'Geen herhaling', startDate: '2026-06-13', bands: [] }] }, /without recurrence/],
+    [{ boundedWorkingTimes: [{ name: 'Te lang', startDate: '2026-06-13', recurrence: 'DAILY',
+      bands: [{ start: 480, end: 2400 }] }] }, /more than 24 hours/],
   ];
   for (const [fields, reason] of cases) {
     const res = await call('planner_update_calendar', { calendars: [{ id: projId, ...fields }] });
