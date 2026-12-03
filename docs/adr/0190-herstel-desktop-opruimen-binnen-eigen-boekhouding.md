@@ -26,8 +26,8 @@ heartbeat voor; die is daarom niet als wisregel gebruikt.
   `holdTauri` de regels eerst over in `adoptedIfc`; zonder dat vasthouden ruimde de eerste ronde ze op
   (`check-recovery-web-hold.ts`, het desktopdeel, geval 1).
 - Een overgenomen snapshot (`adoptedIfc`) ruimt `planRecoveryCleanup` niet op, tenzij `saveTauri` hem als vervangen
-  meegeeft (`replaced`): hij is aantoonbaar hersteld (`restoredIfc`, gezet door `holdTauri` voor de ids die
-  `holdRecoveryForLater` meekrijgt) en zijn document krijgt in deze ronde een andere snapshotnaam. Een toevallig gelijk
+  meegeeft (`replaced`): hij is aantoonbaar hersteld (`restoredIfc`) en zijn naam staat buiten de nieuwe set. Dat
+  gebeurt wanneer een nieuwe generatie hem vervangt of het herstelde document inmiddels is gesloten. Een toevallig gelijk
   document-id van een vreemde of uitgestelde snapshot geeft dat recht niet. Wanneer die bescherming vervalt, staat in
   ADR 0191. Een geslaagde mapscan kan aantonen dat een snapshot ontbreekt (4i, 4i2 en 4j). Mislukt de scan, dan
   blijven vreemde en overgenomen regels behouden. De ronde slaat het opruimen op basis van de mapscan over.
@@ -39,17 +39,18 @@ heartbeat voor; die is daarom niet als wisregel gebruikt.
 Drie routes ruimen op, elk met een eigen reden:
 
 - Een auto-saveronde (`planRecoveryCleanup`): alleen de eigen boekhouding, zoals hierboven.
-- Verwerpen en een herstel waarin alles is meegenomen (`planRecoveryClear` via `clearTauri`; 7a tot en met 7g, 9n en
+- Expliciet verwerpen (`planRecoveryClear` via `clearTauri`; 7a tot en met 7g, 9n en
   9o): breder dan de ronde en los van de eigenaar. Een stabiele snapshot die blijft staan, kan bij een latere terugval
   van `loadTauri` op de mapscan (ADR 0192) opnieuw als herstelkandidaat verschijnen, ook als het manifest haar niet
   noemde. Welke bestanden weggaan, bepaalt `planRecoveryClear`; dat kunnen ook bestanden zijn die de planner niet
   aangeboden kreeg.
 - De schone afsluiting (`clearOwnTauri`; 8a tot en met 8f, 9p en 9q): `planRecoveryExitClear` ruimt snapshotnamen
-  uit `ownWritten` op en beschermt namen in `adoptedIfc`. Bij een mislukte mapscan bewaart het manifest de uitgestelde
-  regels en slaat afsluiten het opruimen van snapshot- en archiefbestanden over.
+  uit `ownWritten` en bevestigde herstelde snapshots op. Uitgestelde namen blijven beschermd. Bij een mislukte
+  mapscan blijven uitgestelde regels in het manifest staan en vervalt opschoning die op de mapscan steunt.
 
 Na een geslaagde manifeststap probeert de opschoning alle geplande namen. Een mislukte verwijdering blijft
-op exacte naam geboekt, ook voor een bronarchief dat van een eerdere sessie kwam. Een volgende herstelronde of
-afsluiting controleert opnieuw de mapscan en de manifestverwijzingen voordat ze die naam probeert te verwijderen.
+op exacte naam geboekt. Dat geldt ook voor een bronarchief waarvan de verwijzing verviel terwijl de mapscan mislukte,
+inclusief een al bestaand archief dat de sessie heeft hergebruikt. Een volgende herstelronde of afsluiting controleert
+opnieuw de mapscan en de manifestverwijzingen voordat ze het archief probeert te verwijderen.
 Alle fouten worden gelogd. Bij afsluiten en verwerpen bereikt de eerste fout de aanroeper zodra de hele lijst is
 doorlopen.
