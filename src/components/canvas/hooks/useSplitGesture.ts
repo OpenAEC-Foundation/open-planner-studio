@@ -15,8 +15,9 @@ import type { WorkCalendar } from '@/types/calendar';
 import { readAccentColor, sizeCanvasToContainer } from './useCanvasLayer';
 import {
   dagslotMinutes, dagslotMinutesBetween, hourSnapMinutesFor, snapTimelineDate, splitWorkdayStart, splitWorkdayMinutes,
-  splitWorkdayUnits, workOffsetOnAxis,
+  splitLabelAmount, workOffsetOnAxis,
 } from './timelineSnap';
+import type { SplitLabelAmount } from '@/utils/taskDuration';
 import { taskSplitMeasure } from '@/engine/renderer/splitBarGeometry';
 import { listenWindowDrag } from '@/hooks/listenWindowDrag';
 import { shownStart } from '@/utils/taskDates';
@@ -30,9 +31,7 @@ export interface SplitGestureState {
   top: number;
   bottom: number;
   atIso: string;
-  gapUnits: number;
-  hourMode: boolean;
-  hoursPerDay: number;
+  gap: SplitLabelAmount;
   dragging: boolean;
 }
 
@@ -47,6 +46,7 @@ interface FrozenGesture {
   eng: CalendarEngine;
   cal: WorkCalendar;
   axisKind: SplitAxisKind;
+  hoursUnit: boolean;
   undoKey: string;
   committed: boolean;
 }
@@ -57,12 +57,6 @@ function axisMinutesBetween(from: Date, to: Date, eng: CalendarEngine, axisKind:
   return axisKind === 'dagslots'
     ? Math.max(0, dagslotMinutesBetween(from, to, eng))
     : workAxisMinutesBetween(from, to, eng, axisKind === 'minutes');
-}
-
-function gapUnitsOf(g: FrozenGesture, gapMinutes: number, dayZoom: boolean): number {
-  if (g.axisKind === 'dagslots') return Math.round((gapMinutes / dagslotMinutes(g.eng)) * 100) / 100;
-  if (g.axisKind === 'minutes' && dayZoom) return splitWorkdayUnits(g.anchorDate, gapMinutes, g.eng, g.cal);
-  return g.unitMinutes > 0 ? Math.round(gapMinutes / g.unitMinutes) : 0;
 }
 
 interface UseSplitGestureOptions {
@@ -156,17 +150,17 @@ export function useSplitGesture({
     if (!hit || !bar) { setState(null); return false; }
     const position = splitPositionFor(hit.task, x);
     if (!position) { setState(null); return false; }
-    const { axisKind, hoursUnit, at, eng } = position;
+    const { axisKind, at } = position;
     setState({
       taskId: hit.task.id,
       anchorX: axis.dateToX(at),
       currentX: axis.dateToX(at),
       top: bar.top, bottom: bar.bottom,
       atIso: atIsoOf(at, axisKind),
-      gapUnits: 0, hourMode: !dayZoom && axisKind === 'minutes' && hoursUnit, hoursPerDay: eng.hoursPerDay, dragging: false,
+      gap: { workdays: 0 }, dragging: false,
     });
     return true;
-  }, [canvasRef, rendererRef, axis, splitPositionFor, atIsoOf, dayZoom]);
+  }, [canvasRef, rendererRef, axis, splitPositionFor, atIsoOf]);
 
   const clearHover = useCallback(() => { if (!frozenRef.current) setState(null); }, []);
 
@@ -182,17 +176,17 @@ export function useSplitGesture({
     const { eng, cal, axisKind, hoursUnit, pieces0, offsetMinutes, minOffsetMinutes, unitMinutes, minimumGap, at } = position;
     frozenRef.current = {
       taskId: task.id, pieces0, offsetMinutes, minOffsetMinutes, unitMinutes, minimumGap,
-      anchorDate: at, eng, cal, axisKind, undoKey: `split:${task.id}:${++splitSeq}`, committed: false,
+      anchorDate: at, eng, cal, axisKind, hoursUnit, undoKey: `split:${task.id}:${++splitSeq}`, committed: false,
     };
     setState({
       taskId: task.id,
       anchorX: axis.dateToX(at), currentX: axis.dateToX(at),
       top: bar.top, bottom: bar.bottom,
       atIso: atIsoOf(at, axisKind),
-      gapUnits: 0, hourMode: !dayZoom && axisKind === 'minutes' && hoursUnit, hoursPerDay: eng.hoursPerDay, dragging: true,
+      gap: { workdays: 0 }, dragging: true,
     });
     return true;
-  }, [canvasRef, rendererRef, axis, getTask, splitPositionFor, atIsoOf, dayZoom]);
+  }, [canvasRef, rendererRef, axis, getTask, splitPositionFor, atIsoOf]);
 
   const dragging = !!state?.dragging;
   useEffect(() => (dragging ? holdAutoCalc() : undefined), [dragging]);
@@ -223,7 +217,7 @@ export function useSplitGesture({
       setState(prev => (prev ? {
         ...prev,
         currentX: axis.dateToX(at),
-        gapUnits: gapUnitsOf(g, gapMinutes, dayZoom),
+        gap: splitLabelAmount({ ...g, dayZoom }, g.anchorDate, gapMinutes),
       } : prev));
     };
 

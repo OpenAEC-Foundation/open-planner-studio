@@ -29,7 +29,7 @@ import { parseDate, parseInstant } from '@/utils/dateUtils';
 import { finishInstant } from '@/utils/taskDates';
 import { splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
 import { effectiveCalendarByTask } from '@/services/subdayIo';
-import { durationSuffixesFrom, shownSplitUnits } from '@/utils/taskDuration';
+import { durationSuffixesFrom, shownSplitAmount, type SplitLabelAmount } from '@/utils/taskDuration';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { isTreeMode } from '@/engine/view/visibleRows';
@@ -674,12 +674,16 @@ export function GanttCanvas({
   const boxSelectState = pointer.overlays.boxSelect;
   const splitOverlay = pointer.overlays.split;
   const splitDragLabel = pointer.overlays.barSplitDrag;
-  const splitUnitsText = (kind: 'gap' | 'piece', shown: { hours: boolean; count: number }) => tTask(
-    kind === 'gap'
-      ? (shown.hours ? 'split.gapHours' : 'split.gapDays')
-      : (shown.hours ? 'split.pieceHours' : 'split.pieceDays'),
-    { count: shown.count },
-  );
+  const splitLabelText = (kind: 'gap' | 'piece', amount: SplitLabelAmount) => {
+    const shown = shownSplitAmount(amount, durationDisplay);
+    return tTask(
+      kind === 'gap'
+        ? (shown.hours ? 'split.gapHours' : 'split.gapDays')
+        : (shown.hours ? 'split.pieceHours' : 'split.pieceDays'),
+      { count: shown.count },
+    );
+  };
+  const hasSplitAmount = (amount: SplitLabelAmount) => ('workdays' in amount ? amount.workdays : amount.workMinutes) > 0;
 
   const histogramPortal = histogramHost
     ? createPortal(showHistogram ? (
@@ -851,8 +855,8 @@ export function GanttCanvas({
               zIndex: 3,
             }}
           >
-            {splitOverlay.gapUnits > 0
-              ? splitUnitsText('gap', shownSplitUnits(splitOverlay.gapUnits, splitOverlay.hourMode, splitOverlay.hoursPerDay, durationDisplay))
+            {hasSplitAmount(splitOverlay.gap)
+              ? splitLabelText('gap', splitOverlay.gap)
               : displayDateFormat.dateTime(splitOverlay.atIso)}
           </div>
         )}
@@ -869,12 +873,9 @@ export function GanttCanvas({
               zIndex: 3,
             }}
           >
-            {splitDragLabel.kind === 'gap' && splitDragLabel.units <= 0
+            {splitDragLabel.kind === 'gap' && !hasSplitAmount(splitDragLabel.amount)
               ? tTask('split.merged')
-              : splitUnitsText(
-                splitDragLabel.kind === 'gap' ? 'gap' : 'piece',
-                shownSplitUnits(splitDragLabel.units, splitDragLabel.hourMode, splitDragLabel.hoursPerDay, durationDisplay),
-              )}
+              : splitLabelText(splitDragLabel.kind === 'gap' ? 'gap' : 'piece', splitDragLabel.amount)}
           </div>
         )}
 

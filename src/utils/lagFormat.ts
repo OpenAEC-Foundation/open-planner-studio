@@ -72,16 +72,30 @@ export function formatLagAmount(
   return signed(amount.days, `${trimNumber(amount.days, 6)}${e}d`);
 }
 
+export type LagAmount = { percent: number } | { minutes: number } | { days: number };
+
+export function lagAmountOf(seq: LagFields): LagAmount | null {
+  if (isFiniteNumber(seq.lagPercent)) return { percent: seq.lagPercent };
+  if (isFiniteNumber(seq.lagMinutes) && seq.lagMinutes !== 0) return { minutes: seq.lagMinutes };
+  if (!seq.lagDays) return null;
+  return { days: seq.lagDays };
+}
+
+export function lagFieldDays(seq: LagFields, lagHoursPerDay: number): number | null {
+  const amount = lagAmountOf(seq);
+  if (amount === null) return 0;
+  if ('percent' in amount) return null;
+  if ('days' in amount) return amount.days;
+  const hoursPerDay = convertibleHoursPerDay({ display: 'days', hoursPerDay: lagHoursPerDay }, seq.lagUnit === 'ELAPSEDTIME');
+  return hoursPerDay === null ? null : amount.minutes / (hoursPerDay * 60);
+}
+
 export function formatLagShort(seq: LagFields, hourSuffix: 'u' | 'h' = 'u', shown?: LagShownUnit): string {
   const elapsed = seq.lagUnit === 'ELAPSEDTIME';
-  if (isFiniteNumber(seq.lagPercent)) {
-    return `${seq.lagPercent >= 0 ? '+' : ''}${seq.lagPercent}${elapsed ? 'e' : ''}%`;
-  }
-  if (isFiniteNumber(seq.lagMinutes) && seq.lagMinutes !== 0) {
-    return formatLagAmount({ minutes: seq.lagMinutes }, hourSuffix, shown, elapsed);
-  }
-  if (!seq.lagDays) return '';
-  return formatLagAmount({ days: seq.lagDays }, hourSuffix, shown, elapsed);
+  const amount = lagAmountOf(seq);
+  if (amount === null) return '';
+  if ('percent' in amount) return `${amount.percent >= 0 ? '+' : ''}${amount.percent}${elapsed ? 'e' : ''}%`;
+  return formatLagAmount(amount, hourSuffix, shown, elapsed);
 }
 
 export const LAG_UNIT_SUFFIXES = 'ed|eu|eh|e%|d|u|h|%';

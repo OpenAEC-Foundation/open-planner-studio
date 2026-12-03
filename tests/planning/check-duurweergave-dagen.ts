@@ -1,6 +1,6 @@
 import { useAppStore } from '@/state/appStore';
 import {
-  formatMeasuredDurationText, formatRemainingDurationText, formatTaskDurationText, shownSplitUnits,
+  formatMeasuredDurationText, formatRemainingDurationText, formatTaskDurationText, shownSplitAmount,
   type DurationTextFormat,
 } from '@/utils/taskDuration';
 import {
@@ -152,10 +152,43 @@ same('externe lag: Automatisch', formatExternalLagShort({ lagMinutes: 240 }, 'u'
   same('gezondheid: Altijd dagen toont de lag in dagen', lang && formatLagShort(lang.fields, 'u', { display: 'days', hoursPerDay: lang.hoursPerDay }), '+0.5d');
 }
 
-same('splitlabel: Altijd dagen telt uren om naar dagen', shownSplitUnits(3, true, 8, 'days'), { hours: false, count: 0.38 });
-same('splitlabel: Automatisch houdt uren', shownSplitUnits(3, true, 8, 'auto'), { hours: true, count: 3 });
-same('splitlabel: een dagtelling blijft dagen', shownSplitUnits(2, false, 8, 'days'), { hours: false, count: 2 });
+{
+  const voorXer = S().addTask({ name: 'XER-voorganger' });
+  const naXer = S().addTask({ name: 'XER-opvolger' });
+  const naElapsed = S().addTask({ name: 'XER-opvolger kalendertijd' });
+  const xer = S().addSequence({ predecessorId: voorXer, successorId: naXer, type: 'FINISH_START', lagDays: 6, lagMinutes: 2880 });
+  const elapsed = S().addSequence({
+    predecessorId: voorXer, successorId: naElapsed, type: 'FINISH_START', lagDays: 6, lagMinutes: 2880, lagUnit: 'ELAPSEDTIME',
+  });
+  S().runCPM();
+  const s = S();
+  const solveOptions = solveOptionsFor(s.project);
+  const ctxMet = (lagCalendar: 'predecessor' | '24hour'): ReportContext => ({
+    tasks: s.tasks, sequences: s.sequences, resources: s.resources, assignments: s.assignments,
+    calendar: s.calendar, calendars: s.calendars, cpmResult: s.cpmResult, baseline: null,
+    statusDate: s.project.statusDate, today: '2026-06-03',
+    solveOptions: { ...solveOptions, schedulingOptions: { ...solveOptions.schedulingOptions, lagCalendar } },
+  });
+  const langeLags = (lagCalendar: 'predecessor' | '24hour', lagDays: number) => {
+    const health = computeScheduleHealth(ctxMet(lagCalendar), { highFloatDays: 44, longDurationDays: 44, lagDays, nearCriticalDays: 5 });
+    return (health.checks.find(c => c.id === 'longLag')?.items ?? [])
+      .filter(item => item.sequenceId === xer || item.sequenceId === elapsed)
+      .map(item => [item.sequenceId === xer ? 'werk' : 'kalendertijd', item.detail.lag
+        ? formatLagShort(item.detail.lag.fields, 'u', { display: 'days', hoursPerDay: item.detail.lag.hoursPerDay })
+        : null]);
+  };
+  same('gezondheid: 48 uur lag op een 24-uurs lagkalender is 2 dagen, niet de 6 dagen van het terugvalveld', langeLags('24hour', 5), []);
+  same('gezondheid: dezelfde lag boven een drempel van 1,9 dagen toont 2 dagen', langeLags('24hour', 1.9), [['werk', '+2d'], ['kalendertijd', '+2ed']]);
+  same('gezondheid: kalendertijd telt 24 uur per dag, ook op de voorgangerkalender', langeLags('predecessor', 5), [['werk', '+6d']]);
+  same('gezondheid: een drempel gelijk aan de lag meldt niets', langeLags('predecessor', 6), []);
+}
 
+same('splitlabel: Altijd dagen rekent werkminuten om naar dagen', shownSplitAmount({ workMinutes: 180, hoursPerDay: 8 }, 'days'), { hours: false, count: 0.38 });
+same('splitlabel: een pauze van 30 minuten is 0,06 dag, geen twee kwartierstappen', shownSplitAmount({ workMinutes: 30, hoursPerDay: 8 }, 'days'), { hours: false, count: 0.06 });
+same('splitlabel: Automatisch toont werkminuten als uren', shownSplitAmount({ workMinutes: 30, hoursPerDay: 8 }, 'auto'), { hours: true, count: 0.5 });
+same('splitlabel: een stuk van 555 minuten is 1,16 dag', shownSplitAmount({ workMinutes: 555, hoursPerDay: 8 }, 'days'), { hours: false, count: 1.16 });
+same('splitlabel: zonder uren per dag blijven het uren', shownSplitAmount({ workMinutes: 90, hoursPerDay: 0 }, 'days'), { hours: true, count: 1.5 });
+same('splitlabel: een dagtelling blijft dagen', shownSplitAmount({ workdays: 2 }, 'days'), { hours: false, count: 2 });
 
 if (failures.length > 0) {
   for (const f of failures) console.log(`   XX ${f}`);

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Sequence } from '@/types/sequence';
-import { formatLagShort, parseLagInput } from '@/utils/lagFormat';
+import { formatLagShort, parseLagInput, type LagShownUnit } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
-import { useLagShown } from '@/hooks/useDurationMeasure';
 
-export function SequenceLagInput({ seq, title, className, onCommit, onDraftChange }: {
+export function SequenceLagInput({ seq, shown, title, className, onCommit, onDraftChange }: {
   seq: Sequence;
+  shown: LagShownUnit | undefined;
   title: string;
   className?: string;
   onCommit: (patch: Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>) => void;
@@ -14,7 +14,6 @@ export function SequenceLagInput({ seq, title, className, onCommit, onDraftChang
 }) {
   const { t } = useTranslation('common');
   const hourSuffix = parseableHourSuffix(t('duration.suffixHour'));
-  const shown = useLagShown().internal(seq);
   const shownText = formatLagShort(seq, hourSuffix, shown);
   const [val, setVal] = useState(shownText);
   useEffect(() => {

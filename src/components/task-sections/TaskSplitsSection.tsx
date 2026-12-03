@@ -38,6 +38,7 @@ function SplitNumberInput({ value, onCommit, label, dataAttr, step }: {
   valueRef.current = value;
   useEffect(() => { setDraft(valueRef.current); }, [value]);
   const commit = () => {
+    if (draft === valueRef.current) return;
     const raw = draft.trim().replace(',', '.');
     const units = Number(raw);
     if (raw === '' || !Number.isFinite(units) || !onCommit(units)) setDraft(valueRef.current);

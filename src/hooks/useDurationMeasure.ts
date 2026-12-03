@@ -33,8 +33,9 @@ export function useLagHoursPerDay(): LagHoursPerDay {
   const calendars = useAppStore(s => s.calendars);
   const lagCalendar = useAppStore(s => s.project.schedulingOptions?.lagCalendar);
   return useMemo(() => {
-    const tasksById = new Map(tasks.map(task => [task.id, task] as const));
+    let tasksById: Map<string, Task> | undefined;
     const calendarOf = (taskId: string) => {
+      tasksById ??= new Map(tasks.map(task => [task.id, task] as const));
       const task = tasksById.get(taskId);
       return task ? effectiveCalendarOf(task, calendar, calendars) : undefined;
     };

@@ -1,9 +1,9 @@
 import type { Task, ConstraintType } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
-import { lagCalendarHoursPerDay } from '@/utils/lagFormat';
+import { lagCalendarHoursPerDay, lagFieldDays } from '@/utils/lagFormat';
 import { originalSequenceId } from '@/engine/scheduler/expandSummaryRelations';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
-import { effHoursPerDay, effectiveCalendarOf } from '@/utils/taskDuration';
+import { effectiveCalendarOf } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
 import { type ReportContext, durationDays, isNearCritical, progressState } from './reportCommon';
 import { dayOf } from '@/utils/dateUtils';
@@ -194,11 +194,11 @@ export function computeScheduleHealth(ctx: ReportContext, opts: HealthOptions): 
     if (reportedLag.has(orig)) continue;
     const pred = byId.get(s.predecessorId);
     if (!pred) continue;
-    const hpd = effHoursPerDay(effectiveCalendarOf(pred, ctx.calendar, ctx.calendars as WorkCalendar[]));
-    const lag = resolveEffectiveLagDays(s, pred, hpd);
+    const lagHoursPerDay = lagCalendarHoursPerDay(s, ctx.solveOptions?.schedulingOptions.lagCalendar, ctx.calendar, taskCalendarOf);
+    const lag = lagFieldDays(s, lagHoursPerDay) ?? resolveEffectiveLagDays(s, pred);
     const healthLag = (): HealthLag => ({
       fields: { lagDays: s.lagDays, lagUnit: s.lagUnit, lagPercent: s.lagPercent, lagMinutes: s.lagMinutes },
-      hoursPerDay: lagCalendarHoursPerDay(s, ctx.solveOptions?.schedulingOptions.lagCalendar, ctx.calendar, taskCalendarOf),
+      hoursPerDay: lagHoursPerDay,
     });
     if (lag < 0) { add('lead', seqItem(s, { lag: healthLag(), days: lag })); reportedLag.add(orig); }
     else if (lag > opts.lagDays) { add('longLag', seqItem(s, { lag: healthLag(), days: lag })); reportedLag.add(orig); }

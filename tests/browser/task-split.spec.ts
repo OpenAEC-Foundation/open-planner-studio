@@ -364,6 +364,35 @@ test('Paneel: na en pauze exact invoeren, verwijderen, en elke stap is één und
     { afterMinutes: 2400, gapMinutes: 1440, source: 'user' },
   ]);
   await expect(pause).toHaveValue('3');
+
+  const refusal = await page.evaluate(id => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(t => t.id === id)!;
+    s.setUI({ durationDisplay: 'days' });
+    s.setProject({ schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} } });
+    s.updateTask(id, { splitGaps: undefined, time: { ...task.time,
+      durationUnit: 'hours', durationMinutes: 990, scheduleDuration: 990 / 480,
+      scheduleStart: '2026-06-01T07:00', earlyStart: '2026-06-01T07:00',
+      scheduleFinish: '2026-06-03T09:30', earlyFinish: '2026-06-03T09:30',
+    } });
+    return window.__OPS__!.store.getState().setTaskSplits(id, [
+      { kind: 'work', minutes: 510 }, { kind: 'gap', minutes: 30, source: 'user' }, { kind: 'work', minutes: 480 },
+    ] as never);
+  }, taskId);
+  expect(refusal).toBeNull();
+  const exact = [{ afterMinutes: 510, gapMinutes: 30, source: 'user' }];
+  await expect.poll(() => splitGapsOf(page, taskId)).toEqual(exact);
+  await expect(after).toHaveValue('1.06');
+  await expect(pause).toHaveValue('0.06');
+  const unchanged = (await state(page)).undoDepth;
+  await pause.focus();
+  await page.keyboard.press('Tab');
+  expect(await splitGapsOf(page, taskId)).toEqual(exact);
+  await after.focus();
+  await page.keyboard.press('Tab');
+  expect(await splitGapsOf(page, taskId)).toEqual(exact);
+  await expect(pause).toHaveValue('0.06');
+  expect((await state(page)).undoDepth).toBe(unchanged);
 });
 
 test('Paneel: Onderbreking toevoegen splitst halverwege met één werkdag pauze', async ({ page, ops: _ops }) => {
@@ -538,4 +567,45 @@ test('F4a: splitsen en stukslepen bij dagzoom volgen de werkdag van de taakkalen
   p = await pointAt('2026-06-05', 9);
   await drag(page, p, (await pointAt('2026-06-08', 9)).x);
   await expect.poll(gaps).toEqual([{ afterMinutes: 1440, gapMinutes: 960, source: 'user' }]);
+
+  await seed('eight', 960);
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setUI({ enableQuarterHourZoom: true, durationDisplay: 'auto' });
+    s.setProject({ schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} } });
+    s.setZoom(1000);
+  });
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setScroll(s.view.scrollX + window.__OPS__!.gantt.dateX('2026-06-02')! - 100, 0);
+  });
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.gantt.dateX('2026-06-02'))).toBe(100);
+  const quarterPoint = async (hour: number) => {
+    const canvas = await page.getByTestId('gantt-primary-canvas').boundingBox();
+    if (!canvas) throw new Error('Gantt ontbreekt');
+    return { x: canvas.x + 100 + hour / 24 * 1000, y: (await barPoint(page, taskId)).y };
+  };
+  const labelDuring = async (from: { x: number; y: number }, toX: number, testId: string) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(toX, from.y, { steps: 6 });
+    const text = await page.getByTestId(testId).textContent();
+    await page.mouse.up();
+    return text;
+  };
+  await enableSplitMode(page);
+  const splitLabel = await labelDuring(await quarterPoint(8), (await quarterPoint(8.5)).x, 'split-mode-label');
+  await page.keyboard.press('Escape');
+  await expect.poll(gaps).toEqual([{ afterMinutes: 540, gapMinutes: 30, source: 'user' }]);
+  expect(splitLabel).toBe('0.5 hours break');
+
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ durationDisplay: 'days' }));
+  const gapLabel = await labelDuring(await quarterPoint(10), (await quarterPoint(10.25)).x, 'split-drag-label');
+  await expect.poll(gaps).toEqual([{ afterMinutes: 540, gapMinutes: 45, source: 'user' }]);
+  expect(gapLabel).toBe('0.09 workdays break');
+
+  const edge = await quarterPoint(8);
+  const pieceLabel = await labelDuring({ x: edge.x - 2, y: edge.y }, (await quarterPoint(8.25)).x - 2, 'split-drag-label');
+  await expect.poll(gaps).toEqual([{ afterMinutes: 555, gapMinutes: 45, source: 'user' }]);
+  expect(pieceLabel).toBe('Piece: 1.16 workdays');
 });

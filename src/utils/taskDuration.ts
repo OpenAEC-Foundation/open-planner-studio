@@ -122,12 +122,16 @@ export function formatTaskDurationDisplay(
   return formatTaskDurationText(task, effHoursPerDay(cal), { display, suffixes, locale });
 }
 
-export function shownSplitUnits(
-  units: number,
-  hourMode: boolean,
-  hoursPerDay: number,
-  display: DurationDisplay,
-): { hours: boolean; count: number } {
-  if (!hourMode || display !== 'days' || !(hoursPerDay > 0)) return { hours: hourMode, count: units };
-  return { hours: false, count: Math.round((units / hoursPerDay) * 100) / 100 };
+export type SplitLabelAmount =
+  | { workMinutes: number; hoursPerDay: number }
+  | { workdays: number };
+
+const hundredths = (value: number): number => Math.round(value * 100) / 100;
+
+export function shownSplitAmount(amount: SplitLabelAmount, display: DurationDisplay): { hours: boolean; count: number } {
+  if ('workdays' in amount) return { hours: false, count: amount.workdays };
+  if (display === 'days' && amount.hoursPerDay > 0) {
+    return { hours: false, count: hundredths(amount.workMinutes / (amount.hoursPerDay * 60)) };
+  }
+  return { hours: true, count: hundredths(amount.workMinutes / 60) };
 }
