@@ -30,6 +30,7 @@ const result = await esbuild.build({
   alias: { '@': join(root, 'src') },
   plugins: [stubPlugin],
   metafile: true,
+  minifySyntax: true,
   legalComments: 'eof',
   logLevel: 'warning',
   banner: { js: `// ${CORE_PACKAGE_NAME} ${appPkg.version} — ${appPkg.license}. Gebouwd met scripts/build-core.mjs; niet met de hand bewerken.` },
@@ -41,6 +42,19 @@ const leaks = forbiddenInputs(inputs);
 if (leaks.length > 0) {
   console.error(`XX de kernbundel bevat ${leaks.length} verboden input(s):\n  ${leaks.join('\n  ')}`);
   process.exit(1);
+}
+
+const coreCode = readFileSync(join(outDir, 'index.mjs'), 'utf8');
+const comparisonMarkers = [
+  '__OPS_IFC_MERGE_COMPARISON__',
+  'stepIndexDataForComparison',
+  '.withMergeIndex',
+  'Mergevoorbereiding: bron, openingsindex en geopende planning horen niet bij elkaar.',
+  'Mergevoorbereiding: onbekende protocolversie.',
+];
+const comparisonLeaks = comparisonMarkers.filter(marker => coreCode.includes(marker));
+if (comparisonLeaks.length > 0) {
+  throw new Error(`XX de kernbundel bevat vergelijkingscode: ${comparisonLeaks.join(', ')}`);
 }
 
 const declarations = [['src/core/index.ts', 'index.d.ts'], ['src/core/api.ts', 'api.d.ts']];
