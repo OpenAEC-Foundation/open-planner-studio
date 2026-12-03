@@ -522,6 +522,9 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const repeatedWorkRefs = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2(\),[^\n]+)$/m;
   const removeTwoLeadingCosts = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2,(#\d+),\3(\),[^\n]+)$/m;
   const removeOneLeadingCost = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\3(\),[^\n]+)$/m;
+  const costBeforeTwoAAndSibling = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\3,(#\d+)(\),[^\n]+)$/m;
+  const costBeforeThreeWorkRows = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\3,\3(\),[^\n]+)$/m;
+  const siblingKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('1\.75\|BELL'\),\$\))/;
   const removeCostsWithBlank = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2,\3,\3(\),[^\n]+)$/m;
   const compactFirst = /(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
   const compactSecond = /(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/;
@@ -640,6 +643,25 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       && !compactSecond.test(partialRenumbering) && repeatedPaddedWindow !== sameSetPaddedWindow,
       '1961 ' + schema + ': testvoorwaarde: oude en kale metadata en afzonderlijke vensters met voorloopnul');
     const third = { ...withoutMeta(emptyFirst), id: 'legacy-third' };
+    const siblingRound8: ResourceAssignment = {
+      ...first, id: 'legacy-sibling-round8', resourceId: 'r-eq', unitsPerDay: 1.75, plannedWorkMinutes: 480,
+    };
+    const withSibling = write([costWithoutWindow, first, second, siblingRound8]);
+    const shiftedSibling = splitWindowSets(withSibling, [[[1, 0], [2, 1], [3, 2]]])
+      .replace(costBeforeTwoAAndSibling, '$1$3,$4,$3$5').replace(secondInterleavedKey, '$1$2');
+    const mixedSibling = shiftedSibling.replace(siblingKey, '$1#2$2');
+    const contradictoryCompaction = splitWindowSets(withSibling, [[[1, 0], [2, 1], [3, 1]]])
+      .replace(costBeforeTwoAAndSibling, '$1$3,$4,$3$5').replace(secondInterleavedKey, '$1$2');
+    const withBareSibling = write([costWithoutWindow, first, blankSecond, siblingRound8])
+      .replace(costBeforeTwoAAndSibling, '$1$3,$3,$4$5').replace(compactFirst, '$1#0$2')
+      .replace(secondInterleavedKey, '$1#1$2').replace(siblingKey, '$1$2');
+    const withCompleteStaleSettings = write([costWithoutWindow, first, second, third]);
+    const sparseCompactedWindows = splitWindowSets(withCompleteStaleSettings, [[[1, 0], [2, 1]]])
+      .replace(costBeforeThreeWorkRows, '$1$3,$3,$3$4');
+    assert(costBeforeTwoAAndSibling.test(withSibling) && !costBeforeTwoAAndSibling.test(shiftedSibling)
+      && siblingKey.test(shiftedSibling) && !siblingKey.test(mixedSibling) && !siblingKey.test(withBareSibling)
+      && costBeforeThreeWorkRows.test(withCompleteStaleSettings) && !costBeforeThreeWorkRows.test(sparseCompactedWindows),
+    '1961 ' + schema + ': testvoorwaarde: kostenrij verwijderd, andere resource herordend en oude indices deels bewaard');
     const thirdWithWindow = { ...third, workWindowStart: '2026-03-06', workWindowFinish: '2026-03-07', plannedWorkMinutes: 360 };
     const threeWindows = write([first, second, thirdWithWindow]);
     const contradictoryMeta = threeWindows.replace(firstKey, '$1#9$2')
@@ -690,6 +712,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['twee verschillende vensters met dezelfde index in één set passen niet bij één rij', bothSpellings],
       ['exacte voorloopnul sluit een tweede afwijkend venster voor één rij uit', bothSpellings.replace(firstKey, '$1#00$2')],
       ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
+      ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
       ['sparse hernummering met een ongekoppelde kostenresource zonder oude taakindices', noStoredRemovedCostSlots],
@@ -731,6 +754,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['gedeeltelijk hernummerde sleutels behouden tempo en curve naast compacte vensters', partialRenumbering, [first, second]],
       ['oude metadata wint van een toevallig passende compacte sleutel voor een andere rij', partialOverlap, [first, second]],
       ['oude metadata blijft behouden naast één compact venster en een lege rij', partialSparseRenumbering, [first, blankSecond]],
+      ['de tussenliggende resource verandert de oude inzet van A niet', shiftedSibling, [first, second]],
+      ['oude en compacte metadata kunnen per resource verschillen', mixedSibling, [first, second]],
+      ['het venster van de resource met kale metadata bewijst de oude volgorde', withBareSibling, [first, blankSecond]],
+      ['volledige oude metadata volgt twee compacte vensters en één lege rij', sparseCompactedWindows, [first, second, third]],
       ['herordende herhaalde resource houdt de volgorde van de twee resterende vensters',
         orderedSparse, [withoutMeta(first), withoutMeta(second), third]],
       ['herordende herhaalde resource behoudt het venster vóór een genummerd anker',
@@ -745,12 +772,23 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     assert(reordered !== single && paddedAssignment !== single && bothSpellings !== single,
       `1961 ${schema}: relatie en beide sleutelvelden zijn aanpasbaar in de IFC-fixture`);
     for (const [label, input, want] of cases) {
-      const loaded = readIFC(input);
-      const target = JSON.stringify(want.map(expected));
-      assert(JSON.stringify(workOf(loaded)) === target,
-        `1961 ${schema}, ${label}: lezen houdt de vensters en werkminuten bij hun eigen toewijzing`);
-      assert(JSON.stringify(workOf(readIFC(writeIFC(loaded)))) === target,
-        `1961 ${schema}, ${label}: opslaan en heropenen houdt de toewijzingsgegevens`);
+      try {
+        const loaded = readIFC(input);
+        const reopened = readIFC(writeIFC(loaded));
+        const target = JSON.stringify(want.map(expected));
+        assert(JSON.stringify(workOf(loaded)) === target,
+          '1961 ' + schema + ', ' + label + ': lezen houdt de vensters en werkminuten bij hun eigen toewijzing');
+        assert(JSON.stringify(workOf(reopened)) === target,
+          '1961 ' + schema + ', ' + label + ': opslaan en heropenen houdt de toewijzingsgegevens');
+        if (input === shiftedSibling || input === mixedSibling || input === withBareSibling) {
+          const siblingTarget = JSON.stringify([expected(siblingRound8)]);
+          assert(JSON.stringify(workOf(loaded, 'Torenkraan')) === siblingTarget
+            && JSON.stringify(workOf(reopened, 'Torenkraan')) === siblingTarget,
+          '1961 ' + schema + ', ' + label + ': de andere resource behoudt haar eigen gegevens');
+        }
+      } catch (error) {
+        assert(false, '1961 ' + schema + ', ' + label + ': ' + String(error));
+      }
     }
   }
 }

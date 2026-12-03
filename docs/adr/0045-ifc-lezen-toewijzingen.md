@@ -22,11 +22,13 @@ genummerde toewijzing nog tempo en curve leveren zonder dat haar oude index de g
 De lezer reserveert de passende toewijzingen, plaatst overgebleven genummerde records in hun wachtrijvolgorde
 en gebruikt de kale sleutel pas voor de resterende rijen. Een onverenigbare volgorde weigert de invoer.
 
-Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. Zijn alle
-toewijzingsnummers compact en passen alle vensters bij hun oorspronkelijke resourcepositie, dan kan de lezer de oude
-vensterposities herkennen. Andersom kunnen compacte vensters samengaan met oude toewijzingsnummers. De lezer gebruikt
-dan de bewezen oude posities en de volgorde van genummerde en kale metadata om het tempo en de curve te behouden.
-Botsende plaatsingen geven een leesfout. Een losse kostenresource in de projectbibliotheek is geen bewijs.
+Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. De lezer
+toetst de huidige en de oude vensterposities voor de hele taak. Een werkvenster claimt de positie voor zijn resource,
+ook met een kale sleutel of zonder toewijzingsmetadata. De genummerde metadata kan per resource huidige of oude
+posities gebruiken. Een positie die onder beide lezingen bij dezelfde resource hoort, staat vast. De volgorde in
+de relatie vult alleen nog vrije posities. Waar twee lezingen voor genummerde metadata passen, krijgt de reeks
+met de genummerde rijen vóór de kale rijen voorrang. Botsende koppelingen geven een leesfout. Een losse
+kostenresource in de projectbibliotheek is geen bewijs.
 
 Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Binnen dezelfde
 eigenschappenset zijn twee spellingen van een index alleen uitwisselbaar als het venster en de werkgegevens gelijk

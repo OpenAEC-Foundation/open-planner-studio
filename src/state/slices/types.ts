@@ -346,6 +346,7 @@ export type NotificationMessageKey =
   | 'notifications.externalOpenSourceUnsaved'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
+  | 'notifications.ifcAssignmentWindowsConflict'
   | 'notifications.templateSaved'
   | 'notifications.relationDuplicate'
   | 'notifications.relationAncestorEndpoint'
