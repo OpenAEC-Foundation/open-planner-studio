@@ -31,6 +31,7 @@ import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
+import { uniformTextCoding } from './textCoding';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
@@ -45,7 +46,7 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  OPS_LEGACY_LITERAL_APP_VERSION, PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isXerArchiveChunkName, xerArchiveChunkName,
+  PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isXerArchiveChunkName, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
 import {
@@ -159,9 +160,8 @@ export function readIFC(
     throw buildingModel();
   }
   if (content.includes('\\')) {
-    const coding = options.literalStepIds ? undefined : fileTextCoding(entities);
-    const literal = options.literalStepIds ?? (coding?.mixed ? mixedFileLiteralIds(content) : undefined);
-    if (literal || !coding?.literal) decodeEntityStrings(entities, literalStrings, literal);
+    const literal = options.literalStepIds ?? literalRecords(content, grammar);
+    if (literal !== true) decodeEntityStrings(entities, literalStrings, literal === false ? undefined : literal);
   }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
@@ -947,25 +947,9 @@ function splitArgs(argsStr: string, literalStrings = true): string[] {
   return args;
 }
 
-interface FileTextCoding { readonly mixed: boolean; readonly literal: boolean }
-
-function fileTextCoding(entities: StepEntity[]): FileTextCoding {
-  const owning = new Set<string>();
-  for (const e of entities) {
-    const history = parseRef(e.args[1] || '');
-    if (history) owning.add(history);
-  }
-  const apps = new Map(entities.filter(e => e.type === 'IFCAPPLICATION' && stripQuotes(e.args[3] || '') === 'OPS').map(e => [e.id, e] as const));
-  let literalOwner = false;
-  let escapedOwner = false;
-  for (const e of entities) {
-    if (e.type !== 'IFCOWNERHISTORY' || !owning.has(e.id)) continue;
-    const app = apps.get(parseRef(e.args[1] || '') || '');
-    if (!app) continue;
-    if (stripQuotes(app.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION) literalOwner = true;
-    else escapedOwner = true;
-  }
-  return { mixed: literalOwner && escapedOwner, literal: !stringsAreStepEncoded(entities) };
+function literalRecords(content: string, grammar: StepFileGrammar): boolean | ReadonlySet<string> {
+  const uniform = grammar.failed ? undefined : uniformTextCoding(grammar.textCoding);
+  return uniform ?? mixedFileLiteralIds(content) ?? false;
 }
 
 function mixedFileLiteralIds(content: string): Set<string> | undefined {
@@ -1012,16 +996,6 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
   const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription];
   const data = party.filter(set => block.every(name => values(set).has(name)));
   return { party, data: new Set(data.map(set => set.id)) };
-}
-
-function stringsAreStepEncoded(entities: StepEntity[]): boolean {
-  let application = false;
-  for (const e of entities) {
-    if (e.type !== 'IFCAPPLICATION') continue;
-    if (stripQuotes(e.args[3] || '') === 'OPS') return stripQuotes(e.args[1] || '') !== OPS_LEGACY_LITERAL_APP_VERSION;
-    application = true;
-  }
-  return application || !isOpsAuthoredIfc(entities);
 }
 
 function decodeEntityStrings(entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds']): void {

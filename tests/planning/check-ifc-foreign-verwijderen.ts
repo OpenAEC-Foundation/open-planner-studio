@@ -1238,18 +1238,18 @@ const hekkenVan = (o: Opened) => o.store.getState().tasks.find(t => t.name === '
 const saveAs = async (o: Opened, ms: number) => (o.store.getState().ifcSource
   ? (await saveLater(o, ms)).bytes : encode(writeIFC(cloneDomain(o.snapshot(o.store)))));
 
-for (const [label, bron] of [['een Revit-history op #42', VILLA_REVIT], ['#42 zonder history en een losse 0.2-applicatie', VILLA_ZONDER]] as const) {
+for (const [label, bron, verwacht] of [['een Revit-history op #42', VILLA_REVIT, 'Hekken \u2014 poort'], ['#42 zonder history en een losse 0.2-applicatie', VILLA_ZONDER, HEKKEN]] as const) {
   for (const foreign of [false, true]) {
-    await check(`ronde 10, punt ${label.startsWith('een Revit') ? 1 : 2}: v2026.7.7 met ${label}, flag ${foreign ? 'aan' : 'uit'}: Opslaan als en heropenen houden de letterlijke omschrijving`, async () => {
-      assert(bron.includes(`'${HEKKEN}'`), 'de bron draagt de letterlijke reeks');
+    await check(`ronde 10, punt ${label.startsWith('een Revit') ? 1 : 2}: v2026.7.7 met ${label}, flag ${foreign ? 'aan' : 'uit'}: Opslaan als en heropenen houden de omschrijving van de eigenaar`, async () => {
+      assert(bron.includes(`'${HEKKEN}'`), 'de bron draagt de reeks met backslashes');
       const opened = await openInStore(encode(bron), 'villa.ifc', { ifcForeignContent: foreign });
-      assert.equal(hekkenVan(opened), HEKKEN, 'na openen leest #42 letterlijk');
+      assert.equal(hekkenVan(opened), verwacht, 'na openen leest #42 zoals zijn eigenaar schreef');
       opened.store.getState().setProject({ description: 'Projectomschrijving ronde 10' });
       const eerste = await saveAs(opened, PLUS_30_DAGEN);
       writeIfcPair(`ronde10-villa-${label.startsWith('een Revit') ? 'revit' : 'zonder'}-${foreign ? 'aan' : 'uit'}`, 'bron', encode(bron), eerste);
       for (const flag of [false, true]) {
         const terug = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: flag });
-        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [HEKKEN, 'Projectomschrijving ronde 10'],
+        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [verwacht, 'Projectomschrijving ronde 10'],
           `na Opslaan als met de flag ${foreign ? 'aan' : 'uit'} en heropenen met de flag ${flag ? 'aan' : 'uit'}`);
       }
       const heropend = await openInStore(eerste, 'villa.ifc', { ifcForeignContent: foreign });
@@ -1257,7 +1257,7 @@ for (const [label, bron] of [['een Revit-history op #42', VILLA_REVIT], ['#42 zo
       const tweede = await saveAs(heropend, 2 * PLUS_30_DAGEN);
       for (const flag of [false, true]) {
         const terug = await openInStore(tweede, 'villa.ifc', { ifcForeignContent: flag });
-        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [HEKKEN, 'Tweede opslag ronde 10'],
+        assert.deepEqual([hekkenVan(terug), terug.store.getState().project.description], [verwacht, 'Tweede opslag ronde 10'],
           `na de tweede opslag, heropend met de flag ${flag ? 'aan' : 'uit'}`);
       }
     });
@@ -1285,10 +1285,17 @@ const zonderModel = (content: string) => {
 const STREEPJE = 'Hekken — poort';
 const wandVan = (o: Opened) => o.store.getState().tasks.find(t => t.name.startsWith('Wand A bouwen'))?.description;
 
-for (const [label, bron, foreign] of [['met model, flag aan', BONSAI_OPS_PSET, true], ['zonder model, flag aan', zonderModel(BONSAI_OPS_PSET), true],
+const ONGEBRUIKT_01 = ["#90090=IFCAPPLICATION(#2,'0.1','Open Planner Studio','OPS');"];
+const LOZE_HISTORY_01 = [...ONGEBRUIKT_01, '#90091=IFCOWNERHISTORY(#3,#90090,$,.ADDED.,$,$,$,1767268800);'];
+for (const [extra, variant] of [[[], 'zonder OPS-applicatie'], [ONGEBRUIKT_01, 'met een ongebruikte OPS 0.1-applicatie'],
+  [LOZE_HISTORY_01, 'met een OPS 0.1-applicatie achter een ongebruikte history']] as const) for (const [label, basis, foreign] of [
+  ['met model, flag aan', BONSAI_OPS_PSET, true], ['zonder model, flag aan', zonderModel(BONSAI_OPS_PSET), true],
   ['zonder model, flag uit', zonderModel(BONSAI_OPS_PSET), false]] as const) {
-  await check(`ronde 11, punt 1: IfcOpenShell-bestand met een OPS_-pset en zonder OPS-applicatie (${label}): Opslaan als en heropenen houden het streepje`, async () => {
-    assert(bron.includes("'OPS_ExternalMetadata'") && bron.includes("'IfcOpenShell');") && opsAppLines(encode(bron)).length === 0, 'een ander programma, een OPS_-pset, geen OPS-applicatie');
+  const bron = withLines(basis, extra);
+  await check(`ronde ${extra.length ? 12 : 11}, punt 1: IfcOpenShell-bestand met een OPS_-pset ${variant} (${label}): Opslaan als en heropenen houden het streepje`, async () => {
+    const opsApps = opsAppLines(encode(bron));
+    assert(bron.includes("'OPS_ExternalMetadata'") && bron.includes("'IfcOpenShell');") && opsApps.length === (extra.length ? 1 : 0)
+      && opsApps.every(l => l.includes(",'0.1',")) && !/,#90091,/.test(bron), `een ander programma, een OPS_-pset, ${variant}`);
     assert.equal(/=IFCWALL\(/.test(bron), label.startsWith('met'), 'het model is er wel of niet');
     const opened = await openInStore(encode(bron), 'bonsai.ifc', { ifcForeignContent: foreign });
     assert.equal(wandVan(opened), STREEPJE, 'na openen leest #104 het streepje');

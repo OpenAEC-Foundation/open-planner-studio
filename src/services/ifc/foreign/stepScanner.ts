@@ -1,4 +1,7 @@
 import { stepText, unquoteStepToken } from '../stepLexical';
+import {
+  OPS_PSET_PREFIX, applicationKind, readsLiteral, uniformTextCoding, writtenLiterally, type ApplicationKind, type TextCodingEvidence,
+} from '../textCoding';
 
 export const MAX_STEP_ID = 0x7fffffff;
 
@@ -115,7 +118,7 @@ export class StepIndex {
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
-  #fileCoding: { hasApplication: boolean; opsPset: boolean; mixed: boolean; literal: boolean } | undefined;
+  #fileCoding: TextCodingEvidence | undefined;
   #ownedCache: Int8Array | undefined;
 
   readonly count: number;
@@ -372,86 +375,81 @@ export class StepIndex {
   }
 
   #literal(i: number): boolean {
-    const file = this.#fileCodingInfo();
-    if (!file.mixed) return file.literal;
+    const file = this.#textCoding();
+    const uniform = uniformTextCoding(file);
+    if (uniform !== undefined) return uniform;
     if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
     const cached = this.#literalCache[i];
     if (cached >= 0) return cached === 1;
-    const app = this.#owningApplication(i);
-    const value = app >= 0 ? this.#isLiteralApplication(app) : file.literal;
+    const value = readsLiteral(this.#ownerKind(i), file);
     this.#literalCache[i] = value ? 1 : 0;
     return value;
   }
 
   #ownedLiteral(i: number): boolean {
-    const file = this.#fileCodingInfo();
-    if (!file.hasApplication) return file.opsPset;
+    const file = this.#textCoding();
+    if (!file.owners.has('ops-legacy')) return writtenLiterally(undefined, file);
     if (!this.#ownedCache) this.#ownedCache = new Int8Array(this.count).fill(-1);
     const cached = this.#ownedCache[i];
     if (cached >= 0) return cached === 1;
-    const app = this.#owningApplication(i);
-    const value = app >= 0 && this.#isLiteralApplication(app);
+    const value = writtenLiterally(this.#ownerKind(i), file);
     this.#ownedCache[i] = value ? 1 : 0;
     return value;
+  }
+
+  #ownerKind(i: number): ApplicationKind | undefined {
+    const app = this.#owningApplication(i);
+    return app >= 0 ? this.#applicationKind(app) : undefined;
   }
 
   #owningApplication(i: number): number {
     let cur = i;
     for (let depth = 0; depth < 4 && cur >= 0; depth++) {
       const oh = this.#ownerHistoryOf(cur);
-      if (oh !== undefined) {
-        const app = oh >= 0 ? this.refAt(oh, 1) : -1;
-        return app >= 0 && this.type(app) === 'IFCAPPLICATION' ? app : -1;
-      }
+      if (oh !== undefined) return oh >= 0 ? this.#historyApplication(oh) : -1;
       cur = this.#inOff[cur] < this.#inOff[cur + 1] ? this.#inSource[this.#inOff[cur]] : -1;
     }
     return -1;
   }
 
   #ownerHistoryOf(i: number): number | undefined {
-    if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
+    if (this.#kind[i] !== KIND_ENTITEIT || this.#firstQuotedArg(i) < 0) return undefined;
     const target = this.refAt(i, 1);
     if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
     if (target < 0 && isKnownRootType(this.type(i))) return -1;
     return undefined;
   }
 
-  #opsApplicationVersion(app: number): string | undefined {
+  #historyApplication(oh: number): number {
+    const app = this.refAt(oh, 1);
+    return app >= 0 && this.type(app) === 'IFCAPPLICATION' ? app : -1;
+  }
+
+  #applicationKind(app: number): ApplicationKind {
     const args = this.#rawArgs(app);
-    if (!args || (args[3] ?? '').trim() !== "'OPS'") return undefined;
-    return (args[1] ?? '').trim();
+    return applicationKind(unquoteStepToken(args?.[3]), unquoteStepToken(args?.[1]));
   }
 
-  #isLiteralApplication(app: number): boolean {
-    return this.#opsApplicationVersion(app) === "'0.1'";
-  }
-
-  #fileCodingInfo(): { hasApplication: boolean; opsPset: boolean; mixed: boolean; literal: boolean } {
+  #textCoding(): TextCodingEvidence {
     if (this.#fileCoding) return this.#fileCoding;
-    let hasApplication = false;
-    let ops = -1;
+    let application = false;
     let opsPset = false;
-    let literalOwner = false;
-    let escapedOwner = false;
+    const owners = new Set<ApplicationKind>();
     for (let i = 0; i < this.count; i++) {
       const type = this.type(i);
       if (type === 'IFCAPPLICATION') {
-        hasApplication = true;
-        if (ops < 0 && this.#opsApplicationVersion(i) !== undefined) ops = i;
+        application = true;
       } else if (type === 'IFCPROPERTYSET' && !opsPset) {
-        opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
+        opsPset = unquoteStepToken(this.#rawArgs(i)?.[2]).startsWith(OPS_PSET_PREFIX);
       } else if (type === 'IFCOWNERHISTORY') {
-        const app = this.refAt(i, 1);
-        if (app < 0 || this.type(app) !== 'IFCAPPLICATION' || this.#opsApplicationVersion(app) === undefined) continue;
+        const app = this.#historyApplication(i);
+        if (app < 0) continue;
         let owns = false;
-        for (let k = this.inStart(i); k < this.inEnd(i) && !owns; k++) owns = this.inArg(k) === 1;
-        if (!owns) continue;
-        if (this.#isLiteralApplication(app)) literalOwner = true;
-        else escapedOwner = true;
+        for (let k = this.inStart(i); k < this.inEnd(i) && !owns; k++) owns = this.inArg(k) === 1 && this.#ownerHistoryOf(this.inSource(k)) === i;
+        if (owns) owners.add(this.#applicationKind(app));
       }
     }
-    const literal = ops >= 0 ? this.#isLiteralApplication(ops) : !hasApplication && opsPset;
-    this.#fileCoding = { hasApplication, opsPset, mixed: literalOwner && escapedOwner, literal };
+    this.#fileCoding = { application, opsPset, owners };
     return this.#fileCoding;
   }
 }

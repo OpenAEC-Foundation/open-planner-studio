@@ -237,6 +237,7 @@ check-ifc-source-slot-write.ts matrix
 check-ifc-source-slots.ts matrix
 check-ifc-step-encoding.ts matrix
 check-ifc-target-model-scan.ts matrix
+check-ifc-tekstcodering-matrix.ts matrix
 check-ifc-urenperdag-blokken.ts matrix
 check-ifc-urenperdag-corpus.ts los
 check-ifc-werktijd-per-dag.ts matrix

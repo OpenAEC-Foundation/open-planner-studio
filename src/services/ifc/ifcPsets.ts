@@ -163,7 +163,7 @@ export function readIfcDate(rawArg: string, value: string, legacy: (v: string) =
 }
 
 export const OPS_APP_VERSION = '0.2';
-export const OPS_LEGACY_LITERAL_APP_VERSION = '0.1';
+export { OPS_LEGACY_LITERAL_APP_VERSION } from './textCoding';
 
 const STEP_PLAIN = /^[\x20-\x26\x28-\x5B\x5D-\x7E]*$/;
 const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');

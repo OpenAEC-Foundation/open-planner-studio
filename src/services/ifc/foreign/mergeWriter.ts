@@ -40,6 +40,7 @@
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OPS_LEGACY_LITERAL_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
+import { applicationKind } from '../textCoding';
 import { decodeStepText } from '../stepText';
 import { skipStepComment } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -331,7 +332,7 @@ function literalHistories(index: StepIndex, ids: MergeIdPlan): Set<number> {
   return new Set((ids.carriedHistories ?? []).filter(history => {
     const owning = ids.appDuplicate && index.refAt(history, 1) === ids.appDuplicate.duplicate ? ids.appDuplicate.retained : index.refAt(history, 1);
     const owningApp = owning >= 0 ? index.application(owning) : undefined;
-    return owningApp?.identifier === 'OPS' && owningApp.version === OPS_LEGACY_LITERAL_APP_VERSION;
+    return owningApp !== undefined && applicationKind(owningApp.identifier, owningApp.version) === 'ops-legacy';
   }));
 }
 
