@@ -58,6 +58,10 @@ export const contextMenuBulk = {
     for (const notice of milestoneRefusalNotices(refused)) useAppStore.getState().notify(notice);
   },
 
+  setManualScheduling(taskId: string, manual: boolean): void {
+    useAppStore.getState().setTasksManuallyScheduled(contextMenuOutlineScope(taskId), manual);
+  },
+
   setCalendar(taskId: string, calendarId: string | undefined): void {
     const { tasks } = useAppStore.getState();
     const ids = contextMenuOutlineScope(taskId)
