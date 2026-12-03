@@ -32,11 +32,14 @@ veldmapping en standaardwaarden hebben (ADR 0434), en zet daarna alleen wat bij 
   uit komt ze uit de herstel-IFC. In beide gevallen blijft de bron als ontbrekend gemarkeerd (`restoredMark`): alleen een expliciete
   `sourceMissing: false` blijft onwaar. Die waarde betekent alleen nog doelbescherming na een bewuste opslag van alleen
   de planning (#804 PR 9e, regel `settings-autosave`); oude metadata zonder de waarde blijft dicht.
-- Bij herstel van een IFC-bron komt `fileHandle` alleen terug als de geverifieerde bronverwijzing een `handle` als
-  eigen opslagdoel heeft. De optionele `sourceHandle` is de leesbron van een browservariant. Het bronkenmerk
-  krijgt die handle pas nadat de volledige bron via die handle is gelezen en geverifieerd. Bij een mislukte
-  broncontrole bewaakt de vingerafdruk uit het manifest nog steeds een byte-identiek doel.
-  Oude manifesten met alleen `handle` houden hun oorspronkelijke lezing (knownbug 2511).
+- Bij herstel van een IFC-bron komt `fileHandle` alleen terug na een geslaagde broncontrole via `handle` met
+  `handleIsSaveTarget: true`. De schrijver zet dat optionele v5-veld wanneer die bronhandle ook het opslagdoel
+  van het document is. Oude v5-manifesten konden dezelfde `handle` opslaan voor een origineel en zijn variant.
+  Zonder het bewijs blijft de handle een leesbron, net als de optionele `sourceHandle` van een browservariant.
+  Na een geslaagde broncontrole via die handle komt hij terug in het bronkenmerk. Het document houdt de volledige
+  IFC-bron en gebruikt met Ctrl+S of Opslaan als de route voor een nieuw doel. Een volgende herstelronde bewaart
+  de gedeelde handle als `sourceHandle`. Een mislukte handlecontrole laat het browserdoel leeg, ook als de bron
+  via een bewaarde kopie terugkomt. De vingerafdruk blijft een byte-identiek doel beschermen.
   `siteFileVersion` komt alleen terug met een `siteFileId`: zonder die basis
   stuurt Ctrl+S na herstel geen `baseVersion` mee en ziet de site geen conflict. Met het IFCX-kenmerk (`ifcx`) wordt
   `fileFormat` `'ifcx'` en komt `knownTargetFingerprint` uit dat kenmerk, behalve bij een site-doel.
