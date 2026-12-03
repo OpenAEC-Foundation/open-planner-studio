@@ -510,7 +510,7 @@ for (const route of [
     ipc.faults.noIdentity = true;
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const earlierWrite = runProjectFileWrite(() => gate, () => undefined);
+    let earlierWrite: Promise<void> | undefined;
     let waiting: Promise<boolean> | undefined;
     try {
       const { store } = await openAt({ kind: 'path', path: pathA }, data, undefined, false);
@@ -520,6 +520,7 @@ for (const route of [
       const b = store.getState().activeDocumentId;
       assert.notEqual(b, a);
       store.getState().switchDocument(a);
+      earlierWrite = runProjectFileWrite(() => gate, () => undefined);
       waiting = ctrlS(store);
       assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
       store.getState().switchDocument(b);
