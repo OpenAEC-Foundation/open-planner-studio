@@ -3160,7 +3160,7 @@ function placeEquivalentAssignmentWindows(
   if (!meta && !anchors.every((record, row) => {
     if (row === free) return true;
     const numbered = rows[row].meta;
-    if (!record || !numbered || !('index' in numbered)) return false;
+    if (!record || !numbered || !('index' in numbered) || typeof numbered.index !== 'string') return false;
     if (record[0] === numbered.index) return true;
     const index = canonicalAssignmentIndex(numbered.index);
     const slot = slots[row];
