@@ -1,5 +1,5 @@
 import { buildTaskColumnRegistry, readOnlyValidationCode, taskColumnLabel } from '@/engine/taskGrid/taskColumnRegistry';
-import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
+import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from '@/engine/taskGrid/editors';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Baseline } from '@/types/baseline';
@@ -278,11 +278,17 @@ export function taskGridCellText(domain: TaskGridAdapterDomain, descriptor: Task
 export function createTaskGridAdapterDomain(
   input: CreateTaskGridAdapterDomainInput,
 ): TaskGridAdapterDomain {
+  let relationIndex: TaskRelationIndex | undefined;
+  let assignmentsByTaskId: ReadonlyMap<string, readonly ResourceAssignment[]> | undefined;
   const context: TaskColumnContext = {
     projectId: input.projectId,
     tasksById: new Map(input.tasks.map(task => [task.id, task] as const)),
-    relationIndex: buildTaskRelationIndex(input.tasks, input.sequences, input.cpmResult),
-    assignmentsByTaskId: groupBy(input.assignments, assignment => assignment.taskId),
+    get relationIndex() {
+      return relationIndex ??= buildTaskRelationIndex(input.tasks, input.sequences, input.cpmResult);
+    },
+    get assignmentsByTaskId() {
+      return assignmentsByTaskId ??= groupBy(input.assignments, assignment => assignment.taskId);
+    },
     resourcesById: new Map(input.resources.map(resource => [resource.id, resource] as const)),
     baselinesById: new Map(input.baselines.map(baseline => [baseline.id, baseline] as const)),
     scheduleStale: input.scheduleStale,
@@ -322,14 +328,19 @@ export function createTaskGridAdapterDomain(
       : descriptor
   ));
   const descriptorsById = new Map(descriptors.map(descriptor => [descriptor.id, descriptor] as const));
-  const availableColumns = descriptors.map<TaskGridAdapterColumn>(descriptor => ({
-    id: descriptor.id,
-    label: taskColumnLabel(descriptor, input.labelForColumn),
-    category: descriptor.category,
-    defaultWidth: descriptor.defaultWidth,
-    align: alignForDescriptor(descriptor),
-    ...(input.dateMarkers && dateMarkerColumnSide(descriptor.id) ? { headerTooltip: input.dateMarkers.legend } : {}),
-  }));
+  const availableColumns = descriptors.map<TaskGridAdapterColumn>(descriptor => {
+    let label: string | undefined;
+    return {
+      id: descriptor.id,
+      get label() {
+        return label ??= taskColumnLabel(descriptor, input.labelForColumn);
+      },
+      category: descriptor.category,
+      defaultWidth: descriptor.defaultWidth,
+      align: alignForDescriptor(descriptor),
+      ...(input.dateMarkers && dateMarkerColumnSide(descriptor.id) ? { headerTooltip: input.dateMarkers.legend } : {}),
+    };
+  });
   return {
     context,
     descriptors,
