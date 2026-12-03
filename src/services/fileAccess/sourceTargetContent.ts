@@ -34,27 +34,24 @@ export async function sourceTargetContentOfHandle(
   if (opened?.handle === handle && Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0) {
     return file.lastModified === opened.lastModified ? 'same' : 'changed';
   }
-  let content: SourceTargetContent;
+  let offset = 0;
   try {
     if (file.size <= 2 * TARGET_CHUNK_BYTES) {
       const actual = new Uint8Array(await file.arrayBuffer());
-      content = actual.length === expected.length && equalByteSpan(actual, 0, expected, 0, actual.length) ? 'same' : 'changed';
-    } else {
-      let offset = 0;
-      content = await compareTargetChunks(async () => {
-        if (offset >= file.size) return null;
-        const end = Math.min(offset + TARGET_CHUNK_BYTES, file.size);
-        const chunk = new Uint8Array(await file.slice(offset, end).arrayBuffer());
-        if (chunk.length === 0) return null;
-        offset += chunk.length;
-        return chunk;
-      }, expected);
+      if (actual.length !== expected.length) return 'changed';
+      return equalByteSpan(actual, 0, expected, 0, actual.length) ? 'same' : 'changed';
     }
+    return await compareTargetChunks(async () => {
+      if (offset >= file.size) return null;
+      const end = Math.min(offset + TARGET_CHUNK_BYTES, file.size);
+      const chunk = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+      if (chunk.length === 0) return null;
+      offset += chunk.length;
+      return chunk;
+    }, expected);
   } catch {
     return 'unreadable';
   }
-  if (content === 'same') rememberHandleSnapshot(expected, file, handle);
-  return content;
 }
 
 export async function sourceTargetSizeProblem(handle: FileSystemFileHandle, expectedLength: number): Promise<Exclude<SourceTargetContent, 'same'> | undefined> {
