@@ -15,7 +15,7 @@ import { scanSourceSlots, type SourceSlots } from './sourceSlots';
 import type { ForeignReferences } from './changeList';
 import { foreignReferences } from './foreignReferences';
 
-export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
+export { IFC_FOREIGN_SCAN_MAX_BYTES } from './stepScanner';
 
 /** De keuze van de lezer (§4.2 stap 1) als stukindexen in bronvolgorde. */
 interface ForeignScanSelection {

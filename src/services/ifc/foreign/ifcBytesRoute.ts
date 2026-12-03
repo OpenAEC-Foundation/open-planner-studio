@@ -81,6 +81,7 @@ async function currentRoute(
   const result = await readIFCWithXerReconstruction(text, labels, {
     ...xerOptions(opts), literalStepQuotes: quoteOptions?.literalStepQuotes,
     literalStepQuoteOverrides: quoteOptions?.literalStepQuoteOverrides,
+    ...(fallback.kind === 'te-groot' ? { stepQuoteScanMaxBytes: opts.maxBytes } : {}),
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };

@@ -164,6 +164,15 @@ for (const [label, text, want] of [
     });
   }
 }
+await check('quotecontrole bij te grote UTF-8-terugval weigert onopgeloste tekstgrenzen', async () => {
+  const text = source.replace(`'${original}'`, "'é Pad C:\\S\\'");
+  const data = enc.encode(text);
+  assert(data.length > text.length, 'de fixture maakt het verschil tussen bytes en code-eenheden zichtbaar');
+  const reason = (error: unknown) => (error as { reason?: string }).reason === 'onduidelijke-tekstgrenzen';
+  assert.throws(() => readIFC(text, {}, { stepQuoteScanMaxBytes: data.length - 1 }), reason);
+  await assert.rejects(() => readIfcBytes(data, {}, { maxBytes: data.length - 1 }), reason);
+  assert(readIFC(text, {}, { stepQuoteScanMaxBytes: data.length }).tasks.some(task => task.name === 'é Pad C:\\S\\'));
+});
 await check('tolerante quotegrenzen bij expliciete literalStepIds-route', () => {
   const text = source.replace(`'${original}'`, "'Pad C:\\S\\'");
   const opened = readIFC(text, {}, { literalStepIds: new Set() });

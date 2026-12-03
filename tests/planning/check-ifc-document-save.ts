@@ -1126,6 +1126,8 @@ await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de bas
 for (const [label, fixture, stepId, before, after, taskName, taskDescription] of [
   ["oude taak in gemengd IFC", "oud-eigen-0.1-plus-model.ifc", 42, "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Set up site',$,",
     "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Path C:\\S\\''/* original task title' /* trailing comment */,$,", "Path C:\\S\\'/* original task title", ""],
+  ["oude taak met een regelafbreking in gemengd IFC", "oud-eigen-0.1-plus-model.ifc", 42, "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Set up site',$,",
+    "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Path C:\\S\\\n''/* original task title' /* trailing comment */,$,", "Path C:\\S\\\n'/* original task title", ""],
   ["letterlijk pad gevolgd door een hekje in de omschrijving", "eigen-plus-model.ifc", 51, "#51=IFCTASK('2bl5huCqaJNQoiPDoJLdX4',#6,'Set up site',$,",
     "#51=IFCTASK('2bl5huCqaJNQoiPDoJLdX4',#6,'Pad C:\\S\\','detail #987654',", "Pad C:\\S\\", "detail #987654"],
 ] as const) {
@@ -1158,6 +1160,50 @@ for (const [label, fixture, stepId, before, after, taskName, taskDescription] of
     } finally { unregister(); browser.dispose(); handleFiles.delete(name); await clearRecovery(); }
   });
 }
+
+await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie met commentaar op ENDSEC', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const literalName = "Pad C:\\S\\";
+  const changedTitle = valid.replace("'CPT soundings & soil investigation'", `'${literalName}'`);
+  assert.notEqual(changedTitle, valid);
+  const change = changedTitle.replace('ENDSEC;\nEND-ISO-10303-21;', [
+    'ENDSEC/* einde eerste sectie */;',
+    'DATA;',
+    "#99991=IFCPROPERTYSINGLEVALUE('Baselines',$,IFCTEXT('[]'),$);",
+    "#99992=IFCPROPERTYSET('3TQ8p6p2SJWFd0MwwUOdr_',#6,'OPS_Baselines',$,(#99991));",
+    "#99993=IFCRELDEFINESBYPROPERTIES('0XgREwXgKPNUvSDU8q0bcJ',#6,$,$,(#47),#99992);",
+    'ENDSEC;', 'END-ISO-10303-21;',
+  ].join('\n'));
+  assert.notEqual(change, changedTitle);
+  const name = 'eerste-data-baselines.ifc';
+  const fake = new FakeHandle(name), handle = fake as unknown as FileSystemFileHandle;
+  const data = new TextEncoder().encode(change);
+  handleFiles.set(name, data);
+  const browser = browserDownload();
+  const { createAppStoreContext } = await loadStore();
+  const open = async (content: string) => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: false }; });
+    await store.getState().openOpenedFile({ name, content, ref: { kind: 'handle', handle } });
+    assert.equal(store.getState().fileHandle, handle, 'het document is met de gewone bestandsroute geopend');
+    return store;
+  };
+  try {
+    const store = await open(change);
+    const opened = store.getState();
+    const baselineIds = opened.baselines.map(item => item.id);
+    assert(opened.tasks.some(task => task.name === literalName));
+    opened.setProject({ description: 'Bewerking bij de eerste DATA-sectie' });
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+    assert.equal(browser.downloads.length, 0);
+    const reopened = (await open(new TextDecoder().decode(fileOf(name)))).getState();
+    assert.equal(reopened.project.description, 'Bewerking bij de eerste DATA-sectie');
+    assert.equal(reopened.baselines.length, 2, 'de tweede DATA-sectie wist de twee baselines niet');
+    assert.deepEqual(reopened.baselines.map(item => item.id), baselineIds);
+  } finally { browser.dispose(); handleFiles.delete(name); }
+});
 
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();

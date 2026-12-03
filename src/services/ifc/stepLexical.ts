@@ -26,6 +26,22 @@ export function stepString(state: StepStringState, c: number, literal = false): 
   }
 }
 
+const STEP_SHIFT_APOSTROPHE_TAIL = [0x53, 0x5c, 0x27] as const;
+
+export function stepShiftApostropheAt(text: string | Uint8Array, at: number): boolean {
+  let i = at + 1;
+  for (const expected of STEP_SHIFT_APOSTROPHE_TAIL) {
+    let c = typeof text === 'string' ? text.charCodeAt(i) : text[i];
+    while (isStepControl(c)) {
+      i++;
+      c = typeof text === 'string' ? text.charCodeAt(i) : text[i];
+    }
+    if (c !== expected) return false;
+    i++;
+  }
+  return true;
+}
+
 export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
   let state = StepStringState.Text;
   let quote = -1;

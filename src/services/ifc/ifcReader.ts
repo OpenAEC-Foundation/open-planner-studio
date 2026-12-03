@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { stepShiftApostropheAt, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
@@ -27,7 +27,7 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
-import { scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError } from './foreign/stepScanner';
+import { IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError } from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -93,6 +93,7 @@ export interface IfcReadOptions {
   literalStepIds?: ReadonlySet<string>;
   literalStepQuotes?: boolean;
   literalStepQuoteOverrides?: ReadonlySet<string>;
+  stepQuoteScanMaxBytes?: number;
   planningTaskStepIds?: ReadonlySet<string>;
   stepIdsOut?: Record<string, string>;
   unusedAssignmentKeysOut?: Map<string, string[]>;
@@ -154,8 +155,9 @@ export function readIFC(
   const given = options.stepGrammarForContent;
   const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
-  const stepQuotes = options.literalStepQuotes === undefined && content.includes("\\S\\'")
-    ? scanEntityQuoteOverrides(content) : undefined;
+  const stepQuotes = options.literalStepQuotes === undefined && hasStepShiftApostrophe(content)
+    ? scanEntityQuoteOverrides(content, Math.min(options.stepQuoteScanMaxBytes ?? IFC_FOREIGN_SCAN_MAX_BYTES, IFC_FOREIGN_SCAN_MAX_BYTES))
+    : undefined;
   const literalStrings = options.literalStepQuotes ?? stepQuotes?.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
   const quoteOverrides = options.literalStepQuoteOverrides ?? stepQuotes?.literalStepQuoteOverrides;
   const entities = parseSTEP(content, grammar, literalStrings, quoteOverrides);
@@ -890,8 +892,30 @@ export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGr
 
 const stepQuoteKey = (id: string) => id.replace(/^0+(?=[0-9])/, '');
 
-function scanEntityQuoteOverrides(content: string): Pick<IfcReadOptions,
+function hasStepShiftApostrophe(content: string): boolean {
+  for (let at = content.indexOf('\\'); at >= 0; at = content.indexOf('\\', at + 1)) {
+    if (stepShiftApostropheAt(content, at)) return true;
+  }
+  return false;
+}
+
+function fitsUtf8ScanBudget(content: string, limit: number): boolean {
+  if (content.length > limit) return false;
+  if (content.length * 3 <= limit) return true;
+  let size = 0;
+  for (const character of content) {
+    const code = character.codePointAt(0)!;
+    size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    if (size > limit) return false;
+  }
+  return true;
+}
+
+function scanEntityQuoteOverrides(content: string, limit: number): Pick<IfcReadOptions,
   'literalStepIds' | 'literalStepQuotes' | 'literalStepQuoteOverrides'> | undefined {
+  if (!fitsUtf8ScanBudget(content, limit)) {
+    throw new IfcParseError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'IFC-tekstgrenzen kunnen boven de scangrens niet worden vastgesteld.');
+  }
   try {
     const index = scanStep(new TextEncoder().encode(content));
     const overrides = new Set<string>();
@@ -949,7 +973,9 @@ function parseSTEPClassic(
       i = next > 0 ? next : i + 1;
       continue;
     }
-    if (c === CH_E && data.startsWith('ENDSEC;', i)) break;
+    if (c === CH_E && (data.startsWith(CLASSIC_DATA_END, i)
+      || (quoteOverrides && !isWordCode(data.charCodeAt(i - 1)) && data.startsWith('ENDSEC', i)
+        && data.charCodeAt(stepTriviaEnd(data, i + 'ENDSEC'.length, true)) === CH_SEMI))) break;
     i++;
   }
 

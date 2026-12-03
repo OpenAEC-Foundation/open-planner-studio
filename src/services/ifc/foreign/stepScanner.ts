@@ -1,6 +1,7 @@
-import { stepStringEnd, stepText } from '../stepLexical';
+import { stepShiftApostropheAt, stepStringEnd, stepText } from '../stepLexical';
 
 export const MAX_STEP_ID = 0x7fffffff;
+export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
 
 export const COMPLEX_TYPE = '(COMPLEX)';
 
@@ -575,7 +576,7 @@ const S_EINDE = 5;
 function shiftApostrophes(bytes: Uint8Array): number[] {
   const positions: number[] = [];
   for (let at = bytes.indexOf(0x5c); at >= 0; at = bytes.indexOf(0x5c, at + 1)) {
-    if (bytes[at + 1] === 0x53 && bytes[at + 2] === 0x5c && bytes[at + 3] === CH_QUOTE) positions.push(at);
+    if (stepShiftApostropheAt(bytes, at)) positions.push(at);
   }
   return positions;
 }
