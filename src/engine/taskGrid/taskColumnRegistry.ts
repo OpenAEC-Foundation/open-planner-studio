@@ -770,6 +770,7 @@ export function parseAssignmentWork(
   const pairs = assignmentPairs(text);
   if (pairs.length === 0) return failure('assignmentWork', text);
   const result = assignmentWorkTokens(task, ctx);
+  const pasted: TaskAssignmentToken[] = [];
   const tokenByAssignmentId = new Map(result.map(token => [token.assignmentId, token] as const));
   const seen = new Set<string>();
   for (const pair of pairs) {
@@ -788,7 +789,9 @@ export function parseAssignmentWork(
         if (seen.has(prior.id)) return failure('assignmentDuplicateId', prior.id);
         seen.add(prior.id);
         const token = tokenByAssignmentId.get(prior.id);
-        if (token) delete token.remainingWorkMinutes;
+        if (token && prior.remainingWorkMinutes !== undefined) {
+          pasted.push({ ...token, remainingWorkMinutes: shown });
+        }
         continue;
       }
       if (isCostAssignment(prior, ctx) && (typed === '—' || typed === '-')) continue;
@@ -803,15 +806,12 @@ export function parseAssignmentWork(
     if (seen.has(resolved.value.id)) return failure('assignmentDuplicateId', resolved.value.id);
     seen.add(resolved.value.id);
     const token = tokenByAssignmentId.get(resolved.value.id)!;
-    if (typed === workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) continue;
-    token.remainingWorkMinutes = Math.round(hours * 60);
-  }
-  if (beforePaste) {
-    for (const token of result) {
-      if (token.assignmentId === undefined || !seen.has(token.assignmentId)) delete token.remainingWorkMinutes;
+    if (typed !== workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) {
+      token.remainingWorkMinutes = Math.round(hours * 60);
     }
+    if (beforePaste) pasted.push(token);
   }
-  return success(result);
+  return success(beforePaste ? pasted : result);
 }
 
 function validateAssignmentWorkTokens(value: unknown, task: Task, ctx: TaskColumnContext): GridResult<unknown, readonly CellValidationError[]> {

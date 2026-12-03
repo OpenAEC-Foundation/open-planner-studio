@@ -5,6 +5,9 @@ import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import { createEmptyGridSelection, updateGridSelection } from '@/engine/taskGrid/selection';
 import {
@@ -1147,6 +1150,40 @@ function planAndCommitPaste(
       paste(id, [resources, remaining], ['Alpha', source].join('	')).ok, false);
     eq('Een weigering behoudt beide resources en maakt geen historiestap',
       [assignmentsOf(id).map(a => a.resourceId), S().historyEvents.length - history], [[alpha, beta], 0]);
+  }
+
+  const makeFixedRate = (name: string, rows: readonly (readonly [string, number])[]) => {
+    const id = S().addTask({ name, workRule: 'FIXED_RATE' });
+    const minutes = Math.max(...rows.map(([, work]) => work));
+    S().updateTask(id, { time: { ...task(id).time, durationUnit: 'hours', durationMinutes: minutes } });
+    for (const [resourceId] of rows) S().assignResource(id, resourceId, 1);
+    const workByResource = new Map(rows);
+    useAppStore.setState(s => {
+      for (const assignment of s.assignments) {
+        if (assignment.taskId === id) assignment.remainingWorkMinutes = workByResource.get(assignment.resourceId);
+      }
+    });
+    return id;
+  };
+  const copiedWork = ownWorkCopy(makeFixedRate('Bron restwerk', [[beta, 4800], [alpha, 3600]]));
+  const readBackNames: string[] = [];
+  for (const [source, sourceLabel] of [[copiedWork, 'Kopie'], ['Beta: 80; Alpha: 60', 'Tekst']] as const) {
+    for (const unchangedAlpha of [true, false]) {
+      const label = sourceLabel + (unchangedAlpha ? ' behoudt Alpha' : ' volgt bronvolgorde');
+      const target = makeFixedRate(label, unchangedAlpha ? [[beta, 3600], [alpha, 3600]] : [[alpha, 1200], [beta, 1200]]);
+      const workFor = (id: string) => assignmentsOf(target).find(a => a.resourceId === id)?.remainingWorkMinutes;
+      eq(label + ': plakken slaagt', paste(target, [remaining], source).ok, true);
+      eq(label + ': beide waarden zijn exact', [workFor(beta), workFor(alpha)], [4800, 3600]);
+      readBackNames.push(label);
+    }
+  }
+  const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  const reopenedResource = (name: string) => reopened.resources.find(resource => resource.name === name)?.id;
+  for (const name of readBackNames) {
+    const id = reopened.tasks.find(t => t.name === name)?.id;
+    const workFor = (resource: string) => reopened.assignments.find(a => a.taskId === id
+      && a.resourceId === reopenedResource(resource))?.remainingWorkMinutes;
+    eq(name + ': beide waarden blijven exact in IFC', [workFor('Beta'), workFor('Alpha')], [4800, 3600]);
   }
 
   const workText = 'Alpha: 24; Beta: 36';

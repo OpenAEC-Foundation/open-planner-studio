@@ -345,8 +345,10 @@ function planAssignmentWorkPaste(
   const beforePaste = taskBeforePaste
     ? { task: taskBeforePaste, context: contextBeforePaste, workByResource: workBeforePaste }
     : undefined;
+  const storedBeforePaste = new Set((contextBeforePaste.assignmentsByTaskId.get(write.taskId) ?? [])
+    .filter(assignment => assignment.remainingWorkMinutes !== undefined).map(assignment => assignment.resourceId));
   const current = descriptor.read(task, context) as readonly TaskAssignmentToken[];
-  const currentWork = new Map(current.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
+  const currentByResource = new Map(current.map(token => [token.resourceId, token] as const));
   let value: readonly TaskAssignmentToken[] | undefined;
   let previous: string | undefined;
   for (const source of write.sources) {
@@ -354,29 +356,31 @@ function planAssignmentWorkPaste(
     const parsed = parseAssignmentWork(source.text, task, localized, beforePaste);
     const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
     if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
-    const changedWork = new Map<string, number>();
+    const submitted = new Map<string, TaskAssignmentToken>();
     for (const { resourceId, remainingWorkMinutes } of validated.value as readonly TaskAssignmentToken[]) {
-      if (workBeforePaste.has(resourceId) &&
-        (remainingWorkMinutes === undefined || remainingWorkMinutes === workBeforePaste.get(resourceId))) continue;
-      if (!currentWork.has(resourceId)) {
+      const currentToken = currentByResource.get(resourceId);
+      const unchanged = workBeforePaste.has(resourceId)
+        && (remainingWorkMinutes === undefined || remainingWorkMinutes === workBeforePaste.get(resourceId));
+      if (!currentToken && !unchanged) {
         return { ok: false, errors: [locateError(validationError('readOnly'), source)] };
       }
-      if (remainingWorkMinutes !== undefined) changedWork.set(resourceId, remainingWorkMinutes);
+      if (currentToken && remainingWorkMinutes !== undefined && (!unchanged || storedBeforePaste.has(resourceId))) {
+        submitted.set(resourceId, { ...currentToken, remainingWorkMinutes });
+      }
     }
-    value = current.map(token => ({ ...token, remainingWorkMinutes: changedWork.get(token.resourceId) }));
-    const comparable = value.map(token =>
-      token.remainingWorkMinutes === undefined
-        ? { ...token, remainingWorkMinutes: currentWork.get(token.resourceId) }
-        : token);
-    const canonical = canonicalGridJson(comparable);
+    const work = [...submitted.values()];
+    const changed = work.some(token => token.remainingWorkMinutes !== currentByResource.get(token.resourceId)?.remainingWorkMinutes);
+    const canonical = changed ? canonicalGridJson(work) : '';
     if (previous !== undefined && canonical !== previous) {
       return { ok: false, errors: [locateError(validationError('conflictingDuplicate'), source)] };
     }
+    if (previous === undefined && changed) {
+      value = [...work, ...current.filter(token => !submitted.has(token.resourceId))
+        .map(token => ({ ...token, remainingWorkMinutes: undefined }))];
+    }
     previous = canonical;
   }
-  if (previous === undefined || previous === canonicalGridJson(current)) {
-    return { ok: true, value: null };
-  }
+  if (!value) return { ok: true, value: null };
   const planned = descriptor.planWrite(value, task, context);
   if (!planned.ok) return { ok: false, errors: planned.errors.map(error => locateError(error)) };
   const [assignment] = planned.value;
