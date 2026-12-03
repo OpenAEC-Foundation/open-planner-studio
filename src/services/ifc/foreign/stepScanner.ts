@@ -117,6 +117,7 @@ export let prepareStepTailSource: (index: StepIndex) => void;
 export let hasStepGlobalIdToken: (index: StepIndex, part: number) => boolean;
 
 type InEdges = readonly (readonly [source: number, argument: number])[];
+interface ArgumentCuts { readonly offsets: Int32Array; readonly positions: Int32Array }
 interface JoinedIncoming {
   readonly start: number;
   readonly end: number;
@@ -155,6 +156,7 @@ export class StepIndex {
   readonly #joinedIncoming = new Map<number, JoinedIncoming>();
   readonly #incomingByOffset: JoinedIncoming[] = [];
   readonly #tailArgs?: (string[] | null | undefined)[];
+  readonly #argumentCuts?: ArgumentCuts;
   #flat?: StepIndexData;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
@@ -172,7 +174,7 @@ export class StepIndex {
 
   /** @internal */
   constructor(parts: StepIndexData & { bytes: Uint8Array }, appended?: { from: number; tokens: string[][] },
-    prefix?: { index: StepIndex; offset: number; incoming: ReadonlyMap<number, InEdges> }) {
+    prefix?: { index: StepIndex; offset: number; incoming: ReadonlyMap<number, InEdges>; argumentCuts: ArgumentCuts }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -189,6 +191,7 @@ export class StepIndex {
     this.#inSource = parts.inSource;
     this.#inArg = parts.inArg;
     this.#prefix = prefix?.index;
+    this.#argumentCuts = prefix?.argumentCuts;
     if (prefix) this.#tailArgs = [];
     this.#first = this.#prefix ? this.#prefix.count - 1 : 0;
     this.#byteOffset = prefix?.offset ?? 0;
@@ -560,6 +563,26 @@ export class StepIndex {
     if (!this.isEntity(i) || this.type(i) === COMPLEX_TYPE) return undefined;
     const local = i - this.#first;
     const b = this.#bytes;
+    const cuts = this.#argumentCuts;
+    if (cuts) {
+      const { offsets, positions } = cuts;
+      const first = offsets[local], last = offsets[local + 1] - 1;
+      if (first < last) {
+        const from = positions[first], length = positions[last] - from;
+        const text = this.#utf8.decode(b.subarray(from, from + length));
+        if (text.length === length) {
+          const args: string[] = [];
+          let start = 0;
+          for (let at = first + 1; at <= last; at++) {
+            const end = positions[at] - from;
+            const token = text.slice(start, end).trim();
+            if (at < last || token) args.push(token);
+            start = end + 1;
+          }
+          return args;
+        }
+      }
+    }
     const p = openParenOf(b, this.#entStart[local]);
     const argsStart = p + 1;
     const literalQuotes = this.entityLiteralQuotes(i);
@@ -982,12 +1005,20 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   const outOff = new IntBuf(estimate + 1);
   const refRaw = new IntBuf(estimate * 3);
   const outArg = new IntBuf(estimate * 3);
+  const cutOffsets = append ? new IntBuf(estimate + 1) : undefined;
+  const cutPositions = append ? new IntBuf(estimate * 6) : undefined;
+  const pendingCuts: number[] = [];
+  let hasComments = false;
   const typeNames: string[] = [''];
   const typeIndex = new Map<string, number>([['', 0]]);
 
   const pushChunk = (k: number, s: number, e: number, es: number, tc: number, idn: number): number => {
     kind.push(k); start.push(s); end.push(e); entStart.push(es); typeCode.push(tc); idNum.push(idn);
     outOff.push(refRaw.length);
+    if (cutOffsets && cutPositions) {
+      cutOffsets.push(cutPositions.length);
+      if (k === KIND_ENTITEIT && !hasComments) for (const pos of pendingCuts) cutPositions.push(pos);
+    }
     return kind.length - 1;
   };
   const internType = (from: number, to: number): number => {
@@ -1022,6 +1053,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     const shifts = candidates?.shifts;
     let shift = shifts ? firstShiftAtOrAfter(shifts, at) : 0;
     pendingRefs.length = 0; pendingArgs.length = 0;
+    if (append) { pendingCuts.length = 0; hasComments = false; }
     let i = at + 1;
     let idValue = 0;
     lastIdTooLarge = false;
@@ -1050,12 +1082,15 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     let depth = 0;
     let arg = 0;
     const argDepth = complex ? 2 : 1;
+    const recordCuts = append !== undefined && !complex;
+    if (recordCuts) pendingCuts.push(i + 1);
     let closed = false;
     while (i < n) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
         const skip = skipQuotedOrComment(b, i, quoteMode);
         if (skip >= 0) {
+          if (recordCuts && c === CH_SLASH) hasComments = true;
           if (c === CH_QUOTE && shifts) {
             while (shift < shifts.length && shifts[shift] < i) shift++;
             if (!competingQuote && shifts[shift] < skip) {
@@ -1072,8 +1107,14 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
       else if (c === CH_RPAREN) {
         depth--;
         if (complex && depth === 1) arg++;
-        if (depth === 0) { i++; closed = true; break; }
-      } else if (c === CH_COMMA && depth === argDepth) arg++;
+        if (depth === 0) {
+          if (recordCuts) pendingCuts.push(i);
+          i++; closed = true; break;
+        }
+      } else if (c === CH_COMMA && depth === argDepth) {
+        if (recordCuts) pendingCuts.push(i);
+        arg++;
+      }
       else if (c === CH_SEMI) return -1;
       else if (c === CH_HASH) {
         let j = i + 1;
@@ -1250,6 +1291,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   if (headerIssue) throw headerIssue;
   pushChunk(KIND_STAART, pending, n, -1, 0, -1);
   outOff.push(refRaw.length);
+  if (cutOffsets && cutPositions) cutOffsets.push(cutPositions.length);
 
   const total = kind.length;
   const idNumArr = idNum.done();
@@ -1345,5 +1387,8 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
     lineEnding: append?.source.lineEnding ?? lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
     shiftApostrophes: candidates !== undefined,
-  }, undefined, append && { index: append.source, offset: append.offset, incoming: incoming! });
+  }, undefined, append && {
+    index: append.source, offset: append.offset, incoming: incoming!,
+    argumentCuts: { offsets: cutOffsets!.done(), positions: cutPositions!.done() },
+  });
 }
