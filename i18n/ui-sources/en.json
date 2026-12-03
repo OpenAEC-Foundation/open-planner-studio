@@ -2396,6 +2396,9 @@
     "dateMarkers.actualFinish": "34b5d84a50ecd2e5",
     "dateMarkers.constraint": "08818d0bf7a78164",
     "dateMarkers.legend": "da660992c5df3418",
+    "barDates.range": "4509f963949c91b6",
+    "barDates.from": "e53a39ac2bf0a2af",
+    "barDates.until": "1f6b0f7e403c0679",
     "duration.conversionProposal": "0c78538c9b564517",
     "duration.applyProposal": "d72e2dabaf78b895",
     "duration.keepCurrent": "9875fc1815c99e99"
@@ -2878,7 +2881,7 @@
     "studio.bars.onBars": "84c5baa065815b38",
     "studio.bars.names": "6aee9865d379a8a1",
     "studio.bars.dates": "7cb2f50c30500ecd",
-    "studio.bars.datesSub": "8c3e3d4630508047",
+    "studio.bars.datesSub": "2889868141a43c87",
     "studio.bars.completion": "8d82753ca8ae0e9f",
     "studio.bars.completionSub": "afac7c9194f9c261",
     "studio.bars.criticalSub": "f0af4adb70718596",
