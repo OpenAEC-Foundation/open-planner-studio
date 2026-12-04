@@ -503,7 +503,11 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   thread; so is an answer that does not fit the request (`resultFits`). The save routes treat that error as a failed save
   before any I/O (one notice, `ifcSaveWorkerFailed`). The worker loads `appStoreFactory.ts`, never `appStore.ts`; worker
   bundles get the headless-core boundary (`vite.config.ts`: `zustand` without React, `STUBBED` modules as throwing
-  stubs). Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
+  stubs). Only a document open can retain one authenticated scan in the merge worker. The open attempt releases its receipt
+  on exit unless the activation subscription claims it for the exact document source. During a replacement, recovery can reuse
+  a proven rename candidate for the same document, source version and snapshot input. If that candidate supplies the snapshot
+  during serialization, recovery aborts the competing serializer and resets its worker for the next job.
+  Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
   `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
   for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
