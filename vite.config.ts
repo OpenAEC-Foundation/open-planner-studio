@@ -48,6 +48,19 @@ function linkedPackageRoots(modules: string): string[] {
 import { worktreeRoot, readRecordedPort } from './scripts/dev-port.mjs';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { STUBBED, stubModuleSource, zustandWithoutReactSource } from './scripts/lib/headless-bundle.mjs';
+import { assertNoIfcComparison } from './scripts/lib/ifc-comparison-bundle.mjs';
+
+function ifcComparisonBoundary(): Plugin {
+  return {
+    name: 'ops-ifc-comparison-boundary',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const [file, output] of Object.entries(bundle)) {
+        if (output.type === 'chunk') assertNoIfcComparison(output.code, file);
+      }
+    },
+  };
+}
 
 /**
  * De grens van de workerbundels (#804 stap 4), dezelfde als die van de headless kern (`scripts/lib/headless-bundle.mjs`).
@@ -85,7 +98,7 @@ const PLATFORM_MODE = 'platform';
 const PLATFORM_OUT_DIR = 'dist-platform';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), ifcComparisonBoundary()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __OPS_IFC_MERGE_COMPARISON__: 'false',
@@ -104,7 +117,7 @@ export default defineConfig(({ mode }) => ({
   },
   // Web Workers (nivelleren op de achtergrond, `services/leveling/`): ES-modules, zodat een worker
   // die engine-code met dynamische imports meeneemt ook in de productiebuild bundelt.
-  worker: { format: 'es', plugins: () => [workerBoundary()] },
+  worker: { format: 'es', plugins: () => [workerBoundary(), ifcComparisonBoundary()] },
   server: {
     // Port comes from scripts/tauri-dev.mjs (OPS_DEV_PORT) so the desktop
     // window's devUrl always matches. strictPort makes a clash fail loudly
