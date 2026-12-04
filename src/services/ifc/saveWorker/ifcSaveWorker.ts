@@ -4,13 +4,10 @@ import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
-import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { taskRenameIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
-  MERGE_INTENT_VERSION,
-  type MergeIntentResult,
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
@@ -73,7 +70,6 @@ export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
   prepareRename?(document: string, source: IfcSource): Promise<boolean>;
-  compareMergeIntent?(document: string, source: string, opened: WriteIFCInput, current: IFCWriteInput): Promise<MergeIntentResult | null>;
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
   readonly generation: number;
@@ -97,7 +93,6 @@ interface Connection {
 interface SentInput {
   readonly version: number;
   readonly input: object;
-  readonly mergeSource?: string;
 }
 
 interface Stream {
@@ -216,13 +211,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     sent.set(document, { version: stream.version, input: stream.input });
   };
 
-  let comparisonSourceIsCurrent: (() => boolean) | undefined;
   const transfer = async (current: Connection, document: string, input: object, stop?: AbortSignal): Promise<InputDelta> => {
     for (;;) {
-      if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
-        && comparisonSourceIsCurrent && !comparisonSourceIsCurrent()) {
-        throw new IfcSaveWorkerError('transport', 'De mergebron is vervangen.');
-      }
       let stream = streams.get(document);
       if (!stream) {
         const from = sent.get(document) ?? null;
@@ -395,48 +385,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     try { current.port.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
 
-  const compareMergeIntent: NonNullable<IfcSaveWorker['compareMergeIntent']> = (document, source, opened, currentInput) => {
-    const revision = forgets.get(document);
-    const stillCurrent = () => !disposed && forgets.get(document) === revision;
-    return queue.run(async () => {
-      if (!stillCurrent()) return null;
-      const current = ensureConnection(false);
-      if (!current) return null;
-      comparisonSourceIsCurrent = stillCurrent;
-      try {
-        if (sent.get(document)?.mergeSource !== source) {
-          const delta = await transfer(current, document, opened);
-          if (!stillCurrent()) return null;
-          current.port.postMessage({ mergeIntentBaseline: { document, source, delta } } satisfies IfcSaveWorkerRequest);
-        }
-        const delta = await transfer(current, document, currentInput);
-        if (!stillCurrent()) return null;
-        const result = await current.transport.ask({ mergeIntent: {
-          version: MERGE_INTENT_VERSION, document, source, delta,
-        } }, data => {
-          if ('mirrorMissing' in data) return MIRROR_MISSING;
-          if ('intent' in data && data.intent.source === source && Array.isArray(data.intent.edits)) return data.intent;
-          return undefined;
-        }, { limitMs: 60_000 });
-        if (!stillCurrent()) return null;
-        if (result === MIRROR_MISSING) {
-          forget(document);
-          return null;
-        }
-        sent.set(document, { version: delta.version, input: currentInput, mergeSource: source });
-        return result;
-      } catch {
-        if (stillCurrent()) {
-          forget(document);
-          stopIfCurrent(current.transport, stoppedError());
-        }
-        return null;
-      } finally {
-        comparisonSourceIsCurrent = undefined;
-      }
-    });
-  };
-
   const worker: IfcSaveWorker = {
     compute,
     classifyIfcx,
@@ -453,6 +401,5 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     },
   };
   if (reuseMergeSource) worker.prepareRename = prepareRename;
-  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) Object.assign(worker, { compareMergeIntent });
   return worker;
 }
