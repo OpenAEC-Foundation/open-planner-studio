@@ -565,7 +565,7 @@ export function createFileAutoSaveController(deps: {
     }) : flush();
   };
   return {
-    flush: flushAfterPlacement(plain.flush),
+    flush: plain.flush,
     flushModels: flushAfterPlacement(models.flush),
     isSaving: () => plain.isSaving() || models.isSaving(),
     observe,
