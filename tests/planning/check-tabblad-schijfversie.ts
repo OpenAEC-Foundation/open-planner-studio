@@ -287,7 +287,7 @@ for (const route of ['opslagworker', 'hoofdthread', 'worker start niet'] as cons
         assert.deepEqual(known(store), onDisk(path), `ronde ${round}`);
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
         const ours = digests.filter(entry => entry.sha256 === known(store)!.sha256);
-        assert.deepEqual(ours.map(entry => entry.onDisk), [true], `ronde ${round}: één hash van de geschreven bytes, pas als ze op schijf staan`);
+        assert.deepEqual(ours.map(entry => entry.onDisk), [false], `ronde ${round}: één hash van de geschreven bytes, gestart vóór ze op schijf staan`);
       }
       assert.notDeepEqual(known(store), opened);
       if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && !('sha256' in result)), [true, true], 'de worker antwoordt zonder hash');
@@ -674,7 +674,7 @@ for (const route of ['opslagworker', 'hoofdthread'] as const) {
         assert.deepEqual(known(store), onDisk(path), `ronde ${round}`);
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
         const ours = digests.filter(entry => entry.sha256 === known(store)!.sha256);
-        assert.deepEqual(ours.map(entry => entry.onDisk), [true], `ronde ${round}: één hash van de geschreven bytes, pas als ze op schijf staan`);
+        assert.deepEqual(ours.map(entry => entry.onDisk), [false], `ronde ${round}: één hash van de geschreven bytes, gestart vóór ze op schijf staan`);
       }
       assert.notDeepEqual(known(store), opened);
       if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && !('sha256' in result)), [true, true], 'de worker antwoordt zonder hash');

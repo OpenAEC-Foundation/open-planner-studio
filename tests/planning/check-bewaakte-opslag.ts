@@ -101,6 +101,7 @@ class CountedFile extends File {
   override stream() { countRead(this.name); return super.stream(); }
 }
 let onSameEntry: (() => void) | null = null;
+let closeHeld: { reached: () => void; release: Promise<void>; fails: boolean; parts?: unknown[] } | null = null;
 class FakeHandle {
   readonly kind = 'file';
   constructor(readonly name: string) {}
@@ -118,11 +119,21 @@ class FakeHandle {
     return new CountedFile([new Uint8Array(data).buffer], this.name, { lastModified: lastModifiedOf(data) });
   }
   async createWritable() {
-    const name = this.name, parts: Uint8Array[] = [];
+    const name = this.name, parts: Uint8Array[] = [], given: unknown[] = [];
     return {
-      write: async (part: Uint8Array | string) => { parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part)); },
+      write: async (part: Uint8Array | string) => {
+        given.push(part);
+        parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part));
+      },
       abort: async () => {},
       close: async () => {
+        const held = closeHeld;
+        if (held) {
+          held.parts = given;
+          held.reached();
+          await held.release;
+          if (held.fails) throw new DOMException('schijf vol', 'QuotaExceededError');
+        }
         readsAtWrite.set(name, handleReads.get(name) ?? 0);
         const data = new Uint8Array(Buffer.concat(parts));
         if (stampClock) writtenAt.set(data, stampClock());
@@ -1283,6 +1294,63 @@ await check('Ctrl+S via de eigen handle met de flag aan: een fijne stempel van h
   };
   assert.equal(await readsAfterSave(() => Date.now(), 0), 0, 'fijne stempel binnen het eigen schrijven');
   assert.equal(await readsAfterSave(() => Math.floor(Date.now() / 1000) * 1000 - 3000, 1), 1, 'hele seconde: de bytecontrole blijft');
+});
+
+await check('hash naast het schrijven: de app hasht precies de bytes die hij schrijft terwijl het schrijven loopt, en kent de nieuwe versie pas als schrijven en hash klaar zijn; mislukt het schrijven, dan blijft de oude versie', async () => {
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: unknown[] = [];
+  let hashesDone = 0;
+  Object.defineProperty(subtle, 'digest', {
+    configurable: true,
+    value: (...args: Parameters<SubtleCrypto['digest']>) => {
+      hashed.push(args[1]);
+      return digest(...args).then(out => { hashesDone++; return out; });
+    },
+  });
+  const hold = (fails: boolean) => {
+    let reached!: () => void, release!: () => void;
+    const atClose = new Promise<void>(resolve => { reached = resolve; });
+    closeHeld = { reached, release: new Promise<void>(resolve => { release = resolve; }), fails };
+    return { atClose, release: () => release(), parts: () => closeHeld?.parts ?? [] };
+  };
+  try {
+    for (const route of ['Ctrl+S', 'Automatisch opslaan'] as const) {
+      for (const fails of [false, true]) {
+        const handle = newHandle(plainBytes());
+        const { store } = await openAt(handleRef(handle), plainBytes());
+        const before = known(store);
+        assert.deepEqual(before, print(plainBytes()), `${route}: het tabblad kent de geopende versie`);
+        edit(store);
+        hashed.length = 0;
+        const gate = hold(fails);
+        const controller = route === 'Automatisch opslaan' ? autoSave(store) : null;
+        const saving = controller ? controller.flush() : ctrlS(store).catch(() => false);
+        await gate.atClose;
+        const parts = gate.parts();
+        assert.equal(parts.length, 1, `${route}: één keer geschreven`);
+        assert.ok(hashed.includes(parts[0]), `${route}: de hash rekent op de buffer die geschreven wordt, al vóór het schrijven klaar is`);
+        const target = hashesDone + 1;
+        for (let i = 0; i < 100 && hashesDone < target; i++) await new Promise(resolve => setTimeout(resolve, 5));
+        await settled();
+        assert.deepEqual(known(store), before, `${route}: de hash is klaar, het schrijven nog niet: nog geen nieuwe versie`);
+        gate.release();
+        await saving;
+        await settled();
+        closeHeld = null;
+        if (fails) {
+          assert.deepEqual(onHandle(handle), print(plainBytes()), `${route}: niets geschreven`);
+          assert.deepEqual(known(store), before, `${route}: mislukt schrijven: de oude versie blijft`);
+          assert.equal(store.getState().isDirty, true, `${route}: het werk blijft ongeschreven`);
+        } else {
+          assert.deepEqual(known(store), print(parts[0] as Uint8Array), `${route}: de bekende versie is die van de geschreven bytes`);
+          assert.deepEqual(onHandle(handle), known(store), `${route}: en dat staat er`);
+        }
+      }
+    }
+  } finally {
+    closeHeld = null;
+    Reflect.deleteProperty(subtle, 'digest');
+  }
 });
 
 rmSync(dir, { recursive: true, force: true });
