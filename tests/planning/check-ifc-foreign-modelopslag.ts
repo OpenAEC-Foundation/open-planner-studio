@@ -6,6 +6,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { mergeProblems } from './ifcMergeKern';
 import { InProcessWorker } from './inProcessSaveWorker';
+import { followActivation } from './openingActivation';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
@@ -181,13 +182,16 @@ function tellendeOpeningsscan(source: IfcSource) {
   const rawModel = new TextEncoder().encode(model);
   const port = new InProcessWorker();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  let stopActivation = () => {};
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    const activation = await followActivation(store, worker);
+    stopActivation = activation.stop;
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'ongepland-worker.ifc', content: '', bytes: rawModel, ref: null });
     const { activeDocumentId, ifcSource } = store.getState();
     assert.ok(ifcSource);
-    assert.equal(await worker.bindOpeningSource!(activeDocumentId, ifcSource), false);
+    assert.equal(await activation.proof(), false);
     const preparations = () => (port.requests as IfcSaveWorkerRequest[])
       .flatMap(request => 'bindOpening' in request ? [request.bindOpening] : []);
     assert.equal(preparations().length, 1, 'een ongepland model maakt geen bewaakte openingsplanning');
@@ -206,11 +210,16 @@ function tellendeOpeningsscan(source: IfcSource) {
       source: ifcSource, input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true, keepRenameCandidate: true } }, port.mirrors);
     assert.ok('result' in response && response.result.kind === 'merge');
     const written = response.result.prepared.bytes;
+    assert.ok(!port.terminated && port.mirrors.sourceScans.has(activeDocumentId));
+    store.setState({ ifcSource: response.result.prepared.source });
+    await port.mirror(port.mirrorRequests.at(-1)!);
+    assert.equal(port.mirrors.sourceScans.has(activeDocumentId), false,
+      'Een vervangen documentbron geeft de vastgehouden openingsscan in de worker vrij.');
     assert(carriesPlanningStamp(written), 'de eerste eigen planning bewaart de WBS-keuze en krijgt een stempel');
     await store.getState().openOpenedFile({ name: 'ongepland-heropend.ifc', content: '', bytes: written, ref: null });
     const reopened = store.getState();
     assert.equal(reopened.tasks.length, input.tasks.length);
-    assert.ok(await worker.bindOpeningSource!(reopened.activeDocumentId, reopened.ifcSource!));
+    assert.ok(await activation.proof());
     assert.equal(preparations().length, 2);
     const task = reopened.tasks[0];
     reopened.updateTask(task.id, { name: 'Volgende bewerking' });
@@ -220,6 +229,7 @@ function tellendeOpeningsscan(source: IfcSource) {
     assert.ok(output.prepared?.source.renameProof && output.prepared.source.renameProof.checked !== 'full',
       'de volgende bewerking verlaat de bewaakte writer');
   } finally {
+    stopActivation();
     worker.dispose();
   }
 }
@@ -239,12 +249,15 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     return port;
   } });
   const commands = () => ports.flatMap(port => port.requests as IfcSaveWorkerRequest[]);
+  let stopActivation = () => {};
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    const activation = await followActivation(store, worker);
+    stopActivation = activation.stop;
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'model-na-opslag.ifc', content: '', bytes: file, ref: null });
     const state = store.getState(), source = state.ifcSource!;
-    const ready = await worker.bindOpeningSource!(state.activeDocumentId, source);
+    const ready = await activation.proof();
     assert.equal(ready, viaStamp);
     if (!ready) return;
     const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
@@ -354,7 +367,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.notDeepEqual(malicious, projected.rows);
     assert.equal(await placeVerifiedOwnedRows(base, layout, original, catalog,
       { ...projected, rows: malicious }, 'planning', false), undefined, 'Een structuurset mag niet naar een vreemd modelobject wijzen.');
-  } finally { worker.dispose(); }
+  } finally { stopActivation(); worker.dispose(); }
 }
 
 let enteringFull!: () => void;
@@ -368,6 +381,7 @@ class WaitingForFullProof extends InProcessWorker {
 }
 const pendingPort = new WaitingForFullProof();
 let initialPort = true;
+let stopEarlyActivation = () => {};
 const earlyWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
   if (!initialPort) return new InProcessWorker();
   initialPort = false;
@@ -375,10 +389,12 @@ const earlyWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: 
 } });
 try {
   const { store } = createAppStoreContext({ ifcSaveCompute: earlyWorker.compute, scanIfcForSave: earlyWorker.scanIfcForSave });
+  const activation = await followActivation(store, earlyWorker);
+  stopEarlyActivation = activation.stop;
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'model-zonder-stempel.ifc', content: '', bytes, ref: null });
   const state = store.getState(), source = state.ifcSource!;
-  const ready = earlyWorker.bindOpeningSource!(state.activeDocumentId, source);
+  const ready = activation.proof();
   await askedForFull;
   const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
   state.updateTask(task.id, { name: task.name + ' vroeg' });
@@ -388,7 +404,7 @@ try {
   assert.equal(await ready, false);
   assert.equal(result.prepared?.source.renameProof?.checked, 'full');
   assert.equal((await readIfcBytes(result.prepared!.bytes)).tasks.find(value => value.id === task.id)?.name, task.name + ' vroeg');
-} finally { earlyWorker.dispose(); }
+} finally { stopEarlyActivation(); earlyWorker.dispose(); }
 
 async function placeFixturePlanning(file: Uint8Array): Promise<Uint8Array> {
   const { store } = createAppStoreContext();
@@ -409,13 +425,16 @@ const stampedFixture = await placeFixturePlanning(bytes);
 for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging', 'hernoemen'] as const) {
   reseed(804);
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
+  let stopActivation = () => {};
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    const activation = await followActivation(store, worker);
+    stopActivation = activation.stop;
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'gebouwmodel.ifc', content: '', bytes: stampedFixture, ref: null });
     const before = store.getState(), source = before.ifcSource!;
     assert.ok(source.buildingModel, 'Het gebouwmodel opent via de bytes-route');
-    assert.ok(await worker.bindOpeningSource!(before.activeDocumentId, source), 'Gestempeld openingsbewijs voor het gebouwmodel');
+    assert.ok(await activation.proof(), 'Gestempeld openingsbewijs voor het gebouwmodel');
     const task = before.tasks.find(value => value.id === 'bm-leaf-0')!;
     let expected = 'task-structure';
     if (action === 'duur en F5') {
@@ -456,8 +475,7 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
       const savedGeneration = worker.generation;
       await store.getState().openOpenedFile({ name: 'gebouwmodel-opnieuw.ifc', content: '', bytes: saved, ref: null });
       assert.ok(worker.generation > savedGeneration, 'De heropening krijgt een verse opslagworker.');
-      const after = store.getState();
-      assert.ok(await worker.bindOpeningSource!(after.activeDocumentId, after.ifcSource!),
+      assert.ok(await activation.proof(),
         'De productieworker bevestigt het stempelbewijs na heropenen met een andere FILE_NAME-klok.');
     }
     if (action === 'duur en F5' || action === 'toevoegen') {
@@ -526,7 +544,7 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
         'Een nieuw grensdoel mag niet worden ingevoegd');
     }
     console.log('OK modelopslag ' + action);
-  } finally { worker.dispose(); }
+  } finally { stopActivation(); worker.dispose(); }
 }
 
 const { store } = createAppStoreContext();
@@ -547,14 +565,17 @@ const latinHeader = bytes.slice();
 const headerByte = Buffer.from(latinHeader).indexOf('CoordinationView');
 assert.ok(headerByte >= 0);
 latinHeader[headerByte] = 233;
+let stopLatinActivation = () => {};
 const latinPort = new InProcessWorker();
 const latinWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => latinPort });
 try {
   const { store: latinStore } = createAppStoreContext({ ifcSaveCompute: latinWorker.compute, scanIfcForSave: latinWorker.scanIfcForSave });
+  const latinActivation = await followActivation(latinStore, latinWorker);
+  stopLatinActivation = latinActivation.stop;
   latinStore.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await latinStore.getState().openOpenedFile({ name: 'gebouwmodel-latin1.ifc', content: '', bytes: await placeFixturePlanning(latinHeader), ref: null });
   const state = latinStore.getState(), source = state.ifcSource!;
-  assert.ok(await latinWorker.bindOpeningSource!(state.activeDocumentId, source));
+  assert.ok(await latinActivation.proof());
   const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
   state.addTask({ name: 'Taak met vreemde kop', parentId: task.parentId, position: { anchorId: task.id, where: 'below' } });
   const edited = buildWriteIFCInput(latinStore.getState(), 'merge');
@@ -562,7 +583,7 @@ try {
   assert.equal(result.prepared?.source.renameProof?.checked, 'task-structure');
   assert.ok(!result.prepared?.recoveryPlan, 'Een vreemde bestandskop mag de gewone herstelwriter niet vervangen');
   assert.equal(result.prepared?.bytes[headerByte], 233);
-} finally { latinWorker.dispose(); }
+} finally { stopLatinActivation(); latinWorker.dispose(); }
 
 const newerPlanning = readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url), 'utf8');
 const olderPlanning = newerPlanning.replace("IFCWORKTIME('Standard work week',", "IFCWORKTIME('Standaard werkweek',")

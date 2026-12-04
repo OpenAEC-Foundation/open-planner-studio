@@ -81,9 +81,7 @@ export interface OpenedScanReceipt {
   readonly release: () => void;
 }
 
-export type ScanIfcForSave = ((bytes: Uint8Array) => Promise<OpenedScanReceipt | undefined>) & {
-  release(bytes: Uint8Array): void;
-};
+export type ScanIfcForSave = (bytes: Uint8Array) => Promise<OpenedScanReceipt | undefined>;
 
 /** De scanner weigerde de invoer (ongeschikte of onvolledige STEP); de bytes-route valt dan terug (afwijking 7). */
 interface ForeignScanRefusal {
