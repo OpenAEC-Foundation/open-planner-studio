@@ -62,7 +62,7 @@ function defaultCreateWorker(): ForeignScanWorker | null {
 
 const hasForeignPart = (outcome: ForeignScanResult) => outcome.counts.C + outcome.counts.A + outcome.counts.V > 0;
 
-const isOpenedScan = (outcome: ForeignScanOutcome): outcome is OpenedForeignScanOutcome =>
+export const isOpenedScan = (outcome: ForeignScanOutcome): outcome is OpenedForeignScanOutcome =>
   !outcome.ok || ('stepElementLinks' in outcome && Array.isArray(outcome.stepElementLinks)
     && (hasForeignPart(outcome) ? 'sourceSlots' in outcome && isSourceSlots(outcome.sourceSlots) : !('sourceSlots' in outcome))
     && ((outcome as OpenedForeignScan).foreignReferences === undefined || (outcome as OpenedForeignScan).foreignReferences!.targets instanceof Int32Array));
