@@ -3,7 +3,7 @@ import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint } from '@/types/task';
 import { minuteModelWriteView } from '@/services/ifc/minuteModelWrite';
 import { isP6DialogDefaultLeveling } from '@/services/leveling/levelingInput';
-import { resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { effectiveSchedulingOptions, resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { Sequence, SequenceType } from '@/types/sequence';
 import { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import { Project } from '@/types/project';
@@ -35,7 +35,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { matchContoursToAssignments, MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
 import { contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdiValue } from '@/services/contourIo';
 import {
-  parseInstant, formatInstant, formatDate, isoDayOfWeek, MS_PER_DAY, MS_PER_MIN, parseDate, utcDayIndex,
+  parseInstant, formatDate, isoDayOfWeek, MS_PER_DAY, MS_PER_MIN, parseDate, utcDayIndex,
 } from '@/utils/dateUtils';
 import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
@@ -677,6 +677,7 @@ export function writeMSPDIWithReport(
       }
       return m.get(a.id);
     };
+    const placementOptions = effectiveSchedulingOptions(project);
     const engineCache = new Map<string, CalendarEngine>();
     const engineForTask = (task: Task): CalendarEngine => {
       return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
@@ -694,7 +695,7 @@ export function writeMSPDIWithReport(
       const dayItems = task && taskContour && computedStart(task)
         ? contourPeriodsToDayItems(
           engineForTask(task), resolveCalendar(task.calendarId, resourceCalendars, calendar),
-          parseInstant(computedStart(task)), taskContour.periods,
+          task, parseInstant(computedStart(task)), taskContour.periods, placementOptions,
         )
         : [];
 
@@ -726,8 +727,8 @@ export function writeMSPDIWithReport(
         lines.push(`${indent(3)}<TimephasedData>`);
         lines.push(`${indent(4)}<Type>${d.kind === 'actual' ? 2 : 1}</Type>`);
         lines.push(`${indent(4)}<UID>${uid}</UID>`);
-        lines.push(`${indent(4)}<Start>${dateTimeXmlText(formatInstant(d.start, 'hour'))}</Start>`);
-        lines.push(`${indent(4)}<Finish>${dateTimeXmlText(formatInstant(d.finish, 'hour'))}</Finish>`);
+        lines.push(`${indent(4)}<Start>${dateTimeXmlText(d.start.toISOString().slice(0, 19))}</Start>`);
+        lines.push(`${indent(4)}<Finish>${dateTimeXmlText(d.finish.toISOString().slice(0, 19))}</Finish>`);
         lines.push(`${indent(4)}<Unit>2</Unit>`);
         lines.push(`${indent(4)}<Value>${minutesToMspdiValue(d.workMinutes)}</Value>`);
         lines.push(`${indent(3)}</TimephasedData>`);

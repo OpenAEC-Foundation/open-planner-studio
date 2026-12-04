@@ -2,6 +2,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import type { PlacementOptions } from '@/engine/scheduler/workPlacement';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { absoluteItemsToContourPeriods, contourPeriodsToDayItems, type AbsoluteWorkItem } from '@/services/contourIo';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
@@ -32,6 +33,7 @@ export function mspdiReopensAsManual(
   assignments: readonly Pick<ResourceAssignment, 'taskId' | 'actualWorkMinutes'>[],
   calendar: WorkCalendar,
   resourceCalendars: WorkCalendar[],
+  options: PlacementOptions,
 ): boolean {
   const { scheduleStart, scheduleFinish, earlyStart, earlyFinish, actualStart, actualFinish, completion } = task.time;
   if (task.manuallyScheduled !== true || actualStart || actualFinish || (completion ?? 0) > 0) return false;
@@ -47,5 +49,5 @@ export function mspdiReopensAsManual(
   if (contours.some(c => c.periods.some(p => p.kind === 'actual' && p.workMinutes > 0))) return false;
   const taskCalendar = resolveCalendar(task.calendarId, resourceCalendars, calendar);
   const engine = new CalendarEngine(calendarForEngine(taskCalendar));
-  return contours.every(c => workKeepsPlacementFrom(engine, anchor, contourPeriodsToDayItems(engine, taskCalendar, anchor, c.periods)));
+  return contours.every(c => workKeepsPlacementFrom(engine, anchor, contourPeriodsToDayItems(engine, taskCalendar, task, anchor, c.periods, options)));
 }
