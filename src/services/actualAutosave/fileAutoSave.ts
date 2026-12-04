@@ -524,7 +524,7 @@ export function createFileAutoSaveController(deps: {
       const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(ui.featureFlags, format, output, bomData))
         : writtenFingerprint(ui.featureFlags, format, output);
       const place = async (pending: Promise<void> | null) => {
-        const placed: StampOut | null = fingerprintLater ? {} : null;
+        const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
         let unsettled = false;
         const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
         try {

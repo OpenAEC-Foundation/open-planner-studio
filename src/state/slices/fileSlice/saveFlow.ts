@@ -704,7 +704,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             const last = lastWriteCheck(state, write);
             let unsettled = false;
             const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
-            const placed: StampOut | null = fingerprintLater ? {} : null;
+            const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)

@@ -85,6 +85,7 @@ const handleFiles = new Map<string, Uint8Array>();
 const handleReads = new Map<string, number>();
 const writtenAt = new WeakMap<Uint8Array, number>();
 let handleClock = 0;
+let stampClock: (() => number) | null = null;
 const lastModifiedOf = (data: Uint8Array): number => {
   let at = writtenAt.get(data);
   if (at === undefined) writtenAt.set(data, at = ++handleClock);
@@ -121,7 +122,12 @@ class FakeHandle {
     return {
       write: async (part: Uint8Array | string) => { parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part)); },
       abort: async () => {},
-      close: async () => { readsAtWrite.set(name, handleReads.get(name) ?? 0); handleFiles.set(name, new Uint8Array(Buffer.concat(parts))); },
+      close: async () => {
+        readsAtWrite.set(name, handleReads.get(name) ?? 0);
+        const data = new Uint8Array(Buffer.concat(parts));
+        if (stampClock) writtenAt.set(data, stampClock());
+        handleFiles.set(name, data);
+      },
     };
   }
 }
@@ -1223,6 +1229,7 @@ await check('na het schrijven: een fijne stempel binnen het eigen schrijven bind
   assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 40), window), { bound: false, reads: 1 }, 'vóór het eigen schrijven en een andere inhoud');
   assert.deepEqual(await confirm(written, whole, window), { bound: true, reads: 1 }, 'hele seconde, dezelfde bytes');
   assert.deepEqual(await confirm(sameSizeChange(written), whole, window), { bound: false, reads: 1 }, 'hele seconde, andere bytes van dezelfde grootte');
+  assert.deepEqual(await confirm(sameSizeChange(written), whole, { from: whole - 20, to: whole + 20 }), { bound: false, reads: 1 }, 'hele seconde binnen het eigen schrijven: de bytecontrole blijft');
   assert.deepEqual(await confirm(written.subarray(1), fine(now - 3), window), { bound: false, reads: 0 }, 'fijn, maar een andere grootte');
   assert.deepEqual(await confirm(written, fine(now - 3)), { bound: true, reads: 1 }, 'zonder venster (pad): de bytecontrole blijft');
 });
@@ -1250,6 +1257,32 @@ await check('Ctrl+S met tekstuitvoer: de app zet de tekst één keer om en schri
   assert.ok(hashed.includes(encoded[0]), 'de hash rekent op de omgezette bytes zelf');
   assert.deepEqual(onHandle(handle), print(encoded[0]), 'op schijf staan die bytes');
   assert.deepEqual(known(store), print(encoded[0]), 'de bekende versie is die van die bytes');
+});
+
+await check('Ctrl+S via de eigen handle met de flag aan: een fijne stempel van het eigen schrijven leest het doel niet terug, een hele seconde leest het één keer', async () => {
+  const readsAfterSave = async (clock: () => number, expected: number) => {
+    const handle = newHandle(plainBytes());
+    const { store } = await openAt(handleRef(handle), plainBytes());
+    edit(store);
+    const frozen = Date.now;
+    let tick = frozen() + 3;
+    Date.now = () => (++tick % 1000 === 0 ? ++tick : tick);
+    stampClock = clock;
+    try {
+      assert.equal(await ctrlS(store), true);
+      await settled();
+    } finally {
+      stampClock = null;
+      Date.now = frozen;
+    }
+    assert.deepEqual(known(store), onHandle(handle), 'de bekende versie is wat er staat');
+    const after = () => (handleReads.get(handle.name) ?? 0) - readsUpToWrite(handle.name);
+    for (let i = 0; i < 60 && after() < expected; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    await settled();
+    return after();
+  };
+  assert.equal(await readsAfterSave(() => Date.now(), 0), 0, 'fijne stempel binnen het eigen schrijven');
+  assert.equal(await readsAfterSave(() => Math.floor(Date.now() / 1000) * 1000 - 3000, 1), 1, 'hele seconde: de bytecontrole blijft');
 });
 
 rmSync(dir, { recursive: true, force: true });

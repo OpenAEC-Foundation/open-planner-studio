@@ -205,8 +205,8 @@ await check('flag uit: leesopties, filters, slepen en de schrijftaak zijn die va
   assert.equal(outputFormat({ fileFormat: 'ifc' }, {}), 'ifc');
   assert.equal(outputFormat({ fileFormat: 'ifcx' }, {}), 'ifc', 'een IFCX-document schrijft met de flag uit nooit IFCX');
   assert.deepEqual(documentFileFilters(outputFormat({ fileFormat: 'ifc' }, {})), [{ name: 'IFC Files', extensions: ['ifc'] }]);
-  assert.equal(documentSaveCompute(computeIfcOutputHere, 'ifc'), computeIfcOutputHere, 'de schrijftaak is die van main');
-  assert.equal(documentSaveCompute(undefined, 'ifc'), computeIfcOutputHere, 'zonder worker rekent STEP hier, zoals main');
+  assert.equal(documentSaveCompute({}, computeIfcOutputHere, 'ifc'), computeIfcOutputHere, 'de schrijftaak is die van main');
+  assert.equal(documentSaveCompute({}, undefined, 'ifc'), computeIfcOutputHere, 'zonder worker rekent STEP hier, zoals main');
   const split = splitDroppedFiles([{ name: 'plan.ifcx', read: async () => { throw new Error('niet lezen'); } }], off);
   assert.deepEqual(split.refused, ['plan.ifcx']);
 });

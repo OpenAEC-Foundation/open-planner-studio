@@ -22,6 +22,7 @@ export type StampedTarget =
 export interface StampOut {
   later?: Promise<FileStamp | null>;
   written?: Uint8Array | string;
+  readonly from?: number;
 }
 
 export interface WrittenTarget {
