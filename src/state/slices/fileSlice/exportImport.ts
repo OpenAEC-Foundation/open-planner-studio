@@ -504,34 +504,50 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       create: place => place(),
     });
 
+  const openingScan = (options: FormatReadOptions) => {
+    const scan = options.ifcBytes ? runtime.scanIfcForSave : undefined;
+    if (!scan) return undefined;
+    let release: (() => void) | undefined;
+    options.scanIfcForSave = async bytes => {
+      const receipt = await scan(bytes);
+      release = receipt?.release;
+      return receipt;
+    };
+    return () => release?.();
+  };
+
   const openSiteChoice = async (choice: Extract<SiteOpenChoice, { kind: 'site' }>, labels?: ImportLabels) => {
     const readOptions = formatReadOptions();
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
-    const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
-    const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
-    if (choice.version === undefined && opened.readOnly) {
-      get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
-      offerFormatNotice(opened.name, opened.content);
-      await pushRecent({ kind: 'site', id: choice.id }, opened.name);
-      get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
-      return;
-    }
-    if (choice.version === undefined) {
-      const existing = opened.ref && oneTabPerFile(get().ui.featureFlags, parsed) && readFormatForFile(opened.name).canBeSaveTarget
-        ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
-      if (existing !== null) {
-        if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
-        switchToOpenDocument(get(), existing);
+    const releaseScan = openingScan(readOptions);
+    try {
+      const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
+      const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
+      if (choice.version === undefined && opened.readOnly) {
+        get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
+        offerFormatNotice(opened.name, opened.content);
+        await pushRecent({ kind: 'site', id: choice.id }, opened.name);
+        get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
+        return;
+      }
+      if (choice.version === undefined) {
+        const existing = opened.ref && oneTabPerFile(get().ui.featureFlags, parsed) && readFormatForFile(opened.name).canBeSaveTarget
+          ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
+        if (existing !== null) {
+          switchToOpenDocument(get(), existing);
+          await pushRecent(opened.ref, opened.name);
+          return;
+        }
+        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version });
+        offerFormatNotice(opened.name, opened.content);
         await pushRecent(opened.ref, opened.name);
         return;
       }
-      get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version });
+      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
       offerFormatNotice(opened.name, opened.content);
-      await pushRecent(opened.ref, opened.name);
-      return;
+    } finally {
+      releaseScan?.();
     }
-    get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
-    offerFormatNotice(opened.name, opened.content);
   };
 
   const readLocalRef = async (
@@ -884,9 +900,11 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     openOpenedFile: async (opened, labels, options) => {
+      const readOptions = formatReadOptions();
+      const releaseScan = openingScan(readOptions);
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
-        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
+        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -905,23 +923,18 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
-            if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
             switchToOpenDocument(get(), launchTabFor(get(), launched, read));
             return;
           }
         } else if (oneTab && opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
           const existing = openTabFor(get(), opened.ref, options?.lookup ?? null, read);
           if (existing !== null) {
-            if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
             switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);
             return;
           }
         }
-        if (options?.stale?.()) {
-          if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
-          return;
-        }
+        if (options?.stale?.()) return;
 
         get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
         offerFormatNotice(opened.name, opened.content);
@@ -930,6 +943,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       } catch (err) {
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
+      } finally {
+        releaseScan?.();
       }
     },
 
