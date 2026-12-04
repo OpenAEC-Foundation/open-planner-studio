@@ -31,14 +31,14 @@ export function giveSaveWorkerDocumentBases(
   };
   const unsubscribe = store.subscribe((state, previous) => {
     if (worker.forgetRename) {
-      const wasEnabled = ifcForeignContentEnabled(previous.ui.featureFlags);
-      const enabled = ifcForeignContentEnabled(state.ui.featureFlags);
-      if (wasEnabled && !enabled) {
+      const { featureFlags } = state.ui;
+      const oldFlags = previous.ui.featureFlags;
+      if (featureFlags !== oldFlags && ifcForeignContentEnabled(oldFlags) && !ifcForeignContentEnabled(featureFlags)) {
         for (const { id, payload } of state.getOpenDocumentPayloads()) {
           if (payload.ifcSource?.foreign) worker.forgetRename(id);
         }
-      } else if (enabled && state.activeDocumentId === previous.activeDocumentId
-        && previous.ifcSource?.foreign && state.ifcSource !== previous.ifcSource) {
+      } else if (previous.ifcSource?.foreign && state.ifcSource !== previous.ifcSource
+        && state.activeDocumentId === previous.activeDocumentId && ifcForeignContentEnabled(featureFlags)) {
         worker.forgetRename(state.activeDocumentId, state.ifcSource ?? undefined);
       }
     }
