@@ -1,6 +1,7 @@
 import { ifcGuid128, ifcObjectSeed, writeIfcProjection } from '../ifcWriter';
 import { PSET } from '../ifcPsets';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
+import { stepStringEnd } from '../stepLexical';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
@@ -10,6 +11,22 @@ import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES)\(')[0-3][0-9A-Za-z_$]{21}(',)/;
 const ifcGlobalId = /^[0-3][0-9A-Za-z_$]{21}$/;
+const fileNameHeader = 'FILE_NAME(';
+const nativeFileTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+function sameNativeHeaderLine(actual: string, written: string): boolean {
+  if (actual === written) return true;
+  if (!written.startsWith(fileNameHeader)) return false;
+  const nameEnd = stepStringEnd(written, fileNameHeader.length);
+  const timeStart = nameEnd + 3;
+  const timeEnd = stepStringEnd(written, timeStart - 1);
+  if (nameEnd < 0 || timeEnd < timeStart || actual.slice(0, timeStart) !== written.slice(0, timeStart)
+    || actual.slice(timeEnd) !== written.slice(timeEnd)) return false;
+  const time = actual.slice(timeStart, timeEnd);
+  if (!nativeFileTime.test(time)) return false;
+  const date = new Date(time + 'Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 19) === time;
+}
 
 export interface NativeRenameScope {
   readonly index: StepIndex;
@@ -116,7 +133,8 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
   const written = writeIfcProjection(opened, new Date(seconds * 1000));
   const header = written.header.slice(0, -1).split('\n'), footer = written.footer.slice(1).split('\n');
   if (actual.length !== header.length + entityCount + footer.length || written.lines.length !== foreignAt - first
-    || header.some((line, i) => line !== actual[i]) || footer.some((line, i) => line !== actual[header.length + entityCount + i])) return undefined;
+    || header.some((line, i) => !sameNativeHeaderLine(actual[i], line))
+    || footer.some((line, i) => line !== actual[header.length + entityCount + i])) return undefined;
   for (let i = 0; i < written.lines.length; i++) {
     if (!sameNativeLine(index, first + i, foreignAt, actual[header.length + i], written.lines[i])) return undefined;
   }
