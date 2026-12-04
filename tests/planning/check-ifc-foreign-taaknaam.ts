@@ -20,6 +20,12 @@ const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRange
   await import('./ifcTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
+
+const waitFor = async (ready: () => boolean, label: string) => {
+  for (let turn = 0; turn < 500 && !ready(); turn++) await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(ready(), label);
+};
 
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
 
@@ -162,6 +168,29 @@ try {
   assert.equal(committed.bytes.length, readFileSync(filepath).length);
   await flushRecoveryNow();
 
+  const active = app.getState().activeDocumentId;
+  const port = ports.at(-1)!;
+  app.getState().updateTask(leaf.id, { name: 'Dezelfde hernoeming na annuleren' });
+  const dialog = internals.invoke;
+  internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? null : dialog(...args);
+  try { await app.getState().saveFileAs(); } finally { internals.invoke = dialog; }
+  assert.ok(app.getState().isDirty);
+  assert.equal(app.getState().ifcSource, committed);
+  assert.ok(port.requests.at(-1) && 'rename' in port.requests.at(-1)!);
+  await waitFor(() => port.mirrors.renameCandidates.size === 0, 'De geannuleerde kandidaat is weggegooid.');
+  assert.equal(port.mirrors.get(active)?.rename?.sha256, committed.sha256);
+  const copy = await saveWorker.compute({ kind: 'merge', checkRename: true, source: committed,
+    input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, active);
+  assert.equal(copy.prepared?.source.renameProof?.checked, 'rename');
+  assert.equal(port.mirrors.renameCandidates.size, 0);
+  assert.equal(port.mirrors.get(active)?.rename?.sha256, committed.sha256);
+  await app.getState().saveFile();
+  assert.ok(port.requests.at(-1) && 'rename' in port.requests.at(-1)!, 'Dezelfde bewerking blijft compact na annuleren en een exportkopie.');
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
+  await waitFor(() => port.mirrors.get(active)?.rename?.sha256 === app.getState().ifcSource?.sha256,
+    'Pas de geplaatste bytes worden de bevestigde werkbron.');
+  console.log('OK geannuleerde Opslaan als en een exportkopie laten het bevestigde bewijs intact');
+
   for (const [id, label] of [[leaf.id, "Langer #55 ' met é"], [summary.id, 'Nieuwe WBS'], [leaf.id, 'Kort']] as const) {
     now += 1_000;
     const saved = app.getState().ifcSource!;
@@ -194,12 +223,19 @@ try {
     }
 
     const classification = classify(sourceIndex);
-    const pieces = renamePieces(saved, sourceIndex, classification, { id, name: label }, new Date());
+    const rename = { id, name: label };
+    const writtenAt = new Date();
+    const pieces = renamePieces(saved, sourceIndex, classification, rename, writtenAt);
     assert.ok(pieces);
     const candidate = writeTaskNameRanges(saved.bytes, pieces);
     const checkCandidate = (bytes: Uint8Array) =>
-      checkedRename(saved, sourceIndex, classification, bytes, input, expected.literalCalendarIds, pieces);
+      checkedRename(saved, sourceIndex, classification, bytes, input, expected.literalCalendarIds, rename, writtenAt);
     assert.ok(await checkCandidate(candidate));
+    for (const omitted of pieces) {
+      const incomplete = writeTaskNameRanges(saved.bytes, pieces.filter(piece => piece !== omitted));
+      assert.ok((await checkCandidate(incomplete)) === undefined,
+        `Een weggelaten ${sourceIndex.type(omitted.chunk)}-projectie mag geen hernoembewijs krijgen.`);
+    }
     const candidateIndex = scanForeignStep(candidate);
     candidate[candidateIndex.entityStart(candidateIndex.chunkOf(foreignId))] ^= 1;
     assert.equal(await checkCandidate(candidate), undefined);
@@ -256,7 +292,7 @@ try {
   const request: unknown = ports.at(-1)?.requests.at(-1);
   assert.ok(request && typeof request === 'object' && 'rename' in request && !('job' in request));
   assert.deepEqual(request.rename, { document: coldDocument, sha256: coldSource.sha256, schemaName: coldSource.schemaName,
-    edit: { id: summary.id, name: 'Eerste hernoeming na openen' } });
+    edit: { id: summary.id, name: 'Eerste hernoeming na openen' }, keepRenameCandidate: true });
   assert.deepEqual(new Uint8Array(readFileSync(coldPath)), firstOracle.bytes);
   assert.deepEqual(first.bytes, firstOracle.bytes);
   assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');
@@ -394,6 +430,49 @@ try {
     assert.equal(committed.ifcSource?.pendingSha256, undefined);
   }
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
+
+  const scheduled: (() => void)[] = [];
+  const drain = () => { while (scheduled.length) scheduled.shift()!(); };
+  const models = createAppStoreContext().store;
+  models.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await models.getState().openOpenedFile({ name: 'eerste.ifc', content: '', bytes: foreign, ref: null });
+  const modelA = models.getState().activeDocumentId;
+  const replay = new InProcessWorker('manual');
+  const scheduler = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => replay });
+  const unsubscribe = giveSaveWorkerDocumentBases(models, scheduler, action => { scheduled.push(action); });
+  try {
+    drain();
+    await waitFor(() => { drain(); return replay.requests.length === 1; }, 'De eerste modelvoorbereiding wacht op de worker.');
+    await models.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes: foreign, ref: null });
+    const modelB = models.getState().activeDocumentId;
+    assert.notEqual(modelA, modelB);
+    drain();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    drain();
+    assert.equal(replay.requests.length, 1, 'De tweede voorbereiding wacht op een vrije worker.');
+    replay.start();
+    await replay.answer(0);
+    await waitFor(() => { drain(); return replay.requests.length === 2; }, 'De tweede voorbereiding komt na het eerste antwoord terug.');
+    const next = replay.requests[1]!;
+    assert.ok('prepareRename' in next && next.prepareRename && typeof next.prepareRename === 'object'
+      && 'document' in next.prepareRename && next.prepareRename.document === modelB);
+    await replay.answer(1);
+    assert.ok(replay.mirrors.get(modelA)?.rename && replay.mirrors.get(modelB)?.rename);
+    models.getState().openAsDocument({ ...original, ifcSource: undefined }, { name: 'gewoon.ifc', ref: null });
+    models.setState(state => { state.ui.featureFlags = {}; });
+    assert.ok(replay.mirrorRequests.some(request => 'forget' in request && request.forget === modelA));
+    assert.ok(replay.mirrorRequests.some(request => 'forget' in request && request.forget === modelB));
+    await waitFor(() => replay.terminated, 'De worker zonder resterend modelbewijs stopt.');
+  } finally { unsubscribe(); scheduler.dispose(); }
+  console.log('OK twee geopende modellen krijgen elk hun beurt en uitzetten op een gewoon tabblad vergeet beide');
+
+  const expiringPort = new InProcessWorker();
+  const expiring = createIfcSaveWorker({ reuseMergeSource: true, mergeIndexLifetimeMs: 1, createWorker: () => expiringPort });
+  try {
+    assert.equal(await expiring.prepareRename!(coldDocument, coldSource), true);
+    await waitFor(() => expiringPort.terminated, 'De bevestigde bronindex vervalt ook zonder nieuwe bewerking.');
+  } finally { expiring.dispose(); }
+  console.log('OK een herbruikbare modelindex houdt een worker slechts tijdelijk vast');
 } finally {
   globalThis.Date = fullClock;
   unregisterRecovery();
