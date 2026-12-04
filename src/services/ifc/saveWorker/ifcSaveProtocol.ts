@@ -202,8 +202,9 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
 function verifiedEditSource(observed: IfcSource, proof: RenameIndex, fromOpen?: true): IfcSource | undefined {
   if (observed.detached) return undefined;
   const version = proof.sourceVersion;
-  if (version && version.sha256 === observed.sha256 && version.schemaName === observed.schemaName
-    && version.byteLength === observed.bytes.byteLength) {
+  if (version) {
+    if (version.sha256 !== observed.sha256 || version.schemaName !== observed.schemaName
+      || version.byteLength !== observed.bytes.byteLength) return undefined;
     rememberVerifiedSha256(observed.bytes, version.sha256);
     reusePlanningStampReceipt(observed.bytes, proof.stampReceipt);
   }
