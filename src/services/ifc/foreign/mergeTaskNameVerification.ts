@@ -215,15 +215,17 @@ function affectedForeignReferences(index: StepIndex, classes: Uint8Array, edits:
   return retained;
 }
 
-export async function verifyTaskRename(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
-  input: WriteIFCInput, writtenAt: Date, stepIds: IfcSource['stepIds'], literalCalendarIds: readonly string[]):
-  Promise<PreparedIfcWrite | undefined> {
-  if (stepIds !== source.stepIds && (Object.keys(stepIds).length !== Object.keys(source.stepIds).length
-    || Object.entries(stepIds).some(([seed, id]) => source.stepIds[seed] !== id))) return undefined;
-  const rename = source.opened && taskRenameIntent(source.opened, input);
-  const pieces = rename && renamePieces(source, index, classification, rename, writtenAt);
-  return pieces && (await checkedStepRewrites(source, index, classification, bytes, input, literalCalendarIds, pieces, 'rename'))?.prepared;
-}
+export const verifyTaskRename = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+  ? async (source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
+    input: WriteIFCInput, writtenAt: Date, stepIds: IfcSource['stepIds'], literalCalendarIds: readonly string[]):
+    Promise<PreparedIfcWrite | undefined> => {
+      if (stepIds !== source.stepIds && (Object.keys(stepIds).length !== Object.keys(source.stepIds).length
+        || Object.entries(stepIds).some(([seed, id]) => source.stepIds[seed] !== id))) return undefined;
+      const rename = source.opened && taskRenameIntent(source.opened, input);
+      const pieces = rename && renamePieces(source, index, classification, rename, writtenAt);
+      return pieces && (await checkedStepRewrites(source, index, classification, bytes, input, literalCalendarIds, pieces, 'rename'))?.prepared;
+    }
+  : undefined;
 
 export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameIndex, rename: TaskRename):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {

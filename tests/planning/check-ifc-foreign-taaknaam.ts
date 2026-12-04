@@ -7,6 +7,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
+import type { IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
@@ -19,7 +20,7 @@ const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/fore
 const { describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { prepareIfcWrite, checkMergeOutput } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRanges } =
-  await import('@/services/ifc/foreign/mergeTaskNameComparison');
+  await import('./ifcTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
@@ -54,18 +55,9 @@ console.log('OK een echte volledig gecontroleerde opslag en heropening leveren h
 const name = "Kort #42); \u6e2c\u8a66 ' \\";
 store.getState().updateTask(task.id, { name });
 const input = buildWriteIFCInput(store.getState(), 'merge');
-const edits = describeIfcEdits(base.source.opened, input);
-assert.deepEqual(edits, [{ kind: 'set', path: ['tasks', { id: task.id }, 'name'], value: name }]);
-const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
-const receipt = await (async () => {
-  try {
-    assert.ok(worker.compareMergeIntent);
-    return await worker.compareMergeIntent(store.getState().activeDocumentId, base.source.sha256, base.source.opened, input);
-  } finally { worker.dispose(); }
-})();
-assert.deepEqual(receipt?.edits, edits);
-assert.ok(receipt);
-const candidate = writeTaskNameCandidate(base, receipt.edits, Date.now());
+const edits: readonly IfcEdit[] = [{ kind: 'set', path: ['tasks', { id: task.id }, 'name'], value: name }];
+assert.deepEqual(describeIfcEdits(base.source.opened, input), edits);
+const candidate = writeTaskNameCandidate(base, edits, Date.now());
 if (candidate.kind !== 'candidate') assert.fail(`Geen kandidaat voor de hernoeming: ${candidate.reason}`);
 assert.equal(candidate.rewrites.length, 2);
 assert.ok(preservesTaskNameRanges(warmed.bytes, candidate.bytes, candidate.rewrites));
@@ -143,6 +135,7 @@ const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.comput
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
 const { verifyTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+assert.ok(verifyTaskRename);
 const { precomputeSha256 } = await import('@/services/xerSourceArchive');
 const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');

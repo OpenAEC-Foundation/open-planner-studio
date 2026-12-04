@@ -152,7 +152,7 @@ function entriesChange(old: Fields, next: Fields): { readonly entries: EntriesCh
   return { entries: sameOrder(expectedOrder(old, removed, set), keys) ? { set, removed } : { set, removed, order: keys } };
 }
 
-export function encodeInputDelta(mirror: Pick<MirroredInput, 'version' | 'input'> | null, input: object, version: number): InputDelta {
+export function encodeInputDelta(mirror: MirroredInput | null, input: object, version: number): InputDelta {
   if (mirror === null) return { base: null, version, change: { whole: input } };
   return { base: mirror.version, version, change: mirror.input === input ? null : diff(mirror.input, input) };
 }
