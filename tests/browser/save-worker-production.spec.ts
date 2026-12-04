@@ -70,7 +70,8 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       + `${[...chunks.values()].filter(k => k === 'dynamisch').length} dynamisch, ${Math.round(bytes.dynamisch / 1024)} KiB); `
       + `${modules.size} modules`);
     expect(forbidden, 'verboden modules in de worker, statisch of dynamisch').toEqual([]);
-    expect([...modules.keys()].some(path => path.endsWith('src/state/appStoreFactory.ts')), 'de storefabriek zit erin').toBe(true);
+    const factoryChunks = [...modules].find(([path]) => path.endsWith('src/state/appStoreFactory.ts'))?.[1];
+    expect([...(factoryChunks ?? [])], 'de storefabriek wordt pas dynamisch geladen bij de mergecontrole').toEqual(['dynamisch']);
     expect([...modules.keys()].some(path => path.endsWith('src/state/appStore.ts')), 'de singleton niet').toBe(false);
     expect([...modules.keys()].some(path => path.endsWith('node_modules/zustand/esm/vanilla.mjs')), 'zustand zonder React').toBe(true);
 
