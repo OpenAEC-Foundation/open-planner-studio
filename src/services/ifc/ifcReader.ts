@@ -1678,11 +1678,11 @@ function extractSequences(
   stepLog: Record<string, string> | undefined,
   lagHoursPerDay: (predId: string, succId: string) => number,
 ): Sequence[] {
-  const seqEntities = entities.filter(e => e.type === 'IFCRELSEQUENCE');
   const sequences: Sequence[] = [];
   const usedIds = new Set<string>();
 
-  for (const se of seqEntities) {
+  for (const se of entities) {
+    if (se.type !== 'IFCRELSEQUENCE') continue;
     const predRef = parseRef(se.args[SEQUENCE_SLOT.relatingProcess] || '');
     const succRef = parseRef(se.args[SEQUENCE_SLOT.relatedProcess] || '');
     if (!predRef || !succRef) continue;
@@ -1700,29 +1700,30 @@ function extractSequences(
       const lagEntity = entityMap.get(lagRef);
       if (lagEntity && lagEntity.type === 'IFCLAGTIME') {
         const lagValue = lagValueSlot(lagEntity.args);
-        const durType = (lagEntity.args[lagTimeSlots(lagEntity.args).durationType] || '').trim();
+        const elapsed = /ELAPSEDTIME/i.test(lagEntity.args[lagTimeSlots(lagEntity.args).durationType] || '');
         if (lagValue.kind === LAG_SLOT.ratio) {
           lagPercent = Math.round(parseFloat(lagValue.text) * 100 * 1e6) / 1e6;
         } else {
           const raw = stripQuotes(lagValue.text);
           const timeMinutes = isoDurationToMinutes(raw);
           if (timeMinutes != null) {
-            lagMinutes = timeMinutes + isoDurationLeadingDays(raw) * (/ELAPSEDTIME/i.test(durType) ? 1440 : lagHoursPerDay(predId, succId) * 60);
+            lagMinutes = timeMinutes + isoDurationLeadingDays(raw) * (elapsed ? 1440 : lagHoursPerDay(predId, succId) * 60);
             lagDays = 0;
           } else {
             lagMinutes = undefined;
             lagDays = parseDurationDays(lagValue.text, hoursPerDay);
           }
         }
-        if (/ELAPSEDTIME/i.test(durType)) lagUnit = 'ELAPSEDTIME';
+        if (elapsed) lagUnit = 'ELAPSEDTIME';
       }
     }
-    const dayRecord = dayMeasureLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
+    const sequenceGuid = stripQuotes(se.args[SEQUENCE_SLOT.globalId] || '');
+    const dayRecord = dayMeasureLags.get(sequenceGuid);
     if (dayRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === dayRecord[1]) {
       lagDays = dayRecord[0];
       lagMinutes = undefined;
     }
-    const exactRecord = exactMinuteLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
+    const exactRecord = exactMinuteLags.get(sequenceGuid);
     if (exactRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === exactRecord[1]) {
       lagMinutes = exactRecord[0];
     }
@@ -1737,7 +1738,7 @@ function extractSequences(
     if (lagUnit) seq.lagUnit = lagUnit;
     if (lagPercent !== undefined) seq.lagPercent = lagPercent;
     if (lagMinutes !== undefined) seq.lagMinutes = lagMinutes;
-    if (p6BoundarySequenceGuids.has(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''))) {
+    if (p6BoundarySequenceGuids.has(sequenceGuid)) {
       seq.p6StartAtPredecessorFinishBoundary = true;
     }
     sequences.push(seq);
@@ -3018,7 +3019,11 @@ function extractAssignments(
   const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
-  for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
+  const assignmentRelations = [
+    ...propertySetRelations(entities, entityMap, PSET.Timephased),
+    ...propertySetRelations(entities, entityMap, PSET.Assignments),
+  ];
+  for (const { pset, name: psetName, objectRefs } of assignmentRelations) {
 
     if (psetName === PSET.Timephased) {
       const windowProp = parseRefs(pset.args[4] || '')
@@ -3073,8 +3078,6 @@ function extractAssignments(
       continue;
     }
 
-    if (psetName !== PSET.Assignments) continue;
-
     const props = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))
       .filter((p): p is StepEntity => !!p && p.type === 'IFCPROPERTYSINGLEVALUE');
@@ -3119,11 +3122,11 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
   const placements: AssignmentPlacement[] = [];
   const groupsByTask = new Map<string, { count: number; resources: Map<string, AssignmentPlacement[]> }>();
 
-  for (const ae of assignEntities) {
+  for (const ae of entities) {
+    if (ae.type !== 'IFCRELASSIGNSTOPROCESS') continue;
     const taskRef = parseRef(ae.args[6] || '');
     if (!taskRef) continue;
     const taskId = taskStepIdMap.get(taskRef);
