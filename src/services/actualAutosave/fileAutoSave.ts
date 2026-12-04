@@ -37,7 +37,7 @@ import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
-import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename } from '@/utils/filePath';
 import { isBlockedByDialog } from '@/state/dialogStack';
@@ -174,6 +174,7 @@ export function createFileAutoSaveController(deps: {
   const writeModel = async (candidate: ActualAutoSaveCandidate): Promise<ActualAutoSaveWrite> => {
     let started = false;
     let outcome: ActualAutoSaveWrite | undefined;
+    let staged: PreparedIfcWrite | undefined;
     try {
       const step = await runYieldingProjectFileWrite<ModelRound>(async turn => {
         // Fixronde 2 van de review van #1033: het ritme geldt op het moment van de beurt, niet alleen bij het kiezen. Typte de
@@ -184,16 +185,17 @@ export function createFileAutoSaveController(deps: {
         // ze op haar beurt wachtte, dan telt dat ook als geweken (opnieuw na de volgende rustperiode).
         rhythm.roundStarted(candidate.id);
         started = true;
-        return turn.yielded.aborted ? 'yielded' : modelRound(candidate, turn);
+        return turn.yielded.aborted ? 'yielded' : modelRound(candidate, turn, prepared => { staged = prepared; });
       }, () => 'refused');
       outcome = typeof step === 'object' ? await step.afterQuestion : step;
       return outcome;
     } finally {
+      if (staged) deps.compute?.finishRename?.(candidate.id, undefined, staged.source);
       if (started) rhythm.roundEnded(candidate.id, outcome === true ? 'written' : outcome === 'yielded' ? 'yielded' : 'other');
     }
   };
 
-  const modelRound = async (candidate: ActualAutoSaveCandidate, turn: YieldingTurn): Promise<ModelRound> => {
+  const modelRound = async (candidate: ActualAutoSaveCandidate, turn: YieldingTurn, stage: (prepared: PreparedIfcWrite) => void): Promise<ModelRound> => {
     const { yielded } = turn;
     const current = payloadOf(candidate.id);
     if (!current) return false;
@@ -237,14 +239,15 @@ export function createFileAutoSaveController(deps: {
     let output: IfcOutput;
     try {
       output = await prepareIfcOutput({ ...current, ui: getState().ui }, buildWriteIFCInput(current, 'merge'), undefined,
-        job => compute(job, yielded));
+        job => compute(job.kind === 'merge' ? { ...job, keepRenameCandidate: true } : job, yielded, candidate.id));
     } catch (error) {
       // Geweken tijdens het rekenen: de worker stopte op ons verzoek. Geen fout en geen melding.
       if (yielded.aborted) return 'yielded';
       throw error;
     }
-    if (yielded.aborted) return 'yielded';
     const { prepared } = output;
+    if (prepared) stage(prepared);
+    if (yielded.aborted) return 'yielded';
     if (!prepared) return 'refused';
     const after = await guard();
     if (after) return after;
