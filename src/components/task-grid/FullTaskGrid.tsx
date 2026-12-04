@@ -15,7 +15,7 @@ import { TaskCellEditor } from './TaskCellEditor';
 import { RelationCellContent } from './RelationCellEditor';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { ContextMenu } from '@/components/canvas/ContextMenu';
-import { contextMenuBulk, contextMenuOutlineScope } from '@/components/canvas/contextMenuScope';
+import { contextMenuBulk, contextMenuOutlineScope, contextMenuRemovalScope } from '@/components/canvas/contextMenuScope';
 import { buildTrace } from '@/engine/taskGrid/trace';
 import { useTableRowDrag } from '@/components/panels/hooks/useTableRowDrag';
 import { useGanttRowDragBridge } from '@/components/canvas/ganttRowDragBridge';
@@ -46,11 +46,12 @@ import {
   type GridSelectionState,
 } from '@/engine/taskGrid/selection';
 import {
-  copyTaskGridSelection,
+  copyTaskGridSelectionWithExactLags,
   planTaskGridClear,
   planTaskGridPaste,
   type TaskGridClipboardEnvironment,
 } from '@/engine/taskGrid/clipboard';
+import { EXACT_LAG_CLIPBOARD_TYPE, readTaskGridExactLags } from '@/engine/taskGrid/exactLagClipboard';
 import type { TaskGridCommand } from '@/engine/taskGrid/navigation';
 import { isTreeMode } from '@/engine/view/visibleRows';
 import { applyColumnSort, columnSortState, sortFieldsByColumn, type ColumnSortAction } from '@/engine/view/columnSort';
@@ -1330,12 +1331,15 @@ export function TaskGridSurface({
           });
         }}
         onCopy={event => {
-          const copied = copyTaskGridSelection(clipboardEnvironment());
+          const copied = copyTaskGridSelectionWithExactLags(clipboardEnvironment());
           if (!copied.ok) return;
           event.preventDefault();
-          event.clipboardData.setData('text/plain', copied.value);
+          event.clipboardData.setData('text/plain', copied.value.text);
+          if (copied.value.exactLags) {
+            event.clipboardData.setData(EXACT_LAG_CLIPBOARD_TYPE, JSON.stringify(copied.value.exactLags));
+          }
           // Ook naar het app-brede takenklembord, voor plakken in een andere planning (issue #900).
-          copyTasks(undefined, copied.value);
+          copyTasks(undefined, copied.value.text);
         }}
         onPaste={event => {
           if (!finishEditing()) return;
@@ -1345,7 +1349,8 @@ export function TaskGridSurface({
             pasteTasks();
             return;
           }
-          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true });
+          const exactLags = readTaskGridExactLags(event.clipboardData.getData(EXACT_LAG_CLIPBOARD_TYPE), text);
+          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true, exactLags });
           if (!planned.ok) {
             setSurfaceError(validationMessage(planned.errors[0], 'taskGrid.validation.pasteNotPossible'));
             return;
@@ -1526,6 +1531,7 @@ export function TaskGridSurface({
           onDissolve={() => {
             if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
           }}
+          removalBlocked={!!contextMenu.task && contextMenuRemovalScope(contextMenu.task.id) === null}
           onAddTask={() => addAtEndAndEditName(false)}
           showViewItems={false}
           onInsertAbove={() => {

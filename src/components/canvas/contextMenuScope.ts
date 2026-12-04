@@ -11,10 +11,17 @@ import { localTodayIso } from '@/utils/dateUtils';
 import { planStoredProgressEdit } from '@/state/slices/taskSlice';
 import { progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { askActualStart, type ActualStartAnswers } from '@/state/pendingQuestion';
+import { selectionInView } from '@/state/relationActions';
 
 export function contextMenuOutlineScope(taskId: string): string[] {
   const selected = useAppStore.getState().selectedTaskIds;
   return selected.includes(taskId) ? selected : [taskId];
+}
+
+export function contextMenuRemovalScope(taskId: string): string[] | null {
+  const state = useAppStore.getState();
+  if (!state.selectedTaskIds.includes(taskId)) return [taskId];
+  return selectionInView(state) ? state.selectedTaskIds : null;
 }
 
 export const contextMenuBulk = {
@@ -124,10 +131,12 @@ export const contextMenuBulk = {
   },
 
   remove(taskId: string): void {
-    appTaskBulkActions.deleteTasksBulk(contextMenuOutlineScope(taskId));
+    const scope = contextMenuRemovalScope(taskId);
+    if (scope) appTaskBulkActions.deleteTasksBulk(scope);
   },
 
   dissolve(taskId: string): void {
-    appTaskBulkActions.dissolveTasksBulk(contextMenuOutlineScope(taskId));
+    const scope = contextMenuRemovalScope(taskId);
+    if (scope) appTaskBulkActions.dissolveTasksBulk(scope);
   },
 };
