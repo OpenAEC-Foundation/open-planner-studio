@@ -1296,7 +1296,7 @@ await check('Ctrl+S via de eigen handle met de flag aan: een fijne stempel van h
   assert.equal(await readsAfterSave(() => Math.floor(Date.now() / 1000) * 1000 - 3000, 1), 1, 'hele seconde: de bytecontrole blijft');
 });
 
-await check('hash naast het schrijven: de app hasht precies de bytes die hij schrijft terwijl het schrijven loopt, en kent de nieuwe versie pas als schrijven en hash klaar zijn; mislukt het schrijven, dan blijft de oude versie', async () => {
+await check('hash na het schrijven: de app hasht precies de buffer die hij schreef, pas als het schrijven geslaagd is, en kent de nieuwe versie pas daarna; mislukt het schrijven, dan hasht hij niet en blijft de oude versie', async () => {
   const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
   const hashed: unknown[] = [];
   let hashesDone = 0;
@@ -1328,20 +1328,22 @@ await check('hash naast het schrijven: de app hasht precies de bytes die hij sch
         await gate.atClose;
         const parts = gate.parts();
         assert.equal(parts.length, 1, `${route}: één keer geschreven`);
-        assert.ok(hashed.includes(parts[0]), `${route}: de hash rekent op de buffer die geschreven wordt, al vóór het schrijven klaar is`);
-        const target = hashesDone + 1;
-        for (let i = 0; i < 100 && hashesDone < target; i++) await new Promise(resolve => setTimeout(resolve, 5));
         await settled();
-        assert.deepEqual(known(store), before, `${route}: de hash is klaar, het schrijven nog niet: nog geen nieuwe versie`);
+        assert.ok(!hashed.includes(parts[0]), `${route}: zolang het schrijven loopt, hasht de app de buffer nog niet`);
+        assert.deepEqual(known(store), before, `${route}: het schrijven loopt nog: nog geen nieuwe versie`);
+        const done = hashesDone;
         gate.release();
         await saving;
         await settled();
         closeHeld = null;
         if (fails) {
           assert.deepEqual(onHandle(handle), print(plainBytes()), `${route}: niets geschreven`);
+          if (controller) assert.ok(!hashed.includes(parts[0]), `${route}: mislukt schrijven: geen hash`);
           assert.deepEqual(known(store), before, `${route}: mislukt schrijven: de oude versie blijft`);
           assert.equal(store.getState().isDirty, true, `${route}: het werk blijft ongeschreven`);
         } else {
+          assert.ok(hashed.includes(parts[0]), `${route}: de hash rekent op de buffer die geschreven is`);
+          assert.ok(hashesDone > done, `${route}: de hash liep na het schrijven`);
           assert.deepEqual(known(store), print(parts[0] as Uint8Array), `${route}: de bekende versie is die van de geschreven bytes`);
           assert.deepEqual(onHandle(handle), known(store), `${route}: en dat staat er`);
         }

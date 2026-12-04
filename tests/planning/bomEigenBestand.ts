@@ -1017,6 +1017,16 @@ export const keepsWhereMainOverwrote = (m: StepTrace, p: StepTrace): boolean => 
   && externOf(p) === 'byte voor byte' && p.outcome !== true && p.notices.length > 0
   && p.notices.every(n => n.startsWith('error:notifications.ifc'));
 
+export function hashedAfterPlacement(events: string): boolean {
+  const tokens = events ? events.split(' ') : [];
+  const placedAt = tokens.findIndex(token => PLACES.test(token));
+  return placedAt >= 0 && tokens.includes('hash-uitvoer') && tokens.every((token, i) => token !== 'hash-uitvoer' || i > placedAt);
+}
+
+export const keepsWhatLandsAfterOwnPlacement = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
+  && externOf(p) === 'byte voor byte' && m.outcome === true && p.outcome === true && p.fingerprint === 'anders'
+  && hashedAfterPlacement(p.events);
+
 export function differences(main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null): string[] {
   if (main.length !== pr.length) return [`aantal stappen ${main.length} ≠ ${pr.length}`];
   const out: string[] = [];
@@ -1026,8 +1036,10 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
     if (unreachedAfterProof(m, p) || unreachedAfterStamp(m, p)) { out.push(...unreachedDifferences(p)); return; }
     if (keepsWhereMainOverwrote(m, p)) return;
     const clearedBySetting = switched !== null && switched !== 'aan' && p.outcome !== true && p.fingerprint === 'geen';
+    const keptAfterPlacement = keepsWhatLandsAfterOwnPlacement(m, p);
     for (const field of ['step', 'outcome', 'notices', 'disk', 'fingerprint', 'dirty', 'extra'] as const) {
       if (field === 'fingerprint' && clearedBySetting) continue;
+      if (keptAfterPlacement && (field === 'disk' || field === 'fingerprint' || field === 'extra')) continue;
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }

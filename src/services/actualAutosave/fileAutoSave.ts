@@ -487,7 +487,7 @@ export function createFileAutoSaveController(deps: {
       // wordt niet overschreven. Eén doelscan; daarna beslist alleen nog de synchrone inhoudscontrole hieronder.
       const ownVerified = verifiedKnownTarget(start, candidate.ref!, current.ifcSource);
       const bomData = ownBomVersion ? withUtf8Bom(output.bytes ?? output.content) : null;
-      const bomHashing = bomData && output.bytes !== undefined ? writtenFingerprint(ui.featureFlags, format, output, bomData) : null;
+      const bomHashing = bomData && output.bytes !== undefined ? writtenFingerprint(ui.featureFlags, format, output, bomData)?.() ?? null : null;
       const writeDeps: WriteTargetDeps = {
         ...targetDeps, ...(format === 'ifcx' ? { writesIfcx: true, classifyIfcx: deps.classifyIfcx, knownVersion: !!ownVersion } : {}),
         ...(ownBomVersion ? { ownBomVersion } : {}),
@@ -521,9 +521,10 @@ export function createFileAutoSaveController(deps: {
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
-      const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
+      const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(ui.featureFlags, format, output, bomData))
+        : writtenFingerprint(ui.featureFlags, format, output);
       const place = async (pending: Promise<void> | null) => {
-        const placed: StampOut | null = hashing ? { from: Date.now() } : null;
+        const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
         let unsettled = false;
         const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
         try {
@@ -545,6 +546,7 @@ export function createFileAutoSaveController(deps: {
       const { written, placed } = round;
       if (replaced) return 'stale';
       if (!written) return false;
+      const hashing = fingerprintLater?.() ?? null;
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
       fingerprintPlaced(fingerprint, placed);
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.
