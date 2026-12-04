@@ -64,6 +64,8 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { MergeNeedsPhase2Error } from './mergeErrors';
+export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -166,19 +168,6 @@ export interface MergePhase2Case {
   readonly detail: string;
   /** Bij `niet-gedragen`: het verschil zelf (zie `LossDiff` in `lossCheck.ts`), zonder het interne stuknummer. */
   readonly field?: Omit<LossDiff, 'chunk'>;
-}
-
-/** Schrijven met dit vreemde deel kan pas veilig met fase 2. Er is niets geschreven. */
-export class MergeNeedsPhase2Error extends Error {
-  readonly code = 'merge-needs-phase2' as const;
-  readonly cases: readonly MergePhase2Case[];
-  constructor(cases: readonly MergePhase2Case[]) {
-    const kinds = new Map<MergePhase2Kind, number>();
-    for (const c of cases) kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
-    super(`merge-needs-phase2: ${[...kinds].map(([k, n]) => `${k} (${n})`).join(', ')}`);
-    this.name = 'MergeNeedsPhase2Error';
-    this.cases = cases;
-  }
 }
 
 interface WrittenPiece { readonly args: readonly string[]; readonly owned?: readonly string[] }

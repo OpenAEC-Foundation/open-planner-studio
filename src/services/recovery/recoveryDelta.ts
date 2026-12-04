@@ -169,7 +169,9 @@ export class RecoveryDeltaTracker {
           const prefetched = this.prefetched.get(document.id);
           this.prefetched.delete(document.id);
           const prepared = !tracked && prefetched && sameIFCSource(prefetched.source, document.source) ? await prefetched.snapshot : undefined;
-          const output = prepared ?? await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop));
+          const output = prepared ?? (document.source.ifcSource?.foreign
+            ? await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop))
+            : await serialize(document.source, tracked));
           const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
