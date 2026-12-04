@@ -7,7 +7,6 @@ import type { IFCSaveSource } from './ifcSaveInput';
 const written = new WeakMap<object, readonly string[]>();
 let mergeComparisonBaselines: WeakMap<IfcSource, WriteIFCInput> | undefined;
 
-/** Vergelijkproef: leg bij commit de schrijfkeuzes naast de invoer van deze bron. */
 export function rememberMergeComparisonBaseline({ source, literalCalendarIds }: PreparedIfcWrite): void {
   const opened = source.opened;
   if (!opened || literalCalendarIds.length === 0) return;
