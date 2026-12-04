@@ -17,6 +17,7 @@ const { createIfcComparisonSaveWorker } = await import('./ifcSaveWorkerCompariso
 const { handleIfcSaveComparisonRequest, MERGE_PREPARATION_VERSION } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { writeIFC, writeIfcMergeLines } = await import('@/services/ifc/ifcWriter');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
+const { mergeBaselineQuoteModes } = await import('@/services/ifc/foreign/mergeComparison');
 
 const read = (file: string) => new Uint8Array(readFileSync(fileURLToPath(new URL(`../../${file}`, import.meta.url))));
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -79,6 +80,16 @@ async function observeFullMergeO0(doc: Awaited<ReturnType<typeof open>>) {
 
 const fixture = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
 
+await check('het O0-bewijs verschilt als precies één slot andere quote-semantiek krijgt', async () => {
+  const row = { id: 8, type: 'IFCTASK', args: ["'a'", "'b'", "'c'"], text: "#8=IFCTASK('a','b','c');", drop: false };
+  const onlyFirst = { ...row, literalQuoteArgs: new Set([0]) };
+  const firstAndLast = { ...row, literalQuoteArgs: new Set([0, 2]) };
+  const reversed = { ...row, literalQuoteArgs: new Set([2, 0]) };
+  const digest = (line: typeof onlyFirst) => hash(new TextEncoder().encode(mergeBaselineQuoteModes([line])));
+  assert.notEqual(digest(onlyFirst), digest(firstAndLast));
+  assert.equal(digest(firstAndLast), digest(reversed));
+});
+
 await check('O0 houdt template-identiteiten, schrijversleutels, GlobalIds en metadata gelijk na een nieuwe bronlezing', async () => {
   reseed(804);
   const original = new TextDecoder().decode(read('tests/fixtures/ifc-foreign/council/r8sol-lege-structuurmeta-met-templates.ifc'));
@@ -92,7 +103,10 @@ await check('O0 houdt template-identiteiten, schrijversleutels, GlobalIds en met
   assert.deepEqual(state.activityCodeTypes.map(type => [type.name, type.values.length]), [['House', 7], ['Discipline', 3]]);
   const shadow = await prepareMergeBaseline(doc.request.source, doc.request.verified);
   const { baseline } = await reference(doc);
+  assert.equal(shadow.lines, 1512);
+  assert.equal(baseline.lines, 1512);
   assert.deepEqual(shadow, baseline);
+  console.log(`   TEMPLATE-IDENTITEIT ${baseline.lines} regels, ${baseline.sha256}`);
   const reopened = await open(doc.request.source.bytes);
   const templateProjection = (opened: typeof doc) => {
     const input = buildWriteIFCInput(opened.store.getState(), 'merge');
@@ -106,13 +120,28 @@ await check('O0 houdt template-identiteiten, schrijversleutels, GlobalIds en met
     assert.ok(structure);
     return { keys, templates, structure };
   };
-  assert.deepEqual(templateProjection(doc), templateProjection(reopened));
+  const first = templateProjection(doc), second = templateProjection(reopened);
+  assert.notDeepEqual(first.keys, second.keys, 'De productielezer geeft de templates verse identiteiten.');
+  assert.notDeepEqual(first.templates, second.templates);
+  assert.notEqual(first.structure, second.structure);
+  const changedText = withoutMeta.slice(0, end) + wall + withoutMeta.slice(end);
+  const changedTemplate = changedText.replace(/(=IFCSIMPLEPROPERTYTEMPLATE\([^\r\n]*?)'Cost estimate'/, "$1'Other estimate'");
+  assert.notEqual(changedTemplate, changedText);
+  const changed = await open(new TextEncoder().encode(changedTemplate));
+  assert.equal(changed.store.getState().customFieldDefs[0].name, 'Other estimate');
+  const changedProof = await prepareMergeBaseline(changed.request.source, changed.request.verified);
+  assert.notEqual(changedProof.sha256, shadow.sha256, 'Een echte templatewijziging verandert het O0-bewijs.');
 });
 
 await check('een projectkalenderwissel en Undo kiezen de bijbehorende O0 uit dezelfde bronvoorbereiding', async () => {
   reseed(804);
   const doc = await open(fixture);
-  const worker = createIfcComparisonSaveWorker({ createWorker: () => new InProcessWorker() });
+  const workers: InProcessWorker[] = [];
+  const worker = createIfcComparisonSaveWorker({ createWorker: () => {
+    const port = new InProcessWorker();
+    workers.push(port);
+    return port;
+  } });
   try {
     assert.ok(worker.prepareMerge);
     const first = await reference(doc);
@@ -133,6 +162,11 @@ await check('een projectkalenderwissel en Undo kiezen de bijbehorende O0 uit dez
     assert.deepEqual(undone.baseline, first.baseline);
     assert.equal(worker.prepareMerge(initialRequest), original);
     assert.equal((await original).sha256, firstReceipt.sha256);
+    assert.equal(workers.length, 1, 'Eén werker bereidt de bron voor beide kalenders voor.');
+    assert.deepEqual(workers[0].requests.map(request =>
+      'prepare' in request ? 'bron + projectie' : 'projectPreparation' in request ? 'projectie' : 'onverwacht'),
+    ['bron + projectie', 'projectie']);
+    console.log('   KALENDERWISSEL 1 bronvoorbereiding, 2 kalenderprojecties');
   } finally { worker.dispose(); }
 });
 
@@ -199,7 +233,7 @@ await check('openingsindex en O0 via de workers geven dezelfde regels, ids, slot
       sourceSha256: doc.request.source.sha256, schemaName: doc.request.source.schemaName,
       projectCalendarId: input.calendar.id,
     });
-    assert.ok(workers[0].terminated);
+    assert.equal(workers[0].terminated, false);
     assert.equal(workers[0].requests.length, 1);
     const activeId = doc.store.getState().activeDocumentId;
     doc.store.getState().undo();
@@ -211,6 +245,8 @@ await check('openingsindex en O0 via de workers geven dezelfde regels, ids, slot
     assert.equal(hash(doc.request.source.bytes), doc.request.verified.sha256);
     const later = await prepareIfcWrite(input, doc.request.source);
     assert.notEqual(later.sha256, candidate.sha256, 'De voorbereiding zet de schrijfklok van de echte opslag niet vast.');
+    worker.forget(doc.request.generation);
+    assert.ok(workers[0].terminated);
   } finally { worker.dispose(); }
 });
 

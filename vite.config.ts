@@ -48,6 +48,7 @@ function linkedPackageRoots(modules: string): string[] {
 import { worktreeRoot, readRecordedPort } from './scripts/dev-port.mjs';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { STUBBED, assertNoIfcSaveOracle, stubModuleSource, zustandWithoutReactSource } from './scripts/lib/headless-bundle.mjs';
+import { assertNoIfcComparison } from './scripts/lib/ifc-comparison-bundle.mjs';
 
 function ifcSaveOracleBoundary(): Plugin {
   return {
@@ -55,8 +56,10 @@ function ifcSaveOracleBoundary(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       for (const [file, output] of Object.entries(bundle)) {
-        if (output.type === 'chunk') assertNoIfcSaveOracle(file, output.code);
-        else if (file.endsWith('.js')) assertNoIfcSaveOracle(file, output.source.toString());
+        const code = output.type === 'chunk' ? output.code : file.endsWith('.js') ? output.source.toString() : undefined;
+        if (code === undefined) continue;
+        assertNoIfcSaveOracle(file, code);
+        assertNoIfcComparison(code, file);
       }
     },
   };

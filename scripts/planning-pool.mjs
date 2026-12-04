@@ -173,9 +173,18 @@ function runProcess(program, args, { cwd, env, logPath }) {
 }
 
 function bundleItems(items, esbuildArgs, root, logs) {
+  const comparison = new Set(readFileSync(join(root, 'tests/planning/ifc-comparison-checks.txt'), 'utf8').trim().split(/\r?\n/));
+  const groups = Map.groupBy(items.filter(item => item.src), item => comparison.has(basename(item.src)));
   const failed = new Map();
-  const todo = items.filter(item => item.src);
-  if (todo.length === 0) return failed;
+  for (const [compare, group] of groups) {
+    const args = [...esbuildArgs, `--define:__OPS_IFC_MERGE_COMPARISON__=${compare}`];
+    for (const [id, log] of bundleGroup(group, args, root, logs, Number(compare))) failed.set(id, log);
+  }
+  return failed;
+}
+
+function bundleGroup(todo, esbuildArgs, root, logs, group) {
+  const failed = new Map();
   const esbuild = join(root, 'node_modules/.bin/esbuild');
   const outDir = dirname(todo[0].out);
   const entries = todo.map(item => `${basename(item.out, '.mjs')}=${item.src}`);
@@ -186,7 +195,7 @@ function bundleItems(items, esbuildArgs, root, logs) {
     const single = spawnSync(esbuild, [item.src, ...esbuildArgs, `--outfile=${item.out}`],
       { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (single.status !== 0) {
-      const log = join(logs, `bundel-${i}.log`);
+      const log = join(logs, `bundel-${group}-${i}.log`);
       writeFileSync(log, `${single.stderr ?? ''}${single.stdout ?? ''}${single.error ? `${single.error.message}\n` : ''}`);
       failed.set(item.id, log);
     }

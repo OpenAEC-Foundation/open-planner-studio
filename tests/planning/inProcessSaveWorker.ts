@@ -55,7 +55,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     const thin = request.job && 'openingSha256' in request.job ? request.job : undefined;
     const rawSource = thin && this.mirrors.get(thin.document)?.mergeSourceScan?.authenticatedSource;
     const { response, transfer } = thin ? await handleIfcSaveRequest(request, this.mirrors, true)
-      : await handleIfcSaveComparisonRequest(request, this.mirrors);
+      : typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+        ? await handleIfcSaveComparisonRequest(request, this.mirrors) : await handleIfcSaveRequest(request, this.mirrors);
     if ('job' in request && !('mirrorMissing' in response)) {
       if (thin && rawSource) this.jobs.push({ kind: 'merge', checkRename: true, input: thin.input, source: rawSource });
       else if (!thin) this.jobs.push(await this.jobOf(request.job));
