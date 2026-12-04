@@ -1287,6 +1287,16 @@ function planAndCommitPaste(
     }
   }
 
+  const nameColumn = taskColumnId('task.name');
+  const finishedSource = makeTask();
+  eq('Voortgang plakken rondt de bron af', paste(finishedSource, [completion], '100%').ok, true);
+  const finishedCopy = copyTaskGridSelection(liveMultiRowEnvironment([finishedSource], [nameColumn, remaining]));
+  const finishedText = finishedCopy.ok ? finishedCopy.value : '';
+  const renamed = finishedText.replace(/^[^\t]*/, 'Nieuwe naam');
+  const renamedPaste = paste(finishedSource, [nameColumn, remaining], renamed);
+  eq('Het gekopieerde nul-restwerk van een voltooide taak blokkeert een nieuwe naam niet',
+    [renamedPaste.ok ? true : renamedPaste.errors.map(error => error.code), task(finishedSource).name], [true, 'Nieuwe naam']);
+
   const progressName = 'Voortgang na geplakt restwerk';
   const progressId = makeTask();
   S().updateTask(progressId, { name: progressName });

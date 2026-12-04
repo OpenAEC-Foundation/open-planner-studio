@@ -34,7 +34,10 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { matchContoursToAssignments, MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
 import { contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdiValue } from '@/services/contourIo';
-import { parseInstant, formatInstant } from '@/utils/dateUtils';
+import {
+  parseInstant, formatInstant, formatDate, isoDayOfWeek, MS_PER_DAY, MS_PER_MIN, parseDate, utcDayIndex,
+} from '@/utils/dateUtils';
+import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { invertRecord } from '@/utils/collections';
 import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
@@ -120,13 +123,86 @@ function dateTimeXmlText(iso: string): string {
   return escapeXml(toXmlDateTime(iso));
 }
 
+interface DatedWorkException {
+  name: string;
+  firstDay: number;
+  lastDay: number;
+  bands: { start: number; end: number }[];
+}
+
+const MIN_PER_DAY = MS_PER_DAY / MS_PER_MIN;
+
+function dayIndexOf(date: string): number {
+  return utcDayIndex(Date.parse(date));
+}
+
+export function datedWorkExceptions(cal: WorkCalendar): { exceptions: DatedWorkException[]; lost: boolean } {
+  const rules = cal.boundedWorkingTimes ?? [];
+  if (rules.length === 0) return { exceptions: [], lost: false };
+  let lost = rules.some(rule => !rule.startDate || !rule.endDate);
+  const exceptionDays = new Set<number>();
+  for (const exc of cal.workingExceptions ?? []) {
+    const first = utcDayIndex(parseDate(exc.startDate).getTime());
+    const last = utcDayIndex(parseDate(exc.endDate).getTime());
+    for (let day = first; day <= last; day++) exceptionDays.add(day);
+  }
+  const engine = new CalendarEngine(cal);
+  const nameByDay = new Map<number, string>();
+  for (const rule of rules) {
+    if (!rule.startDate || !rule.endDate || (rule.bands && rule.bands.length === 0)) continue;
+    const weekdays = rule.weekdays ?? [1, 2, 3, 4, 5, 6, 7];
+    for (let day = dayIndexOf(rule.startDate); day <= dayIndexOf(rule.endDate); day++) {
+      const date = new Date(day * MS_PER_DAY);
+      if (nameByDay.has(day) || !weekdays.includes(isoDayOfWeek(date))) continue;
+      if (exceptionDays.has(day) || engine.isHoliday(formatDate(date))) continue;
+      nameByDay.set(day, rule.name);
+    }
+  }
+  const exceptions: DatedWorkException[] = [];
+  for (const day of [...nameByDay.keys()].sort((a, b) => a - b)) {
+    const name = nameByDay.get(day)!;
+    const bands = engine.workBandsOfDay(new Date(day * MS_PER_DAY)).map(band => {
+      if (band.end <= MIN_PER_DAY || band.end - MIN_PER_DAY <= band.start) return band;
+      lost = true;
+      return { start: band.start, end: MIN_PER_DAY };
+    });
+    const previous = exceptions[exceptions.length - 1];
+    if (previous && previous.lastDay === day - 1 && previous.name === name
+      && day - previous.firstDay < MAX_HOLIDAY_RANGE_DAYS
+      && JSON.stringify(previous.bands) === JSON.stringify(bands)) {
+      previous.lastDay = day;
+    } else {
+      exceptions.push({ name, firstDay: day, lastDay: day, bands });
+    }
+  }
+  const total = exceptions.length + cal.holidays.length + (cal.workingExceptions?.length ?? 0);
+  if (total > MAX_CALENDAR_EXCEPTIONS) return { exceptions: [], lost: true };
+  return { exceptions, lost };
+}
+
+function writeWorkingTimes(
+  lines: string[],
+  indent: (level: number) => string,
+  level: number,
+  bands: readonly { start: number; end: number }[],
+): void {
+  lines.push(`${indent(level)}<WorkingTimes>`);
+  for (const b of bands) {
+    lines.push(`${indent(level + 1)}<WorkingTime>`);
+    lines.push(`${indent(level + 2)}<FromTime>${minutesToClock(b.start)}</FromTime>`);
+    lines.push(`${indent(level + 2)}<ToTime>${minutesToClock(b.end)}</ToTime>`);
+    lines.push(`${indent(level + 1)}</WorkingTime>`);
+  }
+  lines.push(`${indent(level)}</WorkingTimes>`);
+}
+
 function writeCalendarBlock(
   lines: string[],
   indent: (level: number) => string,
   cal: WorkCalendar,
   uid: number,
   isBaseCalendar: boolean,
-): void {
+): boolean {
   lines.push(`${indent(2)}<Calendar>`);
   lines.push(`${indent(3)}<UID>${uid}</UID>`);
   lines.push(`${indent(3)}<Name>${escapeXml(cal.name)}</Name>`);
@@ -168,7 +244,8 @@ function writeCalendarBlock(
   lines.push(`${indent(3)}</WeekDays>`);
 
   const workingExceptions = cal.workingExceptions ?? [];
-  if (cal.holidays.length > 0 || workingExceptions.length > 0) {
+  const { exceptions: dated, lost } = datedWorkExceptions(cal);
+  if (cal.holidays.length > 0 || workingExceptions.length > 0 || dated.length > 0) {
     lines.push(`${indent(3)}<Exceptions>`);
     for (const h of cal.holidays) {
       lines.push(`${indent(4)}<Exception>`);
@@ -192,22 +269,27 @@ function writeCalendarBlock(
       lines.push(`${indent(5)}<Name>${escapeXml(we.name)}</Name>`);
       lines.push(`${indent(5)}<Type>1</Type>`);
       lines.push(`${indent(5)}<DayWorking>1</DayWorking>`);
-      if (we.bands && we.bands.length > 0) {
-        lines.push(`${indent(5)}<WorkingTimes>`);
-        for (const b of we.bands) {
-          lines.push(`${indent(6)}<WorkingTime>`);
-          lines.push(`${indent(7)}<FromTime>${minutesToClock(b.start)}</FromTime>`);
-          lines.push(`${indent(7)}<ToTime>${minutesToClock(b.end)}</ToTime>`);
-          lines.push(`${indent(6)}</WorkingTime>`);
-        }
-        lines.push(`${indent(5)}</WorkingTimes>`);
-      }
+      if (we.bands && we.bands.length > 0) writeWorkingTimes(lines, indent, 5, we.bands);
+      lines.push(`${indent(4)}</Exception>`);
+    }
+    for (const exc of dated) {
+      lines.push(`${indent(4)}<Exception>`);
+      lines.push(`${indent(5)}<EnteredByOccurrences>0</EnteredByOccurrences>`);
+      lines.push(`${indent(5)}<TimePeriod>`);
+      lines.push(`${indent(6)}<FromDate>${dateTimeXmlText(formatDate(new Date(exc.firstDay * MS_PER_DAY)))}</FromDate>`);
+      lines.push(`${indent(6)}<ToDate>${dateTimeXmlText(formatDate(new Date(exc.lastDay * MS_PER_DAY)))}</ToDate>`);
+      lines.push(`${indent(5)}</TimePeriod>`);
+      lines.push(`${indent(5)}<Name>${escapeXml(exc.name)}</Name>`);
+      lines.push(`${indent(5)}<Type>1</Type>`);
+      lines.push(`${indent(5)}<DayWorking>1</DayWorking>`);
+      writeWorkingTimes(lines, indent, 5, exc.bands);
       lines.push(`${indent(4)}</Exception>`);
     }
     lines.push(`${indent(3)}</Exceptions>`);
   }
 
   lines.push(`${indent(2)}</Calendar>`);
+  return lost;
 }
 
 export function writeMSPDI(...args: Parameters<typeof writeMSPDIWithReport>): string {
@@ -225,7 +307,7 @@ export function writeMSPDIWithReport(
   baselines: Baseline[] = [],
   activeBaselineId: string | null = null,
   customTaskTypes: readonly CustomTaskType[] = [],
-): { xml: string; invalidXmlChars: number } {
+): { xml: string; invalidXmlChars: number; datedWorkTimesLost: number } {
   const costIds = new Set(resources.filter(r => r.type === 'COST').map(r => r.id));
   if (costIds.size > 0) {
     resources = resources.filter(r => !costIds.has(r.id));
@@ -376,9 +458,9 @@ export function writeMSPDIWithReport(
   } = exportCalendarLayout(tasks, calendar, resourceCalendars);
 
   lines.push(`${indent(1)}<Calendars>`);
-  writeCalendarBlock(lines, indent, calendar, 1, true);
+  let datedWorkTimesLost = writeCalendarBlock(lines, indent, calendar, 1, true) ? 1 : 0;
   for (const cal of libraryCalendars) {
-    writeCalendarBlock(lines, indent, cal, calUidMap.get(cal.id)!, false);
+    if (writeCalendarBlock(lines, indent, cal, calUidMap.get(cal.id)!, false)) datedWorkTimesLost++;
   }
   lines.push(`${indent(1)}</Calendars>`);
 
@@ -657,5 +739,5 @@ export function writeMSPDIWithReport(
   lines.push('</Project>');
 
   const { xml, replaced } = replaceInvalidXmlChars(lines.join('\n'));
-  return { xml, invalidXmlChars: replaced };
+  return { xml, invalidXmlChars: replaced, datedWorkTimesLost };
 }
