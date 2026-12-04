@@ -133,7 +133,12 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+let firstWorker = true;
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const instance = firstWorker ? port : new InProcessWorker();
+  firstWorker = false;
+  return instance;
+} });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
@@ -174,9 +179,8 @@ try {
       return await invoke(...args);
     } catch (error) { failure = error; throw error; }
   };
-  const preparing = worker.prepareRename!(document, source);
+  assert.ok(await worker.bindOpeningSource!(document, source));
   await app.getState().saveFile();
-  assert.ok(await preparing);
   if (failure) throw failure;
   assert.ok(!first && port.requests.some(request => 'taskStructure' in request));
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'task-structure');

@@ -376,13 +376,11 @@ startte niet). De gewone writer houdt zijn recht op overschrijven (`saveFileDial
 opslag); `saveNewBytesDialog` blijft de exclusieve route van de merge. Met de flag `ifcForeignContent` vraagt een
 documentopslag (Ctrl+S, Opslaan als, Automatisch opslaan; geen export) in de writer-job ook de SHA-256 van de bytes
 (`hashBytes`, `documentSaveCompute`); het antwoord draagt dan `sha256` en `resultFits` eist hem, en weigert hem zonder
-vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie. Terug worden
-uitvoerbuffers overgedragen als de worker ze niet voor een modelindex bewaart (`ifcSaveProtocol.ts`). Een voorbereide index
-voor Opslaan of Opslaan als wordt de bevestigde index nadat het document de bijbehorende bytes heeft vastgelegd.
-Annuleren en een exportkopie houden de bevestigde index in stand. Bij de eerste bewaarde index begint één termijn van
-15 seconden voor de worker. Een lopend verzoek mag aflopen, daarna stopt de worker. Zonder bruikbare modelindex stopt hij
-direct na de merge (knownbug 1936). De voorbereiding van het actieve model wacht op een vrije worker en wijkt zodra een
-voorgrondopslag begint. Uitzetten van de vlag ruimt ook de indexes van niet-actieve modellen op. Een inhoudelijke
+vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie. Terug draagt
+de worker de uitvoerbuffers en de eventuele index over (`ifcSaveProtocol.ts`). Het bronbewijs hoort bij de precieze
+vastgelegde bron van een document. De client bevestigt een kandidaat zodra de bestandsplaatsing en de bronwissel gelukt
+zijn. Annuleren en een exportkopie houden het bevestigde bewijs in stand. Sluiten, vervangen en uitzetten van de vlag
+ruimen het bijbehorende bewijs op. Een inhoudelijke
 fout komt aan als dezelfde foutsoort, een transportfout als `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). Meldt de
 worker geen `started` binnen de vaste starttijd (10 s, voor elke worker dezelfde), dan startte hij niet. Een gewoon verzoek
 rekent dan op de hoofdthread, zoals op main, en gewone verzoeken blijven daar de rest van de sessie; staat de flag de hele
