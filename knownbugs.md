@@ -1982,6 +1982,16 @@ en noem het in je rapport of PR-tekst.
       `offset` in `scripts/gen-core.ts` telt werkdag-offsets met `addBusinessDays` (`src/utils/dateUtils.ts`), dat alleen
       weekenden overslaat en de feestdagen van de voorbeeldkalender niet kent. Gezien in de code. — B
 
+2814. **Een MS Project XML-kalender waarin alle zeven weekdagen niet werken, opent met de standaardwerkweek.**
+      `applyCalendarBody` (`src/services/msproject/mspdiReader.ts`) zet `workDays` alleen als minstens één weekdag werkt;
+      anders blijft de werkweek van de nieuwe kalender staan (ma–vr 07:00–16:00). Gezien bij #1590: een IFC-kalender met
+      alleen een werkzaterdag, geëxporteerd naar MS Project XML en heropend, werkte daarna elke werkdag. De werkende
+      uitzondering staat wel in het bestand. Een lege week alleen zetten is niet genoeg: `CalendarEngine.hasWorkingDays`
+      telt werkende uitzonderingen niet, dus F5 weigert dan met `noWorkingDays`. — B
+2815. **De P6 XML- en XER-export schrijven geen datumgebonden werktijden (`boundedWorkingTimes`).** `p6xmlWriter.ts` en
+      `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
+      wel. Gezien in de code. — S
+
 ## Bibliotheek, bezetting, extensies, AI
 
 28. **Bezettingsoverzicht na een edit in het reeds geopende actieve project** mengt oude startdatums met
@@ -4906,12 +4916,6 @@ en noem het in je rapport of PR-tekst.
       datums, vanaf de begindatum; `holidayOrExceptionsNode` schrijft alleen die. De exportmelding geeft er geen regel
       voor. Proef uit de review van #1240: een uitzondering die op 12 januari 2000 eindigt, eindigde na heropenen op 8
       januari 2000; met de grens van 3660 datums hoort daar de begindatum 1 januari 1990 bij. — B
-
-2344. **Een lege WBS-rij uit P6 XML komt bij de volgende P6 XML-export terug als activiteit.**
-      `readP6XmlProject` (`src/services/p6/p6xmlReader.ts`) maakt van elke `<WBS>` een taak zonder `isSummary`, en een
-      `<WBS>` zonder kinderen houdt lege `childIds`. `writeP6XMLWithReport` schrijft een taak waarvoor `isLeafTask` waar
-      is als `<Activity>`, dus zo'n rij gaat bij de volgende export als activiteit en verliest haar WBS-identiteit. De
-      XER-lezer zet `isSummary` wel (`xerReader.ts`). Gelezen in de code. Issue #1242. — B
 
 2345. **Twee werkende uitzonderingen op één datum: in P6 XML wint de laatste, ook zonder eigen blokken.**
       `holidayOrExceptionsNode` (`src/services/p6/p6xmlWriter.ts`) zet per datum één element in een kaart; een latere

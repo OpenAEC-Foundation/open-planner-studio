@@ -35,7 +35,7 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { isTreeMode } from '@/engine/view/visibleRows';
 import { ContextMenu } from './ContextMenu';
-import { contextMenuOutlineScope, contextMenuBulk } from './contextMenuScope';
+import { contextMenuOutlineScope, contextMenuBulk, contextMenuRemovalScope } from './contextMenuScope';
 import { addTaskAtEnd } from '@/state/taskInsertActions';
 import { buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, seedNewHourTaskFinish } from '@/utils/taskDefaults';
 import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
@@ -1024,6 +1024,7 @@ export function GanttCanvas({
           onDissolve={() => {
             if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
           }}
+          removalBlocked={!!contextMenu.task && contextMenuRemovalScope(contextMenu.task.id) === null}
           onAddTask={() => {
             addAtClickedDate(false);
           }}
