@@ -4034,7 +4034,8 @@ function assertAutoSaveRename(sw: SaveWorker, document: string,
   source: { sha256: string; schemaName: string }, task: string, name: string) {
   const request: unknown = sw.requests().at(-1);
   assert(request && typeof request === 'object' && 'rename' in request, 'AutoSave vroeg de bewezen hernoeming');
-  assert.deepEqual(request.rename, { document, sha256: source.sha256, schemaName: source.schemaName, edit: { id: task, name } });
+  assert.deepEqual(request.rename, { document, sha256: source.sha256, schemaName: source.schemaName,
+    edit: { id: task, name }, keepRenameCandidate: true });
 }
 
 await check('bewezen AutoSave bewaart de vastgelegde bewerking en laat een latere naam gewijzigd', async () => {
@@ -4046,6 +4047,7 @@ await check('bewezen AutoSave bewaart de vastgelegde bewerking en laat een later
     try { return await sw.compute(...args); }
     finally { calculated.release(); await reply.held; }
   };
+  compute.finishRename = sw.compute.finishRename;
   const auto = modelAutoSave(store, compute);
   try {
     store.getState().updateTask(task, { name: 'Naam bij begin van de ronde' });
@@ -4059,8 +4061,10 @@ await check('bewezen AutoSave bewaart de vastgelegde bewerking en laat een later
     assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam bij begin van de ronde');
     assert.equal(store.getState().tasks.find(t => t.id === task)?.name, 'Naam tijdens de ronde');
     assert.equal(store.getState().isDirty, true);
-    assert.equal(store.getState().ifcSource?.sha256, hash(fileOf(name)));
+    const writtenSource = store.getState().ifcSource!;
+    assert.equal(writtenSource.sha256, hash(fileOf(name)));
     await auto.round();
+    assertAutoSaveRename(sw, id, writtenSource, task, 'Naam tijdens de ronde');
     assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam tijdens de ronde');
     assert.equal(store.getState().isDirty, false);
   } finally { reply.release(); handleFaults.delete(name); unregister(); sw.client.dispose(); await clearRecovery(); }
@@ -4076,6 +4080,7 @@ await check('bewezen AutoSave wijkt voor Ctrl+S vóór definitieve plaatsing', a
     try { return await sw.compute(...args); }
     finally { calculated.release(); await reply.held; }
   };
+  compute.finishRename = sw.compute.finishRename;
   try {
     writableLog.length = 0;
     store.getState().updateTask(task, { name: 'Naam van de wijkende ronde' });
@@ -4092,6 +4097,9 @@ await check('bewezen AutoSave wijkt voor Ctrl+S vóór definitieve plaatsing', a
     assert.equal(await manual, true);
     assert(request && 'rename' in request && typeof request.rename === 'object' && request.rename
       && 'document' in request.rename && request.rename.document === id, 'de wijkende ronde vroeg een bewezen bewerking');
+    const candidates = sw.workers.flatMap(worker => worker.mirrorRequests)
+      .flatMap(request => 'finishRename' in request ? [request.finishRename] : []);
+    assert.deepEqual(candidates, [{ document: id, sha256: undefined }, { document: id, sha256: hash(fileOf(name)) }]);
     assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
     assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam met Ctrl+S');
     assert.deepEqual(autoErrors(store), []);
