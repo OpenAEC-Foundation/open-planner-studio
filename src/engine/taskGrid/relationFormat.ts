@@ -1,6 +1,6 @@
 import type { ExternalLink, ExternalSourceRef } from '@/types/task';
 import { hasOwn, isRecord, isFiniteNumber } from '@/utils/guards';
-import { trimNumber } from '@/utils/durationFormat';
+import { formatLagAmount, sameShownInput, type LagShownUnit } from '@/utils/lagFormat';
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
 
 export type ExternalDirection = ExternalLink['direction'];
@@ -24,7 +24,7 @@ interface ExternalRelationClipboardV1 {
   sourceMissing: boolean;
 }
 
-type ExternalLag =
+export type ExternalLag =
   | { lagDays: number; lagMinutes?: never }
   | { lagDays?: never; lagMinutes: number };
 
@@ -203,6 +203,10 @@ export function parseExternalLagInput(input: string): ExternalLag | null {
   return isValidExternalLagValue('lagDays', lagDays) ? { lagDays } : null;
 }
 
+export function sameExternalLagInput(a: string, b: string): boolean {
+  return sameShownInput(a, b, parseExternalLagInput, (x, y) => x.lagDays === y.lagDays && x.lagMinutes === y.lagMinutes);
+}
+
 export function exclusiveExternalLag(lag: ExternalLagFields): ExternalLag {
   return lag.lagMinutes !== undefined ? { lagMinutes: lag.lagMinutes } : { lagDays: lag.lagDays ?? 0 };
 }
@@ -217,14 +221,17 @@ function canonicalLag(lag: ExternalLagFields): ExternalLag {
   return { lagDays: 0 };
 }
 
-export function formatExternalLagShort(lag: ExternalLagFields, hourSuffix: 'u' | 'h' = 'u'): string {
+export function externalLagOf(lag: ExternalLagFields): ExternalLag {
+  return canonicalLag(lag);
+}
+
+export function formatExternalLagShort(lag: ExternalLagFields, hourSuffix: 'u' | 'h' = 'u', shown?: LagShownUnit): string {
   const canonical = canonicalLag(lag);
   if (canonical.lagMinutes !== undefined) {
-    const hours = canonical.lagMinutes / 60;
-    return hours === 0 ? '' : `${hours > 0 ? '+' : ''}${trimNumber(hours, 2)}${hourSuffix}`;
+    return canonical.lagMinutes === 0 ? '' : formatLagAmount({ minutes: canonical.lagMinutes }, hourSuffix, shown);
   }
   const days = canonical.lagDays ?? 0;
-  return days === 0 ? '' : `${days > 0 ? '+' : ''}${trimNumber(days, 6)}d`;
+  return days === 0 ? '' : formatLagAmount({ days }, hourSuffix, shown);
 }
 
 export function externalSourceSide(
@@ -331,8 +338,8 @@ export function formatExternalRelationClipboard(
   return `${visible}${TOKEN_MARKER}${encodeBase64Url(payloadJson(payload))}${TOKEN_END}`;
 }
 
-export function formatExternalRelationVisible(link: ExternalLink, hourSuffix: 'u' | 'h' = 'u'): string {
-  return `${canonicalExternalSourceLabel(link.sourceRef)} ${link.relType}${formatExternalLagShort(canonicalLag(link), hourSuffix)}`;
+export function formatExternalRelationVisible(link: ExternalLink, hourSuffix: 'u' | 'h' = 'u', shown?: LagShownUnit): string {
+  return `${canonicalExternalSourceLabel(link.sourceRef)} ${link.relType}${formatExternalLagShort(canonicalLag(link), hourSuffix, shown)}`;
 }
 
 function validString(value: unknown, maxLength: number, allowEmpty = false): value is string {
