@@ -227,7 +227,10 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   return args.length >= 5 && isRootLine({ args }) ? args[0].trim() : undefined;
 }
 
-function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): string | undefined {
+type ReferenceTargetIndex = Pick<StepIndex, 'id' | 'type' | 'chunkOf' | 'globalId' |
+  'entityStart' | 'end' | 'outStart' | 'outEnd' | 'outTarget' | 'entityLiteralQuotes'>;
+
+function canonicalEntity(index: ReferenceTargetIndex, bytes: Uint8Array, chunk: number): string | undefined {
   const literalQuotes = index.entityLiteralQuotes(chunk);
   const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk), literalQuotes);
   return value && replaceRefsOutsideText(serializeStepValue(value), () => '#', literalQuotes);
@@ -294,11 +297,11 @@ function chunksByTaskId(chunks: readonly number[], identity: (chunk: number) => 
   return found;
 }
 
-function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
-  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
+function referenceTargetRows(source: StepIndex, sourceBytes: Uint8Array, index: ReferenceTargetIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, rewritten: ArrayLike<number> | undefined,
+  matchRoot: (row: number, before: number, after: number) => boolean | undefined) {
   const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
-  const guidTargets = new Map<string, GuidTargetGroup>();
-  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
+  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten?.[chunk] === 1;
   const sameTarget = (row: number, before: number, after: number): boolean => {
     if (matched.get(before) === after) return true;
     const pending: [number, number][] = [[before, after]];
@@ -316,16 +319,12 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
         continue;
       }
       matched.set(s, t);
-      const guid = source.decodedGlobalId(s);
-      if (guid && rootWithGuid(source, s, guid, classes)) {
-        if (guid !== index.decodedGlobalId(t)) return false;
-        const key = guidTargetKey(source.type(s), guid);
-        const group = guidTargets.get(key), target = { row, before: s, after: t };
-        if (group) group.pairs.push(target);
-        else guidTargets.set(key, { guid, pairs: [target] });
+      const matchedRoot = matchRoot(row, s, t);
+      if (matchedRoot !== undefined) {
+        if (!matchedRoot) return false;
         continue;
       }
-      if (rewritten[s] === 1) {
+      if (rewritten?.[s] === 1) {
         if (source.id(s) !== index.id(t)) return false;
         continue;
       }
@@ -341,7 +340,7 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
   const problem = (row: number, target: number) =>
     `vreemd stuk #${source.id(row)} verwijst via #${source.id(target)} niet meer naar hetzelfde ${source.type(target)}-object`;
   const checkRow = (before: number, after: number): string | undefined => {
-    if (rewritten[before] === 1) {
+    if (rewritten?.[before] === 1) {
       for (let k = index.outStart(after); k < index.outEnd(after); k++) {
         const target = index.outTarget(k);
         const original = target < 0 ? -1 : source.chunkOf(index.id(target));
@@ -355,6 +354,31 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
       }
     }
   };
+  return { checkRow, problem };
+}
+
+export function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: ReferenceTargetIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, rewritten?: ArrayLike<number>) {
+  return referenceTargetRows(source, sourceBytes, index, bytes, classes, rewritten, (_row, before, after) => {
+    const guid = rewritten?.[before] === 1 ? countEntity(source, before)?.slice(1, -1)
+      : isKnownRootType(source.type(before)) ? source.globalId(before) : '';
+    return guid ? guid === index.globalId(after) : undefined;
+  }).checkRow;
+}
+
+function guardedReferenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
+  const guidTargets = new Map<string, GuidTargetGroup>();
+  const { checkRow, problem } = referenceTargetRows(source, sourceBytes, index, bytes, classes, rewritten, (row, s, t) => {
+    const guid = source.decodedGlobalId(s);
+    if (!guid || !rootWithGuid(source, s, guid, classes)) return undefined;
+    if (guid !== index.decodedGlobalId(t)) return false;
+    const key = guidTargetKey(source.type(s), guid);
+    const group = guidTargets.get(key), target = { row, before: s, after: t };
+    if (group) group.pairs.push(target);
+    else guidTargets.set(key, { guid, pairs: [target] });
+    return true;
+  });
   const checkSharedGuids = (planning: PlanningChange | undefined): string | undefined => {
     if (guidTargets.size === 0) return undefined;
     const wanted = new Set(Array.from(guidTargets.values(), group => group.guid));
@@ -535,7 +559,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const counting = problems.length === 0 && !options.full ? 'verschil' : 'volledig';
   if (problems.length === 0 && sourceBytes !== bytes) {
-    const targets = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten);
+    const targets = guardedReferenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten);
     const hasForeignEdits = listed.size > 0 || restored.size > 0;
     for (let j = 0; j < preserved.length; j++) {
       const chunk = preserved[j], kind = classOf(sourceClasses, chunk);

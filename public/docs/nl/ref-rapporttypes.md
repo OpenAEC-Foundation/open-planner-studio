@@ -16,7 +16,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 **Afkortingen.** *wd* is werkdagen. *TF* is totale speling, *FF* vrije speling.
 
-**Duur en rest.** De kolommen *Rest* en *Duur* tonen de duur in de maat van de taak, zoals de tabel. In het OPS-profiel staat een dagenmaat-taak in d (*2,5d*) en een urenmaat-taak in u (*40u*). Onder het P6- en het MSP-profiel volgt *Duur* de instelling *Duurweergave*. Een verzameltaak in de WBS-samenvatting toont werkdagen.
+**Duur en rest.** De kolommen *Rest* en *Duur* tonen de duur in de maat van de taak, zoals de tabel. In het OPS-profiel staat een dagenmaat-taak in d (*2,5d*) en een urenmaat-taak in u (*40u*). Onder het P6- en het MSP-profiel volgen *Duur* en *Rest* de instelling *Duurweergave*, net als de vertraging in het rapport *Planningsgezondheid*. Een verzameltaak in de WBS-samenvatting toont werkdagen.
 
 ## Papier en oriëntatie
 
@@ -53,7 +53,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Taaknamen bij de balken** — Standaard: aan. Effect: de naam van de taak naast de balk.
 
-**Datums bij de balken** — Standaard: uit. Effect: de begindatum links en de einddatum rechts van de balk, met dezelfde tekst als de kolommen Start en Einde; een mijlpaal krijgt één datum. De naam staat dan achter de einddatum; past hij rechts niet meer op het papier, dan wordt hij afgekapt met … in plaats van links van de balk gezet. Los van de knop *Datums bij balken* op het scherm.
+**Datums bij de balken** — Standaard: uit. Effect: één label per balk met de naam en de datums (*naam | begin tot einde*), met dezelfde datumtekst als de kolommen Start en Einde; een mijlpaal krijgt één datum, alleen naast zijn volledige naam. Links van de balk staat niets. Past het hele label in de balk, dan staat het erin: de naam links, de datums rechts. Loopt de balk buiten het tijdvak, dan telt het deel op het papier; loopt hij over meer vellen, dan moet het label op één vel passen. De naam en de datums moeten dan elk op één kleur van de balk staan: niet over de voortgangsgrens, een kleurwissel of een pauze in een gesplitste balk heen. Elk krijgt de tekstkleur die leesbaar is op die kleur, op het voltooide deel dus die van voltooid werk. Een hammock draagt zijn label nooit in de balk. Anders staat het hele label rechts achter de balk, op hetzelfde vel. Past het daar niet, dan staat alleen de naam er, ook op hetzelfde vel, zo nodig afgekapt met …; de naam wordt nooit ingekort om de datums te laten passen. Los van de knop *Datums bij balken* op het scherm.
 
 **Voortgang in de balk** — Standaard: aan. Effect: het deel dat klaar is, donker in de balk. Een voltooide taak krijgt geen spelingsband.
 

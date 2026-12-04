@@ -15,7 +15,7 @@ import { TaskCellEditor } from './TaskCellEditor';
 import { RelationCellContent } from './RelationCellEditor';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { ContextMenu } from '@/components/canvas/ContextMenu';
-import { contextMenuBulk, contextMenuOutlineScope } from '@/components/canvas/contextMenuScope';
+import { contextMenuBulk, contextMenuOutlineScope, contextMenuRemovalScope } from '@/components/canvas/contextMenuScope';
 import { buildTrace } from '@/engine/taskGrid/trace';
 import { useTableRowDrag } from '@/components/panels/hooks/useTableRowDrag';
 import { useGanttRowDragBridge } from '@/components/canvas/ganttRowDragBridge';
@@ -46,13 +46,17 @@ import {
   type GridSelectionState,
 } from '@/engine/taskGrid/selection';
 import {
-  copyTaskGridSelection,
+  copyTaskGridSelectionWithExactLags,
   planTaskGridClear,
   planTaskGridPaste,
   type TaskGridClipboardEnvironment,
 } from '@/engine/taskGrid/clipboard';
+import { EXACT_LAG_CLIPBOARD_TYPE, readTaskGridExactLags } from '@/engine/taskGrid/exactLagClipboard';
 import type { TaskGridCommand } from '@/engine/taskGrid/navigation';
 import { isTreeMode } from '@/engine/view/visibleRows';
+import { applyColumnSort, columnSortState, sortFieldsByColumn, type ColumnSortAction } from '@/engine/view/columnSort';
+import { sortFieldList } from '@/components/viewControls/fieldCatalog';
+import type { DataGridColumnSort } from './taskGridContext';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
@@ -74,7 +78,7 @@ import {
 import { buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, seedNewHourTaskFinish } from '@/utils/taskDefaults';
 import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
-import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, useLagHoursPerDay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
@@ -321,6 +325,7 @@ export function TaskGridSurface({
   const dateMarkerLabel = useDateMarkerLabel();
   // B9: in een profiel met de dagenmaat telt Duurweergave niet; B8: daar is "d" de dagenmaat.
   const durationDisplay = useEffectiveDurationDisplay();
+  const lagHoursPerDay = useLagHoursPerDay();
   const countsWorkdays = useProfileCountsWorkdays();
   const uiFontScale = useAppStore(state => state.ui.uiFontScale);
   const traceMode = useAppStore(state => state.ui.traceMode);
@@ -328,7 +333,6 @@ export function TaskGridSurface({
   const collapsedTaskIds = useAppStore(state => state.ui.collapsedTaskIds);
   const selectedTaskIds = useAppStore(state => state.selectedTaskIds);
   const publishedActiveTaskId = useAppStore(state => state.activeTaskId);
-  const publishedRowKey = useAppStore(state => state.ui.gridActiveRowKey);
   const surfacePreferences = useAppStore(state => state.taskGridSurfaces[surfaceId]);
   const recentColumnIds = useAppStore(state => state.recentTaskColumns);
   const selectTask = useAppStore(state => state.selectTask);
@@ -463,6 +467,8 @@ export function TaskGridSurface({
     calendarOptions,
     // Duur-kolom en speling: dezelfde Duurweergave en hetzelfde decimaalteken als tooltip en afdruk.
     durationDisplay,
+    lagHoursPerDay: lagHoursPerDay.internal,
+    externalLagHoursPerDay: lagHoursPerDay.external,
     workdayDurationMeasure: countsWorkdays,
     numberLocale: taskI18n.language,
     effectiveHoursPerDay: task => effHoursPerDay(effectiveCalendarOf(task, calendar, calendars)),
@@ -494,7 +500,7 @@ export function TaskGridSurface({
     ...(dateMarkersShown ? { dateMarkers: { legend: dateMarkerLegend } } : {}),
   }), [
     activityCodeTypes, assignments, baselines, calendar, calendarEngine, calendarOptions, calendars,
-    cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, countsWorkdays, project.id,
+    cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, lagHoursPerDay, countsWorkdays, project.id,
     project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
     taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, showGhostRow, ghostTask,
   ]);
@@ -589,6 +595,9 @@ export function TaskGridSurface({
   // De cursorrij die deze lijst zelf in de store zette. Alleen een andere rij is een verzoek van
   // buiten (de tijdlijn of verwijderen); anders trok een oude waarde de cursor terug na een klik.
   const ownRowKeyRef = useRef<string | null>(null);
+  const requestedRowKey = useAppStore(state => (
+    state.ui.gridActiveRowKey === ownRowKeyRef.current ? null : state.ui.gridActiveRowKey
+  ));
   const previousColumnsRef = useRef<readonly TaskColumnId[]>(visibleColumnIds);
   useEffect(() => {
     // Net vastgelegd op de spookregel. Bleef de cursor in dezelfde kolom (Enter), dan staat hij nu
@@ -622,7 +631,7 @@ export function TaskGridSurface({
     const previousColumns = previousColumnsRef.current;
     // Na verwijderen in een groepering zet de store de gekozen buurrij hier neer (issue #899), en een
     // klik in de tijdlijn de aangeklikte rij (review #1004).
-    const preferredRowKey = publishedRowKey === ownRowKeyRef.current ? null : publishedRowKey;
+    const preferredRowKey = requestedRowKey;
     setSelection(current => {
       if (!current.active) {
         const preferredTaskIds = publishedActiveTaskId
@@ -673,7 +682,7 @@ export function TaskGridSurface({
     });
     previousRowsRef.current = rowIndex;
     previousColumnsRef.current = visibleColumnIds;
-  }, [publishedActiveTaskId, publishedRowKey, rowIndex, selectTasks, selectedTaskIds, visibleColumnIds]);
+  }, [publishedActiveTaskId, requestedRowKey, rowIndex, selectTasks, selectedTaskIds, visibleColumnIds]);
 
   // De store kent alleen taak-ids; in een groepering staat een taak meer dan eens. Verwijderen kiest
   // de buur vanaf de rij van de celcursor (issue #899). De spookregel is geen taakrij.
@@ -720,6 +729,23 @@ export function TaskGridSurface({
     setSurfaceError(null);
     return true;
   }, [editing]);
+
+  const setSort = useAppStore(state => state.setSort);
+  const sortFieldByColumn = useMemo(
+    () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),
+    [activityCodeTypes, customFieldDefs, project.id],
+  );
+  const columnSort = useCallback((columnId: TaskColumnId): DataGridColumnSort | null | undefined => {
+    const field = sortFieldByColumn.get(columnId);
+    if (!field) return undefined;
+    const state = columnSortState(view.sort, field);
+    return state ? { ...state, levels: view.sort.length } : null;
+  }, [sortFieldByColumn, view.sort]);
+  const sortColumn = useCallback((columnId: TaskColumnId, action: ColumnSortAction) => {
+    const field = sortFieldByColumn.get(columnId);
+    if (!field || !finishEditing()) return;
+    setSort(applyColumnSort(useAppStore.getState().view.sort, field, action));
+  }, [finishEditing, setSort, sortFieldByColumn]);
 
   const applySelection = useCallback((next: GridSelectionState, anchor?: SelectionAnchor) => {
     setSelection(next);
@@ -929,6 +955,11 @@ export function TaskGridSurface({
     pinColumn: tTask('taskGrid.controls.pin'),
     unpinColumn: tTask('taskGrid.controls.unpin'),
     autoFitColumn: tTask('taskGrid.controls.autoFit'),
+    sortColumn: column => tTask('taskGrid.controls.sortColumn', { column }),
+    sortAscending: tTask('taskGrid.controls.sortAscending'),
+    sortDescending: tTask('taskGrid.controls.sortDescending'),
+    clearSort: tTask('taskGrid.controls.clearSort'),
+    sortRank: (level, dir) => tTask(dir === 'asc' ? 'taskGrid.controls.sortRankAscending' : 'taskGrid.controls.sortRankDescending', { level }),
     chooser: {
       addColumn: tTask('table.addColumn', { defaultValue: 'Kolom toevoegen' }),
       title: tTask('table.chooseColumn', { defaultValue: 'Kolom kiezen' }),
@@ -1300,12 +1331,15 @@ export function TaskGridSurface({
           });
         }}
         onCopy={event => {
-          const copied = copyTaskGridSelection(clipboardEnvironment());
+          const copied = copyTaskGridSelectionWithExactLags(clipboardEnvironment());
           if (!copied.ok) return;
           event.preventDefault();
-          event.clipboardData.setData('text/plain', copied.value);
+          event.clipboardData.setData('text/plain', copied.value.text);
+          if (copied.value.exactLags) {
+            event.clipboardData.setData(EXACT_LAG_CLIPBOARD_TYPE, JSON.stringify(copied.value.exactLags));
+          }
           // Ook naar het app-brede takenklembord, voor plakken in een andere planning (issue #900).
-          copyTasks(undefined, copied.value);
+          copyTasks(undefined, copied.value.text);
         }}
         onPaste={event => {
           if (!finishEditing()) return;
@@ -1315,7 +1349,8 @@ export function TaskGridSurface({
             pasteTasks();
             return;
           }
-          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true });
+          const exactLags = readTaskGridExactLags(event.clipboardData.getData(EXACT_LAG_CLIPBOARD_TYPE), text);
+          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true, exactLags });
           if (!planned.ok) {
             setSurfaceError(validationMessage(planned.errors[0], 'taskGrid.validation.pasteNotPossible'));
             return;
@@ -1345,6 +1380,8 @@ export function TaskGridSurface({
         onCommitColumns={(label, columns) => commitTaskGridColumns(surfaceId, label, columns)}
         onRecordRecentColumn={recordRecentTaskColumn}
         beforeColumnAction={finishEditing}
+        columnSort={columnSort}
+        onSortColumn={sortColumn}
         onComputeAutoFitWidth={computeAutoFitWidth}
         autoFitColumns={autoFitColumns}
         autoFitPaused={editing !== null}
@@ -1494,6 +1531,7 @@ export function TaskGridSurface({
           onDissolve={() => {
             if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
           }}
+          removalBlocked={!!contextMenu.task && contextMenuRemovalScope(contextMenu.task.id) === null}
           onAddTask={() => addAtEndAndEditName(false)}
           showViewItems={false}
           onInsertAbove={() => {
@@ -1514,6 +1552,9 @@ export function TaskGridSurface({
           onOutdent={() => { if (contextMenu.task) contextMenuBulk.outdent(contextMenu.task.id); }}
           onToggleMilestone={() => {
             if (contextMenu.task) contextMenuBulk.toggleMilestone(contextMenu.task);
+          }}
+          onSetManualScheduling={(manual) => {
+            if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
           }}
           onSetCalendar={calendarId => {
             if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);

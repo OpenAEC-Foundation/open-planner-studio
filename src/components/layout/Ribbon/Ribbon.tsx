@@ -265,14 +265,37 @@ function useRibbonAutoFit(
     };
   }, [containerRef, scrollRef, measure]);
 
+  const groupWatch = useRef<{ observer: ResizeObserver; observed: Set<Element> } | null>(null);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => {
+      const scroll = scrollRef.current;
+      if (scroll && !manualCompact && plan.current.fitted && !fitsWidth(scroll)) measure();
+    });
+    groupWatch.current = { observer, observed: new Set() };
+    return () => {
+      observer.disconnect();
+      groupWatch.current = null;
+    };
+  }, [scrollRef, measure, manualCompact]);
+
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
     if (!scroll) return;
     const items = collectFitItems(scroll);
-    if (items.signature !== plan.current.signature) { measure(); return; }
-    const current = manualCompact ? EMPTY_PLAN : plan.current.plan;
-    applyFitPlan(scroll, items, current);
-    if (!manualCompact && plan.current.fitted && !fitsWidth(scroll)) measure();
+    if (items.signature !== plan.current.signature) measure();
+    else applyFitPlan(scroll, items, manualCompact ? EMPTY_PLAN : plan.current.plan);
+    const watch = groupWatch.current;
+    if (!watch) return;
+    for (const group of watch.observed) {
+      if (group.isConnected) continue;
+      watch.observer.unobserve(group);
+      watch.observed.delete(group);
+    }
+    scroll.querySelectorAll('.ribbon-group').forEach(group => {
+      if (watch.observed.has(group)) return;
+      watch.observed.add(group);
+      watch.observer.observe(group);
+    });
   });
 }
 

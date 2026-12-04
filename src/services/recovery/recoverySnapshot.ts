@@ -10,7 +10,8 @@ export async function runRecoveryTick(
   tracker: RecoveryDeltaTracker,
   activeDocumentId: string | null,
   documents: readonly RecoverySourceDocument[],
-  serialize: (source: IFCSaveSource, identities: boolean) => Promise<string | RecoverySnapshot> = async (source, identities) => writeRecoverySnapshot(recoverySnapshotInput(source, identities)),
+  serialize: (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot> =
+    async (source, identities) => writeRecoverySnapshot(recoverySnapshotInput(source, identities)),
   enabled: () => boolean = () => true,
   onSourceCopyFailure?: (documentId: string) => void,
 ): Promise<boolean> {
@@ -22,8 +23,8 @@ export async function runRecoveryTick(
       if (!enabled()) return false;
       const save = await tracker.prepareAsync(active, retained, serialize);
       if (!save || !enabled()) return false;
-      await saveRecovery({ ...save, onSourceCopyFailure });
-      tracker.commit(active, retained);
+      const retryCopies = await saveRecovery({ ...save, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
+      tracker.commit(active, retained, retryCopies);
       return true;
     } finally {
       confirmRecordedPending(id => documents.some(d => d.id === id && !d.sourceCopy)

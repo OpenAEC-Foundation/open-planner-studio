@@ -90,7 +90,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
-    planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state),
+    planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false,
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
       get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
@@ -108,7 +108,15 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           ? writerOutput(copy.openedBytes, calculated.literalCalendarIds, copy.sha256) : calculated;
       }
       : worker;
-    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, reuse);
+    const opening = waitForOpening && hasForeignContent(state.ifcSource) && runtime.ifcSaveCompute?.waitForOpening;
+    const compute: IfcOutputCompute | undefined = opening && reuse
+      ? (job, stop) => {
+        const live = get();
+        const ready = live.activeDocumentId === state.activeDocumentId && live.ifcSource === state.ifcSource
+          && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId ? opening(state.activeDocumentId, job) : undefined;
+        return ready ? ready.then(() => reuse(job, stop)) : reuse(job, stop);
+      } : reuse;
+    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute);
     if (write && !write.prepared) {
       rememberLiteralCalendarsWritten(state, write.literalCalendarIds);
       if (refs?.modelSource) ifcxCopies.set(refs, { matches: unchangedSaveFields(state), output: write });
@@ -316,6 +324,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     try {
       const result = await replaceOwnHandleWithRecovery({
         documentId, ref, prepared, source: state.ifcSource!.bytes,
+        ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         stopBeforeWrite: () => refuseChangedDocumentWrite(state, write),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
@@ -343,6 +352,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     try {
       const result = await replaceOwnPathWithRecovery({
         documentId, path: ref.path, prepared,
+        ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         source: { bytes: state.ifcSource!.bytes, sha256: state.ifcSource!.sha256 },
         stopBeforeWrite: () => documentTargetCheck(state, write, true)(ref),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
@@ -516,6 +526,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
       if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
+    if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
+      runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
+    }
     const refs = savedSource.ifcxReferences;
     const copy = refs && ifcxCopies.get(refs);
     if (unchanged && copy && 'matches' in copy && copy.matches(savedSource)) {
@@ -561,7 +574,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   let saveAttemptSequence = 0;
-  const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void): Promise<boolean> => runProjectFileWrite(async () => {
+  const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void, waitForOpening: boolean): Promise<boolean> => runProjectFileWrite(async () => {
     onTurn();
     const documentId = requested.id;
     const app = get();
@@ -629,7 +642,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           ownHandle = ref;
         }
       }
-      const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
+      const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening);
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
@@ -733,6 +746,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       notifyWriteError(err);
       return false;
+    } finally {
+      if (state.ifcSource?.foreign) runtime.ifcSaveCompute?.finishRename?.(documentId);
     }
   }, () => false);
 
@@ -831,6 +846,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       console.error('Save As failed:', err);
       get().notify(newTargetWriteNotice(err)
         ?? { severity: 'error', messageKey: 'notifications.saveFailed', detail: saveErrorDetail(err) });
+    } finally {
+      if (state.ifcSource?.foreign) runtime.ifcSaveCompute?.finishRename?.(documentId);
     }
   };
 
@@ -843,7 +860,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const waiting = waitingSaves.get(key);
     if (waiting) return waiting;
     const forget = () => { if (waitingSaves.get(key) === save) waitingSaves.delete(key); };
-    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget));
+    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget, expectedDocumentId === undefined));
     waitingSaves.set(key, save);
     void save.then(forget, forget);
     return save;

@@ -11,6 +11,7 @@ import {
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
 import type { RecoverySnapshot } from './recoverySnapshotInput';
+import { serializeWithReplacementPlan } from './recoveryPendingSource';
 import { hasSharedGlobalIds, type RecoverySnapshotIdentities } from './recoveryIdentity';
 
 export interface RecoverySourceDocument extends RecoveryDocMetadata {
@@ -136,7 +137,7 @@ export class RecoveryDeltaTracker {
   async prepareAsync(
     activeDocumentId: string | null,
     documents: readonly RecoverySourceDocument[],
-    serialize: (source: IFCSaveSource, identities: boolean) => Promise<string | RecoverySnapshot>,
+    serialize: (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot>,
   ): Promise<RecoverySaveInput | null> {
     const delta = this.delta(activeDocumentId, documents);
     if (!delta.needsPersist) return null;
@@ -145,7 +146,10 @@ export class RecoveryDeltaTracker {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
         try {
-          const snapshot = snapshotOf(await serialize(document.source, tracked), tracked);
+          const output = document.source.ifcSource?.foreign
+            ? await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop))
+            : await serialize(document.source, tracked);
+          const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
           if (!(error instanceof IfcCalendarTimePrecisionError)) throw error;
@@ -225,14 +229,18 @@ export class RecoveryDeltaTracker {
       activeDocumentId,
       documents: documents.map(document => this.manifestDocument(document)),
       upserts,
+      ...(this.skipped.size > 0 ? { skippedDocumentIds: new Set(this.skipped) } : {}),
       ...(archives.size > 0 ? { archives } : {}),
       ifcSourceCopies: new Map(documents.flatMap(d => d.sourceCopy ? [[d.id, d.sourceCopy] as const] : [])),
     };
   }
 
-  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): void {
+  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], retryCopies?: ReadonlySet<string>): void {
     const retained = this.recoverableDocuments(documents);
     this.persisted = persistedRecoveryState(this.recoverableActiveId(activeDocumentId, retained), retained);
+    if (retryCopies?.size) {
+      this.persisted.copyVersions = new Map([...this.persisted.copyVersions ?? []].filter(([id]) => !retryCopies.has(id)));
+    }
     const committed = new Map<string, SnapshotIdentities>();
     for (const { id } of retained) {
       const entry = this.upserted.get(id) ?? this.committed.get(id);

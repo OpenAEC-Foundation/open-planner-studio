@@ -206,7 +206,7 @@ opslagpoging (0073) en de keuzes van de exportroute (0074).
 
 **Besluiten in `taskSlice.ts`** staan in `docs/adr/`: de volgorde van taken op drie plekken (0150), verhangen eerst op
 een proefkopie (0151), de vraag bij een nieuwe samenvattingstaak (0152), een taakbewerking telt op haar uitkomst
-(0153), voortgang invullen en inlezen (0154), taken opheffen (0155) en taken toevoegen, invoegen en verwijderen (0156).
+(0153), voortgang invullen en inlezen (0154), taken opheffen (0155) en taken toevoegen, invoegen en verwijderen (0156). Handmatig plannen aan- en uitzetten, ook voor een selectie (`setTasksManuallyScheduled`): ADR 1390.
 
 **Besluiten in `gridTransaction.ts`** staan in `docs/adr/`: voorbereiden op een kopie en één keer vastleggen (0440), de
 kolomcontext volgt het raster (0441), de volgorde van writes rond een overgang (0442), alleen-lezen cellen (0443), een

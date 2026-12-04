@@ -6,7 +6,7 @@
  * keuze van `selectPlanning` als stukindexen. Puur: geen store, DOM, bestandstoegang of Tauri. De Worker
  * (`foreignScan.worker.ts`) en de synchrone terugval (`foreignScanRunner.ts`) roepen dezelfde functie aan.
  */
-import { COMPLEX_TYPE, StepIndex, StepScanError, type StepScanReason } from './stepScanner';
+import { COMPLEX_TYPE, StepIndex, StepScanError, stepIndexDataForComparison, type StepIndexData, type StepScanReason } from './stepScanner';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
@@ -67,7 +67,21 @@ export interface OpenedForeignScan extends ForeignScanResult {
   readonly stepElementLinks: readonly StepElementLink[];
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
+  readonly mergeIndex?: OpenMergeIndex;
 }
+
+export interface OpenMergeIndex {
+  readonly data: StepIndexData;
+  readonly classification: Classification;
+}
+
+export interface OpenedScanReceipt {
+  readonly outcome: OpenedForeignScanOutcome;
+  readonly sha256: string;
+  readonly release: () => void;
+}
+
+export type ScanIfcForSave = (bytes: Uint8Array) => Promise<OpenedScanReceipt | undefined>;
 
 /** De scanner weigerde de invoer (ongeschikte of onvolledige STEP); de bytes-route valt dan terug (afwijking 7). */
 interface ForeignScanRefusal {
@@ -88,17 +102,23 @@ function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
   }
 }
 
-export function scanForeignToOpen(bytes: Uint8Array): OpenedForeignScanOutcome {
+export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
+  retainIndex?: (index: StepIndex, classification: Classification) => void): OpenedForeignScanOutcome {
   const index = indexOrRefusal(bytes);
   if (!(index instanceof StepIndex)) return index;
   const cls = classify(index);
   const scan = foreignScanFrom(index, cls, bytes);
   const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
-  return {
+  const opened = {
     ...scan, stepElementLinks: scanElementLinks(index),
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
   };
+  if (foreign) retainIndex?.(index, cls);
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && foreign && withMergeIndex) {
+    return { ...opened, mergeIndex: { data: stepIndexDataForComparison(index), classification: cls } };
+  }
+  return opened;
 }
 
 /** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */
@@ -258,6 +278,13 @@ export function foreignScanTransferables(outcome: ForeignScanOutcome): ArrayBuff
     ...(outcome.literalQuoteOverrides ? [outcome.literalQuoteOverrides] : []),
     ...(r ? [r.stepIds, r.groupStart, r.groupSize, r.targetStart, r.targets] : []),
   ];
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+    const index = (outcome as OpenedForeignScan).mergeIndex;
+    if (index) arrays.push(
+      ...Object.values(index.data).filter((value): value is Uint8Array | Int32Array => value instanceof Uint8Array || value instanceof Int32Array),
+      index.classification.inR, index.classification.inOwn, index.classification.inExt, index.classification.selection.inD,
+    );
+  }
   const buffers = new Set<ArrayBuffer>();
   for (const a of arrays) if (a.buffer instanceof ArrayBuffer) buffers.add(a.buffer);
   return [...buffers];

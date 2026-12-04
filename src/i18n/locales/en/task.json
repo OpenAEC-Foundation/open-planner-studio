@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Set a constraint type before entering a constraint date.",
       "constraintHardUnavailable": "A hard constraint requires a constraint type with a date.",
       "hammockUnavailable": "This task cannot become a hammock task.",
+      "manualSchedulingSummary": "A summary task follows its subtasks and cannot be manually scheduled. Set the tasks below it to manual instead.",
+      "manualSchedulingHammock": "A hammock task follows its relationships and cannot be manually scheduled.",
       "activityCode": "Choose a value from this activity code.",
       "activityCodeAmbiguous": "This activity code value occurs more than once. Choose it from the list.",
       "activityCodeTypeNotFound": "This activity code no longer exists.",
@@ -269,6 +271,12 @@
       "pin": "Pin",
       "unpin": "Unpin",
       "autoFit": "Auto fit",
+      "sortColumn": "Sort by {{column}} (Shift+click adds a level)",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "clearSort": "Clear sort on this column",
+      "sortRankAscending": "Sort level {{level}}, ascending",
+      "sortRankDescending": "Sort level {{level}}, descending",
       "search": "Search",
       "searchResults": "Search results",
       "noResults": "No results"
@@ -429,6 +437,8 @@
       "secondary-same-side": "Primary and secondary may not bound the same side."
     },
     "hammock": "Hammock (derived duration)",
+    "manuallyScheduled": "Manually scheduled",
+    "manuallyScheduledHint": "Start and finish stay where they are: relationships, constraints and the calendar do not move this task. Successors still follow its dates.",
     "hammockDerivedHint": "Derived duration — the span between the start and finish driver (read-only).",
     "startDriver": "Start driver",
     "finishDriver": "Finish driver",
@@ -770,5 +780,10 @@
     "actualFinish": "Actual finish, entered as progress",
     "constraint": "Constraint on this date: {{type}}, {{date}}",
     "legend": "A = actual date · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }

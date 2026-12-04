@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Stel eerst een beperkingstype in voordat je een beperkingsdatum invoert.",
       "constraintHardUnavailable": "Een harde beperking vereist een beperkingstype met een datum.",
       "hammockUnavailable": "Deze taak kan geen hangmattaak worden.",
+      "manualSchedulingSummary": "Een samenvattingstaak volgt haar subtaken en kan niet handmatig gepland worden. Zet de taken eronder op handmatig.",
+      "manualSchedulingHammock": "Een hammock volgt zijn relaties en kan niet handmatig gepland worden.",
       "activityCode": "Kies een waarde uit deze activiteitencode.",
       "activityCodeAmbiguous": "Deze activiteitencodewaarde komt meerdere keren voor. Kies hem uit de lijst.",
       "activityCodeTypeNotFound": "Deze activiteitencode bestaat niet meer.",
@@ -269,6 +271,12 @@
       "pin": "Vastzetten",
       "unpin": "Losmaken",
       "autoFit": "Automatisch passend maken",
+      "sortColumn": "Sorteren op {{column}} (Shift+klik voegt een niveau toe)",
+      "sortAscending": "Oplopend sorteren",
+      "sortDescending": "Aflopend sorteren",
+      "clearSort": "Sortering op deze kolom wissen",
+      "sortRankAscending": "Sorteerniveau {{level}}, oplopend",
+      "sortRankDescending": "Sorteerniveau {{level}}, aflopend",
       "search": "Zoeken",
       "searchResults": "Zoekresultaten",
       "noResults": "Geen resultaten"
@@ -429,6 +437,8 @@
       "secondary-same-side": "Primair en secundair mogen niet dezelfde zijde begrenzen."
     },
     "hammock": "Hammock (afgeleide duur)",
+    "manuallyScheduled": "Handmatig gepland",
+    "manuallyScheduledHint": "Start en einde blijven staan: relaties, beperkingen en de kalender verschuiven deze taak niet. Opvolgers rekenen wel vanaf deze datums.",
     "hammockDerivedHint": "Afgeleide duur — de span tussen start- en finish-driver (read-only).",
     "startDriver": "Start-driver",
     "finishDriver": "Finish-driver",
@@ -770,5 +780,10 @@
     "actualFinish": "Werkelijk einde, ingevoerd als voortgang",
     "constraint": "Constraint op deze datum: {{type}}, {{date}}",
     "legend": "A = werkelijke datum · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} tot {{finish}}",
+    "from": "vanaf {{start}}",
+    "until": "tot {{finish}}"
   }
 }

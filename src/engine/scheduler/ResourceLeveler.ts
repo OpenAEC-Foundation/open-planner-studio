@@ -11,7 +11,7 @@ import { applyCpmResult } from './applyCpmResult';
 import { cloneTasksForSolve } from './solveProject';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import {
-  assignmentLoadOnPlacement, computeResourceLoad, contourLookup, dayslotLoad, maxUnitsOn, taskLoadPlacement, type DailyLoad,
+  assignmentLoadOnPlacement, computeResourceLoad, contourLookup, followsUnits, loadProgressOf, progressPlacement, dayslotLoad, maxUnitsOn, taskLoadPlacement, type DailyLoad,
 } from './ResourceLoad';
 import { hasManualPlacement, placementFollowsSpan, type PlacementResult } from './workPlacement';
 import { createTaskEngineCache } from './taskEngineCache';
@@ -251,6 +251,7 @@ export function levelResources(
     byRes: Map<string, number[]>;
     placed: PlacementResult | null;
   }
+  const progress = loadProgressOf({ statusDate: cpmOptions.dataDate }, cpmResult);
   const computeDemand = (task: Task, startDate: Date): CandidateDemand => {
     const engine = engineForTask(task);
     const view = spanView(task);
@@ -258,9 +259,12 @@ export function levelResources(
     const list = selectedAssignmentsByTask.get(task.id) ?? [];
     const placed = taskLoadPlacement(view, engine, placementOptions, startDate);
     if (placed) {
-      const days = placed.days.map(d => d.iso);
+      const progressed = isImmovableTask(task) && list.every(a => followsUnits(a, contourOf(view, a)))
+        ? progressPlacement(view, placed, engine, progress)
+        : { days: placed.days, split: null };
+      const days = progressed.days.map(d => d.iso);
       for (const a of list) {
-        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a));
+        const units = assignmentLoadOnPlacement(view, a, progressed.days, engine, contourOf(view, a), progressed.split);
         const prev = byRes.get(a.resourceId);
         byRes.set(a.resourceId, prev ? units.map((u, i) => u + (prev[i] ?? 0)) : units);
       }
@@ -598,10 +602,10 @@ export function levelResources(
           }
         };
       const beforeLoad = computeResourceLoad(
-        resources, assignments, beforeTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(-1),
+        resources, assignments, beforeTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(-1), progress,
       );
       const afterLoad = computeResourceLoad(
-        resources, assignments, workTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(1),
+        resources, assignments, workTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(1), progress,
       );
       for (const [taskId, byResource] of loadChanges) {
         const worsenedDays = new Set(unresolved[taskId]);

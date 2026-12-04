@@ -241,6 +241,7 @@ export function materializeLibraryBoundary(input: {
     refreshed.payload.calendar,
     refreshed.payload.calendars,
     effectiveSchedulingOptions(refreshed.payload.project),
+    refreshed.payload.project.statusDate,
   );
   refreshed.payload.resourceLoadResult = resourceLoadResult;
   return {

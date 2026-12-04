@@ -1,6 +1,8 @@
 import { canonicalGridJson } from '@/engine/taskGrid/taskColumnRegistry';
+import { isManuallyScheduled, manualSchedulingRefusal, withManualScheduling } from '@/utils/manualScheduling';
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from './editors';
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
+import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
 import type { TaskGridRowIndex } from './rowIndex';
 import type { DateNotation } from '@/types/view';
 import type {
@@ -122,9 +124,17 @@ function selectionRectangle(environment: TaskGridClipboardEnvironment, withRuns 
 export function copyTaskGridSelection(
   environment: TaskGridClipboardEnvironment,
 ): GridResult<string, readonly CellValidationError[]> {
+  const copied = copyTaskGridSelectionWithExactLags(environment);
+  return copied.ok ? { ok: true, value: copied.value.text } : copied;
+}
+
+export function copyTaskGridSelectionWithExactLags(
+  environment: TaskGridClipboardEnvironment,
+): GridResult<{ text: string; exactLags?: TaskGridExactLags }, readonly CellValidationError[]> {
   const rectangle = selectionRectangle(environment, true);
   if (!rectangle) return fail('selection');
   const matrix: string[][] = [];
+  const exactCells: ExactLagCell[] = [];
   for (const rowKey of rectangle.rows) {
     const tasks = environment.rowIndex.runByRowKey.get(rowKey)?.tasks
       ?? [environment.rowIndex.taskByRowKey.get(rowKey)!.task];
@@ -136,11 +146,14 @@ export function copyTaskGridSelection(
         values.push(copyGridEditorValue(
           descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
         ));
+        const tokens = exactLagTokens(task, columnId, environment.context);
+        if (tokens.length > 0) exactCells.push({ row: matrix.length, column: values.length - 1, tokens });
       }
       matrix.push(values);
     }
   }
-  return { ok: true, value: serializeTaskGridTsv(matrix) };
+  const text = serializeTaskGridTsv(matrix);
+  return { ok: true, value: exactCells.length > 0 ? { text, exactLags: { text, cells: exactCells } } : { text } };
 }
 
 function targetRectangle(
@@ -177,6 +190,7 @@ function targetRectangle(
 
 interface TaskGridPasteOptions {
   skipReadOnlyCells?: boolean;
+  exactLags?: TaskGridExactLags;
 }
 
 export function planTaskGridPaste(
@@ -195,6 +209,8 @@ export function planTaskGridPaste(
     && target.value.columns.some(id => id === 'task.time.scheduleDuration')
     ? environment.descriptors.get(target.value.columns[calendarOffset])
     : undefined;
+  const modeOffset = target.value.columns.findIndex(id => id === 'task.manuallyScheduled');
+  const modeDescriptor = modeOffset >= 0 ? environment.descriptors.get(target.value.columns[modeOffset]) : undefined;
   const writes: GridWriteIntent[] = [];
   const byTarget = new Map<string, unknown>();
   const workSourcesByTask = new Map<string, AssignmentWorkPasteIntent['sources'][number][]>();
@@ -212,6 +228,16 @@ export function planTaskGridPaste(
       && (typeof calendar.value === 'string' || calendar.value === undefined)
       && calendar.value !== task.calendarId
       ? { ...task, calendarId: calendar.value }
+      : task;
+    const mode = modeDescriptor?.available(environment.context)
+      ? parseGridEditorText(modeDescriptor, sourceRow[modeOffset % sourceColumns], task,
+        environment.context, environment.dateNotation, environment.booleanLabels)
+      : undefined;
+    const manualAfterPaste = mode?.ok && (mode.value === true || mode.value === false || mode.value === undefined)
+      ? mode.value === true
+      : isManuallyScheduled(task);
+    const modeTask = manualAfterPaste !== isManuallyScheduled(task) && manualSchedulingRefusal(task, manualAfterPaste) === null
+      ? withManualScheduling(task, manualAfterPaste)
       : task;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
@@ -244,9 +270,12 @@ export function planTaskGridPaste(
         const first = parsedValue.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
+      const pastedValue = withExactLags(
+        parsedValue.value, options.exactLags, rowOffset % sourceRows, columnOffset % sourceColumns,
+      );
       const validated = descriptor.validate
-        ? descriptor.validate(parsedValue.value, task, environment.context)
-        : { ok: true as const, value: parsedValue.value };
+        ? descriptor.validate(pastedValue, task, environment.context)
+        : { ok: true as const, value: pastedValue };
       if (!validated.ok) {
         const first = validated.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
@@ -264,14 +293,15 @@ export function planTaskGridPaste(
       const compareDurationAfterCalendar = columnId === 'task.time.scheduleDuration' && durationTask !== task
         && !(typeof descriptor.readOnly === 'function' && descriptor.readOnly(task, environment.context));
       if (!compareDurationAfterCalendar) {
+        const currentTask = columnId === 'task.manuallyScheduled' ? task : modeTask;
         const currentText = copyGridEditorValue(
-          descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
+          descriptor, currentTask, environment.context, environment.dateNotation, environment.booleanLabels,
         );
         const parsedCurrent = parseGridEditorText(
-          descriptor, currentText, task, environment.context, environment.dateNotation, environment.booleanLabels,
+          descriptor, currentText, currentTask, environment.context, environment.dateNotation, environment.booleanLabels,
         );
         const validatedCurrent = parsedCurrent.ok && descriptor.validate
-          ? descriptor.validate(parsedCurrent.value, task, environment.context)
+          ? descriptor.validate(parsedCurrent.value, currentTask, environment.context)
           : parsedCurrent;
         if (validatedCurrent.ok
           && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {

@@ -1,25 +1,128 @@
 import type { Sequence } from '@/types/sequence';
+import type { Project } from '@/types/project';
+import type { WorkCalendar } from '@/types/calendar';
+import type { DurationDisplay } from '@/types/view';
 import { trimNumber } from '@/utils/durationFormat';
 import { parseFlexibleDecimal } from '@/utils/decimalInput';
 import { isFiniteNumber } from '@/utils/guards';
+import { effHoursPerDay } from '@/utils/taskDuration';
 
 type LagFields = Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>;
 
-export function formatLagShort(seq: LagFields, hourSuffix: 'u' | 'h' = 'u'): string {
-  const e = seq.lagUnit === 'ELAPSEDTIME' ? 'e' : '';
-  if (isFiniteNumber(seq.lagPercent)) {
-    return `${seq.lagPercent >= 0 ? '+' : ''}${seq.lagPercent}${e}%`;
-  }
-  if (isFiniteNumber(seq.lagMinutes) && seq.lagMinutes !== 0) {
-    const hours = seq.lagMinutes / 60;
-    return `${hours >= 0 ? '+' : ''}${trimNumber(hours, 2)}${e}${hourSuffix}`;
-  }
-  if (!seq.lagDays) return '';
-  return `${seq.lagDays > 0 ? '+' : ''}${trimNumber(seq.lagDays, 6)}${e}d`;
+export type LagCalendarOption = NonNullable<Project['schedulingOptions']>['lagCalendar'];
+
+export interface LagShownUnit {
+  display: DurationDisplay;
+  hoursPerDay: number;
 }
 
-export function localizeLagHourSuffix(lag: string, hourSuffix: 'u' | 'h'): string {
-  return lag.replace(/^([+-]?\d+(?:[.,]\d+)?e?)u$/, `$1${hourSuffix}`);
+const ELAPSED_HOURS_PER_DAY = 24;
+
+export function lagCalendarHoursPerDay(
+  seq: Pick<Sequence, 'predecessorId' | 'successorId'>,
+  lagCalendar: LagCalendarOption,
+  projectCalendar: WorkCalendar,
+  calendarOf: (taskId: string) => WorkCalendar | undefined,
+): number {
+  if (lagCalendar === '24hour') return ELAPSED_HOURS_PER_DAY;
+  const cal = lagCalendar === 'projectDefault' ? projectCalendar
+    : lagCalendar === 'successor' ? calendarOf(seq.successorId) ?? projectCalendar
+    : calendarOf(seq.predecessorId) ?? projectCalendar;
+  return effHoursPerDay(cal);
+}
+
+export function externalLagHoursPerDay(
+  lagCalendar: LagCalendarOption,
+  projectCalendar: WorkCalendar,
+  ownCalendar: WorkCalendar,
+): number {
+  if (lagCalendar === '24hour') return ELAPSED_HOURS_PER_DAY;
+  return effHoursPerDay(lagCalendar === 'projectDefault' ? projectCalendar : ownCalendar);
+}
+
+function convertibleHoursPerDay(shown: LagShownUnit | undefined, elapsed: boolean): number | null {
+  const hoursPerDay = elapsed ? ELAPSED_HOURS_PER_DAY : shown?.hoursPerDay;
+  return hoursPerDay !== undefined && Number.isFinite(hoursPerDay) && hoursPerDay > 0 ? hoursPerDay : null;
+}
+
+function signed(value: number, text: string): string {
+  if (value < 0 && !text.startsWith('-')) return `-${text}`;
+  return `${value > 0 ? '+' : ''}${text}`;
+}
+
+export function formatLagAmount(
+  amount: { minutes: number } | { days: number },
+  hourSuffix: 'u' | 'h',
+  shown?: LagShownUnit,
+  elapsed = false,
+): string {
+  const e = elapsed ? 'e' : '';
+  const hoursPerDay = convertibleHoursPerDay(shown, elapsed);
+  if ('minutes' in amount) {
+    if (shown?.display === 'days' && hoursPerDay !== null) {
+      const days = amount.minutes / (hoursPerDay * 60);
+      return signed(days, `${trimNumber(days, 2)}${e}d`);
+    }
+    const hours = amount.minutes / 60;
+    return signed(hours, `${trimNumber(hours, 2)}${e}${hourSuffix}`);
+  }
+  if (shown?.display === 'hours' && hoursPerDay !== null) {
+    const hours = amount.days * hoursPerDay;
+    return signed(hours, `${trimNumber(hours, 2)}${e}${hourSuffix}`);
+  }
+  return signed(amount.days, `${trimNumber(amount.days, shown?.display === 'days' ? 2 : 6)}${e}d`);
+}
+
+export type LagAmount = { percent: number } | { minutes: number } | { days: number };
+
+export function lagAmountOf(seq: LagFields): LagAmount | null {
+  if (isFiniteNumber(seq.lagPercent)) return { percent: seq.lagPercent };
+  if (isFiniteNumber(seq.lagMinutes) && seq.lagMinutes !== 0) return { minutes: seq.lagMinutes };
+  if (!seq.lagDays) return null;
+  return { days: seq.lagDays };
+}
+
+export function lagFieldDays(seq: LagFields, lagHoursPerDay: number): number | null {
+  const amount = lagAmountOf(seq);
+  if (amount === null) return 0;
+  if ('percent' in amount) return null;
+  if ('days' in amount) return amount.days;
+  const hoursPerDay = convertibleHoursPerDay({ display: 'days', hoursPerDay: lagHoursPerDay }, seq.lagUnit === 'ELAPSEDTIME');
+  return hoursPerDay === null ? null : amount.minutes / (hoursPerDay * 60);
+}
+
+export function formatLagShort(seq: LagFields, hourSuffix: 'u' | 'h' = 'u', shown?: LagShownUnit): string {
+  const elapsed = seq.lagUnit === 'ELAPSEDTIME';
+  const amount = lagAmountOf(seq);
+  if (amount === null) return '';
+  if ('percent' in amount) return `${amount.percent >= 0 ? '+' : ''}${amount.percent}${elapsed ? 'e' : ''}%`;
+  return formatLagAmount(amount, hourSuffix, shown, elapsed);
+}
+
+function zeroSign(text: string): string | null {
+  const s = text.trim().replace(/\s+/g, '');
+  if (s === '') return '';
+  const m = s.match(/^([+-]?)(\d+(?:[.,]\d+)?)/);
+  if (!m || parseFlexibleDecimal(m[2]) !== 0) return null;
+  return m[1];
+}
+
+export function sameShownInput<T>(
+  input: string,
+  shown: string,
+  parse: (text: string) => T | null,
+  equal: (a: T, b: T) => boolean,
+): boolean {
+  if (input === shown) return true;
+  if (zeroSign(input) !== zeroSign(shown)) return false;
+  const a = parse(input);
+  const b = parse(shown);
+  return a !== null && b !== null && equal(a, b);
+}
+
+export function sameLagInput(a: string, b: string): boolean {
+  return sameShownInput(a, b, parseLagInput, (x, y) => (x.lagDays ?? 0) === (y.lagDays ?? 0)
+    && x.lagUnit === y.lagUnit && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes);
 }
 
 export const LAG_UNIT_SUFFIXES = 'ed|eu|eh|e%|d|u|h|%';
