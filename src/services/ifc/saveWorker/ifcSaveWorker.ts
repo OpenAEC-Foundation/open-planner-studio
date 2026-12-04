@@ -455,7 +455,9 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           const { bytes: _bytes, ...metadata } = source;
           ready = await t.ask({ prepareRename: { document, source: metadata, opening: opening.id } }, answer, sizes);
         }
-        if (ready === MIRROR_MISSING) ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
+        if (ready === MIRROR_MISSING && forgets.get(document) === forgottenAt) {
+          ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
+        }
         if (connection !== current) return false;
         if (mergeIndexExpired) {
           retireMerge(forgets.get(document) === forgottenAt);
