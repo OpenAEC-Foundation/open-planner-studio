@@ -1074,10 +1074,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         const state = window.__OPS__!.store.getState();
         return { path: state.filePath, dirty: state.isDirty, sha256: state.ifcSource!.sha256 };
       })).toEqual(beforeExport);
+      const beforeExportOpen = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const exportChooser = page.waitForEvent('filechooser');
       await page.keyboard.press('Control+o');
       await (await exportChooser).setFiles({ name: exported.suggestedFilename(), mimeType: 'application/octet-stream',
         buffer: await readFile((await exported.path())!) });
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId), { message: 'de heropende export is het actieve document' }).not.toBe(beforeExportOpen);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       const exportChunks = await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
@@ -1090,9 +1092,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await page.keyboard.press('Control+Shift+s');
       const download = await downloadEvent;
       const downloadedPath = (await download.path())!;
+      const beforeDownloadOpen = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const chooserEvent = page.waitForEvent('filechooser');
       await page.keyboard.press('Control+o');
       await (await chooserEvent).setFiles({ name: download.suggestedFilename(), mimeType: 'application/octet-stream', buffer: await readFile(downloadedPath) });
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId), { message: 'de heropende download is het actieve document' }).not.toBe(beforeDownloadOpen);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       const reopened = await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
