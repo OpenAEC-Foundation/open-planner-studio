@@ -1554,8 +1554,9 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
     return ifcDurationHour(record[1]);
   };
   const recordedDayMinutes = source?.recordedDayMinutes;
-  const recordedDayToken = (key: DayMeasureDurationKey, days: number, minutes?: number): string | undefined => {
-    const stored = source?.recordedDayTokens?.get(key);
+  const recordedDayTokens = source?.recordedDayTokens;
+  const recordedDayToken = recordedDayTokens && ((key: DayMeasureDurationKey, days: number, minutes?: number): string | undefined => {
+    const stored = recordedDayTokens.get(key);
     if (!stored || !(minutes === undefined ? stored.days === days : minutesPerDay > 0 && stored.days * minutesPerDay === minutes)) return undefined;
     const record = recordedDayMinutes?.get(key);
     if (record) {
@@ -1563,7 +1564,7 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
       if (record[0] === derived[0] && record[1] === derived[1]) dayMeasureDurations[key] = record;
     }
     return ifcStr(stored.text);
-  };
+  });
   const daysField = (key: DayMeasureDurationKey, days: number): string =>
     exactDays?.has(key) ? ifcDurationExact(days) : (isHour || !recordedDayMinutes?.has(key)) && isWholeDays(days)
       ? ifcDuration(days) : daysAsMinutes(key, days);
@@ -1578,7 +1579,7 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
   const recordedSchedule = isHour && task.childIds.length ? recordedDayMinutes?.get('ScheduleDuration') : undefined;
   const equivalentSchedule = recordedSchedule && recordedSchedule[1] === scheduleMinutes
     && dayMeasureMinutes(recordedSchedule[0], minutesPerDay) === scheduleMinutes;
-  const storedSchedule = recordedDayToken('ScheduleDuration', t.scheduleDuration, isHour ? scheduleMinutes : undefined);
+  const storedSchedule = recordedDayToken?.('ScheduleDuration', t.scheduleDuration, isHour ? scheduleMinutes : undefined);
   if (!storedSchedule && equivalentSchedule) dayMeasureDurations.ScheduleDuration = recordedSchedule;
   const schedDurArg = storedSchedule ?? (isHour
     ? equivalentSchedule ? ifcDurationHour(scheduleMinutes) : hourMinutes('ScheduleDuration', scheduleMinutes)
@@ -1587,11 +1588,11 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
   const hasActuals = !!(t.actualStart || t.actualFinish);
   const statusTimeArg = hasActuals && statusDate ? dt(statusDate) : '$';
   const actualDurationArg = t.actualDuration == null ? '$'
-    : recordedDayToken('ActualDuration', t.actualDuration) ?? daysField('ActualDuration', t.actualDuration);
+    : recordedDayToken?.('ActualDuration', t.actualDuration) ?? daysField('ActualDuration', t.actualDuration);
   const actualStartArg = t.actualStart ? dt(t.actualStart) : '$';
   const actualFinishArg = t.actualFinish ? dt(t.actualFinish) : '$';
   const storedRemaining = source?.recordedEmptyRemaining ? '$' : t.remainingTime == null ? undefined
-    : recordedDayToken('RemainingTime', t.remainingTime, isHour ? t.remainingMinutes : undefined);
+    : recordedDayToken?.('RemainingTime', t.remainingTime, isHour ? t.remainingMinutes : undefined);
   const redundantRemaining = source?.recordedEmptyRemaining ? recordedDayMinutes?.get('RemainingTime') : undefined;
   if (redundantRemaining && t.remainingTime != null) {
     const derived = dayMeasureRecord(t.remainingTime, minutesPerDay);
