@@ -64,7 +64,8 @@ import { assignmentOrigin } from './assignmentOrigin';
 import { assignmentPlacementIds, placeAssignmentRows } from './retainedScheduleMembership';
 import { foreignScanFrom, type ForeignScanResult } from './foreignScan';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
-import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource';
+import { assertSameSource, type IfcSource, type PreparedIfcWrite, type UnusedKeysOfTask } from './ifcSource';
+export { assertSameSource };
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
@@ -76,6 +77,8 @@ import { scanForeignStep } from './oldOwnHeader';
 import { createWrittenStepRows, MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
 import { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail, packWrittenStepTail } from './mergeStepLayout';
 import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
+import { MergeNeedsPhase2Error } from './mergeErrors';
+export { MergeNeedsPhase2Error };
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameWriteValue } from './mergeEditIntent';
@@ -178,19 +181,6 @@ export interface MergePhase2Case {
   readonly detail: string;
   /** Bij `niet-gedragen`: het verschil zelf (zie `LossDiff` in `lossCheck.ts`), zonder het interne stuknummer. */
   readonly field?: Omit<LossDiff, 'chunk'>;
-}
-
-/** Schrijven met dit vreemde deel kan pas veilig met fase 2. Er is niets geschreven. */
-export class MergeNeedsPhase2Error extends Error {
-  readonly code = 'merge-needs-phase2' as const;
-  readonly cases: readonly MergePhase2Case[];
-  constructor(cases: readonly MergePhase2Case[]) {
-    const kinds = new Map<MergePhase2Kind, number>();
-    for (const c of cases) kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
-    super(`merge-needs-phase2: ${[...kinds].map(([k, n]) => `${k} (${n})`).join(', ')}`);
-    this.name = 'MergeNeedsPhase2Error';
-    this.cases = cases;
-  }
 }
 
 interface WrittenPiece { readonly args: readonly string[]; readonly owned?: readonly string[] }
@@ -2107,17 +2097,6 @@ function psetRel(index: StepIndex, pset: number): number {
     if (rel >= 0 && index.type(rel) === DEFINES && index.inArg(k) === 5) return rel;
   }
   return -1;
-}
-
-/** De bron moet de bron zijn waaruit `ifcSource` kwam: dezelfde stukken met dezelfde ids en klassen. */
-export function assertSameSource(index: StepIndex, cls: Classification, source: IfcSource): void {
-  let same = index.count === source.classes.length && cls.classes.every((c, i) => c === source.classes[i]);
-  // Een gewone lus, zonder lijst van alle stuknummers (#804).
-  for (let i = 0; same && i < index.count; i++) {
-    const id = index.id(i);
-    same = (id === '' ? -1 : Number(id)) === source.chunkIds[i];
-  }
-  if (!same) throw new Error('mergeWriter: de bronbytes passen niet bij ifcSource');
 }
 
 /** Het P-blok tussen de bronstukken (§4.10). */

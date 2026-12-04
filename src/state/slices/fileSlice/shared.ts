@@ -11,7 +11,7 @@ import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
 import { documentContentOf, type DocumentContentRef } from '../../documentSaveState';
 import { refusalNotice } from '@/state/refusalNotice';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import {

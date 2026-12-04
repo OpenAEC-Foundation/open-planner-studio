@@ -14,6 +14,7 @@
  */
 import type { WriteIFCInput } from '../ifcWriter';
 import type { IfcAppendBytes } from './ifcAppendBytes';
+import type { Classification } from './classify';
 import type { ForeignChange, ForeignReferences } from './changeList';
 import type { Detached } from './detached';
 import type { TaskElementLinks } from './elementLinks';
@@ -103,6 +104,17 @@ export interface IfcSource {
 /** Heeft dit document een vreemd deel? Zonder bron (nieuw document, ander formaat, flag uit): nee. */
 export function hasForeignContent(source: IfcSource | null | undefined): boolean {
   return source?.foreign === true;
+}
+
+/** De bron moet de bron zijn waaruit `ifcSource` kwam: dezelfde stukken met dezelfde ids en klassen. */
+export function assertSameSource(index: StepIndex, cls: Classification, source: IfcSource): void {
+  let same = index.count === source.classes.length && cls.classes.every((c, i) => c === source.classes[i]);
+  // Een gewone lus, zonder lijst van alle stuknummers (#804).
+  for (let i = 0; same && i < index.count; i++) {
+    const id = index.id(i);
+    same = (id === '' ? -1 : Number(id)) === source.chunkIds[i];
+  }
+  if (!same) throw new Error('mergeWriter: de bronbytes passen niet bij ifcSource');
 }
 
 export function ifcSourceByteLength(source: IfcSource): number {

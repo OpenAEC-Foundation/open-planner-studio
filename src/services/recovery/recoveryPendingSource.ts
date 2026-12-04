@@ -93,7 +93,6 @@ export async function serializeWithReplacementPlan<T>(documentId: string, source
   if (completion) await completion;
   const ready = recoveryPlanForReplacement(documentId, source);
   if (ready !== undefined) return ready;
-  if (!source.ifcSource?.foreign) return serialize();
   const stop = new AbortController();
   let resolveReplacement!: (snapshot: RecoveryReplacementSnapshot) => void;
   const replacement = new Promise<RecoveryReplacementSnapshot>(resolve => { resolveReplacement = resolve; });

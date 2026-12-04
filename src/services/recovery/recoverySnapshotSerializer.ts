@@ -32,11 +32,11 @@ export function createRecoverySnapshotSerializer(
       const activeWorker = worker;
       const id = ++nextId;
       let timeout: ReturnType<typeof setTimeout> | undefined;
-      const abort = () => rejectActive?.(stop!.reason);
+      const abort = stop && (() => rejectActive?.(stop.reason));
       try {
         return await new Promise<RecoverySnapshot>((resolve, reject) => {
           rejectActive = reject;
-          stop?.addEventListener('abort', abort, { once: true });
+          if (abort) stop.addEventListener('abort', abort, { once: true });
           timeout = setTimeout(() => reject(new Error('Crashherstel-worker antwoordde niet binnen 60 seconden.')), 60_000);
           activeWorker.onmessage = ({ data }: MessageEvent<RecoveryWorkerResponse>) => {
             if (data.id !== id) return;
@@ -61,7 +61,7 @@ export function createRecoverySnapshotSerializer(
         if (disposed) throw error;
         return writeRecoverySnapshot(snapshot);
       } finally {
-        stop?.removeEventListener('abort', abort);
+        if (abort) stop.removeEventListener('abort', abort);
         clearTimeout(timeout);
         rejectActive = null;
         activeWorker.onmessage = null;

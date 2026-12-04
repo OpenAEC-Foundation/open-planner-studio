@@ -290,9 +290,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    if (!stop?.aborted && openingBinding?.connection === connection) stopTransport(stoppedError());
+    if (openingBinding && openingBinding.connection === connection && !stop?.aborted) stopTransport(stoppedError());
     const queuedForgets = document === undefined ? undefined : forgets.get(document);
-    const proof = document === undefined ? undefined : readyRenames.get(document);
+    const proof = reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened
+      ? readyRenames.get(document) : undefined;
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -328,31 +329,30 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           return ask(await transfer(current, scope, job.input, stop), scope);
         };
         let answer: IfcSaveResult | typeof MIRROR_MISSING | undefined;
-        if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened) {
-          if (proof?.source === job.source && forgets.get(document) === queuedForgets) {
-            const intent = taskSaveIntent(job.source.opened, job.input);
-            const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
-              ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
-            const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
-            if (intent?.kind === 'rename' && proof.opening?.generation === generation) {
-              answer = await t.ask({ rename: { document, opening: proof.opening.id, openingSha256: proof.source.sha256,
-                openingSchemaName: proof.source.schemaName, edit: intent.edit, keepRenameCandidate: identity.keepRenameCandidate } },
+        if (proof && job.kind === 'merge' && document !== undefined && job.source.opened
+          && proof.source === job.source && forgets.get(document) === queuedForgets) {
+          const intent = taskSaveIntent(job.source.opened, job.input);
+          const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
+            ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
+          const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
+          if (intent?.kind === 'rename' && proof.opening?.generation === generation) {
+            answer = await t.ask({ rename: { document, opening: proof.opening.id, openingSha256: proof.source.sha256,
+              openingSchemaName: proof.source.schemaName, edit: intent.edit, keepRenameCandidate: identity.keepRenameCandidate } },
+            provenResult, { limitMs: timeoutMs(job), stop });
+          }
+          if (intent && (answer === undefined || answer === MIRROR_MISSING)) {
+            answer = await t.ask(intent.kind === 'rename'
+              ? { rename: { ...identity, edit: intent.edit } }
+              : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+              : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
+              : intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
+              : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
+              : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
+              : { projectSettings: { ...identity, edit: intent.edit } },
               provenResult, { limitMs: timeoutMs(job), stop });
-            }
-            if (intent && (answer === undefined || answer === MIRROR_MISSING)) {
-              answer = await t.ask(intent.kind === 'rename'
-                ? { rename: { ...identity, edit: intent.edit } }
-                : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
-                : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
-                : intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
-                : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
-                : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
-                : { projectSettings: { ...identity, edit: intent.edit } },
-                provenResult, { limitMs: timeoutMs(job), stop });
-            }
-            if ((answer === undefined || answer === MIRROR_MISSING) && carriesPlanningStamp(job.source.bytes)) {
-              answer = await t.ask({ planning: { ...identity, input: job.input } }, provenResult, { limitMs: timeoutMs(job), stop });
-            }
+          }
+          if ((answer === undefined || answer === MIRROR_MISSING) && carriesPlanningStamp(job.source.bytes)) {
+            answer = await t.ask({ planning: { ...identity, input: job.input } }, provenResult, { limitMs: timeoutMs(job), stop });
           }
         }
         if (answer === undefined || answer === MIRROR_MISSING) answer = await send();
