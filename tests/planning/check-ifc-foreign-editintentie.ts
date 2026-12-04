@@ -9,12 +9,12 @@ import { checkVoltooid } from './checkKit';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
-const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { observeMergeIntent } = await import('@/state/mergeIntent');
 const { computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
 const { describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
-const { MERGE_BASELINE_CLOCK, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { recoveryDocumentWithSource } = await import('@/state/readRecoveryDocument');
 const { recoveryInputFromParsed } = await import('@/state/documentContract');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
@@ -30,8 +30,7 @@ async function check(label: string, run: () => void | Promise<void>) {
 
 async function create(mode: 'auto' | 'manual' = 'auto') {
   reseed(804);
-  const { result, mergePreparation: index } = await readIfcBytesDetailed(bytes, {}, { withMergeIndex: true });
-  assert.ok(index);
+  const result = await readIfcBytes(bytes);
   let atSave: Awaited<ReturnType<ReturnType<typeof observeMergeIntent>['compare']>>;
   const { store } = createAppStoreContext({
     ifcSaveCompute: async job => {
@@ -43,17 +42,12 @@ async function create(mode: 'auto' | 'manual' = 'auto') {
   store.getState().openAsDocument(result, { name: 'bron.ifc', ref: null });
   const original = store.getState().ifcSource!;
   const ports: InProcessWorker[] = [];
-  let prepares = 0;
   const worker = createIfcSaveWorker({ createWorker: () => {
     const port = new InProcessWorker(mode);
     ports.push(port);
     return port;
   } });
-  const observer = observeMergeIntent(store, worker, source => {
-    if (source !== original) return undefined;
-    prepares++;
-    return index;
-  });
+  const observer = observeMergeIntent(store, worker);
   const snapshot = () => buildWriteIFCInput(store.getState(), 'merge');
   const compare = () => observer.compare(store.getState(), snapshot());
   const readIntent = async () => {
@@ -68,23 +62,20 @@ async function create(mode: 'auto' | 'manual' = 'auto') {
     state.updateTask(task.id, { name });
     return task.id;
   };
-  return { store, original, ports, worker, observer, snapshot, readIntent, compare, rename, prepares: () => prepares, atSave: () => atSave,
+  return { store, original, ports, worker, observer, snapshot, readIntent, compare, rename, atSave: () => atSave,
     dispose: () => { observer.dispose(); worker.dispose(); } };
 }
 
-await check('openingsbewijs één keer in dezelfde spiegel, echte edit, undo, redo, F5 en tabwissel', async () => {
+await check('bron één keer in dezelfde spiegel, echte edit, undo, redo, F5 en tabwissel', async () => {
   const doc = await create();
   try {
     const initial = await doc.readIntent();
-    assert.ok(initial.proof);
     const taskId = doc.rename('Nieuwe naam');
     const edited = await doc.readIntent();
     assert.deepEqual(edited.mirrored.find(edit => edit.path[2] === 'name'), {
       kind: 'set', path: ['tasks', { id: taskId }, 'name'], value: 'Nieuwe naam',
     });
-    const { bytes: written } = await prepareIfcWrite(doc.snapshot(), doc.original, undefined, undefined, {
-      writtenAt: MERGE_BASELINE_CLOCK, observe: proof => assert.deepEqual(proof, edited.proof),
-    });
+    const { bytes: written } = await prepareIfcWrite(doc.snapshot(), doc.original);
     assert.equal((await readIfcBytes(written)).tasks.find(task => task.id === taskId)?.name, 'Nieuwe naam');
     doc.store.getState().undo();
     assert.deepEqual((await doc.readIntent()).mirrored, initial.mirrored);
@@ -97,12 +88,10 @@ await check('openingsbewijs één keer in dezelfde spiegel, echte edit, undo, re
     assert.equal(await doc.compare(), null);
     doc.store.getState().switchDocument(id);
     assert.equal((await doc.readIntent()).source, initial.source);
-    assert.equal(doc.prepares(), 1);
     assert.equal(doc.ports.length, 1);
     assert.equal(doc.ports[0].mirrors.size, 1);
-    const raw = doc.ports[0].requests.at(-1)! as unknown as { mergeIntent: { baseline?: unknown; prepare?: unknown } };
+    const raw = doc.ports[0].requests.at(-1)! as unknown as { mergeIntent: { baseline?: unknown } };
     assert.equal(raw.mergeIntent.baseline, undefined);
-    assert.equal(raw.mergeIntent.prepare, undefined);
   } finally { doc.dispose(); }
 });
 
@@ -220,8 +209,8 @@ await check('een ingestorte worker bouwt de bron opnieuw op en een laat antwoord
     assert(replacement);
     replacement.start();
     await replacement.answer(0);
-    assert.deepEqual((await next).proof, initial.proof);
-    assert.equal(doc.prepares(), 2);
+    assert.deepEqual(await next, initial);
+    assert.equal(replacement.mirrors.size, 1);
     const stale = doc.compare();
     await Promise.resolve();
     assert(doc.store.getState().closeDocument(doc.store.getState().activeDocumentId));

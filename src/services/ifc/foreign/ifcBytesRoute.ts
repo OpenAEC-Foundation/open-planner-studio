@@ -44,7 +44,7 @@ type IfcBytesFallback =
 
 interface IfcBytesRead {
   result: ImportResult;
-  mergePreparation?: VerifiedOpenMergeIndex;
+  openingReceipt?: VerifiedOpenMergeIndex;
   /** Gezet als de bytes-route terugviel; dan heeft `result` geen `ifcSource`. */
   fallback?: IfcBytesFallback;
 }
@@ -172,7 +172,7 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
     const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
     return {
       result: { ...result, ifcSource },
-      mergePreparation: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
+      openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
     };
   }
   return { result: { ...result, ifcSource } };
