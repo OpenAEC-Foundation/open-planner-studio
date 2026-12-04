@@ -1,3 +1,4 @@
+import { isSummaryTask } from '@/utils/taskHierarchy';
 import { clamp } from '@/utils/collections';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
@@ -487,7 +488,7 @@ function applyMilestoneEdit(
   if (id === 'task.isMilestone') {
     if (typeof edit.value !== 'boolean') return failure('boolean', edit);
     if (task.isMilestone !== edit.value) {
-      if (edit.value && milestoneRefusal({ hasChildren: task.childIds.length > 0, hasAssignments: false })) {
+      if (edit.value && milestoneRefusal({ hasChildren: isSummaryTask(task), hasAssignments: false })) {
         return failure('milestoneUnavailable', edit);
       }
       const transition = taskMilestoneTransition(task, edit.value);
