@@ -16,7 +16,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 **Afkortingen.** *wd* is werkdagen. *TF* is totale speling, *FF* vrije speling.
 
-**Duur en rest.** De kolommen *Rest* en *Duur* tonen de duur in de maat van de taak, zoals de tabel. In het OPS-profiel staat een dagenmaat-taak in d (*2,5d*) en een urenmaat-taak in u (*40u*). Onder het P6- en het MSP-profiel volgt *Duur* de instelling *Duurweergave*. Een verzameltaak in de WBS-samenvatting toont werkdagen.
+**Duur en rest.** De kolommen *Rest* en *Duur* tonen de duur in de maat van de taak, zoals de tabel. In het OPS-profiel staat een dagenmaat-taak in d (*2,5d*) en een urenmaat-taak in u (*40u*). Onder het P6- en het MSP-profiel volgen *Duur* en *Rest* de instelling *Duurweergave*, net als de vertraging in het rapport *Planningsgezondheid*. Een verzameltaak in de WBS-samenvatting toont werkdagen.
 
 ## Papier en oriëntatie
 
