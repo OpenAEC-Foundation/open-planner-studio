@@ -35,9 +35,9 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { matchContoursToAssignments, MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
 import { contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdiValue } from '@/services/contourIo';
 import {
-  parseInstant, formatInstant, formatDate, isoDayOfWeek, MS_PER_DAY, parseDate, utcDayIndex,
+  parseInstant, formatInstant, formatDate, isoDayOfWeek, MS_PER_DAY, MS_PER_MIN, parseDate, utcDayIndex,
 } from '@/utils/dateUtils';
-import { MAX_CALENDAR_EXCEPTIONS } from '@/services/calendarRecurrence';
+import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { invertRecord } from '@/utils/collections';
 import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
@@ -130,6 +130,8 @@ interface DatedWorkException {
   bands: { start: number; end: number }[];
 }
 
+const MIN_PER_DAY = MS_PER_DAY / MS_PER_MIN;
+
 function dayIndexOf(date: string): number {
   return utcDayIndex(Date.parse(date));
 }
@@ -159,9 +161,14 @@ export function datedWorkExceptions(cal: WorkCalendar): { exceptions: DatedWorkE
   const exceptions: DatedWorkException[] = [];
   for (const day of [...nameByDay.keys()].sort((a, b) => a - b)) {
     const name = nameByDay.get(day)!;
-    const bands = engine.workBandsOfDay(new Date(day * MS_PER_DAY));
+    const bands = engine.workBandsOfDay(new Date(day * MS_PER_DAY)).map(band => {
+      if (band.end <= MIN_PER_DAY || band.end - MIN_PER_DAY < band.start) return band;
+      lost = true;
+      return { start: band.start, end: MIN_PER_DAY };
+    });
     const previous = exceptions[exceptions.length - 1];
     if (previous && previous.lastDay === day - 1 && previous.name === name
+      && day - previous.firstDay < MAX_HOLIDAY_RANGE_DAYS
       && JSON.stringify(previous.bands) === JSON.stringify(bands)) {
       previous.lastDay = day;
     } else {

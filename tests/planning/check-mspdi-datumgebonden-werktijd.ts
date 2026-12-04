@@ -27,6 +27,17 @@ const onlySaturday: WorkCalendar = {
   ...createDefaultCalendar(), id: 'alleen-zaterdag', name: 'Alleen een zaterdag', workDays: [], holidays: [],
   boundedWorkingTimes: [{ name: 'Laatste werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] }],
 };
+const longShift: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'lange-avondploeg', name: 'Avondploeg van ruim een jaar', workDays: [1, 2, 3, 4, 5, 6, 7], workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [{ name: 'Avondploeg', startDate: '2026-06-01', endDate: '2027-07-31', recurrence: 'DAILY', bands: [{ start: 1200, end: 1320 }] }],
+};
+const nightShift: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'nachtploeg', name: 'Hele vrijdag met nachtploeg', workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [
+    { name: 'Hele vrijdag', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 0, end: 1440 }] },
+    { name: 'Nachtploeg', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 1320, end: 1800 }] },
+  ],
+};
 const project = { ...createDefaultProject(), calendarId: calendar.id, startDate: '2026-06-12' };
 const task: Task = {
   id: 'over-de-zaterdag', name: 'Zes uren', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
@@ -34,16 +45,14 @@ const task: Task = {
   time: createDefaultTaskTime('2026-06-12T15:00', 6, 'hours', calendar),
   constraint: { type: 'SNET', date: '2026-06-12T15:00' },
 };
-const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday], tasks: [task], sequences: [], resources: [], assignments: [] });
+const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday, longShift, nightShift], tasks: [task], sequences: [], resources: [], assignments: [] });
 
-function bandsPerDay(cal: WorkCalendar): string[] {
+function bandsPerDay(cal: WorkCalendar, dates = Array.from({ length: 30 }, (_, i) => Date.UTC(2026, 5, i + 1))): string[] {
   const engine = new CalendarEngine(cal);
-  const days: string[] = [];
-  for (let day = 1; day <= 30; day++) {
-    const date = new Date(Date.UTC(2026, 5, day));
-    days.push(`${date.toISOString().slice(0, 10)} ${JSON.stringify(engine.effectiveBandsOn(date))}`);
-  }
-  return days;
+  return dates.map(ms => {
+    const date = new Date(ms);
+    return `${date.toISOString().slice(0, 10)} ${JSON.stringify(engine.effectiveBandsOn(date))}`;
+  });
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'ops-mspdi-datumgebonden-'));
@@ -71,6 +80,13 @@ try {
     [{ startDate: '2026-06-20', endDate: '2026-06-20', bands: [{ start: 480, end: 720 }] }],
     'de enige werkzaterdag staat als werkende uitzondering in het bestand',
   );
+  const lateDays = [Date.UTC(2027, 4, 31), Date.UTC(2027, 5, 1), Date.UTC(2027, 5, 2), Date.UTC(2027, 6, 30)];
+  const longBack = back.calendars.find(c => c.name === longShift.name);
+  const longOpened = opened.calendars.find(c => c.name === longShift.name);
+  assert(longBack && longOpened, 'de kalender met de lange avondploeg gaat mee');
+  assert.deepEqual(bandsPerDay(longBack, lateDays), bandsPerDay(longOpened, lateDays), 'een avondploeg van ruim een jaar werkt ook na de eerste 366 dagen');
+  const lost = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.exportDatedWorkTimesLost');
+  assert.equal(lost?.params?.count, 1, 'de nachtploeg die over een hele vrijdag heen loopt, past niet in één dag en wordt gemeld');
   back.runCPM();
   assert.equal(reopened.getState().cpmResult?.error, undefined);
   assert.equal(reopened.getState().tasks[0].time.earlyFinish, '2026-06-13T12:00', 'na heropenen eindigt de taak nog op de werkzaterdag');
