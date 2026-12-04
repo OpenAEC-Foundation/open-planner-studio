@@ -659,13 +659,15 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await expect.poll(async () => (await saveWorkerLog()).at(-1)?.posts.some(post => post.kind === 'seed' && post.document === plainDocument
         && post.base === null), { message: 'het gewone document kreeg na openen zijn basis, vóór zijn eerste Ctrl+S' }).toBe(true);
     }
-    const postsBefore = (await saveWorkerLog()).at(-1)?.posts.length ?? 0;
+    const jobsFor = (log: SaveWorkerTrace[], document: string) => log.flatMap(worker =>
+      worker.posts.filter(post => post.kind === 'job' && post.document === document).map(job => ({ worker, job })));
+    const jobsBefore = plainDocument ? jobsFor(await saveWorkerLog(), plainDocument).length : 0;
     await page.keyboard.press('Control+s');
     if (plainDocument) {
-      await expect.poll(async () => (await saveWorkerLog()).at(-1)!.posts.slice(postsBefore).some(post => post.kind === 'job'),
-        { message: 'de schone Ctrl+S postte zijn job' }).toBe(true);
-      const posts = (await saveWorkerLog()).at(-1)!.posts.filter(post => post.document === plainDocument);
-      const job = posts.filter(post => post.kind === 'job').at(-1)!;
+      await expect.poll(async () => jobsFor(await saveWorkerLog(), plainDocument).length,
+        { message: 'de schone Ctrl+S postte zijn job' }).toBe(jobsBefore + 1);
+      const { worker, job } = jobsFor(await saveWorkerLog(), plainDocument).at(-1)!;
+      const posts = worker.posts.filter(post => post.document === plainDocument);
       const previous = posts[posts.indexOf(job) - 1];
       expect(job.base, 'de schone Ctrl+S rekende tegen wat al gepost was, niet tegen niets').not.toBeNull();
       expect(job.base, 'de job rekent tegen het laatst geposte brok van zijn eigen document').toBe(previous?.version);
