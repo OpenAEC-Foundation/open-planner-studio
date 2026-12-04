@@ -4,6 +4,7 @@ import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import { taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
@@ -36,7 +37,6 @@ export const IFC_INPUT_SLICE: SliceBudget = { nodes: 20_000, bytes: 1_048_576 };
 const MESSAGE_NODES = 64;
 const MESSAGE_BYTES = 1_024;
 const IDLE_TIMEOUT_MS = 1_000;
-const MERGE_INDEX_LIFETIME_MS = 15_000;
 
 export type Idle = (run: () => void) => void;
 
@@ -63,7 +63,6 @@ export const yieldTurn: YieldTurn = () => {
 export interface IfcSaveWorkerOptions {
   createWorker?: () => IfcSaveWorkerPort | null;
   reuseMergeSource?: true;
-  mergeIndexLifetimeMs?: number;
   startTimeoutMs?: number;
   timeoutMs?: (job: IfcSaveJob) => number;
   idle?: Idle;
@@ -74,15 +73,13 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
-  prepareRename?(document: string, source: IfcSource): Promise<boolean>;
   scanIfcForSave?: ScanIfcForSave;
-  hasOpeningScan?(bytes: Uint8Array): boolean;
-  hasRenameSource?(document: string, source: IfcSource): boolean;
-  mergeQueueIdle?(): Promise<unknown> | null;
+  bindOpeningSource?(document: string, source: IfcSource): Promise<boolean>;
+  forgetRename?(document: string, keep?: IfcSource): void;
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
   readonly generation: number;
-  onMergeRetired(listener: (retryPreparation: boolean) => void): () => void;
+  onMergeRetired(listener: () => void): () => void;
   dispose(): void;
 }
 
@@ -112,6 +109,12 @@ interface Stream {
   index: number;
 }
 
+interface RenameProof {
+  readonly source: IfcSource;
+  readonly index: RenameIndex;
+  readonly fromOpen?: true;
+}
+
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
   const createWorker = opts.createWorker ?? defaultCreateIfcSaveWorker;
   const startTimeoutMs = opts.startTimeoutMs ?? IFC_SAVE_START_TIMEOUT_MS;
@@ -134,15 +137,12 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const sent = new Map<string, SentInput>();
   const streams = new Map<string, Stream>();
   const forgets = new Map<string, number>();
-  const mergeRetired = new Set<(retryPreparation: boolean) => void>();
+  const mergeRetired = new Set<() => void>();
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
-  const readyRenames = new Map<string, IfcSource>();
-  const renameCandidates = new Map<string, IfcSource>();
-  let renameTimer: ReturnType<typeof setTimeout> | undefined;
-  let mergeIndexExpired = false;
+  const readyRenames = new Map<string, RenameProof>();
+  const renameCandidates = new Map<string, RenameProof>();
   let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
-  let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport } | undefined;
 
   const stopTransport = (reason: Error) => {
     const current = connection;
@@ -150,59 +150,26 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     generation++;
     sent.clear();
     streams.clear();
-    readyRenames.clear();
-    renameCandidates.clear();
-    if (renameTimer !== undefined) clearTimeout(renameTimer);
-    renameTimer = undefined;
-    mergeIndexExpired = false;
+    openedScans = new WeakMap();
     current?.transport.close(reason);
   };
   const stopIfCurrent = (t: SaveTransport, reason: Error) => {
     if (connection?.transport !== t) return;
-    const lostModel = hasRenameIndex();
     stopTransport(reason);
-    if (lostModel) notifyMergeRetired(true);
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
   const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
-  const notifyMergeRetired = (retryPreparation: boolean) => {
-    for (const listener of [...mergeRetired]) listener(retryPreparation);
-  };
-  const retireMerge = (retryPreparation = false) => {
+  const retireMerge = () => {
     stopTransport(stoppedError());
-    notifyMergeRetired(retryPreparation);
-  };
-  const hasRenameIndex = () => readyRenames.size > 0 || renameCandidates.size > 0;
-  const retireWhenIdle = () => {
-    const retained = connection;
-    const retire = () => {
-      if (retained && connection === retained && !queue.isBusy() && (mergeIndexExpired || !hasRenameIndex())) retireMerge();
-    };
-    const busy = queue.idle();
-    if (busy) void busy.then(retire);
-    else retire();
-  };
-  const limitMergeIndexLifetime = () => {
-    if (renameTimer !== undefined) return;
-    renameTimer = setTimeout(() => {
-      mergeIndexExpired = true;
-      retireWhenIdle();
-    }, opts.mergeIndexLifetimeMs ?? MERGE_INDEX_LIFETIME_MS);
+    for (const listener of [...mergeRetired]) listener();
   };
   const finishRename = (document: string, source?: IfcSource, discardOnly?: IfcSource) => {
     const candidate = renameCandidates.get(document);
     const expected = source ?? discardOnly;
-    if (!candidate || (expected && expected !== candidate)) return;
+    if (!candidate || (expected && expected !== candidate.source)) return;
     renameCandidates.delete(document);
-    const current = connection;
-    if (current) {
-      try {
-        current.port.postMessage({ finishRename: { document, sha256: source?.sha256 } } satisfies IfcSaveWorkerRequest);
-        if (source) readyRenames.set(document, source);
-      } catch (error) { stopIfCurrent(current.transport, error as Error); }
-    }
-    if (!hasRenameIndex()) retireWhenIdle();
+    if (source) readyRenames.set(document, candidate);
   };
 
   const connect = (): Connection | null => {
@@ -241,11 +208,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const ensureConnection = (workerOnly: boolean): Connection | null => {
     if (!connection && (!unavailable || workerOnly) && !connect() && !workerOnly) unavailable = true;
     return connection;
-  };
-  const stopRenamePreparation = () => {
-    const transport = preparingRename?.transport;
-    preparingRename = undefined;
-    if (transport && connection?.transport === transport) retireMerge();
   };
   const wireJob = (job: IfcSaveJob, delta: InputDelta | null, document: string | undefined): IfcSaveWireJob => {
     if (job.kind === 'merge') return !reuseMergeSource || document === undefined || !job.checkRename ? job : { ...job, document };
@@ -301,18 +263,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
 
   const compute: IfcOutputCompute = (job, stop, document) => {
     const queuedForgets = document === undefined ? undefined : forgets.get(document);
-    let earlyEdit: ReturnType<typeof taskSaveIntent>;
-    if (preparingRename && !stop?.aborted) {
-      if (job.kind === 'merge' && job.checkRename && job.source.opened
-        && preparingRename.document === document && preparingRename.source === job.source) {
-        earlyEdit = taskSaveIntent(job.source.opened, job.input);
-      }
-      if (!earlyEdit) stopRenamePreparation();
-    }
+    const proof = document === undefined ? undefined : readyRenames.get(document);
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
-      if (mergeIndexExpired) retireMerge();
       const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
       const current = ensureConnection(workerOnly);
       if (!current) {
@@ -335,11 +289,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         };
         let answer: IfcSaveResult | typeof MIRROR_MISSING | undefined;
         if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened) {
-          if (readyRenames.get(document) === job.source) {
-            const intent = earlyEdit ?? taskSaveIntent(job.source.opened, job.input);
+          if (proof?.source === job.source && forgets.get(document) === queuedForgets) {
+            const intent = taskSaveIntent(job.source.opened, job.input);
             if (intent) {
-              const { sha256, schemaName } = job.source;
-              const identity = { document, sha256, schemaName, ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
+              const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
+                ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
               answer = await t.ask(intent.kind === 'rename'
                 ? { rename: { ...identity, edit: intent.edit } }
                 : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
@@ -360,9 +314,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
         const output = outputFromResult(job, answer);
         if (reuseMergeSource && job.kind === 'merge' && job.keepRenameCandidate && document !== undefined
-          && forgets.get(document) === queuedForgets && output.prepared?.source.renameProof && output.prepared.source !== job.source) {
-          renameCandidates.set(document, output.prepared.source);
-          limitMergeIndexLifetime();
+          && forgets.get(document) === queuedForgets && 'candidate' in answer && answer.candidate && output.prepared) {
+          renameCandidates.set(document, { source: output.prepared.source, index: answer.candidate });
         }
         return output;
       } catch (error) {
@@ -377,7 +330,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (error instanceof IfcSaveWorkerError) stopIfCurrent(t, error);
         throw error;
       } finally {
-        if (job.kind === 'merge' && (mergeIndexExpired || !hasRenameIndex()) && connection?.transport === t) {
+        if (job.kind === 'merge' && connection?.transport === t) {
           retireMerge();
         }
         if (scope !== undefined && (once || forgets.get(scope) !== queuedForgets)) {
@@ -392,7 +345,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
-    stopRenamePreparation();
     return queue.run(async () => {
       if (disposed) throw disposedError();
       const current = connection ?? connect();
@@ -424,7 +376,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       try {
         const current = ensureConnection(false);
         if (!current) return undefined;
-        openedScans = new WeakMap();
         const result = await current.transport.ask({ scanOpen: bytes },
           data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
           { limitMs: saveTimeoutForBytes(bytes.byteLength) });
@@ -437,55 +388,24 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
   const scanIfcForSave: ScanIfcForSave = Object.assign(scanOpening, { release: releaseOpening });
-  const hasOpeningScan = (bytes: Uint8Array) => openedScans.get(bytes)?.generation === generation;
 
-  const prepareRename: NonNullable<IfcSaveWorker['prepareRename']> = (document, source) => {
-    if (disposed || queue.isBusy()) return Promise.resolve(false);
-    const pending: NonNullable<typeof preparingRename> = { document, source };
-    const forgottenAt = forgets.get(document);
-    preparingRename = pending;
-    return queue.run(async () => {
-      try {
-        if (preparingRename !== pending) return false;
-        if (mergeIndexExpired) retireMerge();
-        const current = ensureConnection(false);
-        if (!current) return false;
-        const t = pending.transport = current.transport;
-        const opening = openedScans.get(source.bytes);
-        openedScans.delete(source.bytes);
-        const sizes = { limitMs: saveTimeoutForBytes(source.bytes.byteLength) };
-        const answer = (data: IfcSaveResponse) => 'openingMissing' in data ? MIRROR_MISSING
-          : 'renameReady' in data && typeof data.renameReady === 'boolean' ? data.renameReady : undefined;
-        let ready: boolean | typeof MIRROR_MISSING = MIRROR_MISSING;
-        if (opening?.generation === generation) {
-          const { bytes: _bytes, ...metadata } = source;
-          ready = await t.ask({ prepareRename: { document, source: metadata, opening: opening.id } }, answer, sizes);
-        }
-        if (ready === MIRROR_MISSING && forgets.get(document) === forgottenAt) {
-          ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
-        }
-        if (connection !== current) return false;
-        if (mergeIndexExpired) {
-          retireMerge(forgets.get(document) === forgottenAt);
-          return false;
-        }
-        if (forgets.get(document) !== forgottenAt) {
-          if (!hasRenameIndex()) retireMerge();
-          return false;
-        }
-        if (ready === MIRROR_MISSING) return false;
-        if (ready) {
-          readyRenames.set(document, source);
-          limitMergeIndexLifetime();
-        } else if (!hasRenameIndex() && connection === current) retireMerge();
-        return ready;
-      } catch {
-        return false;
-      } finally {
-        if (preparingRename === pending) preparingRename = undefined;
-      }
-    });
+
+  const bindOpeningSource: NonNullable<IfcSaveWorker['bindOpeningSource']> = async (document, source) => {
+    const opening = openedScans.get(source.bytes);
+    const current = connection;
+    if (!current || opening?.generation !== generation) return false;
+    openedScans.delete(source.bytes);
+    const version = forgets.get(document);
+    const { bytes, ...metadata } = source;
+    try {
+      const result = await current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
+        data => 'openingProof' in data ? data : undefined, { limitMs: saveTimeoutForBytes(bytes.byteLength) });
+      if (!result.openingProof || forgets.get(document) !== version || readyRenames.has(document)) return false;
+      readyRenames.set(document, { source, index: result.openingProof, fromOpen: true });
+      return true;
+    } catch { return false; }
   };
+
   const seed = (document: string, input: IFCWriteInput) => {
     if (disposed || sent.has(document) || streams.has(document)) return;
     const current = ensureConnection(false);
@@ -504,20 +424,19 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     step();
   };
 
+  const forgetRename = (document: string, keep?: IfcSource) => {
+    if (readyRenames.get(document)?.source !== keep) readyRenames.delete(document);
+    if (renameCandidates.get(document)?.source !== keep) renameCandidates.delete(document);
+    forgets.set(document, (forgets.get(document) ?? 0) + 1);
+  };
+
   const forget = (document: string) => {
     sent.delete(document);
     streams.delete(document);
-    const heldMerge = readyRenames.delete(document) || renameCandidates.has(document);
-    renameCandidates.delete(document);
-    forgets.set(document, (forgets.get(document) ?? 0) + 1);
+    forgetRename(document);
     const current = connection;
     if (!current) return;
-    if (preparingRename?.document === document && !hasRenameIndex() && !startedTransports.has(current.transport)) {
-      stopRenamePreparation();
-      return;
-    }
     try { current.port.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch (error) { stopIfCurrent(current.transport, error as Error); }
-    if (heldMerge && !hasRenameIndex()) retireWhenIdle();
   };
 
   const worker: IfcSaveWorker = {
@@ -532,13 +451,13 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     },
     dispose: () => {
       disposed = true;
+      readyRenames.clear();
+      renameCandidates.clear();
       stopTransport(disposedError());
     },
   };
   if (reuseMergeSource) {
-    Object.assign(worker, { prepareRename, scanIfcForSave, hasOpeningScan });
-    worker.hasRenameSource = (document, source) => readyRenames.get(document) === source || renameCandidates.get(document) === source;
-    worker.mergeQueueIdle = queue.idle;
+    Object.assign(worker, { scanIfcForSave, bindOpeningSource, forgetRename });
     compute.finishRename = finishRename;
   }
   return worker;
