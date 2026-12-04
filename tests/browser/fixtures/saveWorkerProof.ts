@@ -7,6 +7,9 @@ import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/p
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { TASK_SLOT, TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
 
 /** Eén vaste schrijfklok voor beide kanten, zodat dezelfde bytes ook dezelfde seconde hebben. */
 const FIXED_NOW = Date.UTC(2026, 10, 18, 12, 0, 0);
@@ -39,7 +42,13 @@ async function onMainThreadWithFixedClock(job: IfcSaveJob): Promise<IfcOutput> {
   try { return await computeIfcOutputHere(job); } finally { globalThis.Date = RealDate; }
 }
 
-async function saveWorkerProof(text: string) {
+function storedEarlyStart(source: IfcSource, taskId: string): string | undefined {
+  const index = scanForeignStep(source.bytes);
+  const task = index.chunkOf(String(source.stepIds[`task:${taskId}`]));
+  return index.argTokens(index.refAt(task, TASK_SLOT.taskTime))?.[TASKTIME_SLOT.earlyStart];
+}
+
+async function saveWorkerProof(text: string, coldPlanned = false) {
   // Zoals tests/planning/ifcAppRoute.ts: de flag bruikbaar maken en aanzetten.
   FEATURE_FLAGS.find(f => f.id === 'ifcForeignContent')!.writesNewIfcData = false;
   const { store } = createAppStoreContext();
@@ -48,17 +57,28 @@ async function saveWorkerProof(text: string) {
   const opened = store.getState();
   if (!opened.ifcSource?.foreign) throw new Error('Het bestand opende zonder vreemd deel.');
   // Een echte wijziging in de planning: de eerste gewone taak een dag langer, zodat de merge echt rekent.
-  const task = opened.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
-  opened.updateTask(task.id, { time: { ...task.time, durationUnit: 'days', scheduleDuration: task.time.scheduleDuration + 1,
-    durationMinutes: undefined } });
+  const task = coldPlanned ? opened.tasks.find(t => t.name === 'Taak Halfuur netto')!
+    : opened.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
+  const derivedStart = coldPlanned ? `'${task.time.earlyStart}:00'` : undefined;
+  if (coldPlanned) {
+    if (!opened.ifcSource.buildingModel || opened.ifcSource.sourceSlots?.size || !task.time.earlyStart
+      || storedEarlyStart(opened.ifcSource, task.id) === derivedStart) {
+      throw new Error('De proefbron moet een verouderde afgeleide start zonder bronplaatsingen hebben.');
+    }
+    opened.updateTask(task.id, { name: 'Hernoemd door de koude opslagworker' });
+  } else {
+    opened.updateTask(task.id, { time: { ...task.time, durationUnit: 'days', scheduleDuration: task.time.scheduleDuration + 1,
+      durationMinutes: undefined } });
+  }
   const state = store.getState();
-  const job: IfcSaveJob = { kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+  const job: IfcSaveJob = { kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource!,
+    ...(coldPlanned ? { checkRename: true } : {}) };
 
   // De uitgegeven worker zelf, met de vaste klok vóór zijn eigen code: een kleine module die de klok zet en de worker
   // van Vite laadt. Het luisteren telt `started` en de antwoorden, zodat te zien is dat hij zelf rekende.
   const workerUrl = emittedWorkerUrl();
   let started = false, answers = 0;
-  const saveWorker = createIfcSaveWorker({ createWorker: () => {
+  const saveWorker = createIfcSaveWorker({ ...(coldPlanned ? { reuseMergeSource: true } : {}), createWorker: () => {
     // Twee statische imports: eerst de klok, dan de worker, en zijn `onmessage` staat er vóór het eerste bericht.
     const clock = URL.createObjectURL(new Blob([FIXED_CLOCK], { type: 'text/javascript' }));
     const boot = new Blob([`import ${JSON.stringify(clock)};\nimport ${JSON.stringify(workerUrl)};\n`], { type: 'text/javascript' });
@@ -69,7 +89,7 @@ async function saveWorkerProof(text: string) {
     return port;
   } });
   let viaWorker: IfcOutput;
-  try { viaWorker = await saveWorker.compute(job); } finally { saveWorker.dispose(); }
+  try { viaWorker = await saveWorker.compute(job, undefined, state.activeDocumentId); } finally { saveWorker.dispose(); }
   const main = await onMainThreadWithFixedClock(job);
   if (!viaWorker.prepared || !main.prepared) throw new Error('Geen voorbereide merge.');
   return {
@@ -78,6 +98,8 @@ async function saveWorkerProof(text: string) {
     worker: { sha256: viaWorker.prepared.sha256, bytes: await hex(viaWorker.prepared.bytes), length: viaWorker.prepared.bytes.length },
     main: { sha256: main.prepared.sha256, bytes: await hex(main.prepared.bytes), length: main.prepared.bytes.length },
     sourceIntact: await hex(state.ifcSource!.bytes) === state.ifcSource!.sha256,
+    derivedStart: coldPlanned ? storedEarlyStart(viaWorker.prepared.source, task.id) : undefined,
+    expectedDerivedStart: derivedStart,
   };
 }
 
