@@ -325,7 +325,6 @@ export function handleIfcComparisonMirrorRequest(
     if (!baselines) comparisonBaselines.set(mirrors, baselines = new Map());
     baselines.delete(document);
     try {
-      // De volgende overdracht wijzigt de werkspiegel. Deze invoer blijft de bevestigde vergelijkbasis.
       baselines.set(document, { source, input: mirrorDelta(mirrors, document, delta).input as IFCWriteInput });
     } catch (error) {
       if (!(error instanceof MirrorMismatchError)) throw error;
