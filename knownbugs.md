@@ -4917,12 +4917,6 @@ en noem het in je rapport of PR-tekst.
       voor. Proef uit de review van #1240: een uitzondering die op 12 januari 2000 eindigt, eindigde na heropenen op 8
       januari 2000; met de grens van 3660 datums hoort daar de begindatum 1 januari 1990 bij. — B
 
-2344. **Een lege WBS-rij uit P6 XML komt bij de volgende P6 XML-export terug als activiteit.**
-      `readP6XmlProject` (`src/services/p6/p6xmlReader.ts`) maakt van elke `<WBS>` een taak zonder `isSummary`, en een
-      `<WBS>` zonder kinderen houdt lege `childIds`. `writeP6XMLWithReport` schrijft een taak waarvoor `isLeafTask` waar
-      is als `<Activity>`, dus zo'n rij gaat bij de volgende export als activiteit en verliest haar WBS-identiteit. De
-      XER-lezer zet `isSummary` wel (`xerReader.ts`). Gelezen in de code. Issue #1242. — B
-
 2345. **Twee werkende uitzonderingen op één datum: in P6 XML wint de laatste, ook zonder eigen blokken.**
       `holidayOrExceptionsNode` (`src/services/p6/p6xmlWriter.ts`) zet per datum één element in een kaart; een latere
       werkende uitzondering zonder eigen blokken overschrijft daar een eerdere met blokken, met haar terugvalblokken: die
