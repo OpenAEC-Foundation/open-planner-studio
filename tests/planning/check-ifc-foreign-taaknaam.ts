@@ -10,6 +10,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import type { IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
+import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 
 const RealDate = Date;
@@ -124,6 +125,7 @@ globalThis.Date = RenameClock as DateConstructor;
 const ports: InProcessWorker[] = [];
 let refuseProjection = false;
 let refusedProjections = 0;
+let holdOpening: ((release: (refuse?: boolean) => void) => void) | undefined;
 class RenameProbeWorker extends InProcessWorker {
   override async answer(index: number) {
     const request = this.requests[index]!;
@@ -133,6 +135,16 @@ class RenameProbeWorker extends InProcessWorker {
       return;
     }
     await super.answer(index);
+  }
+  override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+    const request = message as IfcSaveWorkerRequest;
+    if (!('bindOpening' in request) || !holdOpening) return super.postMessage(message, options);
+    const notify = holdOpening;
+    holdOpening = undefined;
+    notify(refuse => {
+      if (refuse) this.emit({ id: request.id, openingProof: null, retainedSourceScan: false });
+      else super.postMessage(message, options);
+    });
   }
 }
 const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
@@ -427,6 +439,60 @@ try {
   const nativeJobs = ports.slice(ports.indexOf(openingPort)).flatMap((port, i) => port.requests.slice(i === 0 ? openingRequest : 0));
   assert.deepEqual(nativeJobs.map(({ id: _id, ...request }) => Object.keys(request)), [['scanOpen'], ['bindOpening'], ['rename'], ['rename']]);
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
+
+  for (const action of ['bewijs', 'weigering', 'wissel', 'sluiten'] as const) {
+    await checkLifecycle(`Ctrl+S tijdens het openingsbewijs, daarna ${action}`, async () => {
+      const path = join(fileDirectory, `openingsbewijs-${action}.ifc`);
+      writeFileSync(path, nativeBytes);
+      await app.getState().openOpenedFile({ name: `openingsbewijs-${action}.ifc`, content: '', bytes: nativeBytes,
+        ref: { kind: 'path', path } });
+      const { activeDocumentId: document, ifcSource: source } = app.getState();
+      assert.ok(source);
+      const bound = new Promise<(refuse?: boolean) => void>(resolve => { holdOpening = resolve; });
+      const binding = saveWorker.bindOpeningSource!(document, source);
+      const release = await Promise.race([bound, binding.then(() => assert.fail('De openingsbinding moet lopen.'))]);
+      const port = ports.at(-1)!;
+      const task = data.tasks[0].id;
+      const label = `Naam tijdens openingsbewijs ${action}`;
+      app.getState().updateTask(task, { name: label });
+      const wait = saveWorker.compute.waitForOpening;
+      let markWaiting!: () => void;
+      const waiting = new Promise<void>(resolve => { markWaiting = resolve; });
+      saveWorker.compute.waitForOpening = (id, job) => {
+        const ready = wait?.(id, job);
+        if (ready) markWaiting();
+        return ready;
+      };
+      now += 1_000;
+      const saving = app.getState().saveFile();
+      try {
+        await Promise.race([waiting, saving.then(() => assert.fail('Ctrl+S ging langs het lopende openingsbewijs.'))]);
+        const input = buildWriteIFCInput(app.getState(), 'merge');
+        assert.equal(wait?.(coldDocument, { kind: 'merge', checkRename: true, source, input }), undefined);
+        assert.equal(wait?.(document, { kind: 'merge', checkRename: true, source: { ...source }, input }), undefined);
+        assert.equal(port.terminated, false);
+        if (action === 'wissel') {
+          await app.getState().switchDocument(coldDocument);
+          assert.equal(app.getState().activeDocumentId, coldDocument);
+          assert.equal(port.terminated, true);
+        } else if (action === 'sluiten') {
+          app.getState().requestCloseDocument(document);
+          assert.equal(port.terminated, true);
+        } else release(action === 'weigering');
+        assert.equal(await binding, action === 'bewijs');
+        await saving;
+        if (action === 'sluiten') await app.getState().closeDocumentAfterSaves(document, { onlyIfClean: true });
+        const actual = ports.flatMap(worker => worker.requests).at(-1);
+        assert.ok(actual && (action === 'bewijs' ? 'rename' in actual : actual.job?.kind === 'merge'));
+        const saved = await readIfcBytes(readFileSync(path));
+        assert.equal(saved.tasks.find(value => value.id === task)?.name, label);
+      } finally {
+        saveWorker.compute.waitForOpening = wait;
+        saveWorker.compute.stopWaitingForOpening?.(document);
+        if (!port.terminated && (action === 'wissel' || action === 'sluiten')) release(true);
+      }
+    });
+  }
 
   await app.getState().switchDocument(coldDocument);
   assert.equal(app.getState().activeDocumentId, coldDocument);
