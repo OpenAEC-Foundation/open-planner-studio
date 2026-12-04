@@ -39,6 +39,11 @@ Zie ADR 0193 voor het gedrag op gewone HTTP, bij herladen en bij het uitstellen.
 
 De zware IFC-serialisatie loopt op één herbruikbare Web Worker (`recoverySnapshotSerializer.ts`), met dezelfde writer als terugval zonder Worker. Alleen writer-invoer en archiefverwijzing gaan over die grens, nooit filehandles of archiefbytes. Een herstelronde houdt delta, immutable documentbron, serialisatie en manifestcommit in één volgorde. De stoppoort wordt na workerwerk opnieuw getoetst vóór `saveRecovery`, zodat een late workerrespons geen gewiste snapshots terugzet. `flushRecoveryNow` wacht de volledige lopende ronde en een aangevraagde vervolgversie af; unmount beëindigt de worker.
 
+Bij een lopende bestandsvervanging mag herstel de bytes van een bewezen hernoemkandidaat gebruiken als het document,
+de vastgelegde bronversie en alle snapshotvelden (ook de letterlijke kalenders) overeenkomen. Herstel voegt de eigen
+bronmarkering toe. Levert de kandidaat de snapshot terwijl herstel serialiseert, dan krijgt die serialisatie een
+stopsignaal. De serializer beëindigt de actieve worker en maakt bij de volgende opdracht een nieuwe.
+
 Besluiten van de herstelopslag (`recoveryStore.ts`): `docs/adr/0190-herstel-desktop-opruimen-binnen-eigen-boekhouding.md`,
 `0191-herstel-volgorde-en-commitpunt.md`, `0192-herstel-desktop-lezen-en-terugval.md`,
 `0193-herstel-web-sessie-per-tabblad.md`, `0194-herstel-web-archiefstore-en-verlopen-generaties.md` en
