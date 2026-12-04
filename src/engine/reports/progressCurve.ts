@@ -380,12 +380,12 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
         return curve ? alongCurve(curve) : undefined;
       }));
     }
+    if (costs) plannedEstimate = true;
     return defined(items.map(it => {
       const row = baseMap.get(it.task.id);
-      if (!row) return early(it);
+      if (!row) return costs ? undefined : early(it);
       const w = win(row.start, row.finish);
       if (!w) return undefined;
-      if (it.cost) plannedEstimate = true;
       const fraction = elapsedIn(w, it);
       return overWindow(w, it.weight, (day, m) => it.weight * fraction(day, m));
     }));

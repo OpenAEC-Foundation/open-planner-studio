@@ -793,6 +793,38 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
 }
 
 {
+  freshProject('Reviewronde 8: een taak van na de baseline hoort niet in Gepland');
+  setWorkWeek();
+  const T = hourTask('T in de baseline', 480);
+  const R = rate('Timmerman', 12.5);
+  S().assignResource(T, R, 1);
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  const N = hourTask('N na de baseline', 480);
+  S().assignResource(N, R, 1);
+  S().runCPM();
+  const ctx = { ...ctxOf(), statusDate: '2026-09-07T12:00' };
+  const strip = (b: Baseline): Baseline => ({ ...b, tasks: b.tasks.map(({ costCurve: _drop, ...row }) => row) });
+  const legacy = { ...ctx, baseline: strip(ctx.baseline!) };
+  near('ronde 8: huidig totaal 200', costsOf(ctx).total, 200);
+  const saved = computeProgressCurve(ctx, costOptions(ctx));
+  near('ronde 8: bewaarde verdeling eindigt op 50 %', endsAt100(saved.plannedCurve), 50);
+  eq('ronde 8: bewaarde verdeling is geen schatting', saved.plannedEstimate, false);
+  const old = computeProgressCurve(legacy, costOptions(legacy));
+  near('ronde 8: schatting eindigt op 50 %', endsAt100(old.plannedCurve), 50);
+  eq('ronde 8: schatting heet schatting', old.plannedEstimate, true);
+  near('ronde 8: werkdagen houden de nieuwe taak in Gepland', endsAt100(computeProgressCurve(legacy).plannedCurve), 100);
+
+  S().unassignResource(S().assignments.find(a => a.taskId === T)!.id);
+  S().runCPM();
+  const onlyNew = { ...ctxOf(), statusDate: '2026-09-07T12:00', baseline: strip(ctx.baseline!) };
+  const r = computeProgressCurve(onlyNew, costOptions(onlyNew));
+  near('ronde 8: alleen de nieuwe taak kost iets: Gepland blijft 0 %', endsAt100(r.plannedCurve), 0);
+  eq('ronde 8: alleen de nieuwe taak kost iets: geen bewaarde lijn', r.plannedEstimate, true);
+}
+
+{
   freshProject('Huidige curve = geboekte belasting');
   setWorkWeek();
   const T = hourTask('T contour met pauze', 1440);
