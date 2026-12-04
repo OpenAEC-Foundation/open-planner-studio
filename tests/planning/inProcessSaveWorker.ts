@@ -50,9 +50,10 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   }
   async answer(index: number) {
     await this.applyMirrors(this.mirrorsBefore[index]!);
-    const { handleIfcSaveComparisonRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    const { handleIfcSaveComparisonRequest, handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
     const request = this.requests[index]!;
-    const { response, transfer } = await handleIfcSaveComparisonRequest(request, this.mirrors);
+    const { response, transfer } = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+      ? await handleIfcSaveComparisonRequest(request, this.mirrors) : await handleIfcSaveRequest(request, this.mirrors);
     if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(await this.jobOf(request.job));
     if (this.terminated) return;
     const views = 'result' in response && response.result.kind !== 'merge-unchanged'
