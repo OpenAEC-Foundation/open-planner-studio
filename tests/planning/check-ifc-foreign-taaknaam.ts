@@ -27,7 +27,7 @@ const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/sav
 
 async function guardedOracle(input: IFCWriteInput, source: IfcSource) {
   const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: 'volledige referentie',
-    source, input, checkRename: true } }, new WorkerMirrors());
+    source, input, checkRename: true, keepRenameCandidate: true } }, new WorkerMirrors());
   assert('result' in response && response.result.kind === 'merge');
   return response.result.prepared;
 }
@@ -345,7 +345,8 @@ try {
     assert.equal(waiting.requests.length, 1);
     const opening = waiting.requests[0] as IfcSaveWorkerRequest;
     assert.ok('prepareRename' in opening && !opening.prepareRename.onlyWritten);
-    const saving = early.compute({ kind: 'merge', checkRename: true, source: coldSource, input: coldInput }, undefined, coldDocument);
+    const saving = early.compute({ kind: 'merge', checkRename: true, keepRenameCandidate: true, source: coldSource, input: coldInput },
+      undefined, coldDocument);
     assert.equal(waiting.terminated, true, 'Ctrl+S onderbreekt de volledige voorbereiding van het gebouwmodel.');
     assert.equal(await pending, false);
     const result = await saving;
