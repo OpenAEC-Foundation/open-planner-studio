@@ -120,9 +120,56 @@ export function sameShownInput<T>(
   return a !== null && b !== null && equal(a, b);
 }
 
+function sameLagFields(x: LagFields, y: LagFields): boolean {
+  return (x.lagDays ?? 0) === (y.lagDays ?? 0)
+    && x.lagUnit === y.lagUnit && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes;
+}
+
 export function sameLagInput(a: string, b: string): boolean {
-  return sameShownInput(a, b, parseLagInput, (x, y) => (x.lagDays ?? 0) === (y.lagDays ?? 0)
-    && x.lagUnit === y.lagUnit && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes);
+  return sameShownInput(a, b, parseLagInput, sameLagFields);
+}
+
+const EXACT_LAG_MARKER = '\u2063ops-lag:';
+
+function lagFieldsOf(seq: LagFields): LagFields {
+  const amount = lagAmountOf(seq);
+  const lagUnit = seq.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : undefined;
+  if (amount === null) return { lagDays: 0, lagUnit, lagPercent: undefined, lagMinutes: undefined };
+  if ('percent' in amount) return { lagDays: 0, lagUnit, lagPercent: amount.percent, lagMinutes: undefined };
+  if ('minutes' in amount) return { lagDays: 0, lagUnit, lagPercent: undefined, lagMinutes: amount.minutes };
+  return { lagDays: amount.days, lagUnit, lagPercent: undefined, lagMinutes: undefined };
+}
+
+export function formatLagClipboard(seq: LagFields, hourSuffix: 'u' | 'h'): string {
+  const visible = formatLagShort(seq, hourSuffix);
+  const exact = lagFieldsOf(seq);
+  const parsed = parseLagInput(visible);
+  if (parsed && sameLagFields(parsed, exact)) return visible;
+  return `${visible}${EXACT_LAG_MARKER}${encodeURIComponent(JSON.stringify(exact))}`;
+}
+
+function exactLagPayload(json: string): LagFields | null {
+  try {
+    const value: unknown = JSON.parse(decodeURIComponent(json));
+    if (typeof value !== 'object' || value === null) return null;
+    const fields = value as Record<string, unknown>;
+    const optionalNumber = (v: unknown) => v === undefined || isFiniteNumber(v);
+    if (!isFiniteNumber(fields.lagDays) || !optionalNumber(fields.lagPercent) || !optionalNumber(fields.lagMinutes)
+      || (fields.lagUnit !== undefined && fields.lagUnit !== 'ELAPSEDTIME')) return null;
+    return lagFieldsOf(fields as LagFields);
+  } catch {
+    return null;
+  }
+}
+
+export function parseLagClipboard(input: string): LagFields | null {
+  const markerIndex = input.lastIndexOf(EXACT_LAG_MARKER);
+  if (markerIndex < 0) return parseLagInput(input);
+  const visible = parseLagInput(input.slice(0, markerIndex));
+  const exact = exactLagPayload(input.slice(markerIndex + EXACT_LAG_MARKER.length));
+  if (!visible || !exact) return visible;
+  const shown = parseLagInput(formatLagShort(exact, 'h'));
+  return shown && sameLagFields(shown, visible) ? exact : visible;
 }
 
 export const LAG_UNIT_SUFFIXES = 'ed|eu|eh|e%|d|u|h|%';

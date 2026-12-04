@@ -1324,6 +1324,21 @@ function planAndCommitPaste(
   ], [1, [4800, 0]]);
 }
 
+{
+  const predecessors = taskColumnId('relation.predecessors');
+  S().newProject();
+  const a = S().addTask({ name: 'A' });
+  const b = S().addTask({ name: 'B' });
+  const c = S().addTask({ name: 'C' });
+  S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0, lagMinutes: 7.5 });
+  const copied = copyTaskGridSelection(liveEnvironment(b, [predecessors]));
+  eq('Een P6-lag van 0,125 uur kopieert en plakt in een andere rij', copied.ok
+    ? planAndCommitPaste(c, [predecessors], copied.value)
+    : copied.errors, { planned: true, committed: true });
+  eq('De geplakte relatie houdt de lag van 7,5 minuut exact',
+    S().sequences.filter(seq => seq.successorId === c).map(seq => [seq.predecessorId, seq.lagMinutes]), [[a, 7.5]]);
+}
+
 if (diffs.length > 0) {
   console.error(`FAIL task-grid-clipboard: ${diffs.length}/${checks} afwijkingen`);
   for (const diff of diffs) console.error(`  - ${diff}`);

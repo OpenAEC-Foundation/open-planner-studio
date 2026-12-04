@@ -12,7 +12,7 @@ import type {
 } from '@/engine/taskGrid/relationPlan';
 import type { CellValidationError, GridResult, TaskColumnContext } from '@/types/taskGrid';
 import type { ExternalLink, Task } from '@/types/task';
-import { formatLagShort, type LagShownUnit } from '@/utils/lagFormat';
+import { formatLagClipboard, formatLagShort, type LagShownUnit } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 
 const INTERNAL_TYPES = ['FS', 'SS', 'FF', 'SF'] as const;
@@ -178,7 +178,7 @@ export function buildRelationCellItems(input: {
       relationId: entry.sequence.id,
       direction: input.direction,
       label,
-      clipboardText: `${reference}${formatLagShort(entry.sequence, hourSuffix)}`,
+      clipboardText: `${reference}${formatLagClipboard(entry.sequence, hourSuffix)}`,
       otherTaskId: entry.otherTaskId,
       otherTask,
       driving: analysis?.driving,
