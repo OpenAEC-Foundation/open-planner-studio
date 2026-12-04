@@ -194,7 +194,7 @@ function affectedForeignReferences(index: StepIndex, classes: Uint8Array, edits:
 }
 
 export function requiredRenameSlots(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,
-  writtenAt: Date): readonly RenamedPiece[] | undefined {
+  writtenAt: Date): readonly VerifiedSlot[] | undefined {
   const task = source.opened?.tasks.find(candidate => candidate.id === rename.id);
   if (!task || !rename.name.trim()) return undefined;
   const row = index.chunkOf(String(source.stepIds[ifcObjectSeed('task', rename.id)]));
@@ -226,7 +226,7 @@ export function requiredRenameSlots(source: IfcSource, index: StepIndex, classif
       slots.push({ row: control, position: WORK_CONTROL_SLOT.creationDate, token: ifcDateTime(value), value });
     }
   }
-  const required: RenamedPiece[] = [];
+  const required: VerifiedSlot[] = [];
   for (const { row: chunk, position, token, value } of slots) {
     const before = index.argTokens(chunk)?.[position];
     if (before === undefined || classification.classes[chunk] !== 1) return undefined;
