@@ -465,7 +465,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
   (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
   instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
-  and after the worker was replaced the tab gets a new base at the next idle moment. Every document id that leaves the registry or gets new content (closing or
+  and retiring a model worker immediately seeds the active plain document in its replacement. Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
   input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
   bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the

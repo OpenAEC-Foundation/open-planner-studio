@@ -103,7 +103,7 @@ export function giveSaveWorkerDocumentBases(
   });
   const unlisten = worker.onMergeRetired(() => {
     const state = store.getState();
-    if (!mergeSource(state) && unbased(state)) schedule();
+    if (!mergeSource(state) && unbased(state)) giveBase();
   });
   schedule();
   return () => {
