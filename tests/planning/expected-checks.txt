@@ -133,6 +133,7 @@ check-file-ifc-bytes.ts matrix
 check-first-start.ts matrix
 check-float-band-end.ts matrix
 check-float-remaining-text.ts matrix
+check-fnlt-elapsed-clocktime.ts matrix
 check-focus-task.ts matrix
 check-format-notice.ts matrix
 check-full-task-grid-surface.ts matrix
