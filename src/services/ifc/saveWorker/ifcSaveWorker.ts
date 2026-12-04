@@ -219,10 +219,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     sent.set(document, { version: stream.version, input: stream.input });
   };
 
-  const transfer = async (current: Connection, document: string, input: object, stop?: AbortSignal,
-    currentSource?: () => boolean): Promise<InputDelta> => {
+  let comparisonSourceIsCurrent: (() => boolean) | undefined;
+  const transfer = async (current: Connection, document: string, input: object, stop?: AbortSignal): Promise<InputDelta> => {
     for (;;) {
-      if (IFC_MERGE_COMPARISON && currentSource && !currentSource()) {
+      if (IFC_MERGE_COMPARISON && comparisonSourceIsCurrent && !comparisonSourceIsCurrent()) {
         throw new IfcSaveWorkerError('transport', 'De mergebron is vervangen.');
       }
       let stream = streams.get(document);
@@ -532,8 +532,15 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       if (change && !weighValue(change, messageBudget(document))) return null;
       try {
         const cached = sent.get(document);
-        const baseline = cached?.input === opened && cached.mergeSource === source
-          ? undefined : await transfer(current, document, opened, undefined, stillCurrent);
+        let baseline: InputDelta | undefined;
+        if (cached?.input !== opened || cached.mergeSource !== source) {
+          comparisonSourceIsCurrent = stillCurrent;
+          try {
+            baseline = await transfer(current, document, opened);
+          } finally {
+            comparisonSourceIsCurrent = undefined;
+          }
+        }
         if (!stillCurrent()) return null;
         const base = sent.get(document)!;
         const result = await current.transport.ask({ mergeIntent: {
