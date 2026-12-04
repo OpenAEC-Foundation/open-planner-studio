@@ -61,8 +61,9 @@ async function saveWorkerProof(text: string, coldPlanned = false) {
     : opened.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
   const derivedStart = coldPlanned ? `'${task.time.earlyStart}:00'` : undefined;
   if (coldPlanned) {
+    const stored = storedEarlyStart(opened.ifcSource, task.id);
     if (!opened.ifcSource.buildingModel || opened.ifcSource.sourceSlots?.size || !task.time.earlyStart
-      || storedEarlyStart(opened.ifcSource, task.id) === derivedStart) {
+      || stored === undefined || stored === derivedStart) {
       throw new Error('De proefbron moet een verouderde afgeleide start zonder bronplaatsingen hebben.');
     }
     opened.updateTask(task.id, { name: 'Hernoemd door de koude opslagworker' });
@@ -89,7 +90,11 @@ async function saveWorkerProof(text: string, coldPlanned = false) {
     return port;
   } });
   let viaWorker: IfcOutput;
-  try { viaWorker = await saveWorker.compute(job, undefined, state.activeDocumentId); } finally { saveWorker.dispose(); }
+  try {
+    viaWorker = await saveWorker.compute(job, undefined, state.activeDocumentId);
+  } catch (error) {
+    throw new Error(String(error));
+  } finally { saveWorker.dispose(); }
   const main = await onMainThreadWithFixedClock(job);
   if (!viaWorker.prepared || !main.prepared) throw new Error('Geen voorbereide merge.');
   return {
