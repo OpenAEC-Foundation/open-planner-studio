@@ -426,7 +426,6 @@ type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') =
 
 export interface MergeWriteOptions {
   readonly checkRename: true;
-  readonly prepareRenameBaseline?: true;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
 }
@@ -462,7 +461,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
-  if (!rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
+  if (source.opened && sameWrittenPlanning(input, source.opened)) {
     await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
