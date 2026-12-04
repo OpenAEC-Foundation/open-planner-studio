@@ -1094,7 +1094,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // bronvorm hangt daarvan af, dus de merge bouwt O1 opnieuw tot de kalenders die letterlijk worden niet meer veranderen.
   // De gevallen van een ronde die niet blijft, tellen niet.
   let newlyLiteral = new Set<string>();
-  const derivedTimes = normalizeOwnedPlanning && pristine.tasks.length > 0 ? openedTaskTimes(input, pristine) : undefined;
+  const normalizesTaskTimes = normalizeOwnedPlanning && pristine.tasks.length > 0;
+  if (normalizesTaskTimes) await loadScratchDocumentContextFactory();
+  const derivedTimes = normalizesTaskTimes ? openedTaskTimes(input, pristine) : undefined;
   const sourceFormOptions = { normalizedTime: derivedTimes?.fromOpen, newProjectPlanning: firstModelPlan };
   let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
   function preparePlanningTail(suffix: Uint8Array, suffixIndex: StepIndex, retained: RetainedRawAppend,
@@ -1576,6 +1578,7 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
   if (!input) throw new Error('Geen planning om te heropenen voor de opslagproef');
   const index = scanForeignStep(written.bytes);
   const parsed = await pristineFromScan(foreignScanFrom(index, classify(index), written.bytes), written.bytes, input.project);
+  await loadScratchDocumentContextFactory();
   const shown = openMergePlanningForVerification(parsed);
   const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...written.literalCalendarIds] }, 'domein');
   checkReopenedCanon(wanted, shown);

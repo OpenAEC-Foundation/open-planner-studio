@@ -270,7 +270,7 @@ export async function writeVerifiedPlanning(source: IfcSource, cached: RenameInd
   if (!projection && cached.legacySourceForms && !cached.storedProjectionInput) {
     const stored = await pristineDomain(index, classify(index), source);
     const aligned = storedProjectionIdentities(source, index, stored);
-    if (aligned && sameOpenedPlanning(stored, before)) {
+    if (aligned && await sameOpenedPlanning(stored, before)) {
       projection = projectOwnedInput(source, { ...cached, storedProjectionInput: aligned }, layout, index, input, keep, writtenAt);
     }
   }
