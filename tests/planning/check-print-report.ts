@@ -488,7 +488,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       ok(JSON.stringify(record(FIX_TASKS, [], cal, fixed)) === JSON.stringify(record(FIX_TASKS, [], cal, { ...fixed, timeWindow: undefined })),
         'zonder venster byte-identiek');
 
-      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10' }) });
+      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10', scheduleDuration: 0 }) });
       const low = record([ms, T_CRIT], [], cal, { ...fixed, customZoom: 4, timeWindow: win });
       const ld = low.dims;
       const inBodyPt = (y: number) => y >= ld.headerHeight && y < ld.height - ld.footerHeight;

@@ -3,6 +3,9 @@
 // `defaultCreateIfcSaveWorker`, de workerplugins). Hier: een bestand met een gebouwmodel openen, de planning bewerken,
 // en dezelfde merge laten rekenen door de uitgegeven worker en door de hoofdthread.
 import { createIfcSaveWorker, defaultCreateIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { handleIfcSaveRequest, WorkerMirrors, type IfcSaveResponse, type IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import { runCheckedMerge } from '@/services/ifc/saveWorker/mergeRenameWorker';
+import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -30,7 +33,7 @@ async function hex(bytes: Uint8Array): Promise<string> {
     b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function onMainThreadWithFixedClock(job: IfcSaveJob): Promise<IfcOutput> {
+async function onMainThreadWithFixedClock<T>(run: () => Promise<T>): Promise<T> {
   const RealDate = Date;
   class FixedDate extends RealDate {
     constructor(...args: unknown[]) {
@@ -39,7 +42,74 @@ async function onMainThreadWithFixedClock(job: IfcSaveJob): Promise<IfcOutput> {
     static now(): number { return FIXED_NOW; }
   }
   globalThis.Date = FixedDate as DateConstructor;
-  try { return await computeIfcOutputHere(job); } finally { globalThis.Date = RealDate; }
+  try { return await run(); } finally { globalThis.Date = RealDate; }
+}
+
+function startEmittedWorker(workerUrl: string): Worker {
+  // Twee statische imports: eerst de klok, dan de worker, en zijn `onmessage` staat er vóór het eerste bericht.
+  const clock = URL.createObjectURL(new Blob([FIXED_CLOCK], { type: 'text/javascript' }));
+  const boot = new Blob([`import ${JSON.stringify(clock)};\nimport ${JSON.stringify(workerUrl)};\n`], { type: 'text/javascript' });
+  return new Worker(URL.createObjectURL(boot), { type: 'module' });
+}
+
+function sameBytes(worker: Uint8Array, main: Uint8Array): boolean {
+  return worker.length === main.length && worker.every((byte, position) => byte === main[position]);
+}
+
+async function checkedWorkerProof(workerUrl: string, document: string, job: Extract<IfcSaveJob, { kind: 'merge' }>, taskId: string) {
+  const requests: IfcSaveWorkerRequest[] = [];
+  const replies: IfcSaveResponse[] = [];
+  const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+    const port = startEmittedWorker(workerUrl);
+    const post = port.postMessage.bind(port);
+    port.postMessage = (message: IfcSaveWorkerRequest, options?: Transferable[] | StructuredSerializeOptions) => {
+      requests.push(message);
+      if (Array.isArray(options)) post(message, options); else post(message, options);
+    };
+    port.addEventListener('message', (event: MessageEvent<IfcSaveResponse>) => replies.push(event.data));
+    return port;
+  } });
+  const checkedJob = { ...job, checkRename: true, keepRenameCandidate: true } as const;
+  try {
+    const checked = (await saveWorker.compute(checkedJob, undefined, document)).prepared;
+    const main = await onMainThreadWithFixedClock(() => runCheckedMerge(checkedJob, document, new WorkerMirrors()));
+    if (!checked || main.kind !== 'merge') throw new Error('Geen uitvoer van de bewaakte IFC-merge.');
+    const request = requests[0];
+    const reply = replies.find(message => 'result' in message)?.result;
+    const candidate = reply?.kind === 'merge' && Boolean(reply.candidate);
+    const scoped = {
+      document: request && 'job' in request ? request.job.document : undefined,
+      checkedRequest: request && 'job' in request && request.job.kind === 'merge' && request.job.checkRename === true,
+      candidate,
+      bytesEqual: sameBytes(checked.bytes, main.prepared.bytes),
+      changed: checked.sha256 !== job.source.sha256,
+    };
+
+    const input = checked.source.opened, mainCandidate = main.candidate;
+    if (!candidate || !input || !mainCandidate) return { scoped, renamed: null };
+    saveWorker.compute.finishRename!(document, checked.source);
+    const edit = { id: taskId, name: 'Bewezen hernoeming via de productieworker' };
+    const renameInput = { ...input, writeMode: job.input.writeMode,
+      tasks: input.tasks.map(task => task.id === taskId ? { ...task, name: edit.name } : task) };
+    const renamed = (await saveWorker.compute({ ...checkedJob, source: checked.source, input: renameInput }, undefined, document)).prepared;
+    const sentRename = requests.find(message => 'rename' in message);
+    const proven = replies.find(message => 'result' in message && message.result.kind === 'merge-rename');
+    const mainRename = await onMainThreadWithFixedClock(() => handleIfcSaveRequest({ id: 1,
+      rename: { document, source: checked.source, edit, index: mainCandidate },
+    }));
+    const expected = 'result' in mainRename.response && mainRename.response.result.kind === 'merge-rename' ? mainRename.response.result : undefined;
+    return {
+      scoped,
+      renamed: {
+        document: sentRename?.rename.document,
+        provenReply: Boolean(proven),
+        bytesEqual: Boolean(renamed && expected && sameBytes(renamed.bytes, expected.bytes)),
+        name: renamed && (await readIfcBytes(renamed.bytes)).tasks.find(task => task.id === taskId)?.name,
+      },
+    };
+  } finally {
+    saveWorker.dispose();
+  }
 }
 
 function storedEarlyStart(source: IfcSource, taskId: string): string | undefined {
@@ -80,10 +150,7 @@ async function saveWorkerProof(text: string, coldPlanned = false) {
   const workerUrl = emittedWorkerUrl();
   let started = false, answers = 0;
   const saveWorker = createIfcSaveWorker({ ...(coldPlanned ? { reuseMergeSource: true } : {}), createWorker: () => {
-    // Twee statische imports: eerst de klok, dan de worker, en zijn `onmessage` staat er vóór het eerste bericht.
-    const clock = URL.createObjectURL(new Blob([FIXED_CLOCK], { type: 'text/javascript' }));
-    const boot = new Blob([`import ${JSON.stringify(clock)};\nimport ${JSON.stringify(workerUrl)};\n`], { type: 'text/javascript' });
-    const port = new Worker(URL.createObjectURL(boot), { type: 'module' });
+    const port = startEmittedWorker(workerUrl);
     port.addEventListener('message', (event: MessageEvent) => {
       if (typeof event.data === 'object' && event.data && 'started' in event.data) started = true; else answers++;
     });
@@ -95,17 +162,21 @@ async function saveWorkerProof(text: string, coldPlanned = false) {
   } catch (error) {
     throw new Error(String(error));
   } finally { saveWorker.dispose(); }
-  const main = await onMainThreadWithFixedClock(job);
+  const main = await onMainThreadWithFixedClock(() => computeIfcOutputHere(job));
   if (!viaWorker.prepared || !main.prepared) throw new Error('Geen voorbereide merge.');
   return {
     workerUrl, started, answers,
     changed: viaWorker.prepared.sha256 !== state.ifcSource!.sha256,
     worker: { sha256: viaWorker.prepared.sha256, bytes: await hex(viaWorker.prepared.bytes), length: viaWorker.prepared.bytes.length },
     main: { sha256: main.prepared.sha256, bytes: await hex(main.prepared.bytes), length: main.prepared.bytes.length },
+    document: state.activeDocumentId,
+    checked: coldPlanned ? undefined : await checkedWorkerProof(workerUrl, state.activeDocumentId, job, task.id),
     sourceIntact: await hex(state.ifcSource!.bytes) === state.ifcSource!.sha256,
     derivedStart: coldPlanned ? storedEarlyStart(viaWorker.prepared.source, task.id) : undefined,
     expectedDerivedStart: derivedStart,
   };
 }
+
+export type SaveWorkerProof = Awaited<ReturnType<typeof saveWorkerProof>>;
 
 Object.assign(window, { saveWorkerProof });
