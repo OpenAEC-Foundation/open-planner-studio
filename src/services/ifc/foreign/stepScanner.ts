@@ -87,6 +87,30 @@ interface ApplicationFields {
   readonly version: string;
 }
 
+export interface StepIndexData {
+  readonly kind: Uint8Array;
+  readonly start: Int32Array;
+  readonly end: Int32Array;
+  readonly entStart: Int32Array;
+  readonly typeCode: Int32Array;
+  readonly typeNames: readonly string[];
+  readonly idNum: Int32Array;
+  readonly byNum: Int32Array | Map<number, number>;
+  readonly outOff: Int32Array;
+  readonly outTarget: Int32Array;
+  readonly outArg: Int32Array;
+  readonly inOff: Int32Array;
+  readonly inSource: Int32Array;
+  readonly inArg: Int32Array;
+  readonly lineEnding: '\r\n' | '\n';
+  readonly danglingRefCount: number;
+  readonly literalQuotes: boolean;
+  readonly entityQuoteModes?: ReadonlyMap<number, boolean>;
+  readonly confirmedDialects?: ReadonlyMap<number, boolean>;
+}
+
+export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+
 export class StepIndex {
   readonly #bytes: Uint8Array;
   readonly #kind: Uint8Array;
@@ -118,15 +142,7 @@ export class StepIndex {
   readonly literalQuotes: boolean;
 
   /** @internal */
-  constructor(parts: {
-    bytes: Uint8Array; kind: Uint8Array; start: Int32Array; end: Int32Array; entStart: Int32Array;
-    typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
-    outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
-    inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number; literalQuotes: boolean;
-    entityQuoteModes?: ReadonlyMap<number, boolean>;
-    confirmedDialects?: ReadonlyMap<number, boolean>;
-  }) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -151,6 +167,19 @@ export class StepIndex {
     this.literalQuotes = parts.literalQuotes;
     this.#entityQuoteModes = parts.entityQuoteModes ?? new Map();
     this.#confirmedDialects = parts.confirmedDialects;
+  }
+
+  static {
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+      stepIndexDataForComparison = index => ({
+        kind: index.#kind, start: index.#start, end: index.#end, entStart: index.#entStart, typeCode: index.#typeCode,
+        typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+        outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+        inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+        lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+        literalQuotes: index.literalQuotes, entityQuoteModes: index.#entityQuoteModes, confirmedDialects: index.#confirmedDialects,
+      });
+    }
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
