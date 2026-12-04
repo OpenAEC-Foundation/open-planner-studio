@@ -14,7 +14,7 @@ import type { Sequence, SequenceType } from '@/types/sequence';
 import type { ExternalLink, Task } from '@/types/task';
 import { withKeptAnchorProvenance } from '@/engine/externalLinks';
 import type { GridResult } from '@/types/taskGrid';
-import { parseLagClipboard, sameLagInput } from '@/utils/lagFormat';
+import { parseLagInput, sameLagInput } from '@/utils/lagFormat';
 import {
   buildTaskRelationIndex,
   taskRelations,
@@ -481,7 +481,7 @@ function planRelationSetCore(
         errors.push(tokenError(token, 'ambiguousWbs', token.wbsCode));
         continue;
       }
-      const lag = keptLag(token, input) ?? parseLagClipboard(token.lagText);
+      const lag = keptLag(token, input) ?? parseLagInput(token.lagText);
       if (!lag) {
         errors.push(tokenError(token, 'invalidLag', token.lagText));
         continue;
