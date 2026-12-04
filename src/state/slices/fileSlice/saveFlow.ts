@@ -41,7 +41,7 @@ import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, namesFollowFormat, nameWithFormat,
   outputFormat, saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
-import { literalCalendarIdsWritten, mergeLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { literalCalendarIdsWritten, mergeLiteralCalendarIds, rememberLiteralCalendarsWritten, rememberMergeComparisonBaseline } from '../../savedLiteralCalendars';
 import {
   changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
@@ -506,6 +506,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!prepared) return;
       target.ifcSource = castDraft(prepared.source);
       target.foreignSourceMark = foreignSourceMarkFor(prepared.source, target);
+      if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) rememberMergeComparisonBaseline(prepared);
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
