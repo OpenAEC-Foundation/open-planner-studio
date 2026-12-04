@@ -2,6 +2,7 @@ import { canonicalGridJson } from '@/engine/taskGrid/taskColumnRegistry';
 import { isManuallyScheduled, manualSchedulingRefusal, withManualScheduling } from '@/utils/manualScheduling';
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from './editors';
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
+import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
 import type { TaskGridRowIndex } from './rowIndex';
 import type { DateNotation } from '@/types/view';
 import type {
@@ -123,9 +124,17 @@ function selectionRectangle(environment: TaskGridClipboardEnvironment, withRuns 
 export function copyTaskGridSelection(
   environment: TaskGridClipboardEnvironment,
 ): GridResult<string, readonly CellValidationError[]> {
+  const copied = copyTaskGridSelectionWithExactLags(environment);
+  return copied.ok ? { ok: true, value: copied.value.text } : copied;
+}
+
+export function copyTaskGridSelectionWithExactLags(
+  environment: TaskGridClipboardEnvironment,
+): GridResult<{ text: string; exactLags?: TaskGridExactLags }, readonly CellValidationError[]> {
   const rectangle = selectionRectangle(environment, true);
   if (!rectangle) return fail('selection');
   const matrix: string[][] = [];
+  const exactCells: ExactLagCell[] = [];
   for (const rowKey of rectangle.rows) {
     const tasks = environment.rowIndex.runByRowKey.get(rowKey)?.tasks
       ?? [environment.rowIndex.taskByRowKey.get(rowKey)!.task];
@@ -137,11 +146,14 @@ export function copyTaskGridSelection(
         values.push(copyGridEditorValue(
           descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
         ));
+        const tokens = exactLagTokens(task, columnId, environment.context);
+        if (tokens.length > 0) exactCells.push({ row: matrix.length, column: values.length - 1, tokens });
       }
       matrix.push(values);
     }
   }
-  return { ok: true, value: serializeTaskGridTsv(matrix) };
+  const text = serializeTaskGridTsv(matrix);
+  return { ok: true, value: exactCells.length > 0 ? { text, exactLags: { text, cells: exactCells } } : { text } };
 }
 
 function targetRectangle(
@@ -178,6 +190,7 @@ function targetRectangle(
 
 interface TaskGridPasteOptions {
   skipReadOnlyCells?: boolean;
+  exactLags?: TaskGridExactLags;
 }
 
 export function planTaskGridPaste(
@@ -257,9 +270,12 @@ export function planTaskGridPaste(
         const first = parsedValue.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
+      const pastedValue = withExactLags(
+        parsedValue.value, options.exactLags, rowOffset % sourceRows, columnOffset % sourceColumns,
+      );
       const validated = descriptor.validate
-        ? descriptor.validate(parsedValue.value, task, environment.context)
-        : { ok: true as const, value: parsedValue.value };
+        ? descriptor.validate(pastedValue, task, environment.context)
+        : { ok: true as const, value: pastedValue };
       if (!validated.ok) {
         const first = validated.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
