@@ -1,3 +1,2 @@
 check-ifc-foreign-bronvoorbereiding.ts
-check-ifc-foreign-editintentie.ts
 check-ifc-foreign-taaknaam.ts

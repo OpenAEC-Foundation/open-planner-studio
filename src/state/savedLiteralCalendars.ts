@@ -1,24 +1,8 @@
 import type { FileRef } from '@/services/fileAccess';
 import { compareFilePaths, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { IFCSaveSource } from './ifcSaveInput';
 
 const written = new WeakMap<object, readonly string[]>();
-let mergeComparisonBaselines: WeakMap<IfcSource, WriteIFCInput> | undefined;
-
-export function rememberMergeComparisonBaseline({ source, literalCalendarIds }: PreparedIfcWrite): void {
-  const opened = source.opened;
-  if (!opened || literalCalendarIds.length === 0) return;
-  const savedIds = opened.ifcLiteralCalendarIds?.slice() ?? null;
-  const ids = mergeLiteralCalendarIds(savedIds, literalCalendarIds);
-  if (!ids || ids === savedIds) return;
-  (mergeComparisonBaselines ??= new WeakMap()).set(source, { ...opened, ifcLiteralCalendarIds: ids });
-}
-
-export function mergeComparisonBaseline(source: IfcSource): WriteIFCInput | undefined {
-  return mergeComparisonBaselines?.get(source);
-}
 
 export function rememberLiteralCalendarsWritten(source: IFCSaveSource, ids: readonly string[]): void {
   written.set(source, ids);
