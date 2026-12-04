@@ -40,8 +40,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     await this.applyMirrors(this.mirrorRequests.indexOf(request) + 1);
   }
   private async applyMirrors(upTo: number) {
-    const { handleIfcMirrorRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-    while (this.applied < upTo && !this.terminated) handleIfcMirrorRequest(this.mirrorRequests[this.applied++]!, this.mirrors);
+    const { handleIfcComparisonMirrorRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    while (this.applied < upTo && !this.terminated) handleIfcComparisonMirrorRequest(this.mirrorRequests[this.applied++]!, this.mirrors);
   }
   start() {
     if (this.startedSent || this.terminated) return;

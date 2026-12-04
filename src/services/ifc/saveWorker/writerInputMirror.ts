@@ -20,7 +20,6 @@ interface MergeSourceScan {
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-  readonly mergeSource?: string;
   readonly mergeSourceScan?: MergeSourceScan;
   readonly rename?: {
     readonly sha256: string;

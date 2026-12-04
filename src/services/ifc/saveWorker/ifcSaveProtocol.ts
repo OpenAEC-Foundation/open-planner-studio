@@ -55,7 +55,11 @@ type MergeIntentRequest = { readonly id: number; readonly mergeIntent: {
   readonly version: typeof MERGE_INTENT_VERSION;
   readonly document: string;
   readonly source: string;
-  readonly baseline?: InputDelta;
+  readonly delta: InputDelta;
+} };
+type IfcMergeBaselineRequest = { readonly mergeIntentBaseline: {
+  readonly document: string;
+  readonly source: string;
   readonly delta: InputDelta;
 } };
 export interface InputPart {
@@ -71,7 +75,7 @@ type ForgetOpening = { readonly forgetOpening: number };
 type IfcOperationRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest | CompleteAppendRequest
   | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ProjectSettingsSaveRequest | PlanningSaveRequest;
 export type IfcProductionWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
-export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergeIntentRequest;
+export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergeIntentRequest | IfcMergeBaselineRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
   | Omit<ScanOpenRequest, 'id'> | Omit<MergeIntentRequest, 'id'>
   | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'>
@@ -437,20 +441,41 @@ export async function handleIfcSaveRequest(
   }
 }
 
+const comparisonBaselines = /* @__PURE__ */ new WeakMap<WorkerMirrors, Map<string, { source: string; input: IFCWriteInput }>>();
+
+export function handleIfcComparisonMirrorRequest(
+  request: Exclude<IfcSaveWorkerRequest, { readonly id: number }>, mirrors: WorkerMirrors,
+): void {
+  let baselines = comparisonBaselines.get(mirrors);
+  if ('mergeIntentBaseline' in request) {
+    const { document, source, delta } = request.mergeIntentBaseline;
+    if (!baselines) comparisonBaselines.set(mirrors, baselines = new Map());
+    baselines.delete(document);
+    try {
+      // De volgende overdracht wijzigt de werkspiegel. Deze invoer blijft de bevestigde vergelijkbasis.
+      baselines.set(document, { source, input: mirrorDelta(mirrors, document, delta).input as IFCWriteInput });
+    } catch (error) {
+      if (!(error instanceof MirrorMismatchError)) throw error;
+    }
+    return;
+  }
+  if ('forget' in request) baselines?.delete(request.forget);
+  handleIfcMirrorRequest(request, mirrors);
+}
+
 export async function handleIfcSaveComparisonRequest(
   request: IfcOperationRequest | MergeIntentRequest,
   mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   if (!('mergeIntent' in request)) return handleIfcSaveRequest(request, mirrors);
   try {
-    const { version, document, source, baseline, delta } = request.mergeIntent;
+    const { version, document, source, delta } = request.mergeIntent;
     try {
       if (version !== MERGE_INTENT_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
-      if (baseline) mirrors.set(document, { ...mirrorDelta(mirrors, document, baseline), mergeSource: source });
-      const base = mirrors.get(document);
-      if (!base || base.mergeSource !== source || delta.base !== base.version) throw new MirrorMismatchError('andere mergebron');
-      const current = applyInputDelta(base, delta);
-      const edits = describeIfcEdits(base.input as IFCWriteInput, current.input as IFCWriteInput);
+      const base = comparisonBaselines.get(mirrors)?.get(document);
+      if (base?.source !== source) throw new MirrorMismatchError('andere mergebron');
+      const current = mirrorDelta(mirrors, document, delta);
+      const edits = describeIfcEdits(base.input, current.input as IFCWriteInput);
       return { response: { id: request.id, intent: { source, edits } }, transfer: [] };
     } catch (error) {
       if (!(error instanceof MirrorMismatchError)) throw error;
