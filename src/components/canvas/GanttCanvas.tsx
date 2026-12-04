@@ -213,9 +213,9 @@ export function GanttCanvas({
       tasks,
       calendar,
       calendars,
-      effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions }),
+      { ...effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions }), statusDate },
     );
-  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions]);
+  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions, statusDate]);
 
   const effectiveHistogramResourceId = scopedTaskResources.resources.some(
     resource => resource.id === histogramResourceId,

@@ -232,7 +232,7 @@ export function levelResources(
   const isImmovableTask = (task: Task): boolean => hasManualPlacement(task)
     || isCompletedTask(task) || isInProgressTask(task);
 
-  const placementOptions = cpmOptions.schedulingOptions;
+  const placementOptions = { ...cpmOptions.schedulingOptions, statusDate: cpmOptions.dataDate };
   const selectedAssignmentsByTask = new Map<string, ResourceAssignment[]>();
   for (const a of assignments) {
     if (!selectedIds.has(a.resourceId)) continue;
@@ -260,7 +260,7 @@ export function levelResources(
     if (placed) {
       const days = placed.days.map(d => d.iso);
       for (const a of list) {
-        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a));
+        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a), placementOptions.statusDate);
         const prev = byRes.get(a.resourceId);
         byRes.set(a.resourceId, prev ? units.map((u, i) => u + (prev[i] ?? 0)) : units);
       }

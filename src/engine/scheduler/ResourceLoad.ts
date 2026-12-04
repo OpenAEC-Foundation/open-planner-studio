@@ -11,10 +11,12 @@ import { resolveCalendar } from './resolveCalendar';
 import { enumerateTaskWorkDays } from './splitWalk';
 import { createTaskEngineCache } from './taskEngineCache';
 import {
-  assignmentPlacementLoad, assignmentPlacementWork, taskWorkPlacement, workPlacement, type DoneWorkSplit,
-  type PlacementDay, type PlacementOptions, type PlacementResult,
+  assignmentPlacementLoad, assignmentPlacementWork, hasManualPlacement, taskWorkPlacement, workPlacement,
+  type PlacementDay, type PlacementOptions, type PlacementResult, type ProgressSplit,
 } from './workPlacement';
 import { isPinnedComplete, isPinnedInProgress } from './duration';
+import { effectiveSchedulingOptions } from './conventions/registry';
+import type { Project } from '@/types/project';
 import {
   CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
@@ -147,7 +149,13 @@ export function taskWorkDayIsos(task: Task, taskEngine: CalendarEngine, duration
     : enumerateTaskWorkDays(task.splitGaps, taskEngine, task.time.earlyStart, durationDays);
 }
 
-export type LoadOptions = PlacementOptions;
+export type LoadOptions = PlacementOptions & { statusDate?: string };
+
+export function loadOptionsFor(
+  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'statusDate'>,
+): LoadOptions {
+  return { ...effectiveSchedulingOptions(project), statusDate: project.statusDate };
+}
 
 export function taskLoadPlacement(
   task: Task,
@@ -166,25 +174,47 @@ export function assignmentLoadOnPlacement(
   days: readonly PlacementDay[],
   engine: CalendarEngine,
   contour: TaskTimephasedContour | null,
+  statusDate?: string,
 ): number[] {
   const mpd = engine.hoursPerDay * 60;
   return assignmentPlacementLoad(
-    assignment, days, mpd, contour, () => assignmentDayUnits(task, assignment, mpd, null), doneWorkSplit(task, days, mpd),
+    assignment, days, mpd, contour, () => assignmentDayUnits(task, assignment, mpd, null),
+    progressSplit(task, days, mpd, statusDate),
   );
 }
 
 const SPLIT_EPS = 1e-9;
 
-export function doneWorkSplit(task: Task, days: readonly PlacementDay[], mpd: number): DoneWorkSplit | null {
+export function progressSplit(
+  task: Task,
+  days: readonly PlacementDay[],
+  mpd: number,
+  statusDate?: string,
+): ProgressSplit | null {
   const t = task.time;
-  if (!isPinnedInProgress(t) || t.durationType === 'ELAPSEDTIME' || task.isHammock === true) return null;
+  if (!isPinnedInProgress(t) || t.durationType === 'ELAPSEDTIME' || task.isHammock === true || hasManualPlacement(task)) {
+    return null;
+  }
+  if (days.length === 0) return null;
+  const slot = Math.max(1, mpd);
   const hourTask = t.durationUnit === 'hours' && typeof t.durationMinutes === 'number' && Number.isFinite(t.durationMinutes);
-  const total = hourTask ? t.durationMinutes! / Math.max(1, mpd) : t.scheduleDuration;
-  const remaining = remainingDaysOf(task, Math.max(1, mpd));
-  const elapsedShare = days.reduce((sum, d) => sum + d.share, 0) - remaining;
-  const doneShare = total - remaining;
-  if (!(elapsedShare > SPLIT_EPS) || !(doneShare >= 0) || Math.abs(doneShare - elapsedShare) <= SPLIT_EPS) return null;
-  return { elapsedShare, doneShare };
+  const total = hourTask ? t.durationMinutes! / slot : t.scheduleDuration;
+  const remainingShare = remainingDaysOf(task, slot);
+  const doneShare = Math.max(0, total - remainingShare);
+  const span = days.reduce((sum, d) => sum + d.share, 0);
+  if (doneShare <= SPLIT_EPS && remainingShare >= span - SPLIT_EPS) return null;
+  const remaining = days.map(() => 0);
+  let left = remainingShare;
+  for (let i = days.length - 1; i >= 0 && left > SPLIT_EPS; i--) {
+    remaining[i] = Math.min(days[i].share, left);
+    left -= remaining[i];
+  }
+  const statusDay = statusDate?.slice(0, 10);
+  const statusHasTime = !!statusDate && statusDate.length > 10;
+  const before = (iso: string) => !statusDay || iso < statusDay || (statusHasTime && iso === statusDay);
+  const history = days.map((d, i) => (before(d.iso) ? Math.max(0, d.share - remaining[i]) : 0));
+  const done = history.some(w => w > SPLIT_EPS) ? history : days.map((_, i) => (i === 0 ? 1 : 0));
+  return { done, remaining, doneShare, remainingShare };
 }
 
 export function dayslotLoad(
@@ -205,11 +235,12 @@ function assignmentDaily(
   engine: CalendarEngine,
   contour: TaskTimephasedContour | null,
   placed: PlacementResult | null,
+  statusDate?: string,
 ): { isos: string[]; units: number[] } {
   if (placed === null) return dayslotLoad(task, assignment, engine, contour);
   return {
     isos: placed.days.map(d => d.iso),
-    units: assignmentLoadOnPlacement(task, assignment, placed.days, engine, contour),
+    units: assignmentLoadOnPlacement(task, assignment, placed.days, engine, contour, statusDate),
   };
 }
 
@@ -280,7 +311,9 @@ export function computeResourceLoad(
     const contour = contourOf(task, a);
     const placed = placedOf(task, taskEngine, lastAssignmentByTask.get(task.id) !== index);
     const slots = placed === null ? dayslotLoad(task, a, taskEngine, contour) : undefined;
-    const days = placed === null ? slots!.units : assignmentLoadOnPlacement(task, a, placed.days, taskEngine, contour);
+    const days = placed === null
+      ? slots!.units
+      : assignmentLoadOnPlacement(task, a, placed.days, taskEngine, contour, options.statusDate);
     if (days.length === 0) continue;
     const workDayIsos = slots?.isos ?? (onAssignmentLoad && placed!.days.map(day => day.iso));
     if (workDayIsos) onAssignmentLoad?.(a, { isos: workDayIsos, units: days });
@@ -428,7 +461,9 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
     const task = taskById.get(a.taskId);
     if (!task || task.isMilestone || isSummaryTask(task)) continue;
     const taskEngine = engineForTask(task);
-    const { isos: workDayIsos, units: dist } = assignmentDaily(task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine));
+    const { isos: workDayIsos, units: dist } = assignmentDaily(
+      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine), input.schedulingOptions.statusDate,
+    );
     if (dist.length === 0) continue;
     const daily = new Map<string, number>();
     for (let i = 0; i < dist.length && i < workDayIsos.length; i++) {

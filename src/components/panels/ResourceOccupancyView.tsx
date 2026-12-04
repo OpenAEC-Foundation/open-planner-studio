@@ -14,8 +14,7 @@ import {
 } from '@/services/library/occupancy';
 import { documentTitle, untitledOrdinals, displayDocumentTitle, DOC_PALETTE } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
-import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { loadOptionsFor, maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { parseDate, formatDate, addCalendarDays, diffDays } from '@/utils/dateUtils';
 import { StatusBanner } from './StatusBanner';
 import { isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
@@ -178,7 +177,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
         tasks: slice.tasks,
         calendar: payload.calendar,
         calendars: payload.calendars,
-        loadOptions: effectiveSchedulingOptions(payload.project),
+        loadOptions: loadOptionsFor(payload.project),
         skipEphemeralSolve: isActive,
         ...(isActive ? {} : {
           solveInput: occupancySolveInputFor(payload),
