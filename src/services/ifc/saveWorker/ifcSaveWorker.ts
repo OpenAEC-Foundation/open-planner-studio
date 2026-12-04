@@ -479,24 +479,17 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       if (!stillCurrent()) return null;
       const current = ensureConnection(false);
       if (!current) return null;
-      const change = encodeInputDelta({ version: 0, input: opened }, currentInput, 1).change;
-      if (change && !weighValue(change, messageBudget(document))) return null;
+      comparisonSourceIsCurrent = stillCurrent;
       try {
-        const cached = sent.get(document);
-        let baseline: InputDelta | undefined;
-        if (cached?.input !== opened || cached.mergeSource !== source) {
-          comparisonSourceIsCurrent = stillCurrent;
-          try {
-            baseline = await transfer(current, document, opened);
-          } finally {
-            comparisonSourceIsCurrent = undefined;
-          }
+        if (sent.get(document)?.mergeSource !== source) {
+          const delta = await transfer(current, document, opened);
+          if (!stillCurrent()) return null;
+          current.port.postMessage({ mergeIntentBaseline: { document, source, delta } } satisfies IfcSaveWorkerRequest);
         }
+        const delta = await transfer(current, document, currentInput);
         if (!stillCurrent()) return null;
-        const base = sent.get(document)!;
         const result = await current.transport.ask({ mergeIntent: {
-          version: MERGE_INTENT_VERSION, document, source, baseline,
-          delta: { base: base.version, version: base.version + 1, change },
+          version: MERGE_INTENT_VERSION, document, source, delta,
         } }, data => {
           if ('mirrorMissing' in data) return MIRROR_MISSING;
           if ('intent' in data && data.intent.source === source && Array.isArray(data.intent.edits)) return data.intent;
@@ -507,7 +500,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           forget(document);
           return null;
         }
-        sent.set(document, { ...base, mergeSource: source });
+        sent.set(document, { version: delta.version, input: currentInput, mergeSource: source });
         return result;
       } catch {
         if (stillCurrent()) {
@@ -515,6 +508,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           stopIfCurrent(current.transport, stoppedError());
         }
         return null;
+      } finally {
+        comparisonSourceIsCurrent = undefined;
       }
     });
   };

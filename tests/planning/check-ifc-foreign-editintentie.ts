@@ -6,6 +6,11 @@ import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
+import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
+import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
+import type { Sequence } from '@/types/sequence';
+import { createDefaultTaskTime } from '@/utils/taskDefaults';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -22,15 +27,22 @@ const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { installNodeFileIpc } = await import('./nodeFileIpc');
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
 
+function modelBytes(input: WriteIFCInput) {
+  const plain = writeIFC(input);
+  const at = plain.lastIndexOf('ENDSEC;');
+  const wall = "#990006=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOX',$,'Wand',$,$,$,$,$,$);\n";
+  return new TextEncoder().encode(`${plain.slice(0, at)}${wall}${plain.slice(at)}`);
+}
+
 let passed = 0, failed = 0;
 async function check(label: string, run: () => void | Promise<void>) {
   try { await run(); passed++; console.log(`OK ${label}`); }
   catch (error) { failed++; console.error(`XX ${label}: ${error instanceof Error ? error.stack : String(error)}`); }
 }
 
-async function create(mode: 'auto' | 'manual' = 'auto') {
+async function create(mode: 'auto' | 'manual' = 'auto', inputBytes = bytes) {
   reseed(804);
-  const result = await readIfcBytes(bytes);
+  const result = await readIfcBytes(inputBytes);
   let atSave: Awaited<ReturnType<ReturnType<typeof observeMergeIntent>['compare']>>;
   const { store } = createAppStoreContext({
     ifcSaveCompute: async job => {
@@ -90,8 +102,7 @@ await check('bron één keer in dezelfde spiegel, echte edit, undo, redo, F5 en 
     assert.equal((await doc.readIntent()).source, initial.source);
     assert.equal(doc.ports.length, 1);
     assert.equal(doc.ports[0].mirrors.size, 1);
-    const raw = doc.ports[0].requests.at(-1)! as unknown as { mergeIntent: { baseline?: unknown } };
-    assert.equal(raw.mergeIntent.baseline, undefined);
+    assert.equal(doc.ports[0].mirrorRequests.filter(request => 'mergeIntentBaseline' in request).length, 1);
   } finally { doc.dispose(); }
 });
 
@@ -129,6 +140,10 @@ await check('bevestigde opslag wisselt de vergelijkbasis, herstel herbouwt haar 
   tauri.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? file : invoke(...args);
   try {
     const before = await doc.readIntent();
+    assert.equal(doc.store.getState().ifcLiteralCalendarIds, null);
+    const time = doc.store.getState().tasks.find(task => task.childIds.length === 0 && !task.isMilestone)!.time;
+    doc.store.getState().addTask({ name: 'Uurtaak', time: { ...time, durationUnit: 'hours', durationMinutes: 240 } });
+    doc.store.getState().runCPM();
     const taskId = doc.rename('Bevestigde naam');
     await doc.store.getState().saveFileAs();
     assert(existsSync(file));
@@ -137,13 +152,17 @@ await check('bevestigde opslag wisselt de vergelijkbasis, herstel herbouwt haar 
     assert.equal(witnessed.source, before.source);
     assert.deepEqual(witnessed.mirrored, witnessed.expected);
     assert(witnessed.mirrored.some(edit => edit.kind === 'set' && edit.path[2] === 'name' && edit.value === 'Bevestigde naam'));
-    assert.equal((await readIfcBytes(new Uint8Array(readFileSync(file)))).tasks.find(task => task.id === taskId)?.name, 'Bevestigde naam');
+    const reopened = await readIfcBytes(new Uint8Array(readFileSync(file)));
+    assert.equal(reopened.tasks.find(task => task.id === taskId)?.name, 'Bevestigde naam');
     const saved = doc.store.getState();
+    assert.equal(saved.isDirty, false);
+    assert(reopened.ifcLiteralCalendarIds?.includes(saved.calendar.id));
+    assert(saved.ifcLiteralCalendarIds?.includes(saved.calendar.id));
     const source = saved.ifcSource!;
     assert.notEqual(source.sha256, doc.original.sha256);
     const after = await doc.readIntent();
     assert.notEqual(after.source, before.source);
-    assert(!after.mirrored.some(edit => edit.path[2] === 'name'));
+    assert.deepEqual(after.mirrored, []);
     doc.store.getState().undo();
     const undone = await doc.readIntent();
     assert.equal(undone.source, after.source);
@@ -167,7 +186,12 @@ await check('bevestigde opslag wisselt de vergelijkbasis, herstel herbouwt haar 
 });
 
 await check('schema, rekenprofiel, vlag en sluiten geven de oude bron vrij', async () => {
-  const doc = await create();
+  const { store } = createAppStoreContext();
+  store.getState().setProject({ startDate: '2026-05-04', schedulingProfile: builtInProfile('msproject') });
+  store.getState().addTask({ name: 'Voor de statusdatum', time: createDefaultTaskTime('2026-05-04', 3) });
+  store.getState().setStatusDate('2026-06-01');
+  store.getState().runCPM();
+  const doc = await create('auto', modelBytes(buildWriteIFCInput(store.getState(), 'merge')));
   try {
     const initial = await doc.readIntent();
     const schema = doc.store.getState().project.ifcSchema;
@@ -177,9 +201,19 @@ await check('schema, rekenprofiel, vlag en sluiten geven de oude bron vrij', asy
     const restored = await doc.readIntent();
     assert.notEqual(restored.source, initial.source);
     const profile = doc.store.getState().project.schedulingProfile;
-    doc.store.setState(state => { state.project.schedulingProfile = { baseId: 'p6', id: 'proef', name: 'Proef', overrides: {} }; });
-    assert.equal(await doc.compare(), null);
-    doc.store.setState(state => { state.project.schedulingProfile = profile; });
+    const currentProfile = builtInProfile('p6');
+    assert(doc.store.getState().applyProjectInfo({}, { profile: currentProfile, options: undefined }).changed);
+    const withProfile = await doc.readIntent();
+    assert.notEqual(withProfile.source, restored.source);
+    assert.deepEqual(doc.snapshot().project.schedulingProfile, currentProfile);
+    assert(withProfile.mirrored.some(edit => edit.path[0] === 'project' && edit.path[1] === 'schedulingProfile'));
+    assert(withProfile.mirrored.some(edit => edit.path[0] === 'tasks' && edit.path.includes('time')),
+      'De herberekening door Projectgegevens komt mee met de profielwijziging.');
+    assert.equal((await doc.readIntent()).source, withProfile.source);
+    const written = await prepareIfcWrite(doc.snapshot(), doc.original);
+    assert.deepEqual((await readIfcBytes(written.bytes)).project.schedulingProfile, currentProfile);
+    doc.store.getState().undo();
+    assert.deepEqual(doc.store.getState().project.schedulingProfile, profile);
     assert.notEqual((await doc.readIntent()).source, restored.source);
     doc.store.setState(state => { state.ui.featureFlags = {}; });
     assert.equal(await doc.compare(), null);
@@ -192,6 +226,47 @@ await check('schema, rekenprofiel, vlag en sluiten geven de oude bron vrij', asy
   } finally { doc.dispose(); }
 });
 
+await check('twee echte plakbewerkingen: de werkerspiegel geeft alle 1.042 edits bij 540 taken', async () => {
+  const plan = generateBenchmarkProject(180, { resourceCount: 0 });
+  const leaf = plan.tasks.find(task => task.childIds.length === 0)!;
+  const tasks = plan.tasks.map((_, i) => ({
+    ...leaf, id: `plak-${i}`, name: `Taak ${i + 1}`, wbsCode: String(i + 1), parentId: null,
+    notes: Array.from({ length: 6 }, (_, j) => ({ id: `noot-${i}-${j}`, text: `Opmerking ${j + 1}`, done: false })),
+  }));
+  const sequences: Sequence[] = [];
+  for (let first = 0; first < tasks.length; first += 9) {
+    for (let index = 0; index < 9; index++) {
+      for (const distance of [1, 2, 3]) {
+        if (index + distance >= 9 || (distance === 3 && index > 1)) continue;
+        sequences.push({ id: `rel-${sequences.length}`, predecessorId: tasks[first + index].id,
+          successorId: tasks[first + index + distance].id, type: 'FINISH_START', lagDays: 0 });
+      }
+    }
+  }
+  const { store } = createAppStoreContext();
+  store.getState().openAsDocument({ ...plan, tasks, sequences }, { name: 'plakbron.ifc', ref: null });
+  const doc = await create('auto', modelBytes(buildWriteIFCInput(store.getState(), 'merge')));
+  try {
+    const state = doc.store.getState();
+    assert.equal(state.tasks.length, 180);
+    assert.equal(state.sequences.length, 340);
+    const baseline = await doc.readIntent();
+    const before = doc.snapshot();
+    state.copyTasks(state.tasks.map(task => task.id));
+    state.pasteTasks();
+    state.pasteTasks();
+    assert.equal(doc.store.getState().tasks.length, 540);
+    assert.equal(doc.store.getState().sequences.length, 1020);
+    assert.equal(describeIfcEdits(before, doc.snapshot()).length, 1042);
+    const partsBefore = doc.ports[0].mirrorRequests.length;
+    const result = await doc.readIntent();
+    assert.equal(result.source, baseline.source);
+    assert.equal(result.mirrored.length, 1042);
+    const chunks = doc.ports[0].mirrorRequests.slice(partsBefore).filter(request => 'seed' in request);
+    assert(chunks.length > 1 && chunks.every(request => request.part.base !== null));
+  } finally { doc.dispose(); }
+});
+
 await check('een ingestorte worker bouwt de bron opnieuw op en een laat antwoord na sluiten vervalt', async () => {
   const doc = await create('manual');
   try {
@@ -200,6 +275,7 @@ await check('een ingestorte worker bouwt de bron opnieuw op en een laat antwoord
     const old = doc.ports[0];
     assert(old);
     old.start();
+    await new Promise(resolve => setImmediate(resolve));
     await old.answer(0);
     const initial = await first;
     old.fail('worker gestopt');
@@ -208,11 +284,12 @@ await check('een ingestorte worker bouwt de bron opnieuw op en een laat antwoord
     const replacement = doc.ports[1];
     assert(replacement);
     replacement.start();
+    await new Promise(resolve => setImmediate(resolve));
     await replacement.answer(0);
     assert.deepEqual(await next, initial);
     assert.equal(replacement.mirrors.size, 1);
     const stale = doc.compare();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert(doc.store.getState().closeDocument(doc.store.getState().activeDocumentId));
     await replacement.answer(1);
     assert.equal(await stale, null);
