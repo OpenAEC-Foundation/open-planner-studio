@@ -107,8 +107,8 @@ function print(display: DurationDisplay): { drawn: Map<string, string>; measured
 
 const expected: Record<DurationDisplay, Record<string, string>> = {
   auto: { [A]: '5h', [D]: '2d', [M]: '0d' },
-  hours: { [A]: '5h', [D]: '18h(2d)', [M]: '0d' },
-  days: { [A]: '0,56d(5h)', [D]: '2d', [M]: '0d' },
+  hours: { [A]: '5h', [D]: '18h', [M]: '0d' },
+  days: { [A]: '0,56d', [D]: '2d', [M]: '0d' },
 };
 const names: Record<string, string> = { [A]: 'urentaak 5h', [D]: 'dagtaak 2d', [M]: 'mijlpaal' };
 
