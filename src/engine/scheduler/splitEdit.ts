@@ -144,7 +144,17 @@ export function setGapLength(pieces: readonly SplitPiece[], gapIndex: number, mi
 
 export function snapEnteredMinutes(minutes: number, unitMinutes: number): number {
   const next = snap(minutes, unitMinutes);
-  return minutes > EPS && !(next > EPS) ? unitMinutes : next;
+  return minutes > 0 && !(next > EPS) ? unitMinutes : next;
+}
+
+export function shownMinimum(minutes: number, shownUnitMinutes: number): number {
+  return Math.floor((minutes / shownUnitMinutes) * 100 + 1e-9) / 100;
+}
+
+export function enteredAfterWorkMinutes(units: number, shownUnitMinutes: number, earlierWork: number, unitMinutes: number): number | null {
+  if (!Number.isFinite(units) || units < shownMinimum(earlierWork + unitMinutes, shownUnitMinutes)) return null;
+  const minutes = units * shownUnitMinutes - earlierWork;
+  return minutes > 0 ? snapEnteredMinutes(minutes, unitMinutes) : null;
 }
 
 export function setWorkLength(pieces: readonly SplitPiece[], workIndex: number, minutes: number, unitMinutes: number, minimumMinutes = unitMinutes): SplitEditResult {

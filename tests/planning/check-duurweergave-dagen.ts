@@ -7,7 +7,7 @@ import {
   externalLagHoursPerDay, formatLagShort, lagCalendarHoursPerDay, parseLagInput, sameLagInput,
 } from '@/utils/lagFormat';
 import { formatExternalLagShort, sameExternalLagInput } from '@/engine/taskGrid/relationFormat';
-import { snapEnteredMinutes } from '@/engine/scheduler/splitEdit';
+import { enteredAfterWorkMinutes, snapEnteredMinutes } from '@/engine/scheduler/splitEdit';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { buildRelationCellItems } from '@/engine/taskGrid/relationCell';
 import { planRelationSet, type ParsedRelationToken } from '@/engine/taskGrid/relationPlan';
@@ -245,6 +245,12 @@ same('splitinvoer: de getoonde 0,11 dag van een uur op 9 uur per dag wordt een u
 same('splitinvoer: nul blijft nul', snapEnteredMinutes(0, 60), 0);
 same('splitinvoer: een gewone invoer rondt af op de dichtstbijzijnde stap', [snapEnteredMinutes(100, 60), snapEnteredMinutes(0.25 * 480, 60)], [120, 120]);
 same('splitinvoer: dagstappen', snapEnteredMinutes(100, 480), 480);
+same('splitinvoer: een heel kleine positieve pauze wordt een stap, geen verwijdering', snapEnteredMinutes(1e-9 * 480, 60), 60);
+same('splitinvoer Na: onder het getoonde minimum wordt geweigerd (0,25 bij dagstappen)', enteredAfterWorkMinutes(0.25, 480, 0, 480), null);
+same('splitinvoer Na: het getoonde minimum zelf mag (1 dag)', enteredAfterWorkMinutes(1, 480, 0, 480), 480);
+same('splitinvoer Na: de getoonde 0,11 dag van een uur op 9 uur per dag wordt een uur', enteredAfterWorkMinutes(0.11, 540, 0, 60), 60);
+same('splitinvoer Na: telt vanaf het eerdere werk', enteredAfterWorkMinutes(3, 480, 480, 480), 960);
+same('splitinvoer Na: onder het minimum na eerder werk wordt geweigerd', enteredAfterWorkMinutes(1.5, 480, 480, 480), null);
 
 same('splitlabel: Altijd dagen rekent werkminuten om naar dagen', shownSplitAmount({ workMinutes: 180, hoursPerDay: 8 }, 'days'), { hours: false, count: 0.38 });
 same('splitlabel: een pauze van 30 minuten is 0,06 dag, geen twee kwartierstappen', shownSplitAmount({ workMinutes: 30, hoursPerDay: 8 }, 'days'), { hours: false, count: 0.06 });

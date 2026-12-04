@@ -8,7 +8,7 @@ import { isSummaryTask } from '@/engine/scheduler/relationRules';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import {
   canSplitTask, completedWorkMinutes, removeGap, setGapLength, setWorkLength, splitAt,
-  snapEnteredMinutes, splitUnitMinutes, toSplitPieces, type SplitEditResult, type SplitPiece,
+  enteredAfterWorkMinutes, shownMinimum, snapEnteredMinutes, splitUnitMinutes, toSplitPieces, type SplitEditResult, type SplitPiece,
 } from '@/engine/scheduler/splitEdit';
 import { splitEngineFor, taskSplitSegments } from '@/engine/renderer/splitBarGeometry';
 import { formatDate, formatInstant } from '@/utils/dateUtils';
@@ -20,7 +20,6 @@ import type { WorkCalendar } from '@/types/calendar';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 
 const formatUnits = (minutes: number, unit: number): string => String(Math.round((minutes / unit) * 100) / 100);
-const shownMinimum = (minutes: number, unit: number): number => Math.floor((minutes / unit) * 100 + 1e-9) / 100;
 
 const sourceOf = (p: SplitPiece): string | undefined => (p.kind === 'gap' ? p.source : undefined);
 const samePieces = (a: readonly SplitPiece[], b: readonly SplitPiece[]): boolean =>
@@ -188,9 +187,8 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
                   label={`${t('properties.splits.after')} (${unitLabel})`}
                   value={formatUnits(g.workBefore, shownUnit)}
                   onCommit={units => {
-                    const minutes = units * shownUnit - g.earlierWork;
-                    if (!(minutes > 1e-6)) return false;
-                    return apply(setWorkLength(pieces, g.index, snapEnteredMinutes(minutes, unit), unit));
+                    const minutes = enteredAfterWorkMinutes(units, shownUnit, g.earlierWork, unit);
+                    return minutes !== null && apply(setWorkLength(pieces, g.index, minutes, unit));
                   }}
                 />
                 <span>{t('properties.splits.pause')}</span>
