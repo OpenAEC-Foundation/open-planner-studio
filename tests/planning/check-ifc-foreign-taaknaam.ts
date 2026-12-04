@@ -506,13 +506,46 @@ try {
   } finally { unsubscribe(); scheduler.dispose(); }
   console.log('OK twee geopende modellen krijgen elk hun beurt en uitzetten op een gewoon tabblad vergeet beide');
 
-  const expiringPort = new InProcessWorker();
-  const expiring = createIfcSaveWorker({ reuseMergeSource: true, mergeIndexLifetimeMs: 1, createWorker: () => expiringPort });
+  const expiringPorts: InProcessWorker[] = [];
+  const expiring = createIfcSaveWorker({ reuseMergeSource: true, mergeIndexLifetimeMs: 1, createWorker: () => {
+    const port = new InProcessWorker();
+    expiringPorts.push(port);
+    return port;
+  } });
+  const stopExpiringBases = giveSaveWorkerDocumentBases(models, expiring, action => { scheduled.push(action); });
   try {
+    drain();
+    const plainDocument = models.getState().activeDocumentId;
+    assert.ok(expiringPorts[0]?.mirrorRequests.some(request => 'seed' in request && request.seed === plainDocument));
     assert.equal(await expiring.prepareRename!(coldDocument, coldSource), true);
-    await waitFor(() => expiringPort.terminated, 'De bevestigde bronindex vervalt ook zonder nieuwe bewerking.');
-  } finally { expiring.dispose(); }
+    await waitFor(() => expiringPorts[0].terminated, 'De bevestigde bronindex vervalt ook zonder nieuwe bewerking.');
+    const newPort = expiringPorts[1];
+    assert.ok(newPort?.mirrorRequests.some(request => 'seed' in request && request.seed === plainDocument),
+      'De vervangende worker krijgt de gewone opslagbasis vóór de volgende gebruikersactie, ook zonder volgend idle-moment.');
+    await expiring.compute({ kind: 'writer', input: buildWriteIFCInput(models.getState(), 'merge') }, undefined, plainDocument);
+    const ordinary = newPort.requests.at(-1)?.job;
+    assert.ok(ordinary?.kind === 'writer' && ordinary.delta.base !== null);
+  } finally { stopExpiringBases(); expiring.dispose(); }
   console.log('OK een herbruikbare modelindex houdt een worker slechts tijdelijk vast');
+
+  const interruptedPort = new InProcessWorker('manual');
+  const replacementPort = new InProcessWorker();
+  let starts = 0;
+  const interruptible = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => starts++ === 0 ? interruptedPort : replacementPort });
+  const stopInterruptibleBases = giveSaveWorkerDocumentBases(models, interruptible, action => { scheduled.push(action); });
+  try {
+    drain();
+    const plainDocument = models.getState().activeDocumentId;
+    assert.ok(interruptedPort.mirrorRequests.some(request => 'seed' in request && request.seed === plainDocument));
+    const preparing = interruptible.prepareRename!(coldDocument, coldSource);
+    await waitFor(() => interruptedPort.requests.length === 1, 'De modelvoorbereiding wacht op haar antwoord.');
+    await interruptible.compute({ kind: 'writer', input: buildWriteIFCInput(models.getState(), 'merge') }, undefined, plainDocument);
+    assert.equal(await preparing, false);
+    assert.ok(interruptedPort.terminated);
+    const ordinary = replacementPort.requests.at(-1)?.job;
+    assert.ok(ordinary?.kind === 'writer' && ordinary.delta.base !== null,
+      'De gewone opslag houdt haar basis als zij een lopende modelvoorbereiding onderbreekt.');
+  } finally { stopInterruptibleBases(); interruptible.dispose(); }
 } finally {
   globalThis.Date = fullClock;
   unregisterRecovery();
