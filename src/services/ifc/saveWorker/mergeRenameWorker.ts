@@ -62,14 +62,19 @@ function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classific
 
 export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, document: string, mirrors: WorkerMirrors,
   slot: RenameWorkerSlot, workerInput?: true): Promise<IfcSaveResult> {
-  const [{ renameIndex }, { verifyNormalizedOwnedProjection, planningRecoveryRanges }] = await Promise.all([
-    import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
-  ]);
   const kept = slot.sourceScan;
-  const authenticatedOpening = kept?.authenticatedSource === job.source;
   const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
     && (kept.bytes === job.source.bytes || equalByteSpan(kept.bytes, 0, job.source.bytes, 0, kept.bytes.length))
     ? { ...kept, bytes: job.source.bytes } : undefined;
+  if (!job.keepRenameCandidate) {
+    const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, { checkRename: true, sourceScan });
+    return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
+      : { kind: 'merge', prepared };
+  }
+  const [{ renameIndex }, { verifyNormalizedOwnedProjection, planningRecoveryRanges }] = await Promise.all([
+    import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
+  ]);
+  const authenticatedOpening = kept?.authenticatedSource === job.source;
   let ready: RenameIndex | undefined;
   let recoverFromAppend = false;
   let suffixIndex: StepIndex | undefined;

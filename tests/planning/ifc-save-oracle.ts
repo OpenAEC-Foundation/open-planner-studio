@@ -65,16 +65,16 @@ async function prepareSource(source: IfcSource) {
     id: 2, prepareRename: { document, source, opening: 1, onlyWritten: true },
   }, mirrors);
   assert('renameReady' in ready.response);
-  const opened = mirrors.get(document);
+  const opened = mirrors.renames.get(document);
   assert(opened?.mergeSourceScan);
-  return { mirrors, opened };
+  return { mirrors, opened: { ...opened } };
 }
 
 async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>) {
   const { mirrors, opened } = prepared;
-  mirrors.set(document, opened);
+  mirrors.renames.set(document, { ...opened });
   const { response } = await handleIfcSaveRequest({
-    id: 3, job: { kind: 'merge', document, source, input: { ...input, writeMode: 'merge' }, checkRename: true },
+    id: 3, job: { kind: 'merge', document, source, input: { ...input, writeMode: 'merge' }, checkRename: true, keepRenameCandidate: true },
   }, mirrors);
   if ('error' in response) {
     const cases = (response.error.data as { cases?: MergeNeedsPhase2Error['cases'] } | undefined)?.cases;
@@ -90,7 +90,7 @@ async function saveDeferred(input: Domain, source: IfcSource, prepared: Awaited<
   const { mirrors } = prepared;
   const { response, transfer } = await handleIfcSaveRequest({
     id: 3, job: { kind: 'merge', document, openingSha256: source.sha256, input: { ...input, writeMode: 'merge' },
-      checkRename: true, placeThenPrepare: true },
+      checkRename: true, placeThenPrepare: true, keepRenameCandidate: true },
   }, mirrors, true);
   assert('result' in response && response.result.kind === 'merge-append', JSON.stringify(response));
   assert.equal(response.result.appendPrefix, source.chunkStarts[source.chunkStarts.length - 2]);

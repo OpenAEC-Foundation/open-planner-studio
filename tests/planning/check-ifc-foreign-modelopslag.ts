@@ -293,7 +293,7 @@ function tellendeOpeningsscan(source: IfcSource) {
     assert.equal(preparations().length, 1, 'een ongepland model maakt geen bewaakte openingsplanning');
     const [opening] = preparations();
     assert.ok(opening.onlyWritten && opening.opening !== undefined);
-    const kept = port.mirrors.get(activeDocumentId)?.mergeSourceScan;
+    const kept = port.mirrors.renames.get(activeDocumentId)?.mergeSourceScan;
     assert.ok(kept && kept.sha256 === ifcSource.sha256);
     assert.equal(port.mirrors.opened, undefined);
     const state = store.getState();
@@ -303,8 +303,9 @@ function tellendeOpeningsscan(source: IfcSource) {
       timeModel: MINUTE_MODEL_TIME_MODEL,
     });
     const job = { kind: 'merge', document: activeDocumentId, source: ifcSource,
-      input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } as const;
-    const thinJob = { kind: 'merge', document: activeDocumentId, openingSha256: ifcSource.sha256, input: job.input, checkRename: true } as const;
+      input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true, keepRenameCandidate: true } as const;
+    const thinJob = { kind: 'merge', document: activeDocumentId, openingSha256: ifcSource.sha256, input: job.input,
+      checkRename: true, keepRenameCandidate: true } as const;
     const wrong = await handleIfcSaveRequest({ id: 803, job: { ...thinJob, openingSha256: '0'.repeat(64) } }, port.mirrors, true);
     assert.deepEqual(wrong.response, { id: 803, mirrorMissing: true });
     const oracle = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__;
@@ -360,22 +361,31 @@ function tellendeOpeningsscan(source: IfcSource) {
     const stagedJob = { ...job, placeThenPrepare: true, keepRenameCandidate: true } as const;
     const cancelled = (await worker.compute(stagedJob, undefined, activeDocumentId)).prepared;
     assert.ok(cancelled?.finishAfterPlacement && port.mirrors.pendingAppends.has(activeDocumentId));
+    const pending = port.mirrors.pendingAppends.get(activeDocumentId);
+    const activeBytes = kept.bytes.byteLength;
+    await worker.compute({ kind: 'writer', input: buildWriteIFCInput(store.getState(), 'merge') }, undefined, activeDocumentId);
+    const modelCopy = (await worker.compute({ ...job, keepRenameCandidate: undefined }, undefined, activeDocumentId)).prepared;
+    assert.ok(modelCopy && (await readIfcBytes(modelCopy.bytes)).ifcSource?.buildingModel);
+    assert.equal(port.sentBack.at(-1)?.byteLength, 0, 'De volledige kopie draagt de uitvoerbytes over.');
+    assert.equal(port.mirrors.pendingAppends.get(activeDocumentId), pending, 'Beide exports laten het uitgestelde plaatsingsbewijs staan.');
+    assert.equal(port.mirrors.renames.get(activeDocumentId)?.mergeSourceScan, kept);
+    assert.equal(kept.bytes.byteLength, activeBytes, 'De bronbytes blijven beschikbaar in de worker.');
     worker.compute.finishRename?.(activeDocumentId);
     await port.mirror(port.mirrorRequests.at(-1)!);
     assert.ok(!port.mirrors.pendingAppends.has(activeDocumentId));
-    assert.equal(port.mirrors.get(activeDocumentId)?.mergeSourceScan, kept);
+    assert.equal(port.mirrors.renames.get(activeDocumentId)?.mergeSourceScan, kept);
     const staged = (await worker.compute(stagedJob, undefined, activeDocumentId)).prepared;
     assert.ok(staged?.finishAfterPlacement);
     const placed = await staged.finishAfterPlacement();
-    assert.equal(port.mirrors.get(activeDocumentId)?.rename, undefined, 'De geplaatste kandidaat wacht op de bevestiging van het document.');
+    assert.equal(port.mirrors.renames.get(activeDocumentId)?.confirmed, undefined, 'De geplaatste kandidaat wacht op de bevestiging van het document.');
     worker.compute.finishRename?.(activeDocumentId, placed.source);
     await port.mirror(port.mirrorRequests.at(-1)!);
-    assert.equal(port.mirrors.get(activeDocumentId)?.rename?.sha256, placed.sha256);
+    assert.equal(port.mirrors.renames.get(activeDocumentId)?.confirmed?.sha256, placed.sha256);
     await store.getState().openOpenedFile({ name: 'ongepland-heropend.ifc', content: '', bytes: written, ref: null });
     const reopened = store.getState();
     assert.equal(reopened.tasks.length, input.tasks.length);
     assert.ok(await worker.prepareRename!(reopened.activeDocumentId, reopened.ifcSource!));
-    assert.ok(port.mirrors.get(reopened.activeDocumentId)?.rename?.index.taskStructure);
+    assert.ok(port.mirrors.renames.get(reopened.activeDocumentId)?.confirmed?.index.taskStructure);
     assert.deepEqual(preparations().map(preparation => preparation.onlyWritten), [true, true]);
     const task = reopened.tasks[0];
     reopened.updateTask(task.id, { name: 'Volgende bewerking' });
@@ -420,7 +430,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const ready = worker.prepareRename!(state.activeDocumentId, source);
     if (!viaStamp) {
       assert.ok(await ready);
-      assert.equal(port.mirrors.get(state.activeDocumentId)?.rename?.fromOpen, true, 'Oude of gewijzigde stempel vereist de volledige heropening');
+      assert.equal(port.mirrors.renames.get(state.activeDocumentId)?.confirmed?.fromOpen, true, 'Oude of gewijzigde stempel vereist de volledige heropening');
       return;
     }
     await Promise.resolve();
@@ -433,7 +443,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.ok(port.requests.every(request => !('job' in request) && !('rename' in request)));
     submitStampCheck();
     assert.ok(await ready);
-    assert.equal(port.mirrors.get(state.activeDocumentId)?.rename?.fromOpen, false, 'Geldige stempel bewijst de gelezen bytes');
+    assert.equal(port.mirrors.renames.get(state.activeDocumentId)?.confirmed?.fromOpen, false, 'Geldige stempel bewijst de gelezen bytes');
     const result = await saving;
     assert.equal(result.prepared?.source.renameProof?.checked, 'rename', 'De eerste bewerking na heropenen gebruikt het bronbewijs');
     const saved = result.prepared!.bytes;
@@ -511,7 +521,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const code = state.addActivityCodeType('Modelcode');
     state.setTaskActivityCode(task.id, code, state.addActivityCodeValue(code, { code: 'A' }));
     const catalog = buildWriteIFCInput(store.getState(), 'merge');
-    const workerSource = port.mirrors.get(state.activeDocumentId)?.rename;
+    const workerSource = port.mirrors.renames.get(state.activeDocumentId)?.confirmed;
     assert.ok(workerSource);
     const final = (await worker.compute({ kind: 'merge', input: catalog, source: afterCombined!.source, checkRename: true },
       undefined, state.activeDocumentId)).prepared;
