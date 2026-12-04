@@ -510,34 +510,55 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       create: place => place(),
     });
 
+  const openingScan = (options: FormatReadOptions) => {
+    const scan = options.ifcBytes ? runtime.scanIfcForSave : undefined;
+    if (!scan) return undefined;
+    let release: (() => void) | undefined;
+    let opened = false;
+    options.scanIfcForSave = async bytes => {
+      const receipt = await scan(bytes);
+      if (!opened) release = receipt?.release;
+      return receipt;
+    };
+    return () => {
+      opened = true;
+      release?.();
+    };
+  };
+
   const openSiteChoice = async (choice: Extract<SiteOpenChoice, { kind: 'site' }>, labels?: ImportLabels) => {
     const readOptions = formatReadOptions();
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
-    const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
-      { ...readOptions, deferForeignScan: true });
-    const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
-    if (choice.version === undefined && opened.readOnly) {
-      get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
-      offerFormatNotice(opened.name, opened.content);
-      await pushRecent({ kind: 'site', id: choice.id }, opened.name);
-      get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
-      return;
-    }
-    if (choice.version === undefined) {
-      const existing = opened.ref && oneTabPerFile(get().ui.featureFlags, parsed) && readFormatForFile(opened.name).canBeSaveTarget
-        ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
-      if (existing !== null) {
-        switchToOpenDocument(get(), existing);
+    const releaseScan = openingScan(readOptions);
+    try {
+      const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+        { ...readOptions, deferForeignScan: true });
+      const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
+      if (choice.version === undefined && opened.readOnly) {
+        get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
+        offerFormatNotice(opened.name, opened.content);
+        await pushRecent({ kind: 'site', id: choice.id }, opened.name);
+        get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
+        return;
+      }
+      if (choice.version === undefined) {
+        const existing = opened.ref && oneTabPerFile(get().ui.featureFlags, parsed) && readFormatForFile(opened.name).canBeSaveTarget
+          ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
+        if (existing !== null) {
+          switchToOpenDocument(get(), existing);
+          await pushRecent(opened.ref, opened.name);
+          return;
+        }
+        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version });
+        offerFormatNotice(opened.name, opened.content);
         await pushRecent(opened.ref, opened.name);
         return;
       }
-      get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version });
+      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
       offerFormatNotice(opened.name, opened.content);
-      await pushRecent(opened.ref, opened.name);
-      return;
+    } finally {
+      releaseScan?.();
     }
-    get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
-    offerFormatNotice(opened.name, opened.content);
   };
 
   const notePlainRead = (bytes: Uint8Array) => {
@@ -905,7 +926,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
     ifcSourceOf: async (documentId) => {
       const scan = sourceScanOf(get(), documentId);
-      if (scan) applySourceSettlement(scan, await scan.pending.settle());
+      if (scan) {
+        applySourceSettlement(scan, await scan.pending.settle());
+        scan.pending.release();
+      }
       const state = get();
       const fields = documentId === state.activeDocumentId ? state
         : state.documents.find(document => document.id === documentId)?.payload;
@@ -961,10 +985,12 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     openOpenedFile: async (opened, labels, options) => {
+      const readOptions = formatReadOptions();
+      const releaseScan = openingScan(readOptions);
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
-          { ...formatReadOptions(), deferForeignScan: true });
+          { ...readOptions, deferForeignScan: true });
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -1005,6 +1031,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       } catch (err) {
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
+      } finally {
+        releaseScan?.();
       }
     },
 
@@ -1026,6 +1054,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         tasks: state.tasks,
         sequences: state.sequences,
         assignments: state.assignments,
+        calendar: state.calendar,
+        resourceCalendars: state.calendars,
         activityCodeTypes: state.activityCodeTypes,
         customFieldDefs: state.customFieldDefs,
         baselines: state.baselines,

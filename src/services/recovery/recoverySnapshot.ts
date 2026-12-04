@@ -10,7 +10,8 @@ export async function runRecoveryTick(
   tracker: RecoveryDeltaTracker,
   activeDocumentId: string | null,
   documents: readonly RecoverySourceDocument[],
-  serialize: (source: IFCSaveSource, identities: boolean) => Promise<string | RecoverySnapshot> = async (source, identities) => writeRecoverySnapshot(recoverySnapshotInput(source, identities)),
+  serialize: (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot> =
+    async (source, identities) => writeRecoverySnapshot(recoverySnapshotInput(source, identities)),
   enabled: () => boolean = () => true,
   onSourceCopyFailure?: (documentId: string) => void,
 ): Promise<boolean> {

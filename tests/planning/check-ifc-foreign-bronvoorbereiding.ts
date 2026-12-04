@@ -17,6 +17,7 @@ const bytes = read('../fixtures/ifc-foreign/eigen-plus-model.ifc');
 const stats = fakeScanWorkerStats();
 const { result, openingReceipt } = await readIfcBytesDetailed(bytes, {}, {
   withMergeIndex: true, createWorker: () => fakeScanWorker('ok', stats, true),
+  scanIfcForSave: async () => { throw new Error('Het openingsbewijs gebruikt de index van de scanworker.'); },
 });
 const source = result.ifcSource;
 assert.ok(source?.buildingModel && openingReceipt);

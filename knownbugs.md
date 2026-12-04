@@ -1982,12 +1982,6 @@ en noem het in je rapport of PR-tekst.
       `offset` in `scripts/gen-core.ts` telt werkdag-offsets met `addBusinessDays` (`src/utils/dateUtils.ts`), dat alleen
       weekenden overslaat en de feestdagen van de voorbeeldkalender niet kent. Gezien in de code. — B
 
-2814. **Een MS Project XML-kalender waarin alle zeven weekdagen niet werken, opent met de standaardwerkweek.**
-      `applyCalendarBody` (`src/services/msproject/mspdiReader.ts`) zet `workDays` alleen als minstens één weekdag werkt;
-      anders blijft de werkweek van de nieuwe kalender staan (ma–vr 07:00–16:00). Gezien bij #1590: een IFC-kalender met
-      alleen een werkzaterdag, geëxporteerd naar MS Project XML en heropend, werkte daarna elke werkdag. De werkende
-      uitzondering staat wel in het bestand. Een lege week alleen zetten is niet genoeg: `CalendarEngine.hasWorkingDays`
-      telt werkende uitzonderingen niet, dus F5 weigert dan met `noWorkingDays`. — B
 2815. **De P6 XML- en XER-export schrijven geen datumgebonden werktijden (`boundedWorkingTimes`).** `p6xmlWriter.ts` en
       `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
       wel. Gezien in de code. — S
@@ -5018,6 +5012,14 @@ en noem het in je rapport of PR-tekst.
       vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`), dus alleen voor een
       document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
       Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
+
+2820. **De MSPDI-export verdeelt tijdgefaseerd werk verkeerd over de dagen als de taak midden op een werkdag
+   begint.** `contourPeriodsToDayItems` (`contourIo.ts`) knipt de perioden in vakken van een werkdag lang
+   (`hoursPerDay × 60`) vanaf de rekenstart, niet vanaf het begin van die werkdag, en schrijft elk vak als een
+   hele kalenderdag. Gezien met de fixture `AFTERNOON` in `check-mspdi-handmatig.ts`: een onbegonnen handmatige taak met anker
+   9 maart 13:00, 3 uur werk op 9 maart en 8 uur op 10 maart: de export schrijft 8:20 op 9 maart en 2:40 op 10
+   maart. Een automatische taak loopt dezelfde code door (anker = `computedStart`). Voorstel: vak 0 laten
+   eindigen op het einde van de werkdag van de start. — B
 
 ## Rondleiding, Help en extensie-gidsen
 

@@ -6,7 +6,7 @@ import { ifcDateTime, ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
 import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
-import type { IfcSource, PreparedIfcWrite } from './ifcSource';
+import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from './ifcSource';
 import type { TaskRename } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
@@ -27,16 +27,22 @@ export interface RenameIndex {
   readonly literalCalendarIds: readonly string[];
   readonly clockOwner: number;
   readonly clockReferences: ReadonlySet<number>;
+  readonly recoveryPlan?: RecoveryPlanRanges;
 }
 
-export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
-  const { inD, workPlan, liveSchedules } = selection;
-  const clockOwner = liveSchedules.length === 1 ? index.refAt(liveSchedules[0], WORK_CONTROL_SLOT.ownerHistory) : -1;
+export function renameSourceIndex(index: StepIndex, classes: Uint8Array, schedule: number) {
+  const clockOwner = schedule >= 0 ? index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory) : -1;
   const clockReferences = new Set<number>();
   if (clockOwner >= 0) {
     for (const piece of affectedForeignReferences(index, classes, [clockOwner])) clockReferences.add(piece);
   }
-  return { data: stepIndexData(index), selection: { inD, workPlan, liveSchedules }, literalCalendarIds, clockOwner, clockReferences };
+  return { data: stepIndexData(index), clockOwner, clockReferences };
+}
+
+export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
+  const { inD, workPlan, liveSchedules } = selection;
+  return { ...renameSourceIndex(index, classes, liveSchedules.length === 1 ? liveSchedules[0] : -1),
+    selection: { inD, workPlan, liveSchedules }, literalCalendarIds };
 }
 
 export function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,
@@ -186,7 +192,12 @@ export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameI
   const input = { ...source.opened, tasks };
   const bytes = writeTaskNameRanges(source.bytes, pieces);
   const checked = await checkedRename(source, index, classification, bytes, input, cached.literalCalendarIds, rename, writtenAt, cached);
-  return checked && { prepared: checked.prepared, index: { ...cached, data: stepIndexData(index, checked.offset) } };
+  if (!checked) return undefined;
+  const recoveryPlan = cached.recoveryPlan && { ...cached.recoveryPlan, ownedEnd: checked.offset(cached.recoveryPlan.ownedEnd) };
+  return {
+    prepared: recoveryPlan ? { ...checked.prepared, recoveryPlan } : checked.prepared,
+    index: { ...cached, data: stepIndexData(index, checked.offset), recoveryPlan },
+  };
 }
 
 export async function checkedRename(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,

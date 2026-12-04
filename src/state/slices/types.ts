@@ -455,6 +455,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostSubprojects'
   | 'notifications.msProjectLostExternalTasks'
   | 'notifications.msProjectLostManualTasks'
+  | 'notifications.msProjectLostManualScheduleTexts'
   | 'notifications.msProjectLostLevelingDelays'
   | 'notifications.msProjectLostInactiveTasks'
   | 'notifications.msProjectLostCriticalSlack'

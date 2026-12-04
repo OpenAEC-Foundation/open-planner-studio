@@ -9,7 +9,7 @@ import { sourceScanPending, untilSourceSettled } from './documentSource';
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename'>, idle: Idle = whenIdle,
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename' | 'bindOpeningSource'>, idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number }>();
   let scheduled = false;
@@ -50,7 +50,6 @@ export function giveSaveWorkerDocumentBases(
         worker.forgetRename(state.activeDocumentId, state.ifcSource ?? undefined);
       }
     }
-    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
     if (state.documents !== previous.documents) {
       const contents = new Map(state.documents.map(entry => [entry.id, entry.content ?? 0]));
       for (const entry of previous.documents) {
@@ -59,6 +58,11 @@ export function giveSaveWorkerDocumentBases(
         worker.forget(entry.id);
       }
     }
+    if (worker.bindOpeningSource && state.ifcSource?.foreign && state.ifcSource.opened && state.ifcSource !== previous.ifcSource
+      && ifcForeignContentEnabled(state.ui.featureFlags)) {
+      void worker.bindOpeningSource(state.activeDocumentId, state.ifcSource);
+    }
+    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
     if (unbased(state)) schedule();
   });
   const unlisten = worker.onMergeRetired(() => { if (unbased(store.getState())) schedule(); });

@@ -357,6 +357,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     runtime.resetUndoCoalescing();
     const target = state.documents.find((d) => d.id === id);
     if (!target || !target.payload) return;
+    runtime.ifcSaveCompute?.stopWaitingForOpening?.(state.activeDocumentId);
     const outgoing = capturePayload(state);
     const incoming = target.payload;
     const activation = materializeLibraryBoundary({
@@ -441,7 +442,13 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return true;
   },
 
-  waitForSavesBeforeClose: saveWaitWithNotice((shown) => set((s) => { s.ui.savingBeforeClose = shown; })),
+  waitForSavesBeforeClose: (() => {
+    const wait = saveWaitWithNotice((shown) => set((s) => { s.ui.savingBeforeClose = shown; }));
+    return () => {
+      runtime.ifcSaveCompute?.stopWaitingForOpening?.();
+      return wait();
+    };
+  })(),
 
   requestCloseDocument: (id) => {
     const saving = get().waitForSavesBeforeClose();

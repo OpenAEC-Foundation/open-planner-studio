@@ -22,7 +22,8 @@ import { readFileSchemaName, readStepGrammar, type ReaderScanFacts, type StepIds
 import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
 import {
-  readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenedForeignScan, type OpenedForeignScanOutcome, type OpenMergeIndex,
+  readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenedForeignScan, type OpenedForeignScanOutcome,
+  type OpenedScanReceipt, type OpenMergeIndex, type ScanIfcForSave,
 } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
@@ -69,6 +70,7 @@ export class IfcForeignOpenError extends Error {
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
 type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
+  scanIfcForSave?: ScanIfcForSave;
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
   deferScan?: boolean;
@@ -211,19 +213,48 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
+  const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+    && opts.withMergeIndex;
+  const scanForSave = withComparisonIndex ? undefined : opts.scanIfcForSave;
   let workerRuns: () => void = () => {};
   const running = new Promise<void>(resolve => { workerRuns = resolve; });
+  let receipt: OpenedScanReceipt | undefined;
   let started: Promise<OpenedForeignScanOutcome> | undefined;
-  const scanning = () => (started ??= runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } }));
+  const scanOnce = (): Promise<OpenedForeignScanOutcome> => {
+    if (!scanForSave) return runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } });
+    workerRuns();
+    return scanForSave(bytes).then(found => {
+      receipt = found;
+      return found?.outcome ?? runForeignScan(bytes, opts);
+    });
+  };
+  const scanning = () => (started ??= scanOnce());
+  const release = () => receipt?.release();
   if (!opts.deferScan) await untilWorkerRuns(running, scanning());
   const hashing = opts.deferScan ? precomputeSha256(bytes) : null;
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   if (hashing && early) {
-    const pendingIfcSource = pendingSource(bytes, await hashing, () => settleAfterOpen(bytes, ahead, early, scanning()));
+    const pendingIfcSource = pendingSource(bytes, await hashing, () => settleAfterOpen(bytes, ahead, early, scanning()).then(settlement => {
+      if (settlement.kind !== 'ready' || !settlement.source?.foreign) release();
+      return settlement;
+    }), release);
     return { result: { ...early.result, pendingIfcSource } };
   }
-  const scan = await scanning();
+  let retained = false;
+  try {
+    const read = await readScannedIfc(bytes, await scanning(), labels, opts, ahead, early, () => receipt?.sha256);
+    retained = read.result.ifcSource?.foreign === true;
+    return read;
+  } finally {
+    if (!retained) release();
+  }
+}
+
+async function readScannedIfc(
+  bytes: Uint8Array, scan: OpenedForeignScanOutcome, labels: ImportLabels, opts: IfcBytesRouteOptions,
+  ahead: TextAhead, early: ReadBeforeScan | undefined, scannedSha256: () => string | undefined,
+): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, ahead);
 
   const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
@@ -252,7 +283,7 @@ export async function readIfcBytesDetailed(
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const ifcSource = sourceFromScan({
-    bytes, sha256: await precomputeSha256(bytes), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
+    bytes, sha256: scannedSha256() ?? await precomputeSha256(bytes), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
   });
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
     const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
@@ -266,9 +297,11 @@ export async function readIfcBytesDetailed(
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
 
-function pendingSource(bytes: Uint8Array, sha256: string, settleOnce: () => Promise<IfcSourceSettlement>): PendingIfcSource {
+function pendingSource(
+  bytes: Uint8Array, sha256: string, settleOnce: () => Promise<IfcSourceSettlement>, release: () => void,
+): PendingIfcSource {
   let settling: Promise<IfcSourceSettlement> | undefined;
-  return { bytes, sha256, settle: () => (settling ??= settleOnce()) };
+  return { bytes, sha256, settle: () => (settling ??= settleOnce()), release };
 }
 
 async function settleAfterOpen(

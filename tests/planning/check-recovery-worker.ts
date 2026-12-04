@@ -95,6 +95,28 @@ async function main(): Promise<void> {
   client.dispose();
   assert.equal(transport.terminated, true);
 
+  const restarted: Transport[] = [];
+  const cancellable = createRecoverySnapshotSerializer(() => {
+    const transport = new Transport();
+    restarted.push(transport);
+    return transport;
+  });
+  const stop = new AbortController();
+  const cancelled = cancellable.serialize(old, false, stop.signal);
+  await turn();
+  assert.equal(restarted[0].requests.length, 1);
+  const reason = new Error('Bewijs van de geplaatste kandidaat beschikbaar');
+  const rejection = assert.rejects(cancelled, error => error === reason);
+  stop.abort(reason);
+  await rejection;
+  assert.equal(restarted[0].terminated, true);
+  const restartedWrite = cancellable.serialize(newer);
+  await turn();
+  assert.equal(restarted.length, 2);
+  restarted[1].reply(0);
+  parity(newer, await restartedWrite);
+  cancellable.dispose();
+
   for (const factory of [() => null, () => { throw new Error('CSP'); }, () => ({
     ...new Transport(), postMessage: () => { throw new Error('DataCloneError'); }, terminate: () => undefined,
   })]) {
