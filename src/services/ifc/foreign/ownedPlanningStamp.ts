@@ -1,6 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { OPS_APP_VERSION } from '../ifcPsets';
-import type { PreparedIfcWrite } from './ifcSource';
+import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import type { MixedPlanningProof } from './mixedPlanningProof';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { StepIndex } from './stepScanner';
@@ -27,9 +27,9 @@ export interface PlanningStampReceipt {
 }
 const checkedStamps = new WeakMap<Uint8Array, PlanningStampReceipt>();
 
-export function withPlanningStampReceipt(index: RenameIndex, bytes: Uint8Array): RenameIndex {
+export function withSourceReceipt(index: RenameIndex, { bytes, sha256, schemaName }: IfcSource): RenameIndex {
   const receipt = checkedStamps.get(bytes);
-  return receipt ? { ...index, stampReceipt: receipt } : index;
+  return { ...index, stampReceipt: receipt, sourceVersion: { sha256, schemaName, byteLength: bytes.byteLength } };
 }
 
 export function reusePlanningStampReceipt(bytes: Uint8Array, receipt: PlanningStampReceipt | undefined): void {

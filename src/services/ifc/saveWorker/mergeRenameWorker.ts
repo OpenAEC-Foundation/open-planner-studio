@@ -1,6 +1,6 @@
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { mergeIdPlan, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
-import { stampVerifiedPlanning, withPlanningStampReceipt } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { stampVerifiedPlanning, withSourceReceipt } from '@/services/ifc/foreign/ownedPlanningStamp';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -17,11 +17,11 @@ export async function readOpeningProof(source: IfcSource, scan: OpeningScan): Pr
   const { nativeRenameIndex, verifyStampedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
   const stamped = await verifyStampedOwnedProjection(source, index, classification,
     () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan);
-  if (stamped) return withPlanningStampReceipt(stamped, source.bytes);
+  if (stamped) return withSourceReceipt(stamped, source);
   const native = nativeRenameIndex(source, index, scan.native);
   if (!native) return undefined;
   const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);
-  return { ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } };
+  return withSourceReceipt({ ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } }, source);
 }
 
 function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classification: Classification,
@@ -60,7 +60,7 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
   if (ready) {
     const sealed = await stampVerifiedPlanning({ prepared, index: ready });
     prepared = sealed.prepared;
-    if (job.keepRenameCandidate && !prepared.source.detached) candidate = withPlanningStampReceipt(sealed.index, prepared.bytes);
+    if (job.keepRenameCandidate && !prepared.source.detached) candidate = withSourceReceipt(sealed.index, prepared.source);
   }
   return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
     : { kind: 'merge', prepared, ...(candidate ? { candidate } : {}) };
