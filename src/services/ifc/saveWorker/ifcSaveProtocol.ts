@@ -8,7 +8,7 @@ import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { Classification } from '@/services/ifc/foreign/classify';
-import { describeIfcEdits, type CalendarEdit, type IfcEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import { type CalendarEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -35,22 +35,6 @@ type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: S
 type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
 type ResourcesSaveRequest = { readonly id: number; readonly resources: SourceIdentity & { readonly edit: ResourceEdit } };
 type CalendarsSaveRequest = { readonly id: number; readonly calendars: SourceIdentity & { readonly edit: CalendarEdit } };
-export const MERGE_INTENT_VERSION = 1;
-export interface MergeIntentResult {
-  readonly source: string;
-  readonly edits: readonly IfcEdit[];
-}
-type MergeIntentRequest = { readonly id: number; readonly mergeIntent: {
-  readonly version: typeof MERGE_INTENT_VERSION;
-  readonly document: string;
-  readonly source: string;
-  readonly delta: InputDelta;
-} };
-type IfcMergeBaselineRequest = { readonly mergeIntentBaseline: {
-  readonly document: string;
-  readonly source: string;
-  readonly delta: InputDelta;
-} };
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -63,12 +47,7 @@ export type IfcForgetRequest = { readonly forget: string };
 type ForgetOpening = { readonly forgetOpening: number };
 type IfcOperationRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
   | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest;
-export type IfcProductionWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
-export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergeIntentRequest | IfcMergeBaselineRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
-  | Omit<ScanOpenRequest, 'id'> | Omit<MergeIntentRequest, 'id'>
-  | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'>
-  | Omit<TaskStructureSaveRequest, 'id'> | Omit<RelationsSaveRequest, 'id'> | Omit<ResourcesSaveRequest, 'id'> | Omit<CalendarsSaveRequest, 'id'>;
+export type IfcSaveWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -89,7 +68,6 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly openScan: OpenedForeignScanOutcome; readonly sha256: string }
   | { readonly id: number; readonly openingMissing: true }
   | { readonly id: number; readonly renameMissing: true }
-  | { readonly id: number; readonly intent: MergeIntentResult }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
@@ -327,50 +305,6 @@ export async function handleIfcSaveRequest(
     }
     const result = await runIfcSaveJob(job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
-  } catch (error) {
-    return { response: { id: request.id, error: wireError(error) }, transfer: [] };
-  }
-}
-
-const comparisonBaselines = /* @__PURE__ */ new WeakMap<WorkerMirrors, Map<string, { source: string; input: IFCWriteInput }>>();
-
-export function handleIfcComparisonMirrorRequest(
-  request: Exclude<IfcSaveWorkerRequest, { readonly id: number }>, mirrors: WorkerMirrors,
-): void {
-  let baselines = comparisonBaselines.get(mirrors);
-  if ('mergeIntentBaseline' in request) {
-    const { document, source, delta } = request.mergeIntentBaseline;
-    if (!baselines) comparisonBaselines.set(mirrors, baselines = new Map());
-    baselines.delete(document);
-    try {
-      baselines.set(document, { source, input: mirrorDelta(mirrors, document, delta).input as IFCWriteInput });
-    } catch (error) {
-      if (!(error instanceof MirrorMismatchError)) throw error;
-    }
-    return;
-  }
-  if ('forget' in request) baselines?.delete(request.forget);
-  handleIfcMirrorRequest(request, mirrors);
-}
-
-export async function handleIfcSaveComparisonRequest(
-  request: IfcOperationRequest | MergeIntentRequest,
-  mirrors: WorkerMirrors = new WorkerMirrors(),
-): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if (!('mergeIntent' in request)) return handleIfcSaveRequest(request, mirrors);
-  try {
-    const { version, document, source, delta } = request.mergeIntent;
-    try {
-      if (version !== MERGE_INTENT_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
-      const base = comparisonBaselines.get(mirrors)?.get(document);
-      if (base?.source !== source) throw new MirrorMismatchError('andere mergebron');
-      const current = mirrorDelta(mirrors, document, delta);
-      const edits = describeIfcEdits(base.input, current.input as IFCWriteInput);
-      return { response: { id: request.id, intent: { source, edits } }, transfer: [] };
-    } catch (error) {
-      if (!(error instanceof MirrorMismatchError)) throw error;
-      return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
-    }
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }
