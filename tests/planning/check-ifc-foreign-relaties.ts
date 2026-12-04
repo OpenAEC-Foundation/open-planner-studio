@@ -118,7 +118,12 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+let firstWorker = true;
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const instance = firstWorker ? port : new InProcessWorker();
+  firstWorker = false;
+  return instance;
+} });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
