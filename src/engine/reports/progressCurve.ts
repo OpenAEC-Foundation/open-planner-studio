@@ -9,7 +9,10 @@ import {
   type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
-import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt, costShareBy, type CostShape, type CostWorkMeasure } from './taskCost';
+import { baselineHasCosts } from '@/types/baseline';
+import {
+  computeTaskCosts, costByWork, costCurveAt, fromBaselineCostCurve, type CostCurve, type TaskCost,
+} from './taskCost';
 
 export type ProgressCurveWeighting = 'workDays' | 'cost';
 
@@ -62,6 +65,7 @@ export interface ProgressCurveResult {
   hasLateDates: boolean;
   weightedTasks: number;
   hasCredits: boolean;
+  plannedEstimate: boolean;
   axis?: { from: string; to: string };
   plannedCurve?: CurvePoint[];
   earlyCurve: CurvePoint[];
@@ -92,68 +96,77 @@ interface Window {
   finish: string;
   startAt: string;
   finishAt: string;
-  timing: 'placed' | 'saved' | 'actual';
-  along?: { win: Window; end: number };
 }
 
 interface Weighted {
   task: Task;
   weight: number;
-  work: CostShape;
-  span: CostShape;
-  placed: CostShape;
-  measure?: CostWorkMeasure;
   eng: CalendarEngine;
+  cost?: TaskCost;
 }
 
-function earned(it: Weighted, shape: CostShape, scale: number, fraction: number, share = costShareAt): number {
-  return shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * share(shape, scale * fraction);
+interface Contribution {
+  start: string;
+  finish: string;
+  full: number;
+  valueAt: (day: string, moment?: Date) => number;
+}
+
+function endOfSample(day: string, moment?: Date): number {
+  return (moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY)).getTime();
+}
+
+function momentOf(iso: string): number {
+  return isDateOnly(iso) ? parseDate(iso).getTime() + MS_PER_DAY : parseInstant(iso).getTime();
+}
+
+function dayEndingAt(ms: number): string {
+  return dayOf(new Date(ms - 1).toISOString());
 }
 
 function workFraction(it: Weighted, win: Window, day: string, moment?: Date): number {
-  if (!it.measure || !it.eng.isHourMode) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment);
+  const measure = it.cost?.measure;
+  if (!measure || !it.eng.isHourMode) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment);
   const s = parseInstant(win.startAt);
-  const f = isDateOnly(win.finishAt) ? new Date(parseInstant(win.finishAt).getTime() + MS_PER_DAY) : parseInstant(win.finishAt);
+  const f = new Date(momentOf(win.finishAt));
   const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
   if (at >= f) return 1;
   if (at <= s) return 0;
-  const between = (a: Date, b: Date) => (it.measure === 'minutes' ? it.eng.workMinutesBetween(a, b) : it.eng.measuredWorkdaysBetween(a, b));
+  const between = (a: Date, b: Date) => (measure === 'minutes' ? it.eng.workMinutesBetween(a, b) : it.eng.measuredWorkdaysBetween(a, b));
   const total = between(s, f);
   return total > 0 ? Math.min(1, Math.max(0, between(s, at) / total)) : 1;
 }
 
-function shapeIn(it: Weighted, win: Window): CostShape {
-  return win.timing === 'placed' ? it.span : it.work;
+function fractionAtMoment(it: Weighted, win: Window, ms: number): number {
+  return it.eng.isHourMode ? workFraction(it, win, dayOf(new Date(ms).toISOString()), new Date(ms)) : workFraction(it, win, dayEndingAt(ms));
 }
 
-function placedWorkAt(it: Weighted, placement: Window, at: string): number {
-  return costShareAt(it.placed, workFraction(it, placement, dayOf(at), isDateOnly(at) ? undefined : parseInstant(at)));
+function overWindow(win: Window | undefined, full: number, valueAt: Contribution['valueAt']): Contribution | undefined {
+  return win ? { start: win.start, finish: win.finish, full, valueAt } : undefined;
 }
 
-function earnedIn(it: Weighted, win: Window, scale: number, day: string, moment?: Date): number {
-  const along = win.along;
-  if (along) return earned(it, it.work, scale, Math.min(1, costShareBy(it.placed, workFraction(it, along.win, day, moment)) / along.end), costShareBy);
-  return earned(it, shapeIn(it, win), scale, workFraction(it, win, day, moment), costShareBy);
+function alongCurve(curve: CostCurve): Contribution | undefined {
+  const n = curve.at.length;
+  if (n === 0) return undefined;
+  return {
+    start: dayOf(new Date(curve.at[0]).toISOString()),
+    finish: dayEndingAt(curve.at[n - 1]),
+    full: curve.value[n - 1],
+    valueAt: (day, moment) => costCurveAt(curve, endOfSample(day, moment)),
+  };
 }
 
-function curveOver(
-  items: readonly Weighted[], windowOf: (w: Weighted) => Window | undefined, valueScale: (w: Weighted) => number,
-  samples: readonly string[], totalWeight: number,
-): number[] {
+function curveOver(contributions: readonly Contribution[], samples: readonly string[], totalWeight: number): number[] {
   const n = samples.length;
   const sums = new Array<number>(n).fill(0);
   const full = new Array<number>(n + 1).fill(0);
   const first = isoDayNumber(samples[0]);
   const step = n > 1 ? isoDayNumber(samples[1]) - first : 1;
-  for (const it of items) {
-    const win = windowOf(it);
-    if (!win) continue;
-    const scale = valueScale(it);
-    if (!(scale > 0)) continue;
-    const i0 = Math.max(0, Math.ceil((isoDayNumber(win.start) - first) / step));
-    const iFull = Math.max(0, Math.ceil((isoDayNumber(win.finish) - first) / step));
-    for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += earnedIn(it, win, scale, samples[i]);
-    if (iFull < n) full[iFull] += earned(it, shapeIn(it, win), scale, 1);
+  for (const c of contributions) {
+    const i0 = Math.max(0, Math.ceil((isoDayNumber(c.start) - first) / step));
+    const iFull = Math.max(0, Math.ceil((isoDayNumber(c.finish) - first) / step));
+    for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += c.valueAt(samples[i]);
+    if (iFull < n) full[iFull] += c.full;
   }
   let acc = 0;
   return sums.map((v, i) => {
@@ -162,22 +175,23 @@ function curveOver(
   });
 }
 
-function valueAt(items: readonly Weighted[], windowOf: (w: Weighted) => Window | undefined, day: string, moment: Date | undefined, totalWeight: number): number {
+function valueAt(contributions: readonly Contribution[], day: string, moment: Date | undefined, totalWeight: number): number {
   let sum = 0;
-  for (const it of items) {
-    const win = windowOf(it);
-    if (win) sum += earnedIn(it, win, 1, day, moment);
-  }
+  for (const c of contributions) sum += c.valueAt(day, moment);
   return totalWeight > 0 ? (sum / totalWeight) * 100 : 0;
 }
 
-function win(start: string | undefined, finish: string | undefined, timing: Window['timing'] = 'placed'): Window | undefined {
+function win(start: string | undefined, finish: string | undefined): Window | undefined {
   if (!start || !finish) return undefined;
   const s = dayOf(start);
   const f = dayOf(finish);
   return f < s
-    ? { start: s, finish: s, startAt: start, finishAt: start, timing }
-    : { start: s, finish: f, startAt: start, finishAt: finish, timing };
+    ? { start: s, finish: s, startAt: start, finishAt: start }
+    : { start: s, finish: f, startAt: start, finishAt: finish };
+}
+
+function defined<T>(list: readonly (T | undefined)[]): T[] {
+  return list.filter((x): x is T => x !== undefined);
 }
 
 const NET_ROUNDING = 1e-9;
@@ -247,44 +261,40 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
   const costs = options.weighting === 'cost' ? computeTaskCosts(ctx, options.loadOptions) : undefined;
   const items: Weighted[] = [];
   let totalWeight = 0;
-  let actualSum = 0;
+  let grossWeight = 0;
+  let hasCredits = false;
   let hasProgress = false;
   const started = (t: Task) => t.time.completion > 0 || progressState(t) !== 'notStarted';
   for (const t of leaves) if (started(t)) hasProgress = true;
-  const pushItem = (task: Task, weight: number, shapes: Pick<Weighted, 'work' | 'span' | 'placed' | 'measure'>) => {
-    const item: Weighted = { task, weight, ...shapes, eng: engines.forTask(task) };
-    items.push(item);
-    totalWeight += weight;
-    actualSum += earned(item, item.work, 1, clamp(progressState(task) === 'complete' ? 1 : task.time.completion, 0, 1));
-  };
   if (costs) {
     for (const t of ctx.tasks) {
       const cost = costs.byTask.get(t.id);
       if (!cost) continue;
       if (started(t)) hasProgress = true;
-      for (const part of cost.parts) pushItem(t, part.amount, { work: part.work, span: part.span, placed: part.placed, measure: cost.measure });
+      items.push({ task: t, weight: cost.total, eng: engines.forTask(t), cost });
+      totalWeight += cost.total;
+      grossWeight += cost.gross;
+      if (cost.hasCredit) hasCredits = true;
     }
   } else {
     for (const t of leaves) {
       const weight = durationDays(ctx, t);
-      if (weight > 0) pushItem(t, weight, { work: EVEN_COST_SHAPE, span: EVEN_COST_SHAPE, placed: EVEN_COST_SHAPE });
+      if (!(weight > 0)) continue;
+      items.push({ task: t, weight, eng: engines.forTask(t) });
+      totalWeight += weight;
+      grossWeight += weight;
     }
   }
-  const grossWeight = items.reduce((sum, it) => sum + Math.abs(it.weight), 0);
   const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight > grossWeight * NET_ROUNDING)
     ? (Math.abs(totalWeight) > grossWeight * NET_ROUNDING ? totalWeight : 0)
     : undefined;
   if (costNotPositiveTotal !== undefined) {
     items.length = 0;
     totalWeight = 0;
-    actualSum = 0;
+    hasCredits = false;
   }
 
   const earlyWin = (w: Weighted) => win(taskStart(w.task), taskFinish(w.task));
-  const plannedWin = (w: Weighted) => {
-    const b = baseMap.get(w.task.id);
-    return b ? win(b.start, b.finish, 'saved') : earlyWin(w);
-  };
   const lateWin = (w: Weighted): Window | undefined => {
     const t = w.task;
     const state = progressState(t);
@@ -298,26 +308,96 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     if (state === 'notStarted' && !(t.time.completion > 0)) return undefined;
     const start = t.time.actualStart || taskStart(t);
     const finish = state === 'complete' ? (t.time.actualFinish || taskFinish(t)) : (moment ? ctx.statusDate : ref);
-    const own = win(start, finish, 'actual');
-    const placement = w.placed === EVEN_COST_SHAPE ? undefined : earlyWin(w);
-    if (!own || !placement) return own;
-    const end = placedWorkAt(w, placement, own.finishAt);
-    return end > 0 ? { ...own, along: { win: placement, end } } : own;
+    return win(start, finish);
   };
   const actualScale = (w: Weighted) => (progressState(w.task) === 'complete' ? 1 : Math.min(1, Math.max(0, w.task.time.completion)));
+  const elapsedIn = (w: Window, it: Weighted) => (day: string, m?: Date) => elapsedWorkFraction(it.eng, w.startAt, w.finishAt, day, m);
+
+  const byWork = new Map<Weighted, CostCurve>();
+  const workCurve = (it: Weighted, cost: TaskCost) => {
+    let curve = byWork.get(it);
+    if (!curve) byWork.set(it, curve = costByWork(cost));
+    return curve;
+  };
+  const earnedOf = (it: Weighted) => {
+    const scale = actualScale(it);
+    if (!it.cost) return it.weight * clamp(scale, 0, 1);
+    return scale > 0 ? costCurveAt(workCurve(it, it.cost), scale) : 0;
+  };
+  const actualSum = items.reduce((sum, it) => sum + earnedOf(it), 0);
+
+  const early = (it: Weighted): Contribution | undefined => {
+    if (it.cost) return alongCurve(it.cost.cost);
+    const w = earlyWin(it);
+    if (!w) return undefined;
+    const fraction = elapsedIn(w, it);
+    return overWindow(w, it.weight, (day, m) => it.weight * fraction(day, m));
+  };
+  const late = (it: Weighted): Contribution | undefined => {
+    const w = lateWin(it);
+    if (!w) return undefined;
+    const cost = it.cost;
+    if (!cost) {
+      const fraction = elapsedIn(w, it);
+      return overWindow(w, it.weight, (day, m) => it.weight * fraction(day, m));
+    }
+    const placement = earlyWin(it);
+    const shape: CostCurve = placement
+      ? { at: cost.cost.at.map(ms => fractionAtMoment(it, placement, ms)), value: cost.cost.value }
+      : { at: [0, 1], value: [0, cost.total] };
+    return overWindow(w, cost.total, (day, m) => costCurveAt(shape, workFraction(it, w, day, m)));
+  };
+  const actual = (it: Weighted): Contribution | undefined => {
+    const w = actualWin(it);
+    if (!w) return undefined;
+    const scale = actualScale(it);
+    const cost = it.cost;
+    if (!cost) {
+      const amount = it.weight * scale;
+      const fraction = elapsedIn(w, it);
+      return overWindow(w, amount, (day, m) => amount * fraction(day, m));
+    }
+    if (!(scale > 0)) return undefined;
+    const work = workCurve(it, cost);
+    const doneAtEnd = costCurveAt(cost.done, momentOf(w.finishAt));
+    const fraction = elapsedIn(w, it);
+    return overWindow(w, costCurveAt(work, scale), (day, m) => {
+      const progress = doneAtEnd > 0 ? Math.min(1, costCurveAt(cost.done, endOfSample(day, m)) / doneAtEnd) : fraction(day, m);
+      return costCurveAt(work, scale * progress);
+    });
+  };
+
+  let plannedEstimate = false;
+  const planned = (): Contribution[] => {
+    const baseline = ctx.baseline;
+    if (!baseline) return [];
+    if (costs && baselineHasCosts(baseline)) {
+      return defined(baseline.tasks.map(row => {
+        const curve = fromBaselineCostCurve(row.costCurve);
+        return curve ? alongCurve(curve) : undefined;
+      }));
+    }
+    return defined(items.map(it => {
+      const row = baseMap.get(it.task.id);
+      if (!row) return early(it);
+      const w = win(row.start, row.finish);
+      if (!w) return undefined;
+      if (it.cost) plannedEstimate = true;
+      const fraction = elapsedIn(w, it);
+      return overWindow(w, it.weight, (day, m) => it.weight * fraction(day, m));
+    }));
+  };
+
+  const earlyLine = defined(items.map(early));
+  const plannedLine = hasBaseline ? planned() : undefined;
+  const lateLine = hasLateDates ? defined(items.map(late)) : undefined;
+  const actualLine = defined(items.map(actual));
 
   let lo = Infinity;
   let hi = -Infinity;
-  const span = (w: Window | undefined) => {
-    if (!w) return;
-    lo = Math.min(lo, isoDayNumber(w.start) - 1);
-    hi = Math.max(hi, isoDayNumber(w.finish));
-  };
-  for (const it of items) {
-    span(earlyWin(it));
-    if (hasBaseline) span(plannedWin(it));
-    if (hasLateDates) span(lateWin(it));
-    span(actualWin(it));
+  for (const c of [...earlyLine, ...(plannedLine ?? []), ...(lateLine ?? []), ...actualLine]) {
+    lo = Math.min(lo, isoDayNumber(c.start) - 1);
+    hi = Math.max(hi, isoDayNumber(c.finish));
   }
   let axis: ProgressCurveResult['axis'];
   let samples: string[] = [];
@@ -331,30 +411,29 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     axis = { from: samples[0], to: samples[samples.length - 1] };
   }
 
-  const one = () => 1;
-  const curve = (windowOf: (w: Weighted) => Window | undefined): CurvePoint[] => {
-    const pts = curveOver(items, windowOf, one, samples, totalWeight).map((pct, i) => ({ day: samples[i], pct: round2(pct) }));
-    const at = { day: ref, pct: round2(valueAt(items, windowOf, ref, moment, totalWeight)) };
+  const curve = (line: readonly Contribution[]): CurvePoint[] => {
+    const pts = curveOver(line, samples, totalWeight).map((pct, i) => ({ day: samples[i], pct: round2(pct) }));
+    const at = { day: ref, pct: round2(valueAt(line, ref, moment, totalWeight)) };
     const i = pts.findIndex(p => p.day >= ref);
     if (i < 0) pts.push(at);
     else if (pts[i].day === ref && (!moment || pts[i].pct === at.pct)) pts[i] = at;
     else pts.splice(i, 0, at);
     return pts;
   };
-  const earlyCurve = samples.length ? curve(earlyWin) : [];
-  const plannedCurve = hasBaseline && samples.length ? curve(plannedWin) : undefined;
-  const lateCurve = hasLateDates && samples.length ? curve(lateWin) : undefined;
+  const earlyCurve = samples.length ? curve(earlyLine) : [];
+  const plannedCurve = plannedLine && samples.length ? curve(plannedLine) : undefined;
+  const lateCurve = lateLine && samples.length ? curve(lateLine) : undefined;
 
   const actualPct = totalWeight > 0 ? (actualSum / totalWeight) * 100 : 0;
   let actualCurve: CurvePoint[] = [];
   if (samples.length) {
     const upto = samples.filter(d => d < ref);
-    const vals = upto.length ? curveOver(items, actualWin, actualScale, upto, totalWeight) : [];
+    const vals = upto.length ? curveOver(actualLine, upto, totalWeight) : [];
     actualCurve = vals.map((pct, i) => ({ day: upto[i], pct: round2(pct) }));
     actualCurve.push({ day: ref, pct: round2(actualPct) });
   }
 
-  const plannedPct = valueAt(items, hasBaseline ? plannedWin : earlyWin, ref, moment, totalWeight);
+  const plannedPct = valueAt(plannedLine ?? earlyLine, ref, moment, totalWeight);
 
   let lateCount = 0;
   let lateCritical = 0;
@@ -422,7 +501,8 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     hasProgress,
     hasLateDates,
     weightedTasks: new Set(items.map(it => it.task.id)).size,
-    hasCredits: items.some(it => it.weight < 0),
+    hasCredits,
+    plannedEstimate,
     axis,
     plannedCurve,
     earlyCurve,

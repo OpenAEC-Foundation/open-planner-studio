@@ -1,37 +1,31 @@
-import {
-  assignmentDayUnits, computeResourceLoad, taskLoadPlacement, taskWorkDayIsos, type LoadOptions,
-} from '@/engine/scheduler/ResourceLoad';
-import { assignmentPlacementSource, taskWorkPlacement, workPlacement, type PlacementResult } from '@/engine/scheduler/workPlacement';
+import { computeResourceLoad, taskLoadPlacement, taskWorkDayIsos, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import { createTaskEngineCache } from '@/engine/scheduler/taskEngineCache';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
-import { isPinnedComplete } from '@/engine/scheduler/duration';
-import { taskAxisMinutes } from '@/engine/contour/contourEngine';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { isDateOnly } from '@/engine/calendar/workdayRules';
+import { isBaselineCostCurve, type BaselineCostCurve } from '@/types/baseline';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import type { Task, TaskSplitGap, TaskTimephasedContour } from '@/types/task';
+import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { parseDate } from '@/utils/dateUtils';
+import { MS_PER_DAY, MS_PER_MIN, parseDate, parseInstant } from '@/utils/dateUtils';
+import { shownFinish } from '@/utils/taskDates';
 import { fixedCost, workCost } from '@/utils/resourceCostTotals';
 import type { ReportContext } from './reportCommon';
 
-export interface CostShape {
-  time: readonly number[];
-  cost: readonly number[];
+export interface CostCurve {
+  at: readonly number[];
+  value: readonly number[];
 }
 
 export type CostWorkMeasure = 'minutes' | 'workdays';
 
-export interface CostPart {
-  amount: number;
-  work: CostShape;
-  span: CostShape;
-  placed: CostShape;
-}
-
 export interface TaskCost {
   total: number;
+  gross: number;
+  hasCredit: boolean;
   measure: CostWorkMeasure;
-  parts: readonly CostPart[];
+  cost: CostCurve;
+  done: CostCurve;
 }
 
 export interface ProjectCosts {
@@ -39,247 +33,227 @@ export interface ProjectCosts {
   total: number;
 }
 
-export const EVEN_COST_SHAPE: CostShape = { time: [0, 1], cost: [0, 1] };
+interface CostSpan { from: number; to: number; amount: number }
+interface WorkSpan { from: number; to: number; work: number }
 
-export function costShareAt(shape: CostShape, fraction: number): number {
-  const f = Math.min(1, Math.max(0, fraction));
-  if (shape === EVEN_COST_SHAPE) return f;
-  const { time, cost } = shape;
-  let i = 0;
-  while (i < time.length - 1 && time[i + 1] <= f) i++;
-  if (i === time.length - 1) return cost[i];
-  return cost[i] + (cost[i + 1] - cost[i]) * ((f - time[i]) / (time[i + 1] - time[i]));
+export function costCurveAt(curve: CostCurve, x: number): number {
+  const { at, value } = curve;
+  if (at.length === 0 || x < at[0]) return 0;
+  let lo = 0;
+  let hi = at.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if (at[mid] <= x) lo = mid; else hi = mid - 1;
+  }
+  const next = lo + 1;
+  if (next >= at.length || !(at[next] > at[lo])) return value[lo];
+  return value[lo] + (value[next] - value[lo]) * ((x - at[lo]) / (at[next] - at[lo]));
 }
 
-export function costShareBy(shape: CostShape, fraction: number): number {
-  const f = Math.min(1, Math.max(0, fraction));
-  if (shape === EVEN_COST_SHAPE || f >= 1) return costShareAt(shape, f);
-  const { time, cost } = shape;
-  let i = 0;
-  while (i < time.length - 1 && time[i] < f) i++;
-  if (i === 0 || time[i] <= f) return cost[i];
-  return cost[i - 1] + (cost[i] - cost[i - 1]) * ((f - time[i - 1]) / (time[i] - time[i - 1]));
+function costCurveBefore(curve: CostCurve, x: number): number {
+  const { at, value } = curve;
+  if (at.length === 0 || x <= at[0]) return 0;
+  let lo = 0;
+  let hi = at.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if (at[mid] < x) lo = mid; else hi = mid - 1;
+  }
+  const next = lo + 1;
+  if (next >= at.length) return value[lo];
+  return value[lo] + (value[next] - value[lo]) * ((x - at[lo]) / (at[next] - at[lo]));
 }
 
-interface AxisPart { from: number; to: number; amount: number }
-interface SpanPiece { spanFrom: number; spanTo: number; work: number }
-
-const WHOLE_AXIS: readonly AxisPart[] = [{ from: 0, to: 1, amount: 1 }];
-
-function slotParts(slots: readonly number[]): AxisPart[] {
-  return slots.map((u, i) => ({ from: i / slots.length, to: (i + 1) / slots.length, amount: Math.max(0, u) }));
-}
-
-function usableGaps(gaps: readonly TaskSplitGap[] | undefined): TaskSplitGap[] {
-  return (gaps ?? []).filter(g => Number.isFinite(g.afterMinutes) && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
-    .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
-}
-
-function workPosition(gaps: readonly TaskSplitGap[], spanMinutes: number): number {
-  let work = spanMinutes;
-  for (const g of gaps) work -= Math.min(Math.max(spanMinutes - g.afterMinutes, 0), g.gapMinutes);
-  return work;
-}
-
-function contourParts(task: Task, contour: TaskTimephasedContour, engine: CalendarEngine): AxisPart[] {
-  const gaps = usableGaps(task.splitGaps);
-  const raw: AxisPart[] = [];
-  for (const p of contour.periods) {
-    if (!Number.isFinite(p.afterMinutes) || !Number.isFinite(p.minutes) || !Number.isFinite(p.workMinutes)
-      || p.afterMinutes < 0 || p.minutes <= 0 || p.workMinutes <= 0) continue;
-    const end = p.afterMinutes + p.minutes;
-    const cuts = [p.afterMinutes, end];
-    for (const g of gaps) for (const at of [g.afterMinutes, g.afterMinutes + g.gapMinutes]) if (at > p.afterMinutes && at < end) cuts.push(at);
-    cuts.sort((a, b) => a - b);
-    for (let i = 1; i < cuts.length; i++) {
-      if (!(cuts[i] > cuts[i - 1])) continue;
-      raw.push({
-        from: workPosition(gaps, cuts[i - 1]), to: workPosition(gaps, cuts[i]),
-        amount: p.workMinutes * (cuts[i] - cuts[i - 1]) / p.minutes,
-      });
+function pushPoint(at: number[], value: number[], x: number, v: number) {
+  const n = at.length;
+  if (n > 0 && at[n - 1] === x && value[n - 1] === v) return;
+  if (n >= 2 && at[n - 2] < at[n - 1] && at[n - 1] < x) {
+    const slope = (value[n - 1] - value[n - 2]) / (at[n - 1] - at[n - 2]);
+    const expected = value[n - 1] + slope * (x - at[n - 1]);
+    if (Math.abs(expected - v) <= 1e-9 * Math.max(1, Math.abs(v))) {
+      at[n - 1] = x;
+      value[n - 1] = v;
+      return;
     }
   }
-  const length = taskAxisMinutes(task.time, engine.hoursPerDay);
-  const axis = length > 0 ? length : raw.reduce((end, part) => Math.max(end, part.to), 0);
-  if (!(axis > 0)) return [];
-  return raw.map(part => ({ from: Math.min(1, part.from / axis), to: Math.min(1, part.to / axis), amount: part.amount }));
+  at.push(x);
+  value.push(v);
 }
 
-function assignmentParts(
-  task: Task,
-  assignment: ResourceAssignment,
-  contour: TaskTimephasedContour | null,
-  engine: CalendarEngine,
-  dayUnits: readonly number[],
-): readonly AxisPart[] {
-  if (!engine.isHourMode) return slotParts(dayUnits);
-  if (contour && contour.periods.length > 0) return contourParts(task, contour, engine);
-  const mpd = engine.hoursPerDay * 60;
-  const source = assignmentPlacementSource(assignment, () => assignmentDayUnits(task, assignment, mpd, null));
-  return source ? slotParts(source) : WHOLE_AXIS;
-}
-
-function pushPoint(shape: { time: number[]; cost: number[] }, time: number, cost: number) {
-  const last = shape.time.length - 1;
-  if (last >= 0 && shape.time[last] === time && shape.cost[last] === cost) return;
-  shape.time.push(Math.min(1, time));
-  shape.cost.push(Math.min(1, cost));
-}
-
-function closed(shape: { time: number[]; cost: number[] }): CostShape {
-  const last = shape.time.length - 1;
-  if (shape.time[last] >= 1) shape.cost[last] = 1;
-  else { shape.time.push(1); shape.cost.push(1); }
-  return shape;
-}
-
-function workShape(parts: readonly AxisPart[]): CostShape {
+function cumulative(spans: readonly CostSpan[]): CostCurve {
   const events = new Map<number, { rate: number; jump: number }>();
-  const at = (x: number) => {
+  const event = (x: number) => {
     let e = events.get(x);
     if (!e) events.set(x, e = { rate: 0, jump: 0 });
     return e;
   };
-  at(0);
-  at(1);
-  for (const p of parts) {
-    const from = Math.min(1, Math.max(0, p.from));
-    const to = Math.min(1, Math.max(0, p.to));
-    if (to > from) {
-      const rate = p.amount / (to - from);
-      at(from).rate += rate;
-      at(to).rate -= rate;
+  for (const s of spans) {
+    if (s.to > s.from) {
+      const rate = s.amount / (s.to - s.from);
+      event(s.from).rate += rate;
+      event(s.to).rate -= rate;
     } else {
-      at(from).jump += p.amount;
+      event(s.from).jump += s.amount;
     }
   }
-  const xs = [...events.keys()].sort((a, b) => a - b);
-  const points: { x: number; acc: number }[] = [];
+  const at: number[] = [];
+  const value: number[] = [];
   let acc = 0;
   let rate = 0;
   let prev = 0;
-  for (const x of xs) {
-    acc += rate * (x - prev);
-    points.push({ x, acc });
+  for (const x of [...events.keys()].sort((a, b) => a - b)) {
+    if (at.length > 0) acc += rate * (x - prev);
+    pushPoint(at, value, x, acc);
     const e = events.get(x)!;
     if (e.jump !== 0) {
       acc += e.jump;
-      points.push({ x, acc });
+      pushPoint(at, value, x, acc);
     }
     rate += e.rate;
     prev = x;
   }
-  if (!(acc > 0)) return EVEN_COST_SHAPE;
-  const shape = { time: [] as number[], cost: [] as number[] };
-  for (const p of points) pushPoint(shape, p.x, p.acc / acc);
-  return closed(shape);
+  return { at, value };
 }
 
-function shapePlacement(task: Task, engine: CalendarEngine, loadOptions: LoadOptions): PlacementResult | null {
+function bandSpans(engine: CalendarEngine, iso: string, from: number, to: number, work: number): WorkSpan[] {
+  if (!(to > from)) return [{ from, to: from, work }];
+  const dayMs = parseDate(iso).getTime();
+  const cuts: { from: number; to: number }[] = [];
+  for (const b of engine.effectiveBandsOn(parseDate(iso))) {
+    const s = Math.max(from, dayMs + b.start * MS_PER_MIN);
+    const f = Math.min(to, dayMs + b.end * MS_PER_MIN);
+    if (f > s) cuts.push({ from: s, to: f });
+  }
+  const length = cuts.reduce((sum, c) => sum + (c.to - c.from), 0);
+  return length > 0 ? cuts.map(c => ({ ...c, work: work * (c.to - c.from) / length })) : [{ from, to, work }];
+}
+
+function wholeDay(iso: string): WorkSpan {
+  const from = parseDate(iso).getTime();
+  return { from, to: from + MS_PER_DAY, work: 1 };
+}
+
+function endMoment(iso: string): number {
+  return isDateOnly(iso) ? parseDate(iso).getTime() + MS_PER_DAY : parseInstant(iso).getTime();
+}
+
+function taskWorkSpans(task: Task, engine: CalendarEngine, loadOptions: LoadOptions): Map<string, WorkSpan[]> {
+  const byDay = new Map<string, WorkSpan[]>();
   const placed = taskLoadPlacement(task, engine, loadOptions);
-  if (!placed || !isPinnedComplete(task.time) || task.time.durationType === 'ELAPSEDTIME' || usableGaps(task.splitGaps).length === 0) {
-    return placed;
-  }
-  const span = taskWorkPlacement(task, engine, loadOptions);
-  return span ? workPlacement(engine, { ...span, gaps: task.splitGaps }) : placed;
-}
-
-function spanPieces(task: Task, engine: CalendarEngine, loadOptions: LoadOptions): SpanPiece[] {
-  const placed = shapePlacement(task, engine, loadOptions);
   if (placed) {
-    return placed.days.flatMap(d => d.ranges.map(r => ({ spanFrom: r.afterMinutes, spanTo: r.afterMinutes + r.axisMinutes, work: Math.max(0, r.share) })));
-  }
-  const isos = taskWorkDayIsos(task, engine, task.time.scheduleDuration);
-  const first = isos.length > 0 ? parseDate(isos[0]) : undefined;
-  return isos.map(iso => {
-    const at = first ? engine.workDaysBetween(first, parseDate(iso)) - 1 : 0;
-    return { spanFrom: at, spanTo: at + 1, work: 1 };
-  });
-}
-
-function spanShapes(pieces: readonly SpanPiece[], work: CostShape): { span: CostShape; placed: CostShape } {
-  const used = pieces.filter(p => p.work > 0 && p.spanTo >= p.spanFrom);
-  const totalWork = used.reduce((sum, p) => sum + p.work, 0);
-  const spanEnd = used.reduce((end, p) => Math.max(end, p.spanTo), 0);
-  if (!(totalWork > 0) || !(spanEnd > 0)) return { span: work, placed: EVEN_COST_SHAPE };
-  const span = { time: [0], cost: [0] };
-  const placed = { time: [0], cost: [0] };
-  let workAt = 0;
-  used.forEach((p, index) => {
-    const last = index === used.length - 1;
-    const w0 = workAt / totalWork;
-    workAt += p.work;
-    const w1 = last ? 1 : workAt / totalWork;
-    const s0 = p.spanFrom / spanEnd;
-    const s1 = p.spanTo / spanEnd;
-    pushPoint(placed, s0, w0);
-    pushPoint(placed, s1, w1);
-    pushPoint(span, s0, costShareBy(work, w0));
-    pushPoint(span, s0, costShareAt(work, w0));
-    for (let k = 0; k < work.time.length; k++) {
-      const t = work.time[k];
-      if (t > w0 && (t < w1 || (last && t === w1))) pushPoint(span, s0 + (s1 - s0) * ((t - w0) / (w1 - w0)), work.cost[k]);
+    for (const d of placed.days) {
+      byDay.set(d.iso, d.ranges.flatMap(r => bandSpans(engine, d.iso, r.at, r.until, Math.max(0, r.share))));
     }
-    pushPoint(span, s1, costShareBy(work, w1));
-  });
-  return { span: closed(span), placed: closed(placed) };
+  } else {
+    for (const iso of taskWorkDayIsos(task, engine, task.time.scheduleDuration)) byDay.set(iso, [wholeDay(iso)]);
+  }
+  return byDay;
 }
 
-interface SignedAxis { debit: AxisPart[]; credit: AxisPart[] }
+function spread(spans: readonly WorkSpan[], amount: number, fallbackAt: number): CostSpan[] {
+  const work = spans.reduce((sum, s) => sum + s.work, 0);
+  const length = spans.reduce((sum, s) => sum + (s.to - s.from), 0);
+  if (work > 0) return spans.filter(s => s.work > 0).map(s => ({ from: s.from, to: s.to, amount: amount * s.work / work }));
+  if (length > 0) return spans.filter(s => s.to > s.from).map(s => ({ from: s.from, to: s.to, amount: amount * (s.to - s.from) / length }));
+  const at = spans.length > 0 ? spans[0].from : fallbackAt;
+  return [{ from: at, to: at, amount }];
+}
 
 export function computeTaskCosts(
   ctx: Pick<ReportContext, 'tasks' | 'resources' | 'assignments' | 'calendar' | 'calendars'>,
   loadOptions: LoadOptions,
 ): ProjectCosts {
   const resourceById = new Map(ctx.resources.map(r => [r.id, r]));
-  const leafIds = new Set(ctx.tasks.filter(t => t.childIds.length === 0).map(t => t.id));
   const taskById = new Map(ctx.tasks.map(t => [t.id, t]));
   const engines = createTaskEngineCache(ctx.calendars as WorkCalendar[], ctx.calendar);
-  const axisByTask = new Map<string, SignedAxis>();
-  const add = (taskId: string, parts: readonly AxisPart[], cost: number | undefined) => {
-    if (cost === undefined || !Number.isFinite(cost) || cost === 0) return;
-    const sum = parts.reduce((s, p) => s + p.amount, 0);
-    const own = axisByTask.get(taskId) ?? { debit: [], credit: [] };
-    axisByTask.set(taskId, own);
-    const side = cost > 0 ? own.debit : own.credit;
-    for (const p of sum > 0 ? parts : WHOLE_AXIS) side.push({ from: p.from, to: p.to, amount: Math.abs(cost) * (p.amount / (sum > 0 ? sum : 1)) });
+  const workByTask = new Map<string, Map<string, WorkSpan[]>>();
+  const workOf = (task: Task) => {
+    let byDay = workByTask.get(task.id);
+    if (!byDay) workByTask.set(task.id, byDay = taskWorkSpans(task, engines.forTask(task), loadOptions));
+    return byDay;
+  };
+  const allWork = (task: Task) => [...workOf(task).values()].flat();
+  const finishOf = (task: Task) => endMoment(shownFinish(task));
+  const spansByTask = new Map<string, CostSpan[]>();
+  const add = (task: Task, spans: CostSpan[]) => {
+    const own = spansByTask.get(task.id);
+    if (own) own.push(...spans); else spansByTask.set(task.id, spans);
   };
 
   computeResourceLoad(
     ctx.resources as Resource[], ctx.assignments as ResourceAssignment[], ctx.tasks as Task[],
     ctx.calendar, ctx.calendars as WorkCalendar[], loadOptions,
-    (assignment, { units, contour }, hours) => {
+    (assignment, { isos, units }, hours) => {
       const cost = workCost(resourceById.get(assignment.resourceId), hours);
-      if (cost === undefined || cost === 0) return;
       const task = taskById.get(assignment.taskId);
+      if (cost === undefined || !Number.isFinite(cost) || cost === 0 || !task) return;
       const booked = units.reduce((sum, u) => sum + Math.max(0, u), 0);
-      const parts = task && booked > 0 ? assignmentParts(task, assignment, contour, engines.forTask(task), units) : WHOLE_AXIS;
-      add(assignment.taskId, parts, cost);
+      if (!(booked > 0)) {
+        add(task, spread(allWork(task), cost, finishOf(task)));
+        return;
+      }
+      const byDay = workOf(task);
+      const spans: CostSpan[] = [];
+      isos.forEach((iso, i) => {
+        const u = Math.max(0, units[i] ?? 0);
+        if (u > 0) spans.push(...spread(byDay.get(iso) ?? [wholeDay(iso)], cost * u / booked, parseDate(iso).getTime()));
+      });
+      add(task, spans);
     },
   );
 
   for (const a of ctx.assignments) {
-    if (leafIds.has(a.taskId)) add(a.taskId, WHOLE_AXIS, fixedCost(resourceById.get(a.resourceId), a));
+    const task = taskById.get(a.taskId);
+    if (!task || task.childIds.length > 0) continue;
+    const cost = fixedCost(resourceById.get(a.resourceId), a);
+    if (cost === undefined || !Number.isFinite(cost) || cost === 0) continue;
+    add(task, spread(allWork(task), cost, finishOf(task)));
   }
 
   const byTask = new Map<string, TaskCost>();
   let total = 0;
-  for (const [taskId, axis] of axisByTask) {
-    const task = taskById.get(taskId);
-    const pieces = task ? spanPieces(task, engines.forTask(task), loadOptions) : undefined;
-    const parts: CostPart[] = [];
-    for (const [sign, side] of [[1, axis.debit], [-1, axis.credit]] as const) {
-      const magnitude = side.reduce((sum, p) => sum + p.amount, 0);
-      if (!(magnitude > 0)) continue;
-      const work = side.every(p => p.from === 0 && p.to === 1) ? EVEN_COST_SHAPE : workShape(side);
-      const shapes = pieces ? spanShapes(pieces, work) : { span: work, placed: EVEN_COST_SHAPE };
-      parts.push({ amount: sign * magnitude, work, ...shapes });
-    }
-    if (parts.length === 0) continue;
-    const taskTotal = parts.reduce((sum, p) => sum + p.amount, 0);
+  for (const [taskId, spans] of spansByTask) {
+    const task = taskById.get(taskId)!;
+    const taskTotal = spans.reduce((sum, s) => sum + s.amount, 0);
+    byTask.set(taskId, {
+      total: taskTotal,
+      gross: spans.reduce((sum, s) => sum + Math.abs(s.amount), 0),
+      hasCredit: spans.some(s => s.amount < 0),
+      measure: taskCountsInWorkdays(task, loadOptions) ? 'workdays' : 'minutes',
+      cost: cumulative(spans),
+      done: cumulative(spread(allWork(task), 1, finishOf(task))),
+    });
     total += taskTotal;
-    const measure: CostWorkMeasure = task && taskCountsInWorkdays(task, loadOptions) ? 'workdays' : 'minutes';
-    byTask.set(taskId, { total: taskTotal, measure, parts });
   }
   return { byTask, total };
+}
+
+export function costByWork(task: TaskCost): CostCurve {
+  const times = [...new Set([...task.cost.at, ...task.done.at])].sort((a, b) => a - b);
+  const at: number[] = [];
+  const value: number[] = [];
+  for (const t of times) {
+    pushPoint(at, value, costCurveBefore(task.done, t), costCurveBefore(task.cost, t));
+    pushPoint(at, value, costCurveAt(task.done, t), costCurveAt(task.cost, t));
+  }
+  return { at, value };
+}
+
+const MINUTE_DIGITS = 1e3;
+const COST_DIGITS = 1e4;
+
+export function toBaselineCostCurve(curve: CostCurve): BaselineCostCurve | undefined {
+  if (curve.at.length === 0 || !curve.value.some(v => v !== 0)) return undefined;
+  const fromMs = Math.floor(curve.at[0] / MS_PER_MIN) * MS_PER_MIN;
+  const points = curve.at.map((x, i): [number, number] => [
+    Math.round(((x - fromMs) / MS_PER_MIN) * MINUTE_DIGITS) / MINUTE_DIGITS,
+    Math.round(curve.value[i] * COST_DIGITS) / COST_DIGITS,
+  ]);
+  return { from: new Date(fromMs).toISOString().slice(0, 16), points };
+}
+
+export function fromBaselineCostCurve(stored: unknown): CostCurve | undefined {
+  if (!isBaselineCostCurve(stored)) return undefined;
+  const fromMs = Date.parse(`${stored.from}Z`);
+  return { at: stored.points.map(p => fromMs + p[0] * MS_PER_MIN), value: stored.points.map(p => p[1]) };
 }

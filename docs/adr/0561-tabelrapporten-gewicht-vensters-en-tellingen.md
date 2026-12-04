@@ -29,62 +29,54 @@ Met *Weging: Kosten* weegt de voortgangscurve (`computeProgressCurve`) elke taak
 `resourceCostTotals`). Het bedrag van een kostenresource heeft in de app geen eigen verdeling; het rapport spreidt het
 gelijkmatig over het werk van de taak.
 
-- **De verdeling ligt op de werkas van de taak, niet op de dagen.** Per toewijzing komt de vorm uit dezelfde bron als de
-  belasting, maar vóór die op dagen valt: een contour met haar periodes op de minuut (de onderbrekingen eruit gehaald,
-  werk in een onderbreking op de plek van die onderbreking, werk voorbij het einde op het einde), anders de dagslots van
-  `assignmentDayUnits` gelijk over de as (`assignmentPlacementSource`: dezelfde keuze als `assignmentPlacementLoad`),
-  anders gelijk. Zonder werkblokken (geen uurplanning) zijn de dagslots de as. Daaruit volgt `work`: het aandeel van de
-  kosten na elke fractie van het werk. Eerder kwam de vorm uit de belasting per dag; een dag die werk uit twee stukken
-  van een contour of curve bevat (bijvoorbeeld na een onderbreking midden op een dag) werd dan gemiddeld, en een
-  onderbreking die na de baseline werd toegevoegd verschoof zo de geplande lijn van een voor- of achterbelaste taak.
-- **Een sprong in de vorm heeft twee lezingen.** Een voltooiing leest het aandeel ná de sprong (`costShareAt`): staan er
-  meer punten op dezelfde fractie, dan geldt het laatste. Op fractie 1 is dat altijd het hele bedrag, ook als werk
-  voorbij het einde van de as als sprong op het einde landt; eerder gaf de opzoeking het eerste punt en bleef een
-  gereedgemelde taak onder haar kosten. Een moment (een dag van de curve, de statusdatum) leest wat vóór dat moment is
-  gedaan (`costShareBy`): een sprong precies op dat moment telt pas daarna, behalve op fractie 1. Zo valt werk dat in
-  een onderbreking ligt (een contour in de pauze) op het begin van het volgende stuk werk, dezelfde kant van de breuk
-  als de belasting, en niet op het einde van het stuk ervoor; `span` legt die sprong daarom op het begin van het
-  volgende geplaatste stuk. Eerder stond een taak met vier uur contour in een dinsdagpauze maandagavond al op 100 %,
-  terwijl de resourcetabel die uren woensdag boekt.
-- **Een onderbreking bewerken verschuift een contour nog per dagslot (knownbug 2903).** De splitsbewerker
-  (`applyTaskSplits`) haalt een contour door hele dagslots (`splitDayPattern` rondt een pauze af op hele dagen) en zet
-  haar daarna per dagslot terug; een pauze die niet op hele werkdagen valt, verschuift zo werk binnen en tussen dagen.
-  De curve leest dat als een andere verdeling: een taak met 12 en 4 uur stond na een pauze van vier uur op maandag
-  14:00 op 120 in plaats van 90. Dit rapport laat de splitsbewerker zoals hij is; de exacte verhuizing over de werkas
-  komt in een eigen PR (tak `wip/contour-rebase-splits`). De invarianten staan als lus over contouren en onderbrekingen
-  in `check-progress-curve-cost.ts`: een gereedgemelde taak verdient precies haar kosten en elke vorm bereikt 1 op
-  fractie 1, voor alle gevallen; een ongewijzigde baseline houdt op elk moment hetzelfde geplande bedrag na een
-  onderbreking, en hetzelfde geplande aandeel na gereedmelden, voor een taak zonder bewerkte contour en voor een
-  onderbreking op hele werkdagen. De andere gevallen zijn knownbug 2903 en worden niet getoetst. Gereedmelden laat het
-  bedrag zelf nog stijgen door knownbug 2902; het geplande aandeel blijft gelijk.
-- Een baseline bewaart geen kosten; de geplande lijn legt de huidige kosten op de baselinedatums.
-- Een baseline bewaart ook geen onderbrekingen of werkverdeling, alleen start, einde en duur. Op het baselinevenster leest
-  de curve daarom `work` op de verstreken fractie van de werktijd van dat venster op de kalender van de taak: het werk
-  loopt gelijk over die werktijd, de kosten volgen de verdeling. Een onderbreking die na de baseline is toegevoegd, of het
-  gereedmelden van een taak, verandert de geplande lijn dus niet. De prijs: een onderbreking die al in de baseline zat, is
-  op de geplande lijn geen vlak stuk (knownbug 2901).
-- Voor de huidige vensters (vroegst, laatst) legt `span` de werkas op de plaatsing van de taak (`placed`: welke fractie
-  van het werk na welke fractie van de spanne is gedaan). Een taak die gereed is, plaatst de belasting zonder haar
-  onderbrekingen over haar werkelijke spanne; de kostenvorm plaatst haar wél met haar onderbrekingen
-  (`shapePlacement`), zodat een bekende pauze ook na het gereedmelden vlak blijft. Het histogram boekt zo'n taak dus
-  anders over haar dagen dan de curve (knownbug 2902).
-- *Werkelijk* schat de voltooiing in het verleden langs `placed`, van de werkelijke start tot de statusdatum of het
-  werkelijke einde. Tijdens een bekende onderbreking stijgt de lijn dus niet, ook niet bij een taak die gereed is, en een
-  taak die volgens plan loopt valt op de lijn van haar huidige planning. Zonder plaatsing, of zonder geplaatst werk vóór de
-  statusdatum, loopt de voltooiing gelijk over de werktijd van dat venster.
+- **De huidige curve is de geboekte belasting** (reviewronde 6). Per toewijzing verdeelt `computeTaskCosts` het
+  bedrag over de dagen naar de eenheden die `computeResourceLoad` die dag boekt, dezelfde dagbelasting als het
+  histogram en de resourcetabel. Binnen een dag loopt het bedrag gelijk over de werktijd die de plaatsing van de taak
+  die dag gebruikt: `workPlacement` geeft elk stuk werk (`PlacementRange`) nu ook zijn absolute begin en einde (`at`,
+  `until`), en de kostenverdeling knipt dat op de werkblokken van de dag. Een taak heeft zo één verdeling in absolute
+  tijd (`TaskCost.cost`: punten met het opgetelde bedrag, lineair ertussen). De curve leest die rechtstreeks; er is geen
+  eigen vorm meer uit contour, onderbrekingen of dagslots. Eerdere rondes bouwden die vorm na (eerst uit de dagbelasting,
+  daarna op een werkas) en liepen steeds anders uit elkaar met wat de resourceweergave boekt.
+- **Een baseline bewaart haar kostenverdeling** (besluit eigenaar, reviewronde 6). `saveBaseline` rekent dezelfde
+  verdeling en zet haar per taak op de baselinerij (`BaselineTask.costCurve`: `from`, een moment op de minuut, en
+  `points`, paren minuten na `from` en opgeteld bedrag, afgerond op 0,001 minuut en 0,0001). De geplande lijn leest die
+  punten; een later gewijzigde contour, onderbreking, gereedmelding of tarief verandert haar niet. Eerder bouwde de curve
+  de geplande verdeling op de baselinedatums na uit de huidige contour en onderbrekingen; een baseline bewaarde die niet,
+  en geen interpolatieregel kon ze terughalen: een taak met 12 en 4 uur stond na een pauze van vier uur op maandag
+  14:00 op 120 in plaats van 90. Dat geval staat letterlijk in `check-progress-curve-cost.ts` (blok *Reviewronde 6*),
+  met de lus over contouren en onderbrekingen: op elk moment blijft het geplande bedrag gelijk na een onderbreking en na
+  gereedmelden.
+- Een bewaarde baseline is exact: een taak die er niet in staat, telt op de geplande lijn niet mee, en een rij zonder
+  verdeling had toen geen kosten. 100 % blijft het huidige totaal; zijn de kosten sindsdien veranderd, dan eindigt de
+  geplande lijn boven of onder 100 %.
+- **Zonder bewaarde verdeling is gepland een schatting.** Heeft geen enkele rij van de baseline een verdeling
+  (`baselineHasCosts`: een baseline van vóór deze wijziging, uit MSPDI, P6 of MPP, of van een project zonder kosten), dan
+  spreidt de curve per taak de huidige kosten gelijk over de werktijd tussen de bewaarde start en het bewaarde einde
+  (`plannedEstimate`). Legenda (*Gepland (baseline, schatting)*) en voetnoot zeggen dat, in browser en PDF.
+- De verdeling reist mee: IFC in de JSON van `OPS_Baselines` (een onleesbare `costCurve` leest zonder), IFCX als
+  optioneel veld van de baselinerij (`BASELINE_TASK_KEYS_CARRIED`) in profiel `1.3.0`; zonder verdeling blijven
+  profiel en schema van vóór #1295 en schrijft IFCX dezelfde bytes, zodat bestaande bestanden ongewijzigd lezen
+  (`docs/ifcx-profiel.md`). Document, undo en herstel als deel van `baselines`.
+  Project verschuiven met baselines schuift `from` mee met de baselinedatums (`shiftBaseline`).
+- *Werkelijk* is een schatting uit het ingevoerde % gereed, en heet zo in legenda en kerncijfer. Een voltooiing verdient
+  het bedrag dat de verdeling heeft op het moment dat het geboekte werk van de taak die fractie bereikt (`costByWork`:
+  `TaskCost.done` is de fractie van het geboekte werk in de tijd). In het verleden loopt die voltooiing langs het geboekte
+  werk tot de statusdatum of het werkelijke einde; zonder geboekt werk vóór dat moment gelijk over de werktijd van het
+  venster. Een taak die gereed is, valt zo op haar huidige curve.
+- De doelband legt de huidige verdeling op het venster van de laatste data, op dezelfde fractie van de werktijd als in
+  het venster van de vroegste data.
+- Een taak die gereed is, plaatst de belasting zonder haar onderbrekingen over haar werkelijke spanne, en boekt dan meer
+  uren (knownbug 2902); de huidige curve volgt die belasting. De splitsbewerker haalt een contour nog per dagslot door
+  (knownbug 2903); dat raakt de huidige curve en de resourcetabel, niet meer een bewaarde baseline.
 - Een hammock met kosten weegt bij *Kosten* mee, dus telt haar voortgang ook mee voor de melding dat er nog geen
   voortgang is. Bij *Werkdagen* tellen hammocks niet mee.
-- *Werkelijk* verdient per taak het deel van de kosten bij haar voltooiing in die vorm, niet de voltooiing maal de
-  kosten: een taak die precies volgens plan loopt, valt zo op de geplande lijn.
 - Een project zonder kosten tekent geen curve maar geeft een melding; een vlakke lijn op 0 % zou "achter" lijken. De
   meldingen over de grafiek (geen baseline, geen voortgang) vallen dan weg.
 - **Negatieve tarieven tellen mee met hun teken** (besluit eigenaar, PR #1501). Het bedrag per toewijzing komt uit
   `workCost` en `fixedCost` in `src/utils/resourceCostTotals.ts`, dezelfde regel waarmee de resourcetabel haar kolom
-  *Totaal* rekent; rapport en tabel kunnen zo niet uit elkaar lopen. Per taak splitst `computeTaskCosts` de kosten in
-  een positief en een negatief deel (`TaskCost.parts`), elk met een eigen vorm (`work`, `span`, `placed`) op zijn eigen
-  grootte. Een vorm op een getekende som is niet bepaald als die som nul is; een deel met één teken loopt altijd van 0
-  naar 1. De curve weegt elk deel met zijn getekende bedrag, dus een taak weegt met haar netto kosten, ook als die nul
-  of negatief zijn. Een curve kan daardoor boven 100 % komen of dalen; de y-as (`curvePercentTicks`) loopt dan mee, en
+  *Totaal* rekent; rapport en tabel kunnen zo niet uit elkaar lopen. De verdeling van een taak telt de bedragen met hun
+  teken op; zij kan dalen. Een taak weegt met haar netto kosten, ook als die nul of negatief zijn; `TaskCost.gross` en
+  `hasCredit` geven de som zonder teken en of er een creditbedrag in zit. Een curve kan daardoor boven 100 % komen of dalen; de y-as (`curvePercentTicks`) loopt dan mee, en
   de grafiek (`layoutCurveChart`) kapt niet af op 0 en 100 %. De as heeft hoogstens twaalf strepen: de stap is de
   kleinste van 25, 50, 100, 250, 500, 1000, … % waarmee dat lukt. Een gewone curve houdt 0 tot 100 % in stappen van 25.
   Met een vaste stap van 25 gaf een curve tot 10.000.000 % 400.001 strepen en liep de grafiek vast.

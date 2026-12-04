@@ -336,9 +336,12 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
   if (r.axis && !r.costMissing) {
     const monthLabel = makeMonthLabeler(locale);
     const series: CurveChartSpec['series'] = [];
-    if (r.plannedCurve) series.push({ key: 'planned', label: t(`${p}.seriesPlanned`), color: CURVE_COLORS.planned, dashed: true, points: r.plannedCurve });
+    if (r.plannedCurve) {
+      const label = t(r.plannedEstimate ? `${p}.seriesPlannedEstimate` : `${p}.seriesPlanned`);
+      series.push({ key: 'planned', label, color: CURVE_COLORS.planned, dashed: true, points: r.plannedCurve });
+    }
     if (!r.lateCurve) series.push({ key: 'early', label: t(`${p}.seriesEarly`), color: CURVE_COLORS.band, points: r.earlyCurve });
-    series.push({ key: 'actual', label: t(`${p}.seriesActual`), color: CURVE_COLORS.actual, points: r.actualCurve });
+    series.push({ key: 'actual', label: t(r.cost ? `${p}.seriesActualEstimate` : `${p}.seriesActual`), color: CURVE_COLORS.actual, points: r.actualCurve });
     chart = {
       from: r.axis.from,
       to: r.axis.to,
@@ -352,6 +355,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
         ? [
           t(`${p}.costActualFootnote`),
           t(`${p}.costFootnote`, { total: dd.num(r.cost.total) }),
+          ...(r.plannedCurve ? [t(r.plannedEstimate ? `${p}.costBaselineEstimateFootnote` : `${p}.costBaselineSavedFootnote`)] : []),
           ...(r.hasCredits && r.lateCurve ? [t(`${p}.creditBandFootnote`)] : []),
         ]
         : [t(`${p}.actualFootnote`)],

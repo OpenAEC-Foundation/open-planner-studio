@@ -260,7 +260,8 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           await expect(report).toContainText(/(Weighted by cost|Gewogen naar kosten)/);
           await expect(report).toContainText(/(the actual curve is at 0%|de werkelijke curve ligt op 0%)/);
           await expect(report).toContainText(/(there is no planned curve|er is geen geplande curve)/);
-          await expect(report).toContainText(/(the total cost|de totale kosten) \(\d[^)]*[.,]49\)/);
+          await expect(report).toContainText(/(the current total cost|de huidige totale kosten) \(\d[^)]*[.,]49\)/);
+          await expect(report).toContainText(/(Actual \(estimate\)|Werkelijk \(schatting\))/);
           await expect(report).toContainText(/(follows the task's work|volgt de voltooiing het werk)/);
           await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
           const costDownload = page.waitForEvent('download');
@@ -269,7 +270,8 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           expect(costPdfPath).not.toBeNull();
           const costPdfText = pdfText(await PDFDocument.load(await readFile(costPdfPath!)));
           expect(costPdfText).toMatch(/(Weighted by cost|Gewogen naar kosten)/);
-          expect(costPdfText).toMatch(/100% = (the total cost|de totale kosten) \(\d[^)\n…]*[.,]49\)/);
+          expect(costPdfText).toMatch(/100% = (the current total cost|de huidige totale kosten) \(\d[^)\n…]*[.,]49\)/);
+          expect(costPdfText).toMatch(/(Actual \(estimate\)|Werkelijk \(schatting\))/);
           await page.evaluate(() => {
             const s = window.__OPS__!.store.getState();
             const credit = s.addResource({ name: 'Korting', type: 'LABOR', description: '', maxUnits: 1, costPerHour: -1 });

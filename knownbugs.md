@@ -847,29 +847,22 @@ en noem het in je rapport of PR-tekst.
     (160 u), start 14-9, 25 % gereed op statusdatum 16-9; na F5 eindigt ze 25-9 11:00 en boekt ze 152 u. De kolom
     *Totaal* van de resourcetabel en de kostenweging van de voortgangscurve volgen die uren. Voorstel: het gedane werk
     boeken op de werkelijke dagen naar de voltooiing, niet naar de spanne. — B
-2901. **Een baseline bewaart geen onderbrekingen.** `BaselineTask` (`src/types/baseline.ts`) heeft alleen start, einde
-    en duur. De voortgangscurve naar kosten (#1295) legt de kosten van een taak daarom gelijkmatig over de werktijd van
-    haar baselinevenster; een onderbreking die al in de baseline zat, is op de geplande lijn geen vlak stuk. Gezien in
-    `check-progress-curve-cost.ts` (blok *Onderbreking*). Voorstel: bij het opslaan van een baseline de onderbrekingen
-    (`splitGaps`) meebewaren, met IFC-, IFCX- en MSPDI-rondgang, en de curve die dan gebruiken. — B
 2902. **Een gereedgemelde taak boekt haar belasting door haar onderbreking heen.** `taskWorkPlacement`
     (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
     `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
-    pauze. De voortgangscurve naar kosten (#1295) plaatst zo'n taak voor haar kostenvorm wel met haar onderbrekingen
-    (`shapePlacement` in `taskCost.ts`, ADR 0561). Nagespeeld in `check-progress-curve-cost.ts` (blok *invariant*):
-    een urentaak van 16 u met een pauze van een dag boekt na gereedmelden en F5 24 u, en haar kosten stijgen van 160
-    naar 240; het geplande aandeel van de kosten blijft gelijk. Voorstel: de onderbrekingen ook in de belasting houden
-    zolang ze binnen de werkelijke spanne passen. — B
+    pauze. De huidige lijn van de voortgangscurve naar kosten (#1295) volgt die belasting. Nagespeeld in
+    `check-progress-curve-cost.ts` (blok *invariant*): een urentaak van 16 u met een pauze van een dag boekt na
+    gereedmelden en F5 24 u, en haar kosten stijgen van 160 naar 240; een bewaarde baseline houdt haar 160. Voorstel:
+    de onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — B
 2903. **Een onderbreking bewerken verschuift een bewerkte contour per dagslot.** Voeg je een onderbreking toe aan een
     taak met een aangepaste urenverdeling (contour), verplaats je die of hef je haar op, dan bouwt de splitsbewerker
     (`applyTaskSplits` in `src/state/splitMutations.ts`, via `contourDaySlots`/`buildEditedContourPeriods` in
     `contourEdit.ts`) de contour opnieuw op in hele dagslots; `splitDayPattern` rondt de pauze daarbij af op hele dagen.
-    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen. De voortgangscurve naar
-    kosten (#1295) leest de contour van de taak, dus het geplande bedrag van een ongewijzigde baseline verschuift mee.
-    Nagespeeld in `check-progress-curve-cost.ts` (blok *invariant*, alleen de gevallen zonder deze fout worden getoetst):
-    een urentaak van 16 u met 12 en 4 u, tarief 10, pauze van 4 u na 5 u werk: gepland op maandag 14:00 wordt 120
-    in plaats van 90. Voorstel: de contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak
-    `wip/contour-rebase-splits`, in een eigen PR (ADR 0561). — B
+    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen, in de resourcetabel en
+    in de huidige lijn van de voortgangscurve naar kosten (#1295); een bewaarde baseline verschuift sinds reviewronde 6
+    niet meer mee. Gezien bij een urentaak van 16 u met 12 en 4 u en een pauze van 4 u na 5 u werk. Voorstel: de
+    contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak `wip/contour-rebase-splits`,
+    in een eigen PR (ADR 0561). — B
 
 ## Tabel, invoer en bediening
 

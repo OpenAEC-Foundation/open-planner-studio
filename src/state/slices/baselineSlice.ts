@@ -6,6 +6,8 @@ import { generateId } from '@/utils/id';
 import type { AppSliceFactory } from './types';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import { computeTaskCosts, toBaselineCostCurve } from '@/engine/reports/taskCost';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 
 export interface BaselineSlice {
   baselines: Baseline[];
@@ -18,27 +20,34 @@ export interface BaselineSlice {
   toggleComparedBaseline: (id: string) => void;
 }
 
-export const createBaselineSlice: AppSliceFactory<BaselineSlice> = (runtime) => (set) => ({
+export const createBaselineSlice: AppSliceFactory<BaselineSlice> = (runtime) => (set, get) => ({
   baselines: [],
   activeBaselineId: null,
   comparedBaselineIds: noComparedBaselines(),
 
   saveBaseline: (name) => {
     const id = generateId('baseline');
+    const now = get();
+    const costs = computeTaskCosts(now, effectiveSchedulingOptions(now.project)).byTask;
     runtime.mutate(set, (s) => {
       const leaves = s.tasks.filter(isLeafTask);
       s.baselines.push({
         id,
         name,
         createdAt: new Date().toISOString(),
-        tasks: leaves.map((t) => ({
-          taskId: t.id,
-          start: shownStart(t),
-          finish: shownFinish(t),
-          duration: t.time.scheduleDuration,
-          isMilestone: t.isMilestone,
-          ...(t.milestoneKind ? { milestoneKind: t.milestoneKind } : {}),
-        })),
+        tasks: leaves.map((t) => {
+          const cost = costs.get(t.id);
+          const costCurve = cost && toBaselineCostCurve(cost.cost);
+          return {
+            taskId: t.id,
+            start: shownStart(t),
+            finish: shownFinish(t),
+            duration: t.time.scheduleDuration,
+            isMilestone: t.isMilestone,
+            ...(t.milestoneKind ? { milestoneKind: t.milestoneKind } : {}),
+            ...(costCurve ? { costCurve } : {}),
+          };
+        }),
         projectEnd: s.cpmResult?.projectEnd ?? '',
         projectDuration: s.cpmResult?.projectDuration ?? 0,
       });

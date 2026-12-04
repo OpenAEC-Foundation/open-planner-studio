@@ -1,8 +1,15 @@
 import { useAppStore } from '@/state/appStore';
 import {
   type SolvedReportContext, type CurvePoint,
-  computeProgressCurve, computeTaskCosts, costShareAt, costShareBy, curvePercentTicks, EVEN_COST_SHAPE,
+  computeProgressCurve, computeTaskCosts, costByWork, costCurveAt, curvePercentTicks, fromBaselineCostCurve,
 } from '@/engine/reports';
+import { baselineHasCosts, isBaselineCostCurve, type Baseline } from '@/types/baseline';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { IfcxReadError, readIfcx, writeIfcx } from '@/services/ifc/ifcx';
+import { shiftBaseline } from '@/engine/moveProject';
+import { MS_PER_DAY, parseDate } from '@/utils/dateUtils';
 import { layoutCurveChart } from '@/services/pdf/pdfCurveChart';
 import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
@@ -78,16 +85,35 @@ const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const,
   const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
   near('kosten: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
 
-  near('kostenresource: gelijkmatig over de taak', costShareAt(costs.byTask.get(C)!.parts[0].work, 0.3), 0.3);
-  const eShape = costs.byTask.get(E)!.parts[0].work;
-  const eCost = eShape.cost;
-  ok('contour: vorm stijgt van 0 tot 1', eCost[0] === 0 && eCost[eCost.length - 1] === 1 && eCost.every((v, i) => i === 0 || v >= eCost[i - 1]));
-  ok('contour: tijdas stijgt van 0 tot 1', eShape.time[0] === 0 && eShape.time[eShape.time.length - 1] === 1 && eShape.time.length === eCost.length);
-  near('contour: na een kwart van E is de helft van de kosten verdiend', costShareAt(eShape, 0.25), 0.5);
-  eq('alleen positieve kosten: één deel per taak', costs.byTask.get(B)?.parts.length, 1);
-  near('contour: na de helft van E is alles verdiend', costShareAt(eShape, 0.5), 1);
-  near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.parts[0].work, 0.3), 0.3);
-  near('gelijke vorm: aandeel = fractie', costShareAt(EVEN_COST_SHAPE, 0.4), 0.4);
+  near('kostenresource: gelijkmatig over de taak', costCurveAt(costByWork(costs.byTask.get(C)!), 0.3), 300);
+  const eWork = costByWork(costs.byTask.get(E)!);
+  ok('contour: kosten naar werk stijgen van 0 tot het totaal', eWork.value[0] === 0 && eWork.value[eWork.value.length - 1] === 800
+    && eWork.value.every((v, i) => i === 0 || v >= eWork.value[i - 1]), JSON.stringify(eWork));
+  ok('contour: werkas stijgt van 0 tot 1', eWork.at[0] === 0 && eWork.at[eWork.at.length - 1] === 1 && eWork.at.every((v, i) => i === 0 || v >= eWork.at[i - 1]));
+  near('contour: na een kwart van E is de helft van de kosten verdiend', costCurveAt(eWork, 0.25), 400);
+  eq('alleen positieve kosten: geen creditbedrag', [costs.byTask.get(B)?.hasCredit, costs.byTask.get(B)?.gross], [false, 8000]);
+  near('contour: na de helft van E is alles verdiend', costCurveAt(eWork, 0.5), 800);
+  near('uniforme taak: kostenaandeel volgt het werk', costCurveAt(costByWork(costs.byTask.get(B)!), 0.3), 2400);
+  const eCurve = costs.byTask.get(E)!.cost;
+  near('kostenverdeling: eindigt op het totaal', eCurve.value[eCurve.value.length - 1], 800);
+  ok('kostenverdeling: tijd loopt op', eCurve.at.every((v, i) => i === 0 || v >= eCurve.at[i - 1]));
+}
+
+{
+  const baseline = S().baselines[0];
+  eq('baseline: bewaart kosten', baselineHasCosts(baseline), true);
+  const rowOf = (id: string) => baseline.tasks.find(r => r.taskId === id)!;
+  eq('baseline: taak zonder kosten heeft geen verdeling', rowOf(D).costCurve, undefined);
+  ok('baseline: verdeling is geldig', [A, B, C, E].every(id => isBaselineCostCurve(rowOf(id).costCurve)));
+  const ctx = ctxOf();
+  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  for (const id of [A, B, C, E]) {
+    const stored = fromBaselineCostCurve(rowOf(id).costCurve)!;
+    near(`baseline: bewaard totaal van ${id} = huidige kosten`, stored.value[stored.value.length - 1], costs.byTask.get(id)!.total, 1e-3);
+  }
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  eq('baseline: geplande lijn is geen schatting', r.plannedEstimate, false);
+  eq('baseline: direct na opslaan is gepland gelijk aan huidig', JSON.stringify(r.plannedCurve), JSON.stringify(r.earlyCurve));
 }
 
 {
@@ -131,7 +157,8 @@ const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
   near('kosten: werkelijk % = verdiend / totaal', r.actualPct, (earned / costs.total) * 100, 0.051);
   near('kosten: gepland bedrag = gepland % × totaal', r.cost?.planned, (r.plannedPct / 100) * costs.total, costs.total * 0.0006);
   ok('kosten: geplande curve stijgt', !!r.plannedCurve && rising(r.plannedCurve));
-  eq('kosten: geplande curve eindigt op 100 %', r.plannedCurve?.[r.plannedCurve.length - 1].pct, 100);
+  near('kosten: geplande curve eindigt op het bewaarde bedrag (11.800) van het huidige totaal',
+    r.plannedCurve?.[r.plannedCurve.length - 1].pct, Math.round((11800 / costs.total) * 10000) / 100);
   ok('kosten: werkelijke curve stijgt', rising(r.actualCurve));
   near('kosten: werkelijke curve eindigt op werkelijk %', r.actualCurve[r.actualCurve.length - 1].pct, (earned / costs.total) * 100, 0.051);
   const days = computeProgressCurve(ctx);
@@ -192,18 +219,20 @@ const hourTask = (name: string, minutes: number) => {
   near('onderbreking: huidige curve na maandag op 50 %', pointAt(r.earlyCurve, '2026-09-07'), 50);
   near('onderbreking: huidige curve blijft dinsdag op 50 %', pointAt(r.earlyCurve, '2026-09-08'), 50);
   near('onderbreking: huidige curve woensdag op 100 %', pointAt(r.earlyCurve, '2026-09-09'), 100);
-  near('onderbreking: basisplanning loopt gelijk over haar werktijd', pointAt(r.plannedCurve, '2026-09-08'), 200 / 3);
-  near('onderbreking: gepland bedrag op dinsdag = twee derde', r.cost?.planned, 320 / 3);
+  near('onderbreking: basisplanning blijft vlak in de pauze die al in de baseline zat', pointAt(r.plannedCurve, '2026-09-08'), 50);
+  near('onderbreking: gepland bedrag op dinsdag = 80', r.cost?.planned, 80);
 
   const baselineDays = () => {
     const c = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
-    return [pointAt(c.plannedCurve, '2026-09-07'), pointAt(c.plannedCurve, '2026-09-08'), pointAt(c.plannedCurve, '2026-09-09')];
+    const amount = (day: string) => Math.round(((pointAt(c.plannedCurve, day) ?? NaN) / 100) * (c.cost?.total ?? NaN));
+    return [amount('2026-09-07'), amount('2026-09-08'), amount('2026-09-09')];
   };
   S().setStatusDate('2026-09-10');
   const before = baselineDays();
   S().setActualStart(T, '2026-09-07');
   S().setActualFinish(T, '2026-09-09');
   S().runCPM();
+  eq('onderbreking: basisplanning na maandag 80, dinsdag 80, woensdag 160', before, [80, 80, 160]);
   eq('onderbreking: gereed melden verschuift de basisplanning niet', JSON.stringify(baselineDays()), JSON.stringify(before));
 }
 
@@ -310,10 +339,10 @@ const splitAfterBaseline = (label: string, minutes: number, assign: (T: string) 
   const ctx = ctxOf();
   for (const [label, c] of [['vast bedrag', { ...ctx, assignments: fixedOnly }], ['bedrag en uren', ctx]] as const) {
     const r = computeProgressCurve(c, costOptions(c));
-    near(`gereed, ${label}: werkelijk na maandag op 50 %`, pointAt(r.actualCurve, '2026-09-07'), 50);
-    near(`gereed, ${label}: werkelijk blijft dinsdag op 50 %`, pointAt(r.actualCurve, '2026-09-08'), 50);
+    for (const day of ['2026-09-07', '2026-09-08', '2026-09-09']) {
+      near(`gereed, ${label}: werkelijk op ${day} = huidige curve`, pointAt(r.actualCurve, day), pointAt(r.earlyCurve, day) ?? NaN);
+    }
     near(`gereed, ${label}: werkelijk op 100 % op de statusdatum`, pointAt(r.actualCurve, '2026-09-10'), 100);
-    near(`gereed, ${label}: huidige curve blijft dinsdag op 50 %`, pointAt(r.earlyCurve, '2026-09-08'), 50);
   }
 }
 
@@ -397,7 +426,7 @@ const tableTotal = () => {
   const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
   near('negatief tarief: taakkosten = resourcetabel', costs.byTask.get(T)?.total, 64);
   near('negatief tarief: totaal = resourcetabel', costs.total, 64);
-  eq('negatief tarief: een positief en een negatief deel', costs.byTask.get(T)?.parts.map(p => Math.sign(p.amount)).sort(), [-1, 1]);
+  eq('negatief tarief: een creditbedrag, bruto 80 + 16', [costs.byTask.get(T)?.hasCredit, costs.byTask.get(T)?.gross], [true, 96]);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   eq('negatief tarief: geen melding', r.costMissing, false);
   near('negatief tarief: 100 % = 64', r.cost?.total, 64);
@@ -491,11 +520,6 @@ const plannedAt = (at: string) => {
   const ctx = { ...ctxOf(), statusDate: at };
   return computeProgressCurve(ctx, costOptions(ctx)).cost?.planned;
 };
-const plannedShareAt = (at: string) => {
-  const ctx = { ...ctxOf(), statusDate: at };
-  const cost = computeProgressCurve(ctx, costOptions(ctx)).cost;
-  return cost ? cost.planned / cost.total : undefined;
-};
 const contoured = (slots: number[]) => (T: string, R: string) => {
   S().assignResource(T, R, 1);
   S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, workDaySlotsToPeriods(slots, undefined, mpd));
@@ -517,7 +541,6 @@ const splitsFor = (total: number): { label: string; wholeDays: boolean; pieces: 
   { label: 'pauze vlak voor het einde', wholeDays: false, pieces: [work(total - 60), gap(240), work(60)] },
   { label: 'kort uur', wholeDays: false, pieces: [work(120), gap(60), work(total - 120)] },
 ];
-const knownbug2903 = (shape: { contour: boolean }, split: { wholeDays: boolean }) => shape.contour && !split.wholeDays;
 const endsAt100 = (c: readonly CurvePoint[] | undefined) => c?.[c.length - 1]?.pct;
 
 for (const shape of shapes) {
@@ -532,45 +555,40 @@ for (const shape of shapes) {
     S().setActiveBaseline(S().baselines[0].id);
     near(`${label}: totaal = uren × tarief`, computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, shape.minutes / 60 * 10);
     const before = instants.map(plannedAt);
-    const beforeShare = instants.map(plannedShareAt);
     if (shape.label === '12/4') {
       near(`${label}: basisplanning maandag 14:00 = 6 u × 1,5 × 10`, before[3], 90);
     }
     S().setTaskSplits(T, split.pieces);
     S().runCPM();
     const after = instants.map(plannedAt);
-    const holdsI1 = !knownbug2903(shape, split);
-    if (holdsI1) instants.forEach((at, i) => near(`I1 ${label}: gepland op ${at} blijft gelijk na de onderbreking`, after[i], before[i] ?? NaN));
+    instants.forEach((at, i) => near(`I1 ${label}: gepland op ${at} blijft gelijk na de onderbreking`, after[i], before[i] ?? NaN));
     near(`${label}: zelfde totaal na de onderbreking`, computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, shape.minutes / 60 * 10);
     const finishAt = S().tasks.find(t => t.id === T)!.time.earlyFinish;
     S().setStatusDate('2026-09-14');
     S().setActualStart(T, '2026-09-07T08:00');
     S().setActualFinish(T, finishAt);
     S().runCPM();
-    const done = instants.map(plannedShareAt);
-    if (holdsI1) instants.forEach((at, i) => near(`I1 ${label}: gepland aandeel op ${at} blijft gelijk na gereedmelden`, done[i], beforeShare[i] ?? NaN, 1e-6));
+    const done = instants.map(plannedAt);
+    instants.forEach((at, i) => near(`I1 ${label}: gepland bedrag op ${at} blijft gelijk na gereedmelden`, done[i], before[i] ?? NaN));
     const ctx = ctxOf();
     const r = computeProgressCurve(ctx, costOptions(ctx));
     near(`I2 ${label}: gereed verdient precies het totaal`, r.cost?.actual, r.cost?.total ?? NaN, 1e-6);
     near(`I2 ${label}: werkelijk eindigt op 100 %`, endsAt100(r.actualCurve), 100);
-    near(`I2 ${label}: gepland eindigt op 100 %`, endsAt100(r.plannedCurve), 100);
+    near(`I2 ${label}: gepland eindigt op het bewaarde bedrag`, ((endsAt100(r.plannedCurve) ?? NaN) / 100) * (r.cost?.total ?? NaN), shape.minutes / 60 * 10, 0.5);
     near(`I2 ${label}: huidig eindigt op 100 %`, endsAt100(r.earlyCurve), 100);
-    for (const part of computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)?.parts ?? []) {
-      for (const key of ['work', 'span', 'placed'] as const) near(`I2 ${label}: vorm ${key} bereikt 1 bij fractie 1`, costShareAt(part[key], 1), 1, 1e-12);
-    }
+    const cost = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)!;
+    near(`I2 ${label}: kosten naar werk bereiken het totaal bij 1`, costCurveAt(costByWork(cost), 1), cost.total, 1e-9);
+    near(`I2 ${label}: verdeling bereikt het totaal`, cost.cost.value[cost.cost.value.length - 1], cost.total, 1e-9);
   }
 }
 
 {
-  near('I2 sprong op het eindpunt telt mee', costShareAt({ time: [0, 0.5, 1, 1], cost: [0, 0.25, 0.6, 1] }, 1), 1, 1e-12);
-  near('I2 meer punten op het eindpunt: het laatste telt', costShareAt({ time: [0, 1, 1, 1], cost: [0, 0.2, 0.7, 1] }, 1), 1, 1e-12);
-  near('I2 zonder sprong blijft interpoleren', costShareAt({ time: [0, 0.5, 1, 1], cost: [0, 0.25, 0.6, 1] }, 0.5), 0.25, 1e-12);
-  const midJump = { time: [0, 0.5, 0.5, 1], cost: [0, 0.2, 0.7, 1] };
-  near('R1 tot een moment: een sprong op dat moment telt nog niet', costShareBy(midJump, 0.5), 0.2, 1e-12);
-  near('R1 na een sprong: wel', costShareAt(midJump, 0.5), 0.7, 1e-12);
-  near('R1 tot een moment: daarbuiten gelijk aan het punt', costShareBy(midJump, 0.75), costShareAt(midJump, 0.75), 1e-12);
-  near('R1 tot het eindpunt: een sprong daar telt mee', costShareBy({ time: [0, 1, 1], cost: [0, 0.4, 1] }, 1), 1, 1e-12);
-  near('R1 tot het begin: niets', costShareBy({ time: [0, 0, 1], cost: [0, 0.3, 1] }, 0), 0, 1e-12);
+  near('I2 sprong op het eindpunt telt mee', costCurveAt({ at: [0, 0.5, 1, 1], value: [0, 0.25, 0.6, 1] }, 1), 1, 1e-12);
+  near('I2 meer punten op het eindpunt: het laatste telt', costCurveAt({ at: [0, 1, 1, 1], value: [0, 0.2, 0.7, 1] }, 1), 1, 1e-12);
+  near('I2 zonder sprong blijft interpoleren', costCurveAt({ at: [0, 0.5, 1, 1], value: [0, 0.25, 0.6, 1] }, 0.5), 0.25, 1e-12);
+  near('R1 een sprong op een moment telt op dat moment mee', costCurveAt({ at: [0, 0.5, 0.5, 1], value: [0, 0.2, 0.7, 1] }, 0.5), 0.7, 1e-12);
+  near('R1 vóór het eerste punt: niets', costCurveAt({ at: [5, 6], value: [0, 1] }, 4), 0, 1e-12);
+  near('R1 na het laatste punt: het laatste', costCurveAt({ at: [5, 6], value: [0, 1] }, 9), 1, 1e-12);
 
   freshProject('Contour voorbij de as');
   setWorkWeek();
@@ -689,6 +707,98 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   S().setStatusDate('2026-09-09T16:00');
   const wed = ctxOf();
   near('pauzecontour: gepland bedrag na woensdag = 40', computeProgressCurve(wed, costOptions(wed)).cost?.planned, 40);
+}
+
+{
+  freshProject('Reviewronde 6: baseline bewaart haar kostenverdeling');
+  setWorkWeek();
+  const T = hourTask('T 12/4', 960);
+  const R = rate('Timmerman', 10);
+  S().assignResource(T, R, 1);
+  S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, workDaySlotsToPeriods([720, 240], undefined, mpd));
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  const at = '2026-09-07T14:00';
+  near('ronde 6: gepland op maandag 14:00 = 90', plannedAt(at), 90);
+  S().setTaskSplits(T, [work(300), gap(240), work(660)]);
+  S().runCPM();
+  ok('ronde 6: de pauze staat op de taak', (S().tasks.find(t => t.id === T)!.splitGaps?.length ?? 0) > 0);
+  near('ronde 6: gepland op maandag 14:00 blijft 90 na de pauze', plannedAt(at), 90);
+  near('ronde 6: totaal blijft 160', computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, 160);
+
+  const ctx = { ...ctxOf(), statusDate: at };
+  const stripped: Baseline = { ...ctx.baseline!, tasks: ctx.baseline!.tasks.map(({ costCurve: _drop, ...row }) => row) };
+  const old = { ...ctx, baseline: stripped };
+  const r = computeProgressCurve(old, costOptions(old));
+  eq('zonder bewaarde verdeling: geplande lijn is een schatting', r.plannedEstimate, true);
+  near('zonder bewaarde verdeling: 160 gelijk over 16 u werktijd, tot 14:00 6 u = 60', r.cost?.planned, 60);
+  eq('met bewaarde verdeling: geen schatting', computeProgressCurve(ctx, costOptions(ctx)).plannedEstimate, false);
+  eq('baseline zonder verdeling telt als niet bewaard', baselineHasCosts(stripped), false);
+
+  const ifc = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  eq('IFC: kostenverdeling terug na lezen', JSON.stringify(ifc.baselines?.[0].tasks.map(row => row.costCurve)),
+    JSON.stringify(S().baselines[0].tasks.map(row => row.costCurve)));
+  const ifcx = readIfcx(new TextEncoder().encode(writeIfcx(buildWriteIFCInput(S(), 'planOnly'))));
+  eq('IFCX: kostenverdeling terug na lezen', JSON.stringify(ifcx.baselines?.[0].tasks.map(row => row.costCurve)),
+    JSON.stringify(S().baselines[0].tasks.map(row => row.costCurve)));
+  const profileOf = (text: string) => (JSON.parse(text) as { data: { attributes: Record<string, { formatVersion?: string }> }[] })
+    .data.flatMap(entry => entry.attributes['openaec::ops::document']?.formatVersion ?? [])[0];
+  const baselineSchemaOf = (text: string) => JSON.stringify((JSON.parse(text) as { schemas: Record<string, unknown> }).schemas['openaec::ops::baseline']);
+  const refusal = (text: string) => { try { readIfcx(new TextEncoder().encode(text)); return 'gelezen'; } catch (e) { return e instanceof IfcxReadError ? e.code : String(e); } };
+  const withCurve = writeIfcx(buildWriteIFCInput(S(), 'planOnly'));
+  const withoutCurve = writeIfcx({ ...buildWriteIFCInput(S(), 'planOnly'), baselines: S().baselines.map(b => ({ ...b, tasks: b.tasks.map(({ costCurve: _drop, ...row }) => row) })) });
+  eq('IFCX: een bewaarde verdeling schrijft profiel 1.3.0', profileOf(withCurve), '1.3.0');
+  ok('IFCX: het baselineschema van 1.3.0 kent costCurve', baselineSchemaOf(withCurve).includes('costCurve'));
+  eq('IFCX: zonder verdeling blijft profiel 1.0.0', profileOf(withoutCurve), '1.0.0');
+  ok('IFCX: zonder verdeling blijft het oude baselineschema', !baselineSchemaOf(withoutCurve).includes('costCurve'));
+  eq('IFCX: zonder verdeling leest het bestand', refusal(withoutCurve), 'gelezen');
+  eq('IFCX: een verdeling onder profiel 1.0.0 weigert', refusal(withCurve.replace('"formatVersion":"1.3.0"', '"formatVersion":"1.0.0"')), 'invalid');
+  eq('IFCX: profiel 1.3.0 zonder verdeling weigert', refusal(withoutCurve.replace('"formatVersion":"1.0.0"', '"formatVersion":"1.3.0"')), 'invalid');
+  const json = JSON.stringify(S().baselines);
+  const broken = writeIFC(buildWriteIFCInput(S(), 'planOnly')).replace(/"from":"[^"]*"/, '"from":"geen moment"');
+  eq('IFC: een onleesbare verdeling leest zonder', readIFC(broken).baselines?.[0].tasks[0].costCurve, undefined);
+  eq('IFC: de baseline zelf blijft ongewijzigd', JSON.stringify(S().baselines), json);
+
+  const curve = S().baselines[0].tasks[0].costCurve!;
+  const moved = shiftBaseline(S().baselines[0], 7).tasks[0].costCurve!;
+  eq('project verschuiven: verdeling schuift met de baselinedatums mee', moved.from, '2026-09-14T08:00');
+  eq('project verschuiven: punten blijven gelijk', JSON.stringify(moved.points), JSON.stringify(curve.points));
+
+  const count = S().baselines.length;
+  S().saveBaseline('B1');
+  ok('opslaan: tweede baseline met eigen verdeling', baselineHasCosts(S().baselines[count]));
+  S().undo();
+  eq('undo: tweede baseline en haar verdeling weg', S().baselines.length, count);
+  S().deleteBaseline(S().baselines[0].id);
+  eq('verwijderen: geen baseline, geen geplande lijn', computeProgressCurve(ctxOf(), costOptions(ctxOf())).plannedCurve, undefined);
+}
+
+{
+  freshProject('Huidige curve = geboekte belasting');
+  setWorkWeek();
+  const T = hourTask('T contour met pauze', 1440);
+  const U = hourTask('U achterbelast', 960);
+  const R = rate('Timmerman', 10);
+  const Q = rate('Monteur', 25);
+  S().assignResource(T, R, 1);
+  S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, workDaySlotsToPeriods([240, 720, 480], undefined, mpd));
+  S().assignResource(U, Q, 1, 'BACK_LOADED');
+  S().setTaskSplits(T, [work(300), gap(240), work(1140)]);
+  S().runCPM();
+  const load = S().resourceLoadResult!.load;
+  const hpd = 8;
+  const days = [...new Set([...Object.keys(load[R] ?? {}), ...Object.keys(load[Q] ?? {})])].sort();
+  const bookedBy = (day: string) => days.filter(d => d <= day)
+    .reduce((sum, d) => sum + (load[R]?.[d] ?? 0) * hpd * 10 + (load[Q]?.[d] ?? 0) * hpd * 25, 0);
+  const ctx = ctxOf();
+  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const end = (day: string) => parseDate(day).getTime() + MS_PER_DAY;
+  for (const day of days) {
+    const curve = [...costs.byTask.values()].reduce((sum, c) => sum + costCurveAt(c.cost, end(day)), 0);
+    near(`geboekt: kosten t/m ${day} = belasting × tarief`, curve, bookedBy(day), 1e-6);
+  }
+  near('geboekt: totaal = resourcetabel', costs.total, tableTotal());
 }
 
 finish('voortgangscurve naar kosten');
