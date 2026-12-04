@@ -8,7 +8,7 @@ import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
-import { taskRenameIntent, type TaskRename } from './mergeEditIntent';
+import type { TaskRename } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
@@ -77,7 +77,7 @@ export function renameIndex(index: StepIndex, { classes, selection }: RenameClas
     selection: { inD, workPlan, liveSchedules }, literalCalendarIds };
 }
 
-function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,
+export function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,
   writtenAt: Date): VerifiedSlot[] | undefined {
   if (!source.opened?.project.startDate || source.opened.baselines?.some(baseline => !baseline.createdAt)) return undefined;
   const task = source.opened.tasks.find(t => t.id === rename.id);
@@ -215,18 +215,6 @@ function affectedForeignReferences(index: StepIndex, classes: Uint8Array, edits:
   return retained;
 }
 
-export const verifyTaskRename = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
-  ? async (source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
-    input: WriteIFCInput, writtenAt: Date, stepIds: IfcSource['stepIds'], literalCalendarIds: readonly string[]):
-    Promise<PreparedIfcWrite | undefined> => {
-      if (stepIds !== source.stepIds && (Object.keys(stepIds).length !== Object.keys(source.stepIds).length
-        || Object.entries(stepIds).some(([seed, id]) => source.stepIds[seed] !== id))) return undefined;
-      const rename = source.opened && taskRenameIntent(source.opened, input);
-      const pieces = rename && renamePieces(source, index, classification, rename, writtenAt);
-      return pieces && (await checkedStepRewrites(source, index, classification, bytes, input, literalCalendarIds, pieces, 'rename'))?.prepared;
-    }
-  : undefined;
-
 export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameIndex, rename: TaskRename):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   if (!source.opened || !rename.name.trim()) return undefined;
@@ -258,7 +246,7 @@ export async function writeCheckedStepRewrites(source: IfcSource, index: StepInd
   };
 }
 
-async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
+export async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
   input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[],
   checkedAs: 'rename' | 'task-time' | 'relations' | 'calendars' | 'project-settings', cached?: RenameIndex):
   Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
