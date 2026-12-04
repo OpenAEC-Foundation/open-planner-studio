@@ -19,7 +19,7 @@ export type IfcOutput =
 
 export type IfcSaveJob =
   | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
-  | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
+  | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true };
 
 export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>;
 
@@ -34,7 +34,8 @@ async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
 
 export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> {
   if (job.kind === 'writer') return job.format === 'ifcx' ? writeIfcxOutput(job.input) : writeIFCWithChoices(job.input);
-  const prepared = await prepareIfcWrite(job.input, job.source);
+  const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined,
+    job.checkRename && { checkRename: true });
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
 }
 
@@ -120,5 +121,5 @@ export async function prepareIfcOutput(
   if (ifcFullWriteBlocked(state)) throw new IfcWriteBlockedError();
   if (!hasForeignContent(state.ifcSource)) return compute({ kind: 'writer', input });
   if (input.writeMode !== 'merge') throw new IfcWriteBlockedError();
-  return compute({ kind: 'merge', input, source: state.ifcSource! });
+  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true });
 }
