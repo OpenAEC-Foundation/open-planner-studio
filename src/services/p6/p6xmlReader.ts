@@ -439,7 +439,8 @@ function readAllP6XmlProjects(content: string, throwWhenEmpty = false): ImportRe
     : 0;
 
   const crossProjectRelations = new Set(reads.flatMap(read => [...read.crossProjectRelations]));
-  const anyActivity = reads.some(read => read.activitiesRead > 0);
+  const usable = reads.some(read => read.activitiesRead > 0)
+    || (projects.length === 1 && reads.some(read => read.result.tasks.length > 0));
   const report: P6XmlImportReport = {
     projectsSeen: projects.length,
     documentsOpened: reads.length,
@@ -449,7 +450,7 @@ function readAllP6XmlProjects(content: string, throwWhenEmpty = false): ImportRe
     danglingBaselineReferences,
     unassignedActivities,
   };
-  if (!anyActivity && throwWhenEmpty) throw new P6XmlImportError(emptyReasonOf(root));
+  if (!usable && throwWhenEmpty) throw new P6XmlImportError(emptyReasonOf(root));
   for (const read of reads) read.result.p6xmlReport = { ...report };
   return reads.map(read => read.result);
 }
