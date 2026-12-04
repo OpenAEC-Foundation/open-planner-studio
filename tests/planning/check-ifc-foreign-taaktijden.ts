@@ -8,6 +8,7 @@ import { checkVoltooid } from './checkKit';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { followActivation } from './openingActivation';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -172,6 +173,7 @@ const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () =>
   return instance;
 } });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+const activation = await followActivation(app, worker);
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
@@ -227,7 +229,7 @@ try {
       return result;
     } catch (error) { failure = error; throw error; }
   };
-  assert.ok(await worker.bindOpeningSource!(document, initial), 'De native openingsscan levert het bewijs voor de opslag.');
+  assert.ok(await activation.proof(), 'De activatie-abonnee bindt de native openingsscan als bewijs voor de opslag.');
   await app.getState().saveFile();
   if (failure) throw failure;
   assert.ok(port.requests.some(request => 'taskTimes' in request));
@@ -257,6 +259,7 @@ try {
 } finally {
   internals.invoke = invoke;
   unregister();
+  activation.stop();
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { recursive: true, force: true });
