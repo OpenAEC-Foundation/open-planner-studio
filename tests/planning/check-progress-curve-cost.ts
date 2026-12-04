@@ -15,6 +15,7 @@ import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { DEFAULT_TABLE_REPORT_OPTIONS, parseTableReportOptions } from '@/utils/reportSettings';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 import type { Task } from '@/types/task';
 import type { SplitPiece } from '@/engine/scheduler/splitEdit';
 import { createCheckKit } from './checkKit';
@@ -71,10 +72,11 @@ const ctxOf = (): SolvedReportContext => {
   };
 };
 const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const, loadOptions: ctx.solveOptions.schedulingOptions });
+const costsOf = (ctx: SolvedReportContext) => computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions, loadProgressOf(ctx, ctx.cpmResult));
 
 {
   const ctx = ctxOf();
-  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const costs = costsOf(ctx);
   near('kosten: A = 5 d × 8 u × 50', costs.byTask.get(A)?.total, 2000);
   near('kosten: B = 10 d × 2 × 8 u × 50', costs.byTask.get(B)?.total, 8000);
   near('kosten: C = bedrag van de kostenresource', costs.byTask.get(C)?.total, 1000);
@@ -110,7 +112,7 @@ const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const,
   ok('baseline: aflopende minuten zijn geen verdeling', !isBaselineCostCurve({ from: '2026-09-07T08:00', points: [0, 0, 60, 10, 30, 20] }));
   ok('baseline: paren zijn geen verdeling', !isBaselineCostCurve({ from: '2026-09-07T08:00', points: [[0, 0], [60, 10]] }));
   const ctx = ctxOf();
-  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const costs = costsOf(ctx);
   for (const id of [A, B, C, E]) {
     const stored = fromBaselineCostCurve(rowOf(id).costCurve)!;
     near(`baseline: bewaard totaal van ${id} = huidige kosten`, stored.value[stored.value.length - 1], costs.byTask.get(id)!.total, 1e-3);
@@ -143,7 +145,7 @@ S().runCPM();
 
 const costsNow = () => {
   const ctx = ctxOf();
-  return computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  return costsOf(ctx);
 };
 const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
 
@@ -152,6 +154,7 @@ const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
   const costs = costsNow();
   const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
   near('na voortgang: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
+  near('knownbug 2900: B loopt vóór en boekt toch al haar 160 u, het totaal blijft 11.800', costs.total, 11800);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   eq('kosten: weging en zonder melding', [r.weighting, r.costMissing], ['cost', false]);
   eq('kosten: alleen taken met kosten', r.weightedTasks, 4);
@@ -218,7 +221,7 @@ const hourTask = (name: string, minutes: number) => {
   S().setActiveBaseline(S().baselines[0].id);
   S().setStatusDate('2026-09-08T17:00');
   const ctx = ctxOf();
-  near('onderbreking: totaal 2 × 80', computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)?.total, 160);
+  near('onderbreking: totaal 2 × 80', costsOf(ctx).byTask.get(T)?.total, 160);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   near('onderbreking: huidige curve na maandag op 50 %', pointAt(r.earlyCurve, '2026-09-07'), 50);
   near('onderbreking: huidige curve blijft dinsdag op 50 %', pointAt(r.earlyCurve, '2026-09-08'), 50);
@@ -361,7 +364,7 @@ const splitAfterBaseline = (label: string, minutes: number, assign: (T: string) 
   S().setActiveBaseline(S().baselines[0].id);
   S().setStatusDate('2026-09-07T12:00');
   const ctx = ctxOf();
-  near('korte maandag: totaal 12 u × 10', computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)?.total, 120);
+  near('korte maandag: totaal 12 u × 10', costsOf(ctx).byTask.get(T)?.total, 120);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   near('korte maandag: huidige curve na maandag op een derde', pointAt(r.earlyCurve, '2026-09-07'), 100 / 3);
   near('korte maandag: basisplanning na maandag op een derde', pointAt(r.plannedCurve, '2026-09-07'), 100 / 3);
@@ -380,7 +383,7 @@ const splitAfterBaseline = (label: string, minutes: number, assign: (T: string) 
   S().runCPM();
   const base = ctxOf();
   const ctx = { ...base, tasks: base.tasks.map(t => (t.id === H ? { ...t, isHammock: true } as Task : t)) };
-  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const costs = costsOf(ctx);
   near('hamock: kosten worden geboekt', costs.byTask.get(H)?.total, 160);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   near('hamock: kosten tellen mee in het totaal', r.cost?.total, 320);
@@ -427,7 +430,7 @@ const tableTotal = () => {
   S().runCPM();
   const ctx = ctxOf();
   near('negatief tarief: resourcetabel 80 − 16', tableTotal(), 64);
-  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const costs = costsOf(ctx);
   near('negatief tarief: taakkosten = resourcetabel', costs.byTask.get(T)?.total, 64);
   near('negatief tarief: totaal = resourcetabel', costs.total, 64);
   eq('negatief tarief: een creditbedrag, bruto 80 + 16', [costs.byTask.get(T)?.hasCredit, costs.byTask.get(T)?.gross], [true, 96]);
@@ -458,7 +461,7 @@ const tableTotal = () => {
   S().setActualFinish(P, '2026-09-08');
   S().runCPM();
   const ctx = ctxOf();
-  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const costs = costsOf(ctx);
   near('credit: N kost netto −40', costs.byTask.get(N)?.total, -40);
   near('credit: Z kost netto 0', costs.byTask.get(Z)?.total, 0);
   near('credit: totaal 160 − 40 = resourcetabel', costs.total, tableTotal());
@@ -557,7 +560,7 @@ for (const shape of shapes) {
     S().runCPM();
     S().saveBaseline('B0');
     S().setActiveBaseline(S().baselines[0].id);
-    near(`${label}: totaal = uren × tarief`, computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, shape.minutes / 60 * 10);
+    near(`${label}: totaal = uren × tarief`, costsOf(ctxOf()).total, shape.minutes / 60 * 10);
     const before = instants.map(plannedAt);
     if (shape.label === '12/4') {
       near(`${label}: basisplanning maandag 14:00 = 6 u × 1,5 × 10`, before[3], 90);
@@ -566,7 +569,7 @@ for (const shape of shapes) {
     S().runCPM();
     const after = instants.map(plannedAt);
     instants.forEach((at, i) => near(`I1 ${label}: gepland op ${at} blijft gelijk na de onderbreking`, after[i], before[i] ?? NaN));
-    near(`${label}: zelfde totaal na de onderbreking`, computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, shape.minutes / 60 * 10);
+    near(`${label}: zelfde totaal na de onderbreking`, costsOf(ctxOf()).total, shape.minutes / 60 * 10);
     const finishAt = S().tasks.find(t => t.id === T)!.time.earlyFinish;
     S().setStatusDate('2026-09-14');
     S().setActualStart(T, '2026-09-07T08:00');
@@ -580,7 +583,7 @@ for (const shape of shapes) {
     near(`I2 ${label}: werkelijk eindigt op 100 %`, endsAt100(r.actualCurve), 100);
     near(`I2 ${label}: gepland eindigt op het bewaarde bedrag`, ((endsAt100(r.plannedCurve) ?? NaN) / 100) * (r.cost?.total ?? NaN), shape.minutes / 60 * 10, 0.5);
     near(`I2 ${label}: huidig eindigt op 100 %`, endsAt100(r.earlyCurve), 100);
-    const cost = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)!;
+    const cost = costsOf(ctx).byTask.get(T)!;
     near(`I2 ${label}: kosten naar werk bereiken het totaal bij 1`, costCurveAt(costByWork(cost), 1), cost.total, 1e-9);
     near(`I2 ${label}: verdeling bereikt het totaal`, cost.cost.value[cost.cost.value.length - 1], cost.total, 1e-9);
   }
@@ -729,7 +732,7 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   S().runCPM();
   ok('ronde 6: de pauze staat op de taak', (S().tasks.find(t => t.id === T)!.splitGaps?.length ?? 0) > 0);
   near('ronde 6: gepland op maandag 14:00 blijft 90 na de pauze', plannedAt(at), 90);
-  near('ronde 6: totaal blijft 160', computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, 160);
+  near('ronde 6: totaal blijft 160', costsOf(ctxOf()).total, 160);
 
   const ctx = { ...ctxOf(), statusDate: at };
   const stripped: Baseline = { ...ctx.baseline!, tasks: ctx.baseline!.tasks.map(({ costCurve: _drop, ...row }) => row) };
@@ -796,7 +799,7 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   const bookedBy = (day: string) => days.filter(d => d <= day)
     .reduce((sum, d) => sum + (load[R]?.[d] ?? 0) * hpd * 10 + (load[Q]?.[d] ?? 0) * hpd * 25, 0);
   const ctx = ctxOf();
-  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  const costs = costsOf(ctx);
   const end = (day: string) => parseDate(day).getTime() + MS_PER_DAY;
   for (const day of days) {
     const curve = [...costs.byTask.values()].reduce((sum, c) => sum + costCurveAt(c.cost, end(day)), 0);

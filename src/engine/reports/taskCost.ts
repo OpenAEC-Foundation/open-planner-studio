@@ -1,4 +1,7 @@
-import { computeResourceLoad, taskLoadPlacement, taskWorkDayIsos, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import {
+  computeResourceLoad, progressPlacement, taskLoadPlacement, taskWorkDayIsos, type LoadOptions, type LoadProgress,
+} from '@/engine/scheduler/ResourceLoad';
+import { placementWork, type PlacementDay } from '@/engine/scheduler/workPlacement';
 import { createTaskEngineCache } from '@/engine/scheduler/taskEngineCache';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -137,13 +140,28 @@ function endMoment(iso: string): number {
   return isDateOnly(iso) ? parseDate(iso).getTime() + MS_PER_DAY : parseInstant(iso).getTime();
 }
 
-function taskWorkSpans(task: Task, engine: CalendarEngine, loadOptions: LoadOptions): Map<string, WorkSpan[]> {
+function daySpans(engine: CalendarEngine, day: PlacementDay): WorkSpan[] {
+  return day.ranges.flatMap(r => bandSpans(engine, day.iso, r.at, r.until, Math.max(0, r.share)));
+}
+
+function withWork(spans: readonly WorkSpan[], iso: string, work: number): WorkSpan[] {
+  if (spans.length === 0) return [{ ...wholeDay(iso), work }];
+  const weight = spans.reduce((sum, s) => sum + s.work, 0);
+  const length = spans.reduce((sum, s) => sum + (s.to - s.from), 0);
+  if (weight > 0) return spans.map(s => ({ ...s, work: work * s.work / weight }));
+  if (length > 0) return spans.map(s => ({ ...s, work: work * (s.to - s.from) / length }));
+  return spans.map(s => ({ ...s, work: work / spans.length }));
+}
+
+function taskWorkSpans(
+  task: Task, engine: CalendarEngine, loadOptions: LoadOptions, progress: LoadProgress | undefined,
+): Map<string, WorkSpan[]> {
   const byDay = new Map<string, WorkSpan[]>();
   const placed = taskLoadPlacement(task, engine, loadOptions);
   if (placed) {
-    for (const d of placed.days) {
-      byDay.set(d.iso, d.ranges.flatMap(r => bandSpans(engine, d.iso, r.at, r.until, Math.max(0, r.share))));
-    }
+    const { days, split } = progressPlacement(task, placed, engine, progress);
+    const work = placementWork(days, split);
+    days.forEach((d, i) => byDay.set(d.iso, withWork(daySpans(engine, d), d.iso, Math.max(0, work[i] ?? 0))));
   } else {
     for (const iso of taskWorkDayIsos(task, engine, task.time.scheduleDuration)) byDay.set(iso, [wholeDay(iso)]);
   }
@@ -162,6 +180,7 @@ function spread(spans: readonly WorkSpan[], amount: number, fallbackAt: number):
 export function computeTaskCosts(
   ctx: Pick<ReportContext, 'tasks' | 'resources' | 'assignments' | 'calendar' | 'calendars'>,
   loadOptions: LoadOptions,
+  progress?: LoadProgress,
 ): ProjectCosts {
   const resourceById = new Map(ctx.resources.map(r => [r.id, r]));
   const taskById = new Map(ctx.tasks.map(t => [t.id, t]));
@@ -169,7 +188,7 @@ export function computeTaskCosts(
   const workByTask = new Map<string, Map<string, WorkSpan[]>>();
   const workOf = (task: Task) => {
     let byDay = workByTask.get(task.id);
-    if (!byDay) workByTask.set(task.id, byDay = taskWorkSpans(task, engines.forTask(task), loadOptions));
+    if (!byDay) workByTask.set(task.id, byDay = taskWorkSpans(task, engines.forTask(task), loadOptions, progress));
     return byDay;
   };
   const allWork = (task: Task) => [...workOf(task).values()].flat();
@@ -183,7 +202,7 @@ export function computeTaskCosts(
   computeResourceLoad(
     ctx.resources as Resource[], ctx.assignments as ResourceAssignment[], ctx.tasks as Task[],
     ctx.calendar, ctx.calendars as WorkCalendar[], loadOptions,
-    (assignment, { isos, units }, hours) => {
+    (assignment, { isos, units, days }, hours) => {
       const cost = workCost(resourceById.get(assignment.resourceId), hours);
       const task = taskById.get(assignment.taskId);
       if (cost === undefined || !Number.isFinite(cost) || cost === 0 || !task) return;
@@ -193,13 +212,18 @@ export function computeTaskCosts(
         return;
       }
       const byDay = workOf(task);
+      const engine = engines.forTask(task);
       const spans: CostSpan[] = [];
       isos.forEach((iso, i) => {
         const u = Math.max(0, units[i] ?? 0);
-        if (u > 0) spans.push(...spread(byDay.get(iso) ?? [wholeDay(iso)], cost * u / booked, parseDate(iso).getTime()));
+        if (!(u > 0)) return;
+        const onDay = days?.[i] ? daySpans(engine, days[i]) : [];
+        const within = onDay.length > 0 ? onDay : byDay.get(iso) ?? [wholeDay(iso)];
+        spans.push(...spread(within, cost * u / booked, parseDate(iso).getTime()));
       });
       add(task, spans);
     },
+    progress,
   );
 
   for (const a of ctx.assignments) {

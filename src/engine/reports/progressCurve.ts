@@ -4,7 +4,7 @@ import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
-import type { LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import { loadProgressOf, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import {
   type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
@@ -258,7 +258,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
   const hasLateDates = !!cpm;
 
   const leaves = activityTasks(ctx.tasks);
-  const costs = options.weighting === 'cost' ? computeTaskCosts(ctx, options.loadOptions) : undefined;
+  const costs = options.weighting === 'cost' ? computeTaskCosts(ctx, options.loadOptions, loadProgressOf(ctx, ctx.cpmResult)) : undefined;
   const items: Weighted[] = [];
   let totalWeight = 0;
   let grossWeight = 0;

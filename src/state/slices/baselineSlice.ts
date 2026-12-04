@@ -8,6 +8,7 @@ import { isLeafTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { computeTaskCosts, toBaselineCostCurve } from '@/engine/reports/taskCost';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 
 export interface BaselineSlice {
   baselines: Baseline[];
@@ -28,7 +29,7 @@ export const createBaselineSlice: AppSliceFactory<BaselineSlice> = (runtime) => 
   saveBaseline: (name) => {
     const id = generateId('baseline');
     const now = get();
-    const costs = computeTaskCosts(now, effectiveSchedulingOptions(now.project)).byTask;
+    const costs = computeTaskCosts(now, effectiveSchedulingOptions(now.project), loadProgressOf(now.project, now.cpmResult)).byTask;
     runtime.mutate(set, (s) => {
       const leaves = s.tasks.filter(isLeafTask);
       s.baselines.push({
