@@ -193,7 +193,7 @@ export function readIFC(
   let literalFacts: ReadonlySet<string> | undefined;
   if (content.includes('\\')) {
     const literalByDefault = !stringsAreStepEncoded(entities);
-    if (scanFactsOut && literalByDefault) {
+    if (scanFactsOut) {
       literalFacts = literalStepIdsFromEntities(entities);
       if (!literalFacts) throw new ReaderScanFactsUnknown();
     }
