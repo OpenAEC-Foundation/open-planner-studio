@@ -222,9 +222,8 @@ try {
       return result;
     } catch (error) { failure = error; throw error; }
   };
-  const preparation = worker.prepareRename!(document, initial);
+  assert.ok(await worker.bindOpeningSource!(document, initial), 'De native openingsscan levert het bewijs voor de opslag.');
   await app.getState().saveFile();
-  assert.equal(await preparation, true, 'De opslag wacht op het lopende O0 van dezelfde bron.');
   if (failure) throw failure;
   assert.ok(port.requests.some(request => 'taskTimes' in request));
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'task-time');

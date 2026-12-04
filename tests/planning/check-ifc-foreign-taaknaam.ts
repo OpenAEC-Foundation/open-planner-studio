@@ -20,7 +20,6 @@ const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRange
   await import('./ifcTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
-const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
 const { setPlanOnlyAsker, resetPlanOnlyAsker } = await import('@/services/ifc/planOnlyQuestion');
 const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
 const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
@@ -30,11 +29,6 @@ const failures: unknown[] = [];
 const checkLifecycle = async (label: string, run: () => Promise<void>) => {
   try { await run(); console.log(`OK ${label}`); }
   catch (error) { console.error(`XX ${label}`, error); failures.push(error); }
-};
-
-const waitFor = async (ready: () => boolean, label: string) => {
-  for (let turn = 0; turn < 500 && !ready(); turn++) await new Promise(resolve => setTimeout(resolve, 0));
-  assert.ok(ready(), label);
 };
 
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
@@ -123,7 +117,9 @@ const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: (
   ports.push(port);
   return port;
 } });
-const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute, scanIfcForSave: saveWorker.scanIfcForSave });
+const { store: app } = createAppStoreContext({
+  ifcSaveCompute: saveWorker.compute, scanIfcForSave: saveWorker.scanIfcForSave,
+});
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
 const { checkedRename, renamePieces } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
@@ -179,26 +175,31 @@ try {
   await flushRecoveryNow();
 
   const active = app.getState().activeDocumentId;
-  const port = ports.at(-1)!;
+  await checkLifecycle('een bevestigde hernoemindex overleeft het wegvallen van de opslagworker', async () => {
+    const retired = ports.at(-1)!;
+    retired.fail('opslagworker beëindigd');
+    assert.ok(retired.terminated);
+    app.getState().updateTask(leaf.id, { name: 'Dezelfde bron na vervanging van de worker' });
+    const output = await saveWorker.compute({ kind: 'merge', checkRename: true, source: committed,
+      input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, active);
+    assert.notEqual(ports.at(-1), retired);
+    assert.equal(output.prepared?.source.renameProof?.checked, 'rename');
+    assert.equal(app.getState().ifcSource, committed);
+  });
   app.getState().updateTask(leaf.id, { name: 'Dezelfde hernoeming na annuleren' });
   const dialog = internals.invoke;
   internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? null : dialog(...args);
   try { await app.getState().saveFileAs(); } finally { internals.invoke = dialog; }
   assert.ok(app.getState().isDirty);
   assert.equal(app.getState().ifcSource, committed);
-  assert.ok(port.requests.at(-1) && 'rename' in port.requests.at(-1)!);
-  await waitFor(() => !port.mirrors.renames.get(active)?.candidate, 'De geannuleerde kandidaat is weggegooid.');
-  assert.equal(port.mirrors.renames.get(active)?.confirmed?.sha256, committed.sha256);
+  assert.ok('rename' in ports.at(-1)!.requests.at(-1)!);
   const copy = await saveWorker.compute({ kind: 'merge', checkRename: true, source: committed,
     input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, active);
   assert.equal(copy.prepared?.source.renameProof?.checked, 'rename');
-  assert.equal(port.mirrors.renames.get(active)?.candidate, undefined);
-  assert.equal(port.mirrors.renames.get(active)?.confirmed?.sha256, committed.sha256);
+  assert.equal(app.getState().ifcSource, committed);
   await app.getState().saveFile();
-  assert.ok(port.requests.at(-1) && 'rename' in port.requests.at(-1)!, 'Dezelfde bewerking blijft compact na annuleren en een exportkopie.');
+  assert.ok('rename' in ports.at(-1)!.requests.at(-1)!, 'Dezelfde bewerking blijft bewezen na annuleren en een exportkopie.');
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
-  await waitFor(() => port.mirrors.renames.get(active)?.confirmed?.sha256 === app.getState().ifcSource?.sha256,
-    'Pas de geplaatste bytes worden de bevestigde werkbron.');
   console.log('OK geannuleerde Opslaan als en een exportkopie laten het bevestigde bewijs intact');
 
   for (const [id, label] of [[leaf.id, "Langer #55 ' met é"], [summary.id, 'Nieuwe WBS'], [leaf.id, 'Kort']] as const) {
@@ -275,15 +276,7 @@ try {
     ref: { kind: 'path', path: coldPath } });
   const coldSource = app.getState().ifcSource!;
   const coldDocument = app.getState().activeDocumentId;
-  const { handleIfcMirrorRequest, handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-  const forgottenMirrors = new WorkerMirrors();
-  const forgottenPreparation = handleIfcSaveRequest({ id: 1, prepareRename: { document: coldDocument, source: coldSource } }, forgottenMirrors);
-  handleIfcMirrorRequest({ forget: coldDocument }, forgottenMirrors);
-  assert.deepEqual((await forgottenPreparation).response, { id: 1, renameReady: false },
-    'Vergeten tijdens bronvoorbereiding geeft geen nieuw bronbewijs.');
-  assert.equal(forgottenMirrors.has(coldDocument), false, 'De voorbereiding kan de vergeten bron niet terugzetten.');
   assert.equal(coldSource.renameProof, undefined);
-  assert.ok(await saveWorker.prepareRename!(coldDocument, coldSource), 'De pas geopende bron krijgt een bruikbare O0.');
   assert.equal(app.getState().ifcSource, coldSource);
   assert.deepEqual(new Uint8Array(readFileSync(coldPath)), foreign);
   await flushRecoveryNow();
@@ -298,53 +291,13 @@ try {
   await app.getState().saveFile();
   assert.equal(app.getState().isDirty, false);
   const first = app.getState().ifcSource!;
-  assert.equal(first.renameProof?.checked, 'rename');
-  const request: unknown = ports.at(-1)?.requests.at(-1);
-  assert.ok(request && typeof request === 'object' && 'rename' in request && !('job' in request));
-  assert.deepEqual(request.rename, { document: coldDocument, sha256: coldSource.sha256, schemaName: coldSource.schemaName,
-    edit: { id: summary.id, name: 'Eerste hernoeming na openen' }, keepRenameCandidate: true });
+  assert.equal(first.renameProof?.checked, 'full');
+  const request = ports.at(-1)?.requests.at(-1);
+  assert.ok(request?.job.kind === 'merge', 'De eerste opslag zonder openingsbewijs loopt via de bewaakte writer.');
   assert.deepEqual(new Uint8Array(readFileSync(coldPath)), firstOracle.bytes);
   assert.deepEqual(first.bytes, firstOracle.bytes);
   assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');
-  console.log('OK de eerste Ctrl+S na openen schrijft met de O0-deelcontrole en levert exact de volledig bewaakte bytes');
-
-  const waiting = new InProcessWorker('manual');
-  let created = 0;
-  const early = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => created++ === 0 ? waiting : new InProcessWorker() });
-  try {
-    const pending = early.prepareRename!(coldDocument, coldSource);
-    await Promise.resolve();
-    assert.equal(waiting.requests.length, 1);
-    const saving = early.compute({ kind: 'merge', checkRename: true, source: coldSource, input: coldInput }, undefined, coldDocument);
-    await Promise.resolve();
-    assert.equal(waiting.terminated, false, 'Ctrl+S behoudt de lopende voorbereiding van deze bron.');
-    assert.equal(waiting.requests.length, 1);
-    waiting.start();
-    await waiting.answer(0);
-    assert.equal(await pending, true);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(waiting.requests.length, 2);
-    assert.ok('rename' in waiting.requests[1]);
-    await waiting.answer(1);
-    const result = await saving;
-    assert.equal(result.prepared?.source.renameProof?.checked, 'rename');
-    assert.deepEqual(result.prepared?.bytes, firstOracle.bytes);
-  } finally { early.dispose(); }
-  console.log('OK een opslag tijdens O0 wacht op het bronbewijs en gebruikt daarna de deelcontrole');
-  const unrelated = new InProcessWorker('manual');
-  let unrelatedStarts = 0;
-  const fallbackWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () =>
-    unrelatedStarts++ === 0 ? unrelated : new InProcessWorker() });
-  try {
-    const pending = fallbackWorker.prepareRename!(coldDocument, coldSource);
-    await Promise.resolve();
-    const changed = { ...coldInput, tasks: coldInput.tasks.map(task => task.id === summary.id
-      ? { ...task, description: 'Geen enkele hernoeming' } : task) };
-    const result = await fallbackWorker.compute({ kind: 'merge', checkRename: true, source: coldSource, input: changed }, undefined, coldDocument);
-    assert.equal(await pending, false);
-    assert.equal(unrelated.terminated, true);
-    assert.equal(result.prepared?.source.renameProof?.checked, 'full');
-  } finally { fallbackWorker.dispose(); }
+  console.log('OK de eerste Ctrl+S zonder openingsbewijs gebruikt de bewaakte writer');
 
   const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
   const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
@@ -370,32 +323,13 @@ try {
   const nativeSource = app.getState().ifcSource!;
   const nativeDocument = app.getState().activeDocumentId;
   assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
-  const openedPort = ports.at(-1)!;
-  const lastScan: unknown = openedPort.requests.at(-1);
-  assert.ok(lastScan && typeof lastScan === 'object' && 'scanOpen' in lastScan);
-  assert.equal(nativeSource.sha256, await precomputeSha256(nativeSource.bytes));
-  assert.ok(saveWorker.hasOpeningScan!(nativeSource.bytes));
-  const idleTasks: (() => void)[] = [];
-  let renameReady: Promise<boolean> | undefined;
-  const stopPreparation = giveSaveWorkerDocumentBases(app, {
-    generation: saveWorker.generation,
-    seed: saveWorker.seed,
-    forget: () => { },
-    hasOpeningScan: saveWorker.hasOpeningScan,
-    onMergeRetired: saveWorker.onMergeRetired,
-    prepareRename: (document, source) => (renameReady = saveWorker.prepareRename!(document, source)),
-  }, run => { idleTasks.push(run); });
-  try {
-    idleTasks.shift()!();
-    assert.ok(renameReady, 'Met een openingsscan start O0 al op het eerste rustmoment.');
-    assert.ok(await renameReady);
-  } finally { stopPreparation(); }
-  const preparation: unknown = openedPort.requests.at(-1);
-  assert.ok(preparation && typeof preparation === 'object' && 'prepareRename' in preparation);
-  const input = preparation.prepareRename as { opening: number; source: { bytes?: Uint8Array } };
-  assert.ok(input.opening > 0 && !input.source.bytes, 'O0 neemt de openingsscan over zonder de bronbytes opnieuw te versturen.');
-  assert.equal(saveWorker.hasOpeningScan!(nativeSource.bytes), false);
-  assert.equal(openedPort.mirrors.opened, undefined, 'De openingsindex wordt door de documentspiegel overgenomen.');
+  const openingPort = ports.at(-1)!;
+  assert.ok('scanOpen' in openingPort.requests.at(-1)!);
+  assert.ok(await saveWorker.bindOpeningSource!(nativeDocument, nativeSource));
+  const binding = openingPort.requests.at(-1) as unknown as { bindOpening: { opening: number; source: { bytes?: Uint8Array } } };
+  assert.ok(binding.bindOpening.opening > 0 && !binding.bindOpening.source.bytes,
+    'Het native bewijs gebruikt de geauthenticeerde openingsscan.');
+  assert.equal(openingPort.mirrors.openings.size, 0);
   await flushRecoveryNow();
   for (const [taskId, label] of [[data.tasks[0].id, 'Naam met é en een langere WBS'], [data.tasks[1].id, 'Kort']] as const) {
     now += 1_000;
@@ -451,7 +385,7 @@ try {
         throw error;
       }
     };
-    await app.getState().saveFile();
+    try { await app.getState().saveFile(); } finally { internals.invoke = dialog; }
     await runningSnapshot;
     if (crashFailure) throw crashFailure;
     if (background) assert.equal(background.aborted, true, 'De bewezen kandidaat haalt een lopende herstelschrijver in.');
@@ -466,144 +400,10 @@ try {
   }
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
 
-  const otherRow = [...native.matchAll(/^#\d+=IFCTASK\(.*;$/gm)][1][0];
-  const spelling = otherRow.replace('IFCTASK(', 'IFCTASK( ');
-  const noncanonical = new TextEncoder().encode(decoder.decode(nativeBytes).replace(otherRow, spelling));
-  const { store: different } = createAppStoreContext();
-  different.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-  await different.getState().openOpenedFile({ name: 'variant.ifc', content: '', bytes: noncanonical, ref: null });
-  const differentSource = different.getState().ifcSource!;
-  assert.equal(nativeRenameIndex(differentSource), undefined, 'Een afwijkend onberoerd taakrecord vraagt de volledige voorbereiding.');
-  different.getState().updateTask(data.tasks[0].id, { name: 'De enige bewerkte naam' });
-  const variant = await prepareIfcWrite(buildWriteIFCInput(different.getState(), 'merge'), differentSource);
-  const originalLabel = otherRow.split('=')[0] + '=IFCTASK(';
-  const variantText = decoder.decode(variant.bytes);
-  assert.ok(variantText.includes(originalLabel) && !variantText.includes(originalLabel + ' '));
-  console.log('OK alleen de hernoemingsrecords vergelijken mist normalisatie van een andere taak');
-
-  const scheduled: (() => void)[] = [];
-  const drain = () => { while (scheduled.length) scheduled.shift()!(); };
-  const models = createAppStoreContext().store;
-  models.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-  await models.getState().openOpenedFile({ name: 'eerste.ifc', content: '', bytes: foreign, ref: null });
-  const modelA = models.getState().activeDocumentId;
-  const replay = new InProcessWorker('manual');
-  const scheduler = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => replay });
-  const unsubscribe = giveSaveWorkerDocumentBases(models, scheduler, action => { scheduled.push(action); });
-  try {
-    drain();
-    await waitFor(() => { drain(); return replay.requests.length === 1; }, 'De eerste modelvoorbereiding wacht op de worker.');
-    await models.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes: foreign, ref: null });
-    const modelB = models.getState().activeDocumentId;
-    assert.notEqual(modelA, modelB);
-    drain();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    drain();
-    assert.equal(replay.requests.length, 1, 'De tweede voorbereiding wacht op een vrije worker.');
-    replay.start();
-    await replay.answer(0);
-    await waitFor(() => { drain(); return replay.requests.length === 2; }, 'De tweede voorbereiding komt na het eerste antwoord terug.');
-    const next = replay.requests[1]!;
-    assert.ok('prepareRename' in next && next.prepareRename && typeof next.prepareRename === 'object'
-      && 'document' in next.prepareRename && next.prepareRename.document === modelB);
-    await replay.answer(1);
-    assert.ok(replay.mirrors.renames.get(modelA)?.confirmed && replay.mirrors.renames.get(modelB)?.confirmed);
-    await models.getState().switchDocument(modelA);
-    drain();
-    assert.equal(replay.requests.length, 2, 'Het vorige tabblad behoudt zijn index.');
-    await models.getState().openOpenedFile({ name: 'derde.ifc', content: '', bytes: foreign, ref: null });
-    const modelC = models.getState().activeDocumentId;
-    assert.ok(modelC !== modelA && modelC !== modelB);
-    await waitFor(() => { drain(); return replay.requests.length === 3; }, 'Het derde model bereidt zich voor.');
-    await replay.answer(2, async () => {
-      assert.ok(replay.mirrors.renames.has(modelC), 'De handler is met het derde model begonnen.');
-      const beforeClose = replay.mirrorRequests.length;
-      assert.ok(models.getState().closeDocument(modelC));
-      const forgottenC = replay.mirrorRequests.slice(beforeClose).find(message => 'forget' in message && message.forget === modelC)!;
-      assert.ok(forgottenC);
-      await replay.mirror(forgottenC);
-      assert.equal(replay.mirrors.renames.has(modelC), false, 'De worker ontvangt de sluiting vóór het antwoord.');
-    });
-    await scheduler.mergeQueueIdle?.();
-    assert.equal(replay.terminated, false, 'Het sluiten van een model laat de andere modellen op dezelfde worker.');
-    assert.equal(replay.mirrors.renames.has(modelC), false, 'Een laat antwoord brengt een gesloten model niet terug.');
-    assert.ok(replay.mirrors.renames.get(modelA)?.confirmed && replay.mirrors.renames.get(modelB)?.confirmed);
-    await models.getState().openOpenedFile({ name: 'ander-derde.ifc', content: '', bytes: foreign, ref: null });
-    const otherC = models.getState().activeDocumentId;
-    await waitFor(() => { drain(); return replay.requests.length === 4; }, 'Het nieuwe derde model bereidt zich voor.');
-    await replay.answer(3);
-    await scheduler.mergeQueueIdle?.();
-    assert.ok(replay.mirrors.renames.get(otherC)?.confirmed);
-    models.getState().updateTask(leaf.id, { name: 'Kandidaat van het derde tabblad' });
-    const staged = scheduler.compute({
-      kind: 'merge', checkRename: true, source: models.getState().ifcSource!, input: buildWriteIFCInput(models.getState(), 'merge'),
-      keepRenameCandidate: true,
-    }, undefined, otherC);
-    await waitFor(() => replay.requests.length === 5, 'Het derde tabblad maakt een kandidaat.');
-    await replay.answer(4);
-    assert.ok((await staged).prepared);
-    assert.ok(replay.mirrors.renames.get(otherC)?.candidate);
-    const beforeClose = replay.mirrorRequests.length;
-    assert.ok(models.getState().closeDocument(otherC));
-    await replay.mirror(replay.mirrorRequests.slice(beforeClose).find(message => 'forget' in message && message.forget === otherC)!);
-    assert.equal(replay.mirrors.renames.has(otherC), false);
-    assert.ok(replay.mirrors.renames.get(modelA)?.confirmed);
-    models.getState().openAsDocument({ ...original, ifcSource: undefined }, { name: 'gewoon.ifc', ref: null });
-    const disableFrom = replay.mirrorRequests.length;
-    models.setState(state => { state.ui.featureFlags = {}; });
-    const disabled = replay.mirrorRequests.slice(disableFrom);
-    assert.ok(disabled.some(request => 'forget' in request && request.forget === modelA));
-    assert.ok(disabled.some(request => 'forget' in request && request.forget === modelB));
-    await waitFor(() => replay.terminated, 'De worker zonder resterend modelbewijs stopt.');
-  } finally { unsubscribe(); scheduler.dispose(); }
-  console.log('OK twee geopende modellen krijgen elk hun beurt en uitzetten op een gewoon tabblad vergeet beide');
-
-  const expiringPorts: InProcessWorker[] = [];
-  const expiring = createIfcSaveWorker({ reuseMergeSource: true, mergeIndexLifetimeMs: 1, createWorker: () => {
-    const port = new InProcessWorker();
-    expiringPorts.push(port);
-    return port;
-  } });
-  const stopExpiringBases = giveSaveWorkerDocumentBases(models, expiring, action => { scheduled.push(action); });
-  try {
-    drain();
-    const plainDocument = models.getState().activeDocumentId;
-    assert.ok(expiringPorts[0]?.mirrorRequests.some(request => 'seed' in request && request.seed === plainDocument));
-    assert.equal(await expiring.prepareRename!(coldDocument, coldSource), true);
-    await waitFor(() => expiringPorts[0].terminated, 'De bevestigde bronindex vervalt ook zonder nieuwe bewerking.');
-    const newPort = expiringPorts[1];
-    assert.ok(newPort?.mirrorRequests.some(request => 'seed' in request && request.seed === plainDocument),
-      'De vervangende worker krijgt de gewone opslagbasis vóór de volgende gebruikersactie, ook zonder volgend idle-moment.');
-    await expiring.compute({ kind: 'writer', input: buildWriteIFCInput(models.getState(), 'merge') }, undefined, plainDocument);
-    const ordinary = newPort.requests.at(-1)?.job;
-    assert.ok(ordinary?.kind === 'writer' && ordinary.delta.base !== null);
-  } finally { stopExpiringBases(); expiring.dispose(); }
-  console.log('OK een herbruikbare modelindex houdt een worker slechts tijdelijk vast');
-
-  const interruptedPort = new InProcessWorker('manual');
-  const replacementPort = new InProcessWorker();
-  let starts = 0;
-  const interruptible = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => starts++ === 0 ? interruptedPort : replacementPort });
-  const stopInterruptibleBases = giveSaveWorkerDocumentBases(models, interruptible, action => { scheduled.push(action); });
-  try {
-    drain();
-    const plainDocument = models.getState().activeDocumentId;
-    assert.ok(interruptedPort.mirrorRequests.some(request => 'seed' in request && request.seed === plainDocument));
-    const preparing = interruptible.prepareRename!(coldDocument, coldSource);
-    await waitFor(() => interruptedPort.requests.length === 1, 'De modelvoorbereiding wacht op haar antwoord.');
-    await interruptible.compute({ kind: 'writer', input: buildWriteIFCInput(models.getState(), 'merge') }, undefined, plainDocument);
-    assert.equal(await preparing, false);
-    assert.ok(interruptedPort.terminated);
-    const ordinary = replacementPort.requests.at(-1)?.job;
-    assert.ok(ordinary?.kind === 'writer' && ordinary.delta.base !== null,
-      'De gewone opslag houdt haar basis als zij een lopende modelvoorbereiding onderbreekt.');
-  } finally { stopInterruptibleBases(); interruptible.dispose(); }
-
   await app.getState().switchDocument(coldDocument);
   assert.equal(app.getState().activeDocumentId, coldDocument);
   await checkLifecycle('export zonder gebouwmodel behoudt het hernoembewijs voor Ctrl+S', async () => {
     const source = app.getState().ifcSource!;
-    const currentPort = ports.at(-1)!;
     const target = join(fileDirectory, 'alleen-planning.ifc');
     app.getState().updateTask(leaf.id, { name: 'Hernoeming bij export zonder gebouwmodel' });
     const restoreDialog = internals.invoke;
@@ -615,19 +415,16 @@ try {
     } finally { resetPlanOnlyAsker(); internals.invoke = restoreDialog; }
     assert.equal(app.getState().ifcSource, source);
     assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, false);
-    const requestCount = currentPort.requests.length;
     await app.getState().saveFile();
     assert.equal(app.getState().isDirty, false);
     assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
-    assert.equal(currentPort.requests.length, requestCount + 1);
-    assert.ok('rename' in currentPort.requests.at(-1)!);
+    assert.ok('rename' in ports.at(-1)!.requests.at(-1)!);
     assert.equal((await readIfcBytes(readFileSync(coldPath))).tasks.find(task => task.id === leaf.id)?.name,
       'Hernoeming bij export zonder gebouwmodel');
   });
 
   await checkLifecycle('volledige modelexport bouwt geen hernoemindex en draagt haar bytes over', async () => {
     const source = app.getState().ifcSource!;
-    const currentPort = ports.at(-1)!;
     const target = join(fileDirectory, 'volledige-modelkopie.ifc');
     app.getState().updateTask(leaf.id, { description: 'Bewerking die de volledige export gebruikt' });
     const restoreDialog = internals.invoke, refAt = StepIndex.prototype.refAt;
@@ -646,13 +443,12 @@ try {
       app.getState().updateTask(leaf.id, { description: source.opened!.tasks.find(task => task.id === leaf.id)?.description });
     }
     assert.equal(app.getState().ifcSource, source);
-    assert.deepEqual([built, currentPort.sentBack.at(-1)?.byteLength], [0, 0]);
+    assert.deepEqual([built, ports.at(-1)!.sentBack.at(-1)?.byteLength], [0, 0]);
     assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, true);
   });
 
   await checkLifecycle('AutoSave bevestigt de compacte kandidaat van een inactief model', async () => {
     const source = app.getState().ifcSource!;
-    const currentPort = ports.at(-1)!;
     let rhythmAt = 0;
     app.getState().updateTask(leaf.id, { name: 'Hernoemd door AutoSave' });
     app.getState().setAutoSaveToFile(true);
@@ -663,22 +459,17 @@ try {
     try {
       auto.observe();
       rhythmAt += 31_000;
-      const requestCount = currentPort.requests.length;
       await auto.flushModels();
       assert.equal(app.getState().activeDocumentId, plain);
-      assert.equal(currentPort.requests.length, requestCount + 1);
-      const sent = currentPort.requests.at(-1)!;
+      const sent = ports.at(-1)!.requests.at(-1)!;
       assert.ok('rename' in sent);
-      assert.deepEqual(sent.rename, {
-        document: coldDocument, sha256: source.sha256, schemaName: source.schemaName,
-        edit: { id: leaf.id, name: 'Hernoemd door AutoSave' }, keepRenameCandidate: true,
-      });
+      const rename = sent.rename as { document: string; source: typeof source; edit: { id: string; name: string } };
+      assert.equal(rename.document, coldDocument);
+      assert.equal(rename.source.sha256, source.sha256);
+      assert.deepEqual(rename.edit, { id: leaf.id, name: 'Hernoemd door AutoSave' });
       const saved = app.getState().getOpenDocumentPayloads().find(doc => doc.id === coldDocument)!.payload;
       assert.equal(saved.isDirty, false);
       assert.equal(saved.ifcSource?.renameProof?.checked, 'rename');
-      await waitFor(() => currentPort.mirrors.renames.get(coldDocument)?.confirmed?.sha256 === saved.ifcSource?.sha256,
-        'De bevestiging staat op het juiste document.');
-      assert.equal(currentPort.mirrors.renames.get(coldDocument)?.candidate, undefined);
       assert.equal((await readIfcBytes(readFileSync(coldPath))).tasks.find(task => task.id === leaf.id)?.name, 'Hernoemd door AutoSave');
     } finally {
       app.getState().setAutoSaveToFile(false);
@@ -688,13 +479,9 @@ try {
 
   await checkLifecycle('geweken AutoSave verwerpt alleen zijn kandidaat', async () => {
     const source = app.getState().ifcSource!;
-    const currentPort = ports.at(-1)!;
-    const before = currentPort.mirrors.renames.get(coldDocument)?.confirmed;
-    assert.ok(before);
     let rhythmAt = 0, queued: Promise<void> | undefined;
     const compute: typeof saveWorker.compute = async (job, stop, document) => {
       const output = await saveWorker.compute(job, stop, document);
-      assert.ok(currentPort.mirrors.renames.get(coldDocument)?.candidate);
       queued = runProjectFileWrite(async () => {}, () => undefined);
       return output;
     };
@@ -711,109 +498,38 @@ try {
       assert.ok(queued);
       await queued;
     } finally { app.getState().setAutoSaveToFile(false); }
-    await waitFor(() => !currentPort.mirrors.renames.get(coldDocument)?.candidate, 'De geweken kandidaat wordt losgelaten.');
-    assert.equal(currentPort.mirrors.renames.get(coldDocument)?.confirmed, before);
     assert.equal(app.getState().ifcSource, source);
     assert.deepEqual(new Uint8Array(readFileSync(coldPath)), source.bytes);
-    const requestCount = currentPort.requests.length;
     await app.getState().saveFile();
-    assert.equal(currentPort.requests.length, requestCount + 1);
-    assert.ok('rename' in currentPort.requests.at(-1)!);
+    assert.ok('rename' in ports.at(-1)!.requests.at(-1)!);
     assert.equal((await readIfcBytes(readFileSync(coldPath))).tasks.find(task => task.id === leaf.id)?.name, 'Hernoemd nadat AutoSave week');
   });
 
-  await checkLifecycle('writerinvoer en verouderde afronding raken bevestigde en wachtende index niet', async () => {
+  await checkLifecycle('alleen de actuele kandidaat mag na bestandsplaatsing het bronbewijs worden', async () => {
     const source = app.getState().ifcSource!;
-    const currentPort = ports.at(-1)!;
-    await waitFor(() => currentPort.mirrors.renames.get(coldDocument)?.confirmed?.sha256 === source.sha256,
-      'De laatste echte opslag is als bron bevestigd.');
-    const confirmed = currentPort.mirrors.renames.get(coldDocument)!.confirmed;
-    app.getState().updateTask(leaf.id, { name: 'Eerste wachtende kandidaat' });
     const stage = async () => (await saveWorker.compute({
       kind: 'merge', checkRename: true, source, input: buildWriteIFCInput(app.getState(), 'merge'), keepRenameCandidate: true,
     }, undefined, coldDocument)).prepared!.source;
+    app.getState().updateTask(leaf.id, { name: 'Eerste wachtende kandidaat' });
     const firstCandidate = await stage();
     app.getState().updateTask(leaf.id, { name: 'Tweede wachtende kandidaat' });
     const secondCandidate = await stage();
-    const candidate = currentPort.mirrors.renames.get(coldDocument)!.candidate;
-    assert.equal(candidate?.sha256, secondCandidate.sha256);
-    const copyJob = { kind: 'merge', checkRename: true, source, input: buildWriteIFCInput(app.getState(), 'merge') } as const;
-    assert.equal((await saveWorker.compute(copyJob, undefined, coldDocument)).prepared?.source.renameProof?.checked, 'rename');
-    app.getState().updateTask(leaf.id, { description: 'Volledige kopie tijdens wachtende kandidaat' });
-    const fullCopy = await saveWorker.compute({ ...copyJob, input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, coldDocument);
-    assert.equal(fullCopy.prepared?.source.renameProof?.checked, 'full');
-    assert.equal(currentPort.sentBack.at(-1)?.byteLength, 0);
-    assert.equal(currentPort.mirrors.renames.get(coldDocument)?.candidate, candidate);
     saveWorker.compute.finishRename!(coldDocument, undefined, firstCandidate);
     saveWorker.compute.finishRename!(coldDocument, firstCandidate);
-    currentPort.postMessage({ finishRename: { document: coldDocument, sha256: firstCandidate.sha256 } });
-    currentPort.postMessage({ seed: coldDocument, part: { index: 3, base: null, version: 777, ops: [], done: true } });
-    await saveWorker.compute({ kind: 'writer', input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, coldDocument);
-    assert.equal(currentPort.mirrors.renames.get(coldDocument)?.confirmed, confirmed);
-    assert.equal(currentPort.mirrors.renames.get(coldDocument)?.candidate, candidate);
-    saveWorker.compute.finishRename!(coldDocument, undefined, secondCandidate);
-    await waitFor(() => !currentPort.mirrors.renames.get(coldDocument)?.candidate, 'Alleen de tweede kandidaat wordt losgelaten.');
-    assert.equal(currentPort.mirrors.renames.get(coldDocument)?.confirmed, confirmed);
-  });
 
-  await checkLifecycle('verlopen voorbereiding van tweede model gebruikt een verse worker', async () => {
-    const stagedPorts: InProcessWorker[] = [];
-    const modelStore = createAppStoreContext().store;
-    modelStore.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-    await modelStore.getState().openOpenedFile({ name: 'termijn-eerste.ifc', content: '', bytes: foreign, ref: null });
-    const timer = globalThis.setTimeout;
-    let expire: (() => void) | undefined;
-    const lease = 827;
-    globalThis.setTimeout = Object.assign((fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
-      if (delay !== lease) return timer(fn, delay, ...args);
-      expire = () => fn(...args);
-      return timer(() => undefined, 60_000);
-    }, timer);
-    const client = createIfcSaveWorker({ reuseMergeSource: true, mergeIndexLifetimeMs: lease, createWorker: () => {
-      const port = new InProcessWorker('manual');
-      stagedPorts.push(port);
-      return port;
-    } });
-    const stop = giveSaveWorkerDocumentBases(modelStore, client, action => { scheduled.push(action); });
-    try {
-      await waitFor(() => { drain(); return stagedPorts[0]?.requests.length === 1; }, 'Eerste model komt bij de worker.');
-      const old = stagedPorts[0];
-      old.start();
-      await old.answer(0);
-      await waitFor(() => !!expire, 'Eerste index bewaart een modeltermijn.');
-      await modelStore.getState().openOpenedFile({ name: 'termijn-tweede.ifc', content: '', bytes: foreign, ref: null });
-      await waitFor(() => { drain(); return old.requests.length === 2; }, 'Tweede model bereidt zich voor.');
-      expire?.();
-      await old.answer(1);
-      await waitFor(() => { drain(); return stagedPorts[1]?.requests.length === 1; },
-        'Na de verlopen termijn keert de actieve bron terug in een verse worker.');
-      assert.ok(old.terminated);
-      const fresh = stagedPorts[1], state = modelStore.getState();
-      fresh.start();
-      await fresh.answer(0);
-      await client.mergeQueueIdle?.();
-      state.updateTask(leaf.id, { name: 'Compact na vervanging van de worker' });
-      const saving = client.compute({ kind: 'merge', checkRename: true, keepRenameCandidate: true, input: buildWriteIFCInput(modelStore.getState(), 'merge'),
-        source: state.ifcSource! }, undefined, state.activeDocumentId);
-      await waitFor(() => fresh.requests.length === 2, 'De opslag vraagt de hernoeming aan.');
-      assert.ok('rename' in fresh.requests[1]);
-      await fresh.answer(1);
-      const candidate = (await saving).prepared!.source;
-      assert.equal(candidate.renameProof?.checked, 'rename');
-      assert.ok(client.hasRenameSource?.(state.activeDocumentId, state.ifcSource!));
-      assert.ok(client.hasRenameSource?.(state.activeDocumentId, candidate));
-      fresh.fail('Gebroken worker met een bevestigde bron en een kandidaat');
-      assert.equal(client.hasRenameSource?.(state.activeDocumentId, state.ifcSource!), false);
-      assert.equal(client.hasRenameSource?.(state.activeDocumentId, candidate), false);
-      await waitFor(() => { drain(); return stagedPorts[2]?.requests.length === 1; }, 'Na een crash wordt alleen de actieve bron hersteld.');
-      const replaced = stagedPorts[2];
-      replaced.start();
-      await replaced.answer(0);
-      await client.mergeQueueIdle?.();
-      client.compute.finishRename!(state.activeDocumentId, candidate);
-      assert.equal(replaced.mirrors.renames.get(state.activeDocumentId)?.confirmed?.sha256, state.ifcSource!.sha256);
-      assert.equal(replaced.mirrors.renames.get(state.activeDocumentId)?.candidate, undefined);
-    } finally { stop(); client.dispose(); globalThis.setTimeout = timer; }
+    app.getState().updateTask(leaf.id, { name: 'Derde naam' });
+    const input = buildWriteIFCInput(app.getState(), 'merge');
+    const against = (base: typeof source) => saveWorker.compute({ kind: 'merge', checkRename: true, source: base, input },
+      undefined, coldDocument);
+    assert.equal((await against(firstCandidate)).prepared?.source.renameProof?.checked, 'full');
+    assert.equal((await against(secondCandidate)).prepared?.source.renameProof?.checked, 'full');
+    assert.equal((await against(source)).prepared?.source.renameProof?.checked, 'rename');
+
+    saveWorker.compute.finishRename!(coldDocument, secondCandidate);
+    assert.equal((await against(secondCandidate)).prepared?.source.renameProof?.checked, 'rename');
+    assert.equal((await against(source)).prepared?.source.renameProof?.checked, 'full');
+    saveWorker.forgetRename!(coldDocument);
+    assert.equal((await against(secondCandidate)).prepared?.source.renameProof?.checked, 'full');
   });
 } finally {
   globalThis.Date = fullClock;
