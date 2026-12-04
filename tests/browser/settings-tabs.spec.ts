@@ -642,9 +642,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   const checkedMergeHere = () => page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
     const checked = '/src/services/ifc/saveWorker/mergeRenameWorker.ts', input = '/src/state/ifcSaveInput.ts';
+    const mirror = '/src/services/ifc/saveWorker/writerInputMirror.ts';
     const { runCheckedMerge } = await import(/* @vite-ignore */ checked);
     const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
-    const result = await runCheckedMerge({ kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource!, checkRename: true });
+    const { WorkerMirrors } = await import(/* @vite-ignore */ mirror);
+    const result = await runCheckedMerge({ kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource!, checkRename: true },
+      state.activeDocumentId, new WorkerMirrors());
     return new TextDecoder().decode(result.prepared.bytes as Uint8Array);
   });
 
