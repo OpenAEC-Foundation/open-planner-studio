@@ -1,12 +1,12 @@
 import '@/state/appStoreFactory';
 import {
-  handleIfcMirrorRequest, handleIfcSaveRequest, WorkerMirrors, type IfcSaveResponse, type IfcProductionWorkerRequest,
+  handleIfcMirrorRequest, handleIfcSaveRequest, WorkerMirrors, type IfcSaveResponse, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 
 const post = (response: IfcSaveResponse, transfer: ArrayBuffer[] = []) => self.postMessage(response, { transfer });
 const mirrors = new WorkerMirrors();
 
-async function answer(request: IfcProductionWorkerRequest): Promise<void> {
+async function answer(request: IfcSaveWorkerRequest): Promise<void> {
   if ('seed' in request || 'forget' in request) {
     handleIfcMirrorRequest(request, mirrors);
     return;
@@ -20,6 +20,6 @@ async function answer(request: IfcProductionWorkerRequest): Promise<void> {
   }
 }
 
-self.onmessage = ({ data }: MessageEvent<IfcProductionWorkerRequest>) => { void answer(data); };
+self.onmessage = ({ data }: MessageEvent<IfcSaveWorkerRequest>) => { void answer(data); };
 
 post({ started: true });
