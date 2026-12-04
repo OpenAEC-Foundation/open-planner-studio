@@ -21,7 +21,9 @@ import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifc
 import { readFileSchemaName, readStepGrammar, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
-import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
+import {
+  readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenedForeignScan, type OpenedForeignScanOutcome, type OpenMergeIndex,
+} from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
@@ -45,8 +47,15 @@ type IfcBytesFallback =
 
 interface IfcBytesRead {
   result: ImportResult;
+  openingReceipt?: VerifiedOpenMergeIndex;
   /** Gezet als de bytes-route terugviel; dan heeft `result` geen `ifcSource`. */
   fallback?: IfcBytesFallback;
+}
+
+export interface VerifiedOpenMergeIndex extends OpenMergeIndex {
+  readonly scan: ForeignScanResult;
+  readonly sha256: string;
+  readonly schemaName: string;
 }
 
 /** Een geweigerde terugval: geen document activeren dat zijn vreemde deel zou kunnen verliezen. */
@@ -245,6 +254,13 @@ export async function readIfcBytesDetailed(
   const ifcSource = sourceFromScan({
     bytes, sha256: await precomputeSha256(bytes), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
   });
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
+    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+    return {
+      result: { ...result, ifcSource },
+      openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
+    };
+  }
   return { result: { ...result, ifcSource } };
 }
 
