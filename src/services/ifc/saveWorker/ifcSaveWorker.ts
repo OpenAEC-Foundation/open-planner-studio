@@ -115,6 +115,14 @@ interface RenameProof {
   readonly fromOpen?: true;
 }
 
+interface OpeningBinding {
+  readonly connection: Connection;
+  readonly document: string;
+  readonly source: IfcSource;
+  readonly ready: Promise<boolean>;
+  waiting: boolean;
+}
+
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
   const createWorker = opts.createWorker ?? defaultCreateIfcSaveWorker;
   const startTimeoutMs = opts.startTimeoutMs ?? IFC_SAVE_START_TIMEOUT_MS;
@@ -143,11 +151,12 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const readyRenames = new Map<string, RenameProof>();
   const renameCandidates = new Map<string, RenameProof>();
   let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
-  let openingBinding: Connection | undefined;
+  let openingBinding: OpeningBinding | undefined;
 
   const stopTransport = (reason: Error) => {
     const current = connection;
     connection = null;
+    if (openingBinding?.connection === current) openingBinding = undefined;
     generation++;
     sent.clear();
     streams.clear();
@@ -263,7 +272,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    if (!stop?.aborted && openingBinding && connection === openingBinding) stopTransport(stoppedError());
+    if (!stop?.aborted && openingBinding?.connection === connection) stopTransport(stoppedError());
     const queuedForgets = document === undefined ? undefined : forgets.get(document);
     const proof = document === undefined ? undefined : readyRenames.get(document);
     return queue.run(async () => {
@@ -392,15 +401,30 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     openedScans.delete(source.bytes);
     const version = forgets.get(document);
     const { bytes, ...metadata } = source;
-    openingBinding = current;
-    try {
-      const result = await current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
-        data => 'openingProof' in data ? data : undefined, { limitMs: saveTimeoutForBytes(bytes.byteLength) });
-      if (!result.openingProof || forgets.get(document) !== version || readyRenames.has(document)) return false;
+    const ready: Promise<boolean> = current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
+      data => 'openingProof' in data ? data : undefined, { limitMs: saveTimeoutForBytes(bytes.byteLength) }).then(result => {
+      if (connection !== current || !result.openingProof || forgets.get(document) !== version || readyRenames.has(document)) return false;
       readyRenames.set(document, { source, index: result.openingProof, fromOpen: true });
       return true;
-    } catch { return false; }
-    finally { if (openingBinding === current) openingBinding = undefined; }
+    }).catch(error => {
+      stopIfCurrent(current.transport, error as Error);
+      return false;
+    }).finally(() => { if (openingBinding?.ready === ready) openingBinding = undefined; });
+    openingBinding = { connection: current, document, source, ready, waiting: false };
+    return ready;
+  };
+
+  const waitForOpening: NonNullable<IfcOutputCompute['waitForOpening']> = (document, job) => {
+    const binding = openingBinding;
+    if (!binding || binding.document !== document || job.kind !== 'merge' || !job.checkRename || binding.source !== job.source
+      || !job.source.opened || !taskRenameIntent(job.source.opened, job.input)) return undefined;
+    binding.waiting = true;
+    return binding.ready;
+  };
+
+  const stopWaitingForOpening: NonNullable<IfcOutputCompute['stopWaitingForOpening']> = document => {
+    const binding = openingBinding;
+    if (binding?.waiting && (document === undefined || document === binding.document)) stopTransport(stoppedError());
   };
 
   const seed = (document: string, input: IFCWriteInput) => {
@@ -422,6 +446,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const forgetRename = (document: string, keep?: IfcSource) => {
+    if (openingBinding?.document === document && openingBinding.source !== keep) stopTransport(stoppedError());
     if (readyRenames.get(document)?.source !== keep) readyRenames.delete(document);
     if (renameCandidates.get(document)?.source !== keep) renameCandidates.delete(document);
     forgets.set(document, (forgets.get(document) ?? 0) + 1);
@@ -456,6 +481,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   if (reuseMergeSource) {
     Object.assign(worker, { scanIfcForSave, bindOpeningSource, forgetRename });
     compute.finishRename = finishRename;
+    compute.waitForOpening = waitForOpening;
+    compute.stopWaitingForOpening = stopWaitingForOpening;
   }
   return worker;
 }
