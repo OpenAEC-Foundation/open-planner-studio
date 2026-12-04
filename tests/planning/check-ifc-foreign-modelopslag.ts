@@ -39,6 +39,7 @@ const { appendedStepIndex } = await import('@/services/ifc/foreign/mergeStepLayo
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+const { WORK_CONTROL_SLOT } = await import('@/services/ifc/ifcWorkControlSlots');
 
 const fixture = new URL('../fixtures/ifc-foreign/model-ifc4.ifc', import.meta.url);
 const model = readFileSync(fixture, 'utf8').replace(/\r?\n/g, '\r\n');
@@ -407,8 +408,7 @@ async function placeFixturePlanning(file: Uint8Array): Promise<Uint8Array> {
 const stampedFixture = await placeFixturePlanning(bytes);
 for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging', 'hernoemen'] as const) {
   reseed(804);
-  const port = new InProcessWorker();
-  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
@@ -449,11 +449,13 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     if (action === 'hernoemen') {
       assert.ok(carriesPlanningStamp(saved));
       const { scan } = tellendeOpeningsscan(fast.prepared!.source);
-      const owner = scan.index.refAt(scan.classification.selection.liveSchedules[0], 1);
+      const owner = scan.index.refAt(scan.classification.selection.liveSchedules[0], WORK_CONTROL_SLOT.ownerHistory);
       const ownerTime = new Date(Number(scan.index.argTokens(owner)?.[7]) * 1000).toISOString().slice(0, 19);
       const fileTime = /^FILE_NAME\('[^']*','([^']+)'/m.exec(prefix)?.[1];
       assert.ok(fileTime && ownerTime !== fileTime, 'De bewaarde modelkop houdt haar eigen klok.');
+      const savedGeneration = worker.generation;
       await store.getState().openOpenedFile({ name: 'gebouwmodel-opnieuw.ifc', content: '', bytes: saved, ref: null });
+      assert.ok(worker.generation > savedGeneration, 'De heropening krijgt een verse opslagworker.');
       const after = store.getState();
       assert.ok(await worker.bindOpeningSource!(after.activeDocumentId, after.ifcSource!),
         'De productieworker bevestigt het stempelbewijs na heropenen met een andere FILE_NAME-klok.');
