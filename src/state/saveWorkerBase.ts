@@ -16,9 +16,10 @@ export function giveSaveWorkerDocumentBases(
   let scheduled = false;
   let disposed = false;
   const mergeSource = (state: AppState): IfcSource | undefined => {
-    if (!worker.prepareRename || !ifcForeignContentEnabled(state.ui.featureFlags) || state.fileFormat !== 'ifc'
-      || !state.ifcSource?.foreign || !state.ifcSource.opened || state.foreignSourceMark?.sourceMissing) return undefined;
-    return state.ifcSource;
+    const source = state.ifcSource;
+    if (!source?.foreign || !source.opened || !worker.prepareRename || state.fileFormat !== 'ifc'
+      || state.foreignSourceMark?.sourceMissing || !ifcForeignContentEnabled(state.ui.featureFlags)) return undefined;
+    return source;
   };
   const unbased = (state: AppState) => {
     const content = activeContent(state);
@@ -56,23 +57,27 @@ export function giveSaveWorkerDocumentBases(
     idle(giveBase);
   };
   const unsubscribe = store.subscribe((state, previous) => {
-    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && state.ifcSource === previous.ifcSource
-      && state.fileFormat === previous.fileFormat && state.foreignSourceMark === previous.foreignSourceMark
-      && state.ui.featureFlags === previous.ui.featureFlags) return;
+    const documentsChanged = state.documents !== previous.documents;
+    const activeChanged = state.activeDocumentId !== previous.activeDocumentId;
+    if (!documentsChanged && !activeChanged) {
+      if (!state.ifcSource?.foreign && !previous.ifcSource?.foreign) return;
+      if (state.ifcSource === previous.ifcSource && state.fileFormat === previous.fileFormat
+        && state.foreignSourceMark === previous.foreignSourceMark && state.ui.featureFlags === previous.ui.featureFlags) return;
+    }
     const oldMerge = mergeSource(previous);
     const newMerge = mergeSource(state);
-    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && oldMerge === newMerge) return;
+    if (!documentsChanged && !activeChanged && oldMerge === newMerge) return;
     if (worker.prepareRename && ifcForeignContentEnabled(previous.ui.featureFlags) && !ifcForeignContentEnabled(state.ui.featureFlags)) {
       for (const [id, entry] of based) {
         if (!entry.source) continue;
         based.delete(id);
         worker.forget(id);
       }
-    } else if (oldMerge && oldMerge !== newMerge && state.activeDocumentId === previous.activeDocumentId && !newMerge?.renameProof) {
+    } else if (oldMerge && oldMerge !== newMerge && !activeChanged && !newMerge?.renameProof) {
       based.delete(state.activeDocumentId);
       worker.forget(state.activeDocumentId);
     }
-    if (state.documents !== previous.documents) {
+    if (documentsChanged) {
       const contents = new Map(state.documents.map(entry => [entry.id, entry.content ?? 0]));
       for (const entry of previous.documents) {
         if (contents.get(entry.id) === (entry.content ?? 0)) continue;
