@@ -583,6 +583,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(seen.at(-1)).toMatch(/^saved\|(Opgeslagen|Saved) \d/);
   };
   const saveWorkerLog = () => page.evaluate(() => (window as unknown as { __saveWorkerLog: SaveWorkerTrace[] }).__saveWorkerLog);
+  const plainWorkerOf = (log: SaveWorkerTrace[]) => log.find(worker => !worker.terminated && worker.posts.some(post => post.kind === 'seed'));
   const mergeRequests = (log: SaveWorkerTrace[]) => log.reduce((sum, worker) => sum + worker.mergeRequests, 0);
   let expectedMergeRequests = 0;
   const expectNoNewMergeJob = async (label: string) =>
@@ -655,7 +656,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     if (fixture.foreign) await watchSaveStatus();
     const plainDocument = fixture.foreign ? null : await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
     if (plainDocument) {
-      await expect.poll(async () => (await saveWorkerLog()).at(-1)?.posts.some(post => post.kind === 'seed' && post.document === plainDocument
+      await expect.poll(async () => plainWorkerOf(await saveWorkerLog())?.posts.some(post => post.kind === 'seed' && post.document === plainDocument
         && post.base === null), { message: 'het gewone document kreeg na openen zijn basis, vóór zijn eerste Ctrl+S' }).toBe(true);
     }
     const jobsFor = (log: SaveWorkerTrace[], document: string) => log.flatMap(worker =>
@@ -803,12 +804,13 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       // momentopname hetzelfde bestand, op de aanmaaktijd na.
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
-      expect((await saveWorkerLog()).at(-1)!, 'het gewone document kreeg na openen zijn basis')
+      const workersBefore = await saveWorkerLog();
+      const previousWriter = plainWorkerOf(workersBefore)!;
+      expect(previousWriter, 'het gewone document kreeg na openen zijn basis')
         .toMatchObject({ terminated: false, messages: expect.arrayContaining(['seed', 'started']) });
       const plainId = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
-      const jobsBefore = (await saveWorkerLog()).at(-1)!.posts.filter(post => post.kind === 'job' && post.document === plainId);
-      const workersBefore = await saveWorkerLog();
-      const answersBefore = workersBefore.at(-1)!.messages.length;
+      const jobsBefore = previousWriter.posts.filter(post => post.kind === 'job' && post.document === plainId);
+      const answersBefore = previousWriter.messages.length;
       await watchSaveStatus();
       await page.keyboard.press('Control+s');
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
@@ -816,7 +818,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       const saveWorkers = await saveWorkerLog();
       // Knownbug 1936: de gewone writer houdt zijn worker; alleen na een merge stopt de app hem.
       expect(saveWorkers.length, 'dezelfde opslagworker als bij de vorige gewone opslag').toBe(workersBefore.length);
-      const plainWorker = saveWorkers.at(-1)!;
+      const plainWorker = plainWorkerOf(saveWorkers)!;
+      expect(saveWorkers.indexOf(plainWorker), 'modelopslag vervangt de gewone worker niet').toBe(workersBefore.indexOf(previousWriter));
       expect(plainWorker.messages.slice(answersBefore), 'de gewone writer rekende in de worker').toEqual(['result:writer']);
       const jobsAfter = plainWorker.posts.filter(post => post.kind === 'job' && post.document === plainId);
       expect(jobsAfter.length, 'één nieuwe job voor de bewerkte Ctrl+S').toBe(jobsBefore.length + 1);
@@ -1119,12 +1122,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   const ifcxTask = await editFirstLeafDuration();
   await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
   const ifcxWorkersBefore = await saveWorkerLog();
-  const ifcxAnswersBefore = ifcxWorkersBefore.at(-1)?.messages.length ?? 0;
+  const ifcxAnswersBefore = plainWorkerOf(ifcxWorkersBefore)!.messages.length;
   await watchSaveStatus();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   await expectSavingThenSaved();
-  const ifcxWorker = (await saveWorkerLog()).at(-1)!;
+  const ifcxWorker = plainWorkerOf(await saveWorkerLog())!;
   expect(ifcxWorker.messages.slice(ifcxAnswersBefore).filter(message => message !== 'seed'), 'IFCX rekende in de opslagworker')
     .toEqual(['result:writer']);
   const ifcxSaved = await page.evaluate(async (id) => {
