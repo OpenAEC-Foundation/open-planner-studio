@@ -107,6 +107,7 @@ The list below is a selection, grouped by topic. Where it does not say otherwise
 - **Old or protected .mpp** (error) — *This .mpp file uses an older format (Project 2007 or earlier)…* or *This .mpp file is password-protected…*, both with the advice to export as XML in MS Project and open that file.
 - **Invalid XER file** (error) — one of the *XER…* texts, for example *This is not a valid or supported XER file.* or *The XER file contains a duplicate table.*, with the reason added.
 - **IFC could not be read** (error) — *IFC could not be read* with the reason, in the IFC view.
+- **Could not match work windows to the assignments for IFC resource {resourceGlobalId}.** (error) When opening an IFC file or choosing *Apply* in the IFC view. The notice identifies the resource by its IFC GlobalId.
 - **Recovery** (error) — *Recovered file could not be read*, *Restore failed* and *N recovery files could not be loaded and were skipped.* When recovering after an unexpected shutdown.
 - **Branch saved as template** (info) — *Branch saved as template '{name}'*.
 - **Message from an extension** (info, or error if the extension reports an error) — *Extension {name}: {message}*. An extension may show at most three new ones per 10 seconds, so it does not fill the stack. If a step of an extension's guide fails, it says *A step from the extension {name} failed. The guide continues.*, and if a project file of an extension cannot be opened, *The project file {file} from the extension {name} could not be opened.* Both are errors.

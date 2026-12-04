@@ -546,7 +546,7 @@
       "onBars": "On the bars",
       "names": "Task names next to the bars",
       "dates": "Dates next to the bars",
-      "datesSub": "Start date to the left, finish date to the right of the bar",
+      "datesSub": "One label per bar: name | start to finish, inside the bar if it fits, otherwise after it",
       "completion": "Progress in the bar",
       "completionSub": "The finished part, dark in the bar",
       "criticalSub": "Critical relation lines in red, and the critical path in the legend. You choose the colour of the bars under Bar colours.",
