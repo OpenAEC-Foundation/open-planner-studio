@@ -659,8 +659,10 @@ try {
   });
 
   await checkLifecycle('volledige modelexport bouwt geen hernoemindex en draagt haar bytes over', async () => {
+    await app.getState().openOpenedFile({ name: 'verse-exportbron.ifc', content: '', bytes: foreign, ref: null });
+    const exportDocument = app.getState().activeDocumentId;
+    assert.notEqual(exportDocument, coldDocument);
     const source = app.getState().ifcSource!;
-    const currentPort = ports.at(-1)!;
     const target = join(fileDirectory, 'volledige-modelkopie.ifc');
     app.getState().updateTask(leaf.id, { description: 'Bewerking die de volledige export gebruikt' });
     const restoreDialog = internals.invoke, refAt = StepIndex.prototype.refAt;
@@ -673,14 +675,17 @@ try {
     try {
       const exported = await app.getState().exportAs('ifc');
       assert.ok(exported.ok && !exported.cancelled);
+      assert.equal(app.getState().ifcSource, source);
+      const currentPort = ports.at(-1)!;
+      assert.equal(currentPort.requests.at(-1)?.job.kind, 'merge');
+      assert.deepEqual([built, currentPort.sentBack.at(-1)?.byteLength], [0, 0]);
+      assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, true);
     } finally {
       internals.invoke = restoreDialog;
       StepIndex.prototype.refAt = refAt;
-      app.getState().updateTask(leaf.id, { description: source.opened!.tasks.find(task => task.id === leaf.id)?.description });
+      app.getState().closeDocument(exportDocument);
+      await app.getState().switchDocument(coldDocument);
     }
-    assert.equal(app.getState().ifcSource, source);
-    assert.deepEqual([built, currentPort.sentBack.at(-1)?.byteLength], [0, 0]);
-    assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, true);
   });
 
   await checkLifecycle('AutoSave bevestigt de compacte kandidaat van een inactief model', async () => {
@@ -773,9 +778,13 @@ try {
     const copyJob = { kind: 'merge', checkRename: true, source, input: buildWriteIFCInput(app.getState(), 'merge') } as const;
     assert.equal((await saveWorker.compute(copyJob, undefined, coldDocument)).prepared?.source.renameProof?.checked, 'rename');
     app.getState().updateTask(leaf.id, { description: 'Volledige kopie tijdens wachtende kandidaat' });
-    const fullCopy = await saveWorker.compute({ ...copyJob, input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, coldDocument);
-    assert.equal(fullCopy.prepared?.source.renameProof?.checked, 'full');
-    assert.equal(currentPort.sentBack.at(-1)?.byteLength, 0);
+    const { response, transfer } = await handleIfcSaveRequest({ id: 12, job: { ...copyJob, document: coldDocument,
+      source: structuredClone(source), input: buildWriteIFCInput(app.getState(), 'merge') } }, currentPort.mirrors);
+    assert.ok('result' in response && response.result.kind === 'merge');
+    const sentBytes = response.result.prepared.bytes;
+    const fullCopy = structuredClone(response.result, { transfer });
+    assert.equal(fullCopy.prepared.source.renameProof?.checked, 'full');
+    assert.equal(sentBytes.byteLength, 0);
     assert.equal(currentPort.mirrors.renames.get(coldDocument)?.candidate, candidate);
     saveWorker.compute.finishRename!(coldDocument, undefined, firstCandidate);
     saveWorker.compute.finishRename!(coldDocument, firstCandidate);
