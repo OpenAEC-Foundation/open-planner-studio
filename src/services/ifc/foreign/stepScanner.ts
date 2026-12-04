@@ -110,6 +110,7 @@ export interface StepIndexData {
 }
 
 export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
 
 export class StepIndex {
   readonly #bytes: Uint8Array;
@@ -170,15 +171,22 @@ export class StepIndex {
   }
 
   static {
-    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
-      stepIndexDataForComparison = index => ({
-        kind: index.#kind, start: index.#start, end: index.#end, entStart: index.#entStart, typeCode: index.#typeCode,
-        typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+    stepIndexData = (index, offset) => {
+      const moveQuotes = (modes: ReadonlyMap<number, boolean> | undefined) =>
+        offset && modes?.size ? new Map(Array.from(modes, ([at, mode]) => [offset(at), mode])) : modes;
+      return {
+        kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
+        end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
+        typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
         outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
         inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
         lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
-        literalQuotes: index.literalQuotes, entityQuoteModes: index.#entityQuoteModes, confirmedDialects: index.#confirmedDialects,
-      });
+        literalQuotes: index.literalQuotes, entityQuoteModes: moveQuotes(index.#entityQuoteModes),
+        confirmedDialects: moveQuotes(index.#confirmedDialects),
+      };
+    };
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+      stepIndexDataForComparison = stepIndexData;
     }
   }
 

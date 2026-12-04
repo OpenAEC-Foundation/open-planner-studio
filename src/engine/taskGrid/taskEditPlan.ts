@@ -128,11 +128,11 @@ function cloneTaskForEdit(task: Task): Task {
   return {
     ...task,
     time: { ...task.time },
-    activityCodes: task.activityCodes ? { ...task.activityCodes } : undefined,
-    customFields: task.customFields ? { ...task.customFields } : undefined,
-    notes: task.notes ? task.notes.map(note => ({ ...note })) : undefined,
-    constraint: task.constraint ? { ...task.constraint } : undefined,
-    constraint2: task.constraint2 ? { ...task.constraint2 } : undefined,
+    ...(task.activityCodes ? { activityCodes: { ...task.activityCodes } } : {}),
+    ...(task.customFields ? { customFields: { ...task.customFields } } : {}),
+    ...(task.notes ? { notes: task.notes.map(note => ({ ...note })) } : {}),
+    ...(task.constraint ? { constraint: { ...task.constraint } } : {}),
+    ...(task.constraint2 ? { constraint2: { ...task.constraint2 } } : {}),
   };
 }
 

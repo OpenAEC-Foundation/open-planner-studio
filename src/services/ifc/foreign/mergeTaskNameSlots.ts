@@ -11,6 +11,20 @@ export interface StepSlotRewrite {
 
 const encode = new TextEncoder();
 
+export function writeTaskNameRanges(source: Uint8Array, rewrites: readonly StepSlotRewrite[]): Uint8Array {
+  const bytes = new Uint8Array(source.length + rewrites.reduce((length, part) => length + part.bytes.length - (part.end - part.start), 0));
+  let from = 0, to = 0;
+  for (const part of rewrites) {
+    bytes.set(source.subarray(from, part.start), to);
+    to += part.start - from;
+    bytes.set(part.bytes, to);
+    from = part.end;
+    to += part.bytes.length;
+  }
+  bytes.set(source.subarray(from), to);
+  return bytes;
+}
+
 export function stepSlotRewrite(source: Uint8Array, index: StepIndex, chunk: number, position: number,
   before: string, token: string): StepSlotRewrite | undefined {
   const prefix = encode.encode(`#${index.id(chunk)}=${index.type(chunk)}(`);
