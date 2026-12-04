@@ -1,12 +1,11 @@
 import { freeze } from 'immer';
-import type { MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 
 type Fields = Readonly<Record<string, unknown>>;
 
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-  readonly mergeSource?: { readonly key: string; readonly proof?: MergeBaseline };
+  readonly mergeSource?: string;
 }
 
 export interface ElementChange {

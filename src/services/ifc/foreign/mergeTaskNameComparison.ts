@@ -6,7 +6,6 @@ import { hasOwnOrigin } from './classify';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import type { IfcEdit } from './mergeEditIntent';
-import { MERGE_BASELINE_CLOCK } from './mergeWriter';
 import { skipBlank, skipQuotedOrComment, StepIndex } from './stepScanner';
 
 type Refusal = { readonly kind: 'existing-writer'; readonly reason: 'edit' | 'source' | 'projection' | 'clock' };
@@ -66,7 +65,7 @@ function nameSlot(source: Uint8Array, index: StepIndex, chunk: number, position:
 export function writeTaskNameCandidate(
   base: TaskNameComparisonSource, edits: readonly IfcEdit[], writtenAt: number,
 ): TaskNameCandidate | Refusal {
-  if (writtenAt !== MERGE_BASELINE_CLOCK) return { kind: 'existing-writer', reason: 'clock' };
+  if (writtenAt !== Date.now()) return { kind: 'existing-writer', reason: 'clock' };
   const [edit] = edits;
   const [collection, target, field] = edit?.path ?? [];
   if (edits.length !== 1 || edit?.kind !== 'set' || edit.path.length !== 3 || collection !== 'tasks'
