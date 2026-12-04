@@ -155,7 +155,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const pendingRenameAppends = new Map<string, string>();
   const readyRenames = new Map<string, RenameProof>();
   const renameCandidates = new Map<string, RenameProof>();
-  let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
+  const boundScans = new Map<string, { readonly source: IfcSource; readonly opening: number }>();
+  let retainedOpening: { readonly bytes: Uint8Array; readonly id: number } | undefined;
   let openingBinding: OpeningBinding | undefined;
 
   const stopTransport = (reason: Error) => {
@@ -165,14 +166,19 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     generation++;
     sent.clear();
     streams.clear();
-    openedScans = new WeakMap();
     retainedSourceScans.clear();
     pendingRenameAppends.clear();
+    boundScans.clear();
+    retainedOpening = undefined;
     current?.transport.close(reason);
   };
   const stopIfCurrent = (t: SaveTransport, reason: Error) => {
     if (connection?.transport !== t) return;
     stopTransport(reason);
+  };
+  const releaseSourceScan = (current: Connection, document: string, opening: number) => {
+    try { current.port.postMessage({ forgetSourceScan: { document, opening } } satisfies IfcSaveWorkerRequest); }
+    catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
   const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
@@ -465,50 +471,54 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const releaseOpening = (bytes: Uint8Array, expected?: number) => {
-    const entry = openedScans.get(bytes);
-    if (!entry || (expected !== undefined && entry.id !== expected)) return;
-    openedScans.delete(bytes);
-    const current = connection;
-    if (!current || generation !== entry.generation) return;
-    try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
-    catch (error) { stopIfCurrent(current.transport, error as Error); }
-  };
-  const scanOpening = (bytes: Uint8Array) => {
-    if (disposed || openingBinding || queue.isBusy()) return Promise.resolve(undefined);
+  const scanIfcForSave: ScanIfcForSave = bytes => {
+    if (disposed || retainedOpening || openingBinding || queue.isBusy()) return Promise.resolve(undefined);
     return queue.run(async () => {
+      const current = ensureConnection(false);
+      if (!current) return undefined;
       try {
-        const current = ensureConnection(false);
-        if (!current) return undefined;
         const result = await current.transport.ask({ scanOpen: bytes },
           data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
           { limitMs: saveTimeoutForBytes(bytes.byteLength) });
-        const entry = { id: result.id, generation };
-        openedScans.set(bytes, entry);
-        return { outcome: result.openScan, sha256: result.sha256, release: () => releaseOpening(bytes, entry.id) };
-      } catch {
+        if (connection !== current) return undefined;
+        const entry = { bytes, id: result.id };
+        retainedOpening = entry;
+        return { outcome: result.openScan, sha256: result.sha256, release: () => {
+          if (retainedOpening !== entry) return;
+          retainedOpening = undefined;
+          try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
+          catch (error) { stopIfCurrent(current.transport, error as Error); }
+        } };
+      } catch (error) {
+        stopIfCurrent(current.transport, error as Error);
         return undefined;
       }
     });
   };
-  const scanIfcForSave: ScanIfcForSave = Object.assign(scanOpening, { release: releaseOpening });
 
 
   const bindOpeningSource: NonNullable<IfcSaveWorker['bindOpeningSource']> = async (document, source) => {
-    const opening = openedScans.get(source.bytes);
+    const opening = retainedOpening;
     const current = connection;
-    if (!current || openingBinding || queue.isBusy() || opening?.generation !== generation) return false;
-    openedScans.delete(source.bytes);
+    if (!current || openingBinding || queue.isBusy() || opening?.bytes !== source.bytes) return false;
+    retainedOpening = undefined;
+    const openingGeneration = generation;
     const version = forgets.get(document);
     const { bytes, ...metadata } = source;
     const ready: Promise<boolean> = current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
       data => 'openingProof' in data ? data : undefined, { limitMs: saveTimeoutForBytes(bytes.byteLength) }).then(result => {
-      if (connection !== current || forgets.get(document) !== version) return false;
+      if (connection !== current) return false;
+      if (forgets.get(document) !== version) {
+        if (result.retainedSourceScan) releaseSourceScan(current, document, opening.id);
+        return false;
+      }
+      if (result.retainedSourceScan) boundScans.set(document, { source, opening: opening.id });
       if (result.retainedSourceScan && source.buildingModel && source.opened?.tasks.length === 0 && !source.classes.includes(1)) {
         retainedSourceScans.set(document, source);
       }
       if (!result.openingProof || readyRenames.has(document)) return false;
-      readyRenames.set(document, { source, index: unpackOpeningProof(result.openingProof, result.openingProjection), fromOpen: true, opening });
+      readyRenames.set(document, { source, index: unpackOpeningProof(result.openingProof, result.openingProjection), fromOpen: true,
+        opening: { id: opening.id, generation: openingGeneration } });
       return true;
     }).catch(error => {
       stopIfCurrent(current.transport, error as Error);
@@ -552,6 +562,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const forgetRename = (document: string, keep?: IfcSource) => {
     if (retainedSourceScans.get(document) !== keep) retainedSourceScans.delete(document);
     if (openingBinding?.document === document && openingBinding.source !== keep) stopTransport(stoppedError());
+    const scan = boundScans.get(document);
+    if (scan && scan.source !== keep) {
+      boundScans.delete(document);
+      if (connection) releaseSourceScan(connection, document, scan.opening);
+    }
     if (readyRenames.get(document)?.source !== keep) readyRenames.delete(document);
     if (renameCandidates.get(document)?.source !== keep) renameCandidates.delete(document);
     forgets.set(document, (forgets.get(document) ?? 0) + 1);

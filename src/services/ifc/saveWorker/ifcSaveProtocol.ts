@@ -37,6 +37,7 @@ type BindOpeningRequest = { readonly id: number; readonly bindOpening: {
 type CompleteAppendRequest = { readonly id: number; readonly completeAppend: { readonly document: string; readonly sha256: string } };
 type DiscardAppend = { readonly discardAppend: { readonly document: string; readonly sha256: string } };
 type ForgetOpening = { readonly forgetOpening: number };
+type ForgetSourceScan = { readonly forgetSourceScan: { readonly document: string; readonly opening: number } };
 type SourceIdentity = { readonly document: string; readonly source: IfcSource; readonly index: RenameIndex;
   readonly fromOpen?: true; readonly keepRenameCandidate?: true };
 type RenameSaveRequest = { readonly id: number; readonly rename: (SourceIdentity | {
@@ -60,7 +61,7 @@ export interface InputPart {
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
 export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ProjectSettingsSaveRequest | PlanningSaveRequest | ScanOpenRequest | BindOpeningRequest | CompleteAppendRequest | DiscardAppend
-  | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
+  | IfcSeedRequest | IfcForgetRequest | ForgetOpening | ForgetSourceScan;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -290,7 +291,7 @@ export async function recoverPlacedAppend(job: Extract<IfcSaveJob, { kind: 'merg
     get bytes() { return prepared.bytes; }, recoveryPlan: preview.recoveryPlan };
 }
 
-export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | DiscardAppend, mirrors: WorkerMirrors): void {
+export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | ForgetSourceScan | DiscardAppend, mirrors: WorkerMirrors): void {
   if ('seed' in request) {
     try {
       receivePart(mirrors, request.seed, request.part);
@@ -303,6 +304,11 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
     mirrors.sourceScans.delete(request.forget);
     mirrors.pendingAppends.delete(request.forget);
     mirrors.delete(request.forget);
+    return;
+  }
+  if ('forgetSourceScan' in request) {
+    const { document, opening } = request.forgetSourceScan;
+    if (mirrors.sourceScans.get(document)?.id === opening) mirrors.sourceScans.delete(document);
     return;
   }
   if ('forgetOpening' in request) {

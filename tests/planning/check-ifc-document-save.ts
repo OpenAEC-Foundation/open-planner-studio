@@ -21,6 +21,7 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import { computeIfcOutputHere, prepareIfcOutput, IfcWriteBlockedError, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { createIfcSaveWorker, type IfcSaveWorkerOptions } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { followActivation } from './openingActivation';
 import { documentContentOf, saveStatusOf } from '@/state/documentSaveState';
 import { registerDialog } from '@/state/dialogStack';
 import { refusedWriteTarget, ifcFullWriteBlocked, ifcSaveBlocked } from '@/state/ifcForeignGuard';
@@ -1168,6 +1169,7 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
   const worker = saveWorker('auto', { reuseMergeSource: true });
   const { createAppStoreContext } = await loadStore();
   const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.client.scanIfcForSave });
+  const activation = await followActivation(store, worker.client);
   const unregister = recoveryRounds(store);
   const getFile = FakeHandle.prototype.getFile;
   let bytesRead = 0;
@@ -1185,9 +1187,9 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
     await store.getState().openOpenedFile(await openedFromFile(await readTarget(), ref, { binaryExtensions: ['ifc'] }));
     bytesRead = 0;
     const state = store.getState();
-    const { activeDocumentId, ifcSource } = state;
+    const { ifcSource } = state;
     assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
-    assert.equal(await worker.client.bindOpeningSource!(activeDocumentId, ifcSource), false);
+    assert.equal(await activation.proof(), false);
     cacheIfcModelBlob(ifcSource.bytes);
     const planning = generateBenchmarkProject(100, { seed: 0x5eed });
     state.applyProjectEdit({
@@ -1221,6 +1223,7 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
     }
   } finally {
     FakeHandle.prototype.getFile = getFile;
+    activation.stop();
     worker.client.dispose();
     unregister();
     handleFiles.delete(name);
@@ -1239,6 +1242,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
     const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
     const worker = saveWorker('auto', { reuseMergeSource: true });
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.client.scanIfcForSave });
+    const activation = await followActivation(store, worker.client);
     const unregister = recoveryRounds(store);
     let finalize: (() => void) | undefined;
     handleFiles.set(name, raw);
@@ -1248,7 +1252,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
       await store.getState().openOpenedFile(await openedFromFile(file, { kind: 'handle', handle }, { binaryExtensions: ['ifc'] }));
       const state = store.getState();
       const opening = state.ifcSource!;
-      assert.equal(await worker.client.bindOpeningSource!(state.activeDocumentId, opening), false);
+      assert.equal(await activation.proof(), false);
       cacheIfcModelBlob(opening.bytes);
       const planning = generateBenchmarkProject(100, { seed: 0x5eed });
       state.applyProjectEdit({ ...planning,
@@ -1321,6 +1325,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
       if (mode === 'opeenvolgend' || mode === 'direct') outputs.push(fileOf(name));
     } finally {
       worker.client.dispose();
+      activation.stop();
       unregister();
       handleFiles.delete(name);
       handleFaults.delete(name);
@@ -4026,11 +4031,12 @@ async function openProvenAutoSave() {
   handleFaults.set(name, { lastModified: 1_055 });
   const { createAppStoreContext } = await loadStore();
   const { store } = createAppStoreContext({ ifcSaveCompute: sw.compute, scanIfcForSave: sw.client.scanIfcForSave });
+  const activation = await followActivation(store, sw.client);
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile(await openedFromFile(await handle.getFile(), { kind: 'handle', handle }, { binaryExtensions: ['ifc'] }));
   const { activeDocumentId: id, ifcSource: source } = store.getState();
   assert(source);
-  assert(await sw.client.bindOpeningSource!(id, source), 'de geopende bron heeft bewijs voor hernoemen');
+  assert(await activation.proof(), 'de geopende bron heeft bewijs voor hernoemen');
   return { store, name, sw, id, source, task: leaf(store).id };
 }
 
