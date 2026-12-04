@@ -73,6 +73,9 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
     expect(forbidden, 'verboden modules in de worker, statisch of dynamisch').toEqual([]);
     const factoryChunks = [...modules].find(([path]) => path.endsWith('src/state/appStoreFactory.ts'))?.[1];
     expect([...(factoryChunks ?? [])], 'de storefabriek wordt pas dynamisch geladen bij de mergecontrole').toEqual(['dynamisch']);
+    const mergeWriterChunks = [...modules].find(([path]) => path.endsWith('src/services/ifc/foreign/mergeWriter.ts'))?.[1];
+    expect([...(mergeWriterChunks ?? [])], 'de mergewriter wordt pas dynamisch geladen bij een mergejob').toEqual(['dynamisch']);
+    expect([...modules.keys()].some(path => path.endsWith('src/services/ifc/foreign/mergeErrors.ts')), 'de mergefout reist mee').toBe(true);
     expect([...modules.keys()].some(path => path.endsWith('src/state/appStore.ts')), 'de singleton niet').toBe(false);
     expect([...modules.keys()].some(path => path.endsWith('node_modules/zustand/esm/vanilla.mjs')), 'zustand zonder React').toBe(true);
 
