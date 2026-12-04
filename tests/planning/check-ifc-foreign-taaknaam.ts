@@ -471,7 +471,10 @@ try {
     }
   }
   const nativeJobs = ports.slice(ports.indexOf(openingPort)).flatMap((port, i) => port.requests.slice(i === 0 ? openingRequest : 0));
-  assert.deepEqual(nativeJobs.map(({ id: _id, ...request }) => Object.keys(request)), [['scanOpen'], ['bindOpening'], ['rename'], ['rename']]);
+  assert.deepEqual(nativeJobs.map(({ id: _id, ...request }) => Object.keys(request)), [
+    ['scanOpen'], ['bindOpening'], ['rename'],
+    ['scanOpen'], ['bindOpening'], ['rename'],
+  ]);
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
 
   for (const action of ['bewijs', 'weigering', 'wissel', 'sluiten'] as const) {
