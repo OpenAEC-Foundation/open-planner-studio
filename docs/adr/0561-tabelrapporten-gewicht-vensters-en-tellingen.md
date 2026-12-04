@@ -48,12 +48,14 @@ gelijkmatig over het werk van de taak.
   met de lus over contouren en onderbrekingen: op elk moment blijft het geplande bedrag gelijk na een onderbreking en na
   gereedmelden.
 - Een bewaarde baseline is exact: een taak die er niet in staat, telt op de geplande lijn niet mee, en een rij zonder
-  verdeling had toen geen kosten. 100 % blijft het huidige totaal; zijn de kosten sindsdien veranderd, dan eindigt de
+  verdeling had toen geen kostenboekingen. Hieven de boekingen van een taak elkaar tot nul op, dan bewaart de rij een
+  verdeling van nullen (reviewronde 9), zodat de baseline niet als oude baseline geldt. 100 % blijft het huidige totaal; zijn de kosten sindsdien veranderd, dan eindigt de
   geplande lijn boven of onder 100 %.
 - **Zonder bewaarde verdeling is gepland een schatting.** Heeft geen enkele rij van de baseline een verdeling
   (`baselineHasCosts`: een baseline van vóór deze wijziging, uit MSPDI, P6 of MPP, of van een project zonder kosten), dan
-  spreidt de curve per taak de huidige kosten gelijk over de werktijd tussen de bewaarde start en het bewaarde einde
-  (`plannedEstimate`). Legenda (*Gepland (baseline, schatting)*) en voetnoot zeggen dat, in browser en PDF.
+  spreidt de curve per taak met een baselinerij de huidige kosten gelijk over de werktijd tussen de bewaarde start en
+  het bewaarde einde, in de werkmaat van de taak (uren bij een taak in uren, werkdagen bij *Duur in werkdagen*); een
+  mijlpaal telt haar bedrag op het bewaarde moment (`plannedEstimate`). Legenda (*Gepland (baseline, schatting)*) en voetnoot zeggen dat, in browser en PDF.
 - De verdeling reist mee: IFC in de JSON van `OPS_Baselines` (een onleesbare `costCurve` leest zonder), IFCX als
   optioneel veld van de baselinerij (`BASELINE_TASK_KEYS_CARRIED`) in profiel `1.3.0`; zonder verdeling blijven
   profiel en schema van vóór #1295 en schrijft IFCX dezelfde bytes, zodat bestaande bestanden ongewijzigd lezen

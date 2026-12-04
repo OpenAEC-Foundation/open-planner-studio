@@ -267,7 +267,7 @@ const MINUTE_DIGITS = 1e3;
 const COST_DIGITS = 1e4;
 
 export function toBaselineCostCurve(curve: CostCurve): BaselineCostCurve | undefined {
-  if (curve.at.length === 0 || !curve.value.some(v => v !== 0)) return undefined;
+  if (curve.at.length === 0) return undefined;
   const fromMs = Math.floor(curve.at[0] / MS_PER_MIN) * MS_PER_MIN;
   const points = curve.at.flatMap((x, i) => [
     Math.round(((x - fromMs) / MS_PER_MIN) * MINUTE_DIGITS) / MINUTE_DIGITS,

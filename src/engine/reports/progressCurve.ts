@@ -386,7 +386,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
       if (!row) return costs ? undefined : early(it);
       const w = win(row.start, row.finish);
       if (!w) return undefined;
-      const fraction = elapsedIn(w, it);
+      const fraction = it.cost ? (day: string, m?: Date) => workFraction(it, w, day, m) : elapsedIn(w, it);
       return overWindow(w, it.weight, (day, m) => it.weight * fraction(day, m));
     }));
   };

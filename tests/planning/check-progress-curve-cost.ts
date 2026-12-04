@@ -825,6 +825,74 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
 }
 
 {
+  freshProject('Reviewronde 9: kosten die elkaar opheffen blijven een bewaarde verdeling');
+  setWorkWeek();
+  const T = hourTask('T plus en min', 960);
+  const R = rate('Timmerman', 10);
+  const Q = rate('Korting', -10);
+  S().assignResource(T, R, 1);
+  S().assignResource(T, Q, 1);
+  S().runCPM();
+  near('ronde 9: netto nul bij het opslaan', costsOf(ctxOf()).byTask.get(T)?.total, 0);
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  const saved = S().baselines[0].tasks.find(row => row.taskId === T)!.costCurve;
+  ok('ronde 9: de verdeling van nul is bewaard', saved !== undefined && saved.points.length > 0);
+  ok('ronde 9: de validator neemt een verdeling van nul aan', isBaselineCostCurve(saved));
+  eq('ronde 9: baseline telt als bewaard', baselineHasCosts(S().baselines[0]), true);
+  const ifc = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  eq('ronde 9: IFC houdt de verdeling van nul', JSON.stringify(ifc.baselines?.[0].tasks[0].costCurve), JSON.stringify(saved));
+  const ifcx = readIfcx(new TextEncoder().encode(writeIfcx(buildWriteIFCInput(S(), 'planOnly'))));
+  eq('ronde 9: IFCX houdt de verdeling van nul', JSON.stringify(ifcx.baselines?.[0].tasks[0].costCurve), JSON.stringify(saved));
+  S().unassignResource(S().assignments.find(a => a.resourceId === Q)!.id);
+  S().runCPM();
+  const r = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
+  near('ronde 9: zonder korting blijft Gepland op 0 %', endsAt100(r.plannedCurve), 0);
+  eq('ronde 9: geen schatting', r.plannedEstimate, false);
+  const U = hourTask('U zonder boekingen', 480);
+  S().runCPM();
+  S().saveBaseline('B1');
+  eq('ronde 9: een taak zonder kostenboekingen krijgt geen verdeling', S().baselines[1].tasks.find(row => row.taskId === U)!.costCurve, undefined);
+}
+
+{
+  freshProject('Reviewronde 9: schatting volgt de werkmaat van de taak');
+  setWorkWeek(band(480, 720));
+  const H = hourTask('H twaalf uur', 720);
+  S().assignResource(H, rate('Timmerman', 12.5), 1);
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  const at = '2026-09-07T12:00';
+  const ctx = { ...ctxOf(), statusDate: at };
+  const legacy = { ...ctx, baseline: { ...ctx.baseline!, tasks: ctx.baseline!.tasks.map(({ costCurve: _drop, ...row }) => row) } };
+  near('ronde 9: totaal 150', costsOf(ctx).total, 150);
+  const r = computeProgressCurve(legacy, costOptions(legacy));
+  eq('ronde 9: schatting', r.plannedEstimate, true);
+  near('ronde 9: na 4 van 12 werkuren 50 van 150', r.cost?.planned, 50);
+  near('ronde 9: bewaarde verdeling geeft hetzelfde', computeProgressCurve(ctx, costOptions(ctx)).cost?.planned, 50);
+  near('ronde 9: werkdagen houden hun dagtelling', computeProgressCurve(legacy).plannedPct, 50);
+}
+
+{
+  freshProject('Reviewronde 9: mijlpaal in de schatting');
+  setWorkWeek();
+  const M = S().addTask({ name: 'M oplevering', isMilestone: true });
+  const K = S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+  S().assignResource(M, K, 1, undefined, 100);
+  S().runCPM();
+  const at = '2026-09-07T12:00';
+  const base = ctxOf();
+  const legacy: Baseline = { id: 'b', name: 'B0', createdAt: '2026-09-01T00:00:00Z', projectEnd: at, projectDuration: 0, tasks: [{ taskId: M, start: at, finish: at, duration: 0, isMilestone: true }] };
+  const atMoment = { ...base, statusDate: at, baseline: legacy };
+  const r = computeProgressCurve(atMoment, costOptions(atMoment));
+  eq('ronde 9: mijlpaal-schatting', r.plannedEstimate, true);
+  near('ronde 9: op het bewaarde moment telt het hele bedrag', r.cost?.planned, 100);
+  const before = { ...atMoment, statusDate: '2026-09-07T11:59' };
+  near('ronde 9: een minuut ervoor nog niets', computeProgressCurve(before, costOptions(before)).cost?.planned, 0);
+}
+
+{
   freshProject('Huidige curve = geboekte belasting');
   setWorkWeek();
   const T = hourTask('T contour met pauze', 1440);
