@@ -6,7 +6,7 @@ import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { MS_PER_DAY, parseInstant } from '@/utils/dateUtils';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
-import type { ElementLink } from '../foreign/elementLinks';
+import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ALL_RECORDED_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
 import { emptyTask, derivedTaskStatus, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
 import { childrenInPlace } from './childOrder';

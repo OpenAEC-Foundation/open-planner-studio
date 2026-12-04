@@ -1,0 +1,37 @@
+import type { Project } from '@/types/project';
+import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
+import type { CustomTaskType } from '@/types/task';
+import type { RecordedSourceFormat } from '@/services/importTypes';
+import type { BaselineSetReadTarget, BaselineSetWriteSource } from './baselineFields';
+
+export interface PlanningStructure {
+  activityCodeTypes: ActivityCodeType[];
+  customFieldDefs: CustomFieldDef[];
+  customTaskTypes: CustomTaskType[];
+}
+
+export interface DocumentWriteSource extends BaselineSetWriteSource {
+  readonly formatVersion: string;
+  readonly project: Project;
+  readonly projectPath: string;
+  readonly projectCalendarPath: string;
+  readonly workplanPath: string;
+  readonly timeModel?: string;
+  readonly minuteModelPending: boolean;
+  readonly importPristine: boolean;
+  readonly literalCalendarPaths: readonly string[];
+  readonly structure: Readonly<PlanningStructure>;
+  readonly recordedSourceFormat?: RecordedSourceFormat;
+}
+
+export interface DocumentReadTarget extends BaselineSetReadTarget {
+  readonly project: Project;
+  readonly projectPath: string;
+  calendarPath: string;
+  timeModel?: string;
+  minuteModelPending: boolean;
+  importPristine: boolean;
+  literalCalendarPaths: string[];
+  structure: PlanningStructure;
+  recordedSourceFormat?: RecordedSourceFormat;
+}

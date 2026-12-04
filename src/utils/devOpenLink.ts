@@ -3,7 +3,7 @@ import i18n from '@/i18n/config';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { useAppStore } from '@/state/appStore';
 import { openedFromFile } from '@/services/fileAccess/webBackend';
-import type { OpenedFile } from '@/services/fileAccess';
+import type { OpenedFile } from '@/services/fileAccess/fileAccessTypes';
 import { binaryExtensions, readOptionsFor } from '@/services/formatRegistry';
 import type { RibbonTab } from '@/state/slices/types';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';

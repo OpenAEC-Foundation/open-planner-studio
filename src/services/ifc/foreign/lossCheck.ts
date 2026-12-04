@@ -1,3 +1,5 @@
+import type { OutLine } from './outLine';
+export type { OutLine } from './outLine';
 /**
  * De verliesbewaking van de merge-writer: de leesverliestoets (#804 fase 1b; fixronde 2 tot en met 4 van #867).
  *
@@ -115,18 +117,10 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
-import type { MergePhase2Kind } from './mergeWriter';
+import type { MergePhase2Kind } from './mergePhase2Kind';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
-
-/** Een regel van de writer, ontleed. */
-export interface OutLine {
-  readonly id: number;
-  readonly type: string;
-  readonly args: readonly string[];
-  readonly literalQuoteArgs?: ReadonlySet<number>;
-}
 
 /** Wat de bewaking meldt. Bij `niet-gedragen` staat het verschil erbij (`diff`). */
 interface LossFinding { kind: MergePhase2Kind; chunk: number; detail: string; diff?: LossDiff }

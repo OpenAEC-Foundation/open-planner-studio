@@ -28,8 +28,6 @@ import {
   explainBackwardActualPinEligibility,
   explainCompletedXerLoeActualFinishEligibilityResolved,
   explainP6CompletedLateRemainingWindowEligibilityResolved,
-  type CpmBackwardActualPinDecision,
-  type CpmDisplayActualLateDecision,
 } from './p6CompletedRouteTrace';
 import { explainOpenXerLoeTargetSpanEligibilityResolved } from './p6OpenLoeTargetSpanTrace';
 import {
@@ -40,90 +38,11 @@ import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/duratio
 import { isFiniteNumber } from '@/utils/guards';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 
+import type { CPMResult, CpmLateFinishSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, TaskDateDriver, CPMTaskResult, ScheduleErrorInfo } from './cpmResultTypes';
+export type { CPMResult, CpmProjectEndSource, CpmFreeFloatSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, CPMTaskResult, ScheduleErrorCode, ScheduleErrorInfo } from './cpmResultTypes';
 const EXTERNAL_SEQUENCE_TYPE: Record<ExternalLink['relType'], Sequence['type']> = {
   FS: 'FINISH_START', SS: 'START_START', FF: 'FINISH_FINISH', SF: 'START_FINISH',
 };
-
-export interface CPMResult {
-  tasks: Map<string, CPMTaskResult>;
-  criticalPath: string[];
-  backwardFloatTrace?: CpmBackwardFloatTrace;
-  plannedFloorTraceByTaskId?: Readonly<Record<string, CPMPlannedFloorTrace>>;
-  dateDriverByTaskId?: Record<string, TaskDateDriver>;
-  remainingStartByTaskId?: Record<string, string>;
-  drivingSequenceIds: string[];
-  drivingUnknown?: true;
-  sequenceFreeFloat: Record<string, number>;
-  truncatedLeadSequenceIds: string[];
-  violatedConstraintTaskIds: string[];
-  missedDeadlineTaskIds: string[];
-  outOfSequenceSequenceIds: string[];
-  nearCriticalTaskIds: string[];
-  criticalPaths: string[][];
-  floatPathByTask: Record<string, number>;
-  hammockNoFinishDriverTaskIds: string[];
-  cappedTaskIds?: string[];
-  externalSuccessorViolations?: { taskId: string; linkId: string }[];
-  externalLagCalendarFallbackTaskIds?: string[];
-  droppedSequenceIds?: string[];
-  projectEnd: string;
-  projectDuration: number;
-  error?: string;
-  errorInfo?: ScheduleErrorInfo;
-  cycleTaskIds?: string[];
-}
-
-export type CpmProjectEndSource =
-  | 'maxEarlyFinish'
-  | 'completedDisplayWindow'
-  | 'useProjectEndDateForFloat';
-
-type CpmLateFinishSource =
-  | 'projectEnd'
-  | 'successorConstraint'
-  | 'completedRemainingWindow';
-
-type CpmLateStartSource =
-  | 'subDuration'
-  | 'subRemainingDuration'
-  | 'completedRemainingWindow';
-
-export type CpmFreeFloatSource =
-  | 'derivedFromSuccessor'
-  | 'projectEndFinishMilestoneBoundary'
-  | 'clampedZero';
-
-export interface CpmTaskBackwardFloatTrace {
-  lateFinishSource: CpmLateFinishSource;
-  lateStartSource: CpmLateStartSource;
-  freeFloatSource: CpmFreeFloatSource;
-  displayActualLate: boolean;
-  completedWindow: P6CompletedWindowDecision;
-  backwardActualPin: CpmBackwardActualPinDecision;
-  displayActualLateDecision: CpmDisplayActualLateDecision;
-}
-
-export interface CpmBackwardFloatTrace {
-  projectEndSource: CpmProjectEndSource;
-  byTaskId: Record<string, CpmTaskBackwardFloatTrace>;
-}
-
-export interface CPMPlannedFloorTrace {
-  preFloorEarlyStart: string;
-  preFloorEarlyFinish: string;
-  targetStart: string;
-  targetFinish: string;
-  plannedWindowIsLater: boolean;
-  floorApplied: boolean;
-  boundarySource: 'project-start' | 'relationship' | 'relationship:p6-predecessor-finish-boundary';
-  boundarySequenceId?: string;
-  boundaryPredecessorTaskCode?: string;
-}
-
-type TaskDateDriver =
-  | { kind: 'relation'; predecessorIds: string[] }
-  | { kind: 'constraint' | 'ownStart' | 'plannedStart' | 'projectStart' | 'statusDate' | 'leveling'
-    | 'progress' | 'manual' | 'hammock' | 'other' };
 
 const DRIVER = {
   constraint: { kind: 'constraint' },
@@ -181,21 +100,6 @@ export function resolveEffectiveLagDays(seq: Sequence, predTask: Task, hoursPerD
   return days;
 }
 
-export interface CPMTaskResult {
-  earlyStart: string;
-  earlyFinish: string;
-  lateStart: string;
-  lateFinish: string;
-  totalFloat: number;
-  freeFloat: number;
-  totalFloatMinutes?: number;
-  freeFloatMinutes?: number;
-  isCritical: boolean;
-  interferingFloat?: number;
-  isNearCritical?: boolean;
-  floatPath?: number;
-}
-
 type ProgressWork = { measure: 'workdays' | 'minutes' | 'elapsed'; total: number; remaining: number };
 
 const TWENTY_FOUR_HOUR_LAG_CALENDAR: WorkCalendar = {
@@ -219,22 +123,6 @@ const TWENTY_FOUR_HOUR_LAG_CALENDAR: WorkCalendar = {
     },
   },
 };
-
-export type ScheduleErrorCode =
-  | 'cycle'
-  | 'noWorkingDays'
-  | 'invalidDayDuration'
-  | 'invalidHourDuration'
-  | 'hourTaskWithoutWorkHours'
-  | 'taskWithoutWorkHours'
-  | 'noWorkingHours'
-  | 'invalidStartDate';
-
-export interface ScheduleErrorInfo {
-  code: ScheduleErrorCode;
-  taskName?: string;
-  cycleNames?: string[];
-}
 
 function scheduleErrorLegacyText(info: ScheduleErrorInfo): string {
   const name = info.taskName ?? '';

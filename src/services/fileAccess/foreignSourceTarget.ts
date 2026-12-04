@@ -4,7 +4,7 @@ import { scanForeignTargetBlob, scanForeignTargetBytesAsync, type OwnBomVersion,
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { compareFilePaths, type FileIdentityFs } from './fileIdentity';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
-import type { FileRef } from './index';
+import type { FileRef } from './fileAccessTypes';
 
 interface ForeignSourceTargetDeps {
   identityFs?: FileIdentityFs;

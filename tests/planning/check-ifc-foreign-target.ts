@@ -190,7 +190,7 @@ async function main(): Promise<void> {
   };
 
   /** Open `bytes` als Bestand → Openen (met de flag), in een verse store of `into`. */
-  async function open(name: string, bytes: Uint8Array, ref: import('@/services/fileAccess').FileRef | null, into?: Store, flag = true): Promise<Store> {
+  async function open(name: string, bytes: Uint8Array, ref: import('@/services/fileAccess/fileAccessTypes').FileRef | null, into?: Store, flag = true): Promise<Store> {
     reseed(0x804);
     const store = into ?? createAppStoreContext().store;
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; });

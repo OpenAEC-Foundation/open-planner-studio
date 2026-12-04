@@ -160,7 +160,7 @@ function unchanged(store: Store, before: ReturnType<typeof preserved>) {
   assert.deepEqual([now.path, now.site, now.version, now.dirty], [before.path, before.site, before.version, before.dirty]);
 }
 /** `ifcSaveCompute`: het rekenen van de opslag, zoals `appStore.ts` de opslagworker aan de app geeft (#804 stap 5). */
-async function openAt(ref: import('@/services/fileAccess').FileRef, data = bytes, ifcSaveCompute?: IfcOutputCompute) {
+async function openAt(ref: import('@/services/fileAccess/fileAccessTypes').FileRef, data = bytes, ifcSaveCompute?: IfcOutputCompute) {
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext({ ifcSaveCompute });
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref });

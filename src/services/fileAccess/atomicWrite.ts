@@ -3,7 +3,7 @@ import { dirnameOf } from '@/utils/filePath';
 import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
-import type { FileData, RefuseBeforePlace } from './index';
+import type { FileData, RefuseBeforePlace } from './fileAccessTypes';
 
 export interface AtomicWriteFs {
   writeTextFile(path: string, text: string): Promise<void>;
