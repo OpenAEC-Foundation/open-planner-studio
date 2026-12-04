@@ -1,8 +1,7 @@
 import { describeIfcEdits, type IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
-import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
-import { MERGE_PREPARATION_VERSION, type MergeIntentResult } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import { MERGE_INTENT_VERSION } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { sameValue } from '@/utils/sameValue';
 import type { AppState, AppStore } from './appStoreFactory';
@@ -32,7 +31,6 @@ let nextContext = 0;
 
 export function observeMergeIntent(
   store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'compareMergeIntent' | 'forget'>,
-  indexFor?: (source: IfcSource) => VerifiedOpenMergeIndex | undefined,
 ) {
   const context = ++nextContext;
   const captured = new Map<string, SourceVersion & { readonly key: string }>();
@@ -55,7 +53,6 @@ export function observeMergeIntent(
       readonly source: string;
       readonly expected: readonly IfcEdit[];
       readonly mirrored: readonly IfcEdit[];
-      readonly proof?: MergeIntentResult['proof'];
     } | null> {
       if (disposed || input.writeMode !== 'merge') return null;
       const id = snapshot.activeDocumentId;
@@ -66,17 +63,14 @@ export function observeMergeIntent(
         || !sameValue(input.project.schedulingProfile, source.opened.project.schedulingProfile)) return null;
       let entry = captured.get(id);
       if (!entry || !sameSource(entry, version)) {
-        entry = { ...version, key: JSON.stringify([MERGE_PREPARATION_VERSION, context, id, version.content, ++generation, source.sha256, source.schemaName,
+        entry = { ...version, key: JSON.stringify([MERGE_INTENT_VERSION, context, id, version.content, ++generation, source.sha256, source.schemaName,
           source.opened.project.ifcSchema, source.opened.project.schedulingProfile]) };
         captured.set(id, entry);
       }
       const expected = describeIfcEdits(source.opened, input);
-      const result = await worker.compareMergeIntent?.(id, entry.key, source.opened, input, indexFor && (() => {
-        const verified = indexFor(source);
-        return verified ? { source, verified } : undefined;
-      }));
+      const result = await worker.compareMergeIntent?.(id, entry.key, source.opened, input);
       return result && captured.get(id) === entry
-        ? { source: entry.key, expected, mirrored: result.edits, ...(result.proof ? { proof: result.proof } : {}) } : null;
+        ? { source: entry.key, expected, mirrored: result.edits } : null;
     },
     dispose() {
       disposed = true;
