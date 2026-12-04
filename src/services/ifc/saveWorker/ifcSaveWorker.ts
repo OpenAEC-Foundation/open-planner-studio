@@ -4,7 +4,6 @@ import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
-import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -208,7 +207,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let comparisonSourceIsCurrent: (() => boolean) | undefined;
   const transfer = async (current: Connection, document: string, input: object, stop?: AbortSignal): Promise<InputDelta> => {
     for (;;) {
-      if (IFC_MERGE_COMPARISON && comparisonSourceIsCurrent && !comparisonSourceIsCurrent()) {
+      if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+        && comparisonSourceIsCurrent && !comparisonSourceIsCurrent()) {
         throw new IfcSaveWorkerError('transport', 'De mergebron is vervangen.');
       }
       let stream = streams.get(document);
@@ -403,6 +403,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       stopTransport(disposedError());
     },
   };
-  if (IFC_MERGE_COMPARISON) Object.assign(worker, { compareMergeIntent });
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) Object.assign(worker, { compareMergeIntent });
   return worker;
 }
