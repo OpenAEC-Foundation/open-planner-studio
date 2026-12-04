@@ -53,6 +53,9 @@ import {
 } from '@/engine/taskGrid/clipboard';
 import type { TaskGridCommand } from '@/engine/taskGrid/navigation';
 import { isTreeMode } from '@/engine/view/visibleRows';
+import { applyColumnSort, columnSortState, sortFieldsByColumn, type ColumnSortAction } from '@/engine/view/columnSort';
+import { sortFieldList } from '@/components/viewControls/fieldCatalog';
+import type { DataGridColumnSort } from './taskGridContext';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
@@ -328,7 +331,6 @@ export function TaskGridSurface({
   const collapsedTaskIds = useAppStore(state => state.ui.collapsedTaskIds);
   const selectedTaskIds = useAppStore(state => state.selectedTaskIds);
   const publishedActiveTaskId = useAppStore(state => state.activeTaskId);
-  const publishedRowKey = useAppStore(state => state.ui.gridActiveRowKey);
   const surfacePreferences = useAppStore(state => state.taskGridSurfaces[surfaceId]);
   const recentColumnIds = useAppStore(state => state.recentTaskColumns);
   const selectTask = useAppStore(state => state.selectTask);
@@ -589,6 +591,9 @@ export function TaskGridSurface({
   // De cursorrij die deze lijst zelf in de store zette. Alleen een andere rij is een verzoek van
   // buiten (de tijdlijn of verwijderen); anders trok een oude waarde de cursor terug na een klik.
   const ownRowKeyRef = useRef<string | null>(null);
+  const requestedRowKey = useAppStore(state => (
+    state.ui.gridActiveRowKey === ownRowKeyRef.current ? null : state.ui.gridActiveRowKey
+  ));
   const previousColumnsRef = useRef<readonly TaskColumnId[]>(visibleColumnIds);
   useEffect(() => {
     // Net vastgelegd op de spookregel. Bleef de cursor in dezelfde kolom (Enter), dan staat hij nu
@@ -622,7 +627,7 @@ export function TaskGridSurface({
     const previousColumns = previousColumnsRef.current;
     // Na verwijderen in een groepering zet de store de gekozen buurrij hier neer (issue #899), en een
     // klik in de tijdlijn de aangeklikte rij (review #1004).
-    const preferredRowKey = publishedRowKey === ownRowKeyRef.current ? null : publishedRowKey;
+    const preferredRowKey = requestedRowKey;
     setSelection(current => {
       if (!current.active) {
         const preferredTaskIds = publishedActiveTaskId
@@ -673,7 +678,7 @@ export function TaskGridSurface({
     });
     previousRowsRef.current = rowIndex;
     previousColumnsRef.current = visibleColumnIds;
-  }, [publishedActiveTaskId, publishedRowKey, rowIndex, selectTasks, selectedTaskIds, visibleColumnIds]);
+  }, [publishedActiveTaskId, requestedRowKey, rowIndex, selectTasks, selectedTaskIds, visibleColumnIds]);
 
   // De store kent alleen taak-ids; in een groepering staat een taak meer dan eens. Verwijderen kiest
   // de buur vanaf de rij van de celcursor (issue #899). De spookregel is geen taakrij.
@@ -720,6 +725,23 @@ export function TaskGridSurface({
     setSurfaceError(null);
     return true;
   }, [editing]);
+
+  const setSort = useAppStore(state => state.setSort);
+  const sortFieldByColumn = useMemo(
+    () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),
+    [activityCodeTypes, customFieldDefs, project.id],
+  );
+  const columnSort = useCallback((columnId: TaskColumnId): DataGridColumnSort | null | undefined => {
+    const field = sortFieldByColumn.get(columnId);
+    if (!field) return undefined;
+    const state = columnSortState(view.sort, field);
+    return state ? { ...state, levels: view.sort.length } : null;
+  }, [sortFieldByColumn, view.sort]);
+  const sortColumn = useCallback((columnId: TaskColumnId, action: ColumnSortAction) => {
+    const field = sortFieldByColumn.get(columnId);
+    if (!field || !finishEditing()) return;
+    setSort(applyColumnSort(useAppStore.getState().view.sort, field, action));
+  }, [finishEditing, setSort, sortFieldByColumn]);
 
   const applySelection = useCallback((next: GridSelectionState, anchor?: SelectionAnchor) => {
     setSelection(next);
@@ -929,6 +951,11 @@ export function TaskGridSurface({
     pinColumn: tTask('taskGrid.controls.pin'),
     unpinColumn: tTask('taskGrid.controls.unpin'),
     autoFitColumn: tTask('taskGrid.controls.autoFit'),
+    sortColumn: column => tTask('taskGrid.controls.sortColumn', { column }),
+    sortAscending: tTask('taskGrid.controls.sortAscending'),
+    sortDescending: tTask('taskGrid.controls.sortDescending'),
+    clearSort: tTask('taskGrid.controls.clearSort'),
+    sortRank: (level, dir) => tTask(dir === 'asc' ? 'taskGrid.controls.sortRankAscending' : 'taskGrid.controls.sortRankDescending', { level }),
     chooser: {
       addColumn: tTask('table.addColumn', { defaultValue: 'Kolom toevoegen' }),
       title: tTask('table.chooseColumn', { defaultValue: 'Kolom kiezen' }),
@@ -1345,6 +1372,8 @@ export function TaskGridSurface({
         onCommitColumns={(label, columns) => commitTaskGridColumns(surfaceId, label, columns)}
         onRecordRecentColumn={recordRecentTaskColumn}
         beforeColumnAction={finishEditing}
+        columnSort={columnSort}
+        onSortColumn={sortColumn}
         onComputeAutoFitWidth={computeAutoFitWidth}
         autoFitColumns={autoFitColumns}
         autoFitPaused={editing !== null}

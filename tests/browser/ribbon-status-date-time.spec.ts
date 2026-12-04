@@ -135,6 +135,34 @@ test('lint: een statusdatum mét tijd staat in het Statusdatum-veld (niet leeg),
   await page.locator('.ribbon-group-label').first().click();
   await expect(popoverField).toHaveCount(0);
   await expect.poll(() => statusDate(page)).toBe('2026-07-15T17:00');
+
+  const timeField = ribbonGroup.locator('[data-ops-status-date-time-field]');
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setCalendar({ ...s.calendar, workTime: undefined });
+  });
+  await page.setViewportSize({ width: 1600, height: size.height });
+  await expect(ribbonGroup).not.toHaveAttribute('data-ribbon-collapsed', '');
+  await expect(timeField).toHaveCount(0);
+  const fittingWidth = 1600 - Math.floor(await freeSpace()) + 4;
+  await page.setViewportSize({ width: fittingWidth, height: size.height });
+  await expect(ribbonGroup).not.toHaveAttribute('data-ribbon-collapsed', '');
+  await expect.poll(() => scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+  await expect(scroller).toHaveCount(0);
+  await page.locator('[data-ops-backstage-back]').click();
+  await page.locator('.ribbon-tab').filter({ hasText: /^Planning$/ }).click();
+  await expect(ribbonGroup).not.toHaveAttribute('data-ribbon-collapsed', '');
+  await expect.poll(() => scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const eight = [{ start: 480, end: 960 }];
+    s.setCalendar({ ...s.calendar, workTime: { byWeekday: { 1: eight, 2: eight, 3: eight, 4: eight, 5: eight, 6: [], 7: [] } } });
+  });
+  await expect.poll(() => scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'lint past opnieuw na Bestand en werktijd per weekdag').toBe(true);
+  await page.setViewportSize(size);
 });
 
 test('lint: Statusdatum aanklikken en verlaten zonder wijziging laat hem exact staan, zonder undo-stap', async ({ page, ops: _ops }) => {

@@ -140,7 +140,7 @@ export function TaskCellEditor({
   const isListEditor = opensListEditor(descriptor);
   const listTypeahead = isListEditor && initialText ? initialText : undefined;
   const [text, setText] = useState(
-    () => (isListEditor ? undefined : initialText) ?? initialCell?.editText ?? '',
+    () => (isListEditor ? undefined : initialText) ?? adapter.editCellText(cell.rowKey, cell.columnId) ?? '',
   );
   const [assignmentTokens, setAssignmentTokens] = useState<TaskAssignmentToken[]>(() => (
     Array.isArray(initialCell?.value)

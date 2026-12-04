@@ -419,7 +419,7 @@ export function visibleTaskGridColumns(
   return surface.columns.filter(column => availableIds.has(column.id));
 }
 
-function fieldRefToTaskColumnId(
+export function fieldRefToTaskColumnId(
   field: FieldRef,
   projectId: string,
 ): TaskColumnId | null {
