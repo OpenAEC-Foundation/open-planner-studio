@@ -11,8 +11,8 @@ import { taskRenameIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
-  MERGE_PREPARATION_VERSION,
-  type MergeIntentResult, type MergeSourcePreparation,
+  MERGE_INTENT_VERSION,
+  type MergeIntentResult,
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
@@ -78,8 +78,7 @@ export interface IfcSaveWorker {
   prepareRename?(document: string, source: IfcSource): Promise<boolean>;
   scanIfcForSave?: ScanIfcForSave;
   hasOpeningScan?(bytes: Uint8Array): boolean;
-  compareMergeIntent?(document: string, source: string, opened: WriteIFCInput, current: IFCWriteInput,
-    prepare?: () => MergeSourcePreparation | undefined): Promise<MergeIntentResult | null>;
+  compareMergeIntent?(document: string, source: string, opened: WriteIFCInput, current: IFCWriteInput): Promise<MergeIntentResult | null>;
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
   readonly generation: number;
@@ -448,7 +447,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     try { current.port.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
 
-  const compareMergeIntent: NonNullable<IfcSaveWorker['compareMergeIntent']> = (document, source, opened, currentInput, prepare) => {
+  const compareMergeIntent: NonNullable<IfcSaveWorker['compareMergeIntent']> = (document, source, opened, currentInput) => {
     const revision = forgets.get(document);
     const stillCurrent = () => !disposed && forgets.get(document) === revision;
     return queue.run(async () => {
@@ -471,7 +470,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (!stillCurrent()) return null;
         const base = sent.get(document)!;
         const result = await current.transport.ask({ mergeIntent: {
-          version: MERGE_PREPARATION_VERSION, document, source, baseline, ...(baseline && prepare ? { prepare: prepare() } : {}),
+          version: MERGE_INTENT_VERSION, document, source, baseline,
           delta: { base: base.version, version: base.version + 1, change },
         } }, data => {
           if ('mirrorMissing' in data) return MIRROR_MISSING;

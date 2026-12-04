@@ -1,5 +1,4 @@
 import { freeze } from 'immer';
-import type { MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { NativeRenameScope } from '@/services/ifc/foreign/mergeNativeRename';
@@ -11,7 +10,7 @@ type Fields = Readonly<Record<string, unknown>>;
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-  readonly mergeSource?: { readonly key: string; readonly proof?: MergeBaseline };
+  readonly mergeSource?: string;
   readonly rename?: {
     readonly sha256: string;
     readonly schemaName: string;
