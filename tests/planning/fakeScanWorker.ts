@@ -14,7 +14,7 @@ import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner
  * breekt het transport; `vals-model`: elke stap van de modelscan zegt 'model'; `vals-indeling`: de indeling telt één C
  * extra. De twee valse modi bewijzen dat het antwoord van de Worker gold en niet een terugval.
  */
-export type FakeScanWorkerMode = 'ok' | 'transport' | 'indeling' | 'stil' | 'gestart-stil' | 'laat' | 'halverwege' | 'vals-model' | 'vals-indeling';
+export type FakeScanWorkerMode = 'ok' | 'transport' | 'indeling' | 'stil' | 'gestart-stil' | 'laat' | 'halverwege' | 'vals-model' | 'vals-indeling' | 'vals-werkschema';
 
 /** Na zoveel ms antwoordt de `laat`-Worker. */
 export const LATE_MS = 60;
@@ -56,6 +56,9 @@ export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerSt
     if (mode === 'vals-model' && 'step' in data) data = { id: data.id, step: { result: 'model' } };
     if (mode === 'vals-indeling' && 'outcome' in data && data.outcome.ok) {
       data = { id: data.id, outcome: { ...data.outcome, counts: { ...data.outcome.counts, C: data.outcome.counts.C + 1 } } };
+    }
+    if (mode === 'vals-werkschema' && 'outcome' in data && data.outcome.ok) {
+      data = { id: data.id, outcome: { ...data.outcome, selection: { ...data.outcome.selection, liveSchedule: -1 } } };
     }
     // Elk antwoord een eigen taak, zoals tussen threads.
     setTimeout(() => deliver(data, transfer), 0);
