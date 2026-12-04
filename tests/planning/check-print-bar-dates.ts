@@ -3,6 +3,9 @@ import { useAppStore } from '@/state/appStore';
 import { fixedScaleStartDayWidth, renderReport, type PrintOptions } from '@/services/print/printPreview';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import type { TaskTime } from '@/types/task';
+import type { Resource, ResourceAssignment } from '@/types/resource';
+import { BAR_LABEL_DARK, BAR_LABEL_LIGHT, doneBarTones, PRINT_PALETTE } from '@/engine/renderer/themePalette';
+import { computeTileLayout } from '@/services/print/tileLayout';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -16,10 +19,12 @@ function ok(label: string, cond: boolean): void {
 
 const CHAR_W = 6;
 const BAR_LABEL_GAP = 6 + 8;
-const PAD_LEFT = 4;
-const DATE_GAP = 6;
+const INSET = 4;
+const GAP = 6;
+const SEP = '|';
+const w = (t: string) => t.length * CHAR_W;
 
-interface TextCall { text: string; x: number; y: number; align: string }
+interface TextCall { text: string; x: number; y: number; align: string; color: string }
 interface Rect { x: number; y: number; w: number; h: number }
 function renderPrint(extra: Partial<PrintOptions>) {
   const texts: TextCall[] = [];
@@ -35,7 +40,7 @@ function renderPrint(extra: Partial<PrintOptions>) {
     get textBaseline() { return st.textBaseline; }, set textBaseline(v) { st.textBaseline = v; },
     setLineDash: noop, fillRect: noop, strokeRect: noop, closePath: noop, beginPath: noop, moveTo: noop,
     lineTo: noop, fill: noop, stroke: noop,
-    fillText(text: string, x: number, y: number) { texts.push({ text: String(text), x, y, align: String(st.textAlign) }); },
+    fillText(text: string, x: number, y: number) { texts.push({ text: String(text), x, y, align: String(st.textAlign), color: String(st.fillStyle) }); },
     roundRect(x: number, y: number, w: number, h: number) { rects.push({ x, y, w, h }); },
     measureText: (t: string) => ({ width: String(t).length * CHAR_W }),
   } as unknown as Draw2D;
@@ -50,9 +55,17 @@ function renderPrint(extra: Partial<PrintOptions>) {
   const chart = texts.filter(t => t.x >= result.tableWidth && t.y >= result.headerHeight);
   const rowOf = (y: number) => Math.floor((y - result.headerHeight) / 24);
   const inRow = (row: number) => chart.filter(t => rowOf(t.y) === row);
-  const bar = (row: number) => rects.find(r => r.x >= result.tableWidth && r.y >= result.headerHeight && r.h > 8 && rowOf(r.y) === row);
+  const bars = (row: number) => rects.filter(r => r.x >= result.tableWidth && r.y >= result.headerHeight && r.h > 8 && rowOf(r.y) === row);
+  const bar = (row: number) => bars(row)[0];
+  const span = (row: number): Rect | undefined => {
+    const all = bars(row);
+    if (all.length === 0) return undefined;
+    const left = Math.min(...all.map(r => r.x));
+    const right = Math.max(...all.map(r => r.x + r.w));
+    return { x: left, y: all[0].y, w: right - left, h: all[0].h };
+  };
   const table = texts.filter(t => t.x < result.tableWidth && t.y >= result.headerHeight);
-  return { chart, table, inRow, bar, tableWidth: result.tableWidth, width: result.width, dayWidth: result.dayWidth };
+  return { chart, table, inRow, bar, bars, span, tableWidth: result.tableWidth, width: result.width, dayWidth: result.dayWidth };
 }
 const fmt = (ts: TextCall[]) => JSON.stringify(ts.map(t => [t.text, Math.round(t.x * 10) / 10, t.align]));
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
@@ -75,16 +88,16 @@ S().runCPM();
   const r0 = p.inRow(0);
   const bar0 = p.bar(0);
   ok('opzet: balk van A in rij 0', bar0 !== undefined);
-  const start = r0.find(t => t.text === '01-06-2026');
-  const eind = r0.find(t => t.text === '05-06-2026');
+  const range = '01-06-2026 – 05-06-2026';
   const naam = r0.find(t => t.text === 'Fundering');
+  const sep = r0.find(t => t.text === SEP);
+  const datums = r0.find(t => t.text === range);
   if (bar0) {
-    ok(`taak: begindatum rechts uitgelijnd links vóór de balk (${fmt(r0)})`,
-      start !== undefined && start.align === 'right' && near(start.x, bar0.x - PAD_LEFT));
-    ok(`taak: einddatum rechts achter de balk (${fmt(r0)})`,
-      eind !== undefined && eind.align === 'left' && near(eind.x, bar0.x + bar0.w + BAR_LABEL_GAP));
-    ok(`taak: naam achter de einddatum (${fmt(r0)})`,
-      eind !== undefined && naam !== undefined && near(naam.x, eind.x + eind.text.length * CHAR_W + DATE_GAP));
+    ok(`taak: niets links van de balk (${fmt(r0)})`, r0.every(t => t.x >= bar0.x && t.align === 'left'));
+    ok(`taak: naam rechts achter de balk (${fmt(r0)})`, naam !== undefined && near(naam.x, bar0.x + bar0.w + BAR_LABEL_GAP));
+    ok(`taak: scheiding en datums na de naam (${fmt(r0)})`,
+      naam !== undefined && sep !== undefined && datums !== undefined && near(sep.x, naam.x + w('Fundering') + GAP)
+      && near(datums.x, sep.x + w(SEP) + GAP));
   }
   const r1 = p.inRow(1);
   const datums1 = r1.filter(t => DATE.test(t.text));
@@ -92,21 +105,26 @@ S().runCPM();
   const tabel1 = p.table.filter(t => t.text.startsWith('08-06-'));
   ok(`mijlpaal: precies één datum (${fmt(r1)})`, datums1.length === 1 && datums1[0].text === '08-06-2026');
   ok(`mijlpaal: dezelfde datum als in de tabel (${fmt(tabel1)})`, tabel1.length >= 1);
-  ok(`mijlpaal: naam achter de datum (${fmt(r1)})`,
-    datums1.length === 1 && naam1 !== undefined && near(naam1.x, datums1[0].x + datums1[0].text.length * CHAR_W + DATE_GAP));
+  ok(`mijlpaal: eerst de naam, dan de datum (${fmt(r1)})`,
+    datums1.length === 1 && naam1 !== undefined && near(datums1[0].x, naam1.x + w('Oplevering') + GAP + w(SEP) + GAP));
+}
+
+{
+  const p = renderPrint({ showBarDates: true, barDateWords: { range: (a, b) => `${a} tot ${b}`, from: a => a, until: b => b } });
+  ok(`woorden van de taal (${fmt(p.inRow(0))})`, p.inRow(0).some(t => t.text === '01-06-2026 tot 05-06-2026'));
 }
 
 {
   const p = renderPrint({ showBarDates: true, showTaskNames: false });
   const r0 = p.inRow(0);
-  ok(`namen uit: datums blijven (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026') && r0.some(t => t.text === '05-06-2026'));
-  ok(`namen uit: geen naam (${fmt(r0)})`, !p.chart.some(t => t.text === 'Fundering' || t.text === 'Oplevering'));
+  ok(`namen uit: datums blijven (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026 – 05-06-2026'));
+  ok(`namen uit: geen naam en geen scheiding (${fmt(r0)})`, !p.chart.some(t => t.text === 'Fundering' || t.text === 'Oplevering' || t.text === SEP));
 }
 
 {
   const p = renderPrint({ showBarDates: true, dateNotation: 'ymd' });
   const r0 = p.inRow(0);
-  ok(`jaar-maand-dag (${fmt(r0)})`, r0.some(t => t.text === '2026-06-01') && r0.some(t => t.text === '2026-06-05'));
+  ok(`jaar-maand-dag (${fmt(r0)})`, r0.some(t => t.text === '2026-06-01 – 2026-06-05'));
 }
 
 {
@@ -116,9 +134,10 @@ S().runCPM();
   const rij = S().tasks.findIndex(t => t.id === B);
   const r = p.inRow(rij);
   const bar = p.bar(rij);
-  const eind = r.find(t => t.text === '01-06-2026' && t.align === 'left');
-  ok(`spelingsband: einddatum direct achter de balk (${fmt(r)})`,
-    bar !== undefined && eind !== undefined && near(eind.x, bar.x + bar.w + BAR_LABEL_GAP));
+  const naam = r.find(t => t.text === 'Parallel');
+  ok(`spelingsband: label direct achter de balk (${fmt(r)})`,
+    bar !== undefined && naam !== undefined && near(naam.x, bar.x + bar.w + BAR_LABEL_GAP));
+  ok(`spelingsband: één dag is één datum (${fmt(r)})`, r.some(t => t.text === '01-06-2026'));
   S().deleteTask(B);
   S().runCPM();
 }
@@ -127,10 +146,8 @@ S().runCPM();
   const p = renderPrint({ showBarDates: true, timeWindow: { from: '2026-05-25', to: '2026-06-03' } });
   const r0 = p.inRow(0);
   const bar0 = p.bar(0);
-  ok(`rand: geen einddatum (${fmt(r0)})`, !r0.some(t => t.text === '05-06-2026'));
-  ok(`rand: begindatum staat er (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026'));
-  ok(`rand: geen naam links van de balk (${fmt(r0)})`,
-    bar0 !== undefined && !r0.some(t => t.text.startsWith('Fund') && (t.align === 'right' || t.x < bar0.x)));
+  ok(`rand: niets links van de balk (${fmt(r0)})`, bar0 !== undefined && r0.every(t => t.x >= bar0.x && t.align === 'left'));
+  ok(`rand: niets over de papierrand (${fmt(r0)})`, r0.every(t => t.x + w(t.text) <= p.width));
 }
 
 {
@@ -139,10 +156,34 @@ S().runCPM();
   const p = renderPrint({ showBarDates: true, autoFit: true });
   const rij = S().tasks.findIndex(t => t.id === J);
   const r = p.inRow(rij);
-  const datums = r.filter(t => DATE.test(t.text));
-  ok(`jaar: begin- en einddatum allebei getekend (${fmt(r)})`, datums.length === 2);
-  ok(`jaar: begindatum binnen het chartgebied (${fmt(r)})`,
-    datums.some(t => t.align === 'right' && t.x - t.text.length * CHAR_W >= p.tableWidth));
+  const bar = p.bar(rij);
+  const jaarRange = r.find(t => / – /.test(t.text));
+  const jaarNaam = r.find(t => t.text === 'Jaarwerk');
+  ok(`jaar: past in de balk, naam links (${fmt(r)})`, bar !== undefined && jaarNaam !== undefined && near(jaarNaam.x, bar.x + INSET));
+  ok(`jaar: datums rechts in de balk (${fmt(r)})`,
+    bar !== undefined && jaarRange !== undefined && near(jaarRange.x + w(jaarRange.text), bar.x + bar.w - INSET));
+  {
+    const zet = (completion: number) => S().updateTask(J, { time: { ...S().tasks.find(t => t.id === J)!.time, completion } });
+    zet(0.5);
+    const half = renderPrint({ showBarDates: true, autoFit: true, showCompletion: true });
+    const hr = half.inRow(rij);
+    const hbar = half.span(rij);
+    const hnaam = hr.find(t => t.text === 'Jaarwerk');
+    const hdatums = hr.find(t => / – /.test(t.text));
+    const grijs = doneBarTones(PRINT_PALETTE.normal, false).text;
+    ok(`jaar half klaar: de grens loopt tussen naam en datums, dus in de balk (${fmt(hr)})`,
+      hbar !== undefined && hnaam !== undefined && near(hnaam.x, hbar.x + INSET));
+    ok(`jaar half klaar: de naam in de kleur van het voltooide deel, de datums in die van de rest (${JSON.stringify(hr)})`,
+      hnaam?.color === grijs && hdatums !== undefined && hdatums.color !== grijs);
+    if (hbar) {
+      zet((INSET + 2 * CHAR_W) / hbar.w);
+      const door = renderPrint({ showBarDates: true, autoFit: true, showCompletion: true });
+      const dr = door.inRow(rij);
+      ok(`jaar: de grens loopt door de naam, dus alles achter de balk (${fmt(dr)})`,
+        dr.some(t => t.text.startsWith('Jaar')) && dr.every(t => t.x >= hbar.x + hbar.w));
+    }
+    zet(0);
+  }
   for (const compressNonWorkdays of [false, true]) {
     const fit = renderPrint({ showBarDates: true, autoFit: true, compressNonWorkdays });
     const vast = renderPrint({ showBarDates: true, autoFit: false, customZoom: fixedScaleStartDayWidth(fit.dayWidth ?? 0), compressNonWorkdays });
@@ -163,6 +204,103 @@ S().runCPM();
 }
 
 {
+  const V = S().addTask({ name: 'Voortgang', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  S().updateTask(V, { time: { ...S().tasks.find(t => t.id === V)!.time, completion: 0.8 } });
+  const rij = S().tasks.findIndex(t => t.id === V);
+  const p = renderPrint({ showBarDates: true, showCompletion: true, timeWindow: { from: '2026-05-25', to: '2026-06-12' } });
+  const r = p.inRow(rij);
+  const bar = p.bar(rij);
+  const grijs = doneBarTones(PRINT_PALETTE.normal, false).text;
+  ok(`tijdvak, voortgang voorbij het eind: het label in de balk (${fmt(r)})`,
+    bar !== undefined && r.some(t => t.text === 'Voortgang' && near(t.x, bar.x + INSET)));
+  ok(`tijdvak, voortgang voorbij het eind: alles in de kleur van het voltooide deel (${JSON.stringify(r)})`,
+    r.length === 3 && r.every(t => t.color === grijs));
+  S().deleteTask(V);
+  S().runCPM();
+}
+
+{
+  const H = S().addTask({ name: 'Hamer', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  const rij = S().tasks.findIndex(t => t.id === H);
+  const gewoon = renderPrint({ showBarDates: true });
+  const gbar = gewoon.bar(rij);
+  ok(`hamock-opzet: als gewone taak past het label in de balk (${fmt(gewoon.inRow(rij))})`,
+    gbar !== undefined && gewoon.inRow(rij).some(t => t.text === 'Hamer' && near(t.x, gbar.x + INSET)));
+  S().updateTask(H, { isHammock: true });
+  const p = renderPrint({ showBarDates: true });
+  const r = p.inRow(rij);
+  const bar = p.bar(rij);
+  ok(`hamock: naam en datums nooit in de balk, maar erachter (${fmt(r)})`,
+    bar !== undefined && r.some(t => t.text === 'Hamer') && r.every(t => t.x >= bar.x + bar.w));
+  S().deleteTask(H);
+  S().runCPM();
+}
+
+{
+  const G = S().addTask({ name: 'Gesplitst', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  const rij = S().tasks.findIndex(t => t.id === G);
+  S().updateTask(G, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 * 18, source: 'user' }] });
+  const p = renderPrint({ showBarDates: true });
+  const r = p.inRow(rij);
+  const stukken = p.bars(rij);
+  const eerste = stukken[0];
+  const laatste = stukken[stukken.length - 1];
+  ok(`gesplitst: opzet, twee stukken met een smal eerste stuk (${JSON.stringify(stukken)})`,
+    stukken.length === 2 && eerste.w < 40 && laatste.x > eerste.x + eerste.w + 200);
+  ok(`gesplitst: niets in het gat, het label staat achter de balk (${fmt(r)})`,
+    laatste !== undefined && r.some(t => t.text === 'Gesplitst') && r.every(t => t.x >= laatste.x + laatste.w));
+  S().updateTask(G, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 * 3, source: 'user' }] });
+  const vak = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-03', to: '2026-07-31' } });
+  const vr = vak.inRow(rij);
+  const vstukken = vak.bars(rij);
+  const zichtbaar = vstukken[0];
+  ok(`gesplitst, tijdvak begint in de pauze: opzet, alleen het tweede stuk is getekend, rechts van de tabelrand (${JSON.stringify(vstukken)}, tabel ${vak.tableWidth})`,
+    vstukken.length === 1 && zichtbaar.x > vak.tableWidth + 2 * INSET);
+  ok(`gesplitst, tijdvak begint in de pauze: het label in het getekende stuk, niet in de pauze (${fmt(vr)})`,
+    zichtbaar !== undefined && vr.some(t => t.text === 'Gesplitst' && near(t.x, zichtbaar.x + INSET))
+    && vr.every(t => t.x >= zichtbaar.x && t.x + w(t.text) <= zichtbaar.x + zichtbaar.w));
+  S().deleteTask(G);
+  S().runCPM();
+}
+
+{
+  const K = S().addTask({ name: 'Kleuren', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  const rij = S().tasks.findIndex(t => t.id === K);
+  const resources: Resource[] = [
+    { id: 'zwart', name: 'Zwart', type: 'LABOR', description: '', maxUnits: 1, color: '#111111' },
+    { id: 'geel', name: 'Geel', type: 'LABOR', description: '', maxUnits: 1, color: '#FACC15' },
+  ];
+  const assignments: ResourceAssignment[] = [
+    { id: 'a1', taskId: K, resourceId: 'zwart', unitsPerDay: 1 },
+    { id: 'a2', taskId: K, resourceId: 'geel', unitsPerDay: 1 },
+  ];
+  const p = renderPrint({ showBarDates: true, resources, assignments, barColorSelection: { mode: 'category', field: { src: 'resource' } } });
+  const r = p.inRow(rij);
+  const naam = r.find(t => t.text === 'Kleuren');
+  const datums = r.find(t => / – /.test(t.text));
+  ok(`twee kleuren: de naam op zwart in licht (${JSON.stringify(r)})`, naam?.color === BAR_LABEL_LIGHT);
+  ok(`twee kleuren: de datums op geel in donker (${JSON.stringify(r)})`, datums?.color === BAR_LABEL_DARK);
+  S().deleteTask(K);
+  S().runCPM();
+}
+
+{
+  const T = S().addTask({ name: 'Uren', time: { durationUnit: 'days', scheduleDuration: 1 } as TaskTime });
+  S().runCPM();
+  const tijd = S().tasks.find(t => t.id === T)!.time;
+  S().updateTask(T, { time: { ...tijd, scheduleStart: '2026-06-01T10:00', scheduleFinish: '2026-06-01T14:00', earlyStart: '2026-06-01T10:00', earlyFinish: '2026-06-01T14:00' } });
+  const rij = S().tasks.findIndex(t => t.id === T);
+  const r = renderPrint({ showBarDates: true }).inRow(rij);
+  ok(`zelfde dag met tijden: één datum, beide tijden (${fmt(r)})`, r.some(t => t.text === '01-06-2026 10:00 – 14:00'));
+  S().deleteTask(T);
+  S().runCPM();
+}
+
+{
   S().updateTask(A, { name: 'Fundering '.repeat(60).trim() });
   const p = renderPrint({ showBarDates: true });
   const r0 = p.inRow(0);
@@ -171,6 +309,143 @@ S().runCPM();
   ok(`lange naam: afgekapt met een ellips (${fmt(r0)})`, naam !== undefined && naam.text.endsWith('…'));
   ok(`lange naam: rechts van de balk, niet links (${fmt(r0)})`,
     naam !== undefined && bar0 !== undefined && naam.align === 'left' && naam.x > bar0.x + bar0.w);
+  ok(`lange naam: past naam en datums niet samen, dan alleen de naam, nooit ingekort voor de datums (${fmt(r0)})`,
+    !r0.some(t => t.text === '01-06-2026 – 05-06-2026' || t.text === SEP));
+}
+
+{
+  S().updateTask(A, { name: 'Fundering' });
+  const range = '01-06-2026 – 05-06-2026';
+  const ruim = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-01', to: '2026-06-12' } });
+  const bar = ruim.bar(0);
+  const room = bar ? ruim.width - 10 - (bar.x + bar.w + BAR_LABEL_GAP) : 0;
+  const r0 = ruim.inRow(0);
+  ok(`krap papier: opzet, de datums passen wel, naam en scheiding niet (ruimte ${room})`,
+    room >= w(range) && room < w(range) + 2 * GAP + w(SEP) + w('…'));
+  ok(`krap papier: past het hele label niet, dan alleen de naam (${fmt(r0)})`,
+    bar !== undefined && r0.some(t => t.text === 'Fundering' && near(t.x, bar.x + bar.w + BAR_LABEL_GAP)));
+  ok(`krap papier: geen datums en geen scheiding zonder de naam (${fmt(r0)})`, !r0.some(t => t.text === range || t.text === SEP));
+  const smal = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-01', to: '2026-06-09' } }).inRow(0);
+  ok(`te krap voor de datums: dan alleen de naam (${fmt(smal)})`,
+    smal.some(t => t.text === 'Fundering') && !smal.some(t => t.text === range || t.text === SEP));
+}
+
+{
+  const vrij = renderPrint({ showBarDates: true }).inRow(1).find(t => t.text === 'Oplevering');
+  ok('mijlpaal op papier, naam eerst: opzet', vrij !== undefined);
+  const heel = w('Oplevering') + GAP + w(SEP) + GAP + w('08-06-2026');
+  const staart = GAP + w(SEP) + GAP + w('08-06-2026');
+  let gevonden = false;
+  for (const to of ['2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14', '2026-06-15']) {
+    if (!vrij) break;
+    const p = renderPrint({ showBarDates: true, timeWindow: { from: '2026-05-25', to } });
+    const room = p.width - 10 - vrij.x;
+    if (room < staart + w('…') || room >= heel) continue;
+    gevonden = true;
+    const r1 = p.inRow(1);
+    ok(`mijlpaal op papier, ruimte ${room}: de hele naam, nooit ingekort (${fmt(r1)})`,
+      r1.some(t => t.text === 'Oplevering') && !r1.some(t => t.text.endsWith('…')));
+    ok(`mijlpaal op papier, ruimte ${room}: zonder datum (${fmt(r1)})`, !r1.some(t => DATE.test(t.text) || t.text === SEP));
+  }
+  ok('mijlpaal op papier, naam eerst: opzet, een krappe ruimte gevonden', gevonden);
+}
+
+{
+  S().newProject();
+  S().setProject({ name: 'Vellen', startDate: '2026-06-01' });
+  const AANTAL = 45;
+  for (let d = 1; d <= AANTAL; d++) S().addTask({ name: `Taak ${d}`, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+  S().runCPM();
+  const p = renderPrint({ showBarDates: true, paperSize: 'A4', orientation: 'landscape', autoFit: false });
+  const layout = computeTileLayout({
+    paperSize: 'A4', orientation: 'landscape', mode: 'actual',
+    logicalWidth: p.width, logicalHeight: 10_000, frozenColumnWidthPx: p.tableWidth,
+  });
+  const vellen = layout.columns.map((c, i) => {
+    const venster = c.xWindows[c.xWindows.length - 1];
+    return { left: i === 0 ? p.tableWidth : venster.srcX, right: venster.srcX + venster.srcW };
+  });
+  ok(`vellen: opzet, de tijdbalk loopt over meer vellen (${JSON.stringify(vellen)})`, vellen.length >= 2);
+  const grens = vellen[0].right;
+  let overDeGrens = 0;
+  let metDatums = 0;
+  for (let rij = 0; rij < AANTAL; rij++) {
+    const r = p.inRow(rij);
+    const span = p.span(rij);
+    const stukken = r.filter(t => t.text === SEP || / – /.test(t.text) || t.text.startsWith('Taak'));
+    if (!r.some(t => / – /.test(t.text))) continue;
+    metDatums++;
+    if (span && span.x < grens && span.x + span.w + BAR_LABEL_GAP + 60 > grens) overDeGrens++;
+    const links = Math.min(...stukken.map(t => t.x));
+    const vel = vellen.find(v => links >= v.left && links < v.right);
+    ok(`vellen, rij ${rij}: naam, scheiding en datums op één vel (${fmt(stukken)}, vellen ${JSON.stringify(vellen)})`,
+      vel !== undefined && stukken.every(t => t.x + w(t.text) <= vel.right));
+  }
+  ok(`vellen: opzet, rijen met datums rond de grens van het eerste vel (${overDeGrens} van ${metDatums})`, overDeGrens > 0);
+}
+
+{
+  S().newProject();
+  S().setProject({ name: 'Vellen, lange namen', startDate: '2026-06-01' });
+  const LANG = 'Lange naam '.repeat(5).trim();
+  const AANTAL = 45;
+  const soorten = ['taak', 'fase', 'hamer', 'mijlpaal'] as const;
+  type Soort = typeof soorten[number];
+  const soortVan = new Map<string, Soort>();
+  for (let d = 1; d <= AANTAL; d++) {
+    const soort = soorten[d % soorten.length];
+    const rij = soort === 'mijlpaal' ? 'taak' : soort;
+    const naam = `${rij} ${d} ${LANG}`;
+    soortVan.set(naam, rij);
+    const id = S().addTask({ name: naam, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+    if (soort === 'fase') {
+      const kind = S().addTask({ name: `kind ${d}`, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+      S().moveTask(kind, id);
+    }
+    if (soort === 'hamer') {
+      const voor = S().addTask({ name: `voor ${d}`, time: { durationUnit: 'days', scheduleDuration: 1 } as TaskTime });
+      const na = S().addTask({ name: `na ${d}`, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+      S().updateTask(id, { isHammock: true });
+      S().addSequence({ predecessorId: voor, successorId: id, type: 'START_START', lagDays: 0 });
+      S().addSequence({ predecessorId: na, successorId: id, type: 'FINISH_FINISH', lagDays: 0 });
+    }
+    if (soort === 'mijlpaal') {
+      const m = S().addTask({ name: `mijlpaal ${d}m ${LANG}`, isMilestone: true, time: { durationUnit: 'days', scheduleDuration: 0 } as TaskTime });
+      soortVan.set(`mijlpaal ${d}m ${LANG}`, 'mijlpaal');
+      S().addSequence({ predecessorId: id, successorId: m, type: 'FINISH_START', lagDays: 0 });
+    }
+  }
+  S().runCPM();
+  const kap = (soort: Soort) => (soort === 'mijlpaal' ? 200 : 260);
+  for (const rtl of [false, true]) {
+    const p = renderPrint({ showBarDates: true, paperSize: 'A4', orientation: 'landscape', autoFit: false, rtl });
+    const layout = computeTileLayout({
+      paperSize: 'A4', orientation: 'landscape', mode: 'actual',
+      logicalWidth: p.width, logicalHeight: 10_000, frozenColumnWidthPx: p.tableWidth,
+    });
+    const vellen = layout.columns.map((c, i) => {
+      const venster = c.xWindows[c.xWindows.length - 1];
+      return { left: i === 0 ? p.tableWidth : venster.srcX, right: venster.srcX + venster.srcW };
+    });
+    const grens = vellen[0].right;
+    const overDeGrens = new Set<Soort>();
+    for (let rij = 0; rij < S().tasks.length; rij++) {
+      const r = p.inRow(rij);
+      if (r.some(t => t.text === SEP)) continue;
+      const naam = r.find(t => /^(taak|fase|hamer|mijlpaal) /.test(t.text));
+      if (!naam) continue;
+      const vol = [...soortVan.keys()].find(k => k.startsWith(naam.text.replace(/…$/, '')));
+      const soort = vol ? soortVan.get(vol)! : 'taak';
+      if (vol && naam.x < grens && naam.x + w(vol) > grens) overDeGrens.add(soort);
+      const vel = vellen.find(v => naam.x >= v.left && naam.x < v.right);
+      ok(`lange namen${rtl ? ' rtl' : ''}, rij ${rij} (${soort}): alleen de naam blijft op het vel waar hij begint (${fmt([naam])}, vellen ${JSON.stringify(vellen)})`,
+        vel !== undefined && naam.x + w(naam.text) <= vel.right);
+      ok(`lange namen${rtl ? ' rtl' : ''}, rij ${rij} (${soort}): alleen de naam houdt zijn grens van ${kap(soort)} px (${fmt([naam])})`,
+        w(naam.text) <= kap(soort));
+    }
+    ok(`lange namen${rtl ? ' rtl' : ''}: opzet, elke soort heeft een naam die over de grens van het eerste vel zou lopen (${[...overDeGrens].join(', ')})`,
+      soorten.every(s => overDeGrens.has(s)));
+  }
 }
 
 if (diffs.length) {
