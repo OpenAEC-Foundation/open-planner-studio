@@ -114,7 +114,7 @@ same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)),
   same('§5 "Nieuw", taak A: geen ⚠', [warningOf(A.id, newBaseline.id, 'duration'), warningOf(A.id, newBaseline.id, 'varianceDuration')], [null, null]);
   same('§5 de celtekst blijft het getal (alleen weergave): Baselineduur 233,75d, Duurafwijking −46,75d',
     [adapter.getCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'duration'))?.text,
-      adapter.getCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'varianceDuration'))?.copyText],
+      adapter.copyCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'varianceDuration'))],
     ['233,75d', '-46.75']);
 }
 
