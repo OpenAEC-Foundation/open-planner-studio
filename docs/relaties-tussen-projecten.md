@@ -37,9 +37,8 @@ Dit hoofdstuk beschrijft de app vóór de bouw (2 november 2026). Wat sindsdien 
 - **Bron lezen.** Alleen in de desktop-app, alleen vanaf schijf en alleen voor een bestand uit de recente bestanden
   (`parseExternalSource` in `fileSlice.ts`). De bron gaat door dezelfde laadgrens als openen (#792), en de late datums
   tellen alleen als het bestand ze droeg (#794).
-- **Herkennen.** Bij verversen herkent een koppeling met een pad haar bron op dat pad; een koppeling zonder pad op
-  project-id (`InternalProjectId` in het IFC). Een kopie heeft hetzelfde project-id, dus verversen van het ene
-  bestand raakt nooit een koppeling naar een kopie op een ander pad (#1570). Daarna zoekt het de brontaak op taak-id (`OPS_TaskIdentity`). Voor IFC van OPS zijn beide vast.
+- **Herkennen.** Bij verversen zoekt OPS de bron eerst op project-id (`InternalProjectId` in het IFC), dan op pad.
+  Daarna zoekt het de brontaak op taak-id (`OPS_TaskIdentity`). Voor IFC van OPS zijn beide vast.
 - **In de browser.** Alleen de handmatige route: project-id, taak-id en anker zelf invullen. In de SuperCloud draait
   OPS in de browser, dus daar is er nu alleen die handmatige route.
 - **Wat de planner ziet.** Tokens in de kolommen *Voorgangers* en *Opvolgers*, een grijze spookbalk in de Gantt, het
@@ -599,6 +598,12 @@ Wat in de bouw anders liep dan hierboven staat:
   huidige datums (VERVOLG, `knownbugs.md` punt 995). Met gevonden koppelingen kost elke opslag met de hand extra tijd,
   geschat 2 s bij 10.000 taken (VERVOLG, punt 996). Submappen, de MCP-kant en een melding aan de andere planner zijn er
   nog niet (punten 975, 976 en 979).
+- **Na de bouw (#1570).** Een koppeling met een pad herkent haar bron alleen nog op dat pad; alleen een koppeling
+  zonder pad gaat op project-id. Een kopie (zelfde project-id, ander pad) heeft dus haar eigen koppelingen: *Bron
+  vernieuwen* op de ene kopie raakt een koppeling naar de andere niet. Lezen twee bronnen met verschillende paden en
+  hetzelfde project-id, dan slaat *Alle externe relaties vernieuwen* een koppeling zonder pad voor dat project-id
+  over, omdat niet te zeggen is welke kopie ze bedoelt. Een koppeling naar een verplaatst bestand volgt het nieuwe pad
+  niet meer vanzelf via een andere koppeling; de planner zet het nieuwe pad in de koppeling.
 
 ## 10. Keuzes voor Ethan (alle besloten)
 
