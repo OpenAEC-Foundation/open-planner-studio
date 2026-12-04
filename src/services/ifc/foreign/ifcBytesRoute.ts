@@ -207,10 +207,11 @@ export async function readIfcBytesDetailed(
   let started: Promise<OpenedForeignScanOutcome> | undefined;
   const scanning = () => (started ??= runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } }));
   if (!opts.deferScan) await untilWorkerRuns(running, scanning());
+  const hashing = opts.deferScan ? precomputeSha256(bytes) : null;
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
-  if (opts.deferScan && early) {
-    const pendingIfcSource = pendingSource(bytes, await precomputeSha256(bytes), () => settleAfterOpen(bytes, ahead, early, scanning()));
+  if (hashing && early) {
+    const pendingIfcSource = pendingSource(bytes, await hashing, () => settleAfterOpen(bytes, ahead, early, scanning()));
     return { result: { ...early.result, pendingIfcSource } };
   }
   const scan = await scanning();

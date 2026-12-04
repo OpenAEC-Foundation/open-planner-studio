@@ -235,6 +235,21 @@ check('de lezer leidt de planningstaken niet zelf af met projectgegevens in de i
   check('ongeldige UTF-8 blijkt pas bij de vraag, met één strikte decodering', broken.atRead === 0 && !broken.utf8 && broken.asked === 1, JSON.stringify(broken));
   check('een geldig geschreven U+FFFD blijft geldige UTF-8', literal.atRead === 0 && literal.utf8 && literal.asked === 1, JSON.stringify(literal));
 }
+{
+  const order: string[] = [];
+  const subtle = globalThis.crypto.subtle;
+  const digest = subtle.digest.bind(subtle);
+  const Decoder = globalThis.TextDecoder;
+  Object.defineProperty(subtle, 'digest', { configurable: true, value: (...args: Parameters<SubtleCrypto['digest']>) => { order.push('hash'); return digest(...args); } });
+  globalThis.TextDecoder = class extends Decoder {
+    override decode(...args: Parameters<TextDecoder['decode']>) { order.push('decodeert'); return super.decode(...args); }
+  } as typeof TextDecoder;
+  const deferred = await readIfcBytesDetailed(example.slice(), {}, { createWorker: () => null, deferScan: true });
+  globalThis.TextDecoder = Decoder;
+  Reflect.deleteProperty(subtle, 'digest');
+  check('uitgesteld openen start de hash vóór het lezen, zodat hij naast het lezen loopt',
+    order[0] === 'hash' && order.includes('decodeert') && !!deferred.result.pendingIfcSource, order.slice(0, 3).join(', '));
+}
 const budget = readAhead(example);
 budget.grammar.releaseInstances();
 check('geen lezing vóór de scan zonder vastgelegde instanties (budget op)', await readBeforeScan(budget, {}, {}) === undefined);
