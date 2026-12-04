@@ -1585,6 +1585,20 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
   checkReopenedNumbers(input, source.opened ?? input, wanted, shown);
 }
 
+export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
+  literalCalendarIds: readonly string[]): Promise<boolean> {
+  try {
+    const scan = foreignScanFrom(index, classify(index), bytes);
+    const parsed = await pristineFromScan(scan, bytes, before.project);
+    await loadScratchDocumentContextFactory();
+    const shown = openMergePlanningForVerification(parsed);
+    const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
+    return planningCanon(wanted) === planningCanon(shown) && !unchangedPlanningNumberProblem(input, before, wanted, shown);
+  } catch {
+    return false;
+  }
+}
+
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
 function concatParts(parts: readonly Uint8Array[]): Uint8Array {
   const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));

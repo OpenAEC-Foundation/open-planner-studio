@@ -19,7 +19,7 @@ const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
-const { writeVerifiedProjectSettings } = await import('@/services/ifc/foreign/mergeProjectSettingsVerification');
+const { matchesWrittenProjectText, writeVerifiedProjectSettings } = await import('@/services/ifc/foreign/mergeProjectSettingsVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { stepIndexData, StepIndex } = await import('@/services/ifc/foreign/stepScanner');
@@ -125,6 +125,18 @@ for (const edit of edits) {
   }
   if (typeof edit !== 'string' && 'name' in edit) {
     const index = new StepIndex({ ...cached.data, bytes: source.bytes });
+    const plan = cached.selection.workPlan;
+    const from = actualIndex.entityStart(plan), to = actualIndex.end(plan);
+    const { ifcStr } = await import('@/services/ifc/ifcPsets');
+    const oldName = ifcStr(source.opened!.project.name);
+    const writtenRow = decode.decode(actual.subarray(from, to));
+    const omitted = writtenRow.replace(ifcStr(edit.name), () => oldName);
+    assert.notEqual(omitted, writtenRow);
+    const mutant = scanForeignStep(encode.encode(decode.decode(actual.subarray(0, from)) + omitted + decode.decode(actual.subarray(to))));
+    const verify = (placed: typeof actualIndex) => matchesWrittenProjectText(index, cached, source.opened!, input, date,
+      part => placed.argTokens(placed.chunkOf(index.id(part))));
+    assert.ok(verify(actualIndex));
+    assert.equal(verify(mutant), false, 'Een weggelaten werkplannaam mag niet worden bewezen door de juiste projectnaam');
     const projection = projectOwnedInput(proved, cached, cached.taskStructure!, index, input,
       { properties: new Map(), taskIds: new Set() }, date)!;
     const row = projection.rows.find(value => typeof value !== 'number' && value.line.includes('=IFCPROJECT('));

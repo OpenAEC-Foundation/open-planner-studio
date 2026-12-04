@@ -578,15 +578,18 @@ export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly pendingAppends = new Map<string, { readonly sha256: string;
     readonly finish: () => Promise<Omit<IfcSource, 'bytes' | 'opened'>> }>();
   opened?: MergeSourceScan & { readonly id: number; native?: NativeRenameScope | null };
+  readonly renameCandidates = new Map<string, NonNullable<MirroredInput['rename']>>();
   override delete(document: string): boolean {
     this.partial.delete(document);
     this.pendingAppends.delete(document);
+    this.renameCandidates.delete(document);
     return super.delete(document);
   }
   override clear(): void {
     this.partial.clear();
     this.pendingAppends.clear();
     this.opened = undefined;
+    this.renameCandidates.clear();
     super.clear();
   }
 }

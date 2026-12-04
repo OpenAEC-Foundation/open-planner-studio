@@ -16,7 +16,7 @@ import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows, retainsDefaultCalendarBindings } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { mergeProjectedIdPlan, sourceFormPlan, sourceSlotsForWrittenSource, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
+import { matchesPlacedPlanning, mergeProjectedIdPlan, sourceFormPlan, sourceSlotsForWrittenSource, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { omitRetainedCalendarProjection } from './retainedCalendarMetadata';
@@ -443,6 +443,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
         || current[1].some((member, position) => member !== members[position])) return undefined;
     }
   }
+  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }

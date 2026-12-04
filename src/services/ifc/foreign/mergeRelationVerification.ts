@@ -5,13 +5,21 @@ import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { applyRelations, type RelationEdit } from './mergeEditIntent';
 import { projectRelationRange } from './mergeRelationProjection';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
-import { clockRewrites, writeCheckedStepRewrites, type RenameIndex } from './mergeTaskNameVerification';
+import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type WrittenStepArgs } from './mergeTaskNameVerification';
 import { placeVerifiedOwnedRows, type OwnedRow } from './mergeTaskStructureVerification';
 import { StepIndex } from './stepScanner';
 
 function onlyTypeChanged(from: Sequence, to: Sequence): boolean {
   return from.lagDays === to.lagDays && from.lagMinutes === to.lagMinutes && from.lagUnit === to.lagUnit
     && from.lagPercent === to.lagPercent && from.p6StartAtPredecessorFinishBoundary === to.p6StartAtPredecessorFinishBoundary;
+}
+
+export function matchesWrittenRelationKinds(source: IfcSource, index: StepIndex, cached: RenameIndex, edit: RelationEdit,
+  read: WrittenStepArgs, writtenAt: Date): boolean {
+  return matchesWrittenClock(index, cached, read, writtenAt) && edit.changed.every(sequence => {
+    const part = index.chunkOf(source.stepIds[`seq:${sequence.id}`]);
+    return index.type(part) === 'IFCRELSEQUENCE' && read(part)?.[SEQUENCE_SLOT.sequenceType] === `.${sequence.type}.`;
+  });
 }
 
 export async function writeVerifiedRelations(source: IfcSource, cached: RenameIndex, edit: RelationEdit, writtenAt = new Date()):
@@ -36,7 +44,8 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
         if (!piece) return undefined;
         pieces.push(piece);
       }
-      return writeCheckedStepRewrites(source, index, cached, after, pieces.sort((a, b) => a.start - b.start), 'relations');
+      return writeCheckedStepRewrites(source, index, cached, after, pieces.sort((a, b) => a.start - b.start), 'relations',
+        read => matchesWrittenRelationKinds(source, index, cached, edit, read, writtenAt));
     }
   }
   const layout = cached.taskStructure;
