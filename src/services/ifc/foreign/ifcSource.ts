@@ -34,16 +34,6 @@ export interface PreparedIfcWrite {
   /** Ruimte voor PR 6: een bewaarde uitvoerindex. Deze PR bewaart/hergebruikt hem nog niet. */
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
-  readonly recoveryPlan?: RecoveryPlanRanges;
-}
-
-export interface RecoveryPlanRanges {
-  readonly ownedEnd: number;
-  readonly owner: number;
-  readonly project: number;
-  readonly nextId: number;
-  readonly markerGuid: string;
-  readonly relationGuid: string;
 }
 
 export interface IfcSource {

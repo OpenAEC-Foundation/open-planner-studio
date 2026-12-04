@@ -8,14 +8,13 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import type { IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
-import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 
 const RealDate = Date;
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
-const { describeIfcEdits, taskRenameIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { prepareIfcWrite, checkMergeOutput } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRanges } =
   await import('./ifcTaskNameComparison');
@@ -118,28 +117,7 @@ const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: (
   ports.push(port);
   return port;
 } });
-let recoveryModel: string | undefined;
-let recoveryProof: { sha256: string; index: RenameIndex } | undefined;
-const compute: typeof saveWorker.compute = async (job, stop, document) => {
-  if (recoveryModel !== undefined && document === recoveryModel && job.kind === 'merge' && job.source.opened) {
-    const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-    const { runRenamed } = await import('@/services/ifc/saveWorker/mergeRenameWorker');
-    const { outputFromResult } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-    const index = recoveryProof?.sha256 === job.source.sha256 ? recoveryProof.index : nativeRenameIndex(job.source);
-    const edit = taskRenameIntent(job.source.opened, job.input);
-    if (index && edit) {
-      const source = { ...job.source, renameProof: { version: 1, sha256: job.source.sha256, checked: 'full' } } as const;
-      const reply = await runRenamed({ document, source, index, edit, keepRenameCandidate: true });
-      if (reply?.kind === 'merge-rename' && reply.candidate) {
-        recoveryProof = { sha256: reply.sha256, index: reply.candidate };
-        return outputFromResult(job, reply);
-      }
-    }
-  }
-  return saveWorker.compute(job, stop, document);
-};
-compute.finishRename = saveWorker.compute.finishRename;
-const { store: app } = createAppStoreContext({ ifcSaveCompute: compute });
+const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
 const { checkedRename, renamePieces } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
@@ -147,34 +125,13 @@ const { writeTaskNameRanges } = await import('@/services/ifc/foreign/mergeTaskNa
 const { precomputeSha256 } = await import('@/services/xerSourceArchive');
 const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
-const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshot');
-const { loadRecovery } = await import('@/services/recovery/recoveryStore');
-const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+const { runRecoveryTick } = await import('@/services/recovery/recoverySnapshot');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
 const tracker = new RecoveryDeltaTracker();
-let serialized: string[] = [];
-let heldSnapshot: { project: string; entered: () => void; aborted: boolean } | undefined;
 const unregisterRecovery = registerRecoveryFlush(async () => {
   const state = app.getState();
   await runRecoveryTick(tracker, state.activeDocumentId,
-    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)),
-    async (source, _identities, stop) => {
-      if (heldSnapshot?.project === source.project.name) {
-        const held = heldSnapshot;
-        heldSnapshot = undefined;
-        held.entered();
-        await new Promise<void>((resolve, reject) => {
-          const timeout = setTimeout(resolve, 5_000);
-          stop?.addEventListener('abort', () => {
-            held.aborted = true;
-            clearTimeout(timeout);
-            reject(stop.reason);
-          }, { once: true });
-        });
-      }
-      serialized.push(source.project.name);
-      return serializeRecoverySnapshot(source);
-    });
+    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
 });
 try {
   const text = decoder.decode(bytes);
@@ -318,102 +275,6 @@ try {
   assert.deepEqual(first.bytes, firstOracle.bytes);
   assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');
   console.log('OK de eerste Ctrl+S zonder openingsbewijs gebruikt de bewaakte writer');
-
-  const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
-  const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
-  const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
-  const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
-  const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
-  const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
-  const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-  const data = generateBenchmarkProject(100, { seed: 0x5eed });
-  const solved = new CPMSolver(data.tasks.filter(t => t.childIds.length === 0),
-    expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
-  const native = writeIFCWithChoices(data, new RealDate('2026-01-05T00:00:01Z')).content;
-  const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];
-  const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
-  const at = native.lastIndexOf('ENDSEC;');
-  const relation = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
-  const nativeBytes = new TextEncoder().encode(native.slice(0, at) + relation + native.slice(at));
-  const nativePath = join(fileDirectory, 'native-ifc-hernoeming.ifc');
-  writeFileSync(nativePath, nativeBytes);
-  await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: nativeBytes,
-    ref: { kind: 'path', path: nativePath } });
-  const nativeSource = app.getState().ifcSource!;
-  const nativeDocument = app.getState().activeDocumentId;
-  assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
-  recoveryModel = nativeDocument;
-  await flushRecoveryNow();
-  for (const [taskId, label] of [[data.tasks[0].id, 'Naam met é en een langere WBS'], [data.tasks[1].id, 'Kort']] as const) {
-    now += 1_000;
-    const previous = app.getState().ifcSource!;
-    app.getState().updateTask(taskId, { name: label });
-    const savedInput = app.getState();
-    const expected = await prepareIfcWrite(buildWriteIFCInput(savedInput, 'merge'), previous);
-    const knownSnapshot = serializeRecoverySnapshot(savedInput);
-    serialized = [];
-    let entered!: () => void;
-    const snapshotStarted = new Promise<void>(resolve => { entered = resolve; });
-    const background = label === 'Kort' ? { project: savedInput.project.name, entered, aborted: false } : undefined;
-    heldSnapshot = background;
-    const runningSnapshot = background ? flushRecoveryNow() : undefined;
-    if (background) await snapshotStarted;
-    let placements = 0;
-    let crashFailure: unknown;
-    const checkCrash = async (version: Uint8Array | undefined) => {
-      const crashed = await loadRecovery();
-      const doc = crashed.docs.find(d => d.id === nativeDocument)!;
-      assert.equal(doc.ifcSource?.sha256, previous.sha256);
-      assert.equal(doc.ifcSource?.pendingSha256, expected.sha256);
-      assert.ok(doc.ifc.includes('OPS_RecoveryForeignSource'));
-      assert.ok(!doc.ifc.includes('Vreemde koppeling'));
-      const recovered = await readRecoveryDocument(doc, crashed.archives, true);
-      const oracle = await readRecoveryDocument({ ...doc, ifc: knownSnapshot }, crashed.archives, true);
-      assert.deepEqual([recovered.project, recovered.tasks, recovered.resources, recovered.sequences, recovered.ifcGlobalIds],
-        [oracle.project, oracle.tasks, oracle.resources, oracle.sequences, oracle.ifcGlobalIds]);
-      assert.deepEqual(recovered.assignments.map(({ id: _id, ...fields }) => fields),
-        oracle.assignments.map(({ id: _id, ...fields }) => fields));
-      assert.equal(recovered.tasks.find(t => t.id === taskId)?.name, label);
-      assert.equal(recovered.sourceRestored ?? false, !!version);
-      assert.equal(recovered.filePath, version ? nativePath : null);
-      if (version) assert.equal(recovered.ifcSource?.sha256, await precomputeSha256(version));
-      const flagOff = await readRecoveryDocument(doc, crashed.archives, false);
-      assert.equal(flagOff.filePath, null);
-      assert.equal(flagOff.recoveryForeignSource?.sha256, previous.sha256);
-    };
-    internals.invoke = async (...args) => {
-      if (args[0] !== 'place_file_exclusive') return invoke(...args);
-      placements++;
-      try {
-        if (placements === 1) {
-          await checkCrash(previous.bytes);
-          writeFileSync(nativePath, previous.bytes.subarray(0, 511));
-          try { await checkCrash(undefined); } finally { writeFileSync(nativePath, previous.bytes); }
-        }
-        const result = await invoke(...args);
-        if (placements === 2) await checkCrash(expected.bytes);
-        return result;
-      } catch (error) {
-        crashFailure = error;
-        throw error;
-      }
-    };
-    try { await app.getState().saveFile(); } finally { internals.invoke = dialog; }
-    await runningSnapshot;
-    if (crashFailure) throw crashFailure;
-    if (background) assert.equal(background.aborted, true, 'De bewezen kandidaat haalt een lopende herstelschrijver in.');
-    assert.equal(placements, 2);
-    assert.equal(app.getState().isDirty, false);
-    assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
-    assert.deepEqual(new Uint8Array(readFileSync(nativePath)), expected.bytes);
-    assert.ok(!serialized.includes(savedInput.project.name), 'De vervanging hergebruikt de bewezen kandidaat vóór en na plaatsing.');
-    const committed = (await loadRecovery()).docs.find(d => d.id === nativeDocument)!;
-    assert.equal(committed.ifcSource?.sha256, expected.sha256);
-    assert.equal(committed.ifcSource?.pendingSha256, undefined);
-  }
-  recoveryModel = undefined;
-  console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
 
   await app.getState().switchDocument(coldDocument);
   assert.equal(app.getState().activeDocumentId, coldDocument);

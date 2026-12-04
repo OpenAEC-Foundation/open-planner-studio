@@ -6,7 +6,7 @@ import { ifcDateTime, ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
 import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
-import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from './ifcSource';
+import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import type { TaskRename } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
@@ -27,7 +27,6 @@ export interface RenameIndex {
   readonly literalCalendarIds: readonly string[];
   readonly clockOwner: number;
   readonly clockReferences: ReadonlySet<number>;
-  readonly recoveryPlan?: RecoveryPlanRanges;
 }
 
 export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
@@ -187,12 +186,7 @@ export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameI
   const input = { ...source.opened, tasks };
   const bytes = writeTaskNameRanges(source.bytes, pieces);
   const checked = await checkedRename(source, index, classification, bytes, input, cached.literalCalendarIds, rename, writtenAt, cached);
-  if (!checked) return undefined;
-  const recoveryPlan = cached.recoveryPlan && { ...cached.recoveryPlan, ownedEnd: checked.offset(cached.recoveryPlan.ownedEnd) };
-  return {
-    prepared: recoveryPlan ? { ...checked.prepared, recoveryPlan } : checked.prepared,
-    index: { ...cached, data: stepIndexData(index, checked.offset), recoveryPlan },
-  };
+  return checked && { prepared: checked.prepared, index: { ...cached, data: stepIndexData(index, checked.offset) } };
 }
 
 export async function checkedRename(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,

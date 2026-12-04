@@ -15,8 +15,6 @@ import {
 } from './ifcForeignGuard';
 import { refusalNotice } from './refusalNotice';
 import type { NotifyInput } from './slices/types';
-import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { IFCSaveSource } from './ifcSaveInput';
 
 export type OwnPathReplaceResult = OwnFileReplaceOutcome | { code: 'not-recorded' }
   | { code: 'stopped' };
@@ -25,7 +23,6 @@ interface OwnPathReplaceInput {
   documentId: string | null;
   path: string;
   prepared: { bytes: Uint8Array; sha256: string };
-  recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: { bytes: Uint8Array; sha256: string };
   commit: () => void;
   stopBeforeWrite: () => Promise<boolean>;
@@ -71,7 +68,7 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
       commit: input.commit,
     };
     const recorded = input.documentId !== null
-      ? await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, steps, input.recovery)
+      ? await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, steps)
       : await steps.replace() ? (steps.commit(), 'replaced' as const) : 'not-replaced' as const;
     if (recorded === 'not-recorded' || nothingWritten
       || (outcome!.code !== 'unknown' && await replaceHelpersGone(fs, input.path, id))) {
@@ -89,7 +86,6 @@ export async function replaceOwnHandleWithRecovery(input: {
   documentId: string;
   ref: Extract<FileRef, { kind: 'handle' }>;
   prepared: { bytes: Uint8Array; sha256: string };
-  recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: Uint8Array;
   stopBeforeWrite: () => boolean;
   refuseBeforePlace: RefuseBeforePlace;
@@ -106,7 +102,7 @@ export async function replaceOwnHandleWithRecovery(input: {
       }, input.refuseBeforePlace);
     },
     commit: input.commit,
-  }, input.recovery);
+  });
   if (outcome === 'replaced') return { code: 'replaced' };
   if (outcome === 'not-recorded') return { code: 'not-recorded' };
   return changed ? { code: 'target-changed', content: changed } : { code: 'stopped' };

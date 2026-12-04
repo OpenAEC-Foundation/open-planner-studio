@@ -11,8 +11,7 @@ export async function runRenamed({ source, index, edit, keepRenameCandidate }: R
   if (!written) return undefined;
   const { prepared } = written;
   return { kind: 'merge-rename', bytes: prepared.bytes, sha256: prepared.sha256, chunkStarts: prepared.source.chunkStarts,
-    literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}),
-    ...(keepRenameCandidate ? { candidate: written.index } : {}) };
+    literalCalendarIds: prepared.literalCalendarIds, ...(keepRenameCandidate ? { candidate: written.index } : {}) };
 }
 
 export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>): Promise<IfcSaveResult> {
