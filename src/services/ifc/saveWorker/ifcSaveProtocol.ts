@@ -169,47 +169,51 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
 }
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
-  if ('forgetOpening' in request) {
-    mirrors.openings.delete(request.forgetOpening);
+  if ('seed' in request) {
+    try {
+      receivePart(mirrors, request.seed, request.part);
+    } catch {
+      mirrors.delete(request.seed);
+    }
     return;
   }
   if ('forget' in request) {
     mirrors.delete(request.forget);
     return;
   }
-  try {
-    receivePart(mirrors, request.seed, request.part);
-  } catch {
-    mirrors.delete(request.seed);
+  mirrors.openings.delete(request.forgetOpening);
+}
+
+async function handleIfcControlRequest(
+  request: IfcxClassifyRequest | RenameSaveRequest | ScanOpenRequest | BindOpeningRequest, mirrors: WorkerMirrors,
+): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+  if ('scanOpen' in request) return scanOpening(request, mirrors);
+  if ('bindOpening' in request) {
+    const { source, opening } = request.bindOpening;
+    const scan = mirrors.openings.get(opening);
+    mirrors.openings.delete(opening);
+    if (!scan || scan.sha256 !== source.sha256 || !source.foreign || !source.opened || source.detached) {
+      return { response: { id: request.id, openingProof: null }, transfer: [] };
+    }
+    const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
+    const index = nativeRenameIndex({ ...source, bytes: scan.bytes }, scan.index, scan.native) ?? null;
+    return { response: { id: request.id, openingProof: index }, transfer: [] };
   }
+  if ('rename' in request) {
+    const { runRenamed } = await import('./mergeRenameWorker');
+    const result = await runRenamed(request.rename);
+    return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
+      : { response: { id: request.id, renameMissing: true }, transfer: [] };
+  }
+  const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
+  return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
 }
 
 export async function handleIfcSaveRequest(
   request: Extract<IfcSaveWorkerRequest, { readonly id: number }>, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
-    if ('scanOpen' in request) return await scanOpening(request, mirrors);
-    if ('bindOpening' in request) {
-      const { source, opening } = request.bindOpening;
-      const scan = mirrors.openings.get(opening);
-      mirrors.openings.delete(opening);
-      if (!scan || scan.sha256 !== source.sha256 || !source.foreign || !source.opened || source.detached) {
-        return { response: { id: request.id, openingProof: null }, transfer: [] };
-      }
-      const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-      const index = nativeRenameIndex({ ...source, bytes: scan.bytes }, scan.index, scan.native) ?? null;
-      return { response: { id: request.id, openingProof: index }, transfer: [] };
-    }
-    if ('rename' in request) {
-      const { runRenamed } = await import('./mergeRenameWorker');
-      const result = await runRenamed(request.rename);
-      return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
-        : { response: { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('classify' in request) {
-      const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
-      return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
-    }
+    if (!('job' in request)) return await handleIfcControlRequest(request, mirrors);
     let job: IfcSaveJob;
     try {
       job = jobFromWire(request.job, mirrors);
