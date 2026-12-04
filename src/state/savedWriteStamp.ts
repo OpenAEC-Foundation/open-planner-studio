@@ -1,0 +1,68 @@
+import { castDraft } from 'immer';
+import { foreignSourceMarkFor, type ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
+import type { XerImportMetadata } from '@/services/importTypes';
+import type { XerSourceArchive } from '@/services/xerSourceArchive';
+import type { DocumentFileFormat, TargetFingerprint } from './documentContract';
+
+export interface SaveDestinationShape {
+  readonly filePath: string | null;
+  readonly fileHandle: FileSystemFileHandle | null;
+  readonly siteFileId: string | null;
+  readonly siteFileVersion: string | null;
+  readonly fileFormat: DocumentFileFormat;
+}
+
+export interface SavedWriteTarget {
+  filePath: string | null;
+  fileHandle: FileSystemFileHandle | null;
+  siteFileId: string | null;
+  siteFileVersion: string | null;
+  fileFormat: DocumentFileFormat;
+  autoSaveToFile: boolean;
+  ifcxReferences: IfcxModelReferences | null;
+  ifcSource: IfcSource | null;
+  xerImportMetadata: XerImportMetadata | null;
+  xerSourceArchive: XerSourceArchive | null;
+  xerSourceProjectId: string | null;
+  foreignSourceMark: ForeignSourceMark | null;
+  knownTargetFingerprint: TargetFingerprint | null;
+  project: { ifcSchemaUnconfirmed?: string };
+}
+
+export function applySaveDestination<T extends SavedWriteTarget>(target: T, destination: SaveDestinationShape): void {
+  target.filePath = destination.filePath;
+  target.fileHandle = destination.fileHandle;
+  target.siteFileId = destination.siteFileId;
+  target.siteFileVersion = destination.siteFileId ? destination.siteFileVersion : null;
+  target.fileFormat = destination.fileFormat;
+  if (destination.siteFileId) target.autoSaveToFile = false;
+}
+
+export interface PreparedSourceStampOptions {
+  readonly clearIfcxReferences: boolean;
+  readonly dropXerSource: boolean;
+  readonly clearForeignMark: boolean;
+  readonly foreignSourceMark: ForeignSourceMark | null | undefined;
+  readonly prepared: PreparedIfcWrite | undefined;
+}
+
+export function applyPreparedSourceStamp(target: SavedWriteTarget, opts: PreparedSourceStampOptions): void {
+  if (opts.clearIfcxReferences) target.ifcxReferences = null;
+  if (opts.dropXerSource) {
+    delete target.project.ifcSchemaUnconfirmed;
+    target.ifcSource = null;
+    target.xerImportMetadata = null;
+    target.xerSourceArchive = null;
+    target.xerSourceProjectId = null;
+  }
+  if (opts.clearForeignMark && opts.foreignSourceMark) {
+    target.ifcSource = null;
+    target.foreignSourceMark = { ...opts.foreignSourceMark, sourceMissing: false };
+    return;
+  }
+  if (!opts.prepared) return;
+  target.ifcSource = castDraft(opts.prepared.source);
+  target.foreignSourceMark = foreignSourceMarkFor(opts.prepared.source, target);
+}

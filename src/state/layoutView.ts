@@ -13,6 +13,10 @@ interface LayoutViewInputs {
   taskGridSurfaces: Record<TaskGridSurfaceId, TaskGridSurfacePreferences>;
 }
 
+export function clearLegacyViewColumns(view: ViewState): void {
+  delete (view as ViewState & { columns?: unknown }).columns;
+}
+
 export function currentLayoutParts(state: LayoutViewInputs): LayoutViewParts {
   const surface = taskGridSurfaceForRibbonTab(state.ui.activeRibbonTab);
   return {
@@ -39,6 +43,14 @@ export function currentOverlays(ui: LayoutViewInputs['ui']): LayoutOverlays {
 
 export function activeLayoutIds(state: LayoutViewInputs): string[] {
   return liveSessionLayouts(state.view.layoutSession, currentLayoutParts(state)).map(layout => layout.id);
+}
+
+export function setTaskGridSurface(
+  s: { taskGridSurfaces: Record<TaskGridSurfaceId, TaskGridSurfacePreferences> },
+  surface: TaskGridSurfaceId,
+  preferences: TaskGridSurfacePreferences,
+): void {
+  s.taskGridSurfaces[surface] = preferences;
 }
 
 export function overlaysToUi(overlays: Partial<LayoutOverlays>): Partial<UIState> {

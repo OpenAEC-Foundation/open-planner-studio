@@ -97,6 +97,490 @@ try {
   rmSync(brokenRoot, { recursive: true, force: true });
 }
 
+const xmutRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { s.beta = 1; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const xmut = run(xmutRoot);
+  const output = `${xmut.stdout}${xmut.stderr}`;
+  ok('4 directe cross-slice write in een slicebestand geeft exit ongelijk aan nul', xmut.status !== 0, output.trim());
+  ok('4a rapport noemt het slicebestand', output.includes('src/state/slices/alphaSlice.ts'), output.trim());
+  ok('4b rapport noemt het gemuteerde veld en de eigenaar',
+    output.includes("'beta'") && output.includes('src/state/slices/betaSlice.ts'), output.trim());
+} finally {
+  rmSync(xmutRoot, { recursive: true, force: true });
+}
+
+const assignRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { Object.assign(s.beta, { x: 1 }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: { x: number }; }\n',
+});
+try {
+  const assign = run(assignRoot);
+  const output = `${assign.stdout}${assign.stderr}`;
+  ok('5 Object.assign op een cross-slice veld wordt gemeld',
+    assign.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'beta'"), output.trim());
+} finally {
+  rmSync(assignRoot, { recursive: true, force: true });
+}
+
+const helperRoot = fixture({
+  'src/state/alphaHelper.ts': [
+    'export function bumpBeta(s: { beta: number }): void { s.beta = 1; }',
+  ].join('\n'),
+  'src/state/slices/alphaSlice.ts': [
+    "import { bumpBeta } from '../alphaHelper';",
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { bumpBeta(s); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const helper = run(helperRoot);
+  ok('6 veld-logica in een gedeelde helper buiten de slices blijft toegestaan', helper.status === 0,
+    `${helper.stdout}${helper.stderr}`.trim());
+} finally {
+  rmSync(helperRoot, { recursive: true, force: true });
+}
+
+const mutateRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s.beta = 1; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const mutate = run(mutateRoot);
+  const output = `${mutate.stdout}${mutate.stderr}`;
+  ok('7 runtime.mutate-draft naar cross-slice veld wordt gemeld',
+    mutate.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(mutateRoot, { recursive: true, force: true });
+}
+
+const produceRoot = fixture({
+  'src/state/gridTransaction.ts': [
+    "import { produce } from 'immer';",
+    'export interface GridTransactionSlice { run: (state: any) => any; }',
+    'export function run(state: any): any {',
+    '  return produce(state, draft => { draft.beta = 1; });',
+    '}',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const produceRun = run(produceRoot);
+  const output = `${produceRun.stdout}${produceRun.stderr}`;
+  ok('8 produce-draft (gridtransactie) naar cross-slice veld wordt gemeld',
+    produceRun.status !== 0 && output.includes('src/state/gridTransaction.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(produceRoot, { recursive: true, force: true });
+}
+
+const shadowRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; run: (s: any) => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { s.alpha = 2; }),',
+    '  run: (s: any) => { s.beta = 1; },',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shadow = run(shadowRoot);
+  ok('9 ongerelateerde parameter met dezelfde naam als een set-callback-parameter is geen state-root',
+    shadow.status === 0, `${shadow.stdout}${shadow.stderr}`.trim());
+} finally {
+  rmSync(shadowRoot, { recursive: true, force: true });
+}
+
+const shorthandRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => { const beta = 1; set({ alpha: 2, beta }); }',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shorthand = run(shorthandRoot);
+  const output = `${shorthand.stdout}${shorthand.stderr}`;
+  ok('10 shorthand-property in een set-patch naar cross-slice veld wordt gemeld',
+    shorthand.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(shorthandRoot, { recursive: true, force: true });
+}
+
+const ownShorthandRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => { const alpha = 2; set({ alpha }); }',
+    '});',
+  ].join('\n'),
+});
+try {
+  const ownShorthand = run(ownShorthandRoot);
+  ok('11 shorthand-property van het eigen veld in een set-patch blijft toegestaan', ownShorthand.status === 0,
+    `${ownShorthand.stdout}${ownShorthand.stderr}`.trim());
+} finally {
+  rmSync(ownShorthandRoot, { recursive: true, force: true });
+}
+
+const indexedRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { const i = 0; s.betas[i].label = "x"; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const indexed = run(indexedRoot);
+  const output = `${indexed.stdout}${indexed.stderr}`;
+  ok('12 geïndexeerde write s.betas[i].label in een StoreRuntime.mutate-draft wordt gemeld',
+    indexed.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(indexedRoot, { recursive: true, force: true });
+}
+
+const localFnRoot = fixture({
+  'src/state/gridTransaction.ts': [
+    "import { produce } from 'immer';",
+    'function applyEdits(state: any): void { state.beta = 1; }',
+    'export function run(state: any): any {',
+    '  return produce(state, (draft: any) => { applyEdits(draft); });',
+    '}',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const localFn = run(localFnRoot);
+  const output = `${localFn.stdout}${localFn.stderr}`;
+  ok('13 draft doorgegeven aan een same-file lokale functie wordt gevolgd en gemeld',
+    localFn.status !== 0 && output.includes('src/state/gridTransaction.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(localFnRoot, { recursive: true, force: true });
+}
+
+const unrelatedMutateRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: (data: any) => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: (data: any) => { data.mutate((s: any) => { s.beta = 1; }); },',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const unrelated = run(unrelatedMutateRoot);
+  ok('14 een .mutate-methode op een ongerelateerd object is geen StoreRuntime-drafttransactie',
+    unrelated.status === 0, `${unrelated.stdout}${unrelated.stderr}`.trim());
+} finally {
+  rmSync(unrelatedMutateRoot, { recursive: true, force: true });
+}
+
+const itemAliasRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const src = s.betas.find((b: any) => b.id === "x");',
+    '    if (!src) return false;',
+    '    src.label = "y";',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; label: string }[]; }\n',
+});
+try {
+  const itemAlias = run(itemAliasRoot);
+  const output = `${itemAlias.stdout}${itemAlias.stderr}`;
+  ok('15 item-alias via lookup (s.betas.find) naar cross-slice write wordt gemeld',
+    itemAlias.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(itemAliasRoot, { recursive: true, force: true });
+}
+
+const iterationDeleteRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    for (const item of s.betas) { delete item.label; }',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; label?: string }[]; }\n',
+});
+try {
+  const iterationDelete = run(iterationDeleteRoot);
+  const output = `${iterationDelete.stdout}${iterationDelete.stderr}`;
+  ok('16 iteratie-delete (for..of s.betas) naar cross-slice write wordt gemeld',
+    iterationDelete.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(iterationDeleteRoot, { recursive: true, force: true });
+}
+
+const shadowedRuntimeRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'type OtherRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; run: (runtime: OtherRuntime, set: any) => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s.alpha = 2; }),',
+    '  run: (runtime: OtherRuntime, set2: any) => runtime.mutate(set2, (s: any) => { s.beta = 1; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shadowedRuntime = run(shadowedRuntimeRoot);
+  ok('17 een unrelated param genaamd runtime (ander type dan StoreRuntime) is geen drafttransactie',
+    shadowedRuntime.status === 0, `${shadowedRuntime.stdout}${shadowedRuntime.stderr}`.trim());
+} finally {
+  rmSync(shadowedRuntimeRoot, { recursive: true, force: true });
+}
+
+const duplicateLocalFnRoot = fixture({
+  'src/state/gridTransaction.ts': [
+    "import { produce } from 'immer';",
+    'function applyEdits(draft: any): void { draft.beta = 1; }',
+    'function shadow(): void {',
+    '  function applyEdits(x: any): void { x.alpha = 2; }',
+    '  applyEdits({ alpha: 1 });',
+    '}',
+    'export function run(state: any): any {',
+    '  return produce(state, (draft: any) => { applyEdits(draft); });',
+    '}',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const duplicateLocalFn = run(duplicateLocalFnRoot);
+  const output = `${duplicateLocalFn.stdout}${duplicateLocalFn.stderr}`;
+  ok('18 een nested functie met dezelfde naam vervangt niet de lexicaal zichtbare draft-helper',
+    duplicateLocalFn.status !== 0 && output.includes('src/state/gridTransaction.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(duplicateLocalFnRoot, { recursive: true, force: true });
+}
+
+const pushFieldRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s.betas.push({ id: "x" }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string }[]; }\n',
+});
+try {
+  const pushField = run(pushFieldRoot);
+  const output = `${pushField.stdout}${pushField.stderr}`;
+  ok('19 push op een cross-slice draft-veld wordt gemeld',
+    pushField.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(pushFieldRoot, { recursive: true, force: true });
+}
+
+const pushAliasRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const item = s.betas.find((b: any) => b.id === "x");',
+    '    if (item) item.tags.push("y");',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; tags: string[] }[]; }\n',
+});
+try {
+  const pushAlias = run(pushAliasRoot);
+  const output = `${pushAlias.stdout}${pushAlias.stderr}`;
+  ok('20 push op een item-alias van een cross-slice veld wordt gemeld',
+    pushAlias.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(pushAliasRoot, { recursive: true, force: true });
+}
+
+const castDeleteRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { delete (s.view as any).columns; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { view: { columns?: string[] } }\n',
+});
+try {
+  const castDelete = run(castDeleteRoot);
+  const output = `${castDelete.stdout}${castDelete.stderr}`;
+  ok('21 delete via een cast/parenthesized target (s.view as …).columns wordt gemeld',
+    castDelete.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'view'"),
+    output.trim());
+} finally {
+  rmSync(castDeleteRoot, { recursive: true, force: true });
+}
+
+const literalKeyRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s["betas"][0].label = "x"; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const literalKey = run(literalKeyRoot);
+  const output = `${literalKey.stdout}${literalKey.stderr}`;
+  ok('22 write via string-literal element key s["betas"][0].label wordt gemeld',
+    literalKey.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(literalKeyRoot, { recursive: true, force: true });
+}
+
+const assignAliasRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const item = s.betas.find((b: any) => b.id === "x");',
+    '    if (item) Object.assign(item, { label: "y" });',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; label: string }[]; }\n',
+});
+try {
+  const assignAlias = run(assignAliasRoot);
+  const output = `${assignAlias.stdout}${assignAlias.stderr}`;
+  ok('23 Object.assign op een item-alias van een cross-slice veld wordt gemeld',
+    assignAlias.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(assignAliasRoot, { recursive: true, force: true });
+}
+
+const detachedMapRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const item = s.betas.map((b: any) => ({ ...b }))[0];',
+    '    item.label = "y";',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; label: string }[]; }\n',
+});
+try {
+  const detachedMap = run(detachedMapRoot);
+  ok('24 een detached copy via map(b => ({ ...b })) is geen draft-alias; schrijven erop mag',
+    detachedMap.status === 0, `${detachedMap.stdout}${detachedMap.stderr}`.trim());
+} finally {
+  rmSync(detachedMapRoot, { recursive: true, force: true });
+}
+
+const helperCallbackRoot = fixture({
+  'src/state/alphaHelper.ts': [
+    'export function applyCal(s: any, cb: (d: any) => void): void { cb(s); }',
+  ].join('\n'),
+  'src/state/slices/alphaSlice.ts': [
+    "import { applyCal } from '../alphaHelper';",
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { applyCal(s, (d: any) => { d.beta = 1; }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const helperCallback = run(helperCallbackRoot);
+  ok('25 een draft-callback naar een geimporteerde helper wordt niet gevolgd (de helper is eigenaar)',
+    helperCallback.status === 0, `${helperCallback.stdout}${helperCallback.stderr}`.trim());
+} finally {
+  rmSync(helperCallbackRoot, { recursive: true, force: true });
+}
+
+const ownPushRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alphas: number[]; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alphas: [],',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s.alphas.push(1); }),',
+    '});',
+  ].join('\n'),
+});
+try {
+  const ownPush = run(ownPushRoot);
+  ok('26 push op het eigen veld van de slice blijft toegestaan', ownPush.status === 0,
+    `${ownPush.stdout}${ownPush.stderr}`.trim());
+} finally {
+  rmSync(ownPushRoot, { recursive: true, force: true });
+}
+
 if (diffs.length === 0) {
   console.log(`OK: store-runtime-grenzen — ${checks} checks groen`);
 } else {

@@ -16,6 +16,8 @@ import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyProjectPatch } from '../projectPatch';
+import { replaceBaselines, replaceCalendarAt, replaceResources, replaceTasks } from '../collectionFields';
+import { clearLibraryBoundarySignals } from '../documentActivation';
 import { applyIfcSchemaChoice, splitIfcSchemaPatch } from '../ifcSchemaChoice';
 import { markDocumentUnsaved } from '../documentEdited';
 import {
@@ -209,7 +211,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       const idx = s.calendars.findIndex((c) => c.id === calendar.id);
       if (sameValue(s.calendar, calendar) && (idx < 0 || sameValue(s.calendars[idx], calendar))) return false;
       s.calendar = calendar;
-      if (idx >= 0) s.calendars[idx] = calendar;
+      if (idx >= 0) replaceCalendarAt(s, idx, calendar);
     }, { stale: true }),
 
   setProjectCalendar: (id) => {
@@ -261,9 +263,9 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       s.project = shiftProjectDates(s.project, delta);
       s.project.startDate = newStartDate;
       s.project.modifiedAt = new Date().toISOString();
-      s.tasks = s.tasks.map((t) => shiftTask(t, delta));
-      s.resources = s.resources.map((r) => shiftResource(r, delta));
-      if (opts?.shiftBaselines) s.baselines = s.baselines.map((b) => shiftBaseline(b, delta));
+      replaceTasks(s, s.tasks.map((t) => shiftTask(t, delta)));
+      replaceResources(s, s.resources.map((r) => shiftResource(r, delta)));
+      if (opts?.shiftBaselines) replaceBaselines(s, s.baselines.map((b) => shiftBaseline(b, delta)));
       out = { moved: true, deltaDays: delta, taskCount: s.tasks.length };
     }, { stale: true });
     if (out.moved) {
@@ -350,8 +352,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
       replaceDocumentContent(s, s.activeDocumentId);
       hydratePayload(s, freshPayload());
-      s.ui.showLibraryLinkDialog = false;
-      s.ui.libraryRefreshNotice = null;
+      clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
     });
@@ -409,8 +410,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       payload.isDirty = opts.phaseNames.length > 0;
       payload.view.viewStartDate = proj.startDate;
       hydratePayload(s, payload);
-      s.ui.showLibraryLinkDialog = false;
-      s.ui.libraryRefreshNotice = null;
+      clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
     });
