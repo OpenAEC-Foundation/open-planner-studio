@@ -105,7 +105,7 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
     if (sealed && sha256 && snapshot) {
       const markerGuid = ifcGuid128(`recovery_foreign:${sha256}`), relationGuid = ifcGuid128(`recovery_foreign_rel:${sha256}`);
       const usedGuid = (guid: string) => roots.has(`'${guid}'`) || retained.claims.possibleGuids.has(`'${guid}'`);
-      if (markerGuid !== relationGuid && !usedGuid(markerGuid) && !usedGuid(relationGuid)) {
+      if (slot.isCurrent() && markerGuid !== relationGuid && !usedGuid(markerGuid) && !usedGuid(relationGuid)) {
         const recoveryPlan = { ownedEnd: index.end(end - 1) + index.lineEnding.length, owner, project, nextId, markerGuid, relationGuid, snapshot };
         let finishing: Promise<Omit<IfcSource, 'bytes' | 'opened'>> | undefined;
         mirrors.pendingAppends.set(document, { sha256, finish: () => finishing ??= (async () => {

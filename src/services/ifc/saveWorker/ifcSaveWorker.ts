@@ -403,7 +403,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             },
             finishAfterPlacement: () => completion ??= (async () => {
               const metadata = await queue.run(async () => {
-                if (connection !== current) return undefined;
+                if (connection !== current || pendingRenameAppends.get(document) !== sha256) return undefined;
                 try {
                   return await t.ask({ completeAppend: { document, sha256 } }, data => {
                     if (!('appendSource' in data)) return undefined;

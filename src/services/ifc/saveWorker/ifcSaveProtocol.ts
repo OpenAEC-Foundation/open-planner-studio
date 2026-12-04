@@ -168,11 +168,13 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
 function renameSlot(mirrors: WorkerMirrors, document: string, retainAs: 'opening' | 'candidate' | 'copy') {
   const entry = mirrors.renames.get(document) ?? {};
   if (retainAs !== 'copy') mirrors.renames.set(document, entry);
+  const isCurrent = () => mirrors.renames.get(document) === entry;
   return {
     cached: entry.confirmed,
     sourceScan: entry.mergeSourceScan,
+    isCurrent,
     retain(source: IfcSource, index: RenameIndex, opened?: IfcSource): boolean {
-      if (mirrors.renames.get(document) !== entry) return false;
+      if (!isCurrent()) return false;
       if (retainAs === 'copy') return true;
       const rename = {
         sha256: source.sha256, schemaName: source.schemaName, index, source: opened ?? source, fromOpen: opened !== undefined,

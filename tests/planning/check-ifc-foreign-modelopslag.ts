@@ -22,7 +22,8 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
-const { handleIfcSaveRequest, outputFromResult, resultFits, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcMirrorRequest, handleIfcSaveRequest, outputFromResult, resultFits, WorkerMirrors } =
+  await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
 const { mergeIdPlan, prepareIfcWrite, prepareRetainedRawAppend } = await import('@/services/ifc/foreign/mergeWriter');
@@ -370,6 +371,14 @@ function tellendeOpeningsscan(source: IfcSource) {
     assert.equal(port.mirrors.pendingAppends.get(activeDocumentId), pending, 'Beide exports laten het uitgestelde plaatsingsbewijs staan.');
     assert.equal(port.mirrors.renames.get(activeDocumentId)?.mergeSourceScan, kept);
     assert.equal(kept.bytes.byteLength, activeBytes, 'De bronbytes blijven beschikbaar in de worker.');
+    const closedMirrors = new WorkerMirrors();
+    closedMirrors.renames.set(activeDocumentId, { mergeSourceScan: kept });
+    const closing = handleIfcSaveRequest({ id: 807, job: { ...thinJob, placeThenPrepare: true } }, closedMirrors, true);
+    handleIfcMirrorRequest({ forget: activeDocumentId }, closedMirrors);
+    const closed = (await closing).response;
+    assert.ok('result' in closed && closed.result.kind === 'merge');
+    assert.ok(!closedMirrors.pendingAppends.has(activeDocumentId) && !closedMirrors.renames.has(activeDocumentId),
+      'Sluiten tijdens de plaatsingsberekening laat geen uitgestelde kandidaat terugkeren.');
     worker.compute.finishRename?.(activeDocumentId);
     await port.mirror(port.mirrorRequests.at(-1)!);
     assert.ok(!port.mirrors.pendingAppends.has(activeDocumentId));
