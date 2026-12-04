@@ -25,14 +25,15 @@ import {
 export type IfcSaveWorkerPort = WorkerPort;
 
 export const IFC_SAVE_START_TIMEOUT_MS = 10_000;
+const IFC_SAVE_TIMEOUT_MS = 60_000;
 const IFCX_CLASSIFY_TIMEOUT_MS = 60_000;
 const MIRROR_MISSING = Symbol('mirrorMissing');
 
 export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
-  return saveTimeoutForBytes(job.kind === 'merge' ? job.source.bytes.byteLength : 0);
+  return job.kind === 'merge' ? saveTimeoutForBytes(job.source.bytes.byteLength) : IFC_SAVE_TIMEOUT_MS;
 }
 
-const saveTimeoutForBytes = (bytes: number) => 60_000 + Math.ceil(bytes / 2 ** 20) * 1_000;
+const saveTimeoutForBytes = (bytes: number) => IFC_SAVE_TIMEOUT_MS + Math.ceil(bytes / 2 ** 20) * 1_000;
 
 class IfcSaveWorkerNotStarted extends Error {}
 
@@ -253,11 +254,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
 
   const compute: IfcOutputCompute = (job, stop, document) => {
     const queuedForgets = document === undefined ? undefined : forgets.get(document);
-    const waitingMerge = !stop?.aborted && job.kind === 'merge' && job.checkRename
-      && preparingRename?.document === document && preparingRename?.source === job.source
-      ? job : undefined;
-    const earlyEdit = waitingMerge?.source.opened && taskSaveIntent(waitingMerge.source.opened, waitingMerge.input);
-    if (!stop?.aborted && preparingRename) {
+    let earlyEdit: ReturnType<typeof taskSaveIntent>;
+    if (preparingRename && !stop?.aborted) {
+      const waitingMerge = job.kind === 'merge' && job.checkRename
+        && preparingRename.document === document && preparingRename.source === job.source ? job : undefined;
+      if (waitingMerge?.source.opened) earlyEdit = taskSaveIntent(waitingMerge.source.opened, waitingMerge.input);
       if (preparingRename.full || !earlyEdit && !(waitingMerge && carriesPlanningStamp(waitingMerge.source.bytes))) stopRenamePreparation();
       else preparingRename.saveWaiting = true;
     }

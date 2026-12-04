@@ -1,10 +1,9 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { ifcGuid128, type WriteIFCInput } from '@/services/ifc/ifcWriter';
-import { assertSameSource, checkProvenMergeOutput, MergeNeedsPhase2Error, mergeIdPlan, prepareIfcWrite, prepareMergeBaseline,
-  prepareRetainedRawAppend, type FirstPlanningTail, type MergeBaseline, type MergeWriteOptions, type RetainedRawAppend } from '@/services/ifc/foreign/mergeWriter';
+import { assertSameSource, checkProvenMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite, prepareMergeBaseline,
+  prepareRetainedRawAppend, type MergeBaseline, type RetainedRawAppend } from '@/services/ifc/foreign/mergeWriter';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
-import { StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
+import { type StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from '@/services/ifc/foreign/ifcSource';
@@ -33,7 +32,7 @@ export type IfcSaveWireJob =
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
 type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array };
-type RenamePreparationMode = { readonly onlyWritten?: true; readonly onlyGuarded?: never }
+export type RenamePreparationMode = { readonly onlyWritten?: true; readonly onlyGuarded?: never }
   | { readonly onlyWritten?: never; readonly onlyGuarded: true };
 type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string } & RenamePreparationMode & (
   { readonly source: IfcSource; readonly opening?: never } | { readonly source: Omit<IfcSource, 'bytes'>; readonly opening: number }
@@ -153,15 +152,16 @@ export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
 }
 
 function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
+  if (result.kind === 'writer') return [result.bytes.buffer as ArrayBuffer];
   if (result.kind === 'merge-unchanged' || result.kind === 'merge-rename' || result.kind === 'merge-task-time') return [];
   if (result.kind === 'merge-append') return [result.bytes.buffer as ArrayBuffer];
-  const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
-  const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];
-  const views = result.kind === 'writer' ? [result.bytes] : [result.prepared.bytes, result.prepared.source.bytes,
+  const references = result.prepared.source.foreignReferences;
+  const changes = result.prepared.foreignChanges ?? [];
+  const views = [result.prepared.bytes, result.prepared.source.bytes,
     result.prepared.source.chunkStarts, result.prepared.source.chunkIds, result.prepared.source.classes,
     ...(references ? [references.stepIds, references.groupStart, references.groupSize, references.targetStart, references.targets] : []),
     ...changes.flatMap(change => change.kind === 'gewijzigd' ? [change.oldBytes, change.newBytes] : change.kind === 'teruggezet' ? [change.newBytes] : [change.oldBytes]),
-    ...(result.kind === 'merge' ? [...result.prepared.source.detached?.pieces.values() ?? []].map(piece => piece.bytes) : [])];
+    ...[...result.prepared.source.detached?.pieces.values() ?? []].map(piece => piece.bytes)];
   return [...new Set(views.map(view => view.buffer as ArrayBuffer))];
 }
 
@@ -220,6 +220,8 @@ function renameSlot(mirrors: WorkerMirrors, document: string) {
   };
 }
 
+export type RenameWorkerSlot = ReturnType<typeof renameSlot>;
+
 async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: WorkerMirrors):
   Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   mirrors.opened = undefined;
@@ -260,57 +262,6 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
   return { response: { id, openScan: outcome, sha256 }, transfer };
 }
 
-async function prepareRenameSource(mirrors: WorkerMirrors, document: string, source: IfcSource,
-  opening?: WorkerMirrors['opened'], mode?: RenamePreparationMode): Promise<boolean> {
-  if (!source.foreign || !source.opened || source.detached) return false;
-  const slot = renameSlot(mirrors, document);
-  if (!opening && await precomputeSha256(source.bytes) !== source.sha256) return false;
-  const { nativeRenameIndex, verifyNormalizedOwnedProjection, verifyStampedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
-  if (!mode?.onlyGuarded) {
-    const calendarId = source.opened.project.calendarId;
-    if (opening) {
-      const { index, classification } = opening;
-      const stamped = await verifyStampedOwnedProjection(source, index, classification,
-        () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan).catch(() => undefined);
-      if (stamped) return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } }, stamped);
-    }
-    const native = nativeRenameIndex(source, opening?.index, opening?.native);
-    if (native) {
-      const index = opening?.index ?? new StepIndex({ ...native.data, bytes: source.bytes });
-      const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);
-      return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } },
-        { ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } });
-    }
-  }
-  if (mode?.onlyWritten) return false;
-  const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
-  let ready: RenameIndex | undefined;
-  const prepared = await prepareIfcWrite(source.opened, source, undefined, undefined, {
-    checkRename: true, prepareRenameBaseline: true, sourceScan: opening,
-    verifiedRename: (out, index, classification) => {
-      ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection) ?? renameIndex(index, classification, out.literalCalendarIds);
-    },
-  });
-  return !!ready && !!prepared.source.renameProof && !prepared.foreignChanges?.length && slot.retain(source, ready, prepared.source);
-}
-
-function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classification: Classification,
-  verify: typeof import('@/services/ifc/foreign/mergeNativeRename').verifyNormalizedOwnedProjection,
-  projection?: import('@/services/ifc/foreign/mergeWriter').FirstPlanningProjection, writtenInput?: WriteIFCInput,
-  storedOutput?: WriteIFCInput): RenameIndex | undefined {
-  const { source } = out;
-  const calendarId = source.opened?.project.calendarId;
-  if (!calendarId) return undefined;
-  try {
-    return verify(source, index, classification,
-      () => mergeIdPlan(index, classification, source.stepIds, calendarId, out.appended?.model ?? source.bytes,
-        projection?.plan.firstId, projection?.retainedPlan).plan,
-      projection, writtenInput, storedOutput);
-  } catch {
-    return undefined;
-  }
-}
-
 async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
   Promise<IfcSaveResult | undefined> {
   const slot = renameSlot(mirrors, document);
@@ -348,90 +299,6 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
     case 'project-settings':
       return (await import('@/services/ifc/foreign/mergeProjectSettingsVerification')).writeVerifiedProjectSettings(source, index, intent.edit);
   }
-}
-
-async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, document: string, mirrors: WorkerMirrors,
-  workerInput?: true): Promise<IfcSaveResult> {
-  mirrors.pendingAppends.delete(document);
-  const slot = renameSlot(mirrors, document);
-  const [{ renameIndex }, { verifyNormalizedOwnedProjection, planningRecoveryRanges }] = await Promise.all([
-    import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
-  ]);
-  const kept = slot.sourceScan;
-  const authenticatedOpening = kept?.authenticatedSource === job.source;
-  const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
-    && (kept.bytes === job.source.bytes || equalByteSpan(kept.bytes, 0, job.source.bytes, 0, kept.bytes.length))
-    ? { ...kept, bytes: job.source.bytes } : undefined;
-  let ready: RenameIndex | undefined;
-  let recoverFromAppend = false;
-  let suffixIndex: StepIndex | undefined;
-  const retainedAppend = authenticatedOpening ? await kept?.retainedAppend : undefined;
-  const options: MergeWriteOptions = {
-    checkRename: true,
-    workerInput,
-    ...(authenticatedOpening ? { authenticatedOpening: true, retainedAppend } : {}),
-    sourceScan,
-    verifiedRename: (out, index, classification, projection, writtenInput, storedOutput) =>
-      {
-        const normalized = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput);
-        suffixIndex = projection?.retainedPlan ? index : undefined;
-        recoverFromAppend = !!(projection && normalized?.taskStructure?.independentPrefix && normalized.recoveryPlan?.snapshot);
-        ready = normalized ?? renameIndex(index, classification, out.literalCalendarIds);
-      },
-  };
-  const canDefer = workerInput && job.placeThenPrepare && authenticatedOpening && retainedAppend;
-  const candidate = canDefer ? await prepareIfcWrite(job.input, job.source, undefined, undefined, { ...options, deferAppend: true })
-    : await prepareIfcWrite(job.input, job.source, undefined, undefined, options);
-  if ('finish' in candidate) {
-    const tail: FirstPlanningTail = candidate;
-    const { index, retained, roots, project, owner, nextId, prefixLength, literalCalendarIds } = tail;
-    const first = retained.claims.index.count - 1, end = index.count - 1;
-    const snapshot = planningRecoveryRanges(job.source.bytes, index, first, end, index.chunkOf(project));
-    const sealed = snapshot && await sealFirstPlanningTail(tail);
-    const sha256 = sealed?.sha256;
-    if (sealed && sha256 && snapshot) {
-      const markerGuid = ifcGuid128(`recovery_foreign:${sha256}`), relationGuid = ifcGuid128(`recovery_foreign_rel:${sha256}`);
-      const usedGuid = (guid: string) => roots.has(`'${guid}'`) || retained.claims.possibleGuids.has(`'${guid}'`);
-      if (markerGuid !== relationGuid && !usedGuid(markerGuid) && !usedGuid(relationGuid)) {
-        const recoveryPlan = { ownedEnd: index.end(end - 1) + index.lineEnding.length, owner, project, nextId, markerGuid, relationGuid, snapshot };
-        let finishing: Promise<Omit<IfcSource, 'bytes' | 'opened'>> | undefined;
-        mirrors.pendingAppends.set(document, { sha256, finish: () => finishing ??= (async () => {
-          const { prepared, classification, projection } = await tail.finish(sealed.bytes, sha256, sealed.registerStamp);
-          const normalized = normalizedMergeIndex(prepared, index, classification, verifyNormalizedOwnedProjection, projection);
-          const actual = normalized ?? renameIndex(index, classification, literalCalendarIds);
-          const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(actual);
-          descriptors.data = { configurable: true, enumerable: true, get() {
-            const data = actual.data, end = data.end.slice();
-            end[end.length - 1] = prefixLength + sealed.bytes.length;
-            return { ...data, end };
-          } };
-          slot.retain(prepared.source, Object.defineProperties({} as RenameIndex, descriptors));
-          const { bytes: _tail, opened: _input, ...metadata } = prepared.appended!.tailWrite!.source;
-          return metadata;
-        })() });
-        return { kind: 'merge-append', appendPrefix: prefixLength, bytes: sealed.bytes.slice(), sha256, writeClock: tail.writeClock,
-          recoveryPlan, literalCalendarIds };
-      }
-    }
-  }
-  let prepared = 'finish' in candidate ? await prepareIfcWrite(job.input, job.source, undefined, undefined, options) : candidate;
-  if (ready) {
-    const sealed = await stampVerifiedPlanning({ prepared, index: ready }, retainedAppend, suffixIndex);
-    prepared = sealed.prepared;
-    if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
-  }
-  if (prepared.source === job.source) return { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds };
-  const recoveryPlan = recoverFromAppend ? ready?.recoveryPlan : undefined;
-  if (!recoveryPlan || !workerInput) {
-    const tailWrite = prepared.appended?.tailWrite;
-    if (!tailWrite) return { kind: 'merge', prepared: recoveryPlan ? { ...prepared, recoveryPlan } : prepared };
-    const bytes = prepared.bytes;
-    return { kind: 'merge', prepared: { ...tailWrite, recoveryPlan, bytes, source: { ...tailWrite.source, bytes } } };
-  }
-  const appendPrefix = job.source.chunkStarts[job.source.chunkStarts.length - 2];
-  const wire = prepared.appended?.tailWrite ?? prepared;
-  const bytes = prepared.appended ? wire.bytes.slice() : wire.bytes.slice(appendPrefix);
-  return { kind: 'merge', appendPrefix, prepared: { ...wire, recoveryPlan, bytes, source: { ...wire.source, bytes, opened: undefined } } };
 }
 
 export async function recoverPlacedAppend(job: Extract<IfcSaveJob, { kind: 'merge' }>, preview: Extract<IfcSaveResult, { kind: 'merge-append' }>): Promise<PreparedIfcWrite> {
@@ -475,86 +342,93 @@ export async function handleIfcSaveRequest(
   workerInput?: true,
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
-    if ('completeAppend' in request) {
-      const { document, sha256 } = request.completeAppend;
-      const pending = mirrors.pendingAppends.get(document);
-      if (!pending || pending.sha256 !== sha256) throw new MirrorMismatchError('uitvoer van de eerste modelopslag ontbreekt');
-      try { return { response: { id: request.id, appendSource: await pending.finish() }, transfer: [] }; }
-      finally { if (mirrors.pendingAppends.get(document) === pending) mirrors.pendingAppends.delete(document); }
-    }
-    if ('scanOpen' in request) return await scanOpening(request, mirrors);
-    if ('prepareRename' in request) {
-      const { document, source, opening, onlyWritten } = request.prepareRename;
-      const kept = opening === undefined ? undefined : mirrors.opened;
-      if (opening !== undefined && (!kept || kept.id !== opening || kept.sha256 !== source.sha256)) {
-        return { response: { id: request.id, openingMissing: true }, transfer: [] };
+    if (!('job' in request)) {
+      if ('completeAppend' in request) {
+        const { document, sha256 } = request.completeAppend;
+        const pending = mirrors.pendingAppends.get(document);
+        if (!pending || pending.sha256 !== sha256) throw new MirrorMismatchError('uitvoer van de eerste modelopslag ontbreekt');
+        try { return { response: { id: request.id, appendSource: await pending.finish() }, transfer: [] }; }
+        finally { if (mirrors.pendingAppends.get(document) === pending) mirrors.pendingAppends.delete(document); }
       }
-      const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
-      const modelWithoutPlanning = input.buildingModel && input.opened?.tasks.length === 0
-        && (kept ? kept.classification.counts.P === 0 : !input.classes.includes(1));
-      if (kept) {
-        const { bytes, sha256, index, classification, retainedAppend } = kept;
-        if (modelWithoutPlanning) {
-          assertSameSource(index, classification, input);
-          if (input.chunkStarts.length !== index.count + 1 || input.chunkStarts[index.count] !== bytes.length
-            || input.chunkStarts.subarray(0, index.count).some((offset, part) => offset !== index.start(part))) {
-            return { response: { id: request.id, openingMissing: true }, transfer: [] };
+      if ('scanOpen' in request) return await scanOpening(request, mirrors);
+      if ('prepareRename' in request) {
+        const { document, source, opening, onlyWritten } = request.prepareRename;
+        const kept = opening === undefined ? undefined : mirrors.opened;
+        if (opening !== undefined && (!kept || kept.id !== opening || kept.sha256 !== source.sha256)) {
+          return { response: { id: request.id, openingMissing: true }, transfer: [] };
+        }
+        const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
+        const modelWithoutPlanning = input.buildingModel && input.opened?.tasks.length === 0
+          && (kept ? kept.classification.counts.P === 0 : !input.classes.includes(1));
+        if (kept) {
+          const { bytes, sha256, index, classification, retainedAppend } = kept;
+          if (modelWithoutPlanning) {
+            assertSameSource(index, classification, input);
+            if (input.chunkStarts.length !== index.count + 1 || input.chunkStarts[index.count] !== bytes.length
+              || input.chunkStarts.subarray(0, index.count).some((offset, part) => offset !== index.start(part))) {
+              return { response: { id: request.id, openingMissing: true }, transfer: [] };
+            }
+          }
+          mirrors.set(document, { ...(mirrors.get(document) ?? { version: 0, input: null }),
+            mergeSourceScan: { bytes, sha256, index, classification, retainedAppend, ...(modelWithoutPlanning ? { authenticatedSource: input } : {}) } });
+        }
+        const opened = input.opened;
+        let renameReady = false;
+        if (!modelWithoutPlanning && input.foreign && opened && !input.detached) {
+          const slot = renameSlot(mirrors, document);
+          renameReady = await import('./mergeRenameWorker')
+            .then(({ prepareRenameSource }) => prepareRenameSource(slot, input, opened, kept, request.prepareRename))
+            .catch(() => false);
+        }
+        if (kept && (!onlyWritten || renameReady || modelWithoutPlanning) && mirrors.opened === kept) mirrors.opened = undefined;
+        return { response: { id: request.id, renameReady }, transfer: [] };
+      }
+      if ('rename' in request) {
+        const result = await runTaskEdit(request.rename, { kind: 'rename', edit: request.rename.edit }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('taskTimes' in request) {
+        const result = await runTaskEdit(request.taskTimes, { kind: 'task-time', edits: request.taskTimes.edits }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('taskStructure' in request) {
+        const result = await runTaskEdit(request.taskStructure, { kind: 'task-structure', edit: request.taskStructure.edit }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('relations' in request) {
+        const result = await runTaskEdit(request.relations, { kind: 'relations', edit: request.relations.edit }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('resources' in request) {
+        const result = await runTaskEdit(request.resources, { kind: 'resources', edit: request.resources.edit }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('calendars' in request) {
+        const result = await runTaskEdit(request.calendars, { kind: 'calendars', edit: request.calendars.edit }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('projectSettings' in request) {
+        const result = await runTaskEdit(request.projectSettings, { kind: 'project-settings', edit: request.projectSettings.edit }, mirrors);
+        return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+      }
+      if ('planning' in request) {
+        const { document, sha256, schemaName, input } = request.planning;
+        const slot = renameSlot(mirrors, document);
+        const { cached } = slot;
+        if (cached?.sha256 === sha256 && cached.schemaName === schemaName) {
+          const { writeVerifiedPlanning } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
+          const written = await writeVerifiedPlanning(cached.source, cached.index, input).catch(() => undefined);
+          if (written) {
+            if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) {
+              await checkProvenMergeOutput(cached.source, written.prepared);
+            }
+            const { prepared, index } = await stampVerifiedPlanning(written);
+            if (slot.retain(prepared.source, index)) return { response: { id: request.id,
+              result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } } }, transfer: [] };
           }
         }
-        mirrors.set(document, { ...(mirrors.get(document) ?? { version: 0, input: null }),
-          mergeSourceScan: { bytes, sha256, index, classification, retainedAppend, ...(modelWithoutPlanning ? { authenticatedSource: input } : {}) } });
+        return { response: { id: request.id, renameMissing: true }, transfer: [] };
       }
-      const renameReady = !modelWithoutPlanning && await prepareRenameSource(mirrors, document, input, kept, request.prepareRename).catch(() => false);
-      if (kept && (!onlyWritten || renameReady || modelWithoutPlanning) && mirrors.opened === kept) mirrors.opened = undefined;
-      return { response: { id: request.id, renameReady }, transfer: [] };
-    }
-    if ('rename' in request) {
-      const result = await runTaskEdit(request.rename, { kind: 'rename', edit: request.rename.edit }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('taskTimes' in request) {
-      const result = await runTaskEdit(request.taskTimes, { kind: 'task-time', edits: request.taskTimes.edits }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('taskStructure' in request) {
-      const result = await runTaskEdit(request.taskStructure, { kind: 'task-structure', edit: request.taskStructure.edit }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('relations' in request) {
-      const result = await runTaskEdit(request.relations, { kind: 'relations', edit: request.relations.edit }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('resources' in request) {
-      const result = await runTaskEdit(request.resources, { kind: 'resources', edit: request.resources.edit }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('calendars' in request) {
-      const result = await runTaskEdit(request.calendars, { kind: 'calendars', edit: request.calendars.edit }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('projectSettings' in request) {
-      const result = await runTaskEdit(request.projectSettings, { kind: 'project-settings', edit: request.projectSettings.edit }, mirrors);
-      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('planning' in request) {
-      const { document, sha256, schemaName, input } = request.planning;
-      const slot = renameSlot(mirrors, document);
-      const { cached } = slot;
-      if (cached?.sha256 === sha256 && cached.schemaName === schemaName) {
-        const { writeVerifiedPlanning } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
-        const written = await writeVerifiedPlanning(cached.source, cached.index, input).catch(() => undefined);
-        if (written) {
-          if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) {
-            await checkProvenMergeOutput(cached.source, written.prepared);
-          }
-          const { prepared, index } = await stampVerifiedPlanning(written);
-          if (slot.retain(prepared.source, index)) return { response: { id: request.id,
-            result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } } }, transfer: [] };
-        }
-      }
-      return { response: { id: request.id, renameMissing: true }, transfer: [] };
-    }
-    if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
     }
@@ -567,7 +441,10 @@ export async function handleIfcSaveRequest(
     }
     const doc = request.job.document;
     if (job.kind === 'merge' && job.checkRename && doc !== undefined) {
-      const result = await runCheckedMerge(job, doc, mirrors, workerInput);
+      mirrors.pendingAppends.delete(doc);
+      const slot = renameSlot(mirrors, doc);
+      const { runCheckedMerge } = await import('./mergeRenameWorker');
+      const result = await runCheckedMerge(job, doc, mirrors, slot, workerInput);
       const retained = result.kind === 'merge' && result.prepared.source.renameProof !== undefined;
       const transfer = result.kind === 'merge' && result.appendPrefix !== undefined ? [result.prepared.bytes.buffer as ArrayBuffer]
         : retained ? [] : resultTransfer(result);
