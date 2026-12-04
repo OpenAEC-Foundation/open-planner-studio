@@ -17,7 +17,10 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY LICENSE LICENSE.GPL ./
 COPY scripts/build-core.mjs scripts/
-COPY scripts/lib/ scripts/lib/
+COPY scripts/lib/esbuild-node-defines.mjs scripts/lib/
+COPY scripts/lib/headless-bundle.mjs scripts/lib/
+COPY scripts/lib/ifc-comparison-bundle.mjs scripts/lib/
+COPY scripts/lib/third-party-notices.mjs scripts/lib/
 COPY src/ src/
 RUN node scripts/build-core.mjs --out /out/core
 
