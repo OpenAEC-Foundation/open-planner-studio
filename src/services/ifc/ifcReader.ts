@@ -153,18 +153,45 @@ export function readIFC(
   labels: ImportLabels = {},
   options: IfcReadOptions = {},
 ): ImportResult {
+  const stages = readIfcStages(content, labels, options);
+  let stage = stages.next();
+  while (!stage.done) stage = stages.next();
+  return stage.value;
+}
+
+export async function readIFCInChunks(content: string, labels: ImportLabels, options: IfcReadOptions,
+  yieldTurn: () => Promise<void>): Promise<ImportResult> {
+  const grammar = grammarForRead(content, options);
+  const entities = !grammar.model && options.literalStepQuotes === false && !options.literalStepQuoteOverrides?.size
+    ? await grammar.takeInstancesInChunks(false, yieldTurn) : undefined;
+  const stages = readIfcStages(content, labels, { ...options, stepGrammarForContent: grammar }, entities);
+  let stage = stages.next();
+  while (!stage.done) {
+    await yieldTurn();
+    stage = stages.next();
+  }
+  return stage.value;
+}
+
+function grammarForRead(content: string, options: IfcReadOptions): StepFileGrammar {
+  const given = options.stepGrammarForContent;
+  return given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+}
+
+function* readIfcStages(content: string, labels: ImportLabels, options: IfcReadOptions,
+  materialized?: StepEntity[]): Generator<void, ImportResult> {
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const given = options.stepGrammarForContent;
-  const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+  const grammar = grammarForRead(content, options);
   if (grammar.model) throw buildingModel();
   const stepQuotes = options.literalStepQuotes === undefined && hasStepShiftApostrophe(content)
     ? scanEntityQuoteOverrides(content, Math.min(options.stepQuoteScanMaxBytes ?? IFC_FOREIGN_SCAN_MAX_BYTES, IFC_FOREIGN_SCAN_MAX_BYTES))
     : undefined;
   const literalStrings = options.literalStepQuotes ?? stepQuotes?.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
   const quoteOverrides = options.literalStepQuoteOverrides ?? stepQuotes?.literalStepQuoteOverrides;
-  const entities = parseSTEP(content, grammar, literalStrings, quoteOverrides);
+  const entities = materialized ?? parseSTEP(content, grammar, literalStrings, quoteOverrides);
+  yield;
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
@@ -182,6 +209,7 @@ export function readIFC(
   for (const e of entities) {
     entityMap.set(e.id, e);
   }
+  yield;
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
@@ -202,6 +230,7 @@ export function readIFC(
   const recordedSourceFormat = ownAuthored ? extractRecordedSourceFormat(entities, entityMap) : undefined;
   const recoveryForeignSource = ownAuthored ? extractRecoveryForeignSource(entities, entityMap) : undefined;
   const calendar = extractCalendar(entities, entityMap);
+  yield;
   const baselineTaskStepIds = options.planningTaskStepIds
     ? tasksOutsideSelection(entities, options.planningTaskStepIds)
     : collectBaselineTaskStepIds(entities);
@@ -214,6 +243,7 @@ export function readIFC(
   );
   const guidLog: Record<string, string> = {};
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
+  yield;
 
   extractNesting(entities, entityMap, tasks, taskStepIdMap);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
@@ -236,6 +266,7 @@ export function readIFC(
   const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap, options.unusedAssignmentKeysOut);
   normalizeCostResources(resources, assignments);
   reconstructResourceIds(tasks, assignments);
+  yield;
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
@@ -262,6 +293,7 @@ export function readIFC(
   const customTaskTypes = extractTaskTypeMeta(entities, entityMap, tasks, taskStepIdMap);
   extractTimephasedDurationWalksMeta(entities, entityMap, tasks, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
+  yield;
 
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
 
@@ -286,6 +318,7 @@ export function readIFC(
     remapLevelingResourceIds(projectOptions, resourceGuidMap, new Set(resources.map(r => r.id)));
     project.schedulingOptions = projectOptions;
   }
+  yield;
 
   if (project.startDate && !projectStartRecorded.value) {
     const earliestTaskStart = tasks
@@ -866,13 +899,24 @@ function indexOfDataSection(content: string, literalStrings = false): number {
 }
 
 export function readStepGrammar(content: string, mode?: StepGrammarRunMode): StepFileGrammar {
+  return stepFileGrammar(content, readRecording(content), mode);
+}
+
+export async function readStepGrammarInChunks(content: string, yieldTurn: () => Promise<void>): Promise<StepFileGrammar> {
+  const grammar = new StepFileGrammar(false, readRecording(content));
+  await grammar.runInChunks(content, yieldTurn);
+  grammar.end(content.length);
+  return grammar;
+}
+
+function readRecording(content: string): NonNullable<Parameters<typeof stepFileGrammar>[1]> {
   const budget = stepInstanceBudget(content.length);
-  return stepFileGrammar(content, {
+  return {
     dataAt: budget > 0 ? indexOfDataSection(content) : -1,
     budget,
     read: readInstanceLikeClassicLoop,
     endsReading: (keywordAt, semicolonAt) => classicDataEnd(content, keywordAt) === semicolonAt + 1,
-  }, mode);
+  };
 }
 
 function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEntity | undefined {

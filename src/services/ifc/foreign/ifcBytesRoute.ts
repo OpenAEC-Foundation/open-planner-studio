@@ -16,9 +16,10 @@
  * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
  */
 import type { ImportLabels, ImportResult } from '@/services/importTypes';
+import { nextMessageTurn } from '@/services/asyncUtil';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName, readStepGrammar } from '../ifcReader';
+import { readFileSchemaName, readIFCInChunks, readStepGrammar, readStepGrammarInChunks } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex, type ScanIfcForSave } from './foreignScan';
@@ -27,6 +28,7 @@ import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
 import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
+import { matchesAppendedPlanning, selectAppendedPlanning } from './independentPlanning';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -111,16 +113,14 @@ export async function readIfcBytesDetailed(
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
   const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
     && opts.withMergeIndex;
-  let reading: ReturnType<typeof readSelectedPlanning> | undefined;
-  const startReading = (scan: ForeignScanResult) => {
-    reading = readSelectedPlanning(bytes, scan, labels, opts);
-    void reading.catch(() => {});
-  };
-  const receipt = opts.scanIfcForSave && !withComparisonIndex ? await opts.scanIfcForSave(bytes, startReading) : undefined;
+  const scanning = !withComparisonIndex ? opts.scanIfcForSave?.(bytes) : undefined;
+  const reading = scanning && bytes.length >= 32 * 1024 * 1024 ? readPlanningIndependently(bytes, labels, opts).catch(() => undefined) : undefined;
+  const receipt = await scanning;
   const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
   let retained = false;
   try {
-    const read = await readScannedIfc(bytes, scan, labels, opts, receipt?.sha256, receipt ? reading : undefined);
+    const candidate = await reading;
+    const read = await readScannedIfc(bytes, scan, labels, opts, receipt?.sha256, receipt ? candidate : undefined);
     retained = read.result.ifcSource?.foreign === true;
     return read;
   } finally {
@@ -129,37 +129,54 @@ export async function readIfcBytesDetailed(
 }
 
 async function readSelectedPlanning(bytes: Uint8Array, scan: ForeignScanResult, labels: ImportLabels, opts: IfcBytesRouteOptions) {
-  const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  const grammar = readStepGrammar(readerText);
-  const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
+  const text = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
+  const { C, A, V } = scan.counts;
+  return readPlanningText(text, labels, { ...xerOptions(opts), ...readerOptions(scan) }, C + A + V > 0);
+}
+
+async function readPlanningIndependently(bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions) {
+  await Promise.resolve();
+  const text = selectAppendedPlanning(bytes);
+  if (text === undefined) return undefined;
+  const parsed = await readPlanningText(text, labels, {
+    ...xerOptions(opts), literalStepQuotes: false, literalStepIds: new Set<string>(), projectDataInSettings: true,
+  }, true, true);
+  return { text, parsed };
+}
+
+async function readPlanningText(text: string, labels: ImportLabels, options: IfcReadWithXerOptions,
+  preserveAssignmentKeys: boolean, cooperative = false) {
+  const grammar = cooperative ? await readStepGrammarInChunks(text, nextMessageTurn) : readStepGrammar(text);
+  const schemaName = readFileSchemaName(text, options.literalStepQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     grammar.releaseInstances();
     return { unsupportedSchema: true as const, schemaName };
   }
 
-  const { C, A, V } = scan.counts;
-  const foreignObjectCount = C + A + V;
   const stepIdsOut: Record<string, string> = {};
-  const unusedAssignmentKeysOut = foreignObjectCount > 0 ? new Map<string, string[]>() : undefined;
+  const unusedAssignmentKeysOut = preserveAssignmentKeys ? new Map<string, string[]>() : undefined;
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
-  const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
-  });
+  const result = await readIFCWithXerReconstruction(text, labels, {
+    ...options, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
+  }, cooperative ? (readerText, names, flags) => readIFCInChunks(readerText, names, flags, nextMessageTurn) : undefined);
   return { unsupportedSchema: false as const, schemaName, result, stepIdsOut, unusedAssignmentKeysOut };
 }
 
 async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof runForeignScan>>, labels: ImportLabels,
-  opts: IfcBytesRouteOptions, sha256?: string, reading?: ReturnType<typeof readSelectedPlanning>): Promise<IfcBytesRead> {
+  opts: IfcBytesRouteOptions, sha256?: string, reading?: Awaited<ReturnType<typeof readPlanningIndependently>>): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
-  const parsed = await (reading ?? readSelectedPlanning(bytes, scan, labels, opts));
-  if (parsed.unsupportedSchema) return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName: parsed.schemaName }, scan);
+  let parsed = reading && matchesAppendedPlanning(reading.text, bytes, scan) ? reading.parsed : undefined;
+  if (!parsed || parsed.unsupportedSchema || selectionMismatch(scan, parsed.stepIdsOut, parsed.result.project.id)) {
+    parsed = await readSelectedPlanning(bytes, scan, labels, opts);
+    if (parsed.unsupportedSchema) return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName: parsed.schemaName }, scan);
+    const mismatch = selectionMismatch(scan, parsed.stepIdsOut, parsed.result.project.id);
+    if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
+  }
   const { schemaName, result, stepIdsOut, unusedAssignmentKeysOut } = parsed;
   const { C, A, V } = scan.counts;
   const foreignObjectCount = C + A + V;
-  const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
-  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);

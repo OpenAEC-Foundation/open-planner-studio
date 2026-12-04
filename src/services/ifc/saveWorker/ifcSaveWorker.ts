@@ -1,10 +1,10 @@
 import { errorText } from '@/utils/errors';
-import { createSerialQueue } from '@/services/asyncUtil';
+import { createSerialQueue, nextMessageTurn } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { ForeignScanResult, ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
+import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
@@ -53,14 +53,7 @@ export type YieldTurn = () => Promise<void>;
 export const yieldTurn: YieldTurn = () => {
   const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
   if (scheduler && typeof scheduler.yield === 'function') return scheduler.yield();
-  return new Promise(resolve => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      resolve();
-    };
-    channel.port2.postMessage(null);
-  });
+  return nextMessageTurn();
 };
 
 export interface IfcSaveWorkerOptions {
@@ -434,23 +427,16 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
     catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
-  const scanOpening = (bytes: Uint8Array, startReading?: (scan: ForeignScanResult) => void) => {
+  const scanOpening = (bytes: Uint8Array) => {
     if (disposed || queue.isBusy()) return Promise.resolve(undefined);
     return queue.run(async () => {
       try {
         const current = ensureConnection(false);
         if (!current) return undefined;
         openedScans = new WeakMap();
-        const readInParallel = bytes.length >= 32 * 1024 * 1024 ? startReading : undefined;
-        let readerStarted = false;
-        const result = await current.transport.ask({ scanOpen: bytes, ...(readInParallel ? { parallelRead: true } : {}) },
+        const result = await current.transport.ask({ scanOpen: bytes },
           data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
-          { limitMs: saveTimeoutForBytes(bytes.byteLength), acceptProgress: readInParallel && (data => {
-            if (!('readingScan' in data) || readerStarted) return false;
-            readerStarted = true;
-            readInParallel(data.readingScan);
-            return true;
-          }) });
+          { limitMs: saveTimeoutForBytes(bytes.byteLength) });
         const entry = { id: result.id, generation };
         openedScans.set(bytes, entry);
         return { outcome: result.openScan, sha256: result.sha256, release: () => releaseOpening(bytes, entry.id) };

@@ -70,31 +70,67 @@ async function main(): Promise<void> {
   const SAVE_BLOCKED_KEY = 'notifications.ifcForeignSaveBlocked';
 
   {
-    const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+    const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
+    const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
+    const { StepFileGrammar } = await import('@/services/ifc/stepFileGrammar');
+    const { selectAppendedPlanning, matchesAppendedPlanning } = await import('@/services/ifc/foreign/independentPlanning');
     type ScanIfcForSave = import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
-    const input = fileBytes(`${FOREIGN}/eigen-plus-model.ifc`);
-    const mirrors = new WorkerMirrors();
-    let planningRead = false;
-    let earlyMessages = 0;
-    const scanIfcForSave: ScanIfcForSave = Object.assign(async (bytes: Uint8Array, startReading?: Parameters<ScanIfcForSave>[1]) => {
-      const { response } = await handleIfcSaveRequest({ id: 1, scanOpen: bytes, parallelRead: true }, mirrors, true, progress => {
-        if (!('readingScan' in progress)) return;
-        earlyMessages++;
-        const scan = progress.readingScan;
-        ok('parallel openen: bewijs voor bronvelden zit nog niet in het leesbericht', !('sourceSlots' in scan));
-        startReading?.({ ...scan, get literal() { planningRead = true; return scan.literal; } });
-        ok('parallel openen: de IFC-lezer begon voordat de worker verderging', planningRead);
-      });
-      if (!('openScan' in response)) throw new Error('Volledige openingsscan ontbreekt.');
-      return { outcome: response.openScan, sha256: response.sha256, release: () => {} };
-    }, { release: () => {} });
-    reseed(0x804);
-    const parallel = await readIfcBytes(input, {}, { scanIfcForSave });
-    reseed(0x804);
-    const serial = await readIfcBytes(input);
-    eq('parallel openen: één leesbericht', earlyMessages, 1);
-    eq('parallel openen: dezelfde planning', parallel.tasks, serial.tasks);
-    eq('parallel openen: de bron wordt pas compleet teruggegeven', parallel.ifcSource, serial.ifcSource);
+    const { store } = createAppStoreContext();
+    const raw = fileBytes(`${FOREIGN}/model-ifc4.ifc`);
+    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: raw, ref: null });
+    const before = store.getState();
+    const planning = generateBenchmarkProject(20, { seed: 0x5eed });
+    before.applyProjectEdit({
+      ...planning, project: { ...planning.project, id: before.project.id, ifcSchema: 'IFC4', calendarId: before.calendar.id },
+      ifcGlobalIds: before.ifcGlobalIds ?? undefined,
+      calendar: { ...planning.calendar, id: before.calendar.id }, timeModel: MINUTE_MODEL_TIME_MODEL,
+    });
+    store.getState().runCPM();
+    const edited = store.getState();
+    const written = await prepareIfcWrite(buildWriteIFCInput(edited, 'merge'), edited.ifcSource!);
+    const text = dec(written.bytes).replace('\n#18=IFCSITE', '\n/*' + ' '.repeat(32 * 1024 * 1024) + '*/\n#18=IFCSITE')
+      .replace(/END-ISO-10303-21;\s*$/i, '/*OPS-PLANNING-PROOF proef*/\nEND-ISO-10303-21;\n');
+    const input = enc.encode(text);
+    const outcome = scanForeignToOpen(input);
+    if (!outcome.ok || input.length < 32 * 1024 * 1024 || outcome.selection.tasks.length < 2) throw new Error('Groot model met planning ontbreekt.');
+    const independently = selectAppendedPlanning(input);
+    ok('parallel openen: een eigen leesprojectie met dezelfde bytes', independently !== undefined
+      && matchesAppendedPlanning(independently, input, outcome));
+    const originalChunks = StepFileGrammar.prototype.runInChunks;
+    const originalRun = StepFileGrammar.prototype.run;
+    for (const mismatch of [false, true]) {
+      const selected = mismatch ? { ...outcome, selection: { ...outcome.selection, tasks: outcome.selection.tasks.slice(1) } } : outcome;
+      let authenticate!: () => void;
+      const held = new Promise<void>(resolve => { authenticate = resolve; });
+      let scanning = false;
+      let reading = false;
+      let finished = false;
+      let retries = 0;
+      const scanIfcForSave: ScanIfcForSave = Object.assign(async () => {
+        scanning = true;
+        await held;
+        return { outcome: selected, sha256: sha(input), release: () => {} };
+      }, { release: () => {} });
+      StepFileGrammar.prototype.runInChunks = function (...args) { reading = true; return originalChunks.apply(this, args); };
+      StepFileGrammar.prototype.run = function (...args) { retries++; return originalRun.apply(this, args); };
+      try {
+        const opening = readIfcBytes(input, {}, { scanIfcForSave }).then(result => { finished = true; return result; });
+        await Promise.resolve();
+        await Promise.resolve();
+        ok('parallel openen: scanfase en lezer draaien vóór de bronbevestiging', scanning && reading && !finished);
+        authenticate();
+        const loaded = await opening;
+        eq('parallel openen: alleen ongelijke selectie gaat terug naar de gewone lezer', retries, mismatch ? 1 : 0);
+        eq('parallel openen: de gevraagde bronselectie is beslissend', loaded.tasks.length, selected.selection.tasks.length);
+        eq('parallel openen: de geauthenticeerde bron hoort bij de planning', loaded.ifcSource?.sha256, sha(input));
+      } finally {
+        authenticate();
+        StepFileGrammar.prototype.runInChunks = originalChunks;
+        StepFileGrammar.prototype.run = originalRun;
+      }
+    }
   }
 
   // ── 1. De flag ──────────────────────────────────────────────────────────────────────────────────────────────────

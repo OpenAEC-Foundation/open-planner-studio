@@ -28,15 +28,14 @@ export interface WorkerTransportOptions<TResponse extends WorkerWireResponse> {
   onFail?: (error: Error) => void;
 }
 
-export interface WorkerAskOptions<TResponse> {
+export interface WorkerAskOptions {
   limitMs: number;
   stop?: AbortSignal;
-  acceptProgress?: (data: TResponse) => boolean;
 }
 
 export interface WorkerTransport<TRequest extends { readonly id: number }, TResponse extends WorkerWireResponse> {
   readonly started: boolean;
-  ask<T>(body: WorkerRequestBody<TRequest>, fits: (data: TResponse) => T | undefined, opts: WorkerAskOptions<TResponse>): Promise<T>;
+  ask<T>(body: WorkerRequestBody<TRequest>, fits: (data: TResponse) => T | undefined, opts: WorkerAskOptions): Promise<T>;
   close(reason: Error): void;
 }
 
@@ -97,9 +96,9 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
   if (options.listenWhileIdle) attach();
   const transport: WorkerTransport<TRequest, TResponse> = {
     get started() { return started; },
-    ask<T>(body: WorkerRequestBody<TRequest>, fits: (data: TResponse) => T | undefined, askOpts: WorkerAskOptions<TResponse>): Promise<T> {
+    ask<T>(body: WorkerRequestBody<TRequest>, fits: (data: TResponse) => T | undefined, askOpts: WorkerAskOptions): Promise<T> {
       if (broken) return Promise.reject(broken);
-      const { limitMs, stop, acceptProgress } = askOpts;
+      const { limitMs, stop } = askOpts;
       let onStop: (() => void) | undefined;
       const run = new Promise<T>((resolve, reject) => {
         if (!options.listenWhileIdle) attach();
@@ -109,12 +108,6 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
           limitMs,
           reject,
           settle: (data) => {
-            try {
-              if (acceptProgress?.(data)) return;
-            } catch {
-              fail(hooks.mismatch());
-              return;
-            }
             clearTimeout(timer);
             pending = null;
             let checked: { readonly error: Error } | { readonly value: T } | undefined;
