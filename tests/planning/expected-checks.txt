@@ -87,6 +87,7 @@ check-drag-duration-badge.ts matrix
 check-duration-cell-text.ts matrix
 check-duration-change-routes.ts matrix
 check-duration-measure.ts matrix
+check-duurweergave-dagen.ts matrix
 check-export-guard.ts matrix
 check-export-profile-hint.ts matrix
 check-ext-calendar-mapper.ts matrix

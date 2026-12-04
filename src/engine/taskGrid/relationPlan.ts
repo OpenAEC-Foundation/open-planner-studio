@@ -14,7 +14,7 @@ import type { Sequence, SequenceType } from '@/types/sequence';
 import type { ExternalLink, Task } from '@/types/task';
 import { withKeptAnchorProvenance } from '@/engine/externalLinks';
 import type { GridResult } from '@/types/taskGrid';
-import { parseLagInput } from '@/utils/lagFormat';
+import { parseLagInput, sameLagInput } from '@/utils/lagFormat';
 import {
   buildTaskRelationIndex,
   taskRelations,
@@ -40,6 +40,7 @@ export interface ParsedInternalRelationToken extends ParsedRelationTokenBase {
   taskId?: string;
   relType: ExternalRelationType;
   lagText: string;
+  shownLagText?: string;
 }
 
 interface ParsedExternalRelationToken extends ParsedRelationTokenBase {
@@ -77,7 +78,8 @@ export function isParsedRelationTokenArray(value: unknown): value is readonly Pa
         && token.wbsCode.length > 0
         && (token.taskId === undefined || typeof token.taskId === 'string')
         && ['FS', 'SS', 'FF', 'SF'].includes(String(token.relType))
-        && typeof token.lagText === 'string';
+        && typeof token.lagText === 'string'
+        && (token.shownLagText === undefined || typeof token.shownLagText === 'string');
     }
     if (token.kind !== 'external' || !isRecord(token.external)) return false;
     const external = token.external;
@@ -415,6 +417,21 @@ export function validateFinalRelationGraph(input: RelationGraph & {
   return { ok: true, value: undefined };
 }
 
+function keptLag(
+  token: ParsedInternalRelationToken,
+  input: Pick<RelationSetPlanInput, 'sequences' | 'ownerTaskId' | 'direction'>,
+): Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'> | null {
+  if (token.relationId === undefined || token.shownLagText === undefined || !sameLagInput(token.lagText, token.shownLagText)) return null;
+  const sequence = input.sequences.find(candidate => candidate.id === token.relationId);
+  if (!sequence || !isRelevantSequence(sequence, input.ownerTaskId, input.direction)) return null;
+  return {
+    lagDays: sequence.lagDays,
+    lagUnit: sequence.lagUnit,
+    lagPercent: sequence.lagPercent,
+    lagMinutes: sequence.lagMinutes,
+  };
+}
+
 function planRelationSetCore(
   input: RelationSetPlanInput,
   validateFinalGraph: boolean,
@@ -464,7 +481,7 @@ function planRelationSetCore(
         errors.push(tokenError(token, 'ambiguousWbs', token.wbsCode));
         continue;
       }
-      const lag = parseLagInput(token.lagText);
+      const lag = keptLag(token, input) ?? parseLagInput(token.lagText);
       if (!lag) {
         errors.push(tokenError(token, 'invalidLag', token.lagText));
         continue;
