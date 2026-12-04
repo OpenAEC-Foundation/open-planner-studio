@@ -449,7 +449,8 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     assert.equal(result.prepared?.source.renameProof?.checked, 'rename', 'De eerste bewerking na heropenen gebruikt het bronbewijs');
     const renames = commands().filter(request => 'rename' in request);
     assert.equal(renames.length, 1);
-    assert.ok('opening' in renames[0].rename && renames[0].rename.openingSha256 === source.sha256,
+    assert.ok('opening' in renames[0].rename && renames[0].rename.openingSha256 === source.sha256
+      && renames[0].rename.openingSchemaName === source.schemaName,
       'De lopende worker ontvangt het bronbewijs van de opening zonder een kopie van bron of index.');
     const saved = result.prepared!.bytes;
     assert.equal(new TextDecoder().decode(saved.subarray(0, Buffer.byteLength(prefix))), prefix);

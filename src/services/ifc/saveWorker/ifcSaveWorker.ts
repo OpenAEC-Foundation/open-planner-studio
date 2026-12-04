@@ -336,7 +336,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
             if (intent?.kind === 'rename' && proof.opening?.generation === generation) {
               answer = await t.ask({ rename: { document, opening: proof.opening.id, openingSha256: proof.source.sha256,
-                edit: intent.edit, keepRenameCandidate: identity.keepRenameCandidate } }, provenResult, { limitMs: timeoutMs(job), stop });
+                openingSchemaName: proof.source.schemaName, edit: intent.edit, keepRenameCandidate: identity.keepRenameCandidate } },
+              provenResult, { limitMs: timeoutMs(job), stop });
             }
             if (intent && (answer === undefined || answer === MIRROR_MISSING)) {
               answer = await t.ask(intent.kind === 'rename'

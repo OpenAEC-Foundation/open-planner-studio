@@ -41,7 +41,8 @@ type ForgetOpening = { readonly forgetOpening: number };
 type SourceIdentity = { readonly document: string; readonly source: IfcSource; readonly index: RenameIndex;
   readonly fromOpen?: true; readonly keepRenameCandidate?: true };
 type RenameSaveRequest = { readonly id: number; readonly rename: (SourceIdentity | {
-  readonly document: string; readonly opening: number; readonly openingSha256: string; readonly keepRenameCandidate?: true;
+  readonly document: string; readonly opening: number; readonly openingSha256: string; readonly openingSchemaName: string;
+  readonly keepRenameCandidate?: true;
 }) & { readonly edit: TaskRename } };
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: SourceIdentity & { readonly edit: TaskStructureEdit } };
@@ -350,7 +351,8 @@ export async function handleIfcSaveRequest(
       let identity: SourceIdentity;
       if ('opening' in rename) {
         const scan = mirrors.sourceScans.get(rename.document);
-        if (scan?.id !== rename.opening || scan.sha256 !== rename.openingSha256 || !scan.openingRename) {
+        if (scan?.id !== rename.opening || scan.sha256 !== rename.openingSha256
+          || scan.openingRename?.source.schemaName !== rename.openingSchemaName) {
           return { response: { id: request.id, renameMissing: true }, transfer: [] };
         }
         mirrors.sourceScans.delete(rename.document);

@@ -4038,9 +4038,9 @@ function assertAutoSaveRename(sw: SaveWorker, document: string,
   source: { sha256: string; schemaName: string }, task: string, name: string) {
   const request: unknown = sw.requests().at(-1);
   assert(request && typeof request === 'object' && 'rename' in request, 'AutoSave vroeg de bewezen hernoeming');
-  const sent = request.rename as { document: string; source: typeof source; edit: { id: string; name: string };
-    keepRenameCandidate?: true };
-  assert.deepEqual([sent.document, sent.source.sha256, sent.source.schemaName, sent.edit, sent.keepRenameCandidate],
+  const sent = (request as Extract<import('@/services/ifc/saveWorker/ifcSaveProtocol').IfcSaveWorkerRequest, { rename: object }>).rename;
+  const receipt = 'opening' in sent ? [sent.openingSha256, sent.openingSchemaName] : [sent.source.sha256, sent.source.schemaName];
+  assert.deepEqual([sent.document, ...receipt, sent.edit, sent.keepRenameCandidate],
     [document, source.sha256, source.schemaName, { id: task, name }, true]);
 }
 

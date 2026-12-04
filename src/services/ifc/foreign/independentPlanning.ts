@@ -3,7 +3,9 @@ import { WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { readerBytes, type ForeignScanResult } from './foreignScan';
 
 const decoder = new TextDecoder();
-const applicationMarker = `,'${OPS_APP_VERSION}','Open Planner Studio','OPS');`;
+const applicationName = "Open Planner Studio','OPS');";
+const applicationMarker = `,'${OPS_APP_VERSION}','${applicationName}`;
+const applicationBytes = new TextEncoder().encode(applicationName);
 const preamble = ['IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCORGANIZATION', 'IFCAPPLICATION'];
 const rowType = /^#\d+=([A-Z]+)\(/;
 
@@ -47,6 +49,11 @@ function projectContext(text: string, headerEnd: number, planningStart: number):
 }
 
 export function selectAppendedPlanning(bytes: Uint8Array): string | undefined {
+  let marker = bytes.lastIndexOf(applicationBytes[0]);
+  while (marker > 0 && !applicationBytes.every((byte, at) => bytes[marker + at] === byte)) {
+    marker = bytes.lastIndexOf(applicationBytes[0], marker - 1);
+  }
+  if (marker <= 0) return undefined;
   const text = decoder.decode(bytes);
   const data = /^DATA;(?=\r?\n)/m.exec(text.slice(0, 16 * 1024));
   if (!data) return undefined;
