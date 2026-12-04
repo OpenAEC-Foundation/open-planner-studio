@@ -1,25 +1,10 @@
 import { freeze } from 'immer';
-import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
-import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 
 type Fields = Readonly<Record<string, unknown>>;
 
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-}
-
-interface RenameEntry {
-  readonly sha256: string;
-  readonly schemaName: string;
-  readonly index: RenameIndex;
-  readonly source: IfcSource;
-  readonly fromOpen: boolean;
-}
-
-interface RenameScope {
-  confirmed?: RenameEntry;
-  candidate?: RenameEntry;
 }
 
 export interface ElementChange {
@@ -574,21 +559,12 @@ export interface PartialInput {
 
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
-  readonly renames = new Map<string, RenameScope>();
-
-  deleteInput(document: string): boolean {
+  override delete(document: string): boolean {
     this.partial.delete(document);
     return super.delete(document);
   }
-
-  override delete(document: string): boolean {
-    const renamed = this.renames.delete(document);
-    return this.deleteInput(document) || renamed;
-  }
-
   override clear(): void {
     this.partial.clear();
-    this.renames.clear();
     super.clear();
   }
 }
