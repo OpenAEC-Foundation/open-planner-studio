@@ -1708,12 +1708,12 @@ export class GanttRenderer {
     const startStr = shownStart(task) || '';
     const endStr = shownFinish(task) || '';
     const hourMode = startStr.includes('T') || endStr.includes('T');
-    if (hourMode) {
+    if (hourMode && (this.opts.durationDisplay ?? 'auto') === 'auto') {
       const cal = this.opts.effectiveCalById?.get(task.id) ?? this.opts.calendar;
       const hoursPerDay = durationHoursPerDay(task, effHoursPerDay(cal));
       const minutes = task.time.durationMinutes
         ?? (taskDurationUnit(task) === 'hours' ? 0 : Math.round(task.time.scheduleDuration * hoursPerDay * 60));
-      return formatDuration(minutes, hoursPerDay, this.opts.durationDisplay ?? 'auto', sfx);
+      return formatDuration(minutes, hoursPerDay, 'auto', sfx);
     }
     return this.durationText(task);
   }

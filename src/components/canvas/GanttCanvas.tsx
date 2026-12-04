@@ -30,7 +30,7 @@ import { parseDate, parseInstant } from '@/utils/dateUtils';
 import { finishInstant } from '@/utils/taskDates';
 import { splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
 import { effectiveCalendarByTask } from '@/services/subdayIo';
-import { durationSuffixesFrom } from '@/utils/taskDuration';
+import { durationSuffixesFrom, shownSplitAmount, type SplitLabelAmount } from '@/utils/taskDuration';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { isTreeMode } from '@/engine/view/visibleRows';
@@ -686,6 +686,16 @@ export function GanttCanvas({
   const boxSelectState = pointer.overlays.boxSelect;
   const splitOverlay = pointer.overlays.split;
   const splitDragLabel = pointer.overlays.barSplitDrag;
+  const splitLabelText = (kind: 'gap' | 'piece', amount: SplitLabelAmount) => {
+    const shown = shownSplitAmount(amount, durationDisplay);
+    return tTask(
+      kind === 'gap'
+        ? (shown.hours ? 'split.gapHours' : 'split.gapDays')
+        : (shown.hours ? 'split.pieceHours' : 'split.pieceDays'),
+      { count: shown.count },
+    );
+  };
+  const hasSplitAmount = (amount: SplitLabelAmount) => ('workdays' in amount ? amount.workdays : amount.workMinutes) > 0;
 
   const histogramPortal = histogramHost
     ? createPortal(showHistogram ? (
@@ -857,8 +867,8 @@ export function GanttCanvas({
               zIndex: 3,
             }}
           >
-            {splitOverlay.gapUnits > 0
-              ? tTask(splitOverlay.hourMode ? 'split.gapHours' : 'split.gapDays', { count: splitOverlay.gapUnits })
+            {hasSplitAmount(splitOverlay.gap)
+              ? splitLabelText('gap', splitOverlay.gap)
               : displayDateFormat.dateTime(splitOverlay.atIso)}
           </div>
         )}
@@ -875,11 +885,9 @@ export function GanttCanvas({
               zIndex: 3,
             }}
           >
-            {splitDragLabel.kind === 'gap'
-              ? (splitDragLabel.units > 0
-                ? tTask(splitDragLabel.hourMode ? 'split.gapHours' : 'split.gapDays', { count: splitDragLabel.units })
-                : tTask('split.merged'))
-              : tTask(splitDragLabel.hourMode ? 'split.pieceHours' : 'split.pieceDays', { count: splitDragLabel.units })}
+            {splitDragLabel.kind === 'gap' && !hasSplitAmount(splitDragLabel.amount)
+              ? tTask('split.merged')
+              : splitLabelText(splitDragLabel.kind === 'gap' ? 'gap' : 'piece', splitDragLabel.amount)}
           </div>
         )}
 

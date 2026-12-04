@@ -1,6 +1,7 @@
 import type { Baseline, BaselineTask } from '@/types/baseline';
 import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import type { Task } from '@/types/task';
+import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { WorkRule } from '@/types/workRule';
 import type { DurationDisplay, TimeNotation } from '@/types/display';
@@ -137,6 +138,8 @@ export interface TaskColumnContext {
   effectiveHoursPerDay?: (task: Task) => number;
   effectiveCalendar?: (task: Task) => WorkCalendar;
   durationDisplay?: DurationDisplay;
+  lagHoursPerDay?: (seq: Pick<Sequence, 'predecessorId' | 'successorId'>) => number;
+  externalLagHoursPerDay?: (ownTaskId: string) => number;
   workdayDurationMeasure?: boolean;
   numberLocale?: string;
   signedWorkDaysBetween?: (fromIso: string, toIso: string) => number;
