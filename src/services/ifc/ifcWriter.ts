@@ -451,11 +451,13 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeCalendarGenerationMeta(ctx, calendar, ownerHistId, projectCalWritten);
 
   const taskSpans = tasks.map(ifcTaskSpan);
-  const startArgs = taskSpans.map(span => span.start).filter(arg => arg !== '$').sort();
-  const endArgs = taskSpans.map(span => span.finish).filter(arg => arg !== '$').sort();
-
-  const workControlStartArg = startArgs[0] || ifcDateTime(project.startDate || now);
-  const workControlFinishArg = endArgs[endArgs.length - 1] || ifcDateTime(project.endDate);
+  let earliest: string | undefined, latest: string | undefined;
+  for (const { start, finish } of taskSpans) {
+    if (start !== '$' && (earliest === undefined || start < earliest)) earliest = start;
+    if (finish !== '$' && (latest === undefined || finish > latest)) latest = finish;
+  }
+  const workControlStartArg = earliest || ifcDateTime(project.startDate || now);
+  const workControlFinishArg = latest || ifcDateTime(project.endDate);
   const workPlanId = addLine(ctx, '_workplan', `IFCWORKPLAN(${writeSlots(IFC_WORK_PLAN_SLOTS, {
     guid: objectGuid(ctx, 'wp', project.id), ownerHistId, name: project.name, description: project.description,
     creationDateArg: ifcDateTime(now), startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
