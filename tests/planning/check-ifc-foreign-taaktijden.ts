@@ -19,9 +19,10 @@ const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
-const { writeVerifiedTaskTimes } = await import('@/services/ifc/foreign/mergeTaskTimeVerification');
+const { writeVerifiedTaskTimes, matchesWrittenTaskTimes } = await import('@/services/ifc/foreign/mergeTaskTimeVerification');
 const { writeCheckedStepRewrites } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
 const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
+const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { TASK_SLOT } = await import('@/services/ifc/ifcTaskSlots');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -70,8 +71,9 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
   const intent = taskSaveIntent(source.opened!, input);
   assert.ok(intent?.kind === 'task-time', scenario);
   if (scenario === 'f5') assert.ok(intent.edits.length > 10, 'F5 wijzigt ook niet direct bewerkte taken.');
+  const writtenAt = new Date();
   const fast = await writeVerifiedTaskTimes({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } },
-    cached, intent.edits);
+    cached, intent.edits, writtenAt);
   assert.ok(fast?.prepared.recoveryPlan && fast.prepared.source.renameProof?.checked === 'task-time', scenario);
   const guarded = await prepareIfcWrite(input, source);
   const firstDifference = fast.prepared.bytes.findIndex((byte, i) => byte !== guarded.bytes[i]);
@@ -82,6 +84,18 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
   if (scenario === 'duur') {
     const checkedSource = fast.prepared.source;
     const index = new StepIndex({ ...fast.index.data, bytes: checkedSource.bytes });
+    const originalIndex = new StepIndex({ ...cached.data, bytes: source.bytes });
+    const originalTask = originalIndex.chunkOf(String(source.stepIds[`task:${target.id}`]));
+    const originalTime = originalIndex.refAt(originalTask, TASK_SLOT.taskTime);
+    const emittedTime = index.chunkOf(originalIndex.id(originalTime));
+    const originalRow = decoder.decode(source.bytes.subarray(originalIndex.entityStart(originalTime), originalIndex.end(originalTime)));
+    const emittedRow = decoder.decode(checkedSource.bytes.subarray(index.entityStart(emittedTime), index.end(emittedTime)));
+    assert.notEqual(emittedRow, originalRow);
+    const omitted = scanForeignStep(encoder.encode(decoder.decode(checkedSource.bytes).replace(emittedRow, originalRow)));
+    const verify = (candidate: InstanceType<typeof StepIndex>) => matchesWrittenTaskTimes(source, originalIndex, cached, intent.edits,
+      part => candidate.argTokens(candidate.chunkOf(originalIndex.id(part))), writtenAt);
+    assert.equal(verify(index), true);
+    assert.equal(verify(omitted), false, 'De oude IFCTASKTIME mag niet onder het nieuwe duur-bewijs staan.');
     const time = index.refAt(index.chunkOf(stepTask), TASK_SLOT.taskTime);
     assert.equal(index.type(time), 'IFCTASKTIME');
     const start = index.entityStart(time), end = index.end(time);
@@ -90,7 +104,7 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
     const withText = row.replace(",.PREDICTED.,$,", ",.PREDICTED.,'#190000',");
     assert.notEqual(withReference, row);
     const check = (changed: string) => writeCheckedStepRewrites(checkedSource, index, fast.index, input,
-      [{ whole: true, chunk: time, start, end, bytes: encoder.encode(changed) }], 'task-time');
+      [{ whole: true, chunk: time, start, end, bytes: encoder.encode(changed) }], 'task-time', () => true);
     assert.ok(await check(withText), 'Een STEP-id tussen aanhalingstekens is geen verwijzing.');
     assert.equal(index.type(index.chunkOf('190000')), 'IFCRELASSIGNSTORESOURCE');
     assert.ok((await check(withReference)) === undefined, 'Controle weigert een uitgegeven verwijzing naar het behouden vreemde stuk.');

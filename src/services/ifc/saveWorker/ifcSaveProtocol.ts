@@ -28,7 +28,7 @@ type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array };
 type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string } & (
   { readonly source: IfcSource; readonly opening?: never } | { readonly source: Omit<IfcSource, 'bytes'>; readonly opening: number }
 ) };
-type SourceIdentity = { readonly document: string; readonly sha256: string; readonly schemaName: string };
+type SourceIdentity = { readonly document: string; readonly sha256: string; readonly schemaName: string; readonly keepRenameCandidate?: true };
 type RenameSaveRequest = { readonly id: number; readonly rename: SourceIdentity & { readonly edit: TaskRename } };
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: SourceIdentity & { readonly edit: TaskStructureEdit } };
@@ -43,10 +43,11 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
+type FinishRenameRequest = { readonly finishRename: { readonly document: string; readonly sha256?: string } };
 type ForgetOpening = { readonly forgetOpening: number };
 type IfcOperationRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
   | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest;
-export type IfcSaveWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
+export type IfcSaveWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening | FinishRenameRequest;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -142,16 +143,18 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
   return { ...rest, input: { ...(mirrorDelta(mirrors, document, delta).input as IFCWriteInput) } };
 }
 
-function renameSlot(mirrors: WorkerMirrors, document: string) {
+function renameSlot(mirrors: WorkerMirrors, document: string, retainAs: 'opening' | 'candidate' | 'copy') {
   const entry: MirroredInput = { ...(mirrors.get(document) ?? { version: 0, input: null }) };
   mirrors.set(document, entry);
   return {
     cached: entry.rename,
     retain(source: IfcSource, index: RenameIndex, opened?: IfcSource): boolean {
       if (mirrors.get(document) !== entry) return false;
-      mirrors.set(document, { ...entry, rename: {
+      const rename = {
         sha256: source.sha256, schemaName: source.schemaName, index, source: opened ?? source, fromOpen: opened !== undefined,
-      } });
+      };
+      if (retainAs === 'opening') mirrors.set(document, { ...entry, rename });
+      if (retainAs === 'candidate') mirrors.renameCandidates.set(document, rename);
       return true;
     },
   };
@@ -186,9 +189,9 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
   return { response: { id, openScan: outcome, sha256 }, transfer };
 }
 
-async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
+async function runTaskEdit({ document, sha256, schemaName, keepRenameCandidate }: SourceIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
   Promise<IfcSaveResult | undefined> {
-  const slot = renameSlot(mirrors, document);
+  const slot = renameSlot(mirrors, document, keepRenameCandidate ? 'candidate' : 'copy');
   const { cached } = slot;
   if (!cached || cached.sha256 !== sha256 || cached.schemaName !== schemaName) return undefined;
   if (intent.kind === 'task-structure' || intent.kind === 'relations' || intent.kind === 'resources') {
@@ -215,7 +218,15 @@ async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, int
       literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}) };
 }
 
-export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
+export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | FinishRenameRequest, mirrors: WorkerMirrors): void {
+  if ('finishRename' in request) {
+    const { document, sha256 } = request.finishRename;
+    const candidate = mirrors.renameCandidates.get(document);
+    mirrors.renameCandidates.delete(document);
+    const entry = mirrors.get(document);
+    if (entry && candidate && candidate.sha256 === sha256) mirrors.set(document, { ...entry, rename: candidate });
+    return;
+  }
   if ('forgetOpening' in request) {
     if (mirrors.opened?.id === request.forgetOpening) mirrors.opened = undefined;
     return;
@@ -248,7 +259,7 @@ export async function handleIfcSaveRequest(
         const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
         const opened = input.opened;
         if (!input.foreign || !opened || input.detached) return { response: { id: request.id, renameReady: false }, transfer: [] };
-        const slot = renameSlot(mirrors, document);
+        const slot = renameSlot(mirrors, document, 'opening');
         const renameReady = await import('./mergeRenameWorker')
           .then(({ prepareRenameSource }) => prepareRenameSource(slot, input, opened, kept))
           .catch(() => false);
@@ -286,7 +297,7 @@ export async function handleIfcSaveRequest(
     }
     const doc = request.job.document;
     if (job.kind === 'merge' && job.checkRename && doc !== undefined) {
-      const slot = renameSlot(mirrors, doc);
+      const slot = renameSlot(mirrors, doc, job.keepRenameCandidate ? 'candidate' : 'copy');
       const { runCheckedMerge } = await import('./mergeRenameWorker');
       const result = await runCheckedMerge(job, slot);
       const retained = result.kind === 'merge' && result.prepared.source.renameProof !== undefined;
