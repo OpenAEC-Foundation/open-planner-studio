@@ -14,10 +14,11 @@ export async function readOpeningProof(source: IfcSource, scan: OpeningScan): Pr
   if (!source.opened) return undefined;
   const calendarId = source.opened.project.calendarId;
   const { index, classification } = scan;
-  const { nativeRenameIndex, verifyStampedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
-  const stamped = await verifyStampedOwnedProjection(source, index, classification,
-    () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan);
-  if (stamped) return withSourceReceipt(stamped, source);
+  const { nativeRenameIndex, verifyStampedOwnedProjection, verifyUnstampedModelProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
+  const idPlan = () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan;
+  const projected = await verifyStampedOwnedProjection(source, index, classification, idPlan)
+    ?? verifyUnstampedModelProjection(source, index, classification, idPlan);
+  if (projected) return withSourceReceipt(projected, source);
   const native = nativeRenameIndex(source, index, scan.native);
   if (!native) return undefined;
   const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);

@@ -55,6 +55,11 @@ function footer(bytes: Uint8Array, from: number) {
   return { offset, terminal: from + last.index, claim };
 }
 
+export function hasUnstampedPlanningFooter(bytes: Uint8Array, from: number): boolean {
+  const mark = footer(bytes, from);
+  return mark !== undefined && mark.claim === null;
+}
+
 async function blockDigests(bytes: Uint8Array, block: OwnedBlock, mark: NonNullable<ReturnType<typeof footer>>, prefix?: string): Promise<StampDigests> {
   const tail = new Uint8Array(mark.offset - block.tail + bytes.length - mark.terminal);
   tail.set(bytes.subarray(block.tail, mark.offset));

@@ -423,7 +423,7 @@ const changeProof = (file: Uint8Array, replace: (whole: string, version: string,
   return new TextEncoder().encode(text.replace(proofLine, replace));
 };
 
-async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
+async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
   const ports: InProcessWorker[] = [];
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
     const port = new InProcessWorker();
@@ -437,7 +437,9 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     await store.getState().openOpenedFile({ name: 'model-na-opslag.ifc', content: '', bytes: file, ref: null });
     const state = store.getState(), source = state.ifcSource!;
     const ready = await worker.bindOpeningSource!(state.activeDocumentId, source);
-    assert.equal(ready, viaStamp);
+    assert.equal(ready, expectedProof);
+    assert.equal(commands().some(request => 'job' in request && request.job.kind === 'merge'), false,
+      'Het openingsbewijs draait geen volledige merge');
     if (!ready) return;
     const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
     state.updateTask(task.id, { name: task.name + ' aangepast' });
@@ -598,6 +600,11 @@ async function placeFixturePlanning(file: Uint8Array): Promise<Uint8Array> {
 }
 
 const stampedFixture = await placeFixturePlanning(bytes);
+const unstampedFixture = changeProof(stampedFixture, () => '');
+await checkOpeningProof(unstampedFixture, true);
+const nonCanonicalPlanning = new TextDecoder().decode(unstampedFixture).replace('=IFCTASK(', '=IFCTASK( ');
+assert.notEqual(nonCanonicalPlanning, new TextDecoder().decode(unstampedFixture));
+await checkOpeningProof(new TextEncoder().encode(nonCanonicalPlanning), false);
 for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging'] as const) {
   reseed(804);
   const port = new InProcessWorker();

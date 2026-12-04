@@ -18,13 +18,13 @@ import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classi
 import { partialDateTime, pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
-import { matchesOwnedPlanningStamp, matchesStampedMixedOwnership, ownedPlanningLayout, stampedOwnedBlock } from './ownedPlanningStamp';
+import { hasUnstampedPlanningFooter, matchesOwnedPlanningStamp, matchesStampedMixedOwnership, ownedPlanningLayout, stampedOwnedBlock } from './ownedPlanningStamp';
 import { copiedMixedRowIds, matchMixedPlanning } from './mixedPlanningProof';
 import { withRenamedPlanningIds } from './planningIdentity';
 import { omitRetainedCalendarProjection, retainedCalendarMetadata } from './retainedCalendarMetadata';
 import { assignmentPlacementIds, partitionScheduleAggregate, placeAssignmentRows, projectedAssignmentTask, retainedAssignmentMembers, retainedScheduleMembers, splitScheduleAggregates,
   withRetainedPlanningMembership } from './retainedScheduleMembership';
-import { sourceFormPlan, withStoredBaselineRowGuids, writerStepIds, type FirstPlanningProjection } from './mergeWriter';
+import { assertSameSource, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds, type FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES|RELNESTS|RELAGGREGATES|RELASSIGNSTO(?:PROCESS|CONTROL))\(')[0-9A-Za-z_$]{22}(',)/;
@@ -450,6 +450,19 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
   if (!verified?.taskStructure || !await matchesStampedMixedOwnership(source.bytes, verified.mixedPlanning)) return undefined;
   if (!await sameOpenedPlanning(stored, source.opened)) return undefined;
   return verified;
+}
+
+export function verifyUnstampedModelProjection(source: IfcSource, index: StepIndex, classification: Classification,
+  idPlan: () => WriterMergeIds): RenameIndex | undefined {
+  if (!source.buildingModel || index.danglingRefCount || classification.foreignOrigin.length || classification.foreignMembers.length
+    || source.sourceSlots?.size || source.foreignMembers.length) return undefined;
+  const layout = ownedPlanningLayout(index, classification.classes);
+  if (!layout || layout.interrupted || !hasUnstampedPlanningFooter(source.bytes, index.start(index.count - 1))) return undefined;
+  assertSameSource(index, classification, source);
+  if (source.chunkStarts.length !== index.count + 1 || source.chunkStarts[index.count] !== source.bytes.length
+    || source.chunkStarts.subarray(0, index.count).some((offset, part) => offset !== index.start(part))) return undefined;
+  const projected = projectMatchingOwnedRows(source, index, classification, idPlan);
+  return projected?.taskStructure?.independentPrefix && !projected.requiresWholePlanningProjection ? projected : undefined;
 }
 
 export async function sameOpenedPlanning(stored: WriteIFCInput, opened: WriteIFCInput): Promise<boolean> {
