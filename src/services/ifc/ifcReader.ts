@@ -42,6 +42,7 @@ import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
 import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
+import { markStructureFromTemplates } from './foreign/mergeComparisonStructure';
 import type { ImportLabels, ImportResult, RecordedSourceFormat, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
 import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
@@ -1842,38 +1843,31 @@ function extractStructure(
   }
 
   if (activityCodeTypes.length === 0 && customFieldDefs.length === 0) {
-    const compareTemplateIds = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__;
     for (const e of entities) {
       if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
       const setName = stripQuotes(e.args[2] || '');
-      let memberPosition = 0;
       for (const tmplRef of parseRefs(e.args[6] || '')) {
-        const position = compareTemplateIds ? memberPosition++ : 0;
         const tmpl = entityMap.get(tmplRef);
         if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
         const name = stripQuotes(tmpl.args[2] || '');
         const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
-        const templateId = compareTemplateIds ? `ifc-${e.id}-${tmpl.id}-${position}` : '';
         if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
           const measure = stripQuotes(tmpl.args[5] || '').toLowerCase();
-          customFieldDefs.push({
-            id: compareTemplateIds ? `cfd-${templateId}` : generateId('cfd'),
-            name, type: MEASURE_TO_FIELD[measure] ?? 'text',
-          });
+          customFieldDefs.push({ id: generateId('cfd'), name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
         } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
           const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
           const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
             ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''))
                 .map(v => parseTypedValue(v))
                 .filter((v): v is string => typeof v === 'string')
-                .map(compareTemplateIds
-                  ? (code, ordinal) => ({ id: `acv-${templateId}-${ordinal}`, code })
-                  : code => ({ id: generateId('acv'), code }))
+                .map(code => ({ id: generateId('acv'), code }))
             : [];
-          activityCodeTypes.push({ id: compareTemplateIds ? `act-${templateId}` : generateId('act'), name, values });
+          activityCodeTypes.push({ id: generateId('act'), name, values });
         }
       }
     }
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+      && (activityCodeTypes.length || customFieldDefs.length)) markStructureFromTemplates(customFieldDefs);
   }
 
   const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
