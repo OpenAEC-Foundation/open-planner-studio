@@ -138,6 +138,8 @@
     "exportP6Truncated_other": "{{count}} namen of codes zijn ingekort tot de lengte die P6 toestaat.",
     "exportInvalidXmlChars_one": "{{count}} teken dat in XML niet mag, is in de export vervangen door �.",
     "exportInvalidXmlChars_other": "{{count}} tekens die in XML niet mogen, zijn in de export vervangen door �.",
+    "exportDatedWorkTimesLost_one": "{{count}} kalender heeft datumgebonden werktijden die MS Project XML niet precies kan vastleggen; die werktijden zijn ingekort of niet geëxporteerd.",
+    "exportDatedWorkTimesLost_other": "{{count}} kalenders hebben datumgebonden werktijden die MS Project XML niet precies kan vastleggen; die werktijden zijn ingekort of niet geëxporteerd.",
     "exportCriticalHoursLost": "Bij export naar MS Project XML gaat de kritiek-drempel in uren verloren: MS Project kent alleen een drempel in hele dagen.",
     "exportXerLoss": "De XER-export is opgeslagen. Dit ging niet of niet precies mee:",
     "exportP6XmlLoss": "De P6 XML-export is opgeslagen. Dit ging niet of niet precies mee:",
