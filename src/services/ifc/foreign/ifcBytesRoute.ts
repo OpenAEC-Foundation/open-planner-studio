@@ -20,11 +20,11 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
-import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
+import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
-import type { StepScanReason } from './stepScanner';
+import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -44,8 +44,15 @@ type IfcBytesFallback =
 
 interface IfcBytesRead {
   result: ImportResult;
+  openingReceipt?: VerifiedOpenMergeIndex;
   /** Gezet als de bytes-route terugviel; dan heeft `result` geen `ifcSource`. */
   fallback?: IfcBytesFallback;
+}
+
+export interface VerifiedOpenMergeIndex extends OpenMergeIndex {
+  readonly scan: ForeignScanResult;
+  readonly sha256: string;
+  readonly schemaName: string;
 }
 
 /** Een geweigerde terugval: geen document activeren dat zijn vreemde deel zou kunnen verliezen. */
@@ -75,8 +82,12 @@ async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
+  if (fallback.kind === 'scanner' && fallback.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcForeignOpenError(fallback);
   const text = new TextDecoder('utf-8').decode(bytes);
-  const result = await readIFCWithXerReconstruction(text, labels, xerOptions(opts));
+  const result = await readIFCWithXerReconstruction(text, labels, {
+    ...xerOptions(opts),
+    ...(fallback.kind === 'te-groot' ? { stepQuoteScanMaxBytes: opts.maxBytes } : {}),
+  });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
@@ -101,7 +112,7 @@ export async function readIfcBytesDetailed(
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const grammar = readStepGrammar(readerText);
-  const schemaName = readFileSchemaName(readerText, grammar.failed || grammar.literalStrings);
+  const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
@@ -141,6 +152,13 @@ export async function readIfcBytesDetailed(
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
   };
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
+    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+    return {
+      result: { ...result, ifcSource },
+      openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
+    };
+  }
   return { result: { ...result, ifcSource } };
 }
 

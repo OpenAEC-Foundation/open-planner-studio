@@ -376,11 +376,16 @@ test('release: nieuwe commits en een rode main-CI na de rerun stopt vóór de we
   assert.deepEqual(spoor.acts, []);
 });
 
-test('release (droog): nieuwe commits en groene main: de eerste schrijfstap is de werkplek', () => {
+test('release (droog): wacht op de pushrun voor de exacte main-SHA vóór de werkplek', () => {
   const groen = run({ id: 60, head_sha: SHA_MAIN, head_branch: 'main' });
-  const gh = [...GH_BASIS, ...uitgeleverd(), [/workflows\/ci\.yml\/runs/, { workflow_runs: [groen] }], [/actions\/runs\/60$/, groen]];
-  const { ctx } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP, droog: true });
+  const oudereRun = run({ id: 59, head_sha: SHA_TAG, head_branch: 'main' });
+  let queries = 0;
+  const gh = [...GH_BASIS, ...uitgeleverd(),
+    [/workflows\/ci\.yml\/runs/, () => ({ workflow_runs: ++queries === 1 ? [oudereRun] : [oudereRun, groen] })],
+    [/actions\/runs\/60$/, groen]];
+  const { ctx, klok } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP, droog: true });
   assert.throws(() => release(ctx), e => e instanceof DroogStop && e.stap === 'werkplek release-werk maken');
+  assert.equal(klok.t - MAANDAG_0900, 60_000);
 });
 
 test('verslag: het script schrijft alleen zijn eigen blok en vult zijn regels aan', () => {

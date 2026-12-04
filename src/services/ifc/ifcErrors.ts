@@ -1,9 +1,12 @@
 export type IfcParseErrorReason =
   | 'not-step'
   | 'duration'
+  | 'assignment-windows'
   | 'building-model'
   | 'truncated'
   | 'no-data-section'
+  | 'working-time'
+  | 'onduidelijke-tekstgrenzen'
   | 'xer-source-archive';
 
 export class IfcParseError extends Error {
@@ -14,6 +17,13 @@ export class IfcParseError extends Error {
     this.name = 'IfcParseError';
     this.reason = reason;
     Object.setPrototypeOf(this, IfcParseError.prototype);
+  }
+}
+
+export class IfcAssignmentWindowsError extends IfcParseError {
+  constructor(readonly resourceGlobalId: string) {
+    super('assignment-windows', `Cannot match IFC assignment settings and work windows for resource ${resourceGlobalId}`);
+    Object.setPrototypeOf(this, IfcAssignmentWindowsError.prototype);
   }
 }
 

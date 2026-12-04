@@ -9,7 +9,9 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
 import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
-import { buildTaskColumnRegistry, canonicalGridJson, readOnlyValidationCode } from '@/engine/taskGrid/taskColumnRegistry';
+import {
+  buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parseAssignmentWork, readOnlyValidationCode,
+} from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
   type TaskEditPlanEnvironment,
@@ -61,7 +63,9 @@ import type {
   GridResult,
   GridWriteIntent,
   AssignmentSetIntent,
+  AssignmentWorkPasteIntent,
   RelationSetIntent,
+  TaskAssignmentToken,
   TaskColumnContext,
   TaskColumnDescriptor,
 } from '@/types/taskGrid';
@@ -183,24 +187,24 @@ function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
 }
 
 function normalizeWrites(writes: readonly GridWriteIntent[]): GridResult<readonly GridWriteIntent[], readonly CellValidationError[]> {
-  const unique: GridWriteIntent[] = [];
   const byTarget = new Map<string, GridWriteIntent>();
   const errors: CellValidationError[] = [];
   for (const write of writes) {
     const key = write.kind === 'cell-edit'
       ? `cell\u0000${write.taskId}\u0000${write.columnId}`
-      : write.kind === 'assignment-set'
+      : write.kind === 'assignment-set' || write.kind === 'assignment-work-paste'
         ? `assignment\u0000${write.taskId}\u0000${write.columnId}`
         : `relation\u0000${write.taskId}\u0000${write.direction}`;
     const previous = byTarget.get(key);
     if (!previous) {
       byTarget.set(key, write);
-      unique.push(write);
+    } else if (previous.kind === 'assignment-work-paste' && write.kind === 'assignment-work-paste') {
+      byTarget.set(key, { ...previous, sources: [...previous.sources, ...write.sources] });
     } else if (canonicalGridJson(previous) !== canonicalGridJson(write)) {
       errors.push(validationError('conflictingDuplicate', { taskId: write.taskId }, write));
     }
   }
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: unique };
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: [...byTarget.values()] };
 }
 
 function orderWritesForDependentTransitions(
@@ -208,6 +212,7 @@ function orderWritesForDependentTransitions(
 ): readonly GridWriteIntent[] {
   const targets = new Map<string, boolean>();
   const hammockTargets = new Map<string, boolean>();
+  const manualTargets = new Set<string>();
   const primaryConstraintTargets = new Map<string, string>();
   const secondaryConstraintTargets = new Map<string, string | undefined>();
   for (const write of writes) {
@@ -217,6 +222,8 @@ function orderWritesForDependentTransitions(
       targets.set(write.taskId, write.value);
     } else if (columnId === 'task.isHammock' && typeof write.value === 'boolean') {
       hammockTargets.set(write.taskId, write.value);
+    } else if (columnId === 'task.manuallyScheduled') {
+      manualTargets.add(write.taskId);
     } else if (columnId === 'task.constraint.type' && typeof write.value === 'string') {
       primaryConstraintTargets.set(write.taskId, write.value);
     } else if (columnId === 'task.constraint2.type'
@@ -225,9 +232,9 @@ function orderWritesForDependentTransitions(
     }
   }
   const assignmentTaskIds = new Set(writes.flatMap(write => (
-    write.kind === 'assignment-set' ? [write.taskId] : []
+    write.kind === 'assignment-set' || write.kind === 'assignment-work-paste' ? [write.taskId] : []
   )));
-  if (targets.size === 0 && hammockTargets.size === 0 && primaryConstraintTargets.size === 0
+  if (targets.size === 0 && hammockTargets.size === 0 && manualTargets.size === 0 && primaryConstraintTargets.size === 0
     && secondaryConstraintTargets.size === 0 && assignmentTaskIds.size === 0) return writes;
 
   const isEmptyDependentValue = (value: unknown): boolean => (
@@ -250,7 +257,7 @@ function orderWritesForDependentTransitions(
 
   const ordered = [...filtered];
   const affectedTaskIds = new Set([
-    ...targets.keys(), ...hammockTargets.keys(),
+    ...targets.keys(), ...hammockTargets.keys(), ...manualTargets,
     ...primaryConstraintTargets.keys(), ...secondaryConstraintTargets.keys(),
     ...assignmentTaskIds,
   ]);
@@ -266,20 +273,21 @@ function orderWritesForDependentTransitions(
     const positions = positionsByTaskId.get(taskId) ?? [];
     const taskWrites = positions.map(position => ordered[position]);
     const rank = (write: GridWriteIntent): number => {
+      const isAssignment = write.kind === 'assignment-set' || write.kind === 'assignment-work-paste';
+      const clearsAssignments = write.kind === 'assignment-set' && write.tokens.length === 0;
       let value = 0;
       if (targetMilestone === true) {
-        if (write.kind === 'assignment-set') value += write.tokens.length === 0 ? -100 : 10;
+        if (isAssignment) value += clearsAssignments ? -100 : 10;
         if (write.kind === 'cell-edit' && String(write.columnId) === 'task.isHammock') {
           value += write.value === false || write.value === undefined ? -30 : 10;
         }
       }
-      if (targetMilestone === undefined && targetHammock === true
-        && write.kind === 'assignment-set') {
-        value += write.tokens.length === 0 ? -30 : 10;
+      if (targetMilestone === undefined && targetHammock === true && isAssignment) {
+        value += clearsAssignments ? -30 : 10;
       }
       if ((targetMilestone === false || (targetMilestone === undefined && targetHammock === false))
-        && write.kind === 'assignment-set') value += 10;
-      if (write.kind === 'assignment-set') {
+        && isAssignment) value += 10;
+      if (isAssignment) {
         if (String(write.columnId) === 'assignment.resources') value -= 20;
         else value += 20;
       }
@@ -300,6 +308,7 @@ function orderWritesForDependentTransitions(
         if (targetHammock === true && columnId === 'task.time.scheduleDuration') value -= 30;
         if (columnId === 'task.isHammock') value -= 20;
       }
+      if (manualTargets.has(taskId) && columnId === 'task.manuallyScheduled') value -= 15;
       if (primaryConstraintTargets.has(taskId)) {
         if (columnId === 'task.constraint.type') value -= 10;
       }
@@ -317,6 +326,70 @@ function orderWritesForDependentTransitions(
   return ordered;
 }
 
+function planAssignmentWorkPaste(
+  write: AssignmentWorkPasteIntent,
+  descriptor: TaskColumnDescriptor | undefined,
+  task: Task | undefined,
+  context: TaskColumnContext,
+  contextBeforePaste: TaskColumnContext,
+): GridResult<AssignmentSetIntent | null, readonly CellValidationError[]> {
+  const locateError = (error: CellValidationError, source = write.sources[0]) => ({
+    ...error, taskId: write.taskId, columnId: write.columnId, rowKey: source?.rowKey, value: source?.text,
+  });
+  const fail = (code: string) => ({ ok: false as const, errors: [locateError(validationError(code, write))] });
+  if (!task) return fail('taskNotFound');
+  if (write.columnId !== 'assignment.remainingWork' || !descriptor?.validate
+    || !descriptor.planWrite || !descriptor.available(context)) {
+    return fail('plannerNotAvailable');
+  }
+
+  const taskBeforePaste = contextBeforePaste.tasksById.get(write.taskId);
+  const before = taskBeforePaste ? descriptor.read(taskBeforePaste, contextBeforePaste) as readonly TaskAssignmentToken[] : [];
+  const workBeforePaste = new Map(before.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
+  const beforePaste = taskBeforePaste
+    ? { task: taskBeforePaste, context: contextBeforePaste, workByResource: workBeforePaste }
+    : undefined;
+  const current = descriptor.read(task, context) as readonly TaskAssignmentToken[];
+  const currentByResource = new Map(current.map(token => [token.resourceId, token] as const));
+  let value: readonly TaskAssignmentToken[] | undefined;
+  let previous: string | undefined;
+  for (const source of write.sources) {
+    const localized = { ...context, numberLocale: source.numberLocale };
+    const parsed = parseAssignmentWork(source.text, task, localized, beforePaste);
+    const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
+    if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
+    const submitted = new Map<string, TaskAssignmentToken>();
+    for (const { resourceId, remainingWorkMinutes } of validated.value as readonly TaskAssignmentToken[]) {
+      const currentToken = currentByResource.get(resourceId);
+      const unchanged = workBeforePaste.has(resourceId)
+        && (remainingWorkMinutes === undefined || remainingWorkMinutes === workBeforePaste.get(resourceId));
+      if (!currentToken && !unchanged) {
+        return { ok: false, errors: [locateError(validationError('readOnly'), source)] };
+      }
+      if (currentToken && !unchanged && remainingWorkMinutes !== undefined
+        && remainingWorkMinutes !== currentToken.remainingWorkMinutes) {
+        submitted.set(resourceId, { ...currentToken, remainingWorkMinutes });
+      }
+    }
+    const work = [...submitted.values()];
+    const changed = work.length > 0;
+    const canonical = changed ? canonicalGridJson(work) : '';
+    if (previous !== undefined && canonical !== previous) {
+      return { ok: false, errors: [locateError(validationError('conflictingDuplicate'), source)] };
+    }
+    if (previous === undefined && changed) {
+      value = [...work, ...current.filter(token => !submitted.has(token.resourceId))
+        .map(token => ({ ...token, remainingWorkMinutes: undefined }))];
+    }
+    previous = canonical;
+  }
+  if (!value) return { ok: true, value: null };
+  const planned = descriptor.planWrite(value, task, context);
+  if (!planned.ok) return { ok: false, errors: planned.errors.map(error => locateError(error)) };
+  const [assignment] = planned.value;
+  return assignment?.kind === 'assignment-set' ? { ok: true, value: assignment } : fail('plannerNotAvailable');
+}
+
 function applyAssignmentSet(
   state: AppState,
   intent: AssignmentSetIntent,
@@ -324,6 +397,7 @@ function applyAssignmentSet(
   tasksById: ReadonlyMap<string, AppState['tasks'][number]>,
   resourcesById: GridColumnRuntime['context']['resourcesById'],
   applyIndexes: TaskAssignmentApplyIndexes,
+  preserveOtherWork: boolean,
 ): GridResult<{ timephasedGuidanceLostTaskIds: readonly string[] }, readonly CellValidationError[]> {
   const columnId = String(intent.columnId);
   if (columnId !== 'assignment.resources'
@@ -398,7 +472,7 @@ function applyAssignmentSet(
         if (Math.abs(shown - w) < 1) continue;
         const live = state.assignments.find(a => a.id === current.id);
         if (!live) continue;
-        const result = settleWorkEdit(task, state.assignments, state, live.id, w);
+        const result = settleWorkEdit(task, state.assignments, state, live.id, w, preserveOtherWork);
         if (result?.durationChanged) durationChanged = true;
         if (result) state.taskTypesVisible = true;
       }
@@ -565,7 +639,7 @@ function applyCellEdits(
   };
 
   const CONTROLLER_COLUMN_IDS = new Set([
-    'task.isMilestone', 'task.isHammock', 'task.constraint.type', 'task.constraint2.type',
+    'task.isMilestone', 'task.isHammock', 'task.manuallyScheduled', 'task.constraint.type', 'task.constraint2.type',
   ]);
 
   const skippedConditionalEdits = new Set<CellEditIntent>();
@@ -586,10 +660,27 @@ function applyCellEdits(
       return states;
     };
 
+    const controllerStateAt = (edit: CellEditIntent): AppState['tasks'][number] | null => {
+      const preceding = activeEdits.slice(0, activeEdits.indexOf(edit))
+        .filter(candidate => CONTROLLER_COLUMN_IDS.has(String(candidate.columnId)));
+      if (preceding.length === 0) return null;
+      const projected = planTaskCellEdits(task, preceding, environment);
+      return projected.ok ? projected.value.task : null;
+    };
+
     for (const edit of activeEdits) {
       const descriptor = runtime.descriptors.get(String(edit.columnId));
-      if (!descriptor || typeof descriptor.readOnly !== 'function'
-        || !descriptor.readOnly(task, runtime.context)) continue;
+      if (!descriptor || typeof descriptor.readOnly !== 'function') continue;
+      if (!descriptor.readOnly(task, runtime.context)) {
+        if (CONTROLLER_COLUMN_IDS.has(String(edit.columnId))) continue;
+        const atWrite = controllerStateAt(edit);
+        if (!atWrite) continue;
+        const { tasksById: projectedTasksById, context: projectedContext } = ensureProjectedContext();
+        projectedTasksById.set(task.id, atWrite);
+        if (!descriptor.readOnly(atWrite, projectedContext)) continue;
+        if (skipReadOnlyCells) { skippedConditionalEdits.add(edit); passFoundNewSkip = true; continue; }
+        return { ok: false, errors: [validationError(readOnlyValidationCode(descriptor, atWrite, projectedContext), edit, edit.value)] };
+      }
       const { tasksById: projectedTasksById, context: projectedContext } = ensureProjectedContext();
 
       if (!CONTROLLER_COLUMN_IDS.has(String(edit.columnId))) {
@@ -645,8 +736,14 @@ function applyCellEdits(
       timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
     }
   }
-  const remainingEdits = calendarEdits.length > 0 ? finalEdits.filter(edit => !calendarEdits.includes(edit)) : finalEdits;
   const current = state.tasks[taskIndex];
+  const durationBasisChanged = finalEdits.some(edit =>
+    (edit.columnId === 'task.time.durationType' && edit.value !== current.time.durationType)
+    || (edit.columnId === 'task.time.durationUnit' && edit.value !== current.time.durationUnit));
+  const remainingEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+    !calendarEdits.includes(edit)
+    && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
+      || !matchesScheduledDurationDisplay(edit.value, current, { ...runtime.context, ...edit.durationPasteDisplay })));
   const triangle = captureTriangle(current, assignmentsForTask, state);
   const progressWork = captureProgressWork(current, state);
   const workRuleBefore = current.workRule;
@@ -823,6 +920,9 @@ function prepareGridWrites(
       if (current) current.push(assignment);
       else draftAssignmentsByTaskId.set(assignment.taskId, [assignment]);
     }
+    const assignmentContext = {
+      ...runtime.context, tasksById: draftTasksById, assignmentsByTaskId: draftAssignmentsByTaskId,
+    };
     const assignmentApplyIndexes: TaskAssignmentApplyIndexes = {
       assignmentsByTaskId: draftAssignmentsByTaskId,
       assignmentsById: new Map(draft.assignments.map(assignment => [assignment.id, assignment] as const)),
@@ -866,16 +966,39 @@ function prepareGridWrites(
         if (taskWrites.some(item => String(item.columnId) === 'task.isMilestone')) {
           assignmentValidationTaskIds.add(write.taskId);
         }
-      } else if (write.kind === 'assignment-set') {
+      } else if (write.kind === 'assignment-set' || write.kind === 'assignment-work-paste') {
+        const task = draftTasksById.get(write.taskId);
+        const descriptor = runtime.descriptors.get(write.columnId);
+        if (write.columnId === 'assignment.remainingWork' && task
+          && typeof descriptor?.readOnly === 'function' && descriptor.readOnly(task, assignmentContext)) {
+          if (skipReadOnlyCells) {
+            skippedReadOnlyFromTransaction += write.kind === 'assignment-work-paste' ? write.sources.length : 1;
+            skippedReadOnlyTaskIds.add(write.taskId);
+          } else {
+            const source = write.kind === 'assignment-work-paste' ? write.sources[0] : undefined;
+            errors.push({
+              ...validationError(readOnlyValidationCode(descriptor, task, assignmentContext), write,
+                write.kind === 'assignment-set' ? write.tokens : source?.text),
+              ...(source ? { rowKey: source.rowKey } : {}),
+            });
+          }
+          continue;
+        }
+        const planned = write.kind === 'assignment-work-paste'
+          ? planAssignmentWorkPaste(write, descriptor, task, assignmentContext, runtime.context)
+          : { ok: true as const, value: write };
+        if (!planned.ok) { errors.push(...planned.errors); continue; }
+        if (!planned.value) continue;
         wroteTaskIds.add(write.taskId);
         assignmentValidationTaskIds.add(write.taskId);
         const applied = applyAssignmentSet(
           draft,
-          write,
+          planned.value,
           draftAssignmentsByTaskId.get(write.taskId) ?? [],
           draftTasksById,
           runtime.context.resourcesById,
           assignmentApplyIndexes,
+          write.kind === 'assignment-work-paste',
         );
         if (!applied.ok) errors.push(...applied.errors);
         else for (const taskId of applied.value.timephasedGuidanceLostTaskIds) {

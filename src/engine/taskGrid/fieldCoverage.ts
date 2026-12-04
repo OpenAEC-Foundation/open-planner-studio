@@ -66,7 +66,7 @@ export const TASK_FIELD_COVERAGE = {
   timephasedStartAnchor: field('technical', 'task.timephasedStartAnchor'),
   timephasedDurationWalks: field('technical', 'task.timephasedDurationWalks'),
   timephasedContours: field('technical', 'task.timephasedContours'),
-  manuallyScheduled: field('technical', 'task.manuallyScheduled'),
+  manuallyScheduled: field('direct', 'task.manuallyScheduled'),
   mspTaskType: field('technical', 'task.mspTaskType'),
   effortDriven: field('technical', 'task.effortDriven'),
   workRule: field('direct', 'task.workRule'),

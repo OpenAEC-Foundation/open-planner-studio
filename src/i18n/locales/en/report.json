@@ -563,7 +563,7 @@
       "onBars": "On the bars",
       "names": "Task names next to the bars",
       "dates": "Dates next to the bars",
-      "datesSub": "Start date to the left, finish date to the right of the bar",
+      "datesSub": "One label per bar: name | start to finish, inside the bar if it fits, otherwise after it",
       "completion": "Progress in the bar",
       "completionSub": "The finished part, dark in the bar",
       "criticalSub": "Critical relation lines in red, and the critical path in the legend. You choose the colour of the bars under Bar colours.",
@@ -705,6 +705,23 @@
       "postscriptOutlines": "PostScript outlines (.otf); the PDF export cannot contain those yet",
       "noRegular": "italic only, no regular style",
       "unreadable": "not a readable font file"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "US (ANSI)",
+      "arch": "US architectural (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

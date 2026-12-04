@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
 import {
-  TABLE_REPORT_LIMITS, tableReportTaskSourceKey, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
+  TABLE_REPORT_LIMITS, tableReportTaskSourceKey, type ReportOrientation, type ReportType, type TableReportOptions,
   type TableReportPeriodKey,
 } from '@/utils/reportSettings';
 import type { ProgressCurveWeighting, ResourceLoadingBucket } from '@/engine/reports';
@@ -11,14 +11,15 @@ import { ReportingPeriodField } from './ReportingPeriodField';
 import type { ReportLayouts } from '../reportStudio/useReportLayouts';
 import { taskSourceFromKey, taskSourceKey } from '../reportStudio/reportLayouts';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
+import type { PaperSize } from '@/services/print/paperSizes';
 
 interface Props {
   reportType: ReportType;
   options: TableReportOptions;
   onChange: (patch: Partial<TableReportOptions>) => void;
-  paperSize: ReportPaperSize;
+  paperSize: PaperSize;
   orientation: ReportOrientation;
-  onPaperSize: (p: ReportPaperSize) => void;
+  onPaperSize: (p: PaperSize) => void;
   onOrientation: (o: ReportOrientation) => void;
   fontFamily: ReportFontChoice;
   onFontFamily: (font: ReportFontChoice) => void;

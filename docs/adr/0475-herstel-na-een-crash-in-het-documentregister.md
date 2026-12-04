@@ -45,13 +45,15 @@ rest niet tegen.
   berekenen of de eerste F5 ze stil weg. Zonder berekening is er geen teller `shifted` (zie die functie). Ook de
   payloadopbouw van een slapend document heeft een eigen `try/catch` en zet een mislukt document in `skippedIds`.
 - Met de flag `ifcForeignContent` aan komt het opslagdoel van een hersteld document met een vreemd deel uit
-  `readRecoveryDocument` (ADR 0435); een herstelde
-  kopie van zo'n document kan daar de browserhandle van het origineel als opslagdoel krijgen (knownbug 2511).
+  `readRecoveryDocument` (ADR 0435). Een browserhandle komt na geslaagde broncontrole via die handle terug in het
+  bronkenmerk. Voor een eigen browserdoel vraagt herstel ook expliciet bewijs uit het manifest. Bij een variant
+  of een oude bronverwijzing zonder dat bewijs blijft het opslagdoel leeg.
 - Eén melding voor alle overgeslagen documenten samen (`notifications.recoveryDocumentsSkipped`), en één voor de
   herstelde documenten waarvan het XER-archief onbruikbaar was (`withXerArchiveIssueNotice`). Lukte geen enkele
-  kandidaat, dan blijven de open documenten zoals ze waren en komt alleen `skippedIds` terug. `useRecoveryRestore` wist
-  de snapshots alleen als er niets is overgeslagen en niets onleesbaar was, anders houdt hij ze vast
-  (`holdRecoveryForLater`).
+  kandidaat, dan blijven de open documenten zoals ze waren en komt alleen `skippedIds` terug. Bij opstartherstel
+  blijven de herstelkopieën vindbaar tot de vervangende herstelronde is vastgelegd. De desktop
+  houdt overgeslagen en onleesbare kopieën in het manifest. De browser houdt bij gedeeltelijk herstel de
+  oude generatie vast (`holdRecoveryForLater`).
 - De publicatie is één `set`: de sessiegeschiedenis leeg (`replaceSessionHistoryState`), het register, het actieve
   document met `publishActivation`, en de minutenomzetting (`recordMinuteModelTransition`, ADR 0431). De berekening liep
   al op de losse payload; daarna komen de melding van de omzetting, dezelfde zichtbare rekenfout (`scheduleFailedNotice`)

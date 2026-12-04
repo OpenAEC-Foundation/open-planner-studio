@@ -5,9 +5,9 @@ import { appStoreContext, useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { clearOwnRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
+import { clearOwnRecovery, recoveryHandoffPending, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
@@ -53,7 +53,8 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       // document op dat moment dirty is. `isDirty` is dus hoogstens een eerste-eligibilityflag,
       // nooit de identiteit van IFC-inhoud.
       // Een lopende vervanging (knownbug 1131) wacht op haar manifest, ook in een schone sessie.
-      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource() && !retryIfcxRound) return;
+      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource()
+        && !retryIfcxRound && !recoveryHandoffPending()) return;
       try {
         // Vergelijk de echte IFC-bronvelden (Immer-referenties) en niet `isDirty`: zo krijgt één
         // taakbewerking één volledige IFC-upsert, terwijl een actieve-tabwissel manifest-only is.
@@ -91,7 +92,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       }
     };
 
-    const runAutoSave = createRecoveryTickQueue(saveRound, enabled);
+    const runAutoSave = createTickQueue(saveRound, enabled);
 
     // Throttle: plan hoogstens één save per interval. `lastSaveAt = 0` laat de eerste wijziging
     // na het laden meteen een snapshot krijgen; daarna wacht een save tot het interval sinds de

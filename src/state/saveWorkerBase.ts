@@ -1,0 +1,62 @@
+import { whenIdle, type Idle, type IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
+import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import type { AppState, AppStore } from './appStoreFactory';
+import { documentContentOf } from './documentSaveState';
+import { buildWriteIFCInput } from './ifcSaveInput';
+
+const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
+
+export function giveSaveWorkerDocumentBases(
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename'>, idle: Idle = whenIdle,
+): () => void {
+  const based = new Map<string, { readonly content: number; readonly generation: number }>();
+  let scheduled = false;
+  const unbased = (state: AppState) => {
+    const content = activeContent(state);
+    const base = based.get(state.activeDocumentId);
+    return content !== undefined && (base?.content !== content || base.generation !== worker.generation);
+  };
+  const giveBase = () => {
+    scheduled = false;
+    const state = store.getState();
+    if (!unbased(state)) return;
+    if (!hasForeignContent(state.ifcSource)) worker.seed(state.activeDocumentId, buildWriteIFCInput(state, 'merge'));
+    based.set(state.activeDocumentId, { content: activeContent(state)!, generation: worker.generation });
+  };
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    idle(giveBase);
+  };
+  const unsubscribe = store.subscribe((state, previous) => {
+    if (worker.forgetRename) {
+      const { featureFlags } = state.ui;
+      const oldFlags = previous.ui.featureFlags;
+      if (featureFlags !== oldFlags && ifcForeignContentEnabled(oldFlags) && !ifcForeignContentEnabled(featureFlags)) {
+        for (const { id, payload } of state.getOpenDocumentPayloads()) {
+          if (payload.ifcSource?.foreign) worker.forgetRename(id);
+        }
+      } else if (previous.ifcSource?.foreign && state.ifcSource !== previous.ifcSource
+        && state.activeDocumentId === previous.activeDocumentId && ifcForeignContentEnabled(featureFlags)) {
+        worker.forgetRename(state.activeDocumentId, state.ifcSource ?? undefined);
+      }
+    }
+    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
+    if (state.documents !== previous.documents) {
+      const contents = new Map(state.documents.map(entry => [entry.id, entry.content ?? 0]));
+      for (const entry of previous.documents) {
+        if (contents.get(entry.id) === (entry.content ?? 0)) continue;
+        based.delete(entry.id);
+        worker.forget(entry.id);
+      }
+    }
+    if (unbased(state)) schedule();
+  });
+  const unlisten = worker.onMergeRetired(() => { if (unbased(store.getState())) schedule(); });
+  schedule();
+  return () => {
+    unsubscribe();
+    unlisten();
+  };
+}

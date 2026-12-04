@@ -1,4 +1,5 @@
 import { StepStringState, isStepControl, stepString } from './stepLexical';
+import { isStepDigit as isDigit, isUpper, toUpperAscii as upper } from './stepCharClasses';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, MODEL_TYPE_MAX_LENGTH, isModelTypeHash } from './stepModelTypes';
 import { StepInstanceRecords, type StepEntity, type StepInstanceReader } from './stepInstanceRecords';
@@ -25,16 +26,12 @@ const DOLLAR = 0x24;
 const BANG = 0x21;
 const PLUS = 0x2b;
 const MINUS = 0x2d;
-const UNDERSCORE = 0x5f;
 const LETTER_E = 0x45;
 const LETTER_N = 0x4e;
 const LETTER_F = 0x46;
 
 const BOM_BYTES = [0xef, 0xbb, 0xbf];
-const upper = (c: number) => (c >= 0x61 && c <= 0x7a ? c - 0x20 : c);
-const isUpper = (u: number) => (u >= 0x41 && u <= 0x5a) || u === UNDERSCORE;
-const isDigit = (u: number) => u >= 0x30 && u <= 0x39;
-const isWordChar = (u: number) => isUpper(u) || isDigit(u)
+const isStepTokenChar = (u: number) => isUpper(u) || isDigit(u)
   || u === MINUS || u === PLUS || u === DOT || u === DOLLAR || u === STAR || u === HASH || u === AT || u === BANG;
 
 const WORD_MAX = 1 << 20;
@@ -78,6 +75,8 @@ interface StepInstanceRecording {
   read: StepInstanceReader;
   endsReading: StepSectionEndTest;
 }
+
+const META_TYPE_LENGTH = 'IFCAPPLICATION'.length;
 
 function skipSpaces(text: string, at: number): number {
   while (text.charCodeAt(at) === SPACE) at++;
@@ -230,8 +229,8 @@ export class StepFileGrammar {
           if (c < 0x20 || c === 0x7f) {
             this.wordGap = true;
           } else {
-            const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
-            if (!isWordChar(u)) break;
+            const u = upper(c);
+            if (!isStepTokenChar(u)) break;
             if (length === word.length) {
               this.wordLength = length;
               this.wordHash = hash;
@@ -269,8 +268,8 @@ export class StepFileGrammar {
           const open = this.plainInstanceHead(content, i);
           if (open >= 0) { i = this.plainParameters(content, open + 1) - 1; continue; }
         }
-        const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
-        if (isWordChar(u)) {
+        const u = upper(c);
+        if (isStepTokenChar(u)) {
           this.lex = Lex.Word;
           this.wordLength = 0;
           this.wordAt = i;
@@ -377,7 +376,7 @@ export class StepFileGrammar {
         return;
       case Lex.Word: {
         const u = upper(c);
-        if (isWordChar(u)) { this.wordChar(u, at); return; }
+        if (isStepTokenChar(u)) { this.wordChar(u, at); return; }
         this.lex = Lex.Code;
         this.wordDone();
         if (this.result === 'failed') return;
@@ -391,7 +390,7 @@ export class StepFileGrammar {
       return;
     }
     const u = upper(c);
-    if (isWordChar(u)) {
+    if (isStepTokenChar(u)) {
       this.lex = Lex.Word;
       this.wordLength = 0;
       this.wordAt = at;
@@ -563,20 +562,26 @@ export class StepFileGrammar {
     const typeAt = skipSpaces(text, equalsAt + 1);
     if (!isUpper(text.charCodeAt(typeAt))) return -1;
     let typeEnd = typeAt + 1;
+    let typeHash = Math.imul(MODEL_TYPE_FNV_OFFSET ^ text.charCodeAt(typeAt), MODEL_TYPE_FNV_PRIME);
     let c = text.charCodeAt(typeEnd);
-    while (isUpper(c) || isDigit(c)) c = text.charCodeAt(++typeEnd);
+    while (isUpper(c) || isDigit(c)) {
+      typeHash = Math.imul(typeHash ^ c, MODEL_TYPE_FNV_PRIME);
+      c = text.charCodeAt(++typeEnd);
+    }
     const open = c === SPACE ? skipSpaces(text, typeEnd + 1) : typeEnd;
-    if (text.charCodeAt(open) !== OPEN || typeEnd - typeAt > WORD_MAX) return -1;
+    const typeLength = typeEnd - typeAt;
+    if (text.charCodeAt(open) !== OPEN || typeLength > WORD_MAX) return -1;
 
     this.beginInstance(at, idEnd, false);
-    const type = text.slice(typeAt, typeEnd);
-    if (!this.model && type.length <= MODEL_TYPE_MAX_LENGTH && IFC_BUILDING_MODEL_TYPES.has(type)) {
+    if (!this.model && typeLength <= MODEL_TYPE_MAX_LENGTH && isModelTypeHash(typeHash)
+      && IFC_BUILDING_MODEL_TYPES.has(text.slice(typeAt, typeEnd))) {
       this.model = true;
       this.stopCollecting();
     }
     this.instTypeAt = typeAt;
-    this.meta = this.dataSections !== 1 ? undefined : type === 'IFCAPPLICATION' ? 'application'
-      : type === 'IFCPROPERTYSET' ? 'pset' : undefined;
+    this.meta = this.dataSections !== 1 || typeLength !== META_TYPE_LENGTH ? undefined
+      : text.startsWith('IFCAPPLICATION', typeAt) ? 'application'
+      : text.startsWith('IFCPROPERTYSET', typeAt) ? 'pset' : undefined;
     this.appVersion = false;
     this.appIdentifier = false;
     this.complexParts = -1;

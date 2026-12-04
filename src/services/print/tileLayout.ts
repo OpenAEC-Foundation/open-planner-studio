@@ -1,13 +1,6 @@
-export type PaperSize = 'a4' | 'a3' | 'a2' | 'a1';
-export type Orientation = 'portrait' | 'landscape';
-export type PaginateMode = 'fit-width' | 'actual';
+import { pagePt, type Orientation, type PaperSize } from './paperSizes';
 
-export const PAPER_PT: Record<PaperSize, { width: number; height: number }> = {
-  a4: { width: 595.28, height: 841.89 },
-  a3: { width: 841.89, height: 1190.55 },
-  a2: { width: 1190.55, height: 1683.78 },
-  a1: { width: 1683.78, height: 2383.94 },
-};
+export type PaginateMode = 'fit-width' | 'actual';
 
 export const DEFAULT_MARGIN_PT = 24;
 
@@ -18,9 +11,7 @@ export function printableWidthPt(
   orientation: Orientation,
   marginPt = DEFAULT_MARGIN_PT,
 ): number {
-  const paper = PAPER_PT[paperSize];
-  const pageWidthPt = orientation === 'landscape' ? paper.height : paper.width;
-  return Math.max(0, pageWidthPt - 2 * marginPt);
+  return Math.max(0, pagePt(paperSize, orientation).width - 2 * marginPt);
 }
 
 export function printableWidthLogicalPx(
@@ -137,19 +128,29 @@ export interface TileLayout {
 
 const MIN_BREAK_FILL = 0.5;
 
-export function computeTileLayout(input: TileLayoutInput): TileLayout {
+type SheetColumnInput = Pick<
+  TileLayoutInput, 'paperSize' | 'orientation' | 'mode' | 'logicalWidth' | 'frozenColumnWidthPx' | 'timelineColumns' | 'marginPt'
+>;
+
+interface SheetColumns {
+  marginPt: number;
+  pageWidthPt: number;
+  pageHeightPt: number;
+  printW: number;
+  cw: number;
+  scale: number;
+  frozenPx: number;
+  frozenPtW: number;
+  col0Bodypx: number;
+  columns: TileColumn[];
+}
+
+function sheetColumns(input: SheetColumnInput): SheetColumns {
   const marginPt = input.marginPt ?? DEFAULT_MARGIN_PT;
   const frozenRequestedPx = Math.max(0, input.frozenColumnWidthPx ?? 0);
-
-  const base = PAPER_PT[input.paperSize];
-  const pageWidthPt = input.orientation === 'landscape' ? base.height : base.width;
-  const pageHeightPt = input.orientation === 'landscape' ? base.width : base.height;
-
+  const { width: pageWidthPt, height: pageHeightPt } = pagePt(input.paperSize, input.orientation);
   const printW = pageWidthPt - 2 * marginPt;
-  const printH = pageHeightPt - 2 * marginPt - PAGE_NUMBER_PT;
-
   const cw = Number.isFinite(input.logicalWidth) ? Math.max(0, input.logicalWidth) : 0;
-  const ch = Number.isFinite(input.logicalHeight) ? Math.max(0, input.logicalHeight) : 0;
 
   const requestedCols = input.timelineColumns ?? 1;
   const timelineCols = Number.isFinite(requestedCols)
@@ -180,6 +181,45 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
     cols = 1;
   }
   cols = Math.max(1, cols);
+
+  const columns: TileColumn[] = [];
+  for (let c = 0; c < cols; c++) {
+    if (c === 0) {
+      columns.push({ xWindows: [{ srcX: 0, srcW: Math.min(col0Bodypx, cw), pageX: marginPt }] });
+      continue;
+    }
+    const xWindows: TileXWindow[] = [];
+    if (frozenPx > 0 && frozenPtW > 0) {
+      xWindows.push({ srcX: 0, srcW: frozenPx, pageX: marginPt });
+    }
+    const bodySrcX = col0Bodypx + (c - 1) * laterColBodypx;
+    xWindows.push({
+      srcX: bodySrcX,
+      srcW: Math.min(laterColBodypx, cw - bodySrcX),
+      pageX: marginPt + frozenPtW,
+    });
+    columns.push({ xWindows });
+  }
+  return { marginPt, pageWidthPt, pageHeightPt, printW, cw, scale, frozenPx, frozenPtW, col0Bodypx, columns };
+}
+
+export function timelineSheetWindows(input: SheetColumnInput): { left: number; right: number }[] {
+  const frozen = Math.max(0, input.frozenColumnWidthPx ?? 0);
+  return sheetColumns(input).columns.flatMap(column => {
+    const body = column.xWindows[column.xWindows.length - 1];
+    const left = Math.max(body.srcX, frozen);
+    const right = body.srcX + body.srcW;
+    return right > left ? [{ left, right }] : [];
+  });
+}
+
+export function computeTileLayout(input: TileLayoutInput): TileLayout {
+  const {
+    marginPt, pageWidthPt, pageHeightPt, printW, cw, scale, frozenPx, frozenPtW, col0Bodypx, columns,
+  } = sheetColumns(input);
+  const printH = pageHeightPt - 2 * marginPt - PAGE_NUMBER_PT;
+  const ch = Number.isFinite(input.logicalHeight) ? Math.max(0, input.logicalHeight) : 0;
+  const cols = columns.length;
 
   const pageSrcHpx = printH / scale;
   const repeatRequestedPx = Math.max(0, input.repeatHeaderHeightPx ?? 0);
@@ -231,25 +271,6 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
     srcY = end;
   }
   const rows = bodyRows.length;
-
-  const columns: TileColumn[] = [];
-  for (let c = 0; c < cols; c++) {
-    if (c === 0) {
-      columns.push({ xWindows: [{ srcX: 0, srcW: Math.min(col0Bodypx, cw), pageX: marginPt }] });
-      continue;
-    }
-    const xWindows: TileXWindow[] = [];
-    if (frozenPx > 0 && frozenPtW > 0) {
-      xWindows.push({ srcX: 0, srcW: frozenPx, pageX: marginPt });
-    }
-    const bodySrcX = col0Bodypx + (c - 1) * laterColBodypx;
-    xWindows.push({
-      srcX: bodySrcX,
-      srcW: Math.min(laterColBodypx, cw - bodySrcX),
-      pageX: marginPt + frozenPtW,
-    });
-    columns.push({ xWindows });
-  }
 
   return {
     pageWidthPt,

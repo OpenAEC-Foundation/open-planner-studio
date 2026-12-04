@@ -45,6 +45,7 @@ let nextCallback = 0;
 const edge = {
   install: { entered: deferred(), release: deferred(), started: false, fails: true },
   clear: { hold: false, entered: deferred(), release: deferred() },
+  discovery: { hold: false, entered: false, release: deferred() },
   /** Het wissen van het herstelrecord van een vervanging (de laatste stap van Ctrl+S op een bestand met een model). */
   record: { hold: false, entered: deferred(), release: deferred() },
   /** Vlak vóór elke `place_file_exclusive`, met het doel. */
@@ -82,6 +83,7 @@ Object.assign(win.__TAURI_INTERNALS__, {
         if (edge.install.fails) throw new Error('Installatie mislukt');
         return null;
       case 'plugin:process|restart': return null;
+      case 'plugin:app|version': return '2026.48.1';
       case 'plugin:path|resolve_directory': return appDataDir;
       case 'plugin:path|join': return join(...(args.paths as string[]));
       case 'plugin:fs|read_dir': return readdirSync(args.path as string, { withFileTypes: true }).map((f) => ({
@@ -89,6 +91,12 @@ Object.assign(win.__TAURI_INTERNALS__, {
       }));
       case 'plugin:fs|read_text_file': return readFileSync(args.path as string);
       case 'plugin:fs|remove':
+        if (edge.discovery.hold && /[/\\]mcp[/\\]open-files\..*json$/.test(String(args.path))) {
+          edge.discovery.hold = false;
+          edge.discovery.entered = true;
+          await edge.discovery.release.promise;
+          return nativeInvoke(command, args, options);
+        }
         if (/\.replace\.[0-9a-z]+\.json$/.test(String(args.path))) {
           if (edge.record.hold) {
             edge.record.hold = false;
@@ -131,7 +139,7 @@ const modules: Record<string, unknown> = {
   '@/services/recovery/recoverySnapshot': await import('@/services/recovery/recoverySnapshot'),
   '@/services/recovery/recoveryStore': await import('@/services/recovery/recoveryStore'),
   '@/services/recovery/recoverySnapshotSerializer': await import('@/services/recovery/recoverySnapshotSerializer'),
-  '@/services/recovery/recoveryTickQueue': await import('@/services/recovery/recoveryTickQueue'),
+  '@/services/asyncUtil': await import('@/services/asyncUtil'),
   '@/services/recovery/recoveryFlush': await import('@/services/recovery/recoveryFlush'),
   '@/services/recovery/recoveryPendingSource': await import('@/services/recovery/recoveryPendingSource'),
   '@/services/actualAutosave/actualAutoSave': await import('@/services/actualAutosave/actualAutoSave'),
@@ -240,6 +248,7 @@ const closeQuestion = (id: string) => createCloseDocumentDialogActions({
 const resetEdge = () => {
   edge.install = { entered: deferred(), release: deferred(), started: false, fails: true };
   edge.clear = { hold: false, entered: deferred(), release: deferred() };
+  edge.discovery = { hold: false, entered: false, release: deferred() };
   edge.record = { hold: false, entered: deferred(), release: deferred() };
   edge.place = null;
   edge.destroyFails = false;
@@ -259,6 +268,7 @@ async function check(name: string, action: () => Promise<void>) {
   finally {
     edge.install.release.resolve();
     edge.clear.release.resolve();
+    edge.discovery.release.resolve();
     edge.record.release.resolve();
     useAppStore.setState((st) => { st.ui.featureFlags = {}; });
     state().setUI({ showBaselineDialog: false, showUpdateDialog: false, pendingCloseDocId: null });
@@ -266,6 +276,58 @@ async function check(name: string, action: () => Promise<void>) {
     unmount();
   }
 }
+
+await check('statusdatum gewijzigd tijdens MCP-opruiming: sluitvraag en hervat herstel en ontdekking', async () => {
+  const { id, target } = freshDocument(true);
+  await flushRecoveryNow();
+  assert.equal(await state().saveFileForDocument(id), true);
+  await flushRecoveryNow();
+  assert.deepEqual((await loadRecovery()).docs.map(doc => doc.isDirty), [false]);
+  const saved = fileHash(target);
+  win.__OPS_PROCESS__ = { pid: 4242 };
+  const { getMcpDiscoveryWriter } = await import('@/services/mcp/discoveryFiles');
+  const writer = getMcpDiscoveryWriter()!;
+  await writer.bridgeStarted(3877, 'synthetic-quit-test');
+  await writer.setOpenFiles([target]);
+  const discoveryDir = join(appDataDir, 'mcp');
+  const names = readdirSync(discoveryDir).sort();
+  assert.equal(names.length, 2);
+  const published = () => names.map(name => readFileSync(join(discoveryDir, name), 'utf8'));
+  const before = published();
+
+  edge.discovery.hold = true;
+  await nativeClose();
+  await until(() => edge.discovery.entered, 400);
+  assert.equal(edge.discovery.entered, true, 'MCP wacht op het verwijderen van het open-bestandenregister');
+  assert.deepEqual([state().ui.appClosing, enabled.current, recoveryFiles()], [true, false, 0]);
+  state().setStatusDate('2026-07-08');
+  assert.equal(state().isDirty, true);
+  edge.discovery.release.resolve();
+  await until(() => edge.destroys.length > 0 || state().ui.pendingCloseDocId !== null, 400);
+  assert.deepEqual({ destroys: edge.destroys, unchanged: fileHash(target) === saved }, { destroys: [], unchanged: true });
+  assert.deepEqual([state().ui.pendingCloseDocId, state().ui.appClosing, enabled.current], [id, false, true]);
+  await writer.idle();
+  assert.deepEqual(published(), before);
+  await flushRecoveryNow();
+  assert.deepEqual((await loadRecovery()).docs.map(doc => doc.isDirty), [true]);
+  closeQuestion(id).cancel();
+  assert.equal(await state().saveFileForDocument(id), true);
+  assert.notEqual(fileHash(target), saved);
+
+  edge.destroyFails = true;
+  edge.discovery = { hold: true, entered: false, release: deferred() };
+  await nativeClose();
+  await until(() => edge.discovery.entered, 400);
+  assert.equal(edge.discovery.entered, true);
+  await nativeClose();
+  assert.deepEqual(edge.destroys, [], 'een tweede CloseRequested omzeilt de lopende afsluitronde niet');
+  edge.discovery.release.resolve();
+  await until(() => edge.destroys.length > 0 && !state().ui.appQuitPending, 400);
+  assert.deepEqual(edge.destroys, [{ dirty: false, recoveryFiles: 0 }]);
+  assert.deepEqual([state().ui.appQuitPending, state().ui.appClosing, enabled.current], [false, false, true]);
+  await writer.idle();
+  assert.deepEqual(published(), before);
+});
 
 await check('baseline opgeslagen tijdens het opruimen: geen venster dicht met een gewijzigd document, de gewone ronde begint opnieuw', async () => {
   const { id, target } = freshDocument(true);
@@ -289,7 +351,6 @@ await check('baseline opgeslagen tijdens het opruimen: geen venster dicht met ee
   assert.equal(state().ui.pendingCloseDocId, id, 'de gewone sluitvraag voor het gewijzigde document');
   assert.deepEqual([state().ui.appClosing, state().ui.appQuitPending, enabled.current, state().ui.showBaselineDialog],
     [false, true, true, true], 'poort, schil en herstel weer open; de dialoog staat er nog');
-  // Het hervatte herstel legt de baseline vast (knownbug 1819: na het wissen weer een volledige ronde).
   await flushRecoveryNow();
   assert.deepEqual((await loadRecovery()).docs.map((d) => d.isDirty), [true]);
   // Opslaan in de sluitvraag schrijft het bestand; daarna gaat de app dicht.
@@ -356,7 +417,7 @@ await check('de sluitvraag geannuleerd terwijl de updater wacht: de updater inst
   assert.equal(await state().saveFileForDocument(id), true, 'na de installatiefout werkt opslaan');
 });
 
-await check('na een geweigerde destroy werkt het hervatte crashherstel weer (knownbug 1819)', async () => {
+await check('na een geweigerde destroy werkt het hervatte crashherstel weer', async () => {
   const one = freshDocument(true);
   const two = state().newDocument();
   state().addTask({ name: 'Tweede planning' });

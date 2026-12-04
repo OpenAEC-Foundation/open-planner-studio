@@ -16,11 +16,11 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 **Afkortingen.** *wd* is werkdagen. *TF* is totale speling, *FF* vrije speling.
 
-**Duur en rest.** De kolommen *Rest* en *Duur* tonen de duur in de maat van de taak, zoals de tabel. In het OPS-profiel staat een dagenmaat-taak in d (*2,5d*) en een urenmaat-taak in u (*40u*). Onder het P6- en het MSP-profiel volgt *Duur* de instelling *Duurweergave*. Een verzameltaak in de WBS-samenvatting toont werkdagen.
+**Duur en rest.** De kolommen *Rest* en *Duur* tonen de duur in de maat van de taak, zoals de tabel. In het OPS-profiel staat een dagenmaat-taak in d (*2,5d*) en een urenmaat-taak in u (*40u*). Onder het P6- en het MSP-profiel volgen *Duur* en *Rest* de instelling *Duurweergave*, net als de vertraging in het rapport *Planningsgezondheid*. Een verzameltaak in de WBS-samenvatting toont werkdagen.
 
 ## Papier en oriëntatie
 
-**Papier:** — het papierformaat van de PDF. Keuze uit A4, A3, A2 en A1. Standaard: A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten). Het Mijlpalen-overzicht en de Variance tonen geen keuzes.
+**Papier:** — het papierformaat van de PDF. Keuze uit vier groepen, elk formaat met zijn maat erbij: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), VS (ANSI) (Letter 8,5 × 11 inch, Legal 8,5 × 14 inch, Tabloid (ANSI B) 11 × 17 inch, ANSI C 17 × 22 inch, ANSI D 22 × 34 inch, ANSI E 34 × 44 inch) en VS architectuur (ARCH) (Arch A 9 × 12 inch, Arch B 12 × 18 inch, Arch C 18 × 24 inch, Arch D 24 × 36 inch, Arch E 36 × 48 inch). Standaard: A3. Een formaat dat deze versie niet kent (bijvoorbeeld uit een nieuwere versie) wordt A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten). Het Mijlpalen-overzicht en de Variance tonen geen keuzes.
 
 **Oriëntatie:** (bij de Gantt-afdruk *Richting*) — liggend of staand. Keuze uit *Liggend* en *Staand*. Standaard: *Liggend*. Effect: zoals *Papier:*. Waar: dezelfde plek als *Papier:*.
 
@@ -53,7 +53,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Taaknamen bij de balken** — Standaard: aan. Effect: de naam van de taak naast de balk.
 
-**Datums bij de balken** — Standaard: uit. Effect: de begindatum links en de einddatum rechts van de balk, met dezelfde tekst als de kolommen Start en Einde; een mijlpaal krijgt één datum. De naam staat dan achter de einddatum; past hij rechts niet meer op het papier, dan wordt hij afgekapt met … in plaats van links van de balk gezet. Los van de knop *Datums bij balken* op het scherm.
+**Datums bij de balken** — Standaard: uit. Effect: één label per balk met de naam en de datums (*naam | begin tot einde*), met dezelfde datumtekst als de kolommen Start en Einde; een mijlpaal krijgt één datum, alleen naast zijn volledige naam. Links van de balk staat niets. Past het hele label in de balk, dan staat het erin: de naam links, de datums rechts. Loopt de balk buiten het tijdvak, dan telt het deel op het papier; loopt hij over meer vellen, dan moet het label op één vel passen. De naam en de datums moeten dan elk op één kleur van de balk staan: niet over de voortgangsgrens, een kleurwissel of een pauze in een gesplitste balk heen. Elk krijgt de tekstkleur die leesbaar is op die kleur, op het voltooide deel dus die van voltooid werk. Een hammock draagt zijn label nooit in de balk. Anders staat het hele label rechts achter de balk, op hetzelfde vel. Past het daar niet, dan staat alleen de naam er, ook op hetzelfde vel, zo nodig afgekapt met …; de naam wordt nooit ingekort om de datums te laten passen. Los van de knop *Datums bij balken* op het scherm.
 
 **Voortgang in de balk** — Standaard: aan. Effect: het deel dat klaar is, donker in de balk. Een voltooide taak krijgt geen spelingsband.
 

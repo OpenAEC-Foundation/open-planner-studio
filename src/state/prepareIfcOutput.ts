@@ -1,5 +1,4 @@
 import { plainWriteLiteralCalendarIds, writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
-import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
@@ -19,9 +18,16 @@ export type IfcOutput =
 
 export type IfcSaveJob =
   | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
-  | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
+  | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true;
+      readonly keepRenameCandidate?: true };
 
-export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal) => Promise<IfcOutput>;
+export type IfcOutputCompute = ((job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>) & {
+  finishRename?(document: string, source?: IfcSource, discardOnly?: IfcSource): void;
+};
+
+export function computeForDocument(compute: IfcOutputCompute | undefined, document: string): IfcOutputCompute | undefined {
+  return compute && ((job, stop) => compute(job, stop, document));
+}
 
 async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
   const { writeIfcx } = await import('@/services/ifc/ifcx');
@@ -30,7 +36,9 @@ async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
 
 export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> {
   if (job.kind === 'writer') return job.format === 'ifcx' ? writeIfcxOutput(job.input) : writeIFCWithChoices(job.input);
-  const prepared = await prepareIfcWrite(job.input, job.source);
+  const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+  const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined,
+    job.checkRename && { checkRename: true });
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
 }
 
@@ -46,7 +54,8 @@ export function documentSaveCompute(
   }
   const compute = worker ?? computeIfcOutputHere;
   if (!ifcForeignContentEnabled(featureFlags)) return compute;
-  return (job, stop) => compute(job.kind === 'writer' ? { ...job, hashBytes: true } : job, stop);
+  return (job, stop) => compute(job.kind === 'writer' ? { ...job, hashBytes: true }
+    : { ...job, keepRenameCandidate: true }, stop);
 }
 
 export function writtenFingerprint(
@@ -116,5 +125,5 @@ export async function prepareIfcOutput(
   if (ifcFullWriteBlocked(state)) throw new IfcWriteBlockedError();
   if (!hasForeignContent(state.ifcSource)) return compute({ kind: 'writer', input });
   if (input.writeMode !== 'merge') throw new IfcWriteBlockedError();
-  return compute({ kind: 'merge', input, source: state.ifcSource! });
+  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true });
 }

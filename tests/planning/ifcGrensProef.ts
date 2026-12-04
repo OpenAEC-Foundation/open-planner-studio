@@ -281,15 +281,16 @@ const restart = () => {
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), ownerId: 'vorige-start' }));
 };
 const cases = mode === 'desktop' ? ['desktop'] : ['zonder handle', 'met handle', 'sitebestand', 'twee tabbladen'];
+const sourceCopyCount = () => mode === 'web' ? db.store('sources', SOURCE_COPY_DB).size : 0;
+await clearRecovery();
 for (const label of cases) {
-  await clearRecovery();
   if (mode === 'desktop') writeFileSync(diskPath, bytes);
   if (label === 'met handle') files.set('herstel.ifc', bytes);
   const siteFileId = label === 'sitebestand' ? 'site-model' : null;
   const id = `model-${label}`;
   const record = { id, isDirty: true, filePath: null, datesAsRecorded: false, ifc: snapshotText('Voor de crash'),
     foreignSource: { filePath: mode === 'desktop' ? diskPath : null, siteFileId },
-    ifcSource: { ...reference, ...(label === 'met handle' ? { handle: handleOf('herstel.ifc') } : {}) } };
+    ifcSource: { ...reference, ...(label === 'met handle' ? { handle: handleOf('herstel.ifc'), handleIsSaveTarget: true as const } : {}) } };
   const healthy = { id: 'gezond', isDirty: true, filePath: null, datesAsRecorded: false, ifc: snapshotText('Gezond tabblad') };
   const hasCopy = mode === 'web' && label !== 'met handle';
   await saveRecovery({
@@ -303,7 +304,9 @@ for (const label of cases) {
   eq(`herstel ${label}: geen waarschuwing`, largeWarnings(useAppStore), []);
   eq(`herstel ${label}: het opslagdoel`, saveTargetRef(first.state)?.kind ?? null,
     mode === 'desktop' ? 'path' : label === 'met handle' ? 'handle' : siteFileId ? 'site' : null);
-  eq(`herstel ${label}: opgeruimd na Herstellen`, (await loadRecovery()).docs.length, 0);
+  const expectedIds = label === 'twee tabbladen' ? ['gezond', id].sort() : [id];
+  eq(`herstel ${label}: snapshots en bronkopieën blijven na Herstellen bewaard`,
+    [(await loadRecovery()).docs.map(doc => doc.id).sort(), sourceCopyCount()], [expectedIds, hasCopy ? 1 : 0]);
 
   const tracker = new RecoveryDeltaTracker();
   useAppStore.getState().updateTask(first.state.tasks[0].id, { name: 'Na eerste Herstellen' });
@@ -323,8 +326,11 @@ for (const label of cases) {
   const second = await restoreViaDialog();
   eq(`herstel ${label}: tweede Herstellen, model en de bewerkte planning`, [doc(second.state), second.ids], [[reference.sha256, true, 'Na eerste Herstellen'], [id]]);
   eq(`herstel ${label}: tweede Herstellen zonder waarschuwing`, largeWarnings(useAppStore), []);
-  eq(`herstel ${label}: opgeruimd na het tweede Herstellen`,
-    [(await loadRecovery()).docs.length, mode === 'web' ? db.store('sources', SOURCE_COPY_DB).size : 0], [0, 0]);
+  eq(`herstel ${label}: de vervangende snapshot blijft ook na het tweede Herstellen bewaard`,
+    [(await loadRecovery()).docs.map(doc => doc.id), sourceCopyCount()], [[id], hasCopy ? 1 : 0]);
+  await clearRecovery();
+  eq(`herstel ${label}: expliciet wissen ruimt snapshots en bronkopieën op`,
+    [(await loadRecovery()).docs.length, sourceCopyCount()], [0, 0]);
   if (mode === 'desktop') eq(`herstel ${label}: het bestand op schijf ongewijzigd`, sha(readFileSync(diskPath)), reference.sha256);
 }
 
