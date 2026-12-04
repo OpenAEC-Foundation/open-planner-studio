@@ -126,8 +126,8 @@ for (const task of tasks) {
     const label = `${task.id} ${column}`;
     eq(`raster zonder tekens heeft geen marker: ${label}`, before.marker, undefined);
     eq(`celtekst blijft de datum: ${label}`, after.text, before.text);
-    eq(`kopiëren blijft de datum: ${label}`, after.copyText, before.copyText);
-    eq(`celeditor blijft de datum: ${label}`, after.editText, before.editText);
+    eq(`kopiëren blijft de datum: ${label}`, marked.copyCell(task.id, column), plain.copyCell(task.id, column));
+    eq(`celeditor blijft de datum: ${label}`, marked.editCellText(task.id, column), plain.editCellText(task.id, column));
     eq(`plakken over de datum leest dezelfde tekst: ${label}`, marked.copyCell(task.id, column), plain.copyCell(task.id, column));
   }
 }

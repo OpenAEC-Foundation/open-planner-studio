@@ -18,6 +18,7 @@ import type { ReportTextMetrics } from '@/services/pdf/reportTextMeasure';
 import type { ReportSettings } from '@/utils/reportSettings';
 import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
 import { reportBarColors } from './reportLayouts';
+import type { BarDateWords } from '@/engine/renderer/barDateLabel';
 
 export interface StudioFont {
   id: ReportFontChoice;
@@ -141,6 +142,12 @@ export function useStudioPrintOptions(
   }, [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
     durationDisplay, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
 
+  const barDateWords = useMemo<BarDateWords>(() => ({
+    range: (start, finish) => tTask('barDates.range', { start, finish }),
+    from: start => tTask('barDates.from', { start }),
+    until: finish => tTask('barDates.until', { finish }),
+  }), [tTask]);
+
   return useMemo<PrintOptions | null>(() => {
     if (!fontReady) return null;
     return {
@@ -150,6 +157,8 @@ export function useStudioPrintOptions(
       showTaskNames: settings.showTaskNames,
       showCompletion: settings.showCompletion,
       showBarDates: settings.showBarDates,
+      barDateWords,
+      rtl: i18n.dir(locale) === 'rtl',
       showBaselineOverlay: settings.showBaselineOverlay,
       autoFit: settings.autoFit,
       customZoom: settings.customZoom,
@@ -225,7 +234,7 @@ export function useStudioPrintOptions(
       },
     };
   }, [fontReady, settings.showFloat, settings.showWeekends, settings.showLegend,
-    settings.showTaskNames, settings.showCompletion, settings.showBarDates, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
+    settings.showTaskNames, settings.showCompletion, settings.showBarDates, barDateWords, i18n, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
     companyName, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
