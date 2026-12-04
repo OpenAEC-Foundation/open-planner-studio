@@ -1,4 +1,7 @@
 import { useAppStore } from '@/state/appStore';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { contourDayModel, remainingMinutesOfRates } from '@/engine/contour/contourDays';
 import { createCheckKit } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -10,14 +13,14 @@ const near = (label: string, got: number | undefined, want: number): void =>
 const hoursBetween = (load: Record<string, number>, from: string, to: string): number =>
   Object.entries(load).filter(([day]) => day >= from && day <= to).reduce((sum, [, u]) => sum + u * 8, 0);
 
-const setup = (days: number, curve?: 'FRONT_LOADED'): { id: string; r: string } => {
+const setup = (days: number, curve?: 'FRONT_LOADED', units = 2): { id: string; r: string } => {
   S().newProject();
   S().setProject({ name: 'Voorlopen', startDate: '2026-09-14' });
   const id = S().addTask({ name: 'Metselwerk', parentId: null });
   const cur = S().tasks.find(t => t.id === id)!;
   S().updateTask(id, { time: { ...cur.time, scheduleDuration: days } });
   const r = S().addResource({ name: 'Metselaars', type: 'CREW', description: '', maxUnits: 2 });
-  S().assignResource(id, r, 2, curve);
+  S().assignResource(id, r, units, curve);
   S().runCPM();
   return { id, r };
 };
@@ -49,14 +52,14 @@ console.log('-- uren-bij-voorlopen: een lopende taak die voorloopt houdt haar we
 
 console.log('-- een voorladende curve houdt haar restwerk en splitst gedaan en rest apart --');
 {
-  const { id, r } = setup(2, 'FRONT_LOADED');
+  const { id, r } = setup(2, 'FRONT_LOADED', 1);
   S().setStatusDate('2026-09-17');
   S().setActualStart(id, '2026-09-14');
   S().setTaskProgress(id, 0);
   S().runCPM();
   const load = S().resourceLoadResult?.load[r] ?? {};
-  near('niets gedaan: het restwerk blijft 32 u', S().resourceLoadResult?.hours[r], 32);
-  near('niets gedaan: het restwerk staat vanaf de statusdatum', hoursBetween(load, '2026-09-17', '2026-12-31'), 32);
+  near('niets gedaan: het restwerk blijft 16 u', S().resourceLoadResult?.hours[r], 16);
+  near('niets gedaan: het restwerk staat vanaf de statusdatum', hoursBetween(load, '2026-09-17', '2026-12-31'), 16);
 }
 {
   const { id, r } = setup(10, 'FRONT_LOADED');
@@ -70,7 +73,7 @@ console.log('-- een voorladende curve houdt haar restwerk en splitst gedaan en r
 }
 
 console.log('-- wachten op een voorganger boekt geen werk in het wachten --');
-{
+const waitFor = (label: string, statusDate: string, profile?: 'p6'): void => {
   S().newProject();
   S().setProject({ name: 'Voorlopen', startDate: '2026-09-14' });
   const pred = S().addTask({ name: 'Fundering', parentId: null });
@@ -80,19 +83,25 @@ console.log('-- wachten op een voorganger boekt geen werk in het wachten --');
   S().addSequence({ predecessorId: pred, successorId: id, type: 'FINISH_START', lagDays: 0 });
   const r = S().addResource({ name: 'Metselaars', type: 'CREW', description: '', maxUnits: 2 });
   S().assignResource(id, r, 2);
+  if (profile) {
+    S().applySchedulingSettings({ profile: { id: profile, baseId: profile, name: '', overrides: {} }, options: S().project.schedulingOptions });
+  }
   S().runCPM();
-  S().setStatusDate('2026-09-16');
+  S().setStatusDate(statusDate);
   S().setActualStart(pred, '2026-09-14');
   S().setTaskProgress(pred, 2 / 6);
   S().setActualStart(id, '2026-09-14');
   S().setTaskProgress(id, 0.75);
   S().runCPM();
   const load = S().resourceLoadResult?.load[r] ?? {};
-  near('wachten: het werk blijft 160 u', S().resourceLoadResult?.hours[r], 160);
-  near('wachten: het gedane werk (120 u) staat vóór de statusdatum', hoursBetween(load, '2026-09-01', '2026-09-15'), 120);
-  near('wachten: geen werk terwijl de voorganger loopt', hoursBetween(load, '2026-09-16', '2026-09-21'), 0);
-  near('wachten: het restwerk (40 u) staat vanaf de hervatting', hoursBetween(load, '2026-09-22', '2026-12-31'), 40);
-}
+  near(`${label}: het werk blijft 160 u`, S().resourceLoadResult?.hours[r], 160);
+  near(`${label}: het gedane werk (120 u) staat vóór de statusdatum`, hoursBetween(load, '2026-09-01', '2026-09-15'), 120);
+  near(`${label}: geen werk terwijl de voorganger loopt`, hoursBetween(load, '2026-09-16', '2026-09-21'), 0);
+  near(`${label}: het restwerk (40 u) staat vanaf de hervatting`, hoursBetween(load, '2026-09-22', '2026-12-31'), 40);
+};
+waitFor('wachten', '2026-09-16');
+waitFor('wachten met P6', '2026-09-16', 'p6');
+waitFor('wachten met statustijd 07:00', '2026-09-16T07:00');
 
 console.log('-- begonnen op de statusdatum: het gedane werk blijft staan --');
 {
@@ -119,6 +128,22 @@ console.log('-- een handmatige taak houdt de last van haar vaste periode --');
   S().setTaskProgress(id, 0.25);
   S().runCPM();
   near('handmatig: de voortgang verandert de uren niet', S().resourceLoadResult?.hours[r], before ?? -1);
+}
+
+console.log('-- het contourvenster verdeelt het bestaande totaal --');
+{
+  const { id, r } = setup(10);
+  S().setStatusDate('2026-09-16');
+  S().setActualStart(id, '2026-09-14');
+  S().setTaskProgress(id, 0.25);
+  S().runCPM();
+  const task = S().tasks.find(t => t.id === id)!;
+  const assignment = S().assignments.find(a => a.taskId === id && a.resourceId === r)!;
+  const engine = new CalendarEngine(S().calendar);
+  const model = contourDayModel(task, assignment, null, engine, effectiveSchedulingOptions(S().project));
+  const span = model.shares.reduce((sum, share) => sum + share, 0);
+  near('contourvenster: het restwerk is de inzet over de periode, zonder het gedane werk erbij',
+    remainingMinutesOfRates(model.remainingRates, model.shares, model.mpd) / 60, span * 2 * 8);
 }
 
 finish('uren-bij-voorlopen');

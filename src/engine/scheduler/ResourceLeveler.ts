@@ -11,7 +11,7 @@ import { applyCpmResult } from './applyCpmResult';
 import { cloneTasksForSolve } from './solveProject';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import {
-  assignmentLoadOnPlacement, computeResourceLoad, contourLookup, dayslotLoad, maxUnitsOn, taskLoadPlacement, type DailyLoad,
+  assignmentLoadOnPlacement, computeResourceLoad, progressPlacement, contourLookup, dayslotLoad, maxUnitsOn, taskLoadPlacement, type DailyLoad,
 } from './ResourceLoad';
 import { hasManualPlacement, placementFollowsSpan, type PlacementResult } from './workPlacement';
 import { createTaskEngineCache } from './taskEngineCache';
@@ -260,7 +260,8 @@ export function levelResources(
     if (placed) {
       const days = placed.days.map(d => d.iso);
       for (const a of list) {
-        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a), cpmOptions.dataDate);
+        const { split } = progressPlacement(view, placed.days, engine, cpmOptions.dataDate, false);
+        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a), split);
         const prev = byRes.get(a.resourceId);
         byRes.set(a.resourceId, prev ? units.map((u, i) => u + (prev[i] ?? 0)) : units);
       }
