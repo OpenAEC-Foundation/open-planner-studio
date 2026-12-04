@@ -115,6 +115,8 @@
     "autoSaveNotWritable": "El guardado automático ha fallado: no se puede escribir en el archivo de proyecto existente.",
     "recoveryManifestBlocked": "Los datos de recuperación tienen una versión desconocida o una estructura no válida. Esta aplicación no los modifica y no puede leer ni actualizar este conjunto de recuperación. Pruebe la versión de la aplicación que creó las copias o una versión más reciente. Guarde el trabajo nuevo usted mismo.",
     "recoveryStorageBlocked": "El almacenamiento de recuperación está bloqueado temporalmente por otra conexión abierta. Las copias existentes se conservan; esta página no crea nuevas copias de recuperación. Guarde su trabajo usted mismo, cierre otras pestañas con esta aplicación y vuelva a cargar esta página para intentar la recuperación de nuevo.",
+    "recoveryHoldBlocked": "No se pudo aplazar la recuperación. Las copias de recuperación existentes se conservan. Guarde manualmente el trabajo nuevo y vuelva a cargar esta página para ver de nuevo las copias de recuperación.",
+    "recoverySessionPaused": "La recuperación ante bloqueos está en pausa porque esta pestaña no pudo establecer su propia sesión de recuperación. Las copias de recuperación existentes se conservan. Guarde su trabajo manualmente. Use Guardar como para un IFC con modelo de edificio.",
     "recoveryReadFailed": "No se pudo leer el archivo recuperado",
     "recoveryRestoreFailed": "No se pudo restaurar",
     "hostSettingsUnavailable": "No se ha cargado la configuración del sitio. Los cambios de configuración que haga en esta sesión no se guardarán.",
@@ -449,6 +451,7 @@
       "capacitySteps_one": "{{count}} recurso con escalones de capacidad: solo se incluye la capacidad fija",
       "capacitySteps_many": "{{count}} de recursos con escalones de capacidad: solo se incluye la capacidad fija",
       "capacitySteps_other": "{{count}} recursos con escalones de capacidad: solo se incluye la capacidad fija",
+      "visualDetails": "No se incluyen los colores de tareas y recursos ni las descripciones de los recursos",
       "projectDetails": "Autor y empresa del proyecto"
     },
     "dependentProjectsFound": "Proyectos dependientes: {{projects}}. Vínculos a este proyecto: {{links}}.",
@@ -460,6 +463,7 @@
     "reportFontMissing": "La fuente propia {{name}} ya no está en este dispositivo. El informe vuelve a usar Inter.",
     "layoutsNotSaved": "No se pudieron guardar los diseños. No se ha cambiado nada. Inténtelo de nuevo.",
     "ifcForeignOpenSchema": "Este archivo IFC contiene datos de otra aplicación y tiene un esquema desconocido o que falta. Se ha detenido la apertura para evitar la pérdida de datos al guardar.",
+    "ifcForeignOpenLarge": "Este archivo supera los {{limit}} MB. Al guardar puede fallar por falta de memoria y los cambios recientes podrían perderse.",
     "ifcForeignOpenUnsafe": "Este archivo IFC no se puede clasificar con seguridad. Se ha detenido la apertura para evitar la pérdida de datos al guardar.",
     "ifc2x3PlanningOnly": "IFC2X3 se ha abierto como planificación. Los datos de otros programas no se incluirán al guardar.",
     "ifcForeignReplaceBlocked": "No se ha guardado. Este es el archivo que tiene abierto. Use «Guardar» para actualizarlo, o «Guardar como» con un nombre nuevo para hacer una copia.",
@@ -475,6 +479,14 @@
     "ifcForeignTargetOpenInTab": "No guardado. Este archivo está abierto en otra pestaña. Cierre esa pestaña o elija otro nombre.",
     "exportTargetOpenInTab": "No exportado. Este archivo está abierto en otra pestaña. Cierre esa pestaña o elija otro nombre.",
     "exportTargetOpenDocument": "No exportado. Este archivo está abierto en una pestaña. Elija otro nombre o cierre antes esa pestaña.",
+    "exportTargetOwnFile": "No exportado. Este es el archivo de esta planificación. Use Guardar para actualizarlo o exporte con otro nombre.",
+    "exportReplaceNewTargetOnly": "No exportado. Este archivo no se puede reemplazar de forma segura aquí. El archivo no ha cambiado. Exporte con un nombre nuevo.",
+    "exportReplaceTargetChanged": "No exportado. Otro programa modificó el archivo mientras tanto y no se ha reemplazado. Vuelva a exportar.",
+    "exportReplaceTargetGone": "No exportado. El archivo se movió o se eliminó, o ya no se puede leer. Vuelva a exportar.",
+    "exportReplaceNotRecorded": "No exportado. El archivo no se puede reemplazar de forma segura en este momento, porque no se puede actualizar la recuperación ante bloqueos. El archivo no ha cambiado. Exporte con un nombre nuevo.",
+    "exportReplaceFailed": "No exportado. No se pudo reemplazar el archivo. Vuelva a exportar o exporte con un nombre nuevo.",
+    "exportReplaceTargetTaken": "No exportado. Durante la exportación, otro programa colocó un archivo nuevo en {{target}}. Ahora hay tres archivos: ese archivo nuevo en {{target}}, la exportación en {{temp}} y la versión anterior en {{previous}}.",
+    "exportReplacePreviousStranded": "No exportado, y no se pudo restaurar la versión anterior del archivo. Ahora está en {{previous}}.",
     "ifcForeignPlaceUnknown": "La aplicación no sabe si el archivo se ha guardado correctamente: algo cambió en la carpeta durante el guardado. Sus cambios siguen en la aplicación. Compruebe si el archivo es correcto o vuelva a guardar con un nombre nuevo.",
     "ifcForeignReplaceOtherVersion": "Otro programa cambió {{file}} mientras la aplicación lo guardaba. Esa versión se ha conservado como {{copy}}.",
     "ifcForeignReplaceUnsavedCopy": "Un guardado anterior de {{file}} no se completó. La planificación que se estaba guardando está en {{copy}}. Elimine ese archivo si ya no lo necesita.",
@@ -484,6 +496,16 @@
     "ifcForeignReplaceLeftOver": "De un guardado interrumpido de {{file}} quedó este archivo: {{path}}. Revise si todavía lo necesita.",
     "ifcSourceCopyFailed": "La planificación se guarda para la recuperación tras un cierre inesperado, pero no se pudo guardar la copia del modelo de edificio. Tras un cierre inesperado, el modelo de edificio podría faltar. Guarde usted mismo su trabajo como archivo IFC completo.",
     "ifcForeignSourceMissing": "No se ha guardado. No se encontró el modelo de edificio ni los datos de otro programa. Use «Guardar como» para guardar solo la planificación en un archivo nuevo. Abra el archivo IFC original para volver a trabajar con el archivo completo.",
+    "ifcForeignSourceMissingFlagOff": "Archivo no guardado. No se encontró el modelo de edificio ni los datos de otro programa. La planificación sigue abierta en la aplicación.",
+    "foreignLinksDropped_one": "{{count}} elemento IFC fuera de la planificación hacía referencia a lo que eliminó. Si guarda la planificación así, se ajustará o se eliminará.",
+    "foreignLinksDropped_many": "{{count}} elementos IFC fuera de la planificación hacían referencia a lo que eliminó. Si guarda la planificación así, se ajustarán o se eliminarán.",
+    "foreignLinksDropped_other": "{{count}} elementos IFC fuera de la planificación hacían referencia a lo que eliminó. Si guarda la planificación así, se ajustarán o se eliminarán.",
+    "foreignChangesWritten_one": "{{file}}: {{count}} elemento IFC fuera de la planificación hacía referencia a algo que se eliminó de la planificación. Se ajustó o se eliminó al guardar.",
+    "foreignChangesWritten_many": "{{file}}: {{count}} elementos IFC fuera de la planificación hacían referencia a algo que se eliminó de la planificación. Se ajustaron o se eliminaron al guardar.",
+    "foreignChangesWritten_other": "{{file}}: {{count}} elementos IFC fuera de la planificación hacían referencia a algo que se eliminó de la planificación. Se ajustaron o se eliminaron al guardar.",
+    "foreignChangesDownloaded_one": "{{file}} (descarga): {{count}} elemento IFC fuera de la planificación hacía referencia a algo que se eliminó de la planificación. Se ajustó o se eliminó en la descarga.",
+    "foreignChangesDownloaded_many": "{{file}} (descarga): {{count}} elementos IFC fuera de la planificación hacían referencia a algo que se eliminó de la planificación. Se ajustaron o se eliminaron en la descarga.",
+    "foreignChangesDownloaded_other": "{{file}} (descarga): {{count}} elementos IFC fuera de la planificación hacían referencia a algo que se eliminó de la planificación. Se ajustaron o se eliminaron en la descarga.",
     "taskTypeRenameNameTaken": "En este proyecto el nombre sigue siendo «{{oldName}}»: otra categoría de trabajo de este proyecto ya se llama «{{takenName}}».",
     "otherWork": {
       "durationDays_one": "La tarea dura ahora {{days}} día.",
@@ -604,6 +626,10 @@
     "demoTopbarAnimationHint": "Un brillo naranja suave que recorre la barra superior. Muestra cómo funciona un interruptor experimental.",
     "ifcForeignContent": "Abrir IFC con modelo de edificio",
     "ifcForeignContentHint": "También abre un archivo IFC con un modelo de edificio o con datos de otros programas. Puede usar «Guardar como» a un archivo nuevo, guardar en el sitio, descargar en el navegador y Exportar → IFC, también sin modelo de edificio o con la biblioteca de recursos al lado (entonces solo con la planificación). En Chrome y Edge, «Guardar» también guarda el propio archivo abierto. Si otro programa modifica este archivo justo durante el guardado, ese cambio se puede perder. En la aplicación de escritorio, «Guardar» también guarda el archivo abierto si está en su carpeta personal. Si otro programa ha modificado el archivo entretanto, el guardado se detiene o la aplicación conserva esa versión como copia aparte junto al archivo; solo un cambio en ese mismo instante puede perderse todavía. «Guardar como» sobre otro archivo existente en su carpeta personal sustituye ese archivo de la misma manera, también si él mismo contiene un modelo de edificio o datos de otro programa. También una planificación sin modelo de edificio puede sustituir a un archivo así. No se sustituye un archivo que la aplicación no puede leer ni un archivo con un segundo nombre (un enlace duro: el mismo archivo con dos nombres). Justo antes de sustituir, la aplicación compara el archivo con la versión que leyó después de su elección: si ha cambiado, el guardado se detiene y el archivo queda como está. Si la versión que la aplicación apartó resulta ser distinta, la conserva como copia aparte junto al archivo, con un aviso. Recuperar el modelo de edificio tras un fallo requiere acceso al archivo original o a una copia guardada en el navegador.",
+    "foreignChangesQuestion": "Preguntar antes de guardar cuando se eliminen elementos IFC fuera de la planificación",
+    "foreignChangesQuestionHint": "Para un archivo con modelo de edificio. Si está desactivado, la aplicación guarda de inmediato e informa la cantidad después.",
+    "ifcx": "Abrir y guardar IFCX",
+    "ifcxHint": "Abre y guarda planificaciones IFCX. Puede abrir un modelo de otro programa con elementos de construcción locales y sin datos de planificación para iniciar un archivo de planificación aparte. Guarde esa planificación manualmente como IFCX para conservar la referencia al modelo y los vínculos con los elementos de construcción. La recuperación ante bloqueos conserva las referencias al modelo y los vínculos con elementos. Cuando la planificación tenga su propio archivo IFCX editable, puede activar el guardado automático. En el escritorio, Guardar como le permite elegir entre IFC e IFCX. IFCX está en desarrollo: una versión posterior podría rechazar un archivo que guarde hoy. Use Exportar → IFC para conservar un archivo fuente de P6 (XER) o una biblioteca de recursos incrustada.",
     "tourHint": "Vuelve a hacer el recorrido introductorio de la aplicación.",
     "theme": "Tema",
     "themeHint": "El esquema de color de la interfaz.",
@@ -755,6 +781,7 @@
       "mixedDayHour": "horas, días, unidad de duración, planificación por horas",
       "dissolveSummaryMode": "disolver, tarea de resumen, fase, subtareas, cadena, relaciones",
       "formatNotices": "explicación, aviso, importar, abrir, XER, MPP, P6, MS Project, CSV",
+      "foreignChangesQuestion": "guardar, preguntar, modelo de edificio, IFC, vínculo",
       "aiMode": "IA, MCP, asistente, Claude, puente, conexión",
       "aiAutostart": "IA, MCP, puente, arranque, automático",
       "debugTerminal": "depuración, registro, terminal, consola, problema",
@@ -882,6 +909,7 @@
     "closeTitle": "Cambios sin guardar",
     "closeBody": "«{{name}}» tiene cambios que aún no se han guardado.",
     "dontSave": "No guardar",
+    "changedOnDisk": "{{name}} se modificó fuera de esta pestaña. Esta pestaña todavía muestra la versión anterior. Cierre esta pestaña y vuelva a abrir el archivo para ver la versión nueva.",
     "stillSaving": "Aún guardando…"
   },
   "feedback": {
@@ -1018,6 +1046,7 @@
       "scheduleError": "No se pudo calcular la programación: {{message}}",
       "missedDeadline": "Fecha límite {{deadline}} incumplida — fin más temprano {{finish}}",
       "violatedConstraint": "La restricción {{constraint}} es sobrepasada por la lógica (holgura negativa)",
+      "constraintLogicConflict": "La restricción {{constraint}} entra en conflicto con la lógica de la planificación",
       "externalSuccessorViolatedSF": "Demasiado ajustado para el sucesor externo {{task}} ({{project}}, {{relation}}): termina a más tardar el {{anchor}}, esta tarea no comienza hasta el {{own}}",
       "externalSuccessorViolatedFF": "Demasiado ajustado para el sucesor externo {{task}} ({{project}}, {{relation}}): termina a más tardar el {{anchor}}, esta tarea no termina hasta el {{own}}",
       "externalSuccessorViolatedSS": "Demasiado ajustado para el sucesor externo {{task}} ({{project}}, {{relation}}): comienza a más tardar el {{anchor}}, esta tarea no comienza hasta el {{own}}",
@@ -1304,6 +1333,7 @@
       "country": "País",
       "region": "Región",
       "regionNone": "Nacional",
+      "regionFederal": "Federal",
       "bouwvakLabel": "Vacaciones de construcción",
       "bouwvak": {
         "none": "Ninguna",
@@ -1331,7 +1361,17 @@
       "AT": "Austria",
       "CH": "Suiza",
       "US": "Estados Unidos",
+      "CA": "Canadá",
       "BO": "Bolivia",
+      "ES": "España",
+      "IT": "Italia",
+      "PL": "Polonia",
+      "PT": "Portugal",
+      "CZ": "Chequia",
+      "SE": "Suecia",
+      "DK": "Dinamarca",
+      "NO": "Noruega",
+      "FI": "Finlandia",
       "none": "Sin festivos"
     },
     "preset": {
@@ -1450,6 +1490,7 @@
       "activeLayout": "Diseño",
       "none": "(ninguno)",
       "builtinResourceDiagram": "Diagrama de recursos",
+      "builtinHideCompleted": "Ocultar completadas",
       "newTitle": "Nuevo diseño",
       "editTitle": "Editar diseño",
       "icon": "Icono",
@@ -1640,10 +1681,10 @@
     "calcError": "No se ha podido calcular la planificación: {{error}}"
   },
   "benchmark": {
-    "section": "Benchmark",
+    "section": "Prueba de rendimiento",
     "sectionHint": "Mide el rendimiento del motor de planificación en un proyecto de prueba generado.",
-    "open": "Benchmark…",
-    "title": "Benchmark",
+    "open": "Prueba de rendimiento…",
+    "title": "Prueba de rendimiento",
     "intro": "Genera una planificación de prueba y mide las fases principales. No afecta a tu proyecto abierto.",
     "sizeLabel": "Tamaño de la planificación",
     "tasksCount": "{{count}} tareas",
@@ -2193,5 +2234,55 @@
   "replaceCopy": {
     "otherProgram": "versión de otro programa {{when}}",
     "unsavedSchedule": "planificación no guardada {{when}}"
+  },
+  "ifcx": {
+    "open": {
+      "foreign": "La aplicación no puede abrir este archivo IFCX como planificación ni como modelo de edificio.",
+      "newer": "Este archivo IFCX tiene una versión más reciente de la que conoce esta aplicación. Ábralo con una versión más reciente de Open Planner Studio.",
+      "unsupportedVersion": "Este archivo IFCX tiene una versión de IFCX que esta aplicación no admite, por lo que no se abre.",
+      "invalid": "El archivo IFCX contiene datos no válidos y no se puede abrir.",
+      "notIfcx": "Este archivo no es un archivo IFCX.",
+      "noPlanning": "Este archivo IFCX no contiene datos de planificación compatibles ni elementos de construcción locales."
+    },
+    "writeRefused": "No se escribió el archivo IFCX. Esta planificación contiene datos que la aplicación todavía no conserva en IFCX, o la comprobación posterior a la escritura encontró una diferencia. Conserve la planificación con Exportar → IFC.",
+    "flagOff": "Este es un archivo IFCX. Active la función experimental Abrir y guardar IFCX para guardarlo. Si la planificación no tiene referencias a modelos IFCX, también puede usar Guardar como para guardarla como IFC.",
+    "nameMismatch": "Este nombre no coincide con el formato de archivo de la planificación. Elija un nombre que termine en .ifc para IFC o en .ifcx para IFCX. No se escribió nada en este archivo.",
+    "saveAs": {
+      "title": "Guardar como IFCX",
+      "planOnlyBody": "El archivo IFCX contiene solo la planificación, sin el modelo de edificio y sin datos de otros programas. El archivo IFC abierto no cambia. Después de guardar, seguirá trabajando en el archivo IFCX.",
+      "planOnlyContinue": "Guardar solo la planificación",
+      "xerArchiveBody": "El archivo fuente de P6 no se incluye en IFCX; la planificación sí. El archivo abierto no cambia. Después de guardar, seguirá trabajando en el archivo IFCX, sin el archivo fuente.",
+      "xerArchiveContinue": "Continuar",
+      "cancel": "Cancelar",
+      "ifcWithoutLinksBody": "El archivo IFC contiene solo la planificación. Omite la referencia al modelo y los vínculos con los elementos de construcción. El modelo y la planificación IFCX guardada anteriormente no cambian. Seguirá trabajando en el archivo IFC."
+    },
+    "fileDropRefused": "No se abrió: {{names}}. La aplicación solo abre IFC, IFCX, XML, MPP, XER y CSV.",
+    "planSuffix": "planificacion",
+    "model": {
+      "opened": "Nueva planificación para {{file}}. El modelo no cambia.",
+      "unchecked": "Falta el modelo {{file}} o ha cambiado. Los vínculos con elementos no están comprobados.",
+      "saveAsIfc": "Guarde esta planificación como IFCX para conservar sus referencias al modelo.",
+      "ifcExportLoss": "La referencia al modelo y los vínculos con elementos se quedan en la planificación IFCX. La exportación IFC los omite."
+    },
+    "import": {
+      "opened": "Se abrió la planificación de {{file}}. Al guardar se crea un archivo de planificación aparte.",
+      "origin": "Origen indicado en el encabezado del archivo: {{origin}}.",
+      "leftBehind": "Solo en {{file}}: {{items}}.",
+      "workplans": "Otros planes de trabajo en el archivo de origen ({{total}}): {{paths}}.",
+      "manual": "Tareas pasadas a planificación manual porque cambió una fecha: {{total}}.",
+      "noTasks": "No se encontraron datos de planificación compatibles."
+    }
+  },
+  "foreignChangesQuestion": {
+    "title": "Guardar en {{file}}",
+    "titleNew": "Guardar como",
+    "body_one": "{{count}} elemento IFC fuera de la planificación hace referencia a algo que se eliminó de la planificación. Al guardar se ajustará o se eliminará.",
+    "body_many": "{{count}} elementos IFC fuera de la planificación hacen referencia a algo que se eliminó de la planificación. Al guardar se ajustarán o se eliminarán.",
+    "body_other": "{{count}} elementos IFC fuera de la planificación hacen referencia a algo que se eliminó de la planificación. Al guardar se ajustarán o se eliminarán.",
+    "bodyNew_one": "{{count}} elemento IFC fuera de la planificación hace referencia a algo que se eliminó de la planificación. Se ajustará o se eliminará en el archivo nuevo. El archivo que abrió no cambia.",
+    "bodyNew_many": "{{count}} elementos IFC fuera de la planificación hacen referencia a algo que se eliminó de la planificación. Se ajustarán o se eliminarán en el archivo nuevo. El archivo que abrió no cambia.",
+    "bodyNew_other": "{{count}} elementos IFC fuera de la planificación hacen referencia a algo que se eliminó de la planificación. Se ajustarán o se eliminarán en el archivo nuevo. El archivo que abrió no cambia.",
+    "dontAskAgain": "No volver a preguntar",
+    "dontAskAgainHint": "Puede volver a activarlo en Configuración → Avisos."
   }
 }
