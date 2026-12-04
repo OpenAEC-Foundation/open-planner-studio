@@ -527,19 +527,20 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         const sizes = { limitMs: saveTimeoutForBytes(source.bytes.byteLength) };
         const answer = (data: IfcSaveResponse) => 'openingMissing' in data ? MIRROR_MISSING
           : 'renameReady' in data && typeof data.renameReady === 'boolean' ? data : undefined;
+        const canContinue = () => !pending.saveWaiting && !mergeIndexExpired && forgets.get(document) === forgottenAt;
         let ready: Exclude<ReturnType<typeof answer>, undefined> = MIRROR_MISSING;
         if (opening?.generation === generation) {
           const { bytes: _bytes, ...metadata } = source;
           const prepare = { document, source: metadata, opening: opening.id };
           if (source.buildingModel) {
             ready = await t.ask({ prepareRename: { ...prepare, onlyWritten: true } }, answer, sizes);
-            if (ready !== MIRROR_MISSING && !ready.renameReady && !modelWithoutPlanning && !pending.saveWaiting) {
+            if (ready !== MIRROR_MISSING && !ready.renameReady && !modelWithoutPlanning && canContinue()) {
               pending.full = true;
               ready = await t.ask({ prepareRename: { ...prepare, onlyGuarded: true } }, answer, sizes);
             }
           } else ready = await t.ask({ prepareRename: prepare }, answer, sizes);
         }
-        if (ready === MIRROR_MISSING && !modelWithoutPlanning && !pending.saveWaiting) {
+        if (ready === MIRROR_MISSING && !modelWithoutPlanning && canContinue()) {
           if (source.buildingModel) pending.full = true;
           ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
         }
