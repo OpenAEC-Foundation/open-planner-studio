@@ -1,7 +1,7 @@
 import { effectiveCalendarByTask } from '@/services/subdayIo';
 import type { Task } from '@/types/task';
 import { PER_TASK_PSETS, type PerTaskWriteOptions } from '../ifcPsets';
-import { TASK_SLOT, taskStatusArg } from '../ifcTaskSlots';
+import { IFC_TASKTIME_SLOTS, TASK_SLOT, taskStatusArg } from '../ifcTaskSlots';
 import { ifcDateTime, ifcObjectSeed, ifcTaskPropertyRow, ifcTaskSpan, ifcTaskTimeRow, projectIfcTaskTime,
   type IfcTaskProperties, type IfcTaskPropertyRecord } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
@@ -10,7 +10,7 @@ import { effHoursPerDay } from '@/utils/taskDuration';
 import type { TaskTimeEdit } from './mergeEditIntent';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { stepSlotRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
-import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type StepRecordRewrite } from './mergeTaskNameVerification';
+import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type StepRecordRewrite, type WrittenStepArgs } from './mergeTaskNameVerification';
 import { StepIndex } from './stepScanner';
 
 const encode = new TextEncoder();
@@ -62,6 +62,56 @@ function sameRecord(source: Uint8Array, { start, end, bytes }: StepRecordRewrite
   if (end - start !== bytes.length) return false;
   for (let i = 0; i < bytes.length; i++) if (source[start + i] !== bytes[i]) return false;
   return true;
+}
+
+export function matchesWrittenTaskTimes(source: IfcSource, index: StepIndex, cached: RenameIndex, edits: readonly TaskTimeEdit[],
+  read: WrittenStepArgs, writtenAt: Date): boolean {
+  const opened = source.opened;
+  if (!opened || !cached.taskSpans || !cached.taskProperties || !matchesWrittenClock(index, cached, read, writtenAt)) return false;
+  const tasks: Task[] = [];
+  for (const edit of edits) {
+    const task = opened.tasks[edit.position];
+    if (task?.id !== edit.id) return false;
+    tasks.push({ ...task, time: edit.time, status: edit.status });
+  }
+  const view = minuteModelWriteView({ ...opened, tasks }, { keepLiteralCalendarIds: cached.literalCalendarIds });
+  const calendars = effectiveCalendarByTask(view.tasks, opened.calendar, opened.resourceCalendars ?? []);
+  const spans = cached.taskSpans.slice();
+  for (const [position, task] of view.tasks.entries()) {
+    const prior = opened.tasks[edits[position].position];
+    const root = index.chunkOf(String(source.stepIds[ifcObjectSeed('task', task.id)]));
+    if (root < 0) return false;
+    const time = read(index.refAt(root, TASK_SLOT.taskTime));
+    const projection = projectIfcTaskTime(task, opened.project.statusDate, effHoursPerDay(calendars.get(task.id) ?? opened.calendar));
+    if (!time || time.length !== IFC_TASKTIME_SLOTS.length
+      || IFC_TASKTIME_SLOTS.some((slot, number) => slot.write(projection.slots) !== time[number])) return false;
+    const status = taskStatusArg(task);
+    const expectedStatus = status === taskStatusArg(prior) ? index.argTokens(root)?.[TASK_SLOT.status] : status;
+    if (read(root)?.[TASK_SLOT.status] !== expectedStatus) return false;
+    const properties = cached.taskProperties.get(task.id);
+    if (!properties) return false;
+    for (const descriptor of PER_TASK_PSETS) {
+      const expected = descriptor.write(task, { atDayEnd: view.atDayEnd.has(task.id), ...projection.properties }) ?? [];
+      const originals = properties.get(descriptor.name) ?? [];
+      if (originals.length !== expected.length) return false;
+      for (const [position, property] of expected.entries()) {
+        const old = originals[position];
+        const token = read(index.chunkOf(String(old.id)))?.[2];
+        if (property.name !== old.name || property.value !== token) return false;
+      }
+    }
+    spans[edits[position].position] = ifcTaskSpan(task);
+  }
+  let start: string | undefined, finish: string | undefined;
+  for (const span of spans) {
+    if (span.start !== '$' && (start === undefined || span.start < start)) start = span.start;
+    if (span.finish !== '$' && (finish === undefined || span.finish > finish)) finish = span.finish;
+  }
+  return [cached.selection.workPlan, cached.selection.liveSchedules[0]].every(control => {
+    const args = read(control);
+    return args?.[WORK_CONTROL_SLOT.startTime] === (start ?? ifcDateTime(opened.project.startDate))
+      && args[WORK_CONTROL_SLOT.finishTime] === (finish ?? ifcDateTime(opened.project.endDate));
+  });
 }
 
 export async function writeVerifiedTaskTimes(source: IfcSource, cached: RenameIndex, edits: readonly TaskTimeEdit[],
@@ -125,5 +175,5 @@ export async function writeVerifiedTaskTimes(source: IfcSource, cached: RenameIn
   const pieces = [...records, ...slots, ...clock];
   pieces.sort((a, b) => a.start - b.start);
   return writeCheckedStepRewrites(source, index, { ...cached, taskSpans: spans, taskProperties: properties ?? cached.taskProperties },
-    { ...opened, tasks }, pieces, 'task-time');
+    { ...opened, tasks }, pieces, 'task-time', read => matchesWrittenTaskTimes(source, index, cached, edits, read, writtenAt));
 }
