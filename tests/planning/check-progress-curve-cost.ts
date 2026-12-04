@@ -662,6 +662,17 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   const halfDone = { ...ctx, tasks: ctx.tasks.map(t => (t.id === T ? { ...t, time: { ...t.time, completion: 0.5 } } as Task : t)) };
   near('bijna nul: half gereed verdient de helft van 0,1', computeProgressCurve(halfDone, costOptions(halfDone)).cost?.actual, 0.05, 1e-6);
 
+  freshProject('Tarieven die elkaar tot op rekenafronding opheffen');
+  const Z = task('Z', 1);
+  S().assignResource(Z, rate('Plus', 1250), 1);
+  S().assignResource(Z, rate('Min', -1249.999999999), 1);
+  S().runCPM();
+  const tiny = costsOf(ctxOf()).total;
+  ok('te dicht bij nul: het netto totaal is positief', tiny > 0 && tiny < 1e-6, String(tiny));
+  const zc = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
+  eq('te dicht bij nul: melding, geen bedragen en geen curve', [zc.costMissing, zc.cost, zc.axis, zc.costNotPositiveTotal], [true, undefined, undefined, undefined]);
+  near('te dicht bij nul: het berekende totaal blijft in het resultaat', zc.costNearZeroTotal, tiny, 1e-15);
+
   freshProject('Tarieven die elkaar grotendeels opheffen');
   const P = task('P werk', 1);
   const N = task('N creditering', 1);

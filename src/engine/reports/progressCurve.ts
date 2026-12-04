@@ -55,6 +55,7 @@ export interface ProgressCurveResult {
   cost?: ProgressCurveCost;
   costMissing: boolean;
   costNotPositiveTotal?: number;
+  costNearZeroTotal?: number;
   statusDate: string;
   statusDateMissing: boolean;
   hasBaseline: boolean;
@@ -285,10 +286,12 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
       grossWeight += weight;
     }
   }
-  const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight > grossWeight * NET_ROUNDING)
+  const netUnchartable = !!costs && items.length > 0 && !(totalWeight > grossWeight * NET_ROUNDING);
+  const costNearZeroTotal = netUnchartable && totalWeight > 0 ? totalWeight : undefined;
+  const costNotPositiveTotal = netUnchartable && !(totalWeight > 0)
     ? (Math.abs(totalWeight) > grossWeight * NET_ROUNDING ? totalWeight : 0)
     : undefined;
-  if (costNotPositiveTotal !== undefined) {
+  if (netUnchartable) {
     items.length = 0;
     totalWeight = 0;
     hasCredits = false;
@@ -492,6 +495,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
       : undefined,
     costMissing: !!costs && !(totalWeight > 0),
     ...(costNotPositiveTotal !== undefined ? { costNotPositiveTotal } : {}),
+    ...(costNearZeroTotal !== undefined ? { costNearZeroTotal } : {}),
     statusDate: ref,
     statusDateMissing,
     hasBaseline,

@@ -285,8 +285,13 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
   const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
   const notPositiveTotal = r.costNotPositiveTotal;
   const notPositive = notPositiveTotal !== undefined;
-  if (r.costMissing) notes.push(notPositive ? t(`${p}.costNotPositiveNote`, { total: dd.num(notPositiveTotal) }) : t(`${p}.noCostNote`));
-  else {
+  const nearZeroTotal = r.costNearZeroTotal;
+  const nearZero = nearZeroTotal !== undefined;
+  const missingKey = nearZero ? 'costNearZero' : notPositive ? 'costNotPositive' : 'noCost';
+  if (r.costMissing) {
+    notes.push(nearZero ? t(`${p}.costNearZeroNote`, { total: new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }).format(nearZeroTotal) })
+      : notPositive ? t(`${p}.costNotPositiveNote`, { total: dd.num(notPositiveTotal) }) : t(`${p}.noCostNote`));
+  } else {
     if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
     if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
   }
@@ -299,7 +304,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
     : `${dd.date(m.day)} · ${t(`${p}.milestoneAgo`, { count: -m.daysUntil })}`;
   const kpis = [
     r.costMissing
-      ? { label: t(`${p}.kpiComplete`), value: '—', detail: t(notPositive ? `${p}.costNotPositiveKpi` : `${p}.noCostKpi`) }
+      ? { label: t(`${p}.kpiComplete`), value: '—', detail: t(`${p}.${missingKey}Kpi`) }
       : {
         label: t(`${p}.kpiComplete`),
         value: `${dd.num(r.actualPct)}%`,
@@ -396,7 +401,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       { label: t('tableReports.progress.finishVariance'), value: r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays), color: varianceColor },
     ],
     kpis,
-    chart: { spec: chart, emptyText: t(!r.costMissing ? `${p}.emptyChart` : notPositive ? `${p}.costNotPositiveChart` : `${p}.noCostChart`) },
+    chart: { spec: chart, emptyText: t(!r.costMissing ? `${p}.emptyChart` : `${p}.${missingKey}Chart`) },
     sections: [section<ProgressCurveRiskRow>({ key: 'risk', heading: t(`${p}.riskHeading`), columns, rows: r.riskRows, emptyText: t(`${p}.riskEmpty`) })],
     fileSuffix: t('fileSuffix.progressCurve'),
   };

@@ -81,9 +81,11 @@ gelijkmatig over het werk van de taak.
   de grafiek (`layoutCurveChart`) kapt niet af op 0 en 100 %. De as heeft hoogstens twaalf strepen: de stap is de
   kleinste van 25, 50, 100, 250, 500, 1000, … % waarmee dat lukt. Een gewone curve houdt 0 tot 100 % in stappen van 25.
   Met een vaste stap van 25 gaf een curve tot 10.000.000 % 400.001 strepen en liep de grafiek vast.
-- Is het projecttotaal nul of minder (op afronding na: hoogstens een miljardste van de bruto som, de som van de bedragen
-  zonder teken), dan is er geen bruikbare 100 %. Het rapport tekent dan geen curve en geeft een eigen melding met dat
-  totaal (`costNotPositiveTotal`), zoals bij een project zonder kosten. Een klein positief totaal is wel een bruikbare
+- Is het projecttotaal nul of minder, dan is er geen bruikbare 100 %. Het rapport tekent dan geen curve en geeft een
+  eigen melding met dat totaal (`costNotPositiveTotal`), zoals bij een project zonder kosten. Ligt een positief totaal
+  binnen de rekenafronding (hoogstens een miljardste van de bruto som, de som van de bedragen zonder teken), dan is het
+  te dicht bij nul om te tekenen: het rapport tekent geen curve en noemt het berekende totaal in een eigen melding
+  (`costNearZeroTotal`), in plaats van het als nul te tonen. Een klein positief totaal is wel een bruikbare
   100 %: heffen de bedragen elkaar evenredig op (twee toewijzingen op dezelfde taak tegen 1.250 en −1.249,9875), dan is
   de curve een gewone curve van 0 tot 100 %; anders kan zij ver boven 100 % komen, en dan houdt de begrensde as de
   grafiek leesbaar. Een eerdere drempel op 1 % van de bruto som verborg zo een geldige curve en het kerncijfer
