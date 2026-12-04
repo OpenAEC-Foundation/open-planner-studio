@@ -166,8 +166,8 @@ eq('auto toont dagtaak in dagen', formatTaskDurationDisplay(day2, h8, 'auto'), '
 eq('auto toont 12 uur als uren', formatTaskDurationDisplay(hour12, h8, 'auto'), '12h');
 eq('auto toont ook een exact volle urentaak in haar gekozen eenheid', formatTaskDurationDisplay(task('hours', 16), h8, 'auto'), '16h');
 eq('pure helper respecteert urenbron ook na kalenderwissel', taskDurationMinutes(hour12, h10), 720);
-eq('geforceerde dagenweergave houdt uurbron herkenbaar', formatTaskDurationDisplay(hour12, h8, 'days'), '1.5d(12h)');
-eq('geforceerde urenweergave houdt dagbron herkenbaar', formatTaskDurationDisplay(day2, h8, 'hours'), '16h(2d)');
+eq('geforceerde dagenweergave toont alleen dagen (#1288)', formatTaskDurationDisplay(hour12, h8, 'days'), '1.5d');
+eq('geforceerde urenweergave toont alleen uren (#1288)', formatTaskDurationDisplay(day2, h8, 'hours'), '16h');
 
 deepEq('suffix d kiest dagen', parseTaskDurationInput('2d', 'hours'), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
 deepEq('voluit days kiest dagen', parseTaskDurationInput('4 days', 'hours'), { unit: 'days', scheduleDuration: 4, explicitUnit: true });
