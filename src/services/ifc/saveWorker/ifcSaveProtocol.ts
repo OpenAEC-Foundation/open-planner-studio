@@ -1,6 +1,7 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error, prepareMergeBaseline, prepareMergeBaselineSource, projectMergeBaseline,
+  type MergeBaseline, type MergeBaselineSource } from '@/services/ifc/foreign/mergeWriter';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { type StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
@@ -45,6 +46,7 @@ export interface MergePreparationRequest {
   readonly projectCalendarId?: string;
 }
 type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
+export type MergeCalendarProjectionRequest = { readonly id: number; readonly projectPreparation: { readonly projectCalendarId?: string } };
 export type MergeSourcePreparation = Pick<MergePreparationRequest, 'source' | 'verified'>;
 export interface MergeIntentResult {
   readonly source: string;
@@ -79,7 +81,7 @@ type ForgetOpening = { readonly forgetOpening: number };
 type IfcOperationRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
   | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest;
 export type IfcProductionWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
-export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeIntentRequest;
+export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeCalendarProjectionRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
   | Omit<ScanOpenRequest, 'id'> | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>
   | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'>
@@ -348,22 +350,39 @@ export async function handleIfcSaveRequest(
   }
 }
 
-export async function handleIfcSaveComparisonRequest(
-  request: IfcOperationRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+type PreparationState = { readonly source: IfcSource; readonly generation: string; readonly prepared: MergeBaselineSource };
+let preparationStates: WeakMap<WorkerMirrors, PreparationState> | undefined;
+
+async function handleMergePreparation(
+  request: MergePrepareRequest | MergeCalendarProjectionRequest, mirrors: WorkerMirrors,
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if ('classify' in request || 'job' in request || 'scanOpen' in request || 'prepareRename' in request || 'rename' in request
-    || 'taskTimes' in request || 'taskStructure' in request || 'relations' in request || 'resources' in request || 'calendars' in request) {
-    return handleIfcSaveRequest(request, mirrors);
-  }
   try {
+    const states = preparationStates ??= new WeakMap();
+    const projectCalendarId = 'prepare' in request ? request.prepare.projectCalendarId : request.projectPreparation.projectCalendarId;
     if ('prepare' in request) {
-      const { version, generation, source, verified, projectCalendarId } = request.prepare;
+      const { version, generation, source, verified } = request.prepare;
       if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
-      const summary = await prepareMergeBaseline(source, verified, projectCalendarId);
-      return { response: { id: request.id, preparation: {
-        ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName, projectCalendarId,
-      } }, transfer: [] };
+      states.set(mirrors, { source, generation, prepared: await prepareMergeBaselineSource(source, verified) });
     }
+    const state = states.get(mirrors);
+    if (!state) throw new Error('Mergevoorbereiding: geen voorbereide bron voor de kalenderkeuze.');
+    const { source, generation, prepared } = state;
+    const summary = await projectMergeBaseline(source, prepared, projectCalendarId);
+    return { response: { id: request.id, preparation: {
+      ...summary, version: MERGE_PREPARATION_VERSION, generation, sourceSha256: source.sha256, schemaName: source.schemaName, projectCalendarId,
+    } }, transfer: [] };
+  } catch (error) {
+    return { response: { id: request.id, error: wireError(error) }, transfer: [] };
+  }
+}
+
+export async function handleIfcSaveComparisonRequest(
+  request: IfcOperationRequest | MergePrepareRequest | MergeCalendarProjectionRequest | MergeIntentRequest,
+  mirrors: WorkerMirrors = new WorkerMirrors(),
+): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+  if ('prepare' in request || 'projectPreparation' in request) return handleMergePreparation(request, mirrors);
+  if (!('mergeIntent' in request)) return handleIfcSaveRequest(request, mirrors);
+  try {
     const { version, document, source, baseline, delta, prepare } = request.mergeIntent;
     try {
       if (version !== MERGE_PREPARATION_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
