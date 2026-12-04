@@ -110,8 +110,8 @@ const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: (
 const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
-const { verifyTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
-assert.ok(verifyTaskRename);
+const { checkedRename, renamePieces } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+const { writeTaskNameRanges } = await import('@/services/ifc/foreign/mergeTaskNameSlots');
 const { precomputeSha256 } = await import('@/services/xerSourceArchive');
 const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
@@ -193,10 +193,16 @@ try {
       assert.equal(outputIndex.globalId(outputIndex.chunkOf(String(target))), sourceIndex.globalId(sourceIndex.chunkOf(String(target))));
     }
 
-    const corrupt = disk.slice();
-    corrupt[outputIndex.entityStart(line)] ^= 1;
-    assert.equal(await verifyTaskRename(saved, sourceIndex, classify(sourceIndex), corrupt, input, new Date(),
-      expected.source.stepIds, expected.literalCalendarIds), undefined);
+    const classification = classify(sourceIndex);
+    const pieces = renamePieces(saved, sourceIndex, classification, { id, name: label }, new Date());
+    assert.ok(pieces);
+    const candidate = writeTaskNameRanges(saved.bytes, pieces);
+    const checkCandidate = (bytes: Uint8Array) =>
+      checkedRename(saved, sourceIndex, classification, bytes, input, expected.literalCalendarIds, pieces);
+    assert.ok(await checkCandidate(candidate));
+    const candidateIndex = scanForeignStep(candidate);
+    candidate[candidateIndex.entityStart(candidateIndex.chunkOf(foreignId))] ^= 1;
+    assert.equal(await checkCandidate(candidate), undefined);
   }
   console.log('OK echte plaatsing, blad en WBS, veranderende klok en meermaals het bevestigde bronbewijs overnemen');
 
