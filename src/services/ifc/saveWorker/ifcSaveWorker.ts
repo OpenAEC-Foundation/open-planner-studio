@@ -143,6 +143,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const readyRenames = new Map<string, RenameProof>();
   const renameCandidates = new Map<string, RenameProof>();
   let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
+  let openingBinding: Connection | undefined;
 
   const stopTransport = (reason: Error) => {
     const current = connection;
@@ -262,6 +263,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
+    if (!stop?.aborted && openingBinding && connection === openingBinding) stopTransport(stoppedError());
     const queuedForgets = document === undefined ? undefined : forgets.get(document);
     const proof = document === undefined ? undefined : readyRenames.get(document);
     return queue.run(async () => {
@@ -364,7 +366,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
   const scanOpening = (bytes: Uint8Array) => {
-    if (disposed || queue.isBusy()) return Promise.resolve(undefined);
+    if (disposed || openingBinding || queue.isBusy()) return Promise.resolve(undefined);
     return queue.run(async () => {
       try {
         const current = ensureConnection(false);
@@ -386,10 +388,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const bindOpeningSource: NonNullable<IfcSaveWorker['bindOpeningSource']> = async (document, source) => {
     const opening = openedScans.get(source.bytes);
     const current = connection;
-    if (!current || opening?.generation !== generation) return false;
+    if (!current || openingBinding || queue.isBusy() || opening?.generation !== generation) return false;
     openedScans.delete(source.bytes);
     const version = forgets.get(document);
     const { bytes, ...metadata } = source;
+    openingBinding = current;
     try {
       const result = await current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
         data => 'openingProof' in data ? data : undefined, { limitMs: saveTimeoutForBytes(bytes.byteLength) });
@@ -397,6 +400,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       readyRenames.set(document, { source, index: result.openingProof, fromOpen: true });
       return true;
     } catch { return false; }
+    finally { if (openingBinding === current) openingBinding = undefined; }
   };
 
   const seed = (document: string, input: IFCWriteInput) => {
