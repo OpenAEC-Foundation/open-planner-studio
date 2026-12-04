@@ -333,16 +333,15 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 `check-ifc-document-save.ts` en de stap met `bonsai-4d.ifc` in `settings-tabs.spec.ts`.
 
 **De opslagworker** (#804 stap 4 tot en met 6, `src/services/ifc/saveWorker/`) rekent wat `prepareIfcOutput` rekent (de
-gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt hem; na elk antwoord op een merge (een
-uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (knownbug 1936: een worker houdt het afval
-van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De worker houdt per document
+gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt zijn worker. Een gecontroleerde merge
+gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeeft (knownbug 1936, bij 157 MB ongeveer 2 GB
+op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
-hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets; is de worker
-intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het volgende rustmoment een nieuwe basis; stopt
-de modelopslag de worker terwijl een planningstabblad al actief is, dan vraagt de worker zelf dat rustmoment
-(`onMergeRetired`). Een job onthoudt bij het in de rij zetten hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
+hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
+worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
+hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
 tabblad sloot terwijl de job nog wachtte), dan vergeten client en worker de spiegel van dat document na de job. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
 wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
 de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
