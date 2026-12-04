@@ -774,7 +774,8 @@ export function parseAssignmentWork(
   text: string, task: Task, ctx: TaskColumnContext, beforePaste?: AssignmentWorkBeforePaste,
 ): ReturnType<Parser> {
   const structured = structuredClipboardPayload(text, ASSIGNMENT_CLIPBOARD_MARKER);
-  if (!structured.ok || structured.value !== undefined) return structured;
+  if (!structured.ok) return structured;
+  if (structured.value !== undefined) return success(withoutUnchangedWork(structured.value, beforePaste));
   const pairs = assignmentPairs(text);
   if (pairs.length === 0) return failure('assignmentWork', text);
   const result = assignmentWorkTokens(task, ctx);
@@ -792,7 +793,7 @@ export function parseAssignmentWork(
     const prior = priorResolution?.ok ? priorResolution.value : undefined;
     if (prior) {
       const shown = beforePaste?.workByResource.get(prior.resourceId);
-      if (shown !== undefined && validHours
+      if (shown !== undefined && Number.isFinite(hours) && hours >= 0
         && (typed === workHoursText(shown, ctx.numberLocale) || Math.round(hours * 60) === shown)) {
         if (seen.has(prior.id)) return failure('assignmentDuplicateId', prior.id);
         seen.add(prior.id);
@@ -816,6 +817,18 @@ export function parseAssignmentWork(
     if (beforePaste) pasted.push(token);
   }
   return success(beforePaste ? pasted : result);
+}
+
+function withoutUnchangedWork(value: unknown, beforePaste: AssignmentWorkBeforePaste | undefined): unknown {
+  if (!beforePaste || !Array.isArray(value)) return value;
+  return value.map(raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const token = raw as Partial<TaskAssignmentToken>;
+    if (typeof token.resourceId !== 'string' || token.remainingWorkMinutes === undefined
+      || token.remainingWorkMinutes !== beforePaste.workByResource.get(token.resourceId)) return raw;
+    const { remainingWorkMinutes: _unchanged, ...rest } = token;
+    return rest;
+  });
 }
 
 function validateAssignmentWorkTokens(value: unknown, task: Task, ctx: TaskColumnContext): GridResult<unknown, readonly CellValidationError[]> {
