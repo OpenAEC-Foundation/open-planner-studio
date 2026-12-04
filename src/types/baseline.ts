@@ -14,7 +14,7 @@ export interface BaselineTask {
 
 export interface BaselineCostCurve {
   from: string;
-  points: [minutes: number, cost: number][];
+  points: number[];
 }
 
 const LOCAL_MINUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -23,12 +23,9 @@ export function isBaselineCostCurve(value: unknown): value is BaselineCostCurve 
   if (!value || typeof value !== 'object') return false;
   const { from, points } = value as Partial<BaselineCostCurve>;
   if (typeof from !== 'string' || !LOCAL_MINUTE.test(from) || !Number.isFinite(Date.parse(`${from}Z`))) return false;
-  if (!Array.isArray(points) || points.length === 0) return false;
-  let last = -Infinity;
-  for (const p of points as unknown[]) {
-    if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || p[0] < last) return false;
-    last = p[0] as number;
-  }
+  if (!Array.isArray(points) || points.length === 0 || points.length % 2 !== 0) return false;
+  if (!points.every(n => typeof n === 'number' && Number.isFinite(n))) return false;
+  for (let at = 2; at < points.length; at += 2) if (points[at] < points[at - 2]) return false;
   return true;
 }
 

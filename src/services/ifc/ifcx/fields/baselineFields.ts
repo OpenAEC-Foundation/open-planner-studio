@@ -49,7 +49,7 @@ interface RowValue {
 
 const COST_CURVE: IfcxValue = objectOf({
   from: { value: TEXT },
-  points: { value: arrayOf(arrayOf(REAL)) },
+  points: { value: arrayOf(REAL) },
 });
 
 const ROW_MEMBERS: Record<string, IfcxMember> = {

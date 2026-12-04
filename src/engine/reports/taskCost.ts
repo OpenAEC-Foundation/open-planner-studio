@@ -245,7 +245,7 @@ const COST_DIGITS = 1e4;
 export function toBaselineCostCurve(curve: CostCurve): BaselineCostCurve | undefined {
   if (curve.at.length === 0 || !curve.value.some(v => v !== 0)) return undefined;
   const fromMs = Math.floor(curve.at[0] / MS_PER_MIN) * MS_PER_MIN;
-  const points = curve.at.map((x, i): [number, number] => [
+  const points = curve.at.flatMap((x, i) => [
     Math.round(((x - fromMs) / MS_PER_MIN) * MINUTE_DIGITS) / MINUTE_DIGITS,
     Math.round(curve.value[i] * COST_DIGITS) / COST_DIGITS,
   ]);
@@ -255,5 +255,11 @@ export function toBaselineCostCurve(curve: CostCurve): BaselineCostCurve | undef
 export function fromBaselineCostCurve(stored: unknown): CostCurve | undefined {
   if (!isBaselineCostCurve(stored)) return undefined;
   const fromMs = Date.parse(`${stored.from}Z`);
-  return { at: stored.points.map(p => fromMs + p[0] * MS_PER_MIN), value: stored.points.map(p => p[1]) };
+  const at: number[] = [];
+  const value: number[] = [];
+  for (let i = 0; i < stored.points.length; i += 2) {
+    at.push(fromMs + stored.points[i] * MS_PER_MIN);
+    value.push(stored.points[i + 1]);
+  }
+  return { at, value };
 }

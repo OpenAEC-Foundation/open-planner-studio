@@ -912,7 +912,7 @@ function maximalPlan(): WriteIFCInput {
   const milestoneRow = row('eindmijlpaal', 4, { start: moment(4, '16:00'), duration: 0, isMilestone: true, milestoneKind: 'FINISH' });
   const baselines: Baseline[] = [
     { id: 'bl-contract', name: 'Contract', createdAt: '2027-05-01T08:00:00.000Z', sourceProjectId: 'p6-project',
-      tasks: [row('binnen-een-dag', 1, { sourceTaskId: 'A1000', sourceTaskCode: 'A-1000', costCurve: { from: moment(1, '07:00'), points: [[0, 0], [240, 412.5], [300, 412.5], [540, 1250.75]] } }), milestoneRow, row('weg', 8)],
+      tasks: [row('binnen-een-dag', 1, { sourceTaskId: 'A1000', sourceTaskCode: 'A-1000', costCurve: { from: moment(1, '07:00'), points: [0, 0, 240, 412.5, 300, 412.5, 540, 1250.75] } }), milestoneRow, row('weg', 8)],
       projectEnd: moment(9, '16:00'), projectDuration: 7 },
     { id: 'bl-herplanning', name: 'Herplanning', createdAt: '2027-05-15T08:00:00.000Z', tasks: [milestoneRow, row('vol', 2)],
       projectEnd: moment(10, '16:00'), projectDuration: 8 },

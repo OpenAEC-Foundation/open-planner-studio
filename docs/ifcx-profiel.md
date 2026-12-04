@@ -434,8 +434,8 @@ naam in de metadata. De proeven houden dit id uitdrukkelijk buiten de vergelijki
 sourceTaskId, sourceTaskCode, start, finish, duration, isMilestone, milestoneKind, costCurve }`: `task` is het pad van een taak die
 bestaat, `removedTask` het id van een taak die niet meer bestaat (de GlobalId daarvan staat in
 `openaec::ops::document.removedTasks`); `isMilestone` ontbreekt bij onwaar. `costCurve` (optioneel) is de bewaarde
-kostenverdeling van de taak: `{ from, points }`, met `from` een moment `YYYY-MM-DDTHH:mm` en `points` paren
-`[minuten na from, opgetelde kosten]` (#1295). Het baselineschema kent `costCurve` alleen als minstens één rij er een
+kostenverdeling van de taak: `{ from, points }`, met `from` een moment `YYYY-MM-DDTHH:mm` en `points` een platte
+lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het baselineschema kent `costCurve` alleen als minstens één rij er een
 heeft, en dan is de profielversie `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
 dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
 versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een

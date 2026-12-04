@@ -105,6 +105,10 @@ const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const,
   const rowOf = (id: string) => baseline.tasks.find(r => r.taskId === id)!;
   eq('baseline: taak zonder kosten heeft geen verdeling', rowOf(D).costCurve, undefined);
   ok('baseline: verdeling is geldig', [A, B, C, E].every(id => isBaselineCostCurve(rowOf(id).costCurve)));
+  ok('baseline: verdeling is een platte lijst van getallen', [A, B, C, E].every(id => rowOf(id).costCurve!.points.every(n => typeof n === 'number')));
+  ok('baseline: een oneven lijst is geen verdeling', !isBaselineCostCurve({ from: '2026-09-07T08:00', points: [0, 0, 60] }));
+  ok('baseline: aflopende minuten zijn geen verdeling', !isBaselineCostCurve({ from: '2026-09-07T08:00', points: [0, 0, 60, 10, 30, 20] }));
+  ok('baseline: paren zijn geen verdeling', !isBaselineCostCurve({ from: '2026-09-07T08:00', points: [[0, 0], [60, 10]] }));
   const ctx = ctxOf();
   const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
   for (const id of [A, B, C, E]) {

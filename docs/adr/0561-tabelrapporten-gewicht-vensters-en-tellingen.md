@@ -39,7 +39,8 @@ gelijkmatig over het werk van de taak.
   daarna op een werkas) en liepen steeds anders uit elkaar met wat de resourceweergave boekt.
 - **Een baseline bewaart haar kostenverdeling** (besluit eigenaar, reviewronde 6). `saveBaseline` rekent dezelfde
   verdeling en zet haar per taak op de baselinerij (`BaselineTask.costCurve`: `from`, een moment op de minuut, en
-  `points`, paren minuten na `from` en opgeteld bedrag, afgerond op 0,001 minuut en 0,0001). De geplande lijn leest die
+  `points`, een platte lijst van afwisselend minuten na `from` en opgeteld bedrag, afgerond op 0,001 minuut en 0,0001; plat omdat de opslagworker per waarde telt, en paren bij 200 taken met kosten de
+  schrijfinvoer verdubbelden). De geplande lijn leest die
   punten; een later gewijzigde contour, onderbreking, gereedmelding of tarief verandert haar niet. Eerder bouwde de curve
   de geplande verdeling op de baselinedatums na uit de huidige contour en onderbrekingen; een baseline bewaarde die niet,
   en geen interpolatieregel kon ze terughalen: een taak met 12 en 4 uur stond na een pauze van vier uur op maandag
