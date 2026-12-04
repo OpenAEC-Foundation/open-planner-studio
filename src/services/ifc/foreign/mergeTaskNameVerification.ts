@@ -130,25 +130,71 @@ function affectedForeignReferences(index: StepIndex, classes: Uint8Array, edits:
   return retained;
 }
 
+export function requiredRenameSlots(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,
+  writtenAt: Date): readonly RenamedPiece[] | undefined {
+  const task = source.opened?.tasks.find(candidate => candidate.id === rename.id);
+  if (!task || !rename.name.trim()) return undefined;
+  const row = index.chunkOf(String(source.stepIds[ifcObjectSeed('task', rename.id)]));
+  if (row < 0 || index.type(row) !== 'IFCTASK' || classification.selection.inD[row] !== 1) return undefined;
+  const time = index.refAt(row, TASK_SLOT.taskTime);
+  const owner = index.refAt(row, TASK_SLOT.ownerHistory);
+  if (index.type(time) !== 'IFCTASKTIME' || index.type(owner) !== 'IFCOWNERHISTORY') return undefined;
+  const slots: { row: number; position: number; token: string; value?: string }[] = [
+    { row, position: TASK_SLOT.name, token: ifcStr(rename.name), value: rename.name },
+    { row: time, position: TASKTIME_SLOT.name, token: ifcStr(`${rename.name} Time`), value: `${rename.name} Time` },
+  ];
+  if (task.childIds.length) {
+    const nests: number[] = [];
+    for (let ref = index.inStart(row); ref < index.inEnd(row); ref++) {
+      const nest = index.inSource(ref);
+      if (index.inArg(ref) === 4 && index.type(nest) === 'IFCRELNESTS' && classification.classes[nest] === 1) nests.push(nest);
+    }
+    if (nests.length !== 1) return undefined;
+    const value = `WBS ${rename.name}`;
+    slots.push({ row: nests[0], position: 2, token: ifcStr(value), value });
+  }
+  const clock = String(Math.floor(writtenAt.getTime() / 1000));
+  if (index.argTokens(owner)?.[7] !== clock) {
+    const { workPlan, liveSchedules } = classification.selection;
+    if (workPlan < 0 || liveSchedules.length !== 1) return undefined;
+    slots.push({ row: owner, position: 7, token: clock });
+    const value = writtenAt.toISOString().split('.')[0];
+    for (const control of [workPlan, liveSchedules[0]]) {
+      slots.push({ row: control, position: WORK_CONTROL_SLOT.creationDate, token: ifcDateTime(value), value });
+    }
+  }
+  const required: RenamedPiece[] = [];
+  for (const { row: chunk, position, token, value } of slots) {
+    const before = index.argTokens(chunk)?.[position];
+    if (before === undefined || classification.classes[chunk] !== 1) return undefined;
+    const span = stepSlotRewrite(source.bytes, index, chunk, position, before, token);
+    if (!span) return undefined;
+    required.push({ ...span, value });
+  }
+  return required.sort((a, b) => a.start - b.start);
+}
+
 export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameIndex, rename: TaskRename):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   if (!source.opened || !rename.name.trim()) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const classification = { classes: source.classes, selection: cached.selection };
-  const pieces = renamePieces(source, index, classification, rename, new Date());
+  const writtenAt = new Date();
+  const pieces = renamePieces(source, index, classification, rename, writtenAt);
   if (!pieces) return undefined;
   const tasks = source.opened.tasks.map(task => task.id === rename.id ? { ...task, name: rename.name } : task);
   const input = { ...source.opened, tasks };
   const bytes = writeTaskNameRanges(source.bytes, pieces);
-  const checked = await checkedRename(source, index, classification, bytes, input, cached.literalCalendarIds, pieces, cached);
+  const checked = await checkedRename(source, index, classification, bytes, input, cached.literalCalendarIds, rename, writtenAt, cached);
   return checked && { prepared: checked.prepared, index: { ...cached, data: stepIndexData(index, checked.offset) } };
 }
 
 export async function checkedRename(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
-  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly RenamedPiece[], cached?: RenameIndex):
+  input: WriteIFCInput, literalCalendarIds: readonly string[], rename: TaskRename, writtenAt: Date, cached?: RenameIndex):
   Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
+  const pieces = requiredRenameSlots(source, index, classification, rename, writtenAt);
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
-    || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+    || !pieces || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const offset = (at: number): number => {
     let translated = at;
     for (const piece of pieces) {

@@ -568,12 +568,15 @@ export interface PartialInput {
 
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
+  readonly renameCandidates = new Map<string, NonNullable<MirroredInput['rename']>>();
   override delete(document: string): boolean {
     this.partial.delete(document);
+    this.renameCandidates.delete(document);
     return super.delete(document);
   }
   override clear(): void {
     this.partial.clear();
+    this.renameCandidates.clear();
     super.clear();
   }
 }

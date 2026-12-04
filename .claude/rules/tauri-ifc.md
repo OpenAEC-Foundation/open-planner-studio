@@ -376,12 +376,18 @@ startte niet). De gewone writer houdt zijn recht op overschrijven (`saveFileDial
 opslag); `saveNewBytesDialog` blijft de exclusieve route van de merge. Met de flag `ifcForeignContent` vraagt een
 documentopslag (Ctrl+S, Opslaan als, Automatisch opslaan; geen export) in de writer-job ook de SHA-256 van de bytes
 (`hashBytes`, `documentSaveCompute`); het antwoord draagt dan `sha256` en `resultFits` eist hem, en weigert hem zonder
-vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie, terug de uitvoerbuffers overgedragen (`ifcSaveProtocol.ts`); een inhoudelijke
+vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie. Terug worden
+uitvoerbuffers overgedragen als de worker ze niet voor een modelindex bewaart (`ifcSaveProtocol.ts`). Een voorbereide index
+voor Opslaan of Opslaan als wordt de bevestigde index nadat het document de bijbehorende bytes heeft vastgelegd.
+Annuleren en een exportkopie houden de bevestigde index in stand. Bij de eerste bewaarde index begint één termijn van
+15 seconden voor de worker. Een lopend verzoek mag aflopen, daarna stopt de worker. Zonder bruikbare modelindex stopt hij
+direct na de merge (knownbug 1936). De voorbereiding van het actieve model wacht op een vrije worker en wijkt zodra een
+voorgrondopslag begint. Uitzetten van de vlag ruimt ook de indexes van niet-actieve modellen op. Een inhoudelijke
 fout komt aan als dezelfde foutsoort, een transportfout als `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). Meldt de
 worker geen `started` binnen de vaste starttijd (10 s, voor elke worker dezelfde), dan startte hij niet. Een gewoon verzoek
 rekent dan op de hoofdthread, zoals op main, en gewone verzoeken blijven daar de rest van de sessie; staat de flag de hele
-sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug 2025): na een eerdere
-merge in dezelfde sessie (flag aan, ook een weigering) is die worker gestopt: na een antwoord van een mergeworker kan het
+sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug 2025): wanneer een eerdere
+merge in dezelfde sessie (flag aan, ook een weigering) de worker heeft gestopt, kan het
 volgende gewone verzoek een verse worker starten, zolang de gewone route nog beschikbaar is, waar main de gestarte
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is

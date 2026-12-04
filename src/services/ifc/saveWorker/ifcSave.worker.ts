@@ -11,7 +11,7 @@ const post = (response: IfcSaveResponse, transfer: ArrayBuffer[] = []) => self.p
 const mirrors = new WorkerMirrors();
 
 async function answer(request: IfcSaveWorkerRequest): Promise<void> {
-  if ('seed' in request || 'forget' in request) {
+  if (!('id' in request)) {
     handleIfcMirrorRequest(request, mirrors);
     return;
   }
