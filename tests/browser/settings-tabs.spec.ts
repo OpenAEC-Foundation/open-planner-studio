@@ -268,7 +268,8 @@ async function reloadSettingsApp(page: Page): Promise<void> {
 
 type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
 type SaveWorkerTrace = { url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean;
-  posts: SaveWorkerPost[]; mergeRequests: number; requests: { kind: string; document?: string }[] };
+  posts: SaveWorkerPost[]; requests: { kind: string; document?: string }[]; mergeBytes?: number[] };
+const provenSaveRequests = ['rename', 'taskTimes', 'taskStructure', 'relations', 'resources', 'calendars', 'projectSettings', 'planning'] as const;
 
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
@@ -496,7 +497,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
   // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
   // 1936) of de app hem stopt.
-  await page.addInitScript(() => {
+  await page.addInitScript((provenKinds: readonly string[]) => {
     const Native = window.Worker;
     const log: SaveWorkerTrace[] = [];
     (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
@@ -505,8 +506,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         if (!String(url).includes('ifcSave.worker')) return;
-        const entry: SaveWorkerTrace = { url: String(url), type: options?.type, messages: [], terminated: false, posts: [],
-          mergeRequests: 0, requests: [] };
+        const entry: SaveWorkerTrace = { url: String(url), type: options?.type, messages: [], terminated: false, posts: [], requests: [] };
         log.push(entry);
         entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
@@ -517,18 +517,22 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
               : 'openingProof' in data ? (data.openingProof ? 'openingProof' : 'noOpeningProof') : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if (data.result?.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
+          const merged = data.result as { kind?: string; bytes?: Uint8Array; prepared?: { bytes: Uint8Array } } | undefined;
+          const mergeBytes = merged?.kind?.startsWith('merge') ? merged.prepared?.bytes ?? merged.bytes : undefined;
+          if (mergeBytes) entry.mergeBytes = Array.from(mergeBytes);
         });
       }
       override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
         type Delta = { base: number | null; version: number };
         type Part = Delta & { index: number };
-        const request = message as { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
-          rename?: { document: string }; scanOpen?: Uint8Array; bindOpening?: { document: string } };
+        type Proven = { [kind in (typeof provenSaveRequests)[number]]?: { document: string } };
+        const request = message as Proven & { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
+          scanOpen?: Uint8Array; bindOpening?: { document: string } };
         const entry = entries.get(this);
-        if (entry && (request.job?.kind === 'merge' || request.rename)) entry.mergeRequests++;
+        const proven = provenKinds.find((kind): kind is keyof Proven => kind in request);
         if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen' });
         if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document });
-        if (entry && request.rename) entry.requests.push({ kind: 'rename', document: request.rename.document });
+        if (entry && proven) entry.requests.push({ kind: proven, document: request[proven]!.document });
         if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document });
         if (entry && request.seed !== undefined && request.part) {
           entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
@@ -545,7 +549,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         super.terminate();
       }
     };
-  });
+  }, provenSaveRequests);
   await reloadSettingsApp(page);
   await expect.poll(() => enabledDemo(page)).toBe(false);
   await expect(animation).toHaveCount(0);
@@ -590,21 +594,26 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   };
   const saveWorkerLog = () => page.evaluate(() => (window as unknown as { __saveWorkerLog: SaveWorkerTrace[] }).__saveWorkerLog);
   const plainWorkerOf = (log: SaveWorkerTrace[]) => log.find(worker => !worker.terminated && worker.posts.some(post => post.kind === 'seed'));
-  const mergeRequests = (log: SaveWorkerTrace[]) => log.reduce((sum, worker) => sum + worker.mergeRequests, 0);
-  let expectedMergeRequests = 0;
+  const saveRequestKinds: readonly string[] = ['merge', ...provenSaveRequests];
+  const saveRequests = (log: SaveWorkerTrace[]) => log.flatMap(worker => worker.requests.filter(request => saveRequestKinds.includes(request.kind))
+    .map(request => request.kind));
+  let seenSaveRequests = 0;
+  let seenSaves = 0;
   const expectNoNewMergeJob = async (label: string) =>
-    expect(mergeRequests(await saveWorkerLog()), `${label}: geen nieuwe merge-aanvraag`).toBe(expectedMergeRequests);
-  const expectMergeWorker = async (answer: RegExp, label: string) => {
-    expectedMergeRequests++;
+    expect(saveRequests(await saveWorkerLog()).slice(seenSaveRequests), `${label}: geen nieuwe opslagaanvraag`).toEqual([]);
+  const expectMergeWorker = async (answer: RegExp, label: string, route: readonly string[] = ['merge']) => {
+    seenSaves++;
     const log = await saveWorkerLog();
-    expect(mergeRequests(log), `${label}: precies één nieuwe merge-aanvraag`).toBe(expectedMergeRequests);
+    expect(saveRequests(log).slice(seenSaveRequests), `${label}: de aanvragen van deze opslag`).toEqual(route);
+    seenSaveRequests += route.length;
     const replies = log.flatMap(worker => worker.messages.filter(message => message.startsWith('result:merge')).map(message => ({ worker, message })));
-    expect(replies.length, label).toBe(expectedMergeRequests);
+    expect(replies.length, label).toBe(seenSaves);
     const { worker, message } = replies.at(-1)!;
     expect(worker.type, label).toBe('module');
     expect(worker.messages, label).toContain('started');
     expect(message, label).toMatch(answer);
     expect(worker.terminated, `${label}: de merge-worker is gestopt`).toBe(true);
+    return worker;
   };
   /** Een echte duurbewerking van de eerste bladtaak, via het eigenschappenpaneel; F5 rekent. */
   const editFirstLeafDuration = async () => {
@@ -628,6 +637,16 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   const timeLine = /^(FILE_NAME\(|#\d+=IFC(OWNERHISTORY|WORKPLAN|WORKSCHEDULE)\()/;
   const withoutTime = (text: string) => text.split('\n').map(line => !timeLine.test(line) ? line
     : line.replace(/'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'/g, "'T'").replace(/^(#\d+=IFCOWNERHISTORY\(.*,)\d+\);$/, '$1T);')).join('\n');
+  const withoutStamp = (text: string) => text.replace(/^(\/\*OPS-PLANNING-PROOF \S+)((?: [0-9a-f]{64})+)\*\//m,
+    (_, version: string, digests: string) => `${version}${' H'.repeat(digests.length / 65)}*/`);
+  const checkedMergeHere = () => page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const checked = '/src/services/ifc/saveWorker/mergeRenameWorker.ts', input = '/src/state/ifcSaveInput.ts';
+    const { runCheckedMerge } = await import(/* @vite-ignore */ checked);
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    const result = await runCheckedMerge({ kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource!, checkRename: true });
+    return new TextDecoder().decode(result.prepared.bytes as Uint8Array);
+  });
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
   await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
@@ -920,8 +939,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         writes: (window as unknown as { __writes: number }).__writes,
         closes: (window as unknown as { __closes: number }).__closes,
       }))).toEqual({ writes: 1, closes: 1 });
-      await expectMergeWorker(/^result:merge$/, 'de onderbroken opslag');
+      const interrupted = await expectMergeWorker(/^result:merge-task-time$/, 'de onderbroken opslag', ['taskTimes']);
       expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
+      const provenTaskTimes = Buffer.from(interrupted.mergeBytes!).toString('utf8');
+      expect(provenTaskTimes, 'de vorige Ctrl+S stempelde het eigen deel; de bewezen route houdt die stempel').toContain('/*OPS-PLANNING-PROOF ');
+      expect(withoutStamp(withoutTime(provenTaskTimes)), 'de bewezen taaktijden zijn de bytes van de volledige gecontroleerde merge')
+        .toBe(withoutStamp(withoutTime(await checkedMergeHere())));
       const naCrash = await readSaved();
       expect(naCrash.bytes).toBe(saved.bytes);
       expect(naCrash.refusals).toEqual(['notifications.ifcForeignReplaceFailed']);
@@ -962,7 +985,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saved.text).not.toBe(ctrlSText);
       expect(saved.text).toContain('IFCWALL(');
       expect(saved.source).toBe(saved.mark);
-      await expectMergeWorker(/^result:merge$/, 'de eerste ronde van Automatisch opslaan');
+      const firstRound = await expectMergeWorker(/^result:merge-task-time$/, 'de eerste ronde van Automatisch opslaan', ['taskTimes']);
+      expect(saved.text, 'de eerste ronde van Automatisch opslaan: het bestand is wat de bewezen route teruggaf').toBe(Buffer.from(firstRound.mergeBytes!).toString('utf8'));
       // Fixronde 1 van de review van #1033 (punt 6): typen in een cel van de taakgrid telt als werken, ook vóór Enter. Een
       // vastgelegde wijziging, 28 s later een taaknaam typen zonder Enter: 31 s na die wijziging schrijft de ronde nog
       // niet. Na Escape (niets vastgelegd) en 30 s rust wel. Fixronde 2: de eerste letter op een geselecteerde cel opent de
@@ -999,7 +1023,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saved.refusals).toEqual([]);
       expect(saved.text).not.toBe(autoSavedText);
       expect(saved.text).toContain('IFCWALL(');
-      await expectMergeWorker(/^result:merge$/, 'de ronde na Escape');
+      const escapeRound = await expectMergeWorker(/^result:merge-task-time$/, 'de ronde na Escape', ['taskTimes']);
+      expect(saved.text, 'de ronde na Escape: het bestand is wat de bewezen route teruggaf').toBe(Buffer.from(escapeRound.mergeBytes!).toString('utf8'));
       await autoSaveToggle.click();
       await expect(autoSaveToggle).toHaveAttribute('aria-checked', 'false');
       // Eerst wachten tot het heropende document actief is: het bewerkte document heeft dezelfde duur.
