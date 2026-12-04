@@ -1,7 +1,11 @@
-import '@/state/appStoreFactory';
+import { enableMapSet } from 'immer';
+import { bindScratchDocumentContextLoader } from '@/state/runtime/scratchDocument';
 import {
   handleIfcMirrorRequest, handleIfcSaveRequest, WorkerMirrors, type IfcSaveResponse, type IfcProductionWorkerRequest,
 } from './ifcSaveProtocol';
+
+enableMapSet();
+bindScratchDocumentContextLoader(() => import('@/state/appStoreFactory'));
 
 const post = (response: IfcSaveResponse, transfer: ArrayBuffer[] = []) => self.postMessage(response, { transfer });
 const mirrors = new WorkerMirrors();

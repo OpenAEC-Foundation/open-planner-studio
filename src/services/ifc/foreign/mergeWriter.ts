@@ -84,6 +84,7 @@ import { sameWriteValue } from './mergeEditIntent';
 import { sameValue } from '@/utils/sameValue';
 import { freeze } from 'immer';
 import { openMergePlanning, openMergePlanningForVerification } from '@/state/ifcMergePlanning';
+import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { classifyVerifiedSuffix, proveWrittenPlanningTail, psetOwners, retainedAppendClaims, validateMergeOutput, type RetainedAppendClaims } from './mergeValidation';
@@ -1689,6 +1690,8 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     }
     if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && parsed) {
       placement?.checkSourceForm?.(parsed);
+      const loadingPlanning = loadScratchDocumentContextFactory();
+      if (loadingPlanning) await loadingPlanning;
       // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
       reopened = {
         shown: openMergePlanning(parsed, 'uitvoer'),

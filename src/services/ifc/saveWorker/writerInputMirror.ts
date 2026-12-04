@@ -270,19 +270,7 @@ const byteTypeOf = (value: ArrayBuffer | ArrayBufferView): ByteType | null => {
 const bytesOf = (value: ArrayBuffer | ArrayBufferView): Uint8Array => value instanceof ArrayBuffer
   ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 
-const clonedBytes = (value: ArrayBuffer | ArrayBufferView) => value instanceof ArrayBuffer ? value.byteLength : value.buffer.byteLength;
-
 const isBytes = (value: object): value is ArrayBuffer | ArrayBufferView => value instanceof ArrayBuffer || ArrayBuffer.isView(value);
-
-const valueBytes = (value: unknown): number => {
-  if (typeof value === 'string') return textBytes(value);
-  if (typeof value === 'bigint') return bigintBytes(value);
-  if (!isObject(value)) return PLAIN_BYTES;
-  if (Array.isArray(value)) return LIST_BYTES + SLOT_BYTES * value.length;
-  if (isBytes(value)) return (value instanceof ArrayBuffer ? BUFFER_BYTES : VIEW_BYTES) + clonedBytes(value);
-  if (value instanceof Map || value instanceof Set) return COLLECTION_BYTES;
-  return isPlainRecord(value) ? RECORD_BYTES : PLAIN_BYTES;
-};
 
 const openable = (value: unknown): boolean => typeof value === 'string'
   || (isObject(value) && (Array.isArray(value) || value instanceof Map || value instanceof Set || isBytes(value) || isPlainRecord(value)));
@@ -295,27 +283,32 @@ export function weighValue(value: unknown, limit: SliceBudget, visited?: { nodes
   while (stack.length > 0) {
     const next = stack.pop();
     nodes++;
-    bytes += valueBytes(next);
     if (visited) visited.nodes++;
-    if (isObject(next)) {
-      if (Array.isArray(next)) {
-        if (over(stack.length + next.length)) return null;
-        for (let at = 0; at < next.length; at++) stack.push(next[at]);
-      } else if (next instanceof Map) {
-        if (over(stack.length + 2 * next.size)) return null;
-        for (const [key, item] of next) stack.push(key, item);
-      } else if (next instanceof Set) {
-        if (over(stack.length + next.size)) return null;
-        for (const item of next) stack.push(item);
-      } else if (isPlainRecord(next)) {
-        for (const key in next) {
-          if (!own(next, key)) continue;
-          bytes += textBytes(key);
-          stack.push(next[key]);
-          if (over(stack.length)) return null;
-        }
+    if (typeof next === 'string') bytes += textBytes(next);
+    else if (typeof next === 'bigint') bytes += bigintBytes(next);
+    else if (!isObject(next)) bytes += PLAIN_BYTES;
+    else if (Array.isArray(next)) {
+      bytes += LIST_BYTES + SLOT_BYTES * next.length;
+      if (over(stack.length + next.length)) return null;
+      for (let at = 0; at < next.length; at++) stack.push(next[at]);
+    } else if (next instanceof ArrayBuffer) bytes += BUFFER_BYTES + next.byteLength;
+    else if (ArrayBuffer.isView(next)) bytes += VIEW_BYTES + next.buffer.byteLength;
+    else if (next instanceof Map) {
+      bytes += COLLECTION_BYTES;
+      if (over(stack.length + 2 * next.size)) return null;
+      for (const [key, item] of next) stack.push(key, item);
+    } else if (next instanceof Set) {
+      bytes += COLLECTION_BYTES;
+      if (over(stack.length + next.size)) return null;
+      for (const item of next) stack.push(item);
+    } else if (isPlainRecord(next)) {
+      bytes += RECORD_BYTES;
+      for (const key of Object.keys(next)) {
+        bytes += textBytes(key);
+        stack.push(next[key]);
+        if (over(stack.length)) return null;
       }
-    }
+    } else bytes += PLAIN_BYTES;
     if (over(stack.length)) return null;
   }
   return { nodes, bytes };
