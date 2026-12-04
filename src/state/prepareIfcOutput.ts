@@ -116,7 +116,6 @@ export function planOnlyQuestionApplies(
 
 export async function prepareIfcOutput(
   state: GuardState, input: IFCWriteInput, planOnly?: PlanOnlyConfirmation, compute: IfcOutputCompute = computeIfcOutputHere,
-  exportCopy?: true,
 ): Promise<IfcOutput> {
   if (planOnly) {
     if (!spendPlanOnlyConfirmation(planOnly) || input.writeMode !== 'planOnly'
@@ -126,5 +125,5 @@ export async function prepareIfcOutput(
   if (ifcFullWriteBlocked(state)) throw new IfcWriteBlockedError();
   if (!hasForeignContent(state.ifcSource)) return compute({ kind: 'writer', input });
   if (input.writeMode !== 'merge') throw new IfcWriteBlockedError();
-  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true, ...(exportCopy ? { exportCopy } : {}) });
+  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true });
 }
