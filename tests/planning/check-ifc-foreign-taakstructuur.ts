@@ -8,6 +8,7 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { followActivation } from './openingActivation';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -154,6 +155,7 @@ const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () =>
   return instance;
 } });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+const activation = await followActivation(app, worker);
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
@@ -193,7 +195,7 @@ try {
       return await invoke(...args);
     } catch (error) { failure = error; throw error; }
   };
-  assert.ok(await worker.bindOpeningSource!(document, source));
+  assert.ok(await activation.proof());
   await app.getState().saveFile();
   if (failure) throw failure;
   assert.ok(!first && port.requests.some(request => 'taskStructure' in request));
@@ -212,6 +214,7 @@ try {
 } finally {
   internals.invoke = invoke;
   unregister();
+  activation.stop();
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { force: true, recursive: true });
@@ -245,6 +248,7 @@ try {
   installFakeRecoveryIndexedDb({ onRead: (_store, _method, value) => hydrate(value) });
   const browserWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
   const { store } = createAppStoreContext({ ifcSaveCompute: browserWorker.compute, scanIfcForSave: browserWorker.scanIfcForSave });
+  const browserActivation = await followActivation(store, browserWorker);
   const tracker = new RecoveryDeltaTracker();
   const documents = () => store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
   const serialize = async (source: ReturnType<typeof documents>[number]['source']) => {
@@ -267,7 +271,7 @@ try {
     const start = store.getState();
     const { activeDocumentId: id } = start;
     assert.equal(start.documents.length, 2);
-    assert.equal(await browserWorker.bindOpeningSource!(id, start.ifcSource!), true);
+    assert.equal(await browserActivation.proof(), true);
     const task = start.tasks.find(t => t.id === fixture.taskId)!;
     start.moveTask(task.id, task.parentId, 0);
     const expected = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), start.ifcSource!);
@@ -293,7 +297,7 @@ try {
     assert.equal(file.byteLength, expected.bytes.byteLength);
     assert.equal(file.some((byte, position) => byte !== expected.bytes[position]), false);
     console.log('OK browservervanging: twee snapshots duurzaam vóór close, met herstel bij een afgeknot doel');
-  } finally { unregister(); browserWorker.dispose(); await clearRecovery(); }
+  } finally { unregister(); browserActivation.stop(); browserWorker.dispose(); await clearRecovery(); }
 }
 
 checkVoltooid();
