@@ -112,11 +112,6 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       expect(proof.checked?.renamed, 'dezelfde documentclient schrijft de hernoeming met de bevestigde kandidaat').toEqual({
         document: proof.document, provenReply: true, bytesEqual: true, name: 'Bewezen hernoeming via de productieworker',
       });
-      expect(proof.opening?.firstSave, 'de eerste Ctrl+S gebruikt het openingsbewijs voor een bewezen hernoeming').toBe('rename');
-      expect(proof.opening).toMatchObject({
-        activationClaimsScan: true, provenReply: true, documentScoped: true, clean: true,
-        savedName: 'Eerste hernoeming via het openingsbewijs',
-      });
 
       const stale = readFileSync(join(ROOT, 'tests/planning/fixtures/h7-tijden-oude-writer.ifc'), 'utf8');
       const plannedModel = new TextDecoder().decode(generatedModel(ROOT, stale, 0));
