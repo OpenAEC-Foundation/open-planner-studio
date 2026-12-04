@@ -772,15 +772,6 @@ export class StepIndex {
   }
 }
 
-export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
-  'count', 'entityCount', 'lineEnding', 'danglingRefCount',
-  'kind', 'indexesBytes', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
-  'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
-  'argTokens', 'tokenText',
-]);
-
 const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCPROPERTYSET: 2,
   IFCPROPERTYSETTEMPLATE: 2,

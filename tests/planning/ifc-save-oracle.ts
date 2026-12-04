@@ -83,6 +83,32 @@ async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnTy
   }
   assert('result' in response && response.result.kind === 'merge');
   assert.equal(response.result.prepared.source.renameProof?.checked, 'full');
+  return response.result.prepared;
+}
+
+async function saveDeferred(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>) {
+  const { mirrors } = prepared;
+  const { response, transfer } = await handleIfcSaveRequest({
+    id: 3, job: { kind: 'merge', document, openingSha256: source.sha256, input: { ...input, writeMode: 'merge' },
+      checkRename: true, placeThenPrepare: true },
+  }, mirrors, true);
+  assert('result' in response && response.result.kind === 'merge-append', JSON.stringify(response));
+  assert.equal(response.result.appendPrefix, source.chunkStarts[source.chunkStarts.length - 2]);
+  assert.deepEqual(transfer, [response.result.bytes.buffer]);
+  assert(mirrors.pendingAppends.has(document));
+  const { appendPrefix, bytes, sha256 } = structuredClone(response.result, { transfer });
+  const placed = new Uint8Array(appendPrefix + bytes.length);
+  placed.set(source.bytes.subarray(0, appendPrefix));
+  placed.set(bytes, appendPrefix);
+  assert.equal(createHash('sha256').update(placed).digest('hex'), sha256);
+  const completed = await handleIfcSaveRequest({ id: 4, completeAppend: { document, sha256 } }, mirrors, true);
+  assert('appendSource' in completed.response, JSON.stringify(completed.response));
+  assert.equal(completed.response.appendSource.sha256, sha256);
+  assert(!mirrors.pendingAppends.has(document));
+  const reference = await save(input, source, prepared);
+  assert.deepEqual(placed.subarray(0, appendPrefix), reference.bytes.subarray(0, appendPrefix));
+  assert.deepEqual(placed, reference.bytes);
+  console.log('OK uitgestelde merge-append: modelprefix, plaatsing, vingerafdruk en bronmetadata kloppen');
 }
 
 function modelBytes(name: Sample['model']): Buffer {
@@ -97,7 +123,7 @@ function modelBytes(name: Sample['model']): Buffer {
   return kitBytes;
 }
 
-async function generated({ seed, model: name, tasks, resources, forms, edits }: Sample) {
+async function generated({ seed, model: name, tasks, resources, forms, edits }: Sample, deferred = false) {
   reseed(seed);
   const model = modelBytes(name);
   const bytes = forms.includes('crlf') || forms.includes('bom')
@@ -126,7 +152,9 @@ async function generated({ seed, model: name, tasks, resources, forms, edits }: 
     const chosen = candidates[(seed + i * 19) % candidates.length];
     edited = await applyEdit(chosen, edited);
   }
-  await save(edited, source, await prepareSource(source));
+  const prepared = await prepareSource(source);
+  if (deferred) await saveDeferred(edited, source, prepared);
+  else await save(edited, source, prepared);
 }
 
 const fingerprint = (error: unknown) => error instanceof MergeNeedsPhase2Error
@@ -200,6 +228,9 @@ if (replay) {
   await generated(input);
   console.log(`OK IFC-opslaggeval ${JSON.stringify(input)}`);
 } else {
+  if (!process.env.OPS_IFC_ORACLE_LEGACY_SEED) {
+    await generated({ seed: 804, model: models[0], tasks: 8, resources: 0, forms: [], edits: 1 }, true);
+  }
   if (process.env.OPS_IFC_ORACLE_SKIP_LEGACY !== '1') await regressions(deadline);
   const count = process.env.OPS_IFC_ORACLE_LEGACY_SEED ? 0 : Number(process.env.OPS_IFC_ORACLE_CASES ?? 6);
   for (let n = 0; n < count; n++) {

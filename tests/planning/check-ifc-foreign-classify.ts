@@ -31,7 +31,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
-  COMPLEX_TYPE, STEP_INDEX_FIELDS, StepIndex, StepScanError, scanStep, type StepScanReason,
+  COMPLEX_TYPE, StepIndex, StepScanError, scanStep, type StepScanReason,
 } from '@/services/ifc/foreign/stepScanner';
 import {
   REGISTER_PSET_NAMES, classOf, classify, isOwnAssignmentKey, type ChunkClass, type Classification,
@@ -369,6 +369,14 @@ for (const r of REFUSALS) {
 
 // ── 2. De indeling leest alleen de velden van de index ─────────────────────────────────────────────────────────
 {
+  const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
+    'count', 'entityCount', 'lineEnding', 'danglingRefCount',
+    'kind', 'indexesBytes', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
+    'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
+    'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+    'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
+    'argTokens', 'tokenText',
+  ]);
   const sample = scanStep(new Uint8Array(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'))));
   const touched = new Set<string>();
   const proxy = new Proxy(sample, {
