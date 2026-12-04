@@ -152,7 +152,7 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       const rows = projection.rows.map(row => row === changed ? { ...changed, line: changed.line.replace(/,#\d+\);$/, ',#190000);') } : row);
       assert.equal(await placeVerifiedOwnedRows(provedSource, cached, index, input, { ...projection, rows }, 'calendars', false), undefined);
     }
-    assert.ok(await worker.prepareRename!(before.activeDocumentId, source), scenario);
+    assert.ok(await worker.bindOpeningSource!(before.activeDocumentId, source), scenario);
     const output = await worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, before.activeDocumentId);
     assert.equal(output.prepared?.source.renameProof?.checked, 'calendars', scenario);
     assert.ok(port.requests.some(request => 'calendars' in request), scenario);
@@ -166,8 +166,7 @@ const filepath = join(directory, 'kalender.ifc');
 const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
-const port = new InProcessWorker();
-const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
@@ -181,7 +180,7 @@ try {
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   const start = store.getState(), document = start.activeDocumentId;
-  assert.ok(await worker.prepareRename!(document, start.ifcSource!));
+  assert.ok(await worker.bindOpeningSource!(document, start.ifcSource!));
   const calendar = start.calendars.find(value => value.name === extra.name)!;
   start.updateCalendar(calendar.id, { workStartHour: 9, hoursPerDay: 7 });
   let recovered = false, failure: unknown;

@@ -185,16 +185,16 @@ function tellendeOpeningsscan(source: IfcSource) {
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'ongepland-worker.ifc', content: '', bytes: rawModel, ref: null });
     const { activeDocumentId, ifcSource } = store.getState();
-    assert.ok(ifcSource && worker.hasOpeningScan!(ifcSource.bytes));
-    assert.equal(await worker.prepareRename!(activeDocumentId, ifcSource), false);
+    assert.ok(ifcSource);
+    assert.equal(await worker.bindOpeningSource!(activeDocumentId, ifcSource), false);
     const preparations = () => (port.requests as IfcSaveWorkerRequest[])
-      .flatMap(request => 'prepareRename' in request ? [request.prepareRename] : []);
+      .flatMap(request => 'bindOpening' in request ? [request.bindOpening] : []);
     assert.equal(preparations().length, 1, 'een ongepland model maakt geen bewaakte openingsplanning');
     const [opening] = preparations();
-    assert.ok(opening.onlyWritten && opening.opening !== undefined);
-    const kept = port.mirrors.renames.get(activeDocumentId)?.mergeSourceScan;
+    assert.ok(opening.opening > 0 && !('bytes' in opening.source));
+    const kept = port.mirrors.sourceScans.get(activeDocumentId);
     assert.ok(kept && kept.sha256 === ifcSource.sha256);
-    assert.equal(port.mirrors.opened, undefined);
+    assert.equal(port.mirrors.openings.size, 0);
     const state = store.getState();
     state.applyProjectEdit({
       ...input, project: { ...input.project, id: state.project.id, calendarId: state.calendar.id },
@@ -209,20 +209,15 @@ function tellendeOpeningsscan(source: IfcSource) {
     await store.getState().openOpenedFile({ name: 'ongepland-heropend.ifc', content: '', bytes: written, ref: null });
     const reopened = store.getState();
     assert.equal(reopened.tasks.length, input.tasks.length);
-    assert.ok(await worker.prepareRename!(reopened.activeDocumentId, reopened.ifcSource!));
-    assert.ok(port.mirrors.renames.get(reopened.activeDocumentId)?.confirmed?.index.taskStructure);
-    assert.deepEqual(preparations().map(preparation => preparation.onlyWritten), [true, true]);
+    assert.ok(await worker.bindOpeningSource!(reopened.activeDocumentId, reopened.ifcSource!));
+    assert.equal(preparations().length, 2);
     const task = reopened.tasks[0];
     reopened.updateTask(task.id, { name: 'Volgende bewerking' });
     const next = buildWriteIFCInput(store.getState(), 'merge');
     const source = reopened.ifcSource!;
-    const key = { document: reopened.activeDocumentId, sha256: source.sha256, schemaName: source.schemaName };
-    const intent = taskSaveIntent(source.opened!, next);
-    assert.ok(intent?.kind === 'rename');
-    const rename = (await handleIfcSaveRequest({ id: 805, rename: { ...key, edit: intent.edit } }, port.mirrors)).response;
-    const proven = 'result' in rename ? rename
-      : (await handleIfcSaveRequest({ id: 806, planning: { ...key, input: next } }, port.mirrors)).response;
-    assert.ok('result' in proven, 'de volgende bewerking verlaat de bewaakte writer');
+    const output = await worker.compute({ kind: 'merge', checkRename: true, source, input: next }, undefined, reopened.activeDocumentId);
+    assert.ok(output.prepared?.source.renameProof && output.prepared.source.renameProof.checked !== 'full',
+      'de volgende bewerking verlaat de bewaakte writer');
   } finally {
     worker.dispose();
   }
@@ -236,40 +231,26 @@ const changeProof = (file: Uint8Array, replace: (whole: string, version: string,
 };
 
 async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
-  let submitStampCheck: (() => void) | undefined;
-  class PausedStampCheck extends InProcessWorker {
-    override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
-      const request = message as IfcSaveWorkerRequest;
-      if (viaStamp && 'prepareRename' in request && request.prepareRename.onlyWritten) {
-        submitStampCheck = () => super.postMessage(message, options);
-      } else super.postMessage(message, options);
-    }
-  }
-  const port = new PausedStampCheck();
-  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  const ports: InProcessWorker[] = [];
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+    const port = new InProcessWorker();
+    ports.push(port);
+    return port;
+  } });
+  const commands = () => ports.flatMap(port => port.requests as IfcSaveWorkerRequest[]);
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'model-na-opslag.ifc', content: '', bytes: file, ref: null });
     const state = store.getState(), source = state.ifcSource!;
-    const ready = worker.prepareRename!(state.activeDocumentId, source);
-    if (!viaStamp) {
-      assert.ok(await ready);
-      assert.equal(port.mirrors.renames.get(state.activeDocumentId)?.confirmed?.fromOpen, true, 'Oude of gewijzigde stempel vereist de volledige heropening');
-      return;
-    }
-    await Promise.resolve();
-    assert.ok(submitStampCheck);
+    const ready = await worker.bindOpeningSource!(state.activeDocumentId, source);
+    assert.equal(ready, viaStamp);
+    if (!ready) return;
     const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
     state.updateTask(task.id, { name: task.name + ' aangepast' });
     const input = buildWriteIFCInput(store.getState(), 'merge');
-    const saving = worker.compute({ kind: 'merge', input, source, checkRename: true, keepRenameCandidate: true }, undefined, state.activeDocumentId);
-    assert.equal(port.terminated, false, 'Opslag houdt het korte stempelonderzoek in stand');
-    assert.ok(port.requests.every(request => !('job' in request) && !('rename' in request)));
-    submitStampCheck();
-    assert.ok(await ready);
-    assert.equal(port.mirrors.renames.get(state.activeDocumentId)?.confirmed?.fromOpen, false, 'Geldige stempel bewijst de gelezen bytes');
-    const result = await saving;
+    const result = await worker.compute({ kind: 'merge', input, source, checkRename: true, keepRenameCandidate: true },
+      undefined, state.activeDocumentId);
     assert.equal(result.prepared?.source.renameProof?.checked, 'rename', 'De eerste bewerking na heropenen gebruikt het bronbewijs');
     const saved = result.prepared!.bytes;
     assert.equal(new TextDecoder().decode(saved.subarray(0, Buffer.byteLength(prefix))), prefix);
@@ -309,7 +290,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const end = scan.index.end(scan.classification.classes.lastIndexOf(1));
     assert.equal(afterStamp[2], createHash('sha256').update(next.bytes.subarray(start, end)).digest('hex'));
 
-    const requestCount = port.requests.length;
+    const requestCount = commands().length;
     state.updateTask(task.id, { name: 'Naam met projectwijziging' });
     state.setProject({ name: 'Gewijzigde projectnaam' });
     const combined = buildWriteIFCInput(store.getState(), 'merge');
@@ -317,8 +298,8 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const afterCombined = (await worker.compute({ kind: 'merge', input: combined, source: next.source, checkRename: true, keepRenameCandidate: true },
       undefined, state.activeDocumentId)).prepared;
     assert.equal(afterCombined?.source.renameProof?.checked, 'planning');
-    assert.ok(port.requests.slice(requestCount).some(request => 'planning' in request));
-    assert.ok(port.requests.slice(requestCount).every(request => !('job' in request)));
+    assert.ok(commands().slice(requestCount).some(request => 'planning' in request));
+    assert.ok(commands().slice(requestCount).every(request => !('job' in request)));
     assert.equal(Buffer.compare(afterCombined!.bytes.subarray(0, Buffer.byteLength(prefix)), new TextEncoder().encode(prefix)), 0);
     const reopened = await readIfcBytes(afterCombined!.bytes);
     assert.equal(reopened.tasks.find(value => value.id === task.id)?.name, 'Naam met projectwijziging');
@@ -346,8 +327,6 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const code = state.addActivityCodeType('Modelcode');
     state.setTaskActivityCode(task.id, code, state.addActivityCodeValue(code, { code: 'A' }));
     const catalog = buildWriteIFCInput(store.getState(), 'merge');
-    const workerSource = port.mirrors.renames.get(state.activeDocumentId)?.confirmed;
-    assert.ok(workerSource);
     const final = (await worker.compute({ kind: 'merge', input: catalog, source: afterCombined!.source, checkRename: true },
       undefined, state.activeDocumentId)).prepared;
     assert.equal(final?.source.renameProof?.checked, 'planning', 'Nieuwe kalender, taaktype en code krijgen bewezen STEP-records.');
@@ -358,7 +337,9 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.equal(catalogBack.tasks.find(value => value.id === task.id)?.customTaskTypeId, 'model-type');
     assert.ok(catalogBack.activityCodeTypes?.some(value => value.name === 'Modelcode'));
 
-    const { source: base, index: layout } = workerSource;
+    const retained = commands().findLast(request => 'planning' in request);
+    assert.ok(retained && 'planning' in retained);
+    const { source: base, index: layout } = retained.planning;
     const { scan: scanned } = tellendeOpeningsscan(base);
     const original = scanned.index;
     const projected = projectOwnedInput(base, layout, layout.taskStructure!, original, catalog,
@@ -375,12 +356,12 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
   } finally { worker.dispose(); }
 }
 
-let enteringFull!: (onlyGuarded: boolean) => void;
-const askedForFull = new Promise<boolean>(resolve => { enteringFull = resolve; });
+let enteringFull!: () => void;
+const askedForFull = new Promise<void>(resolve => { enteringFull = resolve; });
 class WaitingForFullProof extends InProcessWorker {
   override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
     const request = message as IfcSaveWorkerRequest;
-    if ('prepareRename' in request && !request.prepareRename.onlyWritten) { enteringFull(request.prepareRename.onlyGuarded === true); return; }
+    if ('bindOpening' in request) { enteringFull(); return; }
     super.postMessage(message, options);
   }
 }
@@ -396,18 +377,34 @@ try {
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'model-zonder-stempel.ifc', content: '', bytes, ref: null });
   const state = store.getState(), source = state.ifcSource!;
-  const ready = earlyWorker.prepareRename!(state.activeDocumentId, source);
-  assert.equal(await askedForFull, true, 'De volledige voorbereiding herhaalt het eerdere stempelonderzoek niet');
+  const ready = earlyWorker.bindOpeningSource!(state.activeDocumentId, source);
+  await askedForFull;
   const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
   state.updateTask(task.id, { name: task.name + ' vroeg' });
   const input = buildWriteIFCInput(store.getState(), 'merge');
   const result = await earlyWorker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, state.activeDocumentId);
-  assert.ok(pendingPort.terminated, 'Opslag wacht niet op de volledige openingsvoorbereiding');
+  assert.ok(pendingPort.terminated, 'Opslag zonder beschikbaar bewijs wacht niet op de openingsbinding');
   assert.equal(await ready, false);
   assert.equal(result.prepared?.source.renameProof?.checked, 'full');
   assert.equal((await readIfcBytes(result.prepared!.bytes)).tasks.find(value => value.id === task.id)?.name, task.name + ' vroeg');
 } finally { earlyWorker.dispose(); }
 
+async function placeFixturePlanning(file: Uint8Array): Promise<Uint8Array> {
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'model-voor-planningsopslag.ifc', content: '', bytes: file, ref: null });
+  const state = store.getState(), source = state.ifcSource!;
+  const task = state.tasks.find(value => !value.childIds.length)!;
+  state.updateTask(task.id, { description: 'Geplaatste planning' });
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: state.activeDocumentId, source,
+    input, checkRename: true, keepRenameCandidate: true } }, new WorkerMirrors());
+  assert('result' in response && response.result.kind === 'merge');
+  assert(carriesPlanningStamp(response.result.prepared.bytes));
+  return response.result.prepared.bytes;
+}
+
+const stampedFixture = await placeFixturePlanning(bytes);
 for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging'] as const) {
   reseed(804);
   const port = new InProcessWorker();
@@ -415,10 +412,10 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-    await store.getState().openOpenedFile({ name: 'gebouwmodel.ifc', content: '', bytes, ref: null });
+    await store.getState().openOpenedFile({ name: 'gebouwmodel.ifc', content: '', bytes: stampedFixture, ref: null });
     const before = store.getState(), source = before.ifcSource!;
     assert.ok(source.buildingModel, 'Het gebouwmodel opent via de bytes-route');
-    assert.ok(await worker.prepareRename!(before.activeDocumentId, source), 'O0 voor het gebouwmodel');
+    assert.ok(await worker.bindOpeningSource!(before.activeDocumentId, source), 'Gestempeld openingsbewijs voor het gebouwmodel');
     const task = before.tasks.find(value => value.id === 'bm-leaf-0')!;
     let expected = 'task-structure';
     if (action === 'duur en F5') {
@@ -436,32 +433,10 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     const edited = buildWriteIFCInput(store.getState(), 'merge');
     assert.equal(taskSaveIntent(source.opened!, edited)?.kind, expected, JSON.stringify(describeIfcEdits(source.opened!, edited).map(edit => edit.path).slice(0, 15)));
     const guarded = await prepareIfcWrite(edited, source);
-    if (action === 'duur en F5') {
-      const { scan, hits } = tellendeOpeningsscan(source);
-      await prepareIfcWrite(source.opened!, source, undefined, undefined, { sourceScan: scan, checkRename: true, prepareRenameBaseline: true });
-      const again = structuredClone({ ...source, bytes: undefined });
-      const inputAfterOpening = { ...again, bytes: source.bytes };
-      const cold = tellendeOpeningsscan(inputAfterOpening);
-      const BeforeDate = Date, writtenAt = Date.now() + 2000;
-      class LaterDate extends BeforeDate {
-        constructor(...args: unknown[]) {
-          if (args.length) super(...args as [number]); else super(writtenAt);
-        }
-        static now() { return writtenAt; }
-      }
-      globalThis.Date = LaterDate as DateConstructor;
-      try {
-        const before = hits();
-        const warmed = await prepareIfcWrite(edited, inputAfterOpening, undefined, undefined, { sourceScan: scan, checkRename: true });
-        const coldWrite = await prepareIfcWrite(edited, inputAfterOpening, undefined, undefined, { sourceScan: cold.scan, checkRename: true });
-        assert.deepEqual(warmed.bytes, coldWrite.bytes, 'Hergebruik van O0 verandert de latere schrijfklok of bytes niet');
-        assert.ok(hits() - before < cold.hits(), `De bewaarde O0 slaat het bron-idplan over (${hits() - before} tegenover ${cold.hits()})`);
-      } finally { globalThis.Date = BeforeDate; }
-    }
     const fast = await worker.compute({ kind: 'merge', input: edited, source, checkRename: true }, undefined, before.activeDocumentId);
     assert.equal(fast.prepared?.source.renameProof?.checked, expected, action);
     const saved = fast.prepared!.bytes;
-    assert.deepEqual(mergeProblems(bytes, changeProof(saved, () => '')), [], action);
+    assert.deepEqual(mergeProblems(changeProof(stampedFixture, () => ''), changeProof(saved, () => '')), [], action);
     assert.equal(new TextDecoder().decode(saved.subarray(0, Buffer.byteLength(prefix))), prefix, action);
     const reopened = await readIfcBytes(saved), oracle = await readIfcBytes(guarded.bytes);
     assert.deepEqual(reopened.tasks, oracle.tasks, action);
@@ -500,7 +475,7 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
       assert.ok('result' in response && response.result.kind === 'merge');
       const written = response.result.prepared;
       assert.equal(written.source.renameProof?.checked, 'full');
-      assert.deepEqual(mergeProblems(bytes, changeProof(written.bytes, () => '')), []);
+      assert.deepEqual(mergeProblems(changeProof(stampedFixture, () => ''), changeProof(written.bytes, () => '')), []);
       await checkOpeningProof(written.bytes, true);
       await checkOpeningProof(changeProof(written.bytes, (whole, _version, digest) => whole.replace(digest,
         (digest[0] === '0' ? '1' : '0') + digest.slice(1))), false);
@@ -560,9 +535,9 @@ const latinWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: 
 try {
   const { store: latinStore } = createAppStoreContext({ ifcSaveCompute: latinWorker.compute, scanIfcForSave: latinWorker.scanIfcForSave });
   latinStore.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-  await latinStore.getState().openOpenedFile({ name: 'gebouwmodel-latin1.ifc', content: '', bytes: latinHeader, ref: null });
+  await latinStore.getState().openOpenedFile({ name: 'gebouwmodel-latin1.ifc', content: '', bytes: await placeFixturePlanning(latinHeader), ref: null });
   const state = latinStore.getState(), source = state.ifcSource!;
-  assert.ok(await latinWorker.prepareRename!(state.activeDocumentId, source));
+  assert.ok(await latinWorker.bindOpeningSource!(state.activeDocumentId, source));
   const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
   state.addTask({ name: 'Taak met vreemde kop', parentId: task.parentId, position: { anchorId: task.id, where: 'below' } });
   const edited = buildWriteIFCInput(latinStore.getState(), 'merge');
@@ -581,8 +556,11 @@ await store.getState().openOpenedFile({ name: 'ouder-gebouwmodel.ifc', content: 
 const older = store.getState().ifcSource!;
 assert.ok(older.buildingModel && older.opened);
 let checkLegacyRelation: (() => Promise<void>) | undefined;
-await prepareIfcWrite(older.opened, older, undefined, undefined, {
-  checkRename: true, prepareRenameBaseline: true,
+const oldTasks = older.opened.tasks;
+const renamedOld = { ...older.opened, tasks: oldTasks.map((task, i) => i === oldTasks.length - 1
+  ? { ...task, name: task.name + ' bewaard' } : task) };
+await prepareIfcWrite(renamedOld, older, undefined, undefined, {
+  checkRename: true,
   verifiedRename: (out, index, classification) => {
     const source = out.source;
     const input = source.opened!;

@@ -19,8 +19,22 @@ interface OwnedBlock {
 }
 
 type StampDigests = readonly [owned: string, prefix: string, suffix: string, footer: string];
-const checkedStamps = new WeakMap<Uint8Array, { readonly block: OwnedBlock; readonly digests: StampDigests; readonly text: string;
-  readonly mixed?: string }>();
+export interface PlanningStampReceipt {
+  readonly block: OwnedBlock;
+  readonly digests: StampDigests;
+  readonly text: string;
+  readonly mixed?: string;
+}
+const checkedStamps = new WeakMap<Uint8Array, PlanningStampReceipt>();
+
+export function withPlanningStampReceipt(index: RenameIndex, bytes: Uint8Array): RenameIndex {
+  const receipt = checkedStamps.get(bytes);
+  return receipt ? { ...index, stampReceipt: receipt } : index;
+}
+
+export function reusePlanningStampReceipt(bytes: Uint8Array, receipt: PlanningStampReceipt | undefined): void {
+  if (receipt && footer(bytes, receipt.block.tail)?.claim?.[0] === receipt.text) checkedStamps.set(bytes, receipt);
+}
 
 export const hasCheckedPlanningStamp = (bytes: Uint8Array): boolean => checkedStamps.has(bytes);
 export const carriesPlanningStamp = (bytes: Uint8Array): boolean => decode.decode(bytes.subarray(-1024)).includes(`/*${TAG} `);

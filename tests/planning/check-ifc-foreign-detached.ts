@@ -237,7 +237,7 @@ await check('losgemaakte stukken blijven beschikbaar voor Ctrl+Z terwijl de gesc
   const written = first.result.prepared;
   assert(written.source.detached?.pieces.size, 'dezelfde sessie krijgt de herstelstukken');
   assert.equal(written.source.renameProof, undefined, 'dezelfde sessie blijft achter de bewaakte writer');
-  assert.equal(mirrors.renames.get(document)?.confirmed, undefined, 'de werkermirror neemt geen sessiebewijs aan');
+  assert.equal(first.result.candidate, undefined, 'de worker geeft geen sessiebewijs terug');
   assert(carriesPlanningStamp(written.bytes), 'de bestandsbytes krijgen een apart bewijs');
 
   const { store: fresh } = await openInStore(written.bytes);
@@ -245,15 +245,15 @@ await check('losgemaakte stukken blijven beschikbaar voor Ctrl+Z terwijl de gesc
   assert.equal(reopened.detached, undefined, 'heropenen begint zonder geschiedenis van de eerdere sessie');
   assert(reopened.foreignReferences?.targets.includes(53), 'een bewaarde relatie wijst nog naar de andere taak');
   await handleIfcSaveRequest({ id: 2, scanOpen: reopened.bytes }, mirrors);
-  const { response: ready } = await handleIfcSaveRequest({ id: 3, prepareRename: { document, source: reopened, opening: 2, onlyWritten: true } }, mirrors);
-  assert('renameReady' in ready && ready.renameReady, 'de bewaarde externe verwijzing staat een nieuw bewijs toe');
+  const { response: ready } = await handleIfcSaveRequest({ id: 3, bindOpening: { document, source: reopened, opening: 2 } }, mirrors);
+  assert('openingProof' in ready && ready.openingProof, 'de bewaarde externe verwijzing staat een nieuw bewijs toe');
   const stillLinked = Object.entries(reopened.stepIds).find(([key, id]) => key.startsWith('task:') && id === 53)?.[0];
   assert(stillLinked, 'de andere taak is geladen');
   const current = buildWriteIFCInput(fresh.getState(), 'merge');
   const input2 = { ...current, tasks: current.tasks.map(task => task.id === stillLinked.slice('task:'.length)
     ? { ...task, name: 'Nieuwe naam na heropenen' } : task) };
   const { response: second } = await handleIfcSaveRequest({ id: 4, planning: {
-    document, sha256: reopened.sha256, schemaName: reopened.schemaName, input: input2,
+    document, source: reopened, index: ready.openingProof, fromOpen: true, input: input2,
   } }, mirrors);
   assert('result' in second && second.result.kind === 'merge', 'een hernoeming blijft bewezen');
   const candidate = second.result.prepared;

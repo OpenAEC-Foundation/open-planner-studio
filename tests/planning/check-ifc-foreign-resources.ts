@@ -132,7 +132,12 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+let firstWorker = true;
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const instance = firstWorker ? port : new InProcessWorker();
+  firstWorker = false;
+  return instance;
+} });
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
@@ -146,7 +151,7 @@ try {
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   const start = store.getState(), document = start.activeDocumentId, source = start.ifcSource!;
-  assert.ok(await worker.prepareRename!(document, source));
+  assert.ok(await worker.bindOpeningSource!(document, source));
   const cost = start.resources.find(resource => resource.name === costResource.name)!;
   const assignment = start.assignments.find(item => item.resourceId === cost.id)!;
   start.setAssignmentCost(assignment.id, 72.25);
