@@ -18,6 +18,7 @@ import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, rememberVerifiedSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
+import { packOpeningProof, type OpeningProofProjection } from './openingProofWire';
 import {
   applyInputDelta, MirrorMismatchError, ValueBuilder, WorkerMirrors, type OpeningScan, type InputDelta, type MirroredInput, type SliceOps, type ValueChange,
 } from './writerInputMirror';
@@ -39,7 +40,9 @@ type DiscardAppend = { readonly discardAppend: { readonly document: string; read
 type ForgetOpening = { readonly forgetOpening: number };
 type SourceIdentity = { readonly document: string; readonly source: IfcSource; readonly index: RenameIndex;
   readonly fromOpen?: true; readonly keepRenameCandidate?: true };
-type RenameSaveRequest = { readonly id: number; readonly rename: SourceIdentity & { readonly edit: TaskRename } };
+type RenameSaveRequest = { readonly id: number; readonly rename: (SourceIdentity | {
+  readonly document: string; readonly opening: number; readonly openingSha256: string; readonly keepRenameCandidate?: true;
+}) & { readonly edit: TaskRename } };
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: SourceIdentity & { readonly edit: TaskStructureEdit } };
 type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
@@ -61,6 +64,8 @@ export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | Rename
 
 export { WorkerMirrors } from './writerInputMirror';
 
+type RenameCandidateUpdate = Pick<RenameIndex, 'data' | 'recoveryPlan' | 'stampReceipt' | 'sourceVersion'>;
+
 type CompactMergeWrite = { readonly bytes: Uint8Array; readonly sha256: string; readonly chunkStarts: Uint32Array;
   readonly literalCalendarIds: readonly string[]; readonly recoveryPlan?: PreparedIfcWrite['recoveryPlan']; readonly candidate?: RenameIndex };
 
@@ -69,7 +74,7 @@ export type IfcSaveResult =
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite; readonly candidate?: RenameIndex; readonly appendPrefix?: number }
   | { readonly kind: 'merge-append'; readonly bytes: Uint8Array; readonly appendPrefix: number; readonly sha256: string;
       readonly writeClock: number; readonly recoveryPlan: RecoveryPlanRanges; readonly literalCalendarIds: readonly string[] }
-  | (CompactMergeWrite & ({ readonly kind: 'merge-rename' } | { readonly kind: 'merge-task-time' }))
+  | (CompactMergeWrite & ({ readonly kind: 'merge-rename'; readonly openingCandidate?: RenameCandidateUpdate } | { readonly kind: 'merge-task-time' }))
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
 export type IfcSaveResponse =
@@ -78,7 +83,8 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly classification: IfcxClassification }
   | { readonly id: number; readonly openScan: OpenedForeignScanOutcome; readonly sha256: string }
   | { readonly id: number; readonly appendSource: Omit<IfcSource, 'bytes' | 'opened'>; readonly candidate: RenameIndex }
-  | { readonly id: number; readonly openingProof: RenameIndex | null; readonly retainedSourceScan: boolean }
+  | { readonly id: number; readonly openingProof: RenameIndex | null; readonly retainedSourceScan: boolean;
+    readonly openingProjection?: OpeningProofProjection }
   | { readonly id: number; readonly renameMissing: true }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
@@ -121,11 +127,13 @@ function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
     ...(references ? [references.stepIds, references.groupStart, references.groupSize, references.targetStart, references.targets] : []),
     ...changes.flatMap(change => change.kind === 'gewijzigd' ? [change.oldBytes, change.newBytes] : change.kind === 'teruggezet' ? [change.newBytes] : [change.oldBytes]),
     ...(result.kind === 'merge' ? [...result.prepared.source.detached?.pieces.values() ?? []].map(piece => piece.bytes) : [])];
-  if (result.kind !== 'writer' && result.candidate) {
-    for (const value of Object.values(result.candidate.data)) {
+  const candidate = result.kind === 'writer' ? undefined : result.candidate;
+  const candidateData = candidate?.data ?? (result.kind === 'merge-rename' ? result.openingCandidate?.data : undefined);
+  if (candidateData) {
+    for (const value of Object.values(candidateData)) {
       if (ArrayBuffer.isView(value)) views.push(value as Int32Array);
     }
-    views.push(result.candidate.selection.inD);
+    if (candidate) views.push(candidate.selection.inD);
   }
   return [...new Set(views.map(view => view.buffer as ArrayBuffer))];
 }
@@ -331,13 +339,30 @@ export async function handleIfcSaveRequest(
         mirrors.sourceScans.set(document, { ...scan, authenticatedSource });
         return { response: { id: request.id, openingProof: null, retainedSourceScan: true }, transfer: [] };
       }
-      mirrors.sourceScans.set(document, scan);
       const { readOpeningProof } = await import('./mergeRenameWorker');
-      const index = await readOpeningProof({ ...source, bytes: scan.bytes }, scan).catch(() => undefined);
-      return { response: { id: request.id, openingProof: index ?? null, retainedSourceScan: true }, transfer: [] };
+      const index = await readOpeningProof(authenticatedSource, scan).catch(() => undefined);
+      mirrors.sourceScans.set(document, index ? { ...scan, openingRename: { source: authenticatedSource, index } } : scan);
+      const proof = index && workerInput ? packOpeningProof(index) : { openingProof: index ?? null };
+      return { response: { id: request.id, ...proof, retainedSourceScan: true }, transfer: [] };
     }
     if ('rename' in request) {
-      const result = await runTaskEdit(request.rename, { kind: 'rename', edit: request.rename.edit });
+      const { rename } = request;
+      let identity: SourceIdentity;
+      if ('opening' in rename) {
+        const scan = mirrors.sourceScans.get(rename.document);
+        if (scan?.id !== rename.opening || scan.sha256 !== rename.openingSha256 || !scan.openingRename) {
+          return { response: { id: request.id, renameMissing: true }, transfer: [] };
+        }
+        mirrors.sourceScans.delete(rename.document);
+        identity = { ...scan.openingRename, document: rename.document, fromOpen: true, keepRenameCandidate: rename.keepRenameCandidate };
+      } else identity = rename;
+      const result = await runTaskEdit(identity, { kind: 'rename', edit: rename.edit });
+      if ('opening' in rename && result?.kind === 'merge-rename' && result.candidate) {
+        const { candidate, ...output } = result;
+        const { data, recoveryPlan, stampReceipt, sourceVersion } = candidate;
+        const compact = { ...output, openingCandidate: { data, recoveryPlan, stampReceipt, sourceVersion } };
+        return { response: { id: request.id, result: compact }, transfer: resultTransfer(compact) };
+      }
       return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
         : { response: { id: request.id, renameMissing: true }, transfer: [] };
     }

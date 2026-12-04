@@ -565,6 +565,7 @@ export interface OpeningScan {
   native?: NativeRenameScope | null;
   readonly retainedAppend?: Promise<RetainedRawAppend | undefined>;
   readonly authenticatedSource?: IfcSource;
+  readonly openingRename?: { readonly source: IfcSource; readonly index: import('@/services/ifc/foreign/mergeTaskNameVerification').RenameIndex };
 }
 
 export class WorkerMirrors extends Map<string, MirroredInput> {

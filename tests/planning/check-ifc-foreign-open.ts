@@ -92,15 +92,17 @@ async function main(): Promise<void> {
     const written = await prepareIfcWrite(buildWriteIFCInput(edited, 'merge'), edited.ifcSource!);
     const text = dec(written.bytes).replace('\n#18=IFCSITE', '\n/*' + ' '.repeat(32 * 1024 * 1024) + '*/\n#18=IFCSITE')
       .replace(/END-ISO-10303-21;\s*$/i, '/*OPS-PLANNING-PROOF proef*/\nEND-ISO-10303-21;\n');
-    const input = enc.encode(text);
-    const outcome = scanForeignToOpen(input);
-    if (!outcome.ok || input.length < 32 * 1024 * 1024 || outcome.selection.tasks.length < 2) throw new Error('Groot model met planning ontbreekt.');
-    const independently = selectAppendedPlanning(input);
-    ok('parallel openen: een eigen leesprojectie met dezelfde bytes', independently !== undefined
-      && matchesAppendedPlanning(independently, input, outcome));
+    const unstamped = enc.encode(dec(written.bytes).replace(/\/\*OPS-PLANNING-PROOF [^\r\n]*\*\/\r?\n/g, ''));
     const originalChunks = StepFileGrammar.prototype.runInChunks;
     const originalRun = StepFileGrammar.prototype.run;
-    for (const mismatch of [false, true]) {
+    for (const [input, mismatch] of [
+      [enc.encode(text), false], [enc.encode(text), true], [unstamped, false], [unstamped, true],
+    ] as const) {
+      const outcome = scanForeignToOpen(input);
+      if (!outcome.ok || outcome.selection.tasks.length < 2) throw new Error('Gebouwmodel met planning ontbreekt.');
+      const independently = selectAppendedPlanning(input);
+      ok('parallel openen: een eigen leesprojectie met dezelfde bytes', independently !== undefined
+        && matchesAppendedPlanning(independently, input, outcome));
       const selected = mismatch ? { ...outcome, selection: { ...outcome.selection, tasks: outcome.selection.tasks.slice(1) } } : outcome;
       let authenticate!: () => void;
       const held = new Promise<void>(resolve => { authenticate = resolve; });

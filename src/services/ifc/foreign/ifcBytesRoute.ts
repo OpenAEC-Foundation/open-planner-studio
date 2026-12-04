@@ -113,7 +113,7 @@ export async function readIfcBytesDetailed(
   const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
     && opts.withMergeIndex;
   const scanning = !withComparisonIndex ? opts.scanIfcForSave?.(bytes) : undefined;
-  const reading = scanning && bytes.length >= 32 * 1024 * 1024 ? readPlanningIndependently(bytes, labels, opts).catch(() => undefined) : undefined;
+  const reading = scanning && readPlanningIndependently(bytes, labels, opts).catch(() => undefined);
   const receipt = await scanning;
   const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
   let retained = false;

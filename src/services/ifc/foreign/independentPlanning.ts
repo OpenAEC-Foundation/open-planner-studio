@@ -1,6 +1,5 @@
 import { OPS_APP_VERSION } from '../ifcPsets';
 import { WRITER_ENTITY_TYPES } from '../ifcWriter';
-import { carriesPlanningStamp } from './ownedPlanningStamp';
 import { readerBytes, type ForeignScanResult } from './foreignScan';
 
 const decoder = new TextDecoder();
@@ -48,7 +47,6 @@ function projectContext(text: string, headerEnd: number, planningStart: number):
 }
 
 export function selectAppendedPlanning(bytes: Uint8Array): string | undefined {
-  if (!carriesPlanningStamp(bytes)) return undefined;
   const text = decoder.decode(bytes);
   const data = /^DATA;(?=\r?\n)/m.exec(text.slice(0, 16 * 1024));
   if (!data) return undefined;

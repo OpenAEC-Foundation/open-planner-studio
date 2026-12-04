@@ -54,7 +54,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     const request = this.requests[index]! as Extract<IfcSaveWorkerRequest, { readonly id: number }>;
     const thin = 'job' in request && 'openingSha256' in request.job ? request.job : undefined;
     const rawSource = thin && this.mirrors.sourceScans.get(thin.document)?.authenticatedSource;
-    const processing = handleIfcSaveRequest(request, this.mirrors, thin ? true : undefined);
+    const processing = handleIfcSaveRequest(request, this.mirrors, thin || 'bindOpening' in request ? true : undefined);
     if (during) await during();
     const { response, transfer } = await processing;
     if ('job' in request && !('mirrorMissing' in response)) {

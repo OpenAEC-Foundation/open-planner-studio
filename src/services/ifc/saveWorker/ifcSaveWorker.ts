@@ -15,6 +15,7 @@ import {
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
+import { unpackOpeningProof } from './openingProofWire';
 import {
   encodeInputDelta, textBytes, ValueCursor, weighValue, type InputDelta, type SliceBudget,
 } from './writerInputMirror';
@@ -114,6 +115,7 @@ interface RenameProof {
   readonly source: IfcSource;
   readonly index: RenameIndex;
   readonly fromOpen?: true;
+  readonly opening?: { readonly id: number; readonly generation: number };
 }
 
 interface OpeningBinding {
@@ -332,7 +334,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
               ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
             const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
-            if (intent) {
+            if (intent?.kind === 'rename' && proof.opening?.generation === generation) {
+              answer = await t.ask({ rename: { document, opening: proof.opening.id, openingSha256: proof.source.sha256,
+                edit: intent.edit, keepRenameCandidate: identity.keepRenameCandidate } }, provenResult, { limitMs: timeoutMs(job), stop });
+            }
+            if (intent && (answer === undefined || answer === MIRROR_MISSING)) {
               answer = await t.ask(intent.kind === 'rename'
                 ? { rename: { ...identity, edit: intent.edit } }
                 : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
@@ -408,8 +414,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         }
         const output = outputFromResult(job, answer);
         if (reuseMergeSource && job.kind === 'merge' && job.keepRenameCandidate && document !== undefined
-          && forgets.get(document) === queuedForgets && 'candidate' in answer && answer.candidate && output.prepared) {
-          renameCandidates.set(document, { source: output.prepared.source, index: answer.candidate });
+          && forgets.get(document) === queuedForgets && output.prepared) {
+          const candidate = answer.kind === 'merge-rename' && answer.openingCandidate && proof
+            ? Object.assign(Object.defineProperties({} as RenameIndex, Object.getOwnPropertyDescriptors(proof.index)), answer.openingCandidate)
+            : 'candidate' in answer ? answer.candidate : undefined;
+          if (candidate) renameCandidates.set(document, { source: output.prepared.source, index: candidate });
         }
         return output;
       } catch (error) {
@@ -498,7 +507,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         retainedSourceScans.set(document, source);
       }
       if (!result.openingProof || readyRenames.has(document)) return false;
-      readyRenames.set(document, { source, index: result.openingProof, fromOpen: true });
+      readyRenames.set(document, { source, index: unpackOpeningProof(result.openingProof, result.openingProjection), fromOpen: true, opening });
       return true;
     }).catch(error => {
       stopIfCurrent(current.transport, error as Error);
