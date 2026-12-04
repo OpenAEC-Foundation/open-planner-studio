@@ -178,7 +178,8 @@ export class CalendarEngine {
 
   hasWorkingDays(): boolean {
     return (Array.isArray(this.calendar.workDays) && this.calendar.workDays.length > 0)
-      || this.bounded.some(rule => rule.bands.length > 0);
+      || this.bounded.some(rule => rule.bands.length > 0)
+      || this.workingExceptionDaySet.size > 0;
   }
 
   hasBoundedWorkingTimes(): boolean {

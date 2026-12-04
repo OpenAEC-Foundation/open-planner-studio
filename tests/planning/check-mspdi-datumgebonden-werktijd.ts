@@ -49,7 +49,13 @@ const task: Task = {
   time: createDefaultTaskTime('2026-06-12T15:00', 6, 'hours', calendar),
   constraint: { type: 'SNET', date: '2026-06-12T15:00' },
 };
-const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday, longShift, nightShift, fullDayShift], tasks: [task], sequences: [], resources: [], assignments: [] });
+const saturdayJob: Task = {
+  ...task, id: 'zaterdagklus', name: 'Zaterdagklus', wbsCode: '2', calendarId: onlySaturday.id,
+  time: createDefaultTaskTime('2026-06-12T08:00', 2, 'hours', onlySaturday),
+  constraint: { type: 'SNET', date: '2026-06-12T08:00' },
+};
+const finishOf = (tasks: readonly Task[], name: string) => tasks.find(t => t.name === name)?.time.earlyFinish;
+const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday, longShift, nightShift, fullDayShift], tasks: [task, saturdayJob], sequences: [], resources: [], assignments: [] });
 
 function bandsPerDay(cal: WorkCalendar, dates = Array.from({ length: 30 }, (_, i) => Date.UTC(2026, 5, i + 1))): string[] {
   const engine = new CalendarEngine(cal);
@@ -65,7 +71,8 @@ try {
   const { store } = await openInStore(new TextEncoder().encode(ifc), 'werkzaterdag.ifc', {});
   store.getState().runCPM();
   const opened = store.getState();
-  assert.equal(opened.tasks[0].time.earlyFinish, '2026-06-13T12:00', 'vóór de export eindigt de taak op de werkzaterdag');
+  assert.equal(finishOf(opened.tasks, task.name), '2026-06-13T12:00', 'vóór de export eindigt de taak op de werkzaterdag');
+  assert.equal(finishOf(opened.tasks, saturdayJob.name), '2026-06-20T10:00', 'vóór de export werkt de zaterdagklus op de enige werkzaterdag');
 
   const target = join(dir, 'export.xml');
   const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
@@ -84,6 +91,8 @@ try {
     [{ startDate: '2026-06-20', endDate: '2026-06-20', bands: [{ start: 480, end: 720 }] }],
     'de enige werkzaterdag staat als werkende uitzondering in het bestand',
   );
+  const openedSaturday = opened.calendars.find(c => c.name === onlySaturday.name)!;
+  assert.deepEqual(bandsPerDay(backSaturday), bandsPerDay(openedSaturday), 'de kalender met alleen een werkzaterdag werkt na heropenen alleen op die zaterdag');
   const lateDays = [Date.UTC(2027, 4, 31), Date.UTC(2027, 5, 1), Date.UTC(2027, 5, 2), Date.UTC(2027, 6, 30)];
   const longBack = back.calendars.find(c => c.name === longShift.name);
   const longOpened = opened.calendars.find(c => c.name === longShift.name);
@@ -97,7 +106,8 @@ try {
   assert.equal(lost?.params?.count, 1, 'de nachtploeg die over een hele vrijdag heen loopt, past niet in één dag en wordt gemeld');
   back.runCPM();
   assert.equal(reopened.getState().cpmResult?.error, undefined);
-  assert.equal(reopened.getState().tasks[0].time.earlyFinish, '2026-06-13T12:00', 'na heropenen eindigt de taak nog op de werkzaterdag');
+  assert.equal(finishOf(reopened.getState().tasks, task.name), '2026-06-13T12:00', 'na heropenen eindigt de taak nog op de werkzaterdag');
+  assert.equal(finishOf(reopened.getState().tasks, saturdayJob.name), '2026-06-20T10:00', 'na heropenen werkt de zaterdagklus nog alleen op de werkzaterdag');
 } finally {
   ipc.dispose();
   rmSync(dir, { recursive: true, force: true });

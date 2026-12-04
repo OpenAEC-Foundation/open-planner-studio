@@ -906,7 +906,8 @@ function applyCalendarBody(
   const firstWorkingTime = scalarDay?.firstTime;
   const firstDayBands = scalarDay?.bands;
 
-  if (workDays.length > 0) {
+  const declaredDays = new Set((week ?? []).map(day => day.dayType));
+  if (workDays.length > 0 || [1, 2, 3, 4, 5, 6, 7].every(day => declaredDays.has(day))) {
     calendar.workDays = workDays.sort((a, b) => a - b);
   }
 
