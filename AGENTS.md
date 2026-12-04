@@ -453,8 +453,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   A remembered view choice via a ribbon button or dragging does not belong there.
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
   plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it. After a merge the worker
-  stops as soon as it has no reusable model index. The first retained index sets a 15-second deadline for this worker.
-  At the deadline the current request can finish and the next request uses a fresh worker (knownbug 1936: a worker keeps
+  stops as soon as it has no reusable model index. The worker can retain indexes for 15 seconds from the first one it keeps.
+  When that period runs out, the current request can finish and the next request uses a fresh worker (knownbug 1936: a worker keeps
   the garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The confirmed index is replaced after
   the document commits the matching bytes. Copies and cancelled writes release their candidate. The worker keeps one mirror of the
   writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
