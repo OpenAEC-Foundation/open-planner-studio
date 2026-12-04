@@ -36,9 +36,13 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
   ankerparen, een anker dat afwijkt van de opgeslagen datums en afwijkende `<EarlyStart>`/`<EarlyFinish>`) geven
   lezen, openen, de vastgelegde datums en het verschil daarmee, F5, belasting, export en heropenen de waarden die op
   main zijn vastgelegd (`mspdiHandmatigBase.json`, origin/main e9eb4c5a6); voor de gevolgde taken geven lezen en
-  openen die van main. Meer beweert deze ADR niet.
+  openen die van main. Eén bewuste uitzondering: sinds #1541 schrijft de export het werk per dag langs de werktijd
+  van de taakkalender (zie *Grens*), dus export en heropenen van "ochtendwerk vóór een middagstart" volgen daarna de
+  urenverdeling en de belasting in plaats van de hele werkdagen van main. Meer beweert deze ADR niet.
 - **Schrijven.** De writer zet `<Manual>1` na `<Name>` en `<ManualStart>`/`<ManualFinish>` (`scheduleStart`/
-  `scheduleFinish`) na `<Start>`/`<Finish>`, voor elke handmatige taak: MS Project leest ze ook bij een begonnen taak.
+  `scheduleFinish`) na `<Start>`/`<Finish>`, voor elke handmatige taak, ook een begonnen taak. Dat Microsoft Project
+  die velden leest, ook bij een begonnen taak, is niet getoetst: pas een round trip door Microsoft Project die de
+  taakmodus en de handmatige datums terugzien bevestigt het.
   Dat de velden in het bestand staan, betekent niet dat OPS de taak bij heropenen weer handmatig leest; dat gebeurt
   alleen onder de drie voorwaarden hierboven. Verder schrijft hij alles zoals main.
 - **De exportbelofte.** De verliesmelding vóór de export (`detectXerExportLoss`, categorie `manual-scheduling`)
@@ -50,8 +54,10 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
 - **Getypte tekst.** MS Project laat bij een handmatige taak tekst toe in begin, einde en duur (`<StartText>`,
   `<FinishText>`, `<DurationText>`). OPS kent daar geen plek voor; bij een gevolgde handmatige taak telt het
   importverslag die als `manualScheduleTexts` (melding `msProjectLostManualScheduleTexts`).
-- **Grens.** De verdeling van het werk over de dagen bij een start midden op een werkdag schrijft de writer zoals main
-  dat voor elke taak doet; daar zit een eigen fout in (knownbug 2820), los van handmatige planning.
+- **Grens.** De verdeling van het werk over de dagen schrijft de writer voor elke taak op dezelfde manier, los van
+  handmatige planning. Sinds #1541 (knownbug 2820) loopt die in de urenmodus langs de werktijd van de taakkalender vanaf
+  het begin van de taak, ook bij een start midden op een werkdag: de omkering van wat de lezer doet
+  (`contourPeriodsToDayItems` in `contourIo.ts`).
 
 ## Gevolgen
 
