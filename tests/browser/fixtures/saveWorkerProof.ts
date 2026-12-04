@@ -6,19 +6,13 @@ import { createIfcSaveWorker, defaultCreateIfcSaveWorker } from '@/services/ifc/
 import { handleIfcSaveRequest, type IfcSaveResponse, type IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { runCheckedMerge } from '@/services/ifc/saveWorker/mergeRenameWorker';
 import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
-import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
-import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
-import { runRecoveryTick, serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshot';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { giveSaveWorkerDocumentBases } from '@/state/saveWorkerBase';
-import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { TASK_SLOT, TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
-import { nativeRenameFixture } from '../../planning/ifcNativeRenameFixture';
 
 /** Eén vaste schrijfklok voor beide kanten, zodat dezelfde bytes ook dezelfde seconde hebben. */
 const FIXED_NOW = Date.UTC(2026, 10, 18, 12, 0, 0);
@@ -76,51 +70,6 @@ function observeWorker(workerUrl: string) {
     return port;
   } });
   return { saveWorker, requests, replies };
-}
-
-async function openingWorkerProof(workerUrl: string) {
-  const { saveWorker, requests, replies } = observeWorker(workerUrl);
-  const { store } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute, scanIfcForSave: saveWorker.scanIfcForSave });
-  const unsubscribe = giveSaveWorkerDocumentBases(store, saveWorker, () => {});
-  const tracker = new RecoveryDeltaTracker();
-  const unregisterRecovery = registerRecoveryFlush(async () => {
-    const state = store.getState();
-    await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads()
-      .map(({ id, payload }) => recoverySourceDocument(id, payload, true)), async source => serializeRecoverySnapshot(source));
-  });
-  try {
-    const { data, bytes } = nativeRenameFixture();
-    const root = await navigator.storage.getDirectory();
-    const handle = await root.getFileHandle('openingsbewijs.ifc', { create: true });
-    const writable = await handle.createWritable();
-    await writable.write(new Blob([bytes]));
-    await writable.close();
-    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-    await store.getState().openOpenedFile({ name: handle.name, content: '', bytes, ref: { kind: 'handle', handle } });
-    const { activeDocumentId, ifcSource } = store.getState();
-    if (!ifcSource?.foreign || ifcSource.renameProof) throw new Error('Een geopende bron zonder eerder opslagbewijs is nodig.');
-    const task = data.tasks[0];
-    store.getState().updateTask(task.id, { name: 'Eerste hernoeming via het openingsbewijs' });
-    await store.getState().saveFile();
-    const scan = requests.find(message => 'scanOpen' in message);
-    const binding = requests.find(message => 'bindOpening' in message);
-    const rename = requests.find(message => 'rename' in message);
-    const firstSave = requests.find(message => 'rename' in message || 'job' in message);
-    const placed = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    return {
-      activationClaimsScan: Boolean(scan && binding && binding.bindOpening.opening === scan.id
-        && binding.bindOpening.document === activeDocumentId && !('bytes' in binding.bindOpening.source)),
-      firstSave: firstSave && ('rename' in firstSave ? 'rename' : firstSave.job.kind),
-      provenReply: replies.some(message => 'result' in message && message.result.kind === 'merge-rename'),
-      documentScoped: Boolean(rename && rename.rename.document === activeDocumentId),
-      clean: !store.getState().isDirty,
-      savedName: (await readIfcBytes(placed)).tasks.find(value => value.id === task.id)?.name,
-    };
-  } finally {
-    unregisterRecovery();
-    unsubscribe();
-    saveWorker.dispose();
-  }
 }
 
 async function checkedWorkerProof(workerUrl: string, document: string, job: Extract<IfcSaveJob, { kind: 'merge' }>, taskId: string) {
@@ -227,7 +176,6 @@ async function saveWorkerProof(text: string, coldPlanned = false) {
     main: { sha256: main.prepared.sha256, bytes: await hex(main.prepared.bytes), length: main.prepared.bytes.length },
     document: state.activeDocumentId,
     checked: coldPlanned ? undefined : await checkedWorkerProof(workerUrl, state.activeDocumentId, job, task.id),
-    opening: coldPlanned ? undefined : await onMainThreadWithFixedClock(() => openingWorkerProof(workerUrl)),
     sourceIntact: await hex(state.ifcSource!.bytes) === state.ifcSource!.sha256,
     derivedStart: coldPlanned ? storedEarlyStart(viaWorker.prepared.source, task.id) : undefined,
     expectedDerivedStart: derivedStart,

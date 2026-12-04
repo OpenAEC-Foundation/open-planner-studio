@@ -268,7 +268,7 @@ async function reloadSettingsApp(page: Page): Promise<void> {
 
 type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
 type SaveWorkerTrace = { url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean;
-  posts: SaveWorkerPost[]; mergeRequests: number };
+  posts: SaveWorkerPost[]; mergeRequests: number; requests: { kind: string; document?: string }[] };
 
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
@@ -506,14 +506,15 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         super(url, options);
         if (!String(url).includes('ifcSave.worker')) return;
         const entry: SaveWorkerTrace = { url: String(url), type: options?.type, messages: [], terminated: false, posts: [],
-          mergeRequests: 0 };
+          mergeRequests: 0, requests: [] };
         log.push(entry);
         entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
           const data = event.data as { started?: true; result?: { kind?: string; bytes?: Uint8Array };
-            mirrorMissing?: true; renameMissing?: true };
+            mirrorMissing?: true; renameMissing?: true; openScan?: object; openingProof?: object | null };
           entry.messages.push(data.started ? 'started' : data.result ? `result:${data.result.kind}`
-            : data.mirrorMissing ? 'mirrorMissing' : data.renameMissing ? 'renameMissing' : 'error');
+            : data.mirrorMissing ? 'mirrorMissing' : data.renameMissing ? 'renameMissing' : data.openScan ? 'openScan'
+              : 'openingProof' in data ? (data.openingProof ? 'openingProof' : 'noOpeningProof') : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if (data.result?.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
         });
@@ -521,9 +522,14 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
         type Delta = { base: number | null; version: number };
         type Part = Delta & { index: number };
-        const request = message as { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta }; rename?: object };
+        const request = message as { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
+          rename?: { document: string }; scanOpen?: Uint8Array; bindOpening?: { document: string } };
         const entry = entries.get(this);
         if (entry && (request.job?.kind === 'merge' || request.rename)) entry.mergeRequests++;
+        if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen' });
+        if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document });
+        if (entry && request.rename) entry.requests.push({ kind: 'rename', document: request.rename.document });
+        if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document });
         if (entry && request.seed !== undefined && request.part) {
           entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
           if (request.part.index === 0 && request.part.base === null) entry.messages.push('seed');
@@ -617,6 +623,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     await page.keyboard.press('F5');
     return task;
   };
+
+  // Alleen de aanmaaktijd (de kop, de eigenaarsgeschiedenis, werkplan en werkschema) hangt van het rekenmoment af.
+  const timeLine = /^(FILE_NAME\(|#\d+=IFC(OWNERHISTORY|WORKPLAN|WORKSCHEDULE)\()/;
+  const withoutTime = (text: string) => text.split('\n').map(line => !timeLine.test(line) ? line
+    : line.replace(/'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'/g, "'T'").replace(/^(#\d+=IFCOWNERHISTORY\(.*,)\d+\);$/, '$1T);')).join('\n');
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
   await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
@@ -839,10 +850,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(plain.refusals).toEqual([]);
       expect(plain.file.length).toBe(plainWorker.writerBytes!.length);
       expect(Buffer.from(plain.file).equals(Buffer.from(plainWorker.writerBytes!)), 'het bestand is de bytes van de worker').toBe(true);
-      // Alleen de aanmaaktijd (de kop, de eigenaarsgeschiedenis, werkplan en werkschema) hangt van het rekenmoment af.
-      const timeLine = /^(FILE_NAME\(|#\d+=IFC(OWNERHISTORY|WORKPLAN|WORKSCHEDULE)\()/;
-      const withoutTime = (text: string) => text.split('\n').map(line => !timeLine.test(line) ? line
-        : line.replace(/'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'/g, "'T'").replace(/^(#\d+=IFCOWNERHISTORY\(.*,)\d+\);$/, '$1T);')).join('\n');
       expect(withoutTime(Buffer.from(plain.file).toString('utf8'))).toBe(withoutTime(plain.here));
       expect(Buffer.from(plain.file).toString('utf8')).toContain(`IFCTASK(`);
       expect(await page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration, task.id))
@@ -1107,6 +1114,65 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   }
 
   await page.keyboard.press('Escape');
+  const proofFile = await page.evaluate(async () => {
+    const fixturePath = '/tests/planning/ifcNativeRenameFixture.ts';
+    const { nativeRenameFixture } = await import(/* @vite-ignore */ fixturePath);
+    const { bytes } = nativeRenameFixture() as { bytes: Uint8Array };
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('openingsbewijs.ifc', { create: true });
+    const writer = await handle.createWritable();
+    await writer.write(bytes as BufferSource);
+    await writer.close();
+    await window.__OPS__!.store.getState().openOpenedFile({ name: handle.name, content: '', bytes, ref: { kind: 'handle', handle } });
+    const state = window.__OPS__!.store.getState();
+    return { document: state.activeDocumentId, name: state.filePath, foreign: state.ifcSource?.foreign,
+      saveProof: Boolean(state.ifcSource?.renameProof), task: state.tasks[0].id };
+  });
+  expect(proofFile).toMatchObject({ name: 'openingsbewijs.ifc', foreign: true, saveProof: false });
+  const proofName = 'Hernoemd via het openingsbewijs';
+  const proofCell = page.locator(`[data-grid-data-row="true"][data-grid-row-key="${proofFile.task}"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]`).first();
+  await proofCell.click();
+  await page.keyboard.press('F2');
+  const proofInput = proofCell.locator('input');
+  await expect(proofInput).toBeVisible();
+  await proofInput.fill(proofName);
+  await proofInput.press('Enter');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.name, proofFile.task)).toBe(proofName);
+  await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
+  const fullMerge = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const prepare = '/src/state/prepareIfcOutput.ts', input = '/src/state/ifcSaveInput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    const merged = await computeIfcOutputHere({ kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const firstSaveWorker = (await saveWorkerLog()).find(worker => worker.requests
+    .some(request => request.document === proofFile.document && (request.kind === 'rename' || request.kind === 'merge')))!;
+  const openingScan = firstSaveWorker.requests.map(request => request.kind).lastIndexOf('scanOpen');
+  expect(firstSaveWorker.requests.slice(openingScan), 'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
+    { kind: 'scanOpen' }, { kind: 'bindOpening', document: proofFile.document }, { kind: 'rename', document: proofFile.document },
+  ]);
+  expect(firstSaveWorker.messages.slice(-3)).toEqual(['openScan', 'openingProof', 'result:merge-rename']);
+  expect(firstSaveWorker, 'de eigen modulewerker van de app, gestopt na zijn antwoord').toMatchObject({ type: 'module', terminated: true });
+  const proofSaved = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    return { text: await (await state.fileHandle!.getFile()).text(),
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  });
+  expect(proofSaved.refusals).toEqual([]);
+  expect(proofSaved.text).toContain(`'${proofName}'`);
+  expect(withoutTime(proofSaved.text), 'de hernoeming schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(fullMerge));
+  const proofChooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(proofSaved.text) });
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(proofFile.document);
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.name, proofFile.task)).toBe(proofName);
+
   const ifcxText = await readFile('tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx', 'utf8');
   await page.evaluate(async ({ text }) => {
     const root = await navigator.storage.getDirectory();
