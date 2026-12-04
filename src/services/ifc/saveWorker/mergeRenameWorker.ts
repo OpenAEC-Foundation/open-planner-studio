@@ -58,8 +58,9 @@ function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classific
 }
 
 export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, slot: RenameWorkerSlot): Promise<IfcSaveResult> {
-  const indexBuilders = job.keepRenameCandidate && await Promise.all([
-    import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
+  const indexBuilders = !job.exportCopy && await Promise.all([
+    job.keepRenameCandidate && import('@/services/ifc/foreign/mergeTaskNameVerification'),
+    import('@/services/ifc/foreign/mergeNativeRename'),
   ]);
   const kept = slot.sourceScan;
   const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
@@ -69,15 +70,15 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
     checkRename: true,
     sourceScan,
     verifiedRename: indexBuilders ? (out, index, classification, projection, writtenInput, storedOutput) => {
-      const [{ renameIndex }, { verifyNormalizedOwnedProjection }] = indexBuilders;
+      const [rename, { verifyNormalizedOwnedProjection }] = indexBuilders;
       ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput)
-        ?? renameIndex(index, classification, out.literalCalendarIds);
+        ?? (rename ? rename.renameIndex(index, classification, out.literalCalendarIds) : undefined);
     } : undefined,
   });
   if (ready) {
     const sealed = await stampVerifiedPlanning({ prepared, index: ready });
     prepared = sealed.prepared;
-    if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
+    if (job.keepRenameCandidate && !prepared.source.detached) slot.retain(prepared.source, sealed.index);
   }
   return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
     : { kind: 'merge', prepared };

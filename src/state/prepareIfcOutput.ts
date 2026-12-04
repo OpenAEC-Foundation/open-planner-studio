@@ -20,7 +20,7 @@ export type IfcOutput =
 export type IfcSaveJob =
   | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true;
-      readonly keepRenameCandidate?: true };
+      readonly keepRenameCandidate?: true; readonly exportCopy?: true };
 
 export type IfcOutputCompute = ((job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>) & {
   finishRename?(document: string, source?: IfcSource, discardOnly?: IfcSource): void;
@@ -116,6 +116,7 @@ export function planOnlyQuestionApplies(
 
 export async function prepareIfcOutput(
   state: GuardState, input: IFCWriteInput, planOnly?: PlanOnlyConfirmation, compute: IfcOutputCompute = computeIfcOutputHere,
+  exportCopy?: true,
 ): Promise<IfcOutput> {
   if (planOnly) {
     if (!spendPlanOnlyConfirmation(planOnly) || input.writeMode !== 'planOnly'
@@ -125,5 +126,5 @@ export async function prepareIfcOutput(
   if (ifcFullWriteBlocked(state)) throw new IfcWriteBlockedError();
   if (!hasForeignContent(state.ifcSource)) return compute({ kind: 'writer', input });
   if (input.writeMode !== 'merge') throw new IfcWriteBlockedError();
-  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true });
+  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true, ...(exportCopy ? { exportCopy } : {}) });
 }
