@@ -6,6 +6,7 @@ import { readIndexedIfcEntity } from '../ifcReader';
 import { parseIfcClock } from '../ifcClock';
 import { relationRoles } from '../ifcSlotTables';
 import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
+import { stepStringEnd } from '../stepLexical';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
 import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
@@ -38,6 +39,22 @@ const taskDateSlots = [
   TASKTIME_SLOT.scheduleStart, TASKTIME_SLOT.scheduleFinish, TASKTIME_SLOT.earlyStart, TASKTIME_SLOT.earlyFinish,
   TASKTIME_SLOT.lateStart, TASKTIME_SLOT.lateFinish, TASKTIME_SLOT.statusTime, TASKTIME_SLOT.actualStart, TASKTIME_SLOT.actualFinish,
 ];
+const fileNameHeader = 'FILE_NAME(';
+const nativeFileTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+function sameNativeHeaderLine(actual: string, written: string): boolean {
+  if (actual === written) return true;
+  if (!written.startsWith(fileNameHeader)) return false;
+  const nameEnd = stepStringEnd(written, fileNameHeader.length);
+  const timeStart = nameEnd + 3;
+  const timeEnd = stepStringEnd(written, timeStart - 1);
+  if (nameEnd < 0 || timeEnd < timeStart || actual.slice(0, timeStart) !== written.slice(0, timeStart)
+    || actual.slice(timeEnd) !== written.slice(timeEnd)) return false;
+  const time = actual.slice(timeStart, timeEnd);
+  if (!nativeFileTime.test(time)) return false;
+  const date = new Date(time + 'Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 19) === time;
+}
 
 export interface NativeRenameScope {
   readonly index: StepIndex;
@@ -263,7 +280,8 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
   const written = writeIfcProjection(opened, new Date(seconds * 1000));
   const header = written.header.slice(0, -1).split('\n'), footer = written.footer.slice(1).split('\n');
   if (actual.length !== header.length + entityCount + footer.length || written.lines.length !== foreignAt - first
-    || header.some((line, i) => line !== actual[i]) || footer.some((line, i) => line !== actual[header.length + entityCount + i])) return undefined;
+    || header.some((line, i) => !sameNativeHeaderLine(actual[i], line))
+    || footer.some((line, i) => line !== actual[header.length + entityCount + i])) return undefined;
   for (let i = 0; i < written.lines.length; i++) {
     if (!sameNativeLine(index, first + i, foreignAt, actual[header.length + i], written.lines[i])) return undefined;
   }

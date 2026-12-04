@@ -610,7 +610,7 @@ await checkOpeningProof(unstampedFixture, true);
 const nonCanonicalPlanning = new TextDecoder().decode(unstampedFixture).replace('=IFCTASK(', '=IFCTASK( ');
 assert.notEqual(nonCanonicalPlanning, new TextDecoder().decode(unstampedFixture));
 await checkOpeningProof(new TextEncoder().encode(nonCanonicalPlanning), false);
-for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging'] as const) {
+for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging', 'hernoemen'] as const) {
   reseed(804);
   const port = new InProcessWorker();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
@@ -630,7 +630,10 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     } else if (action === 'verplaatsen') before.moveTask(task.id, task.parentId, 3);
     else if (action === 'toevoegen') before.addTask({ name: 'Nieuwe modeltaak', parentId: task.parentId,
       position: { anchorId: task.id, where: 'below' } });
-    else {
+    else if (action === 'hernoemen') {
+      expected = 'rename';
+      before.updateTask(task.id, { name: 'Hernoemd met bewaarde modelkop' });
+    } else {
       const { id, lagDays } = before.sequences[0];
       assert.ok(before.updateSequence(id, { lagDays: (lagDays ?? 0) + 2 }));
       expected = 'relations';
@@ -648,6 +651,18 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     assert.deepEqual(reopened.sequences, oracle.sequences, action);
     assert.equal(reopened.project.ifcSchema, 'IFC4', action);
     assert.deepEqual(fast.prepared?.source.chunkStarts, reopened.ifcSource?.chunkStarts, action);
+    if (action === 'hernoemen') {
+      assert.ok(carriesPlanningStamp(saved));
+      const { scan } = tellendeOpeningsscan(fast.prepared!.source);
+      const owner = scan.index.refAt(scan.classification.selection.liveSchedules[0], 1);
+      const ownerTime = new Date(Number(scan.index.argTokens(owner)?.[7]) * 1000).toISOString().slice(0, 19);
+      const fileTime = /^FILE_NAME\('[^']*','([^']+)'/m.exec(prefix)?.[1];
+      assert.ok(fileTime && ownerTime !== fileTime, 'De bewaarde modelkop houdt haar eigen klok.');
+      await store.getState().openOpenedFile({ name: 'gebouwmodel-opnieuw.ifc', content: '', bytes: saved, ref: null });
+      const after = store.getState();
+      assert.ok(await worker.bindOpeningSource!(after.activeDocumentId, after.ifcSource!),
+        'De productieworker bevestigt het stempelbewijs na heropenen met een andere FILE_NAME-klok.');
+    }
     if (action === 'duur en F5' || action === 'toevoegen') {
       const state = store.getState(), document = state.activeDocumentId, candidate = fast.prepared!;
       assert.ok(candidate.recoveryPlan?.snapshot);
