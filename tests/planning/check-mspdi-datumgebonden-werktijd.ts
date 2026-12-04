@@ -38,6 +38,10 @@ const nightShift: WorkCalendar = {
     { name: 'Nachtploeg', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 1320, end: 1800 }] },
   ],
 };
+const fullDayShift: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'etmaaldienst', name: 'Etmaaldienst', workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [{ name: 'Etmaal', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 480, end: 1920 }] }],
+};
 const project = { ...createDefaultProject(), calendarId: calendar.id, startDate: '2026-06-12' };
 const task: Task = {
   id: 'over-de-zaterdag', name: 'Zes uren', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
@@ -45,7 +49,7 @@ const task: Task = {
   time: createDefaultTaskTime('2026-06-12T15:00', 6, 'hours', calendar),
   constraint: { type: 'SNET', date: '2026-06-12T15:00' },
 };
-const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday, longShift, nightShift], tasks: [task], sequences: [], resources: [], assignments: [] });
+const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday, longShift, nightShift, fullDayShift], tasks: [task], sequences: [], resources: [], assignments: [] });
 
 function bandsPerDay(cal: WorkCalendar, dates = Array.from({ length: 30 }, (_, i) => Date.UTC(2026, 5, i + 1))): string[] {
   const engine = new CalendarEngine(cal);
@@ -85,6 +89,10 @@ try {
   const longOpened = opened.calendars.find(c => c.name === longShift.name);
   assert(longBack && longOpened, 'de kalender met de lange avondploeg gaat mee');
   assert.deepEqual(bandsPerDay(longBack, lateDays), bandsPerDay(longOpened, lateDays), 'een avondploeg van ruim een jaar werkt ook na de eerste 366 dagen');
+  const fullBack = back.calendars.find(c => c.name === fullDayShift.name);
+  const fullOpened = opened.calendars.find(c => c.name === fullDayShift.name);
+  assert(fullBack && fullOpened, 'de kalender met de etmaaldienst gaat mee');
+  assert.deepEqual(bandsPerDay(fullBack), bandsPerDay(fullOpened), 'een dienst van precies 24 uur, 08:00 tot 08:00, komt heel terug');
   const lost = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.exportDatedWorkTimesLost');
   assert.equal(lost?.params?.count, 1, 'de nachtploeg die over een hele vrijdag heen loopt, past niet in één dag en wordt gemeld');
   back.runCPM();

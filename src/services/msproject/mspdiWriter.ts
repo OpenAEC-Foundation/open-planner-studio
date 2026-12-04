@@ -162,7 +162,7 @@ export function datedWorkExceptions(cal: WorkCalendar): { exceptions: DatedWorkE
   for (const day of [...nameByDay.keys()].sort((a, b) => a - b)) {
     const name = nameByDay.get(day)!;
     const bands = engine.workBandsOfDay(new Date(day * MS_PER_DAY)).map(band => {
-      if (band.end <= MIN_PER_DAY || band.end - MIN_PER_DAY < band.start) return band;
+      if (band.end <= MIN_PER_DAY || band.end - MIN_PER_DAY <= band.start) return band;
       lost = true;
       return { start: band.start, end: MIN_PER_DAY };
     });
