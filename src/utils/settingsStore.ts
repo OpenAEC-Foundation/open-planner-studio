@@ -18,6 +18,7 @@ import type {
 import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
 import type { LayoutOverlays } from '@/types/view';
+import type { DateMarkerMode } from '@/types/display';
 import { parseFeatureFlagValues, type FeatureFlagValues } from '@/utils/featureFlags';
 import { sameValue } from '@/utils/sameValue';
 import { migrateSavedFilters } from '@/engine/view/layoutPresets';
@@ -531,6 +532,10 @@ export async function saveDateNotation(value: DateNotation): Promise<void> {
 
 export async function saveTimeNotation(value: TimeNotation): Promise<void> {
   await setSetting('timeNotation', value);
+}
+
+export async function saveDateMarkers(value: DateMarkerMode): Promise<void> {
+  await setSetting('dateMarkers', value);
 }
 
 export async function saveUIFontFamily(value: UIFontFamily): Promise<void> {

@@ -17,3 +17,8 @@ over vreemde en onbekende kandidaten).
 Is `unknownManifest` onwaar, dan mag een generatie zonder manifest weg omdat `loadWeb` een document alleen aanbiedt via
 een manifest van zijn generatie, en `saveWeb` de records en het manifest van een generatie in één transactie schrijft.
 Een andere tab die tijdens een herstelronde schrijft, ziet daardoor geen half gepubliceerde generatie als losse records.
+
+Vóór een schrijfronde probeert het tabblad verlopen en verweesde vreemde generaties tijdelijk exclusief te claimen.
+Een bezette of geweigerde lock laat die generatie en haar archiefverwijzingen staan. De schrijftransactie leest het
+manifest opnieuw en houdt de claim vast tot de transactie afloopt. Zo blijft de herstelset beschikbaar zolang
+een ander tabblad haar actief vasthoudt, ook als zij intussen ouder is dan zeven dagen.

@@ -5,6 +5,7 @@ import { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { RelationAssignDirection } from '@/state/slices/types';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { Icon } from '@/components/icons';
 
 interface ContextMenuGroupInfo {
@@ -35,12 +36,14 @@ interface ContextMenuProps {
   onExpand: () => void;
   onDelete: () => void;
   onDissolve: () => void;
+  removalBlocked?: boolean;
   onAddTask: () => void;
   onInsertAbove: () => void;
   onInsertBelow: () => void;
   onIndent: () => void;
   onOutdent: () => void;
   onToggleMilestone: () => void;
+  onSetManualScheduling: (manual: boolean) => void;
   onSetCalendar: (calendarId: string | undefined) => void;
   onSetProgress: (completion: number) => void;
   onSetPriority: (priority: number) => void;
@@ -69,8 +72,8 @@ export const CONTEXT_MENU_ITEM_CLASS =
 export function ContextMenu({
   x, y, task, barHit, group, traceActive, isTreeMode, calendars, canPaste, onClose,
   onEdit, onAddSubtask, onAddMilestone, onAddRelation, addRelationDisabledReason, onAssignRelation, onTracePath, onSaveTemplate,
-  onCollapse, onExpand, onDelete, onDissolve, onAddTask,
-  onInsertAbove, onInsertBelow, onIndent, onOutdent, onToggleMilestone,
+  onCollapse, onExpand, onDelete, onDissolve, removalBlocked = false, onAddTask,
+  onInsertAbove, onInsertBelow, onIndent, onOutdent, onToggleMilestone, onSetManualScheduling,
   onSetCalendar, onSetProgress, onSetPriority,
   onStartRelationFromBar, splitGapIndex = null, onRemoveSplitGap, onRemoveAllSplitGaps,
   onPaste, onZoomReset, onFitToProject,
@@ -102,6 +105,7 @@ export function ContextMenu({
     <div
       ref={menuRef}
       className={CONTEXT_MENU_CONTAINER_CLASS}
+      data-ops-context-menu
       style={{ left: pos.left, top: pos.top }}
       onMouseLeave={() => setOpenSub(null)}
     >
@@ -156,6 +160,23 @@ export function ContextMenu({
             </>
           )}
           <MenuItem label={t('context.toggleMilestone')} onClick={() => { onToggleMilestone(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <SubMenuTrigger
+            label={t('context.schedulingModeMenu')}
+            open={openSub === 'schedulingMode'}
+            flip={flipSub}
+            onEnter={() => setOpenSub('schedulingMode')}
+          >
+            <MenuItem
+              label={t('context.manuallySchedule')}
+              checked={isManuallyScheduled(task)}
+              onClick={() => { onSetManualScheduling(true); closeAll(); }}
+            />
+            <MenuItem
+              label={t('context.autoSchedule')}
+              checked={!isManuallyScheduled(task)}
+              onClick={() => { onSetManualScheduling(false); closeAll(); }}
+            />
+          </SubMenuTrigger>
           <Separator />
 
           <SubMenuTrigger
@@ -221,8 +242,8 @@ export function ContextMenu({
             </>
           )}
           <Separator />
-          <MenuItem label={t('context.dissolve')} onClick={() => { onDissolve(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.delete')} danger onClick={() => { onDelete(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.dissolve')} disabled={removalBlocked} onClick={() => { onDissolve(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.delete')} danger disabled={removalBlocked} onClick={() => { onDelete(); closeAll(); }} onEnter={() => setOpenSub(null)} />
         </>
       ) : (
         <>

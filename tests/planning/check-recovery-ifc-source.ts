@@ -15,11 +15,12 @@ import { classify } from '@/services/ifc/foreign/classify';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { loadRecovery, clearRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
+import { clearRecovery, holdRecoveryForLater, loadRecovery, retainRestoredRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
-import { recoverySnapshotInput } from '@/services/recovery/recoverySnapshotInput';
+import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { ownRecoveryNames } from '@/services/recovery/recoveryPaths';
@@ -29,6 +30,7 @@ import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { pendingIfcSourceSha256, replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
 import { castDraft } from 'immer';
 import { checkVoltooid } from './checkKit';
 
@@ -56,12 +58,14 @@ async function main(): Promise<void> {
     if (Reflect.get(value, 'kind') === 'file' && handleData.has(Reflect.get(value, 'name'))) Object.setPrototypeOf(value, Handle.prototype);
     else for (const child of Object.values(value)) hydrateHandles(child);
   }
-  let failCopy = false, failManifest = false, interruptCleanup = false;
+  let failCopy = false, failManifest = false, interruptCleanup = false, failSourceReference = false;
+  let failSourceRead = false;
   let copyWrites = 0, enforceCopyOrder = false;
   const copyNotices: string[] = [];
   const idb = installFakeRecoveryIndexedDb({
     onRead: (store, method, value) => {
       hydrateHandles(value);
+      if (failSourceRead && store === 'sources' && method === 'get') throw new Error('IFC-bronopslag tijdelijk niet leesbaar');
       if (interruptCleanup && store === 'references' && method === 'getAll') throw new Error('crash vóór opruimen');
     },
     onPut: (store, value) => {
@@ -70,6 +74,7 @@ async function main(): Promise<void> {
         if (written instanceof Uint8Array) assert(hash(written) !== hash(bytes), 'geen IFC-bronbytes in de bestaande herstel-database');
       }
       if (store === 'sources') { copyWrites++; if (failCopy) throw new DOMException('quotum', 'QuotaExceededError'); }
+      if (store === 'references' && failSourceReference) throw new DOMException('quotum', 'QuotaExceededError');
       if (store === 'records' && Reflect.get(value, 'kind') === 'manifest') {
         if (failManifest) throw new Error('crash vóór manifest');
         for (const doc of Reflect.get(value, 'documents') as { ifcSource?: { sha256: string; handle?: unknown }; foreignSource?: { filePath?: string } }[]) {
@@ -363,6 +368,261 @@ async function main(): Promise<void> {
   await clearRecovery(); assert.equal(sourceStore().size, 0); assert.equal(copyRefs().size, 0);
   console.log('PROEF 9b browser: download en heropenen volledig; gewiste/beschadigde kopie geweigerd; handle-terugval.');
 
+  for (const sharedWithOtherTab of [false, true]) {
+    const deferred = await openAt(bytes, null);
+    durationEdit(deferred);
+    const [{ id, ifc, ifcSource, sourceCopyDocumentKey }] = (await tick(deferred)).docs;
+    assert(ifcSource && sourceCopyDocumentKey, 'de uit te stellen planning heeft een bronkopie');
+    const sha = ifcSource.sha256;
+    const heldReference = sourceCopyReferenceKey(sourceCopyDocumentKey, sha);
+    assert(copyRefs().has(heldReference));
+    const otherSession = 'ander-tabblad-1575';
+    const otherManifest = otherSession + '::manifest';
+    const otherDocKey = otherSession + '::doc::' + id;
+    const otherReference = sourceCopyReferenceKey(otherDocKey, sha);
+    if (sharedWithOtherTab) {
+      const records = idb.store('records');
+      const ownManifest = records.get(sourceCopyDocumentKey.split('::')[0] + '::manifest');
+      const version = Reflect.get(ownManifest as object, 'version');
+      const addedAt = Date.now();
+      records.set(otherManifest, { id: otherManifest, kind: 'manifest', sessionId: otherSession, version,
+        activeDocumentId: id, documents: [{ id, ifc: otherDocKey, filePath: null, isDirty: true, datesAsRecorded: false, ifcSource }], addedAt });
+      records.set(otherDocKey, { id: otherDocKey, kind: 'doc', sessionId: otherSession, docId: id, ifc, addedAt });
+      copyRefs().set(otherReference, { id: otherReference, documentKey: otherDocKey, sha256: sha });
+    }
+    try {
+      await holdRecoveryForLater();
+      const held = await loadRecovery();
+      assert.equal(held.docs[0]?.sourceCopyDocumentKey, sourceCopyDocumentKey);
+      const recovered = await restore(held);
+      assert.equal(recovered.getState().ifcSource?.sha256, sha, 'de uitgestelde bronkopie is werkelijk gebruikt');
+      await retainRestoredRecovery(held.docs, 'complete', new Set([id]));
+      durationEdit(recovered);
+      const writesBeforeReplacement: number = copyWrites;
+      const replacement = await tick(recovered, false);
+      assert.deepEqual(replacement.docs.map(doc => [doc.id, doc.ifcSource]), [[id, undefined]]);
+      assert.equal(copyWrites - writesBeforeReplacement, 0, 'de vervangende herstelronde schrijft geen nieuwe bronkopie');
+      assert.equal(idb.store('records').has(sourceCopyDocumentKey), false, 'de uitgestelde generatie is vervangen');
+      assert.equal(copyRefs().has(heldReference), false, 'de verwijzing van de vervangen generatie is opgeruimd');
+      assert.equal(copyRefs().has(otherReference), sharedWithOtherTab, 'alleen de verwijzing van het andere tabblad blijft staan');
+      assert.equal(sourceStore().has(sha), sharedWithOtherTab, 'het blob blijft bewaard zolang het andere tabblad ernaar verwijst');
+      await clearRecovery();
+      assert.equal(sourceStore().has(sha), sharedWithOtherTab, 'ook wissen laat de bron van het andere tabblad intact');
+    } finally {
+      await clearRecovery();
+      idb.store('records').delete(otherManifest);
+      idb.store('records').delete(otherDocKey);
+      copyRefs().delete(otherReference);
+      copyRefs().delete(heldReference);
+      sourceStore().delete(sha);
+    }
+  }
+  console.log('PROEF 1575 web: een vervangen herstelgeneratie laat haar bronkopie alleen achter bij een andere verwijzing.');
+
+  for (const [disposition, matchingSiteVersion] of [
+    ['huidig', true], ['uitgesteld', true], ['huidig', false], ['uitgesteld', false],
+  ] as const) {
+    const scenario = disposition + (matchingSiteVersion ? ', dezelfde sitebasis' : ', gewijzigde sitebasis');
+    const siteId = 'site-herstel-bij-schrijfweigering', siteVersion = 'basisversie-voor-herstel';
+    const changedSiteVersion = 'nieuwe-basisversie-na-herstel';
+    const model = await openAt(bytes, { kind: 'site', id: siteId });
+    model.setState(s => { s.siteFileVersion = siteVersion; });
+    durationEdit(model);
+    const [original] = (await tick(model)).docs;
+    assert(original.ifcSource && original.sourceCopyDocumentKey && original.ifcSource.copyBinding);
+    const sha = original.ifcSource.sha256;
+    const oldReference = sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha, original.ifcSource.copyBinding);
+    if (disposition === 'uitgesteld') await holdRecoveryForLater();
+    const offered = await loadRecovery();
+    const recovered = await restore(offered);
+    assert.deepEqual(recovered.getState().ifcSource?.bytes, bytes, scenario + ': de modelbron is met succes gelezen');
+    assert.equal(recovered.getState().siteFileId, siteId);
+    assert.equal(recovered.getState().siteFileVersion, siteVersion);
+    await retainRestoredRecovery(offered.docs, 'complete', new Set([original.id]));
+    const marker = 'Projectbewerking na weigering van de bronverwijzing';
+    if (!matchingSiteVersion) recovered.setState(s => { s.siteFileVersion = changedSiteVersion; });
+    recovered.getState().setProject({ description: marker });
+    assert.equal(recovered.getState().ifcSource?.sha256, sha, scenario + ': dezelfde bronbytes');
+    recovered.getState().newDocument();
+    const healthy = recovered.getState().activeDocumentId;
+    const healthyTask = 'Gezond tabblad schrijft door';
+    recovered.getState().addTask({ name: healthyTask });
+    const tracker = new RecoveryDeltaTracker();
+    failSourceReference = true;
+    try {
+      const saved = await tick(recovered, true, tracker);
+      const current = saved.docs.find(doc => doc.id === original.id);
+      assert(current, scenario + ': de modelplanning blijft beschikbaar');
+      assert(copyRefs().has(oldReference) && sourceStore().has(sha), scenario + ': bron en verwijzing blijven beschikbaar');
+      const reopened = await restore(saved);
+      const documents = new Map(reopened.getState().getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
+      const restoredModel = documents.get(original.id);
+      assert(restoredModel, scenario + ': de modelplanning heropent');
+      assert.equal(documents.get(healthy)?.tasks.some(task => task.name === healthyTask), true,
+        scenario + ': de tweede planning wordt ook vastgelegd');
+      assert.deepEqual(restoredModel.ifcSource?.bytes, bytes, scenario + ': heropening leest het oorspronkelijke model');
+      assert.equal(restoredModel.ifcSource?.sha256, sha, scenario);
+      assert.equal(restoredModel.project.description, marker, scenario + ': de nieuwste planning komt terug');
+      assert.equal(restoredModel.siteFileId, matchingSiteVersion ? siteId : null, scenario + ': alleen een bewezen sitedoel blijft gebonden');
+      assert.equal(restoredModel.siteFileVersion, matchingSiteVersion ? siteVersion : null, scenario);
+      if (matchingSiteVersion) {
+        recovered.getState().switchDocument(original.id);
+        const secondEdit = 'Nog een bewerking na de overname van de bronverwijzing';
+        recovered.getState().setProject({ description: secondEdit });
+        const secondSave = await tick(recovered, true, tracker);
+        const secondRestore = await restore(secondSave);
+        const secondModel = secondRestore.getState().getOpenDocumentPayloads().find(doc => doc.id === original.id)?.payload;
+        assert.equal(secondModel?.project.description, secondEdit, scenario + ': opnieuw bewaren tijdens dezelfde weigering');
+        assert.deepEqual(secondModel?.ifcSource?.bytes, bytes, scenario);
+        assert.equal(secondModel?.siteFileVersion, siteVersion, scenario);
+      } else {
+        assert.equal(current.sourceCopyDocumentKey, original.sourceCopyDocumentKey, scenario);
+        assert.equal(current.siteFileId ?? null, null, scenario + ': het manifest bevat geen onbewezen sitedoel');
+        assert.equal(current.siteFileVersion ?? null, null, scenario + ': het manifest bevat geen onbewezen sitebasis');
+        assert.equal(current.foreignSource?.siteFileId ?? null, null, scenario + ': de bronmarkering bindt geen onbewezen sitedoel');
+      }
+    } finally { failSourceReference = false; }
+    if (!matchingSiteVersion) {
+      const complete = await tick(recovered, true, tracker);
+      const replacement = complete.docs.find(doc => doc.id === original.id);
+      assert(replacement?.ifcSource?.copyBinding && replacement.sourceCopyDocumentKey,
+        scenario + ': de modelplanning krijgt bij de volgende ronde een bewezen nieuwe sitebasis');
+      const newReference = sourceCopyReferenceKey(replacement.sourceCopyDocumentKey, sha, replacement.ifcSource.copyBinding);
+      assert.notEqual(newReference, oldReference, scenario);
+      assert(copyRefs().has(newReference) && !copyRefs().has(oldReference), scenario);
+      const restored = await restore(complete);
+      const restoredModel = restored.getState().getOpenDocumentPayloads().find(doc => doc.id === original.id)?.payload;
+      assert(restoredModel, 'de modelplanning heropent na de volgende ronde');
+      assert.equal(restoredModel.project.description, marker, scenario + ': dezelfde tracker bevestigt de nieuwe sitebasis zonder een extra bewerking');
+      assert.equal(restoredModel.ifcSource?.sha256, sha);
+      assert.equal(restoredModel.siteFileId, siteId);
+      assert.equal(restoredModel.siteFileVersion, changedSiteVersion, 'na een geslaagde schrijfronde komt de nieuwe sitebasis terug');
+    }
+    await clearRecovery();
+  }
+  console.log('PROEF 1575 web: nieuwe bewerkingen en het bewezen model heropenen ook bij schrijfweigering na een wijziging van de sitebasis.');
+
+  {
+    const siteId = 'site-herstel-bij-overgeslagen-kalender';
+    const model = await openAt(bytes, { kind: 'site', id: siteId });
+    model.setState(s => { s.siteFileVersion = 'basisversie-model'; });
+    durationEdit(model);
+    const offered = await tick(model);
+    const [original] = offered.docs;
+    assert(original.ifcSource?.copyBinding && original.sourceCopyDocumentKey);
+    const oldRef = sourceCopyReferenceKey(original.sourceCopyDocumentKey, original.ifcSource.sha256, original.ifcSource.copyBinding);
+    const restored = await restore(offered);
+    await retainRestoredRecovery(offered.docs, 'complete', new Set([original.id]));
+    const changedSource = new Uint8Array(bytes.byteLength + 1);
+    changedSource.set(bytes);
+    changedSource[bytes.byteLength] = 10;
+    restored.setState(s => {
+      assert(s.ifcSource?.foreign);
+      s.ifcSource = castDraft({ ...s.ifcSource, bytes: changedSource, sha256: hash(changedSource) });
+      s.siteFileVersion = 'basisversie-na-vervanging';
+    });
+    const lastSaved = 'Laatste planning vóór de onschrijfbare kalender';
+    restored.getState().setProject({ description: lastSaved });
+    restored.getState().newDocument();
+    const healthy = restored.getState().activeDocumentId;
+    const tracker = new RecoveryDeltaTracker();
+    failSourceReference = true;
+    let first;
+    try { first = await tick(restored, true, tracker); }
+    finally { failSourceReference = false; }
+    const backup = first.docs.find(doc => doc.id !== original.id && doc.ifcSource?.sha256 === original.ifcSource?.sha256);
+    assert(backup && copyRefs().has(oldRef), 'de vorige planning met model is vóór de overgeslagen ronde aanwezig');
+
+    restored.getState().switchDocument(original.id);
+    const rejectedDescription = 'Planning met een onschrijfbare kalender';
+    restored.getState().setProject({ description: rejectedDescription });
+    restored.getState().switchDocument(healthy);
+    restored.getState().addTask({ name: 'Het andere tabblad schrijft door' });
+    const docs = restored.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+    let refused = 0;
+    assert.equal(await runRecoveryTick(tracker, healthy, docs, async (source, identities) => {
+      if (source.project.description === rejectedDescription) { refused++; throw new IfcCalendarTimePrecisionError(450.01); }
+      return writeRecoverySnapshot(recoverySnapshotInput(source, identities));
+    }), true);
+    assert.equal(refused, 1, 'alleen de gewijzigde modelplanning wordt overgeslagen');
+    const afterSkip = await loadRecovery();
+    assert(copyRefs().has(oldRef) && sourceStore().has(original.ifcSource.sha256), 'de overgeslagen ronde bewaart de oude modelverwijzing en bron');
+    const reopened = await restore(afterSkip);
+    const restoredDocs = new Map(reopened.getState().getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
+    assert.deepEqual(restoredDocs.get(backup.id)?.ifcSource?.bytes, bytes, 'de aparte kopie opent nog met het volledige model');
+    assert.equal(restoredDocs.get(original.id)?.project.description, lastSaved, 'de laatste opgeslagen planning komt terug');
+    assert.equal(restoredDocs.get(original.id)?.siteFileId, null, 'de overgeslagen opslag bindt geen onbewezen site');
+    assert(restoredDocs.get(healthy)?.tasks.some(task => task.name === 'Het andere tabblad schrijft door'));
+
+    const replacement = await tick(restored, true, tracker);
+    assert(!replacement.docs.some(doc => doc.id === backup.id), 'pas de vastgelegde bronvervanging ruimt de aparte kopie op');
+    assert(!copyRefs().has(oldRef), 'de oude modelverwijzing komt pas na de vervanging vrij');
+    await clearRecovery();
+  }
+
+  for (const disposition of ['huidig', 'uitgesteld'] as const) {
+    const siteId = 'site-herstel-' + disposition, siteVersion = 'basisversie-voor-herstel';
+    const model = await openAt(bytes, { kind: 'site', id: siteId });
+    model.setState(s => { s.siteFileVersion = siteVersion; });
+    durationEdit(model);
+    const [original] = (await tick(model)).docs;
+    assert(original.ifcSource && original.sourceCopyDocumentKey);
+    const sha = original.ifcSource.sha256;
+    assert(copyRefs().has(sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha, original.ifcSource.copyBinding)));
+    if (disposition === 'uitgesteld') await holdRecoveryForLater();
+    const held = await loadRecovery();
+    failSourceRead = true;
+    try {
+      const recovered = await restore(held);
+      assert.equal(recovered.getState().foreignSourceMark?.sourceMissing, true, disposition);
+      await retainRestoredRecovery(held.docs, 'complete', new Set());
+      recovered.getState().newDocument();
+      const healthyId = recovered.getState().activeDocumentId;
+      const taskId = recovered.getState().addTask({ name: 'Begintaak in de tweede planning' });
+      const tracker = new RecoveryDeltaTracker();
+      for (const round of [1, 2]) {
+        failSourceRead = round === 1;
+        const label = disposition + ', ronde ' + round;
+        const editedDescription = 'Modelplanning na bronweigering, ronde ' + round;
+        const editedTask = 'Tweede planning na bronweigering, ronde ' + round;
+        recovered.getState().switchDocument(original.id);
+        assert.equal(recovered.getState().foreignSourceMark?.sourceMissing, true, label);
+        recovered.getState().setProject({ description: editedDescription });
+        recovered.getState().switchDocument(healthyId);
+        recovered.getState().updateTask(taskId, { name: editedTask });
+        const saved = await tick(recovered, true, tracker);
+        const reopened = await restore(saved);
+        const documents = new Map(reopened.getState().getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
+        const restoredModel = documents.get(original.id);
+        assert(restoredModel, label + ': de modelplanning blijft beschikbaar');
+        assert.equal(restoredModel.project.description, editedDescription, label + ': de herstelkopie bevat de laatste modelplanning');
+        assert.equal(documents.get(healthyId)?.tasks.some(task => task.name === editedTask), true,
+          label + ': de tweede planning bevat de laatste taakbewerking');
+        assert(sourceStore().has(sha), label + ': de opgeslagen modelbytes blijven bereikbaar');
+        if (failSourceRead) {
+          assert.equal(restoredModel.foreignSourceMark?.sourceMissing, true, label);
+          assert.equal(restoredModel.siteFileId, null, label + ': zonder model is er geen site-opslagdoel');
+        } else {
+          assert.deepEqual(restoredModel.ifcSource?.bytes, bytes, label + ': het oorspronkelijke model komt bytegelijk terug');
+          assert.equal(restoredModel.ifcSource?.sha256, sha, label);
+          assert.equal(restoredModel.siteFileId, siteId, label);
+          assert.equal(restoredModel.siteFileVersion, siteVersion, label + ': de oorspronkelijke sitebasis komt terug');
+        }
+      }
+      interruptCleanup = true;
+      try {
+        await clearRecovery();
+        assert.equal((await loadRecovery()).docs.length, 0, disposition + ': de planning is verworpen');
+        assert.equal(sourceStore().has(sha), true, disposition + ': opruimen van de bron is tijdelijk geweigerd');
+      } finally { interruptCleanup = false; }
+    } finally {
+      failSourceRead = false;
+      await clearRecovery();
+    }
+    assert.equal(sourceStore().has(sha), false, disposition + ': opnieuw wissen ruimt ook de overgedragen bron op');
+  }
+  console.log('PROEF 1575 web: nieuwe bewerkingen heropenen tijdens en na leesweigering, met behoud van model en sitebasis.');
+
   // Sitebasis alleen naast de kopie: geen nieuwe doelvelden in het manifest.
   const site = await openAt(bytes, { kind: 'site', id: 'site-model' });
   site.setState(s => { s.siteFileVersion = 'v1'; });
@@ -409,6 +669,94 @@ async function main(): Promise<void> {
   } finally { delete win.openaecHost; }
   await clearRecovery(); assert.equal(sourceStore().size, 0);
   console.log('PROEF 9b site: basisversie, volledige hostbytes, nieuwe bronkopie; beide crashvensters en opruimen.');
+
+  for (const legacy of [false, true]) {
+    const originalId = 'identieke-bron-oud', originalVersion = 'oud-v1';
+    const newId = 'identieke-bron-nieuw', newVersion = 'nieuw-v1';
+    const originalSite = await openAt(bytes, { kind: 'site', id: originalId });
+    originalSite.setState(s => { s.siteFileVersion = originalVersion; });
+    const recoveryTracker = new RecoveryDeltaTracker();
+    const [before] = (await tick(originalSite, true, recoveryTracker)).docs;
+    assert(before.ifcSource && before.sourceCopyDocumentKey);
+    const originalHash = before.ifcSource.sha256;
+    const originalBinding = before.ifcSource.copyBinding;
+    const originalKey = sourceCopyReferenceKey(before.sourceCopyDocumentKey, originalHash, originalBinding);
+    if (originalBinding) {
+      const originalReference = copyRefs().get(originalKey) as Record<string, unknown> | undefined;
+      assert(originalReference);
+      copyRefs().set(originalKey, { ...originalReference, siteFileVersion: 'afwijkend' });
+      try {
+        const corrupt = await restore(await loadRecovery());
+        assert.equal(corrupt.getState().siteFileVersion, null, 'een afwijkende binding krijgt geen schrijfbasis');
+        assert.equal(corrupt.getState().ifcSource?.sha256, originalHash, 'de bronbytes blijven beschikbaar');
+      } finally { copyRefs().set(originalKey, originalReference); }
+      if (legacy) {
+        const records = idb.store('records');
+        const manifestKey = before.sourceCopyDocumentKey.split('::')[0] + '::manifest';
+        const manifest = records.get(manifestKey) as { documents: { id: string; ifcSource: typeof before.ifcSource }[] };
+        const legacyKey = sourceCopyReferenceKey(before.sourceCopyDocumentKey, originalHash);
+        const { binding: _binding, ...legacyReference } = originalReference;
+        copyRefs().set(legacyKey, { ...legacyReference, id: legacyKey });
+        copyRefs().delete(originalKey);
+        const { copyBinding: _copyBinding, ...legacySource } = before.ifcSource;
+        records.set(manifestKey, { ...manifest, documents: manifest.documents.map(doc => doc.id === before.id
+          ? { ...doc, ifcSource: legacySource } : doc) });
+      }
+    }
+    await retainRestoredRecovery((await loadRecovery()).docs);
+    const siteWrites: { id?: string; baseVersion?: string; data: Blob }[] = [];
+    setSiteSaveAsker(async () => ({ kind: 'site', name: 'dezelfde-bytes.ifc' }));
+    win.openaecHost = { storage: { list: async () => [], versions: async () => [], open: async () => null,
+      save: async (request: typeof siteWrites[number]) => {
+        siteWrites.push(request);
+        return { id: request.id ?? newId, name: 'dezelfde-bytes.ifc', version: request.id ? 'na-ctrl-s' : newVersion };
+      },
+    } };
+    try {
+      const current = await restore(await loadRecovery());
+      await current.getState().saveFileAs();
+      assert.equal(current.getState().siteFileId, newId);
+      assert.equal(current.getState().siteFileVersion, newVersion);
+      assert.equal(siteWrites.length, 1);
+      assert.equal(hash(new Uint8Array(await siteWrites[0].data.arrayBuffer())), originalHash,
+        'Opslaan als maakt een ander sitebestand met dezelfde IFC-bytes');
+      assert.equal(current.getState().ifcSource?.sha256, originalHash);
+      failManifest = true;
+      try { await assert.rejects(() => tick(current, true, recoveryTracker), /crash vóór manifest/); }
+      finally { failManifest = false; }
+
+      const afterFailure = await restore(await loadRecovery());
+      assert.equal(afterFailure.getState().siteFileId, originalId);
+      assert.equal(afterFailure.getState().siteFileVersion, originalVersion,
+        'een mislukte herstelcommit laat de basisversie van het oude sitebestand intact');
+      assert.equal(afterFailure.getState().ifcSource?.sha256, originalHash);
+      afterFailure.getState().setProject({ description: 'Toets het originele site-opslagdoel na herstel' });
+      await afterFailure.getState().saveFile();
+      assert.deepEqual(siteWrites.map(({ id, baseVersion }) => [id, baseVersion]),
+        [[undefined, undefined], [originalId, originalVersion]]);
+
+      const replacement = await tick(current, true, recoveryTracker);
+      const afterCommit = await restore(replacement);
+      assert.equal(afterCommit.getState().siteFileId, newId);
+      assert.equal(afterCommit.getState().siteFileVersion, newVersion);
+      assert.equal(afterCommit.getState().ifcSource?.sha256, originalHash);
+      assert.equal(sourceStore().size, 1, 'beide siteverwijzingen gebruiken dezelfde blob');
+      assert.equal(copyRefs().size, 1, 'alleen de gecommitteerde siteverwijzing blijft staan');
+      current.setState(s => { s.siteFileVersion = 'nieuw-v2'; });
+      failManifest = true;
+      try { await assert.rejects(() => tick(current, true, recoveryTracker), /crash vóór manifest/); }
+      finally { failManifest = false; }
+      assert.equal((await restore(await loadRecovery())).getState().siteFileVersion, newVersion,
+        'de afgewezen wijziging van alleen de basisversie laat de gecommitteerde basisversie staan');
+      const metadataOnly = await tick(current, true, recoveryTracker);
+      assert.equal(metadataOnly.docs[0].ifc, replacement.docs[0].ifc, 'de versie wijzigt zonder een andere planningssnapshot');
+      assert.equal((await restore(metadataOnly)).getState().siteFileVersion, 'nieuw-v2');
+      assert.equal(copyRefs().size, 1);
+    } finally { delete win.openaecHost; resetSiteAskers(); }
+    await clearRecovery();
+    assert.equal(copyRefs().size, 0);
+    assert.equal(sourceStore().size, 0);
+  }
 
   // Best effort: schrijfnaad weigert één keer; snapshotten en bewerken blijven doorgaan.
   const quota = await openAt(bytes, null), quotaTracker = new RecoveryDeltaTracker(); durationEdit(quota);

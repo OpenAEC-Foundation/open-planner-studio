@@ -6,6 +6,7 @@ export interface CPMResult {
   backwardFloatTrace?: CpmBackwardFloatTrace;
   plannedFloorTraceByTaskId?: Readonly<Record<string, CPMPlannedFloorTrace>>;
   dateDriverByTaskId?: Record<string, TaskDateDriver>;
+  remainingStartByTaskId?: Record<string, string>;
   drivingSequenceIds: string[];
   drivingUnknown?: true;
   sequenceFreeFloat: Record<string, number>;

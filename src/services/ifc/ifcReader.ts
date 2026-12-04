@@ -18,16 +18,16 @@ import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
 import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId } from '@/types/project';
-import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type WorkTimeBands } from '@/types/calendar';
+import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type BoundedWorkingTime, type WorkTimeBands } from '@/types/calendar';
 import { DEFAULT_CALENDAR_ID, createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
 import type { LibraryOrigin } from '@/types/library';
 import { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
 import { generateId } from '@/utils/id';
-import { formatInstant, localTodayIso } from '@/utils/dateUtils';
+import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
-import { IfcParseError } from './ifcErrors';
+import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
 import {
   IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex,
 } from './foreign/stepScanner';
@@ -881,6 +881,12 @@ function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEnt
   return out[0];
 }
 
+export function readIndexedIfcEntity(span: string, literalQuotes = false): StepEntity | undefined {
+  const clean = stripStepComments(span, literalQuotes);
+  const out: StepEntity[] = [];
+  return readEntity(clean, 0, out, literalQuotes, false) === clean.length ? out[0] : undefined;
+}
+
 function classicDataEnd(content: string, at: number): number {
   if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
   for (const character of CLASSIC_DATA_END) {
@@ -1116,6 +1122,10 @@ function stripQuotes(s: string): string {
 function ifcSlotText(s: string | undefined): string {
   if (!s || s === '$') return '';
   return stripQuotes(s);
+}
+
+export function indexedIfcSlotText(token: string | undefined, literalQuotes = false): string {
+  return ifcSlotText(token?.includes('\\') ? decodeQuotedSegments(token, literalQuotes) : token);
 }
 
 function parseRef(s: string): string | null {
@@ -2451,6 +2461,93 @@ function unionPeriods(list: ReadonlyArray<{ start: number; end: number }>): { st
   return out;
 }
 
+const LEGACY_WORK_WEEK_LABEL = 'Standard work week (for older Open Planner Studio versions)';
+const LEGACY_WORK_WEEK_DATE_TOKEN = "'1900-01-01'";
+const UNIT_RECURRENCE_INTERVAL_TOKEN = '1';
+const DAILY_WORK_RECURRENCE = 'DAILY';
+
+function regularWorkRecurrence(rec: StepEntity): { recurrence: 'DAILY' | 'WEEKLY'; weekdays?: number[] } | null {
+  const recurrence = rec.args[0]?.toUpperCase();
+  const isSet = (i: number) => !!rec.args[i] && rec.args[i] !== '$';
+  if ([1, 3, 4, 6].some(isSet) || (isSet(5) && Number(rec.args[5]) !== 1)) return null;
+  if (recurrence === '.DAILY.' && !isSet(2)) return { recurrence: DAILY_WORK_RECURRENCE };
+  if (recurrence !== '.WEEKLY.') return null;
+  const weekdays = parseIntList(rec.args[2] ?? '');
+  if (weekdays.length === 0 || weekdays.some(day => day < 1 || day > 7)) return null;
+  return { recurrence: 'WEEKLY', weekdays: [...new Set(weekdays)].sort((a, b) => a - b) };
+}
+
+function isLegacyFallbackWeek(wt: StepEntity, weeks: readonly StepEntity[], entityMap: Map<string, StepEntity>): boolean {
+  if (weeks.length < 2 || ifcSlotText(wt.args[0]) !== LEGACY_WORK_WEEK_LABEL || wt.args[1] !== '.PREDICTED.' || wt.args[2] !== '$'
+    || wt.args[4] !== LEGACY_WORK_WEEK_DATE_TOKEN || wt.args[5] !== LEGACY_WORK_WEEK_DATE_TOKEN) return false;
+  const fallback = entityMap.get(parseRef(wt.args[3] ?? '') ?? '');
+  if (fallback?.type !== 'IFCRECURRENCEPATTERN') return false;
+  const fallbackDays = regularWorkRecurrence(fallback)?.weekdays;
+  if (!fallbackDays) return false;
+
+  const weekDays = weeks.map(week => regularWorkRecurrence(week)?.weekdays ?? []);
+  const weekdays = weekDays.flat();
+  if (weekDays.some(days => days.length === 0) || weekdays.length !== fallbackDays.length
+    || new Set(weekdays).size !== weekdays.length || weekdays.some(day => !fallbackDays.includes(day))) return false;
+
+  const periods = (recurrence: StepEntity) => parseRefs(recurrence.args[7] ?? '').map(ref => {
+    const period = entityMap.get(ref);
+    return period?.type === 'IFCTIMEPERIOD' ? period.args : null;
+  });
+  const fallbackPeriods = periods(fallback);
+  const weekPeriods = weeks.map(periods);
+  return weekPeriods.every(group => group.length > 0 && group.every(Boolean))
+    && JSON.stringify(fallbackPeriods) === JSON.stringify(weekPeriods[0]);
+}
+
+function hasLegacyFallbackMarker(
+  calendarId: string, workTimeId: string, entities: StepEntity[], entityMap: Map<string, StepEntity>,
+): boolean {
+  const markers = [...opsCalendarPsetProps(calendarId, entities, entityMap)].flat()
+    .filter(prop => stripQuotes(prop.args[0] ?? '') === PROP.Calendar.LegacyWorkTimeIds);
+  return markers.length === 1 && parseTypedValue(markers[0].args[2] ?? '') === JSON.stringify([workTimeId]);
+}
+
+function readBoundedWorkingTime(
+  wt: StepEntity,
+  entityMap: Map<string, StepEntity>,
+  readPeriod: (period: StepEntity, index: number) => { start: number; end: number } | null,
+): BoundedWorkingTime {
+  const name = ifcSlotText(wt.args[0]);
+  function unsupported(): never {
+    throw new IfcParseError('working-time', `Cannot read date-bounded IFC working time #${wt.id} (${name}) exactly`);
+  }
+  const date = (token: string | undefined) => {
+    if (!token || token === '$') return undefined;
+    const text = stripQuotes(token);
+    if (!isDateOnly(text)) return unsupported();
+    const parsed = new Date(text);
+    if (!Number.isFinite(parsed.getTime()) || formatDate(parsed) !== text) return unsupported();
+    return text;
+  };
+  const startDate = date(wt.args[4]);
+  const endDate = date(wt.args[5]);
+  if ((!startDate && !endDate) || (startDate && endDate && startDate > endDate)) return unsupported();
+  const rule = { name, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) };
+  if (!wt.args[3] || wt.args[3] === '$') return startDate && endDate ? rule : unsupported();
+  const rec = entityMap.get(parseRef(wt.args[3]) ?? '');
+  if (rec?.type !== 'IFCRECURRENCEPATTERN') return unsupported();
+  const pattern = regularWorkRecurrence(rec);
+  if (!pattern) return unsupported();
+  const refs = parseRefs(rec.args[7] ?? '');
+  if (rec.args[7] && rec.args[7] !== '$' && refs.length === 0) return unsupported();
+  const bands = refs.map((ref, index) => {
+    const tp = entityMap.get(ref);
+    const band = tp?.type === 'IFCTIMEPERIOD' ? readPeriod(tp, index) : null;
+    if (!band || band.start < 0 || band.start >= 1440 || band.end < 0 || band.end > 1440) return unsupported();
+    return { start: band.start, end: band.end <= band.start ? band.end + 1440 : band.end };
+  });
+  return {
+    ...rule, ...pattern,
+    ...(bands.length > 0 ? { bands } : {}),
+  };
+}
+
 function buildCalendarFromEntity(
   cal: StepEntity,
   entityMap: Map<string, StepEntity>,
@@ -2463,28 +2560,50 @@ function buildCalendarFromEntity(
   Object.assign(calendar, extractCalendarSimpleBreak(cal.id, entities, entityMap));
   const hourMeta = extractCalendarHourMeta(cal.id, entities, entityMap);
 
-  const workTimeRefs = parseRefs(cal.args[calSlots.workingTimes] || '');
+  const workingTimes = cal.args[calSlots.workingTimes] || '';
+  const workTimeRefs = parseRefs(workingTimes);
+  if (workingTimes === '$' && hourMeta.hourMode !== undefined) calendar.workDays = [];
   const recurrences: StepEntity[] = [];
-  const datedRecurrences: StepEntity[] = [];
+  const datedWorkTimes: StepEntity[] = [];
+  let undatedWithoutRecurrence = false;
   for (const wtRef of workTimeRefs) {
     const wt = entityMap.get(wtRef);
     if (!wt || wt.type !== 'IFCWORKTIME') continue;
+    if (wt.args.slice(4, 6).some(arg => arg !== '$')) {
+      datedWorkTimes.push(wt);
+      continue;
+    }
     const recurrenceRef = parseRef(wt.args[3] || '');
-    if (!recurrenceRef) continue;
-    const rec = entityMap.get(recurrenceRef);
-    if (!rec || rec.type !== 'IFCRECURRENCEPATTERN') continue;
-    (workTimeDateRange(wt) ? datedRecurrences : recurrences).push(rec);
+    const rec = recurrenceRef ? entityMap.get(recurrenceRef) : undefined;
+    if (rec?.type === 'IFCRECURRENCEPATTERN') recurrences.push(rec);
+    else undatedWithoutRecurrence = true;
   }
-  if (recurrences.length === 0 && datedRecurrences.length > 0) recurrences.push(datedRecurrences[0]);
-  const weekRecurrences = recurrences.filter(rec => parseIntList(rec.args[2] || '').length > 0);
+  const firstDated = datedWorkTimes[0];
+  if (firstDated && firstDated.id === workTimeRefs[0] && isLegacyFallbackWeek(firstDated, recurrences, entityMap)
+    && hasLegacyFallbackMarker(cal.id, firstDated.id, entities, entityMap)) datedWorkTimes.shift();
+  const datedCalendar = datedWorkTimes.length > 0;
+  const weekdaysOf = (rec: StepEntity): number[] => {
+    if (!datedCalendar) return parseIntList(rec.args[2] || '');
+    const pattern = regularWorkRecurrence(rec);
+    if (!pattern) throw new IfcParseError('working-time', `Cannot read IFC recurrence #${rec.id} in a date-bounded calendar exactly`);
+    return pattern.weekdays ?? [1, 2, 3, 4, 5, 6, 7];
+  };
+  if (datedCalendar && undatedWithoutRecurrence) {
+    throw new IfcParseError('working-time', `Missing IFC recurrence in date-bounded calendar #${cal.id}`);
+  }
+  const recurrenceDays = recurrences.map(rec => ({ rec, weekdays: weekdaysOf(rec) }));
+  const weekRecurrences = recurrenceDays.filter(item => item.weekdays.length > 0);
   const sourcePeriods: (NonNullable<WorkCalendar['ifcTimePeriods']>[number] & { days: readonly number[] })[] = [];
   let secondPrecisionWeek = false;
   let legacyBandWeek = false;
   const readPeriod = (tp: StepEntity, days: readonly number[] = [], binding = ''): { start: number; end: number } | null => {
     const startText = stripQuotes(tp.args[0] || '');
     const endText = stripQuotes(tp.args[1] || '');
-    const start = parseIfcClock(startText);
-    const end = parseIfcClock(endText);
+    const start = parseIfcClock(startText, datedCalendar);
+    const end = parseIfcClock(endText, datedCalendar);
+    if (datedCalendar && (!start || !end)) {
+      throw new IfcParseError('working-time', `Cannot read IFC time period #${tp.id} in a date-bounded calendar exactly`);
+    }
     const s = start?.minutes ?? clockToMinutes(startText);
     const e = end?.minutes ?? clockToMinutes(endText);
     if (s == null || e == null) return null;
@@ -2496,7 +2615,8 @@ function buildCalendarFromEntity(
     }
     return { start: s, end: e };
   };
-  const readPeriods = (timePeriodRefs: string[], days: readonly number[]): { start: number; end: number }[] => {
+  const readPeriods = (rec: StepEntity, days: readonly number[]): { start: number; end: number }[] => {
+    const timePeriodRefs = parseRefs(rec.args[7] || '');
     const out: { start: number; end: number }[] = [];
     for (const tpRef of timePeriodRefs) {
       const tp = entityMap.get(tpRef);
@@ -2504,16 +2624,37 @@ function buildCalendarFromEntity(
       const period = readPeriod(tp, days);
       if (period) out.push(period);
     }
+    if (datedCalendar) {
+      if (!rec.args[7] || rec.args[7] === '$') return [{ start: 0, end: 1440 }];
+      if (out.length === 0 || out.length !== timePeriodRefs.length) {
+        throw new IfcParseError('working-time', `Cannot read IFC time periods of recurrence #${rec.id} exactly`);
+      }
+    }
     return out;
   };
+  if (datedWorkTimes.length > 0) {
+    calendar.boundedWorkingTimes = datedWorkTimes.map((wt, ruleIndex) => readBoundedWorkingTime(
+      wt, entityMap, (tp, bandIndex) => readPeriod(tp, [], `bounded:${ruleIndex}:${bandIndex}`),
+    ));
+    if (recurrences.length === 0) {
+      calendar.workDays = [];
+      const bands = calendar.boundedWorkingTimes[0].bands ?? [{ start: 0, end: 1440 }];
+      const representative = workDayFromBlocks(unionPeriods(bands));
+      if (representative) {
+        calendar.workStartHour = representative.startHour;
+        calendar.workEndHour = representative.endHour;
+        calendar.hoursPerDay = representative.netHours;
+      }
+    }
+  }
   let periods: { start: number; end: number }[] = [];
   const rawByWeekday: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, { start: number; end: number }[]>> = {};
   const perDayWeek = weekRecurrences.length > 1;
   if (perDayWeek) {
     const listsByDay = new Map<number, { start: number; end: number }[][]>();
-    for (const rec of weekRecurrences) {
-      const recPeriods = readPeriods(parseRefs(rec.args[7] || ''), parseIntList(rec.args[2] || ''));
-      for (const d of parseIntList(rec.args[2] || '')) {
+    for (const { rec, weekdays } of weekRecurrences) {
+      const recPeriods = readPeriods(rec, weekdays);
+      for (const d of weekdays) {
         if (d < 1 || d > 7) continue;
         const lists = listsByDay.get(d) ?? [];
         lists.push(recPeriods);
@@ -2537,13 +2678,12 @@ function buildCalendarFromEntity(
       if (endHour > startHour) calendar.hoursPerDay = endHour - startHour;
     }
   } else if (recurrences.length > 0) {
-    const rec = recurrences[0];
-    const workDays = parseIntList(rec.args[2] || '');
+    const { rec, weekdays: workDays } = recurrenceDays[0];
     if (workDays.length > 0) calendar.workDays = workDays;
 
     const timePeriodRefs = parseRefs(rec.args[7] || '');
-    periods = readPeriods(timePeriodRefs, workDays.length > 0 ? workDays : calendar.workDays);
-    if (timePeriodRefs.length === 1 && periods.length === 1) {
+    periods = readPeriods(rec, workDays.length > 0 ? workDays : calendar.workDays);
+    if ((timePeriodRefs.length === 1 || datedCalendar) && periods.length === 1) {
       const startHour = periods[0].start / 60;
       const endHour = periods[0].end / 60;
       calendar.workStartHour = startHour;
@@ -2588,26 +2728,27 @@ function buildCalendarFromEntity(
     const wt = entityMap.get(ref);
     if (!wt || wt.type !== 'IFCWORKTIME') continue;
     const range = workTimeDateRange(wt);
+    const refuseException = () => {
+      throw new IfcParseError('working-time', `Cannot read IFC exception time #${wt.id} in a date-bounded calendar exactly`);
+    };
+    if (calendar.boundedWorkingTimes && (!range || !optDate(wt.args[4]) || !optDate(wt.args[5]))) refuseException();
     if (!range) continue;
     const bands: { start: number; end: number }[] = [];
     const sourceClocks: [string, string][] = [];
     const excRecRef = parseRef(wt.args[3] || '');
-    if (excRecRef) {
-      const excRec = entityMap.get(excRecRef);
-      if (excRec && excRec.type === 'IFCRECURRENCEPATTERN') {
-        for (const bRef of parseRefs(excRec.args[7] || '')) {
-          const tp = entityMap.get(bRef);
-          if (!tp || tp.type !== 'IFCTIMEPERIOD') continue;
-          const period = readPeriod(tp, [], `exception:${JSON.stringify([range.startDate, range.endDate, ifcSlotText(wt.args[0]) || 'Werkende uitzondering'])}:${bands.length}`);
-          if (period) {
-            bands.push({ start: period.start, end: period.end <= period.start ? period.end + 1440 : period.end });
-            sourceClocks.push([stripQuotes(tp.args[0] || ''), stripQuotes(tp.args[1] || '')]);
-          }
+    const recurrence = excRecRef ? entityMap.get(excRecRef) : undefined;
+    if (recurrence?.type === 'IFCRECURRENCEPATTERN') {
+      for (const bRef of parseRefs(recurrence.args[7] || '')) {
+        const tp = entityMap.get(bRef);
+        if (!tp || tp.type !== 'IFCTIMEPERIOD') continue;
+        const period = readPeriod(tp, [], `exception:${JSON.stringify([range.startDate, range.endDate, ifcSlotText(wt.args[0]) || 'Werkende uitzondering'])}:${bands.length}`);
+        if (period) {
+          bands.push({ start: period.start, end: period.end <= period.start ? period.end + 1440 : period.end });
+          sourceClocks.push([stripQuotes(tp.args[0] || ''), stripQuotes(tp.args[1] || '')]);
         }
       }
     }
     const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
-    const recurrence = excRecRef ? entityMap.get(excRecRef) : undefined;
     const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
     const isWorking = stableKeys !== undefined
       ? recurrence?.type === 'IFCRECURRENCEPATTERN' && recurrence.args[0] === '.DAILY.'
@@ -2615,8 +2756,15 @@ function buildCalendarFromEntity(
           || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
       : workingExceptionIds?.has(ref);
     if (!isWorking) {
+      if (calendar.boundedWorkingTimes && excRecRef
+        && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
+          || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === UNIT_RECURRENCE_INTERVAL_TOKEN)))) refuseException();
       holidays.push({ name: ifcSlotText(wt.args[0]) || 'Feestdag', ...range });
       continue;
+    }
+    if (datedCalendar && wt.args[3] && wt.args[3] !== '$'
+      && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || regularWorkRecurrence(recurrence)?.recurrence !== DAILY_WORK_RECURRENCE)) {
+      refuseException();
     }
     workingExceptions.push({
       name: ifcSlotText(wt.args[0]) || 'Werkende uitzondering',
@@ -2657,6 +2805,10 @@ function buildCalendarFromEntity(
       Object.assign(calendar, legacy);
       declaredScalarCalendars.add(calendar);
     }
+  }
+  if (datedCalendar && !declaredScalarCalendars.has(calendar) && !calendar.workTime) {
+    promoteHourCalendar(calendar, getCalendarBands(calendar), true, true);
+    if (hpdOverride != null) calendar.hoursPerDay = hpdOverride;
   }
 
   const bound: NonNullable<WorkCalendar['ifcTimePeriods']> = [];
@@ -2757,6 +2909,7 @@ function extractCalendarLibrary(
 interface AssignmentMeta {
   unitsPerDay: number;
   curve?: ResourceCurve;
+  index?: string;
 }
 
 interface WindowMeta {
@@ -2779,6 +2932,71 @@ interface TaskAssignmentMeta {
   legacy: Map<string, AssignmentMeta>;
 }
 
+interface AssignmentPlacement {
+  taskId: string;
+  resourceId: string;
+  place: number;
+  meta?: AssignmentMeta;
+  window?: WindowMeta;
+}
+
+type AssignmentWindowRecord = readonly [index: string, window: WindowMeta, propertySet: string];
+
+const NUMBERED_ASSIGNMENT_KEY = /^(.+)#(\d+)$/;
+const canonicalAssignmentIndex = (index: string): string => index.replace(/^0+(?=\d)/, '');
+const compareAssignmentIndices = (a: string, b: string): number => a.length - b.length || a.localeCompare(b);
+
+function windowAliasKey([index, window, propertySet]: AssignmentWindowRecord): string {
+  return JSON.stringify([propertySet, canonicalAssignmentIndex(index), window]);
+}
+
+function resolveAssignmentWindows(
+  rows: readonly AssignmentPlacement[],
+  windows: readonly AssignmentWindowRecord[],
+  resourceGuid: string,
+  positionsAgreeWithSettings: boolean,
+): void {
+  const fail = (): never => { throw new IfcAssignmentWindowsError(resourceGuid); };
+  const numbered = new Map<string, AssignmentPlacement | null>();
+  const positional = new Map<string, AssignmentPlacement>();
+  for (const row of rows) {
+    const index = row.meta?.index;
+    if (index !== undefined) numbered.set(index, numbered.has(index) ? null : row);
+    else if (positionsAgreeWithSettings) positional.set(String(row.place), row);
+  }
+
+  const matched = new Map<AssignmentPlacement, AssignmentWindowRecord>();
+  const remaining: AssignmentWindowRecord[] = [];
+  for (const record of windows) {
+    const row = numbered.get(record[0]);
+    if (row === undefined) {
+      remaining.push(record);
+      continue;
+    }
+    if (row === null || matched.has(row)) return fail();
+    matched.set(row, record);
+  }
+  for (const record of remaining) {
+    const row = positional.get(canonicalAssignmentIndex(record[0]));
+    if (row && !matched.has(row)) matched.set(row, record);
+  }
+
+  if (numbered.size === 0 && windows.length === rows.length
+    && new Set(windows.map(([index]) => canonicalAssignmentIndex(index))).size === rows.length
+    && rows.every((row, i) => !matched.has(row) || matched.get(row) === windows[i])) {
+    rows.forEach((row, i) => { row.window = windows[i][1]; });
+    return;
+  }
+
+  const retained = new Set(matched.values());
+  if (retained.size !== windows.length) {
+    if (matched.size !== rows.length) fail();
+    const retainedAliases = new Set(Array.from(retained, windowAliasKey));
+    if (windows.some(record => !retained.has(record) && !retainedAliases.has(windowAliasKey(record)))) fail();
+  }
+  for (const [row, record] of matched) row.window = record[1];
+}
+
 function extractAssignments(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
@@ -2787,7 +3005,8 @@ function extractAssignments(
   unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
-  const windowsByTask = new Map<string, Map<string, WindowMeta[]>>();
+  const windowsByTask = new Map<string, Map<string, AssignmentWindowRecord[]>>();
+  const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
@@ -2797,15 +3016,16 @@ function extractAssignments(
         .map(r => entityMap.get(r))
         .find((p): p is StepEntity =>
           !!p && p.type === 'IFCPROPERTYSINGLEVALUE' && stripQuotes(p.args[0] || '') === PROP.Timephased.Windows);
-      const raw = windowProp ? parseTypedValue(windowProp.args[2] || '') : undefined;
+      if (!windowProp) continue;
+      const raw = parseTypedValue(windowProp.args[2] || '');
       if (typeof raw !== 'string' || !raw) continue;
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { continue; }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
-      const indexed: { guid: string; index: number; meta: WindowMeta }[] = [];
+      const windows: { guid: string; index: string; meta: WindowMeta }[] = [];
       for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-        const m = key.match(/^(.+)#(\d+)$/);
-        if (!m || !val || typeof val !== 'object') continue;
+        const match = NUMBERED_ASSIGNMENT_KEY.exec(key);
+        if (!match || !val || typeof val !== 'object') continue;
         const vv = val as Record<string, unknown>;
         const curveValues = normalizeCurveValues(vv.curveValues);
         const planned = workMinutesOf(vv.plannedWorkMinutes);
@@ -2824,16 +3044,21 @@ function extractAssignments(
           ...(costAmount !== undefined ? { costAmount } : {}),
         };
         if (Object.keys(meta).length === 0) continue;
-        indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
+        windows.push({ guid: match[1], index: match[2], meta });
       }
-      indexed.sort((a, b) => a.index - b.index);
+      if (windows.length === 0) continue;
+      windows.sort((a, b) => compareAssignmentIndices(canonicalAssignmentIndex(a.index), canonicalAssignmentIndex(b.index)));
       for (const objRef of objectRefs) {
+        let seenSets = windowSetsByTask.get(objRef);
+        if (!seenSets) { seenSets = new Set(); windowSetsByTask.set(objRef, seenSets); }
+        if (seenSets.has(pset.id)) continue;
+        seenSets.add(pset.id);
         let taskWindows = windowsByTask.get(objRef);
         if (!taskWindows) { taskWindows = new Map(); windowsByTask.set(objRef, taskWindows); }
-        for (const { guid, meta } of indexed) {
-          let queue = taskWindows.get(guid);
-          if (!queue) { queue = []; taskWindows.set(guid, queue); }
-          queue.push(meta);
+        for (const { guid, index, meta } of windows) {
+          let resourceWindows = taskWindows.get(guid);
+          if (!resourceWindows) { resourceWindows = []; taskWindows.set(guid, resourceWindows); }
+          resourceWindows.push([index, meta, pset.id]);
         }
       }
       continue;
@@ -2865,12 +3090,14 @@ function extractAssignments(
         const unitsPerDay = parseFloat(unitsRaw);
         const curve = isResourceCurve(curveRaw) ? curveRaw : undefined;
         const meta: AssignmentMeta = { unitsPerDay: Number.isFinite(unitsPerDay) ? unitsPerDay : 1, curve };
-        taskKeys?.push({ prop, meta });
-        const m = propName.match(/^(.+)#(\d+)$/);
-        if (m) {
-          indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
+        const match = NUMBERED_ASSIGNMENT_KEY.exec(propName);
+        if (match) {
+          const numbered = { ...meta, index: match[2] };
+          indexed.push({ guid: match[1], index: parseInt(match[2], 10), meta: numbered });
+          taskKeys?.push({ prop, meta: numbered });
         } else {
           taskMeta.legacy.set(propName, meta);
+          taskKeys?.push({ prop, meta });
         }
       }
       indexed.sort((a, b) => a.index - b.index);
@@ -2883,9 +3110,9 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  for (const windows of windowsByTask.values()) for (const queue of windows.values()) queue.reverse();
   const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
-  const assignments: ResourceAssignment[] = [];
+  const placements: AssignmentPlacement[] = [];
+  const groupsByTask = new Map<string, { count: number; resources: Map<string, AssignmentPlacement[]> }>();
 
   for (const ae of assignEntities) {
     const taskRef = parseRef(ae.args[6] || '');
@@ -2893,6 +3120,12 @@ function extractAssignments(
     const taskId = taskStepIdMap.get(taskRef);
     if (!taskId) continue;
     const taskMeta = metaByTask.get(taskRef);
+    const taskWindows = windowsByTask.get(taskRef);
+    let grouped = groupsByTask.get(taskRef);
+    if (taskWindows && !grouped) {
+      grouped = { count: 0, resources: new Map() };
+      groupsByTask.set(taskRef, grouped);
+    }
 
     const resRefs = parseRefs(ae.args[4] || '');
     for (const resRef of resRefs) {
@@ -2902,26 +3135,45 @@ function extractAssignments(
       const resEntity = entityMap.get(resRef);
       const resGuid = resEntity ? stripQuotes(resEntity.args[RESOURCE_SLOT.globalId] || '') : '';
       const meta = taskMeta?.queues.get(resGuid)?.pop() ?? taskMeta?.legacy.get(resGuid);
-      if (meta && keysByTask) usedMeta.add(meta);
-      const window = windowsByTask.get(taskRef)?.get(resGuid)?.pop();
-
-      assignments.push({
-        id: generateId('asgn'),
-        taskId,
-        resourceId: resId,
-        unitsPerDay: meta?.unitsPerDay ?? 1,
-        ...(window?.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: window.plannedUnitsPerDay } : {}),
-        ...(meta?.curve && meta.curve !== 'UNIFORM' ? { curve: meta.curve } : {}),
-        ...(window?.workWindowStart !== undefined ? { workWindowStart: window.workWindowStart } : {}),
-        ...(window?.workWindowFinish !== undefined ? { workWindowFinish: window.workWindowFinish } : {}),
-        ...(window?.curveValues !== undefined ? { curveValues: window.curveValues } : {}),
-        ...(window?.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: window.plannedWorkMinutes } : {}),
-        ...(window?.actualWorkMinutes !== undefined ? { actualWorkMinutes: window.actualWorkMinutes } : {}),
-        ...(window?.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: window.remainingWorkMinutes } : {}),
-        ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
-      });
+      const placement: AssignmentPlacement = { taskId, resourceId: resId, place: grouped ? grouped.count++ : 0, meta };
+      placements.push(placement);
+      if (!grouped) continue;
+      let rows = grouped.resources.get(resGuid);
+      if (!rows) grouped.resources.set(resGuid, rows = []);
+      rows.push(placement);
     }
   }
+
+  for (const [taskRef, { resources }] of groupsByTask) {
+    const taskWindows = windowsByTask.get(taskRef)!;
+    const positionsAgreeWithSettings = [...resources.values()].every(rows => rows.every(row => {
+      const index = row.meta?.index;
+      return index === undefined || canonicalAssignmentIndex(index) === String(row.place);
+    }));
+    for (const [resourceGuid, rows] of resources) {
+      const windows = taskWindows.get(resourceGuid);
+      if (windows) resolveAssignmentWindows(rows, windows, resourceGuid, positionsAgreeWithSettings);
+    }
+  }
+
+  const assignments = placements.map(({ taskId, resourceId, meta, window }): ResourceAssignment => {
+    if (meta && keysByTask) usedMeta.add(meta);
+    return {
+      id: generateId('asgn'),
+      taskId,
+      resourceId,
+      unitsPerDay: meta?.unitsPerDay ?? 1,
+      ...(window?.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: window.plannedUnitsPerDay } : {}),
+      ...(meta?.curve && meta.curve !== 'UNIFORM' ? { curve: meta.curve } : {}),
+      ...(window?.workWindowStart !== undefined ? { workWindowStart: window.workWindowStart } : {}),
+      ...(window?.workWindowFinish !== undefined ? { workWindowFinish: window.workWindowFinish } : {}),
+      ...(window?.curveValues !== undefined ? { curveValues: window.curveValues } : {}),
+      ...(window?.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: window.plannedWorkMinutes } : {}),
+      ...(window?.actualWorkMinutes !== undefined ? { actualWorkMinutes: window.actualWorkMinutes } : {}),
+      ...(window?.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: window.remainingWorkMinutes } : {}),
+      ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
+    };
+  });
 
   for (const [taskRef, keys] of keysByTask ?? []) {
     if (!taskStepIdMap.has(taskRef)) continue;

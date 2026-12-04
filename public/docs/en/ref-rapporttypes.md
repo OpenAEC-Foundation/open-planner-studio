@@ -16,7 +16,7 @@ Open the *Report* tab (or press Ctrl+P). For the Gantt chart, on the left is a s
 
 **Abbreviations.** *wd* is work days. *TF* is total float, *FF* free float.
 
-**Duration and remaining.** The columns *Rem.* and *Duration* show the duration in the measure of the task, like the table. In the OPS profile a day-measure task shows in d (*2.5d*) and an hour-measure task in h (*40h*). Under the P6 and MSP profiles *Duration* follows the setting *Duration display*. A summary task in the WBS summary shows work days.
+**Duration and remaining.** The columns *Rem.* and *Duration* show the duration in the measure of the task, like the table. In the OPS profile a day-measure task shows in d (*2.5d*) and an hour-measure task in h (*40h*). Under the P6 and MSP profiles *Duration* and *Rem.* follow the setting *Duration display*, as does the lag in the *Schedule health* report. A summary task in the WBS summary shows work days.
 
 ## Paper and orientation
 
@@ -53,7 +53,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Task names next to the bars** — Default: on. Effect: the name of the task next to the bar.
 
-**Dates next to the bars** — Default: off. Effect: the start date to the left and the finish date to the right of the bar, with the same text as the Start and Finish columns; a milestone gets one date. The name then comes after the finish date; if it no longer fits on the paper to the right, it is cut off with … instead of being placed to the left of the bar. Separate from the *Dates beside bars* button on screen.
+**Dates next to the bars** — Default: off. Effect: one label per bar with the name and the dates (*name | start to finish*), with the same date text as the Start and Finish columns; a milestone gets one date, only beside its full name. Nothing goes to the left of the bar. If the whole label fits inside the bar, it goes there: the name on the left, the dates on the right. If the bar runs outside the time window, the part on the paper counts; if it runs across several sheets, the label has to fit on one sheet. The name and the dates each have to sit on one colour of the bar: not across the progress boundary, a colour change or a pause in a split bar. Each takes the text colour that reads on that colour, so on the finished part the text colour of finished work. A hammock never carries its label inside the bar. Otherwise the whole label goes to the right of the bar, on the same sheet. If it does not fit there, only the name is shown, also on the same sheet, cut off with … if needed; the name is never shortened to make room for the dates. Separate from the *Dates beside bars* button on screen.
 
 **Progress in the bar** — Default: on. Effect: the part that is done, dark in the bar. A completed task gets no float band.
 

@@ -70,6 +70,13 @@ The *Calculate* button is the same as on *Home*.
 - **Move project…** — opens the *Move project* window. Disabled without a project start date. See [Moving a project](docs://howto-project-verplaatsen).
 - **Warnings panel** — shows or hides the *Warnings* panel in the right-hand column. The button lights up while you can see the panel. Turning it on expands a collapsed column. What is in it is described in [Notifications and warnings](docs://ref-meldingen).
 
+### Planning › Scheduling mode
+
+- **Manual** — manually schedules the selected tasks: they keep their current start and finish, and relationships, constraints and the calendar no longer move them. Lights up when all selected tasks are manually scheduled.
+- **Auto** — schedules the selected tasks automatically again. Lights up when all selected tasks are automatically scheduled.
+
+Both are disabled without a selection. A summary task and a hammock do not become manual; the app reports this. See [Manually scheduling a task](docs://howto-handmatig-plannen).
+
 ### Planning › Relations
 
 The group has the *Link ▾* button and the *Split task* button (same as on *Home*). The actions of *Link ▾*:
@@ -199,7 +206,7 @@ This group has the same name as the one on *Planning*, but holds the drawing opt
 - **Resource accent** — draws a thin strip in the resource colour under each leaf bar, divided in proportion to the units per day. Default: off.
 - **Float band** — draws the green band after a non-critical bar, up to the task's late finish. Default: on.
 - **Relationship lines** — shows or hides the relationship lines between tasks. Default: on. The choice belongs to the document and to the layout.
-- **Dates beside bars** — puts the start date to the left of each bar and the finish date to the right of it, in your date notation. A milestone gets one date, between the diamond and the name. A name behind the bar comes after the finish date; if there is too little room on the right, it is cut off and the finish date is left out if needed. Default: off. The choice applies to the app, not per document.
+- **Dates beside bars** — puts one label with the name and the dates at each bar, such as *Foundation | 05-01-2026 to 09-01-2026*, in your date notation. Nothing goes to the left of the bar, so incoming relation lines stay clear. If the whole label fits inside the bar, it goes there: the name on the left, the dates on the right. If the bar runs out of view, the part you can see counts. In a split bar or a bar in several colours, the name and the dates each have to sit on a painted part of the bar, never across a pause; each takes the text colour that reads on the colour beneath it. If it does not fit, the whole label goes to the right of the bar; it is never split across the edge of the bar. A milestone gets one date, only beside its full name. A task that starts and finishes on the same day gets one date; if it starts or finishes during the day, both times follow, such as *05-01-2026 10:00 to 14:00*. A task without a finish date shows only its start date. If the label no longer fits in the visible part of the Gantt chart, inside or to the right of the bar, only the name is shown, as without dates; a milestone with a name then shows only its name. A summary bar and a hammock always carry their label to the right of the bar. Default: off. The choice applies to the app, not per document.
 
 ## Settings
 
