@@ -19,9 +19,8 @@ import {
   CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
 } from '@/engine/contour/contourEngine';
-import {  parseDate, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart , dayOf, parseInstant } from '@/utils/dateUtils';
+import {  parseDate, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart , dayOf } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
-import { contourOrigin } from '@/utils/taskDates';
 
 const CURVE_POINTS: Partial<Record<ResourceCurve, [number, number][]>> = {
   UNIFORM: [[0, 1.0], [1, 1.0]],
@@ -143,24 +142,12 @@ export function contourLookup(
 }
 
 export function taskWorkDayIsos(task: Task, taskEngine: CalendarEngine, durationDays: number): string[] {
-  const origin = contourOrigin(task);
-  if (task.time.durationType === 'ELAPSEDTIME' || isPinnedComplete(task.time)) {
-    const from = origin === undefined ? task.time.earlyStart : fromOrigin(task, origin).time.earlyStart;
-    const span = enumerateWorkDays(taskEngine, from, task.time.earlyFinish);
-    return origin && dayOf(origin) !== dayOf(from)
-      ? enumerateTaskWorkDays(undefined, taskEngine, origin, span.length)
-      : span;
-  }
-  return enumerateTaskWorkDays(task.splitGaps, taskEngine, origin ?? task.time.earlyStart, durationDays);
+  return task.time.durationType === 'ELAPSEDTIME' || isPinnedComplete(task.time)
+    ? enumerateWorkDays(taskEngine, task.time.earlyStart, task.time.earlyFinish)
+    : enumerateTaskWorkDays(task.splitGaps, taskEngine, task.time.earlyStart, durationDays);
 }
 
 export type LoadOptions = PlacementOptions;
-
-function fromOrigin(task: Task, origin: string): Task {
-  return parseInstant(origin).getTime() < parseInstant(task.time.earlyStart).getTime()
-    ? { ...task, time: { ...task.time, earlyStart: origin } }
-    : task;
-}
 
 export function taskLoadPlacement(
   task: Task,
@@ -169,10 +156,7 @@ export function taskLoadPlacement(
   start?: Date,
 ): PlacementResult | null {
   if (!engine.isHourMode) return null;
-  const origin = start === undefined ? contourOrigin(task) : undefined;
-  const placement = origin === undefined
-    ? taskWorkPlacement(task, engine, options, start)
-    : taskWorkPlacement(fromOrigin(task, origin), engine, options, parseInstant(origin));
+  const placement = taskWorkPlacement(task, engine, options, start);
   return placement ? workPlacement(engine, placement) : { days: [], finish: start ?? new Date(NaN) };
 }
 

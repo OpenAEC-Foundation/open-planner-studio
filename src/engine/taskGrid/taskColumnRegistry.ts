@@ -907,7 +907,6 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
     }),
     readonlyColumn({ id: 'task.timephasedFinishFloor', labelKey: 'taskGrid.columns.timephasedFinishFloor', category: 'technical', valueKind: 'datetime', read: task => task.timephasedFinishFloor }),
     readonlyColumn({ id: 'task.timephasedStartAnchor', labelKey: 'taskGrid.columns.timephasedStartAnchor', category: 'technical', valueKind: 'datetime', read: task => task.timephasedStartAnchor }),
-    readonlyColumn({ id: 'task.timephasedOrigin', labelKey: 'taskGrid.columns.timephasedOrigin', category: 'technical', valueKind: 'datetime', read: task => task.timephasedOrigin }),
     readonlyColumn({
       id: 'task.timephasedDurationWalks', labelKey: 'taskGrid.columns.timephasedDurationWalks', category: 'technical', valueKind: 'technical',
       read: task => task.timephasedDurationWalks,

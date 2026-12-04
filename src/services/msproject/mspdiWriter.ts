@@ -40,7 +40,7 @@ import {
 import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { invertRecord } from '@/utils/collections';
-import { shownStart, shownFinish, workOrigin } from '@/utils/taskDates';
+import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
 
 export const OPS_DURATION_UNIT_FIELD_ID = '188744016';
@@ -519,8 +519,7 @@ export function writeMSPDIWithReport(
     lines.push(`${indent(3)}<UID>${uid}</UID>`);
     lines.push(`${indent(3)}<ID>${uid}</ID>`);
     lines.push(`${indent(3)}<Name>${escapeXml(task.name)}</Name>`);
-    const isManual = task.manuallyScheduled === true;
-    if (isManual) lines.push(`${indent(3)}<Manual>1</Manual>`);
+    if (task.manuallyScheduled) lines.push(`${indent(3)}<Manual>1</Manual>`);
     const mspType = task.workRule
       ? mspFromWorkRule(task.workRule, task.mspTaskType ? (task.effortDriven ?? false) : undefined)
       : task.mspTaskType ? { type: task.mspTaskType, effortDriven: task.effortDriven ?? false } : undefined;
@@ -534,7 +533,7 @@ export function writeMSPDIWithReport(
     }
     lines.push(`${indent(3)}<Start>${dateTimeXmlText(shownStart(task))}</Start>`);
     lines.push(`${indent(3)}<Finish>${dateTimeXmlText(shownFinish(task))}</Finish>`);
-    if (isManual) {
+    if (task.manuallyScheduled) {
       lines.push(`${indent(3)}<ManualStart>${dateTimeXmlText(task.time.scheduleStart)}</ManualStart>`);
       lines.push(`${indent(3)}<ManualFinish>${dateTimeXmlText(task.time.scheduleFinish)}</ManualFinish>`);
     }
@@ -692,11 +691,10 @@ export function writeMSPDIWithReport(
         : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
           : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
       const taskContour = task ? contourOf(task, a) : undefined;
-      const origin = task ? workOrigin(task) : '';
-      const dayItems = task && taskContour && origin
+      const dayItems = task && taskContour && computedStart(task)
         ? contourPeriodsToDayItems(
           engineForTask(task), resolveCalendar(task.calendarId, resourceCalendars, calendar),
-          parseInstant(origin), taskContour.periods,
+          parseInstant(computedStart(task)), taskContour.periods,
         )
         : [];
 

@@ -28,7 +28,7 @@ Bevat het bestand taken met onderbrekingen, nivellering of een resource-gedreven
 - hyperlinks;
 - de vaste kosten van taken;
 - de tarieven van resources: uit een `.mpp` geen enkel tarief, uit MS Project XML alleen het standaardtarief;
-- alleen bij MS Project XML: inactieve taken (ze tellen mee in de berekening), de nivelleringsvertraging en tekst die je bij een handmatig geplande taak als begin, einde of duur typte, zoals *na de vergunning* (de app neemt de datums en de duur uit het bestand), en de handmatige datums van een taak met vastgelegd werk vóór die datums (de app leest zo'n taak als automatisch gepland, met het begin, het einde en de urenverdeling uit het bestand).
+- alleen bij MS Project XML: handmatig geplande taken die begonnen zijn, geen volledig paar handmatige datums hebben of vastgelegd werk vóór hun handmatige start hebben (de app plant ze automatisch), tekst die je bij een handmatig geplande taak als begin, einde of duur typte (de app neemt de datums uit het bestand), inactieve taken (ze tellen mee in de berekening) en de nivelleringsvertraging.
 
 De drempel voor kritiek uit MS Project wordt als projectinstelling overgenomen, zowel uit `.mpp` als XML. Hij blijft gelden na herberekenen en opslaan als IFC.
 

@@ -64,7 +64,6 @@ export const TASK_FIELD_COVERAGE = {
   splitGaps: field('composite', 'task.splitGaps'),
   timephasedFinishFloor: field('technical', 'task.timephasedFinishFloor'),
   timephasedStartAnchor: field('technical', 'task.timephasedStartAnchor'),
-  timephasedOrigin: field('technical', 'task.timephasedOrigin'),
   timephasedDurationWalks: field('technical', 'task.timephasedDurationWalks'),
   timephasedContours: field('technical', 'task.timephasedContours'),
   manuallyScheduled: field('direct', 'task.manuallyScheduled'),

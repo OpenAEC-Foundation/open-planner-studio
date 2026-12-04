@@ -10,7 +10,7 @@ import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { Baseline, BaselineTask } from '@/types/baseline';
 import { generateId } from '@/utils/id';
-import { parseInstant, parseDate, localTodayIso, formatInstant } from '@/utils/dateUtils';
+import { parseInstant, parseDate, localTodayIso } from '@/utils/dateUtils';
 import { normalizeImportedProgress, deriveImportedWorkRules, rebuildImportedHierarchy, reconstructResourceIds } from '@/services/importNormalize';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
 import { childElementNames, childElements, descendantText, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
@@ -59,8 +59,9 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
 import { MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
+import { isExistingXmlDateTime, workKeepsPlacementFrom } from './mspdiManual';
 import {
-  absoluteItemsToContourPeriods, attachContours, collectContour, isReadableWorkItem, mspdiValueToMinutes, type AbsoluteWorkItem,
+  absoluteItemsToContourPeriods, attachContours, collectContour, mspdiValueToMinutes, type AbsoluteWorkItem,
 } from '@/services/contourIo';
 import type { TaskTimephasedContour } from '@/types/task';
 import { importedWorkFields, mspTaskTypeFromCode } from '@/engine/work/workRuleMapping';
@@ -148,78 +149,6 @@ function getElementText(parent: Element, tagName: string): string {
   return descendantText(parent, tagName);
 }
 
-const XML_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?$/;
-
-function isExistingXmlDateTime(raw: string): boolean {
-  const m = XML_DATE_TIME.exec(raw.trim());
-  if (!m) return false;
-  const [year, month, dayOfMonth, hour = 0, minute = 0, second = 0] = m.slice(1).map(v => v === undefined ? undefined : Number(v));
-  if (year === undefined || month === undefined || dayOfMonth === undefined) return false;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return month >= 1 && month <= 12 && dayOfMonth >= 1 && dayOfMonth <= daysInMonth
-    && hour <= 23 && minute <= 59 && second <= 59;
-}
-
-function manualAnchorPair(
-  startRaw: string, finishRaw: string, parse: (raw: string) => string | undefined,
-): { start: string; finish: string; sourceStart: Date } | undefined {
-  if (!isExistingXmlDateTime(startRaw) || !isExistingXmlDateTime(finishRaw)) return undefined;
-  const sourceStart = parseImportedInstant(startRaw);
-  if (sourceStart.getTime() > parseImportedInstant(finishRaw).getTime()) return undefined;
-  const start = parse(startRaw);
-  const finish = parse(finishRaw);
-  if (start === undefined || finish === undefined) return undefined;
-  return { start, finish, sourceStart };
-}
-
-function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
-  const items: AbsoluteWorkItem[] = [];
-  const tpElements = asgnEl.getElementsByTagName('TimephasedData');
-  for (let j = 0; j < tpElements.length; j++) {
-    const tp = tpElements[j];
-    if (tp.parentElement !== asgnEl) continue;
-    const type = getElementInt(tp, 'Type', -1);
-    if (type !== 1 && type !== 2) continue;
-    const startRaw = getElementText(tp, 'Start');
-    const finishRaw = getElementText(tp, 'Finish');
-    if (!startRaw || !finishRaw) continue;
-    const workMinutes = mspdiValueToMinutes(getElementText(tp, 'Value'));
-    if (workMinutes === null) continue;
-    items.push({
-      start: parseImportedInstant(startRaw), finish: parseImportedInstant(finishRaw), workMinutes,
-      kind: type === 2 ? 'actual' : 'remaining',
-    });
-  }
-  return items;
-}
-
-function directAssignments(assignmentsRoot: Element | undefined): Element[] {
-  if (!assignmentsRoot) return [];
-  return Array.from(assignmentsRoot.getElementsByTagName('Assignment')).filter(el => el.parentElement === assignmentsRoot);
-}
-
-function assignmentsByTaskUid(assignmentEls: readonly Element[], resourceUids: ReadonlySet<number>): Map<number, Element[]> {
-  const byTask = new Map<number, Element[]>();
-  for (const asgnEl of assignmentEls) {
-    const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
-    if (taskUid < 0 || !resourceUids.has(getElementInt(asgnEl, 'ResourceUID', -1))) continue;
-    const list = byTask.get(taskUid);
-    if (list) list.push(asgnEl);
-    else byTask.set(taskUid, [asgnEl]);
-  }
-  return byTask;
-}
-
-function earliestRecordedWork(assignmentEls: readonly Element[]): number {
-  let earliest = Infinity;
-  for (const asgnEl of assignmentEls) {
-    for (const item of timephasedWorkItems(asgnEl)) {
-      if (isReadableWorkItem(item) && item.workMinutes > 0) earliest = Math.min(earliest, item.start.getTime());
-    }
-  }
-  return earliest;
-}
-
 function isXmlTrue(text: string): boolean {
   return text === '1' || text.trim().toLowerCase() === 'true';
 }
@@ -256,6 +185,69 @@ function mspDurationMinutes(s: string): number | null {
   if (!m || (!m[1] && !m[2] && !m[3] && !m[4])) return null;
   return Math.round(parseFloat(m[1] || '0') * 1440 + parseFloat(m[2] || '0') * 60
     + parseFloat(m[3] || '0') + parseFloat(m[4] || '0') / 60);
+}
+
+function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
+  const items: AbsoluteWorkItem[] = [];
+  const tpElements = asgnEl.getElementsByTagName('TimephasedData');
+  for (let j = 0; j < tpElements.length; j++) {
+    const tp = tpElements[j];
+    if (tp.parentElement !== asgnEl) continue;
+    const type = getElementInt(tp, 'Type', -1);
+    if (type !== 1 && type !== 2) continue;
+    const startRaw = getElementText(tp, 'Start');
+    const finishRaw = getElementText(tp, 'Finish');
+    if (!startRaw || !finishRaw) continue;
+    const workMinutes = mspdiValueToMinutes(getElementText(tp, 'Value'));
+    if (workMinutes === null) continue;
+    items.push({
+      start: parseImportedInstant(startRaw), finish: parseImportedInstant(finishRaw), workMinutes,
+      kind: type === 2 ? 'actual' : 'remaining',
+    });
+  }
+  return items;
+}
+
+function assignmentsByTaskUid(assignmentsRoot: Element | undefined): Map<number, Element[]> {
+  const byTask = new Map<number, Element[]>();
+  if (!assignmentsRoot) return byTask;
+  const asgnElements = assignmentsRoot.getElementsByTagName('Assignment');
+  for (let i = 0; i < asgnElements.length; i++) {
+    const asgnEl = asgnElements[i];
+    if (asgnEl.parentElement !== assignmentsRoot) continue;
+    const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
+    const list = byTask.get(taskUid);
+    if (list) list.push(asgnEl);
+    else byTask.set(taskUid, [asgnEl]);
+  }
+  return byTask;
+}
+
+function mspdiTaskStarted(te: Element, taskAssignments: readonly Element[]): boolean {
+  const positiveDuration = (el: Element, tag: string) => (mspDurationMinutes(getElementText(el, tag)) ?? 0) > 0;
+  return getElementText(te, 'ActualStart').trim() !== '' || getElementText(te, 'ActualFinish').trim() !== ''
+    || getElementFloat(te, 'PercentComplete') > 0 || getElementFloat(te, 'PercentWorkComplete') > 0
+    || positiveDuration(te, 'ActualDuration') || positiveDuration(te, 'ActualWork')
+    || taskAssignments.some(asgnEl => positiveDuration(asgnEl, 'ActualWork')
+      || timephasedWorkItems(asgnEl).some(item => item.kind === 'actual' && item.workMinutes > 0));
+}
+
+const MANUAL_SCHEDULE_TEXT_FIELDS = ['StartText', 'FinishText', 'DurationText'] as const;
+
+function honouredManualAnchors(
+  te: Element, taskAssignments: readonly Element[], parseTaskDate: (raw: string) => string | undefined,
+  engine: () => CalendarEngine,
+): { start: string; finish: string } | undefined {
+  if (mspdiTaskStarted(te, taskAssignments)) return undefined;
+  const startRaw = getElementText(te, 'ManualStart');
+  const finishRaw = getElementText(te, 'ManualFinish');
+  if (!isExistingXmlDateTime(startRaw) || !isExistingXmlDateTime(finishRaw)) return undefined;
+  const start = parseTaskDate(startRaw);
+  const finish = parseTaskDate(finishRaw);
+  if (start === undefined || finish === undefined) return undefined;
+  const anchor = parseInstant(start);
+  if (!(anchor.getTime() <= parseInstant(finish).getTime())) return undefined;
+  return workKeepsPlacementFrom(engine(), anchor, taskAssignments.flatMap(timephasedWorkItems)) ? { start, finish } : undefined;
 }
 
 function parseMSPDuration(s: string, hoursPerDay: number): number {
@@ -383,9 +375,13 @@ export function readMSPDI(content: string): ImportResult {
   }
 
   const assignmentsRoot = root.getElementsByTagName('Assignments')[0];
-  const assignmentEls = directAssignments(assignmentsRoot);
-  const recognizedAssignmentsByTaskUid = assignmentsByTaskUid(assignmentEls, new Set(resUidToId.keys()));
-  let manualDatesIgnored = 0;
+  const taskAssignmentEls = assignmentsByTaskUid(assignmentsRoot);
+  const manualEngineCache = new Map<string, CalendarEngine>();
+  const manualEngine = (calendarId: string | undefined): CalendarEngine => {
+    return cachedCalendarEngine(manualEngineCache, calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(calendarId, resourceCalendars, calendar))));
+  };
+  let manualTasksNotHonoured = 0;
+  let manualScheduleTexts = 0;
 
   const taskElements = root.getElementsByTagName('Task');
   const tasks: Task[] = [];
@@ -489,21 +485,17 @@ export function readMSPDI(content: string): ImportResult {
     const durationUnit = measure.durationUnit;
     const durationMinutes = measure.durationMinutes;
     const duration = measure.scheduleDuration;
-    const manualRaw = getElementText(te, 'Manual').trim().toLowerCase();
-    const manualInFile = manualRaw === '1' || manualRaw === 'true';
+    const startRaw = getElementText(te, 'Start');
+    const finishRaw = getElementText(te, 'Finish');
     const parseTaskDate = (raw: string): string | undefined => xmlTaskDate(raw, timeRule, isHour);
-    const regularStart = parseTaskDate(getElementText(te, 'Start'));
-    const regularFinish = parseTaskDate(getElementText(te, 'Finish'));
-    const fileAnchors = manualInFile
-      ? manualAnchorPair(getElementText(te, 'ManualStart'), getElementText(te, 'ManualFinish'), parseTaskDate)
+    const manualInFile = isXmlTrue(getElementText(te, 'Manual'));
+    const manualAnchors = manualInFile
+      ? honouredManualAnchors(te, taskAssignmentEls.get(uid) ?? [], parseTaskDate, () => manualEngine(taskCalendarId))
       : undefined;
-    const workBeforeAnchor = fileAnchors !== undefined
-      && earliestRecordedWork(recognizedAssignmentsByTaskUid.get(uid) ?? []) < fileAnchors.sourceStart.getTime();
-    if (workBeforeAnchor) manualDatesIgnored++;
-    const isManual = manualInFile && !workBeforeAnchor;
-    const manualAnchors = workBeforeAnchor ? undefined : fileAnchors;
-    const sourceStart = manualAnchors?.start ?? regularStart;
-    const sourceFinish = manualAnchors?.finish ?? regularFinish;
+    if (manualInFile && !manualAnchors) manualTasksNotHonoured++;
+    if (manualAnchors && MANUAL_SCHEDULE_TEXT_FIELDS.some(field => getElementText(te, field).trim() !== '')) manualScheduleTexts++;
+    const sourceStart = manualAnchors?.start ?? parseTaskDate(startRaw);
+    const sourceFinish = manualAnchors?.finish ?? parseTaskDate(finishRaw);
     const start = sourceStart ?? localTodayIso();
     const finish = sourceFinish ?? localTodayIso();
     if (sourceStart === undefined) missingDates.start.add(id);
@@ -519,8 +511,8 @@ export function readMSPDI(content: string): ImportResult {
       const earlyStartRaw = getElementText(te, 'EarlyStart');
       const earlyFinishRaw = getElementText(te, 'EarlyFinish');
       const recorded = buildRecordedTime({
-        start: parseTaskDate(earlyStartRaw) ?? regularStart,
-        finish: parseTaskDate(earlyFinishRaw) ?? regularFinish,
+        start: manualAnchors?.start ?? parseTaskDate(earlyStartRaw) ?? sourceStart,
+        finish: manualAnchors?.finish ?? parseTaskDate(earlyFinishRaw) ?? sourceFinish,
         lateStart: parseTaskDate(getElementText(te, 'LateStart')),
         lateFinish: parseTaskDate(getElementText(te, 'LateFinish')),
         totalFloat: slackDays(getElementText(te, 'TotalSlack')),
@@ -624,7 +616,7 @@ export function readMSPDI(content: string): ImportResult {
       ...(taskCalendarId ? { calendarId: taskCalendarId } : {}),
       ...(mspTaskType ? { mspTaskType } : {}),
       ...(effortDriven ? { effortDriven: true } : {}),
-      ...(isManual ? { manuallyScheduled: true } : {}),
+      ...(manualAnchors ? { manuallyScheduled: true } : {}),
     });
     outlineLevels.push(getElementText(te, 'OutlineLevel') ? outlineLevel : undefined);
     if (!actualFinish && ((remainingMinutes ?? 0) > 0 || (remainingTime ?? 0) > 0)) runningAtFullIds.add(id);
@@ -698,62 +690,55 @@ export function readMSPDI(content: string): ImportResult {
     return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
   };
   const contoursByTaskId = new Map<string, TaskTimephasedContour[]>();
-  const workOriginByTaskId = new Map<string, string>();
-  const workOriginOf = (task: Task, taskUid: number): string => {
-    let origin = workOriginByTaskId.get(task.id);
-    if (origin === undefined) {
-      const earliest = earliestRecordedWork(recognizedAssignmentsByTaskUid.get(taskUid) ?? []);
-      origin = earliest < parseInstant(task.time.scheduleStart).getTime()
-        ? formatInstant(new Date(earliest), 'hour')
-        : task.time.scheduleStart;
-      workOriginByTaskId.set(task.id, origin);
-    }
-    return origin;
-  };
-  for (const asgnEl of assignmentEls) {
-    const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
-    const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
-    if (taskUid < 0 || resourceUid < 0) continue;
-    const taskId = uidToId.get(taskUid);
-    const resourceId = resUidToId.get(resourceUid);
-    if (!taskId || !resourceId) continue;
+  if (assignmentsRoot) {
+    const asgnElements = assignmentsRoot.getElementsByTagName('Assignment');
+    for (let i = 0; i < asgnElements.length; i++) {
+      const asgnEl = asgnElements[i];
+      if (asgnEl.parentElement !== assignmentsRoot) continue;
+      const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
+      const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
+      if (taskUid < 0 || resourceUid < 0) continue;
+      const taskId = uidToId.get(taskUid);
+      const resourceId = resUidToId.get(resourceUid);
+      if (!taskId || !resourceId) continue;
 
-    const unitsText = getElementText(asgnEl, 'Units');
-    const units = parseFloat(unitsText);
-    const contour = getElementInt(asgnEl, 'WorkContour', 0);
-    const curve = WORKCONTOUR_TO_CURVE[contour];
-    const unitsPerDay = Number.isFinite(units) && unitsText ? units : 1;
-    const workTask = taskById.get(taskId);
-    const derivedWork = workTask ? taskWorkMinutes(workTask.time, effHpdByTaskId.get(taskId) ?? hoursPerDay) * unitsPerDay : 0;
-    const workFields = importedWorkFields({
-      plannedMinutes: mspDurationMinutes(getElementText(asgnEl, 'Work')) ?? undefined,
-      actualMinutes: mspDurationMinutes(getElementText(asgnEl, 'ActualWork')) ?? undefined,
-      remainingMinutes: mspDurationMinutes(getElementText(asgnEl, 'RemainingWork')) ?? undefined,
-    }, derivedWork);
+      const unitsText = getElementText(asgnEl, 'Units');
+      const units = parseFloat(unitsText);
+      const contour = getElementInt(asgnEl, 'WorkContour', 0);
+      const curve = WORKCONTOUR_TO_CURVE[contour];
+      const unitsPerDay = Number.isFinite(units) && unitsText ? units : 1;
+      const workTask = taskById.get(taskId);
+      const derivedWork = workTask ? taskWorkMinutes(workTask.time, effHpdByTaskId.get(taskId) ?? hoursPerDay) * unitsPerDay : 0;
+      const workFields = importedWorkFields({
+        plannedMinutes: mspDurationMinutes(getElementText(asgnEl, 'Work')) ?? undefined,
+        actualMinutes: mspDurationMinutes(getElementText(asgnEl, 'ActualWork')) ?? undefined,
+        remainingMinutes: mspDurationMinutes(getElementText(asgnEl, 'RemainingWork')) ?? undefined,
+      }, derivedWork);
 
-    assignments.push({
-      id: generateId('asgn'),
-      taskId,
-      resourceId,
-      unitsPerDay,
-      ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
-      ...workFields,
-    });
+      assignments.push({
+        id: generateId('asgn'),
+        taskId,
+        resourceId,
+        unitsPerDay,
+        ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
+        ...workFields,
+      });
 
-    const task = taskById.get(taskId);
-    if (task) {
-      const items = timephasedWorkItems(asgnEl);
-      if (items.length > 0 && task.time.scheduleStart) {
-        const periods = absoluteItemsToContourPeriods(
-          engineForTask(task), parseInstant(workOriginOf(task, taskUid)), items,
-        );
-        const hasWork = periods.some(p => p.workMinutes > 0);
-        const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;
-        if (hasWork && informative) collectContour(contoursByTaskId, taskId, { resourceUid, resourceId, periods });
+      const task = taskById.get(taskId);
+      if (task) {
+        const items = timephasedWorkItems(asgnEl);
+        if (items.length > 0 && task.time.scheduleStart) {
+          const periods = absoluteItemsToContourPeriods(
+            engineForTask(task), parseInstant(task.time.scheduleStart), items,
+          );
+          const hasWork = periods.some(p => p.workMinutes > 0);
+          const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;
+          if (hasWork && informative) collectContour(contoursByTaskId, taskId, { resourceUid, resourceId, periods });
+        }
       }
     }
   }
-  attachContours(taskById, contoursByTaskId, taskId => workOriginByTaskId.get(taskId));
+  attachContours(taskById, contoursByTaskId);
   reconstructResourceIds(tasks, assignments);
 
   const baselines: Baseline[] = [];
@@ -785,7 +770,8 @@ export function readMSPDI(content: string): ImportResult {
     || (exactMinutesEnabled && fieldId === OPS_EXACT_MINUTES_FIELD_ID)
     || (dayMeasureLagsEnabled && fieldId === OPS_DAY_MEASURE_LAGS_FIELD_ID)
     || (fieldId === OPS_CUSTOM_TASK_TYPE_FIELD_ID && decodeCustomTaskType(value) !== undefined));
-  msProjectReport.manualDatesIgnored = manualDatesIgnored;
+  msProjectReport.manualTasks = manualTasksNotHonoured;
+  msProjectReport.manualScheduleTexts = manualScheduleTexts;
 
   return {
     project,

@@ -267,7 +267,7 @@ export function levelResources(
       return { days, byRes, placed };
     }
     const shift = diffCalendarDays(parseDate(view.time.earlyStart), parseDate(formatDate(startDate)));
-    const shifted: Task = { ...view, timephasedOrigin: undefined, time: {
+    const shifted: Task = { ...view, time: {
       ...view.time, earlyStart: formatDate(startDate),
       earlyFinish: formatDate(addCalendarDays(parseDate(view.time.earlyFinish), shift)),
     } };

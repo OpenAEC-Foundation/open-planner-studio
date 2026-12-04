@@ -182,8 +182,8 @@ deze lijst verwijderd — wat klaar is, staat in de changelog en git-historie.
       semantiek-omklap zijn (hetzelfde precedent als `ELAPSEDTIME`) — de MSPDI-export waarschuwt
       daarom bewust in plaats van dit element te schrijven. `<TimephasedData>` is sinds de
       contour-engine-etappe (2026-09) WÉL native lezen+schrijven (`mspdiReader.ts`/`mspdiWriter.ts`,
-      `contourIo.ts`), `<Manual>` sinds issue #814 (met `<ManualStart>`/`<ManualFinish>`,
-      `check-mspdi-handmatig.ts`, regels en grenzen in ADR 1080); `<LevelingDelay>` blijft een eigen, kleine vervolg-etappe.
+      `contourIo.ts`), `<Manual>` sinds issue #814 voor onbegonnen taken met een geldig ankerpaar (ADR 1080);
+      `<LevelingDelay>` blijft een eigen, kleine vervolg-etappe.
 - [ ] **Native MSPDI-/P6-schrijven van een split zonder urenverdeling.** Een onderbroken taak zonder
       contour gaat nu zonder onderbrekingen naar MSPDI/P6 (de export meldt het aantal via
       `exportSplitsLostNotice`). Vervolg: de pauzes als `<TimephasedData>`-/spreidingsvorm van de

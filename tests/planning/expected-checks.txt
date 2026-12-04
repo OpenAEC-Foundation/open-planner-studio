@@ -44,7 +44,6 @@ check-column-sort.ts matrix
 check-commands.ts matrix
 check-context-menu-scope.ts matrix
 check-contour-engine.ts matrix
-check-contour-origin.ts matrix
 check-contour-unit-switch.ts matrix
 check-conventions-boundary.ts los
 check-conventions-p6-flags.ts matrix

@@ -109,7 +109,6 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
         const task = tasks[i];
         if (!sameTaskTime(task.time, before.tasks[i].time)) Object.assign(s.tasks[i].time, task.time);
         if (task.status !== before.tasks[i].status) s.tasks[i].status = task.status;
-        if (task.timephasedOrigin === undefined && s.tasks[i].timephasedOrigin !== undefined) delete s.tasks[i].timephasedOrigin;
       }
       s.cpmResult = result;
       s.minuteModelPending = conversion.after.minuteModelPending;

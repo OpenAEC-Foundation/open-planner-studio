@@ -473,19 +473,20 @@ export interface MsProjectImportReport {
   subprojects: number;
   /** Externe taken (uit een ander project): ingelezen als gewone taak. */
   externalTasks: number;
+  /** Alleen MSPDI: handmatig geplande taken, ingelezen als automatisch gepland. */
+  manualTasks: number;
+  manualScheduleTexts: number;
   /** Alleen MSPDI: taken met een nivelleringsvertraging, die niet is overgenomen. */
   levelingDelays: number;
   /** Alleen MSPDI: inactieve taken, ingelezen als actieve taak. */
   inactiveTasks: number;
-  manualScheduleTexts: number;
-  manualDatesIgnored: number;
 }
 
 /** Een leeg verslag: alles 0. */
 export function emptyMsProjectImportReport(format: MsProjectImportReport['format']): MsProjectImportReport {
   return {
     format, baselines: 0, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 0, notes: 0, hyperlinks: 0, fixedCosts: 0, resourceRates: 0,
-    subprojects: 0, externalTasks: 0, levelingDelays: 0, inactiveTasks: 0, manualScheduleTexts: 0, manualDatesIgnored: 0,
+    subprojects: 0, externalTasks: 0, manualTasks: 0, manualScheduleTexts: 0, levelingDelays: 0, inactiveTasks: 0,
   };
 }
 

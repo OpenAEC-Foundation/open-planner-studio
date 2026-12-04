@@ -20,8 +20,6 @@ const nonZero = (text: string): boolean => {
   return Number.isFinite(n) && n !== 0;
 };
 
-const MANUAL_SCHEDULE_TEXT_FIELDS = ['StartText', 'FinishText', 'DurationText'] as const;
-
 const nonZeroDuration = (text: string): boolean => /[1-9]/.test(text);
 
 export function mspdiWallClock(raw: string): string | undefined {
@@ -101,7 +99,6 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
     if (directChildText(task, 'ExternalTask') === '1') report.externalTasks++;
     if (nonZero(directChildText(task, 'LevelingDelay'))) report.levelingDelays++;
     if (directChildText(task, 'Active') === '0') report.inactiveTasks++;
-    if (MANUAL_SCHEDULE_TEXT_FIELDS.some(field => directChildText(task, field).trim() !== '')) report.manualScheduleTexts++;
   }
 
   for (const resource of directChildren(directChild(root, 'Resources') ?? root, 'Resource')) {

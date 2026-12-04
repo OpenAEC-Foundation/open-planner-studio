@@ -45,10 +45,10 @@ export const STICKY_OPEN_NOTICE_KEYS: ReadonlySet<string> = new Set<Notification
   'notifications.msProjectLostResourceRates',
   'notifications.msProjectLostSubprojects',
   'notifications.msProjectLostExternalTasks',
+  'notifications.msProjectLostManualTasks',
+  'notifications.msProjectLostManualScheduleTexts',
   'notifications.msProjectLostLevelingDelays',
   'notifications.msProjectLostInactiveTasks',
-  'notifications.msProjectIgnoredManualDates',
-  'notifications.msProjectLostManualScheduleTexts',
   'notifications.msProjectLostCriticalSlack',
   // IFC: een onbruikbaar XER-bronarchief is weggelaten (als regel of als eigen melding).
   'notifications.xerArchiveUnusableLine',

@@ -35,7 +35,7 @@ import type { DurationType, Task, TimephasedContourPeriod } from '@/types/task';
 import {
   acceptedAssignmentPatch, acceptedCostAmount, acceptedCostResourcePatch, applyAssignmentCost, isCostAssignment,
   settleCostResourceFields,
-  applyAssignmentPatch, contoursAfterEdit, setTaskContours, insertAssignment, insertResource,
+  applyAssignmentPatch, contoursAfterEdit, insertAssignment, insertResource,
   purgeResource, relocateAssignment, removeAssignment,
 } from '../assignmentMutations';
 import { applyTaskSplits, taskSplitRefusal } from '../splitMutations';
@@ -628,7 +628,7 @@ function createMcpDraft(
       if (!task) throw new Error(`draft.setAssignmentContour: assignment '${assignmentId}' without a task`);
       const edit = contoursAfterEdit(s, task, a, periods);
       if (!edit) return;
-      setTaskContours(task, edit.contours);
+      task.timephasedContours = edit.contours;
       syncAssignmentWorkToContour(a, periods);
       markDocumentEdited(s);
     });

@@ -293,6 +293,8 @@ resetProject('Native verzameltaak met constraints');
     JSON.stringify(nativeLoss(await store().exportAs('mspdi'))) === JSON.stringify(['constraints']));
 }
 
+// #554 (review ronde 1): handmatige planning en hammock schrijft geen van de drie writers.
+// MUTATIEBEWIJS: haal de 'manual-scheduling'- of 'hammock-tasks'-regel uit `categoriesFor` ⇒ rood.
 resetProject('Native handmatig en hammock');
 {
   const manualId = store().addTask({ name: 'Handmatig' });
@@ -304,7 +306,7 @@ resetProject('Native handmatig en hammock');
   });
   for (const format of ['mspdi', 'p6', 'csv'] as const) {
     const result = await store().exportAs(format);
-    expect(`${format}: wat de writer niet schrijft van handmatig en hammock staat in de envelope (#554, #814)`,
+    expect(`${format}: wat de writer niet terugleest van handmatig en hammock staat in de envelope (#554, #814)`,
       result.ok === true && result.warnings[0]?.code === 'EXPORT_DATA_NOT_EXPRESSIBLE'
       && JSON.stringify(result.warnings[0]?.categories) === JSON.stringify(
         // P6 XML schrijft een hammock als Level of Effort (#775): geen hammock-categorie.
@@ -350,7 +352,7 @@ installXer(makeXerFixture());
   const s = store();
   const lossInput = {
     sourceArchive: s.xerSourceArchive, importMetadata: s.xerImportMetadata, project: s.project,
-    tasks: s.tasks, sequences: s.sequences, assignments: s.assignments,
+    tasks: s.tasks, sequences: s.sequences, assignments: s.assignments, calendar: s.calendar, resourceCalendars: s.calendars,
     activityCodeTypes: s.activityCodeTypes, customFieldDefs: s.customFieldDefs,
     baselines: s.baselines, activeBaselineId: s.activeBaselineId,
   };

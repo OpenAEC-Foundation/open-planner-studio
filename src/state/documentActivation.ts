@@ -298,20 +298,8 @@ export function applyRecordedDatesOnLoad(
   prepared.recordedDates = {
     ...recorded, shifted: shiftedIds.length, shiftedTaskIds: shiftedIds, origin: parsed.recordedTimesOrigin, sourceFormat,
   };
-  keepContourOrigins(rawTasks, prepared.tasks, recorded.times);
   enterRecordedDatesMode(prepared, recorded.times);
   if (sourceFormat !== undefined) prepared.minuteModelPending = false;
-}
-
-function keepContourOrigins(rawTasks: readonly Task[], tasks: Task[], times: Record<string, RecordedTime>): void {
-  const originById = new Map<string, string>();
-  for (const task of rawTasks) {
-    if (task.timephasedOrigin !== undefined && times[task.id]) originById.set(task.id, task.timephasedOrigin);
-  }
-  for (const task of tasks) {
-    const origin = originById.get(task.id);
-    if (origin !== undefined) task.timephasedOrigin = origin;
-  }
 }
 
 function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, RecordedTime>): void {

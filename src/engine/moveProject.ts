@@ -54,7 +54,6 @@ const TASK_VERDICTS = {
   timephasedStartAnchor: 'shift',
   timephasedDurationWalks: 'shift',
   timephasedContours: 'n/a',
-  timephasedOrigin: 'shift',
   mspTaskType: 'n/a',
   effortDriven: 'n/a',
   workRule: 'n/a',
@@ -206,9 +205,6 @@ export function shiftTask(task: Task, delta: number): Task {
   }
   if (task.timephasedStartAnchor !== undefined) {
     next.timephasedStartAnchor = shiftIso(task.timephasedStartAnchor, delta);
-  }
-  if (task.timephasedOrigin !== undefined) {
-    next.timephasedOrigin = shiftIso(task.timephasedOrigin, delta);
   }
   if (task.timephasedDurationWalks) {
     next.timephasedDurationWalks = task.timephasedDurationWalks.map((w) => ({

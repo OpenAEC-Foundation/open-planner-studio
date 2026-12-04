@@ -9,7 +9,7 @@ import {
 } from '@/utils/taskDefaults';
 import {
   acceptedAssignmentPatch, acceptedCostAmount, acceptedCostResourcePatch, applyAssignmentCost, applyAssignmentPatch,
-  contoursAfterEdit, setTaskContours, insertAssignment, insertResource, isCostAssignment, purgeResource, relocateAssignment,
+  contoursAfterEdit, insertAssignment, insertResource, isCostAssignment, purgeResource, relocateAssignment,
   removeAssignment, settleCostResourceFields,
 } from '../assignmentMutations';
 import {
@@ -196,7 +196,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       if (!task) return false;
       const edit = contoursAfterEdit(s, task, a, periods);
       if (!edit) return false;
-      setTaskContours(task, edit.contours);
+      task.timephasedContours = edit.contours;
       syncAssignmentWorkToContour(a, periods);
     });
     get().recomputeResourceLoad();

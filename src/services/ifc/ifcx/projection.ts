@@ -20,7 +20,7 @@ import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './
 import { taskWindow } from './dateProjection';
 import {
   ATTRIBUTE, CANADIAN_CALENDAR_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, IFCX_DATA_VERSION, IFCX_VERSION,
-  CONTOUR_ORIGIN_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
+  MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
 export interface IfcxHeader {
@@ -104,7 +104,6 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ...resourceCalendars.map(calendar => ({ calendar, isProjectCalendar: false, path: pathOf('cal', calendar.id) })),
   ];
   const canadianGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'CA');
-  const contourOrigin = input.tasks.some(task => task.timephasedOrigin !== undefined);
   const calendarPathById = new Map<string, string>();
   for (const node of calendars) if (!calendarPathById.has(node.calendar.id)) calendarPathById.set(node.calendar.id, node.path);
 
@@ -122,7 +121,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const data: IfcxEntry[] = [];
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
   const documentSource: DocumentWriteSource = {
-    formatVersion: contourOrigin ? CONTOUR_ORIGIN_PROFILE_VERSION : hasModelReferences ? MODEL_PROFILE_VERSION
+    formatVersion: hasModelReferences ? MODEL_PROFILE_VERSION
       : canadianGeneration ? CANADIAN_CALENDAR_PROFILE_VERSION : OPS_PROFILE_VERSION,
     project, projectPath, workplanPath, projectCalendarPath: calendars[0].path,
     ...(input.timeModel !== undefined ? { timeModel: input.timeModel } : {}),
@@ -225,7 +224,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: [],
-    schemas: ownSchemas(used, { canadianGeneration, contourOrigin }),
+    schemas: ownSchemas(used, canadianGeneration),
     data,
   };
 }

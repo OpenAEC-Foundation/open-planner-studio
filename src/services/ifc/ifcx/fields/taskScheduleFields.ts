@@ -46,7 +46,6 @@ export const TASK_SCHEDULE_FIELDS: readonly TaskField[] = [
   taskField('splitGaps', SPLIT_GAPS),
   taskField('timephasedFinishFloor', TEXT),
   taskField('timephasedStartAnchor', TEXT),
-  taskField('timephasedOrigin', TEXT),
   taskField('timephasedDurationWalks', DURATION_WALKS),
 ];
 

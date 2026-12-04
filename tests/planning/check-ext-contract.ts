@@ -93,7 +93,7 @@ async function main(): Promise<void> {
     'deadline', 'calendarId', 'notes',
     'levelingDelayMinutes', 'levelingDelayElapsed', 'splitGaps', 'manuallyScheduled',
     'mspTaskType', 'effortDriven', 'timephasedContours',
-    'timephasedFinishFloor', 'timephasedStartAnchor', 'timephasedDurationWalks', 'timephasedOrigin',
+    'timephasedFinishFloor', 'timephasedStartAnchor', 'timephasedDurationWalks',
     'workRule',
     'p6DurationType', 'p6ActivityType', 'p6ProjectId', 'p6TaskId', 'p6ExplicitTargetWindow', 'p6CompletePctType', 'p6ExpectedFinish', 'p6SuspendResume',
   ] as const);
@@ -202,7 +202,6 @@ async function main(): Promise<void> {
     timephasedContours: [{ resourceUid: 3, periods: [{ afterMinutes: 0, minutes: 480, workMinutes: 240, kind: 'remaining' }] }],
     timephasedFinishFloor: '2026-06-10T17:00',
     timephasedStartAnchor: '2026-06-01T08:00',
-    timephasedOrigin: '2026-06-01T08:00',
     timephasedDurationWalks: [{ anchor: '2026-06-01T08:00', resourceCalendarId: 'cal2', workMinutes: 480 }],
     parentId: 'p1',
     childIds: ['c1', 'c2'],

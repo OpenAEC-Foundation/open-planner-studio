@@ -126,7 +126,6 @@
       "taskType": "Werksoort",
       "timephasedContours": "Tijdgefaseerde contouren",
       "timephasedDurationWalks": "Tijdgefaseerde duursegmenten",
-      "timephasedOrigin": "Oorsprong tijdgefaseerd werk",
       "timephasedFinishFloor": "Ondergrens tijdgefaseerd einde",
       "timephasedStartAnchor": "Anker tijdgefaseerde start",
       "totalFloat": "Totale speling",

@@ -239,7 +239,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0` of `1.3.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0` of `1.2.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -287,10 +287,8 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.3.0` als een taak een oorsprong van tijdgefaseerd werk draagt (`timephasedOrigin`, zie *Taak*),
-anders `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder die gegevens
-geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Profiel `1.3.0` mag ook een bronverwijzing en
-koppelingen dragen. Voor die twee versies blijven de bestaande
+De schrijver kiest `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
+geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Voor die twee versies blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut in een oudere versie als een
 lege verhoging naar `1.2.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
@@ -486,12 +484,7 @@ identiteit toevoegen die de STEP-lezing niet heeft.
 bij de tweede constraint geen harde vlag), `deadline` (moment), `isHammock`, `workRule` (keuze uit de vier
 werkregels), `levelingDelay` en `levelingDelayMinutes` (gehele getallen), `levelingDelayElapsed`, `splitGaps` (lijst
 van `{ afterMinutes, gapMinutes, source }`, `source` keuze `leveling`, `user`), `timephasedFinishFloor` en
-`timephasedStartAnchor` (tekst), `timephasedDurationWalks` (lijst van `{ anchor, resourceCalendarId, workMinutes }`),
-`timephasedOrigin` (tekst: het moment waarvandaan de perioden van `timephasedContours` tellen, ADR 1400).
-Het taakschema bevat `timephasedOrigin` alleen als minstens één taak een oorsprong draagt; dan schrijft de schrijver
-profiel `1.3.0`. Zonder oorsprong blijven taakschema en profielversie zoals vóór 1.3.0, zodat oudere bestanden
-byte voor byte openen. De lezer toetst het taakschema aan het gebruik en vergelijkt de profielversie met de
-herberekende projectie, zoals bij de Canadese kalenderherkomst.
+`timephasedStartAnchor` (tekst), `timephasedDurationWalks` (lijst van `{ anchor, resourceCalendarId, workMinutes }`).
 
 `openaec::ops::task`, weergave en koppelingen (`taskNoteFields.ts`): `notes` (lijst van `{ id, text, done }`), `color`
 (tekst), `externalLinks` (lijst van `{ id, direction, relType, lagDays, lagMinutes, anchorDate, sourceRef,

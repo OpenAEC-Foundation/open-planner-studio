@@ -126,7 +126,6 @@
       "taskType": "Work category",
       "timephasedContours": "Timephased contours",
       "timephasedDurationWalks": "Timephased duration segments",
-      "timephasedOrigin": "Timephased work origin",
       "timephasedFinishFloor": "Timephased finish floor",
       "timephasedStartAnchor": "Timephased start anchor",
       "totalFloat": "Total float",

@@ -1023,10 +1023,7 @@ export function readMPP(bytes: Uint8Array, labels?: ImportLabels): ImportResult 
   const contoursByTaskId = deriveTimephasedContoursForTasks(cfb, assignmentFieldMap, taskIdByUniqueId, tasks, calResult, resourceIdByUniqueId);
   for (const task of tasks) {
     const contours = contoursByTaskId.get(task.id);
-    if (contours && contours.length > 0) {
-      task.timephasedContours = contours;
-      task.timephasedOrigin = task.time.scheduleStart;
-    }
+    if (contours && contours.length > 0) task.timephasedContours = contours;
   }
 
   const timephasedWindowByTaskId = deriveTimephasedWindowsForTasks(
