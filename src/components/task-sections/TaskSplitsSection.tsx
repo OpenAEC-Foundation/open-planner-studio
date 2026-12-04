@@ -8,12 +8,12 @@ import { isSummaryTask } from '@/engine/scheduler/relationRules';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import {
   canSplitTask, completedWorkMinutes, removeGap, setGapLength, setWorkLength, splitAt,
-  splitUnitMinutes, toSplitPieces, type SplitEditResult, type SplitPiece,
+  enteredAfterWorkMinutes, shownMinimum, snapEnteredMinutes, splitUnitMinutes, toSplitPieces, type SplitEditResult, type SplitPiece,
 } from '@/engine/scheduler/splitEdit';
 import { splitEngineFor, taskSplitSegments } from '@/engine/renderer/splitBarGeometry';
 import { formatDate, formatInstant } from '@/utils/dateUtils';
 import { taskDateLabel } from '@/utils/taskDateLabel';
-import { useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { taskCalendarHoursPerDay } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
@@ -26,8 +26,10 @@ const samePieces = (a: readonly SplitPiece[], b: readonly SplitPiece[]): boolean
   a.length === b.length && a.every((p, i) => p.kind === b[i].kind
     && Math.abs(p.minutes - b[i].minutes) < 1e-6 && sourceOf(p) === sourceOf(b[i]));
 
-function SplitNumberInput({ value, onCommit, label, dataAttr }: {
+function SplitNumberInput({ value, onCommit, label, dataAttr, step, min }: {
   value: string;
+  step: number | 'any';
+  min: number;
   onCommit: (units: number) => boolean;
   label: string;
   dataAttr: 'after' | 'pause';
@@ -37,15 +39,17 @@ function SplitNumberInput({ value, onCommit, label, dataAttr }: {
   valueRef.current = value;
   useEffect(() => { setDraft(valueRef.current); }, [value]);
   const commit = () => {
+    if (draft === valueRef.current) return;
     const raw = draft.trim().replace(',', '.');
     const units = Number(raw);
+    if (raw !== '' && units === Number(valueRef.current)) { setDraft(valueRef.current); return; }
     if (raw === '' || !Number.isFinite(units) || !onCommit(units)) setDraft(valueRef.current);
   };
   return (
     <input
       type="number"
-      step={1}
-      min={dataAttr === 'after' ? 1 : 0}
+      step={step}
+      min={min}
       value={draft}
       aria-label={label}
       title={label}
@@ -83,6 +87,7 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
   const calendars = useAppStore(s => s.calendars);
   const setTaskSplits = useAppStore(s => s.setTaskSplits);
   const workdayDurationMeasure = useProfileCountsWorkdays();
+  const durationDisplay = useEffectiveDurationDisplay();
 
   if (!task) return null;
   const hoursPerDay = taskCalendarHoursPerDay(task, calendars, calendar);
@@ -91,7 +96,9 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
 
   const hourUnit = taskDurationUnit(task) === 'hours';
   const unit = splitUnitMinutes(task, hoursPerDay);
-  const unitLabel = t(hourUnit ? 'properties.splits.unitHours' : 'properties.splits.unitDays');
+  const shownInDays = hourUnit && durationDisplay === 'days' && hoursPerDay > 0;
+  const shownUnit = shownInDays ? hoursPerDay * 60 : unit;
+  const unitLabel = t(hourUnit && !shownInDays ? 'properties.splits.unitHours' : 'properties.splits.unitDays');
   const workMinutes = durationMinutesOf(task, { isHourMode: hourUnit, hoursPerDay });
   const pieces = refusal === null ? toSplitPieces(task.splitGaps, workMinutes) : null;
   const ranges = splitPieceRanges(task, resolveCalendar(task.calendarId, calendars, calendar), workdayDurationMeasure);
@@ -175,20 +182,25 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
                 <span>{t('properties.splits.after')}</span>
                 <SplitNumberInput
                   dataAttr="after"
+                  step={shownInDays ? 'any' : 1}
+                  min={shownMinimum(g.earlierWork + unit, shownUnit)}
                   label={`${t('properties.splits.after')} (${unitLabel})`}
-                  value={formatUnits(g.workBefore, unit)}
+                  value={formatUnits(g.workBefore, shownUnit)}
                   onCommit={units => {
-                    const minutes = units * unit - g.earlierWork;
-                    if (!(minutes >= unit - 1e-6)) return false;
-                    return apply(setWorkLength(pieces, g.index, minutes, unit));
+                    const minutes = enteredAfterWorkMinutes(units, shownUnit, g.earlierWork, unit);
+                    return minutes !== null && apply(setWorkLength(pieces, g.index, minutes, unit));
                   }}
                 />
                 <span>{t('properties.splits.pause')}</span>
                 <SplitNumberInput
                   dataAttr="pause"
+                  step={shownInDays ? 'any' : 1}
+                  min={0}
                   label={`${t('properties.splits.pause')} (${unitLabel})`}
-                  value={formatUnits(g.minutes, unit)}
-                  onCommit={units => (units >= 0 ? apply(setGapLength(pieces, g.index, units * unit, unit)) : false)}
+                  value={formatUnits(g.minutes, shownUnit)}
+                  onCommit={units => (units >= 0
+                    ? apply(setGapLength(pieces, g.index, snapEnteredMinutes(units * shownUnit, unit), unit))
+                    : false)}
                 />
                 <span className="truncate text-text-secondary">{unitLabel}</span>
                 <button
