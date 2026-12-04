@@ -21,6 +21,7 @@ const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRange
   await import('./ifcTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
 const { setPlanOnlyAsker, resetPlanOnlyAsker } = await import('@/services/ifc/planOnlyQuestion');
 const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
 const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
@@ -121,8 +122,10 @@ class OpeningTestWorker extends InProcessWorker {
     const notify = holdOpening;
     holdOpening = undefined;
     notify(refuse => {
-      if (refuse) this.emit({ id: request.id, openingProof: null });
-      else super.postMessage(message, options);
+      if (refuse) {
+        this.mirrors.openings.delete(request.bindOpening.opening);
+        this.emit({ id: request.id, openingProof: null });
+      } else super.postMessage(message, options);
     });
   }
 }
@@ -134,6 +137,10 @@ const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: (
 const { store: app } = createAppStoreContext({
   ifcSaveCompute: saveWorker.compute, scanIfcForSave: saveWorker.scanIfcForSave,
 });
+const bindOpening = saveWorker.bindOpeningSource!;
+let activationProof: Promise<boolean> | undefined;
+saveWorker.bindOpeningSource = (document, source) => (activationProof = bindOpening(document, source));
+const unsubscribe = giveSaveWorkerDocumentBases(app, saveWorker, () => {});
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
 const { checkedRename, renamePieces } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
@@ -176,6 +183,62 @@ try {
   const added = "#90008=IFCRELASSIGNSTORESOURCE('1VreemdeToewijzing____',$,$,$,(#55,#57),$,#109);\n";
   const foreign = new TextEncoder().encode(text.slice(0, end) + added + text.slice(end));
   app.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await checkLifecycle('alleen een activerende openpoging draagt het openingsbewijs over', async () => {
+    const externalPath = join(fileDirectory, 'externe-bron.ifc');
+    writeFileSync(externalPath, foreign);
+    const livePorts = () => ports.filter(port => !port.terminated);
+    const retained = () => livePorts().reduce((count, port) => count + port.mirrors.openings.size, 0);
+    const scanCount = () => ports.reduce((count, port) => count + port.requests.filter(request => 'scanOpen' in request).length, 0);
+    const finishReleases = () => Promise.all(livePorts().flatMap(port => port.mirrorRequests
+      .filter(request => 'forgetOpening' in request).map(request => port.mirror(request))));
+    for (let read = 0; read < 8; read++) {
+      assert.ok(await app.getState().parseExternalSource(externalPath));
+      assert.equal(retained(), 0, 'Een externe relatielezing bewaart geen openingsscan.');
+    }
+    assert.equal(scanCount(), 0, 'Een externe relatielezing gebruikt de openingsworker niet.');
+
+    const document = app.getState().activeDocumentId;
+    const open = { name: 'model.ifc', content: '', bytes: foreign, ref: null } as const;
+    const activate = app.getState().openAsDocument;
+    app.setState({ openAsDocument: () => { throw new Error('proef: activering mislukt'); } });
+    try { await app.getState().openOpenedFile(open); }
+    finally { app.setState({ openAsDocument: activate }); }
+    await finishReleases();
+    assert.equal(retained(), 0, 'Een mislukte activering geeft zijn scan vrij.');
+
+    let held = true;
+    let parsed!: () => void;
+    const parsedFirst = new Promise<void>(resolve => { parsed = resolve; });
+    const opening = app.getState().openOpenedFile(open, undefined, {
+      waitWhile: () => { parsed(); return held; }, stale: () => true,
+    });
+    try {
+      await parsedFirst;
+      assert.equal(retained(), 1);
+      const before = scanCount();
+      await app.getState().openOpenedFile({ ...open, bytes: foreign.slice() }, undefined, { stale: () => true });
+      assert.equal(retained(), 1, 'Een tweede geannuleerde openpoging laat de eigen scan van de eerste poging staan.');
+      assert.equal(scanCount(), before);
+    } finally { held = false; await opening; }
+    await finishReleases();
+    assert.equal(retained(), 0);
+
+    await app.getState().openOpenedFile(open, undefined, { existingDocument: () => document });
+    await finishReleases();
+    assert.equal(retained(), 0, 'Een vervangen openpoging geeft zijn scan vrij.');
+    await app.getState().openOpenedFile({ ...open, bytes: new TextEncoder().encode('Geen IFC') });
+    await finishReleases();
+    assert.equal(retained(), 0, 'Een mislukte lezing laat geen scan achter.');
+
+    app.setState(state => { state.ui.featureFlags = {}; });
+    const before = scanCount();
+    try { await app.getState().openOpenedFile({ ...open, content: text, bytes }); }
+    finally { app.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; }); }
+    assert.equal(app.getState().activeDocumentId, document);
+    assert.equal(app.getState().ifcSource, null);
+    assert.equal(scanCount(), before, 'De modelweigering met de vlag uit gebruikt de openingsworker niet.');
+    assert.equal(retained(), 0);
+  });
   await app.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: foreign, ref: null });
   const leaf = app.getState().tasks.find(t => t.name === 'Earthworks for extension')!;
   const summary = app.getState().tasks.find(t => t.id === leaf.parentId && t.childIds.length > 0)!;
@@ -313,23 +376,9 @@ try {
   assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');
   console.log('OK de eerste Ctrl+S zonder openingsbewijs gebruikt de bewaakte writer');
 
-  const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
-  const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
-  const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
-  const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
-  const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
-  const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+  const { nativeRenameFixture } = await import('./ifcNativeRenameFixture');
   const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-  const data = generateBenchmarkProject(100, { seed: 0x5eed });
-  const solved = new CPMSolver(data.tasks.filter(t => t.childIds.length === 0),
-    expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
-  const native = writeIFCWithChoices(data, new RealDate('2026-01-05T00:00:01Z')).content;
-  const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];
-  const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
-  const at = native.lastIndexOf('ENDSEC;');
-  const relation = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
-  const nativeBytes = new TextEncoder().encode(native.slice(0, at) + relation + native.slice(at));
+  const { data, bytes: nativeBytes } = nativeRenameFixture();
   const nativePath = join(fileDirectory, 'native-ifc-hernoeming.ifc');
   writeFileSync(nativePath, nativeBytes);
   await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: nativeBytes,
@@ -338,12 +387,8 @@ try {
   let nativeDocument = app.getState().activeDocumentId;
   assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
   const openingPort = ports.at(-1)!;
-  assert.ok('scanOpen' in openingPort.requests.at(-1)!);
-  assert.ok(await saveWorker.bindOpeningSource!(nativeDocument, nativeSource));
-  const binding = openingPort.requests.at(-1) as unknown as { bindOpening: { opening: number; source: { bytes?: Uint8Array } } };
-  assert.ok(binding.bindOpening.opening > 0 && !binding.bindOpening.source.bytes,
-    'Het native bewijs gebruikt de geauthenticeerde openingsscan.');
-  assert.equal(openingPort.mirrors.openings.size, 0);
+  const openingRequests: IfcSaveWorkerRequest[] = openingPort.requests.slice();
+  const openingProof = await activationProof;
   await flushRecoveryNow();
   for (const [taskId, label] of [[data.tasks[0].id, 'Naam met é en een langere WBS'], [data.tasks[1].id, 'Kort']] as const) {
     now += 1_000;
@@ -400,12 +445,19 @@ try {
       }
     };
     try { await app.getState().saveFile(); } finally { internals.invoke = dialog; }
+    assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename',
+      'De eerste Ctrl+S na activering gebruikt het openingsbewijs voor een bewezen hernoeming.');
+    if (label !== 'Kort') {
+      const request = openingRequests.find(message => 'bindOpening' in message);
+      assert.ok(openingProof && request && 'bindOpening' in request && request.bindOpening.opening > 0
+        && !('bytes' in request.bindOpening.source), 'Het native bewijs gebruikt de geauthenticeerde openingsscan.');
+      assert.equal(openingPort.mirrors.openings.size, 0);
+    }
     await runningSnapshot;
     if (crashFailure) throw crashFailure;
     if (background) assert.equal(background.aborted, true, 'De bewezen kandidaat haalt een lopende herstelschrijver in.');
     assert.equal(placements, 2);
     assert.equal(app.getState().isDirty, false);
-    assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
     const savedRequest = ports.at(-1)?.requests.at(-1) as unknown as IfcSaveWorkerRequest | undefined;
     assert.ok(savedRequest && 'rename' in savedRequest && savedRequest.rename.document === nativeDocument,
       'De productieclient vraagt de bewezen hernoeming van het opgeslagen document.');
@@ -423,14 +475,14 @@ try {
       const ownerTime = (file: Uint8Array) => decoder.decode(file).match(/^#\d+=IFCOWNERHISTORY\(.*,(\d+)\);$/m)?.[1];
       assert.equal(ownerTime(saved), String(Math.floor(now / 1000)), 'De eigenaarhistorie krijgt de actuele schrijverseconde.');
       assert.ok(await app.getState().closeDocumentAfterSaves(nativeDocument, { onlyIfClean: true }));
+      activationProof = undefined;
       await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: saved,
         ref: { kind: 'path', path: nativePath } });
       nativeDocument = app.getState().activeDocumentId;
       const reopenedSource = app.getState().ifcSource!;
       assert.notEqual(reopenedSource, previous);
       assert.equal(reopenedSource.renameProof, undefined);
-      assert.ok('scanOpen' in ports.at(-1)!.requests.at(-1)!, 'Heropenen haalt een nieuw scanbewijs op.');
-      assert.ok(await saveWorker.bindOpeningSource!(nativeDocument, reopenedSource),
+      assert.ok(await activationProof,
         'Na heropenen bewijst de openingsworker de opgeslagen hernoeming met de bewaarde FILE_NAME-klok.');
       for (const header of [
         savedHeader.replace('2026-01-05T00:00:01', '2026-02-31T00:00:01'),
@@ -452,13 +504,15 @@ try {
     await checkLifecycle(`Ctrl+S tijdens het openingsbewijs, daarna ${action}`, async () => {
       const path = join(fileDirectory, `openingsbewijs-${action}.ifc`);
       writeFileSync(path, nativeBytes);
+      activationProof = undefined;
+      const bound = new Promise<(refuse?: boolean) => void>(resolve => { holdOpening = resolve; });
       await app.getState().openOpenedFile({ name: `openingsbewijs-${action}.ifc`, content: '', bytes: nativeBytes,
         ref: { kind: 'path', path } });
       const { activeDocumentId: document, ifcSource: source } = app.getState();
       assert.ok(source);
-      const bound = new Promise<(refuse?: boolean) => void>(resolve => { holdOpening = resolve; });
-      const binding = saveWorker.bindOpeningSource!(document, source);
-      const release = await Promise.race([bound, binding.then(() => assert.fail('De openingsbinding moet lopen.'))]);
+      const binding = activationProof as Promise<boolean> | undefined;
+      assert.ok(binding && !holdOpening, 'De activatie-abonnee start de openingsbinding.');
+      const release = await bound;
       const port = ports.at(-1)!;
       const task = data.tasks[0].id;
       const label = `Naam tijdens openingsbewijs ${action}`;
@@ -636,6 +690,7 @@ try {
 } finally {
   globalThis.Date = fullClock;
   unregisterRecovery();
+  unsubscribe();
   internals.invoke = invoke;
   ipc.dispose();
   saveWorker.dispose();
