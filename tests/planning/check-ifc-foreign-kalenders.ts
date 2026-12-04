@@ -7,6 +7,7 @@ import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { followActivation } from './openingActivation';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -59,8 +60,11 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
   reseed(804);
   const port = new InProcessWorker();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  let stopActivation = () => {};
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    const activation = await followActivation(store, worker);
+    stopActivation = activation.stop;
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: scenario === 'taakkalender' ? literalBytes : bytes, ref: null });
     const before = store.getState(), source = before.ifcSource!;
@@ -152,13 +156,13 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       const rows = projection.rows.map(row => row === changed ? { ...changed, line: changed.line.replace(/,#\d+\);$/, ',#190000);') } : row);
       assert.equal(await placeVerifiedOwnedRows(provedSource, cached, index, input, { ...projection, rows }, 'calendars', false), undefined);
     }
-    assert.ok(await worker.bindOpeningSource!(before.activeDocumentId, source), scenario);
+    assert.ok(await activation.proof(), scenario);
     const output = await worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, before.activeDocumentId);
     assert.equal(output.prepared?.source.renameProof?.checked, 'calendars', scenario);
     assert.ok(port.requests.some(request => 'calendars' in request), scenario);
     assert.deepEqual(output.prepared?.bytes, actual, scenario);
     console.log(`OK kalender ${scenario}: worker, bewaakte writer, herlezen en STEP-topologie`);
-  } finally { worker.dispose(); }
+  } finally { stopActivation(); worker.dispose(); }
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-kalenders-'));
@@ -168,6 +172,7 @@ const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...arg
 const invoke = internals.invoke;
 const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+const activation = await followActivation(store, worker);
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
@@ -180,7 +185,7 @@ try {
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   const start = store.getState(), document = start.activeDocumentId;
-  assert.ok(await worker.bindOpeningSource!(document, start.ifcSource!));
+  assert.ok(await activation.proof());
   const calendar = start.calendars.find(value => value.name === extra.name)!;
   start.updateCalendar(calendar.id, { workStartHour: 9, hoursPerDay: 7 });
   let recovered = false, failure: unknown;
@@ -214,6 +219,7 @@ try {
 } finally {
   internals.invoke = invoke;
   unregister();
+  activation.stop();
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { force: true, recursive: true });
