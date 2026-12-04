@@ -9,7 +9,7 @@ const activeContent = (state: AppState) => documentContentOf(state, state.active
 
 export function giveSaveWorkerDocumentBases(
   store: Pick<AppStore, 'getState' | 'subscribe'>,
-  worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename' | 'hasOpeningScan' | 'onMergeRetired'>,
+  worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename' | 'mergeQueueIdle' | 'hasOpeningScan' | 'onMergeRetired'>,
   idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number; readonly source?: IfcSource }>();
@@ -42,6 +42,15 @@ export function giveSaveWorkerDocumentBases(
         based.delete(document);
         return;
       }
+      const busy = worker.mergeQueueIdle?.();
+      if (busy) {
+        void busy.then(() => {
+          if (disposed || based.get(document) !== entry) return;
+          based.delete(document);
+          if (unbased(store.getState())) schedule();
+        });
+        return;
+      }
       void worker.prepareRename?.(document, source).then(() => {
         if (based.get(document) === entry) based.set(document, { ...entry, generation: worker.generation });
       });
@@ -59,16 +68,17 @@ export function giveSaveWorkerDocumentBases(
     if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && state.ifcSource === previous.ifcSource
       && state.fileFormat === previous.fileFormat && state.foreignSourceMark === previous.foreignSourceMark
       && state.ui.featureFlags === previous.ui.featureFlags) return;
-    const oldMerge = mergeSource(previous);
-    const newMerge = mergeSource(state);
-    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && oldMerge === newMerge) return;
     if (worker.prepareRename && ifcForeignContentEnabled(previous.ui.featureFlags) && !ifcForeignContentEnabled(state.ui.featureFlags)) {
       for (const [id, entry] of based) {
         if (!entry.source) continue;
         based.delete(id);
         worker.forget(id);
       }
-    } else if (oldMerge && oldMerge !== newMerge && state.activeDocumentId === previous.activeDocumentId && !newMerge?.renameProof) {
+    }
+    const oldMerge = mergeSource(previous);
+    const newMerge = mergeSource(state);
+    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && oldMerge === newMerge) return;
+    if (oldMerge && oldMerge !== newMerge && state.activeDocumentId === previous.activeDocumentId && !newMerge?.renameProof && based.has(state.activeDocumentId)) {
       based.delete(state.activeDocumentId);
       worker.forget(state.activeDocumentId);
     }
@@ -82,7 +92,10 @@ export function giveSaveWorkerDocumentBases(
     }
     if (unbased(state)) schedule();
   });
-  const unlisten = worker.onMergeRetired(() => { if (unbased(store.getState())) schedule(); });
+  const unlisten = worker.onMergeRetired(() => {
+    const state = store.getState();
+    if (!mergeSource(state) && unbased(state)) schedule();
+  });
   schedule();
   return () => {
     disposed = true;
