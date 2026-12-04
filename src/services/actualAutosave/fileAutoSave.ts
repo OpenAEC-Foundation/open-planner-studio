@@ -192,7 +192,7 @@ export function createFileAutoSaveController(deps: {
       outcome = typeof step === 'object' ? await step.afterQuestion : step;
       return outcome;
     } finally {
-      if (staged) compute.finishRename?.(candidate.id, undefined, staged.source);
+      if (staged) deps.compute?.finishRename?.(candidate.id, undefined, staged.source);
       if (started) rhythm.roundEnded(candidate.id, outcome === true ? 'written' : outcome === 'yielded' ? 'yielded' : 'other');
     }
   };
