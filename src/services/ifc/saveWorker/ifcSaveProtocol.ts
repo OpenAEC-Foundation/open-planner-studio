@@ -1,6 +1,6 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
