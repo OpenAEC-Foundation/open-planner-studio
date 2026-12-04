@@ -155,8 +155,9 @@ document (een document met een vreemd deel exporteert nooit over zijn eigen best
 document met een vreemd deel komt hier niet langs: zijn opslag vergelijkt de bronbytes (`replaceOwnPathWithRecovery`,
 `sourceTargetContent`) en leest dit veld niet; geen route laat het zijn vreemde deel kwijtraken met dezelfde
 vingerafdruk (Opslaan als met ontbrekende bron zet een nieuwe, van de geschreven planning, op het nieuwe doel; IFC
-toepassen staat dicht). Bij openen gecontroleerd (`origin: 'opened'`): de vingerafdruk hoort bij de bytes van
-`ifcSource`, die bron heeft geen vreemd deel, en openen bewees wat de doelscan eist (`ifcSource.singleValidStep`):
+toepassen staat dicht). Bij openen gecontroleerd (`origin: 'opened'` met `plainStep`): de vingerafdruk hoort bij de
+gelezen bytes, die hebben geen vreemd deel, en openen bewees wat de doelscan eist (`singleValidStep` van de bron die de
+lezer gaf; de store houdt van een gewone planning geen bron vast, alleen `plainStep` op de vingerafdruk):
 geldige UTF-8, de hele grammatica geldig met precies één datasectie, en geen modeltype voor grammatica of lezer
 (`parseIfcText`, het vooruit lezen in `ifcBytesRoute.ts`, zonder extra pas). De scanner van openen aanvaardt meer dan de
 doelscan (twee datasecties, `stepScanner.ts`); bij twijfel weigert de app (besluit Trias, 10 november 2026), dus zonder

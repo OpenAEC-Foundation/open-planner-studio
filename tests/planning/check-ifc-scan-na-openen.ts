@@ -303,8 +303,8 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   await releaseScans();
   await saving;
   const s = store.getState();
-  check('een eigen bestand krijgt na de scan zijn bron zonder vreemd deel en slaat op',
-    !!s.ifcSource && !hasForeignContent(s.ifcSource) && s.foreignSourceMark === null && handle.writes === 1
+  check('een eigen bestand zonder vreemd deel houdt na de scan geen bron vast en slaat op',
+    s.ifcSource === null && s.foreignSourceMark === null && handle.writes === 1
       && text(handle.box.bytes).includes('Eigen bestand bewerkt'));
 }
 

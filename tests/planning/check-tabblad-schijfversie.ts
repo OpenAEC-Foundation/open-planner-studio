@@ -224,8 +224,8 @@ await check('openen van een eigen pad of handle: het veld is de SHA-256 van de g
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     assert.deepEqual(known(store), onDisk(path));
     assert.equal(origin(store), 'opened', 'openen: de bytes kwamen van het doel');
-    const source = store.getState().ifcSource!;
-    assert.deepEqual(known(store), { sha256: source.sha256, byteLength: source.bytes.byteLength }, 'de hash en de bytes van de bron, geen tweede berekening');
+    assert.equal(store.getState().ifcSource, null, 'een gewone planning houdt geen bronbytes vast');
+    assert.equal(fingerprintOf(store)?.plainStep, true, 'de lezing bewees één geldige STEP-planning');
   } finally { ipc.dispose(); }
   const handle = newHandle(modelBytes);
   const { store } = await openAt(handleRef(handle), modelBytes);
@@ -235,7 +235,8 @@ await check('openen van een eigen pad of handle: het veld is de SHA-256 van de g
 
 await check('onbekend bij openen zonder eigen bestand, van de site, met de flag uit, in een kopie, na laden in hetzelfde tabblad en na herstel', async () => {
   const { store: withoutTarget } = await openInStore(plainBytes());
-  assert(withoutTarget.getState().ifcSource, 'de bytes-route liep');
+  const { readOptionsFor, readsAsBytes } = await import('@/services/formatRegistry');
+  assert(readsAsBytes('bron.ifc', readOptionsFor({ ifcForeignContent: true })), 'de bytes-route liep');
   assert.deepEqual(known(withoutTarget), null, 'de browser zonder handle heeft geen eigen bestand');
   const { store: site } = await openAt({ kind: 'site', id: 'bron' }, plainBytes());
   assert.equal(site.getState().siteFileId, 'bron');
@@ -1541,8 +1542,8 @@ for (const route of ['pad', 'handle'] as const) {
     const own = await plainOwnTarget(route, 'eerste-opslag-zonder-scan');
     try {
       assert.equal(origin(own.store), 'opened');
-      const source = own.store.getState().ifcSource!;
-      assert.deepEqual(known(own.store), { sha256: source.sha256, byteLength: source.bytes.byteLength }, 'de vingerafdruk is die van de geverifieerde bron');
+      assert.equal(own.store.getState().ifcSource, null, 'een gewone planning houdt geen bronbytes vast');
+      assert.equal(fingerprintOf(own.store)?.plainStep, true, 'de vingerafdruk is die van de geverifieerde lezing');
       edit(own.store);
       assert.equal(await ctrlS(own.store), true);
       assert.equal(own.fullScans(), 0, 'geen enkele herbouw van de vreemde-inhoudsindex op een ongewijzigd doel');

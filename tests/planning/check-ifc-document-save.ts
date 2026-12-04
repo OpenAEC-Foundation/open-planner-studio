@@ -166,7 +166,8 @@ async function openAt(ref: import('@/services/fileAccess').FileRef, data = bytes
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref });
   await settledAfterOpen(store);
-  assert(store.getState().ifcSource, 'echte bytes-openroute afgerond');
+  const opened = store.getState();
+  assert(opened.ifcSource || opened.knownTargetFingerprint?.plainStep, 'echte bytes-openroute afgerond');
   return store;
 }
 function assertNotice(store: Store, key: string) {
@@ -508,6 +509,7 @@ await check('zonder vreemd deel en flag aan: beide acties bytegelijk aan de gewo
   writeFileSync(first, plain); writeFileSync(second, plain);
   try {
     const store = await openAt({ kind: 'path', path: first }, plain), source = store.getState().ifcSource;
+    assert.equal(source, null, 'een gewone planning houdt geen bron vast');
     assert.equal(ifcSaveBlocked(store.getState()), false); assert.equal(ifcFullWriteBlocked(store.getState()), false);
     for (const as of [false, true]) {
       longer(store); const expected = new TextEncoder().encode(writeIFC(buildWriteIFCInput(store.getState(), 'merge')));
@@ -517,7 +519,7 @@ await check('zonder vreemd deel en flag aan: beide acties bytegelijk aan de gewo
       assert(store.getState().ifcSource === source, 'de verouderde niet-vreemde bron bereikt de merge niet (1555)');
       assert.equal(store.getState().isDirty, false);
     }
-    assert.notEqual(hash(new Uint8Array(readFileSync(second))), source!.sha256);
+    assert.notEqual(hash(new Uint8Array(readFileSync(second))), hash(plain));
     assert.equal(ipc.calls.some(c => c.command === 'plugin:fs|rename'), true, 'de gewone vervangingsroute blijft staan');
   } finally { ipc.dispose(); }
 });
@@ -1955,8 +1957,12 @@ await check('gewone planning zonder vreemde inhoud: buildingModel false, export 
   const scan = scanForeign(plain);
   assert(scan.ok, 'de scan leest het voorbeeld'); assert.equal(scan.buildingModel, false, 'de scan ziet geen gebouwmodel');
   const { store } = await openInStore(plain);
-  assert.equal(store.getState().ifcSource?.buildingModel, false, 'de bron heeft geen gebouwmodel');
+  assert.equal(store.getState().ifcSource, null, 'een gewone planning houdt geen bron vast');
   assert(!hasForeignContent(store.getState().ifcSource));
+  const { createAppStoreContext } = await loadStore(), { store: example } = createAppStoreContext();
+  example.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  assert.equal(await example.getState().openExampleFromString(plainExample(), 'voorbeeld.ifc'), true);
+  assert.equal(example.getState().ifcSource, null, 'ook een voorbeeld, gescand tijdens het lezen, houdt geen bron vast');
   const notices = await exportNotices(store, 'csv');
   assert.deepEqual(notices, withoutSentence(notices), 'geen zin');
 });

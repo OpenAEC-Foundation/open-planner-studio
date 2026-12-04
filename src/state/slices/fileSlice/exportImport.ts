@@ -40,8 +40,8 @@ import {
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
-import { hasBuildingModel, hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { SourceScan, settledSourceFields, sourceScanOf, untilSourceSettled } from '../../documentSource';
+import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { plainStepRead, SourceScan, settledSourceFields, sourceScanOf, untilSourceSettled } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
@@ -56,7 +56,7 @@ import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
-import { hydratePayload, isFreshImportOrigin, payloadFromImport } from '../../documentContract';
+import { hydratePayload, isFreshImportOrigin, payloadFromImport, type TargetFingerprint } from '../../documentContract';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
@@ -540,16 +540,29 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     offerFormatNotice(opened.name, opened.content);
   };
 
-  const notePlainRead = (source: IfcSource | null | undefined) => {
-    if (source && !hasForeignContent(source) && source.singleValidStep === true && ifcForeignContentEnabled(get().ui.featureFlags)) {
-      plainTargetRead(source.bytes);
-    }
+  const notePlainRead = (bytes: Uint8Array) => {
+    if (ifcForeignContentEnabled(get().ui.featureFlags)) plainTargetRead(bytes);
   };
 
+  const plainKnown = (known: TargetFingerprint | null, scan: SourceScan): TargetFingerprint | null =>
+    known?.origin === 'opened' && known.sha256 === scan.sha256 && known.byteLength === scan.pending.bytes.byteLength
+      ? { ...known, plainStep: true } : null;
+
   const applySourceSettlement = (scan: SourceScan, settlement: IfcSourceSettlement) => {
-    if (!get().documents.some(document => document.sourceScan === scan)) return;
+    const before = get();
+    if (!before.documents.some(document => document.sourceScan === scan)) return;
     const fields = settledSourceFields(scan, settlement,
       source => ({ ...source, opened: buildWriteIFCInput(scan.opened, 'merge') }));
+    const plain = settlement.kind === 'ready' && plainStepRead(settlement.source);
+    const proven = new Map<string, TargetFingerprint>();
+    if (plain) {
+      for (const document of before.documents) {
+        if (document.sourceScan !== scan) continue;
+        const known = plainKnown(document.id === before.activeDocumentId ? before.knownTargetFingerprint
+          : document.payload?.knownTargetFingerprint ?? null, scan);
+        if (known) proven.set(document.id, known);
+      }
+    }
     set((s) => {
       for (const document of s.documents) {
         if (document.sourceScan !== scan) continue;
@@ -558,9 +571,14 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         if (!target) continue;
         target.ifcSource = castDraft(fields.ifcSource);
         target.foreignSourceMark = fields.foreignSourceMark ?? target.foreignSourceMark;
+        const known = proven.get(document.id);
+        if (known) target.knownTargetFingerprint = known;
       }
     });
-    notePlainRead(fields.ifcSource);
+    if (plain) {
+      for (const known of proven.values()) fingerprintOfRead(known, scan.pending.bytes);
+      notePlainRead(scan.pending.bytes);
+    }
     if (settlement.kind === 'refused') {
       const refused = importFailureNotice(settlement.error, saveErrorDetail(settlement.error));
       get().notify({ ...refused, detailLines: [...(refused.detailLines ?? []), { messageKey: 'notifications.ifcForeignScanAfterOpen' }] });
@@ -629,6 +647,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       if (editing || inheritsTarget) payload.ifcxReferences = current.ifcxReferences;
       const ownSource = payload.ifcSource;
       if (!payload.ifcSource && inheritsTarget) payload.ifcSource = current.ifcSource;
+      else if (!hasForeignContent(ownSource)) payload.ifcSource = null;
       if (editing) {
         payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(current.ifcLiteralCalendarIds, payload.ifcLiteralCalendarIds);
         if (payload.ifcGlobalIds && payload.project.id !== current.project.id) {
@@ -689,7 +708,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
       if (!editing && readSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, readSource.bytes);
-      if (!editing && !parsed.ifcxRead) notePlainRead(ownSource);
+      if (!editing && !parsed.ifcxRead && plainStepRead(ownSource)) notePlainRead(ownSource.bytes);
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
         stripLibraryOrigins(payload);

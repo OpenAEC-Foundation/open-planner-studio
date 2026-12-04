@@ -1,8 +1,4 @@
 /**
- * De IFC-bytes-route (#804 fase 1a, ontwerp "Gebouwmodel behouden" §4.9): openen van een IFC-bestand met of zonder
- * gebouwmodel, achter de flag `ifcForeignContent`. `formatRegistry` laadt deze module pas met de flag (lui), zodat
- * scanner en indeling zonder flag niet in de hoofdbundel komen en niets veranderen.
- *
  * Stappen:
  *  1. Scanner en indeling op de bytes, in een Worker (`foreignScanRunner.ts`).
  *  2. De lezer krijgt de tekst van de stukken P, C en A, met kop, `DATA;` en staart (§4.9 punt 4). Het model (V) zit er

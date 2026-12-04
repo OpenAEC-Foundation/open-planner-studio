@@ -45,9 +45,12 @@ type SettledSourceFields = Pick<DocumentPayload, 'ifcSource' | 'foreignSourceMar
 
 export function settledSourceFields(scan: SourceScan, settlement: IfcSourceSettlement, opened: (source: IfcSource) => IfcSource): SettledSourceFields {
   if (settlement.kind === 'refused') return { ifcSource: null, foreignSourceMark: scan.refusedMark() };
-  const source = settlement.source && settlement.source.foreign ? opened(settlement.source) : settlement.source;
+  const source = settlement.source?.foreign ? opened(settlement.source) : null;
   return { ifcSource: source, foreignSourceMark: foreignSourceMarkFor(source, scan.target) };
 }
+
+export const plainStepRead = (source: IfcSource | null | undefined): source is IfcSource =>
+  !!source && !source.foreign && source.singleValidStep === true;
 
 interface SettlingDocuments extends ScannedDocuments {
   ifcSourceOf(documentId: string): Promise<IfcSource | null>;

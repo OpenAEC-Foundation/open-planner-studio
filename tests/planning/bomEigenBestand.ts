@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import type { FileRef } from '@/services/fileAccess';
-import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { SiteStorage } from '@/services/fileAccess/siteHost';
 import { resetBrowserSaveNoticeForTests } from '@/state/browserSaveNotice';
 import type { AppNotification } from '@/state/slices/types';
@@ -320,10 +320,8 @@ function computeFor(mode: Compute, tracker: Tracker, control: { fail: boolean })
 
 function provedByOpening(s: ReturnType<Store['getState']>): boolean {
   const known = s.knownTargetFingerprint;
-  const source = s.ifcSource as (IfcSource & { readonly singleValidStep?: true }) | null;
-  return !!s.ui.featureFlags.ifcForeignContent && s.fileFormat !== 'ifcx' && known?.origin === 'opened' && !!source
-    && !hasForeignContent(source) && source.singleValidStep === true
-    && known.sha256 === source.sha256 && known.byteLength === source.bytes.byteLength;
+  return !!s.ui.featureFlags.ifcForeignContent && s.fileFormat !== 'ifcx' && known?.origin === 'opened'
+    && known.plainStep === true && !hasForeignContent(s.ifcSource);
 }
 
 function fingerprintOf(known: TargetFingerprint | null, disk: Uint8Array | null): Fingerprint {

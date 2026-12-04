@@ -172,7 +172,8 @@ async function main(): Promise<void> {
         continue;
       }
       eq(`${label}: alle taken en juiste naam`, [state.tasks.length, state.project.name], [20, name]);
-      if (flagOn) ok(`${label}: bytes-route zonder terugval`, !!state.ifcSource && state.ifcSource.foreign === wall);
+      if (flagOn) ok(`${label}: ${wall ? 'bytes-route zonder terugval' : 'zonder vreemd deel geen bron vastgehouden'}`,
+        wall ? state.ifcSource?.foreign === true : state.ifcSource === null && state.foreignSourceMark === null);
       // Onafhankelijke controle: dezelfde DATA onder een correct gequote kop via de gewone app-route.
       const escaped = oudeKop(...fields.map(f => f.replace(/'/g, "''")) as [string, string, string]);
       const controlText = escaped + text.slice(oudeKop(...fields).length);
@@ -483,8 +484,7 @@ async function main(): Promise<void> {
     eq(`${pad}: opslagdoel met en zonder flag`, on.getState().filePath, off.getState().filePath);
     eq(`${pad}: meldingen met en zonder flag`, notices(on), notices(off));
     if (!opened(off, name)) continue;
-    // Ook v2026.7.12 O'Hara krijgt nu een bron: de smalle kopherkenning verandert de planning/opslag niet.
-    ok(`${pad}: met flag een bron zonder vreemd deel`, src !== null && src.foreign === false && src.foreignObjectCount === 0 && !src.buildingModel);
+    ok(`${pad}: met flag geen bron en geen kenmerk zonder vreemd deel`, src === null && on.getState().foreignSourceMark === null);
     ok(`${pad}: met flag opslaan toegestaan`, !ifcSaveBlocked(on.getState()));
     eq(`${pad}: zonder flag geen bron`, off.getState().ifcSource, null);
     const a = saved(on);
@@ -596,7 +596,7 @@ async function main(): Promise<void> {
     ok('documentpayload: de bron reist per referentie', capturePayload(S()).ifcSource === source);
     // Een ander bestand openen op een eigen doel vervangt de bron.
     await open(true, 'showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'), store);
-    ok('openen: een ander bestand krijgt zijn eigen bron', S().ifcSource !== source && S().ifcSource?.foreign === false);
+    ok('openen: een ander gewoon bestand vervangt de bron en houdt geen bronbytes vast', S().ifcSource === null);
   }
 
   // ── 7a. Fase 1c: een onbekende kop mag vreemde gegevens niet onbeveiligd openen ────────────────────────────

@@ -17,6 +17,7 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearRecovery, holdRecoveryForLater, loadRecovery, retainRestoredRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
+import { sourceScanPending } from '@/state/documentSource';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -193,7 +194,7 @@ async function main(): Promise<void> {
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref });
     await settledAfterOpen(store);
-    assert(store.getState().ifcSource); return store;
+    assert(!sourceScanPending(store.getState()), 'de scan van openen is afgerond'); return store;
   }
   const durationEdit = (store: Store) => {
     const t = store.getState().tasks.find(t => !t.isMilestone && t.childIds.length === 0)!;
@@ -262,7 +263,9 @@ async function main(): Promise<void> {
 
   // Proef 4: ook een oud kenmerk op een inmiddels gewone planning blokkeert nieuw herstel niet.
   const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
-  const normal = await openAt(plain, { kind: 'path', path: join(dir, 'verplaatst.ifc') });
+  const plainIpc = desktop(); let normal: Store;
+  try { normal = await openAt(plain, { kind: 'path', path: join(dir, 'verplaatst.ifc') }); } finally { plainIpc.dispose(); }
+  assert.equal(normal.getState().knownTargetFingerprint?.plainStep, true, 'openen bewees een gewone planning');
   normal.setState(s => { s.foreignSourceMark = beforeCrash.getState().foreignSourceMark; });
   durationEdit(normal);
   const plainRecovery = await tick(normal);

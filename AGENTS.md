@@ -300,8 +300,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   recognition below; their DATA sections are still scanned strictly.
   Behind the feature flag `ifcForeignContent` (#804 phase 1a; off by default) every IFC open
   route reads bytes through `src/services/ifc/foreign/ifcBytesRoute.ts` (scanner and classification in a Worker, the
-  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps the source in
-  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup). A document with a foreign
+  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps a source with a foreign part in
+  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup); an ordinary IFC keeps no
+  source, only the `plainStep` proof on its known-target fingerprint. A document with a foreign
   part can use a prepared merge in document Save As to a new desktop name, browser download and site versions
   with a mandatory base version (1c PR 11a). IFC export and app-MCP export use the same preparation
   for complete files to new targets (PR 11b), without changing the document source, target or literal calendars.
