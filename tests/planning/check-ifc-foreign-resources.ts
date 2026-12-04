@@ -7,6 +7,7 @@ import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { followActivation } from './openingActivation';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -139,6 +140,7 @@ const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () =>
   return instance;
 } });
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+const activation = await followActivation(store, worker);
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
@@ -151,7 +153,7 @@ try {
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   const start = store.getState(), document = start.activeDocumentId, source = start.ifcSource!;
-  assert.ok(await worker.bindOpeningSource!(document, source));
+  assert.ok(await activation.proof());
   const cost = start.resources.find(resource => resource.name === costResource.name)!;
   const assignment = start.assignments.find(item => item.resourceId === cost.id)!;
   start.setAssignmentCost(assignment.id, 72.25);
@@ -188,6 +190,7 @@ try {
 } finally {
   internals.invoke = invoke;
   unregister();
+  activation.stop();
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { force: true, recursive: true });

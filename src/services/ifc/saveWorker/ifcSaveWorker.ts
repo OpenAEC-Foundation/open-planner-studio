@@ -150,7 +150,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const queue = createSerialQueue();
   const readyRenames = new Map<string, RenameProof>();
   const renameCandidates = new Map<string, RenameProof>();
-  let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
+  let retainedOpening: { readonly bytes: Uint8Array; readonly id: number } | undefined;
   let openingBinding: OpeningBinding | undefined;
 
   const stopTransport = (reason: Error) => {
@@ -160,7 +160,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     generation++;
     sent.clear();
     streams.clear();
-    openedScans = new WeakMap();
+    retainedOpening = undefined;
     current?.transport.close(reason);
   };
   const stopIfCurrent = (t: SaveTransport, reason: Error) => {
@@ -372,40 +372,37 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const releaseOpening = (bytes: Uint8Array, expected?: number) => {
-    const entry = openedScans.get(bytes);
-    if (!entry || (expected !== undefined && entry.id !== expected)) return;
-    openedScans.delete(bytes);
-    const current = connection;
-    if (!current || generation !== entry.generation) return;
-    try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
-    catch (error) { stopIfCurrent(current.transport, error as Error); }
-  };
-  const scanOpening = (bytes: Uint8Array) => {
-    if (disposed || openingBinding || queue.isBusy()) return Promise.resolve(undefined);
+  const scanIfcForSave: ScanIfcForSave = bytes => {
+    if (disposed || retainedOpening || openingBinding || queue.isBusy()) return Promise.resolve(undefined);
     return queue.run(async () => {
+      const current = ensureConnection(false);
+      if (!current) return undefined;
       try {
-        const current = ensureConnection(false);
-        if (!current) return undefined;
         const result = await current.transport.ask({ scanOpen: bytes },
           data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
           { limitMs: saveTimeoutForBytes(bytes.byteLength) });
-        const entry = { id: result.id, generation };
-        openedScans.set(bytes, entry);
-        return { outcome: result.openScan, sha256: result.sha256, release: () => releaseOpening(bytes, entry.id) };
-      } catch {
+        if (connection !== current) return undefined;
+        const entry = { bytes, id: result.id };
+        retainedOpening = entry;
+        return { outcome: result.openScan, sha256: result.sha256, release: () => {
+          if (retainedOpening !== entry) return;
+          retainedOpening = undefined;
+          try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
+          catch (error) { stopIfCurrent(current.transport, error as Error); }
+        } };
+      } catch (error) {
+        stopIfCurrent(current.transport, error as Error);
         return undefined;
       }
     });
   };
-  const scanIfcForSave: ScanIfcForSave = Object.assign(scanOpening, { release: releaseOpening });
 
 
   const bindOpeningSource: NonNullable<IfcSaveWorker['bindOpeningSource']> = async (document, source) => {
-    const opening = openedScans.get(source.bytes);
+    const opening = retainedOpening;
     const current = connection;
-    if (!current || openingBinding || queue.isBusy() || opening?.generation !== generation) return false;
-    openedScans.delete(source.bytes);
+    if (!current || openingBinding || queue.isBusy() || opening?.bytes !== source.bytes) return false;
+    retainedOpening = undefined;
     const version = forgets.get(document);
     const { bytes, ...metadata } = source;
     const ready: Promise<boolean> = current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
