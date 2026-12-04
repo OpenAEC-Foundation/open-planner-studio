@@ -317,29 +317,21 @@ export function RelationDropdown() {
 
 type RelationRefreshResult = Awaited<ReturnType<AppState['refreshAllExternalAnchors' | 'refreshExternalAnchorsFromChosenFiles']>>;
 
+interface RelationRefreshReport {
+  result: RelationRefreshResult;
+  unreadProjectIds: string[];
+  otherUnread: number;
+}
+
 function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
-  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
-  const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
-  const taskListInView = useAppStore(s => isTaskListInView(s.ui));
-  const linkSelection = useAppStore(ribbonLinkSelectionOfStoreSnapshot);
-  const externalRelationCount = useAppStore(s => s.tasks.reduce(
-    (count, task) => count + (task.externalLinks?.length ?? 0),
-    0,
-  ));
-  const setUI = useAppStore(s => s.setUI);
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
-  const [refreshReport, setRefreshReport] = useState<{
-    result: RelationRefreshResult;
-    unreadProjectIds: string[];
-    otherUnread: number;
-  }>({ result: null, unreadProjectIds: [], otherUnread: 0 });
+  const [refreshReport, setRefreshReport] = useState<RelationRefreshReport>({ result: null, unreadProjectIds: [], otherUnread: 0 });
   const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
   const reportRefresh = (order: number, result: RelationRefreshResult) => {
     if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
@@ -358,6 +350,75 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
       otherUnread: batch ? batch.unread - batch.unreadProjectIds.length : current.otherUnread,
     }));
   };
+  const refreshAll = () => {
+    void (async () => {
+      const order = ++refreshOrder.current.sequence;
+      reportRefresh(order, await refreshAllExternalAnchors(buildImportLabels(tCommon)));
+    })();
+  };
+  const refreshChosen = () => {
+    void (async () => {
+      const order = ++refreshOrder.current.sequence;
+      reportRefresh(order, await refreshFromChosenFiles(buildImportLabels(tCommon)));
+    })();
+  };
+
+  return (
+    <>
+      <Popover
+        open={open}
+        onClose={() => close()}
+        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0' }}
+        trigger={
+          <button
+            className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
+            onClick={() => toggle()}
+            title={tMenu('ribbon.relation')}
+            aria-label={tMenu('ribbon.relation')}
+            aria-haspopup="menu"
+            aria-expanded={open}
+          >
+            <span className="ribbon-btn-icon"><Icon id="planning.relations-menu" size={24} /></span>
+            <span className="ribbon-btn-label">{tMenu('ribbon.relation')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
+          </button>
+        }
+      >
+        <RelationMenu
+          dependencyMode={dependencyMode}
+          refreshReport={refreshReport}
+          close={close}
+          onAddExternal={setExternalTaskId}
+          onRefreshAll={refreshAll}
+          onRefreshChosen={refreshChosen}
+        />
+      </Popover>
+      {externalTaskId && (
+        <ExternalLinkDialog taskId={externalTaskId} onClose={() => setExternalTaskId(null)} />
+      )}
+    </>
+  );
+}
+
+function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onRefreshAll, onRefreshChosen }: {
+  dependencyMode: boolean;
+  refreshReport: RelationRefreshReport;
+  close: () => void;
+  onAddExternal: (taskId: string) => void;
+  onRefreshAll: () => void;
+  onRefreshChosen: () => void;
+}) {
+  const { t: tMenu } = useTranslation('menu');
+  const { t: tTask } = useTranslation('task');
+  const { t: tCommon } = useTranslation('common');
+  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
+  const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
+  const taskListInView = useAppStore(s => isTaskListInView(s.ui));
+  const linkSelection = useAppStore(ribbonLinkSelectionOfStoreSnapshot);
+  const externalRelationCount = useAppStore(s => s.tasks.reduce(
+    (count, task) => count + (task.externalLinks?.length ?? 0),
+    0,
+  ));
+  const setUI = useAppStore(s => s.setUI);
   const { result: lastResult, unreadProjectIds, otherUnread } = refreshReport;
   const unreadCount = unreadProjectIds.length + otherUnread;
   const unmatched = lastResult && 'unmatched' in lastResult ? lastResult.unmatched : 0;
@@ -427,7 +488,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
         ? tMenu('ribbon.relationAddExternalHint')
         : tMenu('ribbon.relationSelectOne'),
       onClick: () => {
-        setExternalTaskId(selectedTaskIds[0]);
+        onAddExternal(selectedTaskIds[0]);
         close();
       },
     },
@@ -438,12 +499,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
       title: availability.refreshExternal
         ? tTask('externalLinks.refreshAllHint')
         : tMenu('ribbon.relationNoExternal'),
-      onClick: () => {
-        void (async () => {
-          const order = ++refreshOrder.current.sequence;
-          reportRefresh(order, await refreshAllExternalAnchors(buildImportLabels(tCommon)));
-        })();
-      },
+      onClick: onRefreshAll,
     },
     {
       key: 'findDependents',
@@ -458,65 +514,36 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   ];
 
   return (
-    <>
-      <Popover
-        open={open}
-        onClose={() => close()}
-        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0' }}
-        trigger={
-          <button
-            className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
-            onClick={() => toggle()}
-            title={tMenu('ribbon.relation')}
-            aria-label={tMenu('ribbon.relation')}
-            aria-haspopup="menu"
-            aria-expanded={open}
-          >
-            <span className="ribbon-btn-icon"><Icon id="planning.relations-menu" size={24} /></span>
-            <span className="ribbon-btn-label">{tMenu('ribbon.relation')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
-          </button>
-        }
-      >
-        <div role="menu" aria-label={tMenu('ribbon.relation')}>
-          {items.map(item => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              aria-disabled={item.disabled || undefined}
-              title={item.title}
-              className="ribbon-relation-menu-item"
-              onClick={item.disabled ? undefined : item.onClick}
-            >
-              <span className="ribbon-relation-menu-mark" aria-hidden="true">{item.active ? (<Icon id="menu.item-checked" size={16} />) : null}</span>
-              <span>{item.label}</span>
-            </button>
-          ))}
-          {refreshStatus && <div className="ribbon-relation-menu-status" role="status">{refreshStatus}</div>}
-          {refreshStatus && canChooseSources && (
-            <button
-              type="button"
-              role="menuitem"
-              className="ribbon-relation-menu-item"
-              data-ops-external-sources-choose
-              onClick={() => {
-                void (async () => {
-                  const order = ++refreshOrder.current.sequence;
-                  reportRefresh(order, await refreshFromChosenFiles(buildImportLabels(tCommon)));
-                })();
-              }}
-            >
-              <span className="ribbon-relation-menu-mark" aria-hidden="true" />
-              <span>{tTask('externalLinks.chooseSourceFiles')}</span>
-            </button>
-          )}
-        </div>
-      </Popover>
-      {externalTaskId && (
-        <ExternalLinkDialog taskId={externalTaskId} onClose={() => setExternalTaskId(null)} />
+    <div role="menu" aria-label={tMenu('ribbon.relation')}>
+      {items.map(item => (
+        <button
+          key={item.key}
+          type="button"
+          role="menuitem"
+          disabled={item.disabled}
+          aria-disabled={item.disabled || undefined}
+          title={item.title}
+          className="ribbon-relation-menu-item"
+          onClick={item.disabled ? undefined : item.onClick}
+        >
+          <span className="ribbon-relation-menu-mark" aria-hidden="true">{item.active ? (<Icon id="menu.item-checked" size={16} />) : null}</span>
+          <span>{item.label}</span>
+        </button>
+      ))}
+      {refreshStatus && <div className="ribbon-relation-menu-status" role="status">{refreshStatus}</div>}
+      {refreshStatus && canChooseSources && (
+        <button
+          type="button"
+          role="menuitem"
+          className="ribbon-relation-menu-item"
+          data-ops-external-sources-choose
+          onClick={onRefreshChosen}
+        >
+          <span className="ribbon-relation-menu-mark" aria-hidden="true" />
+          <span>{tTask('externalLinks.chooseSourceFiles')}</span>
+        </button>
       )}
-    </>
+    </div>
   );
 }
 

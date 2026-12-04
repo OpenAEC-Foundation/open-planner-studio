@@ -271,6 +271,12 @@
       "pin": "Vastzetten",
       "unpin": "Losmaken",
       "autoFit": "Automatisch passend maken",
+      "sortColumn": "Sorteren op {{column}} (Shift+klik voegt een niveau toe)",
+      "sortAscending": "Oplopend sorteren",
+      "sortDescending": "Aflopend sorteren",
+      "clearSort": "Sortering op deze kolom wissen",
+      "sortRankAscending": "Sorteerniveau {{level}}, oplopend",
+      "sortRankDescending": "Sorteerniveau {{level}}, aflopend",
       "search": "Zoeken",
       "searchResults": "Zoekresultaten",
       "noResults": "Geen resultaten"
@@ -774,5 +780,10 @@
     "actualFinish": "Werkelijk einde, ingevoerd als voortgang",
     "constraint": "Constraint op deze datum: {{type}}, {{date}}",
     "legend": "A = werkelijke datum · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} tot {{finish}}",
+    "from": "vanaf {{start}}",
+    "until": "tot {{finish}}"
   }
 }

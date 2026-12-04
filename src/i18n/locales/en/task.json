@@ -271,6 +271,12 @@
       "pin": "Pin",
       "unpin": "Unpin",
       "autoFit": "Auto fit",
+      "sortColumn": "Sort by {{column}} (Shift+click adds a level)",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "clearSort": "Clear sort on this column",
+      "sortRankAscending": "Sort level {{level}}, ascending",
+      "sortRankDescending": "Sort level {{level}}, descending",
       "search": "Search",
       "searchResults": "Search results",
       "noResults": "No results"
@@ -774,5 +780,10 @@
     "actualFinish": "Actual finish, entered as progress",
     "constraint": "Constraint on this date: {{type}}, {{date}}",
     "legend": "A = actual date · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }

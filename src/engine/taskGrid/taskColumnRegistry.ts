@@ -43,7 +43,7 @@ import {
   type RelationCellItem,
 } from '@/engine/taskGrid/relationCell';
 import { isParsedRelationTokenArray } from '@/engine/taskGrid/relationPlan';
-import { parseDuration as parseDurationMinutes, parseableHourSuffix } from '@/utils/durationFormat';
+import { parseDuration as parseDurationMinutes, parseableHourSuffix, type DurationSuffixes } from '@/utils/durationFormat';
 import {
   formatTaskDurationInput,
   parseTaskDurationInput,
@@ -392,7 +392,7 @@ const validateScheduledTaskDuration: Validator = value =>
     : failure('duration', value);
 
 function scheduledTaskDurationText(task: Task, ctx: TaskColumnContext): string {
-  const hourSuffix = parseableHourSuffix(ctx.labelForText?.('duration.suffixHour'), 'h');
+  const hourSuffix = parseableHourSuffix(gridDurationFormat(ctx).suffixes.hour, 'h');
   if (task.time.durationUnit === 'hours') return `${formatTaskDurationInput(task)}${hourSuffix}`;
   const input = durationInputContext(task, ctx);
   if (!input.dayMeasure) {
@@ -411,9 +411,15 @@ function scheduledTaskDurationEditText(task: Task, ctx: TaskColumnContext): stri
   return localizeDecimalPoint(formatTaskDurationInput(task, { shownUnit: input.shownUnit, hoursPerDay: input.hoursPerDay }), ctx.numberLocale);
 }
 
-function gridDurationFormat(ctx: TaskColumnContext): DurationTextFormat {
+type GridDurationFormat = DurationTextFormat & { suffixes: DurationSuffixes };
+
+const gridDurationFormats = new WeakMap<TaskColumnContext, GridDurationFormat>();
+
+function gridDurationFormat(ctx: TaskColumnContext): GridDurationFormat {
+  const shared = gridDurationFormats.get(ctx);
+  if (shared) return shared;
   const label = (key: string, fallback: string) => ctx.labelForText?.(key) ?? fallback;
-  return {
+  const format: GridDurationFormat = {
     display: ctx.durationDisplay,
     suffixes: {
       day: label('duration.suffixDay', 'd'),
@@ -422,6 +428,8 @@ function gridDurationFormat(ctx: TaskColumnContext): DurationTextFormat {
     },
     locale: ctx.numberLocale,
   };
+  gridDurationFormats.set(ctx, format);
+  return format;
 }
 
 function durationCellText(task: Task, ctx: TaskColumnContext): string {
