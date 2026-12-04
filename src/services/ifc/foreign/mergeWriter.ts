@@ -75,9 +75,6 @@ import { equalByteSpan } from '@/utils/equalByteSpan';
 import { scanForeignStep } from './oldOwnHeader';
 import { createWrittenStepRows, MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
 import { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail, packWrittenStepTail } from './mergeStepLayout';
-import { mergeBaselineQuoteModes } from './mergeComparison';
-import { comparisonStructure } from './mergeComparisonStructure';
-import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -318,7 +315,7 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
 export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD'> },
-  stepIds: Readonly<Record<string, number>>, projectCalendarId: string | undefined,
+  stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
   bytes: Uint8Array, retainedFirstId?: number, retained?: RetainedRawAppend): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -440,17 +437,6 @@ export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached
  */
 type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') => Promise<WriteIFCInput>;
 
-export const MERGE_BASELINE_CLOCK = 946_684_800_000;
-
-export interface MergeBaseline {
-  readonly sha256: string;
-  readonly lines: number;
-}
-
-interface ObserveMergeBaseline {
-  readonly writtenAt: number;
-  readonly observe: (baseline: MergeBaseline) => void;
-}
 export interface MergeWriteOptions {
   readonly checkRename: true;
   readonly prepareRenameBaseline?: true;
@@ -539,57 +525,6 @@ function stableSourceClock(input: WriteIFCInput): boolean {
   return !!input.project.startDate && (input.baselines ?? []).every(baseline => !!baseline.createdAt);
 }
 
-interface VerifiedMergeBaseline {
-  readonly prepared: MergeBaselineSource;
-  readonly projectCalendarId?: string;
-}
-
-export interface MergeBaselineSource {
-  readonly index: StepIndex;
-  readonly scan: ForeignScanResult;
-  readonly classification: Classification;
-  readonly pristine: WriteIFCInput;
-  readonly opened: NonNullable<IfcSource['opened']>;
-  readonly ids: MergeIdPlan;
-  readonly assignmentKeys: Pick<WriterMergeIds, 'unusedAssignmentKeys' | 'foreignAssignmentKeyNames'>;
-  checkedSource: boolean;
-}
-
-export async function prepareMergeBaselineSource(source: IfcSource, verified: VerifiedOpenMergeIndex): Promise<MergeBaselineSource> {
-  if (!source.foreign || !source.opened || source.sha256 !== verified.sha256 || source.schemaName !== verified.schemaName
-    || await precomputeSha256(source.bytes) !== verified.sha256) {
-    throw new Error('Mergevoorbereiding: bron, openingsindex en geopende planning horen niet bij elkaar.');
-  }
-  const index = new StepIndex({ ...verified.data, bytes: source.bytes });
-  const classification = verified.classification;
-  index.cachePlanningArgs(classification.classes);
-  assertSameSource(index, classification, source);
-  const pristine = await pristineFromScan(verified.scan, source.bytes, source.opened.project);
-  return {
-    index, scan: verified.scan, classification, pristine, opened: freeze(structuredClone(source.opened), true),
-    ids: mergeIdPlan(index, classification, source.stepIds, undefined, source.bytes),
-    assignmentKeys: { unusedAssignmentKeys: unusedKeysForWriter(source, index), foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index) },
-    checkedSource: false,
-  };
-}
-
-export function projectMergeBaseline(source: IfcSource, prepared: MergeBaselineSource,
-  projectCalendarId?: string): Promise<MergeBaseline> {
-  return prepareIfcWrite(prepared.opened, source, undefined, undefined, { prepared, projectCalendarId });
-}
-
-export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex,
-  projectCalendarId?: string): Promise<MergeBaseline> {
-  return projectMergeBaseline(source, await prepareMergeBaselineSource(source, verified), projectCalendarId);
-}
-
-function projectCalendarMergeIds(ids: MergeIdPlan, projectCalendarId: string): MergeIdPlan {
-  const calendarKey = 'calendar_' + projectCalendarId;
-  if (!ids.keep.has(calendarKey)) return ids;
-  const keep = new Map([...ids.keep].map(([key, id]) => [key === calendarKey ? '_calendar' : key, id]));
-  return { ...ids, keep, plan: { ...ids.plan, keep } };
-}
-
 export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning): Promise<Uint8Array> {
   return (await prepareIfcWrite(input, source, probe)).bytes;
 }
@@ -600,20 +535,12 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
   observe: undefined, options: MergeWriteOptions & { readonly deferAppend: true }): Promise<PreparedIfcWrite | FirstPlanningTail>;
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions): Promise<PreparedIfcWrite>;
-export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
-  observe: undefined, baseline: VerifiedMergeBaseline): Promise<MergeBaseline>;
+  observe?: (restored: OwnOutputCheck) => void, options?: MergeWriteOptions): Promise<PreparedIfcWrite>;
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | (MergeWriteOptions & { readonly deferAppend?: true }) | VerifiedMergeBaseline):
-  Promise<PreparedIfcWrite | FirstPlanningTail | MergeBaseline> {
-  const rename = options && 'checkRename' in options ? options : undefined;
-  const baseline = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
-    && options && !('checkRename' in options) ? options : undefined;
-  const prepared = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
-    && baseline && 'prepared' in baseline ? baseline.prepared : undefined;
-  if (!(typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared)) {
-    input = freeze(rename?.workerInput ? input : structuredClone(input), true);
-  }
+  observe?: (restored: OwnOutputCheck) => void, options?: MergeWriteOptions & { readonly deferAppend?: true }):
+  Promise<PreparedIfcWrite | FirstPlanningTail> {
+  const rename = options;
+  input = freeze(rename?.workerInput ? input : structuredClone(input), true);
   if (!source.foreign) {
     const written = writeIFCWithChoices(input);
     const bytes = new TextEncoder().encode(written.content);
@@ -628,18 +555,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
   const sourceScan = rename?.sourceScan?.bytes === source.bytes ? rename.sourceScan : undefined;
-  const index = sourceScan?.index ?? (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-    ? prepared.index : scanForeignStep(source.bytes));
-  const cls = sourceScan?.classification ?? (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-    ? prepared.classification : classify(index));
-  if (!(typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared)) {
-    index.cachePlanningArgs(cls.classes);
-    if (!rename?.authenticatedOpening || !sourceScan) assertSameSource(index, cls, source);
-  }
+  const index = sourceScan?.index ?? scanForeignStep(source.bytes);
+  const cls = sourceScan?.classification ?? classify(index);
+  index.cachePlanningArgs(cls.classes);
+  if (!rename?.authenticatedOpening || !sourceScan) assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
-  if (!(typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared)
-    && !rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
+  if (!rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
     if (rename && !probe && await precomputeSha256(source.bytes) !== source.sha256) {
       throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
     }
@@ -650,8 +572,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
 
   // Eén schrijfklok voor O0, O1 en de uitvoercontrole (c): die herschrijft de herlezing met dezelfde klok.
-  const writtenAt = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && baseline
-    ? new Date('prepared' in baseline ? MERGE_BASELINE_CLOCK : baseline.writtenAt) : rename?.writeClock === undefined ? new Date() : new Date(rename.writeClock);
+  const writtenAt = rename?.writeClock === undefined ? new Date() : new Date(rename.writeClock);
   const cases: MergePhase2Case[] = [];
   const caseAt = (kind: MergePhase2Kind, chunk: number, detail: string, diff?: LossDiff) => {
     const field = diff ? (({ chunk: _, ...rest }) => rest)(diff) : undefined;
@@ -667,53 +588,45 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const firstModelPlan = !!(rename && !rename.prepareRenameBaseline && source.buildingModel && opened?.tasks.length === 0 && cls.counts.P === 0);
   const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
     && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
-  const projectCalendarId = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && baseline && 'prepared' in baseline
-    ? baseline.projectCalendarId ?? input.calendar.id : input.calendar.id;
+  const projectCalendarId = input.calendar.id;
   const previous = cacheable ? preparedGuardedSources.get(index) : undefined;
   const preparedSource = previous?.sha256 === source.sha256 && previous.calendarId === projectCalendarId
     && sameWriteValue(previous.stepIds, source.stepIds) && sameWriteValue(previous.opened, opened) ? previous : undefined;
 
   // ── 1. Wat de bron zelf al uitsluit ──
   const sourceSlots = source.sourceSlots;
-  if (!(typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared?.checkedSource)) {
-    const carried = (i: number) => sourceSlots?.has(sid(i)) === true && (inD[i] === 1 || CARRIED_RELATIONS.has(index.type(i)));
-    for (const i of cls.foreignOrigin) {
-      if (!carried(i)) caseAt('vreemde-herkomst', i, `${label(i)} heeft de owner history van een ander programma`);
-    }
-    const sharedHelpers = new Set<number>();
-    for (const [, piece] of sourceSlots ?? []) {
-      const table = slotTableNamed(piece.table);
-      if (!table) continue;
-      table.slots.forEach((slot, k) => {
-        for (const ref of writerReferences(table, k, piece.slots.get(slot.key))) {
-          const t = index.chunkOf(String(ref));
-          if (t < 0 || !isP(t) || sharedHelpers.has(t)) continue;
-          const referrers = new Set<number>();
-          for (let j = index.inStart(t); j < index.inEnd(t); j++) if (index.inSource(j) >= 0) referrers.add(index.inSource(j));
-          if (referrers.size < 2) continue;
-          sharedHelpers.add(t);
-          caseAt('niet-eenduidig', t, `${label(t)} is gedeeld door ${[...referrers].map(label).join(' en ')}, en de writer schrijft voor elke verwijzer een eigen ${index.type(t)}`);
-        }
-      });
-    }
+  const carried = (i: number) => sourceSlots?.has(sid(i)) === true && (inD[i] === 1 || CARRIED_RELATIONS.has(index.type(i)));
+  for (const i of cls.foreignOrigin) {
+    if (!carried(i)) caseAt('vreemde-herkomst', i, `${label(i)} heeft de owner history van een ander programma`);
+  }
+  const sharedHelpers = new Set<number>();
+  for (const [, piece] of sourceSlots ?? []) {
+    const table = slotTableNamed(piece.table);
+    if (!table) continue;
+    table.slots.forEach((slot, k) => {
+      for (const ref of writerReferences(table, k, piece.slots.get(slot.key))) {
+        const t = index.chunkOf(String(ref));
+        if (t < 0 || !isP(t) || sharedHelpers.has(t)) continue;
+        const referrers = new Set<number>();
+        for (let j = index.inStart(t); j < index.inEnd(t); j++) if (index.inSource(j) >= 0) referrers.add(index.inSource(j));
+        if (referrers.size < 2) continue;
+        sharedHelpers.add(t);
+        caseAt('niet-eenduidig', t, `${label(t)} is gedeeld door ${[...referrers].map(label).join(' en ')}, en de writer schrijft voor elke verwijzer een eigen ${index.type(t)}`);
+      }
+    });
   }
   const retainedAppend = firstModelPlan && rename?.retainedAppend?.claims.index === index
     ? rename.retainedAppend : undefined;
   const retainedIds = retainedAppend && Object.keys(source.stepIds).every(seed => seed.startsWith('proj:')) ? retainedAppend.ids : undefined;
-  const ids = preparedSource?.ids ?? retainedIds ?? (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-    ? projectCalendarMergeIds(prepared.ids, projectCalendarId)
-    : mergeIdPlan(index, cls, source.stepIds, projectCalendarId, source.bytes));
+  const ids = preparedSource?.ids ?? retainedIds ?? mergeIdPlan(index, cls, source.stepIds, projectCalendarId, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
   const plan: WriterMergeIds = preparedSource?.plan ?? {
     ...ids.plan,
-    unusedAssignmentKeys: typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-      ? prepared.assignmentKeys.unusedAssignmentKeys : unusedKeysForWriter(source, index),
-    foreignAssignmentKeyNames: typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-      ? prepared.assignmentKeys.foreignAssignmentKeyNames : foreignAssignmentKeyNamesForWriter(source, index),
+    unusedAssignmentKeys: unusedKeysForWriter(source, index),
+    foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
-  const gone = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-    ? new Set<number>() : goneStepIds(source.stepIds, input);
+  const gone = goneStepIds(source.stepIds, input);
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
   const rule = applyForeignRule(references, gone, source.unusedKeys);
@@ -721,46 +634,43 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const independentNewPlanning = firstModelPlan && !probe && !source.detached && !sourceSlots?.size && !source.unusedKeys?.length
     && !cls.counts.C && !cls.counts.A && !cls.foreignMembers.length && !keep.size && !baselineHeads.size;
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
-  if (!(typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared?.checkedSource)) {
-    for (let i = 0; i < sourcePlanningLimit; i++) {
-      if (!index.isEntity(i) || !isP(i)) continue;
-      const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
-      if (hidden > 0) {
-        caseAt('verstopt-stuk', i, `vóór ${label(i)} staat buiten de tokens een # met een getal (#${hidden}); daar kan volgens de norm een stuk staan,`
-          + ' en dat schrijft de merge niet terug');
-      }
+  for (let i = 0; i < sourcePlanningLimit; i++) {
+    if (!index.isEntity(i) || !isP(i)) continue;
+    const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
+    if (hidden > 0) {
+      caseAt('verstopt-stuk', i, `vóór ${label(i)} staat buiten de tokens een # met een getal (#${hidden}); daar kan volgens de norm een stuk staan,`
+        + ' en dat schrijft de merge niet terug');
     }
-    // Een duur, datum-tijd of tijd in een P-stuk die de lezer deels of anders leest: de planner ziet dan een andere waarde dan
-    // het bestand bewaart, en (b) zou de bron vasthouden. De tekst is die van de lezer, na de STEP-decodering
-    // (`durationTexts`, `dateTimeTexts`). De fixes komen in de lezer zelf (besluiten van Trias, 10 november 2026); tot dan
-    // weigert de merge.
-    for (let i = 0; i < sourcePlanningLimit; i++) {
-      if (!index.isEntity(i) || !isP(i)) continue;
-      // De duur: alleen een vorm van de lijst (`durationForms.ts`) mag blijven; al het andere weigert (fixronde 6).
-      for (const { text, slot } of durationTexts(index, i)) {
-        if (durationForm(text, slot)) continue;
-        const temporary = text.includes(',') ? ' Tijdelijk, tot de fix van knownbug 1029 in main staat.' : '';
-        caseAt('duur-deels-gelezen', i, `${label(i)}: ${DURATION_SLOT_LABEL[slot]} '${text}' staat niet op de lijst van vormen die de lezer`
-          + ` exact leest.${temporary}`);
-      }
-      for (const { text, kind, oldClock } of dateTimeTexts(index, i)) {
-        const part = partialDateTime(text, kind, oldClock);
-        const what = kind === 'tijd' ? 'de tijd' : kind === 'datum' ? 'de datum' : 'de datum-tijd';
-        if (part === 'zone') {
-          caseAt('tijd-deels-gelezen', i, `${label(i)}: ${what} '${text}' heeft een tijdzone; de lezer leest alleen de kloktijd (knownbug 1031)`);
-        } else if (part === 'vorm' && kind === 'datum') {
-          caseAt('tijd-deels-gelezen', i, `${label(i)}: ${what} '${text}' is geen datum in de vorm JJJJ-MM-DD; de lezer neemt de eerste tien tekens (knownbug 1031)`);
-        } else if (part === 'vorm') {
-          caseAt('tijd-deels-gelezen', i, `${label(i)}: ${what} '${text}' heeft geen vorm die de lezer kent; hij leest haar anders (knownbug 1031)`);
-        }
-      }
-    }
-
-    // Een al geweigerde bronklok mag niet alsnog door normalisatie in de writer
-    // een andere, ongeclassificeerde precisiefout veroorzaken.
-    if (cases.some(c => c.kind === 'tijd-deels-gelezen')) throw new MergeNeedsPhase2Error(cases);
-    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared) prepared.checkedSource = true;
   }
+  // Een duur, datum-tijd of tijd in een P-stuk die de lezer deels of anders leest: de planner ziet dan een andere waarde dan
+  // het bestand bewaart, en (b) zou de bron vasthouden. De tekst is die van de lezer, na de STEP-decodering
+  // (`durationTexts`, `dateTimeTexts`). De fixes komen in de lezer zelf (besluiten van Trias, 10 november 2026); tot dan
+  // weigert de merge.
+  for (let i = 0; i < sourcePlanningLimit; i++) {
+    if (!index.isEntity(i) || !isP(i)) continue;
+    // De duur: alleen een vorm van de lijst (`durationForms.ts`) mag blijven; al het andere weigert (fixronde 6).
+    for (const { text, slot } of durationTexts(index, i)) {
+      if (durationForm(text, slot)) continue;
+      const temporary = text.includes(',') ? ' Tijdelijk, tot de fix van knownbug 1029 in main staat.' : '';
+      caseAt('duur-deels-gelezen', i, `${label(i)}: ${DURATION_SLOT_LABEL[slot]} '${text}' staat niet op de lijst van vormen die de lezer`
+        + ` exact leest.${temporary}`);
+    }
+    for (const { text, kind, oldClock } of dateTimeTexts(index, i)) {
+      const part = partialDateTime(text, kind, oldClock);
+      const what = kind === 'tijd' ? 'de tijd' : kind === 'datum' ? 'de datum' : 'de datum-tijd';
+      if (part === 'zone') {
+        caseAt('tijd-deels-gelezen', i, `${label(i)}: ${what} '${text}' heeft een tijdzone; de lezer leest alleen de kloktijd (knownbug 1031)`);
+      } else if (part === 'vorm' && kind === 'datum') {
+        caseAt('tijd-deels-gelezen', i, `${label(i)}: ${what} '${text}' is geen datum in de vorm JJJJ-MM-DD; de lezer neemt de eerste tien tekens (knownbug 1031)`);
+      } else if (part === 'vorm') {
+        caseAt('tijd-deels-gelezen', i, `${label(i)}: ${what} '${text}' heeft geen vorm die de lezer kent; hij leest haar anders (knownbug 1031)`);
+      }
+    }
+  }
+
+  // Een al geweigerde bronklok mag niet alsnog door normalisatie in de writer
+  // een andere, ongeclassificeerde precisiefout veroorzaken.
+  if (cases.some(c => c.kind === 'tijd-deels-gelezen')) throw new MergeNeedsPhase2Error(cases);
 
   // ── 2–6. De regels van de writer voor een domein, met de bewaarde en gemengde relaties en de vreemde leden. De merge
   // doet dit voor het bewerkte domein (O1) en voor het domein zoals de lezer het las (O0, de verliesbewaking). ──
@@ -1162,10 +1072,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
-  const scan = preparedSource?.scan ?? (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-    ? prepared.scan : retainedAppend?.scan ?? foreignScanFrom(index, cls, source.bytes));
-  const pristine = preparedSource?.pristine ?? (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && prepared
-    ? prepared.pristine : await pristineFromScan(scan, source.bytes, (opened ?? input).project));
+  const scan = preparedSource?.scan ?? retainedAppend?.scan ?? foreignScanFrom(index, cls, source.bytes);
+  const pristine = preparedSource?.pristine ?? await pristineFromScan(scan, source.bytes, (opened ?? input).project);
   // De GlobalId van een weesrij zoals de lezer hem in de bron aannam (PR 12e, was knownbug 1702): de writer houdt hem, in O0
   // en O1 (`buildLines`), in de andere toets (`openedOwnGroups`) en in de verwachting van (c) (`OwnOutputCheck.sourceRowGuid`).
   const rowGuid = assumedRowGuid(pristine);
@@ -1178,23 +1086,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
   const built0 = preparedSource?.projection ?? buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
-  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && baseline) {
-    const comparable = comparisonStructure(pristine);
-    const compared = comparable === pristine ? built0 : buildLines(comparable, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
-    const assignmentKeys = new Map(pristine.assignments.map(({ id, taskId, resourceId }, ordinal) => {
-      const key: string = `_asgn_${taskId}_${id}`;
-      return [key, { ordinal, taskId, resourceId }] as const;
-    }));
-    const stepIds = [...compared.idMap].map(([key, id]) => [assignmentKeys.get(key) ?? key, id]);
-    const snapshot = JSON.stringify([
-      plan.firstId, plan.projectSourceId, plan.appSourceId, [...keep], [...reserved], [...baselineHeads],
-      stepIds, [...compared.literalCalendarIds], [...compared.sourceDayLagIds ?? []],
-      mergeBaselineQuoteModes(compared.lines), compared.writerLines, [...compared.raw], compared.chosen,
-    ]);
-    const summary = { sha256: await precomputeSha256(new TextEncoder().encode(snapshot)), lines: built0.lines.length };
-    if ('prepared' in baseline) return summary;
-    baseline.observe(summary);
-  }
   const departures = departuresOf(index, inD, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));

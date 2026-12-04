@@ -17,7 +17,7 @@ const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
-const { MERGE_BASELINE_CLOCK, prepareIfcWrite, checkMergeOutput } = await import('@/services/ifc/foreign/mergeWriter');
+const { prepareIfcWrite, checkMergeOutput } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRanges } =
   await import('@/services/ifc/foreign/mergeTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
@@ -31,7 +31,6 @@ async function guardedOracle(input: IFCWriteInput, source: IfcSource) {
   return response.result.prepared;
 }
 
-const fixedClock = { writtenAt: MERGE_BASELINE_CLOCK, observe: () => {} };
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
 
 reseed(804);
@@ -43,9 +42,9 @@ const initial = store.getState().ifcSource!;
 const task = store.getState().tasks.find(item => !item.childIds.length)!;
 assert.ok(initial.opened && initial.buildingModel);
 store.getState().updateTask(task.id, { name: "Naam met 'quote', komma en \u00e9" });
-const warmed = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), initial, undefined, undefined, fixedClock);
+const warmed = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), initial);
 assert.notEqual(warmed.bytes, initial.bytes);
-const { mergePreparation: verified } = await readIfcBytesDetailed(warmed.bytes, {}, { withMergeIndex: true });
+const { openingReceipt: verified } = await readIfcBytesDetailed(warmed.bytes, {}, { withMergeIndex: true });
 assert.ok(verified);
 const base = await taskNameComparisonSource(warmed, verified);
 assert.ok(base);
@@ -61,17 +60,16 @@ const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() }
 const receipt = await (async () => {
   try {
     assert.ok(worker.compareMergeIntent);
-    return await worker.compareMergeIntent(store.getState().activeDocumentId, base.source.sha256, base.source.opened, input,
-      () => ({ source: base.source, verified }));
+    return await worker.compareMergeIntent(store.getState().activeDocumentId, base.source.sha256, base.source.opened, input);
   } finally { worker.dispose(); }
 })();
 assert.deepEqual(receipt?.edits, edits);
-assert.ok(receipt?.proof);
-const candidate = writeTaskNameCandidate(base, receipt.edits, MERGE_BASELINE_CLOCK);
+assert.ok(receipt);
+const candidate = writeTaskNameCandidate(base, receipt.edits, Date.now());
 if (candidate.kind !== 'candidate') assert.fail(`Geen kandidaat voor de hernoeming: ${candidate.reason}`);
 assert.equal(candidate.rewrites.length, 2);
 assert.ok(preservesTaskNameRanges(warmed.bytes, candidate.bytes, candidate.rewrites));
-const full = await prepareIfcWrite(input, base.source, undefined, undefined, fixedClock);
+const full = await prepareIfcWrite(input, base.source);
 const different = candidate.bytes.findIndex((byte, i) => byte !== full.bytes[i]);
 const decoder = new TextDecoder();
 assert.ok(different === -1 && candidate.bytes.length === full.bytes.length, different < 0
@@ -99,9 +97,9 @@ console.log('OK ontbrekende naamwijziging, beschadigde kopie en gebroken STEP-gr
 
 store.getState().updateTask(task.id, { description: 'Nog een veld' });
 const otherInput = buildWriteIFCInput(store.getState(), 'merge');
-assert.deepEqual(writeTaskNameCandidate(base, describeIfcEdits(base.source.opened, otherInput), MERGE_BASELINE_CLOCK),
+assert.deepEqual(writeTaskNameCandidate(base, describeIfcEdits(base.source.opened, otherInput), Date.now()),
   { kind: 'existing-writer', reason: 'edit' });
-assert.deepEqual(writeTaskNameCandidate(base, edits, MERGE_BASELINE_CLOCK + 1_000),
+assert.deepEqual(writeTaskNameCandidate(base, edits, Date.now() + 1_000),
   { kind: 'existing-writer', reason: 'clock' });
 assert.equal((await readIfcBytes((await prepareIfcWrite(otherInput, base.source)).bytes)).tasks
   .find(item => item.id === task.id)?.description, 'Nog een veld');
