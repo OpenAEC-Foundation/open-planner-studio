@@ -293,10 +293,25 @@ for (const days of [1, 2]) {
           durationDisplay: display, durationSuffixes: { day: 'd', hour: 'u', minute: 'm' } });
         const label = `411 ${days}d/${durationUnit}/${effective}/${display}`;
         const b = badge(opts, { taskId: probe.id, edge: 'right' }, label);
-        eq(`${label}: tekst`, b.text.text, display === 'hours' ? (days === 1 ? '8u 20m' : '16u 40m') : `${days}d`);
+        eq(`${label}: tekst`, b.text.text, display === 'hours' ? (days === 1 ? '8.33u' : '16.67u') : `${days}d`);
       }
     }
   }
+}
+
+{
+  const probe: Task = { ...wide, time: { ...wide.time, durationType: 'WORKTIME', durationUnit: 'hours',
+    scheduleDuration: 90 / 480, durationMinutes: 90,
+    scheduleStart: '2026-08-03T08:00', earlyStart: '2026-08-03T08:00',
+    scheduleFinish: '2026-08-03T09:30', earlyFinish: '2026-08-03T09:30' } };
+  const row: ViewRow = { kind: 'task', rowKey: probe.id, task: probe, depth: 0, dimmed: false };
+  const tekst = (display: 'hours' | 'days' | 'auto') => badge(
+    baseOpts([row], 1000, 0, { durationDisplay: display, durationSuffixes: { day: 'd', hour: 'h', minute: 'm' } }),
+    { taskId: probe.id, edge: 'right' }, `1288 90 minuten/${display}`,
+  ).text.text;
+  eq('1288: Altijd uren toont 90 minuten als 1.5h, zoals raster en tooltip', tekst('hours'), '1.5h');
+  eq('1288: Altijd dagen toont 90 minuten als 0.19d, zoals raster en tooltip', tekst('days'), '0.19d');
+  eq('1288: Automatisch houdt uren en minuten', tekst('auto'), '1h 30m');
 }
 
 if (diffs.length) {

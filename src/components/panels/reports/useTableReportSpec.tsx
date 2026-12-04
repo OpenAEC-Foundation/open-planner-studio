@@ -12,7 +12,7 @@ import type { ReportingPeriod } from '@/engine/reports';
 import { isTableReportType } from '@/utils/reportSettings';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { SEQUENCE_TYPE_OPTIONS } from '@/types/sequence';
-import { localizeLagHourSuffix } from '@/utils/lagFormat';
+import { formatLagShort } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import { useEffectiveDurationDisplay } from '@/hooks/useDurationMeasure';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown, type DateMarkerLabel } from '@/hooks/useDateMarkers';
@@ -25,7 +25,7 @@ import type { TaskDateLabelOptions } from '@/utils/taskDateLabel';
 import { constraintDateField, taskDateFieldSide } from '@/state/migrations/minuteModel';
 import {
   makeTaskDateLabeler,
-  type ReportContext, type SolvedReportContext, type LookAheadRow, type CriticalRow, type ProgressRow, type HealthCheck, type HealthItem,
+  type ReportContext, type SolvedReportContext, type LookAheadRow, type CriticalRow, type ProgressRow, type HealthCheck, type HealthItem, type HealthLag,
   type DcmaMetric, DCMA_DAYS, type ResourceLoadingRow, type ResourceAssignmentRow, type WbsSummaryRow,
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
   computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, type ProgressCurveRiskRow,
@@ -40,10 +40,10 @@ type T = TFunction<'report'>;
 type DD = ReturnType<typeof useDisplayDate> & {
   num: (n: number) => string;
   signed: (n: number) => string;
-  lagText: (lag: string) => string;
+  lagText: (lag: HealthLag) => string;
   taskDate: (taskId: string, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
   duration: (duration: MeasuredDuration, hoursPerDay: number) => string;
-  remaining: (duration: MeasuredDuration) => string;
+  remaining: (duration: MeasuredDuration, hoursPerDay: number) => string;
   workDays: (days: number) => string;
   marker: (taskId: string, side: DateMarkerSide) => DateMarkerLabel | undefined;
 };
@@ -108,8 +108,8 @@ function shownDateCol<R extends { taskId: string }>(
 ): ReportColumn<R> {
   return { ...taskDateCol(key, header, get, side === 'start' ? 'start' : 'end', dd), marker: r => dd.marker(r.taskId, side) };
 }
-function remainingCol<R extends { remaining: MeasuredDuration }>(t: T, dd: DD): ReportColumn<R> {
-  return { key: 'remaining', header: t('tableReports.common.remaining'), width: 70, align: 'right', text: r => dd.remaining(r.remaining) };
+function remainingCol<R extends { remaining: MeasuredDuration; hoursPerDay: number }>(t: T, dd: DD): ReportColumn<R> {
+  return { key: 'remaining', header: t('tableReports.common.remaining'), width: 70, align: 'right', text: r => dd.remaining(r.remaining, r.hoursPerDay) };
 }
 function completionCol<R extends { completion: number }>(t: T): ReportColumn<R> {
   return { key: 'completion', header: t('tableReports.common.completion'), width: 60, align: 'right', text: r => pct(r.completion) };
@@ -618,10 +618,12 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
       ...dates,
       num: n => formatReportNumber(n, locale),
       signed: n => formatSignedReportNumber(n, locale),
-      lagText: lag => localizeDecimalPoint(localizeLagHourSuffix(lag, hourSuffix), locale),
+      lagText: lag => localizeDecimalPoint(formatLagShort(
+        lag.fields, hourSuffix, durationDisplay === 'auto' ? undefined : { display: durationDisplay, hoursPerDay: lag.hoursPerDay },
+      ), locale),
       taskDate: (taskId, value, side, opts) => dates.dateTime(label(taskId, value, side, opts)),
       duration: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
-      remaining: duration => formatMeasuredDurationText(duration, 1, { display: 'auto', suffixes, locale }),
+      remaining: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
       workDays: days => formatWorkDaysText(days, { suffixes, locale }),
       marker: (taskId, side) => {
         const task = markersShown ? tasksById.get(taskId) : undefined;
