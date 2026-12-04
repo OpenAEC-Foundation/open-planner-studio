@@ -75,7 +75,7 @@ ok('handmatige bronzijdewisseling vereist een expliciet aangeraakt nieuw anker',
     && /manualAnchorTouched/.test(dialog)
     && /externalSourceSide\(direction, relType\)/.test(dialog));
 ok('invalid externe lag blokkeert submit voordat de store wordt aangeraakt',
-  /const parsedLag = parseExternalLagInput\(lag\)/.test(dialog)
+  /const parsedLag = [^;\n]*parseExternalLagInput\(lag\);/.test(dialog)
     && /parsedLag !== null/.test(dialog)
     && /if \(!canAdd\) return/.test(dialog));
 ok('predecessor en successor lezen, tonen, kopieren en schrijven via dezelfde relationIndex-set',
