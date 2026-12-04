@@ -232,7 +232,7 @@ export function levelResources(
   const isImmovableTask = (task: Task): boolean => hasManualPlacement(task)
     || isCompletedTask(task) || isInProgressTask(task);
 
-  const placementOptions = { ...cpmOptions.schedulingOptions, statusDate: cpmOptions.dataDate };
+  const placementOptions = cpmOptions.schedulingOptions;
   const selectedAssignmentsByTask = new Map<string, ResourceAssignment[]>();
   for (const a of assignments) {
     if (!selectedIds.has(a.resourceId)) continue;
@@ -260,7 +260,7 @@ export function levelResources(
     if (placed) {
       const days = placed.days.map(d => d.iso);
       for (const a of list) {
-        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a), placementOptions.statusDate);
+        const units = assignmentLoadOnPlacement(view, a, placed.days, engine, contourOf(view, a), cpmOptions.dataDate);
         const prev = byRes.get(a.resourceId);
         byRes.set(a.resourceId, prev ? units.map((u, i) => u + (prev[i] ?? 0)) : units);
       }
@@ -598,10 +598,10 @@ export function levelResources(
           }
         };
       const beforeLoad = computeResourceLoad(
-        resources, assignments, beforeTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(-1),
+        resources, assignments, beforeTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(-1), cpmOptions.dataDate,
       );
       const afterLoad = computeResourceLoad(
-        resources, assignments, workTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(1),
+        resources, assignments, workTasks, projectCalendar, resourceCalendars, placementOptions, trackChange(1), cpmOptions.dataDate,
       );
       for (const [taskId, byResource] of loadChanges) {
         const worsenedDays = new Set(unresolved[taskId]);

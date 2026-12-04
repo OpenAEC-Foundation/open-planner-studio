@@ -213,7 +213,9 @@ export function GanttCanvas({
       tasks,
       calendar,
       calendars,
-      { ...effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions }), statusDate },
+      effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions }),
+      undefined,
+      statusDate,
     );
   }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions, statusDate]);
 

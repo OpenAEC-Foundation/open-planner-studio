@@ -4,7 +4,7 @@ import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
 import { normalizeActualDate } from '@/engine/taskMutationRules';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { produce } from 'immer';
-import { computeReliableResourceLoad, loadOptionsFor, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
@@ -1144,7 +1144,8 @@ export function prepareGridMutation(
       isolated.tasks,
       isolated.calendar,
       isolated.calendars,
-      loadOptionsFor(isolated.project),
+      effectiveSchedulingOptions(isolated.project),
+      isolated.project.statusDate,
     );
   } catch (error) {
     return { ok: false, errors: [validationError('derivedCalculation', undefined, String(error))] };

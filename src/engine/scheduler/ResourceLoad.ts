@@ -15,8 +15,6 @@ import {
   type PlacementDay, type PlacementOptions, type PlacementResult, type ProgressSplit,
 } from './workPlacement';
 import { isPinnedComplete, isPinnedInProgress } from './duration';
-import { effectiveSchedulingOptions } from './conventions/registry';
-import type { Project } from '@/types/project';
 import {
   CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
@@ -149,13 +147,7 @@ export function taskWorkDayIsos(task: Task, taskEngine: CalendarEngine, duration
     : enumerateTaskWorkDays(task.splitGaps, taskEngine, task.time.earlyStart, durationDays);
 }
 
-export type LoadOptions = PlacementOptions & { statusDate?: string };
-
-export function loadOptionsFor(
-  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'statusDate'>,
-): LoadOptions {
-  return { ...effectiveSchedulingOptions(project), statusDate: project.statusDate };
-}
+export type LoadOptions = PlacementOptions;
 
 export function taskLoadPlacement(
   task: Task,
@@ -280,6 +272,7 @@ export function computeResourceLoad(
   resourceCalendars: WorkCalendar[],
   options: LoadOptions,
   onAssignmentLoad?: (assignment: ResourceAssignment, daily: { isos: readonly string[]; units: readonly number[] }) => void,
+  statusDate?: string,
 ): ResourceLoadResult {
   const load: Record<string, DailyLoad> = {};
   const capacity: Record<string, DailyLoad> = {};
@@ -313,7 +306,7 @@ export function computeResourceLoad(
     const slots = placed === null ? dayslotLoad(task, a, taskEngine, contour) : undefined;
     const days = placed === null
       ? slots!.units
-      : assignmentLoadOnPlacement(task, a, placed.days, taskEngine, contour, options.statusDate);
+      : assignmentLoadOnPlacement(task, a, placed.days, taskEngine, contour, statusDate);
     if (days.length === 0) continue;
     const workDayIsos = slots?.isos ?? (onAssignmentLoad && placed!.days.map(day => day.iso));
     if (workDayIsos) onAssignmentLoad?.(a, { isos: workDayIsos, units: days });
@@ -386,10 +379,11 @@ export function computeReliableResourceLoad(
   projectCalendar: WorkCalendar,
   resourceCalendars: WorkCalendar[],
   options: LoadOptions,
+  statusDate?: string,
 ): ResourceLoadResult | null {
   return cpmResult?.error
     ? null
-    : computeResourceLoad(resources, assignments, tasks, projectCalendar, resourceCalendars, options);
+    : computeResourceLoad(resources, assignments, tasks, projectCalendar, resourceCalendars, options, undefined, statusDate);
 }
 
 export function maxUnitsOn(resource: Resource, iso: string): number {
@@ -436,6 +430,7 @@ export interface HistogramInput {
   to?: string;
   bucket: 'dag' | 'week' | 'maand';
   schedulingOptions: LoadOptions;
+  statusDate?: string;
 }
 
 export function computeHistogramReport(input: HistogramInput): HistogramReport {
@@ -462,7 +457,7 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
     if (!task || task.isMilestone || isSummaryTask(task)) continue;
     const taskEngine = engineForTask(task);
     const { isos: workDayIsos, units: dist } = assignmentDaily(
-      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine), input.schedulingOptions.statusDate,
+      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine), input.statusDate,
     );
     if (dist.length === 0) continue;
     const daily = new Map<string, number>();

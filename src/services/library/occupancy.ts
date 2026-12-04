@@ -36,6 +36,7 @@ export interface OccupancyDocInput {
   calendar: WorkCalendar;
   calendars: WorkCalendar[];
   loadOptions: LoadOptions;
+  statusDate?: string;
   solveInput?: OccupancySolveInput;
   skipEphemeralSolve?: boolean;
 }
@@ -137,7 +138,7 @@ export function computeLibraryOccupancy(
     }
 
     const loadTasks = solvedTasks ?? doc.tasks;
-    const loadResult = computeResourceLoad(doc.resources, doc.assignments, loadTasks, doc.calendar, doc.calendars, doc.loadOptions);
+    const loadResult = computeResourceLoad(doc.resources, doc.assignments, loadTasks, doc.calendar, doc.calendars, doc.loadOptions, undefined, doc.statusDate);
 
     for (const resource of stampedResources) {
       const daily = loadResult.load[resource.id];
