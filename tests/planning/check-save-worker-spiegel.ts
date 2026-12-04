@@ -661,6 +661,7 @@ await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis z
   const stop = giveSaveWorkerDocumentBases(app, {
     seed: document => { seeds.push({ document, pending: sourceScanPending(A(), document) }); },
     forget: () => {},
+    forgetRename: () => {},
     generation: 0,
     onMergeRetired: () => () => {},
   }, run => { queue.push(run); });
@@ -680,6 +681,31 @@ await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis z
   queue.splice(0).forEach(run => run());
   assert.equal(seeds.length, 1, 'een later rustmoment geeft geen tweede basis');
   stop();
+});
+
+await check('een gewone documentupdate zonder vlagwijziging raadpleegt de modelvlag niet', () => {
+  const app = createAppStoreContext().store;
+  let flagReads = 0;
+  const featureFlags = new Proxy({}, {
+    getOwnPropertyDescriptor: (target, key) => {
+      if (key === 'ifcForeignContent') flagReads++;
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const before = { ...app.getState(), ui: { ...app.getState().ui, featureFlags } };
+  const after = { ...before, isDirty: true };
+  const stop = giveSaveWorkerDocumentBases({
+    getState: () => after,
+    subscribe: listener => { listener(after, before); return () => {}; },
+  }, {
+    seed: () => {},
+    forget: () => {},
+    forgetRename: () => assert.fail('Een gewone update vergeet geen modelbewijs.'),
+    generation: 0,
+    onMergeRetired: () => () => {},
+  }, () => {});
+  stop();
+  assert.equal(flagReads, 0);
 });
 
 await check('een opslag vóór de basis, dan een ander tabblad, dan het opgeslagen tabblad sluiten: de spiegel verdwijnt aan beide kanten', async () => {

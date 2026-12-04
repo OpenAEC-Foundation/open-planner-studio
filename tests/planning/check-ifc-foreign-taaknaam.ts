@@ -8,6 +8,7 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import type { IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 
 const RealDate = Date;
 const reseed = installDeterminism();
@@ -19,6 +20,16 @@ const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRange
   await import('./ifcTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { setPlanOnlyAsker, resetPlanOnlyAsker } = await import('@/services/ifc/planOnlyQuestion');
+const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
+const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
+const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
+
+const failures: unknown[] = [];
+const checkLifecycle = async (label: string, run: () => Promise<void>) => {
+  try { await run(); console.log(`OK ${label}`); }
+  catch (error) { console.error(`XX ${label}`, error); failures.push(error); }
+};
 
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
 
@@ -100,11 +111,17 @@ class RenameClock extends RealDate {
   static now() { return now; }
 }
 globalThis.Date = RenameClock as DateConstructor;
-const saveWorker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
+const ports: InProcessWorker[] = [];
+const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const port = new InProcessWorker();
+  ports.push(port);
+  return port;
+} });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
-const { verifyTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+const { checkedRename, renamePieces } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+const { writeTaskNameRanges } = await import('@/services/ifc/foreign/mergeTaskNameSlots');
 const { precomputeSha256 } = await import('@/services/xerSourceArchive');
 const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
@@ -133,6 +150,34 @@ try {
   assert.equal(committed.renameProof?.checked, 'full');
   assert.equal(committed.bytes.length, readFileSync(filepath).length);
   await flushRecoveryNow();
+
+  const active = app.getState().activeDocumentId;
+  await checkLifecycle('een bevestigde hernoemindex overleeft het wegvallen van de opslagworker', async () => {
+    const retired = ports.at(-1)!;
+    retired.fail('opslagworker beëindigd');
+    assert.ok(retired.terminated);
+    app.getState().updateTask(leaf.id, { name: 'Dezelfde bron na vervanging van de worker' });
+    const output = await saveWorker.compute({ kind: 'merge', checkRename: true, source: committed,
+      input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, active);
+    assert.notEqual(ports.at(-1), retired);
+    assert.equal(output.prepared?.source.renameProof?.checked, 'rename');
+    assert.equal(app.getState().ifcSource, committed);
+  });
+  app.getState().updateTask(leaf.id, { name: 'Dezelfde hernoeming na annuleren' });
+  const dialog = internals.invoke;
+  internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? null : dialog(...args);
+  try { await app.getState().saveFileAs(); } finally { internals.invoke = dialog; }
+  assert.ok(app.getState().isDirty);
+  assert.equal(app.getState().ifcSource, committed);
+  assert.ok('rename' in ports.at(-1)!.requests.at(-1)!);
+  const copy = await saveWorker.compute({ kind: 'merge', checkRename: true, source: committed,
+    input: buildWriteIFCInput(app.getState(), 'merge') }, undefined, active);
+  assert.equal(copy.prepared?.source.renameProof?.checked, 'rename');
+  assert.equal(app.getState().ifcSource, committed);
+  await app.getState().saveFile();
+  assert.ok('rename' in ports.at(-1)!.requests.at(-1)!, 'Dezelfde bewerking blijft bewezen na annuleren en een exportkopie.');
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
+  console.log('OK geannuleerde Opslaan als en een exportkopie laten het bevestigde bewijs intact');
 
   for (const [id, label] of [[leaf.id, "Langer #55 ' met é"], [summary.id, 'Nieuwe WBS'], [leaf.id, 'Kort']] as const) {
     now += 1_000;
@@ -165,10 +210,23 @@ try {
       assert.equal(outputIndex.globalId(outputIndex.chunkOf(String(target))), sourceIndex.globalId(sourceIndex.chunkOf(String(target))));
     }
 
-    const corrupt = disk.slice();
-    corrupt[outputIndex.entityStart(line)] ^= 1;
-    assert.equal(await verifyTaskRename(saved, sourceIndex, classify(sourceIndex), corrupt, input, new Date(),
-      expected.source.stepIds, expected.literalCalendarIds), undefined);
+    const classification = classify(sourceIndex);
+    const rename = { id, name: label };
+    const writtenAt = new Date();
+    const pieces = renamePieces(saved, sourceIndex, classification, rename, writtenAt);
+    assert.ok(pieces);
+    const candidate = writeTaskNameRanges(saved.bytes, pieces);
+    const checkCandidate = (bytes: Uint8Array) =>
+      checkedRename(saved, sourceIndex, classification, bytes, input, expected.literalCalendarIds, rename, writtenAt);
+    assert.ok(await checkCandidate(candidate));
+    for (const omitted of pieces) {
+      const incomplete = writeTaskNameRanges(saved.bytes, pieces.filter(piece => piece !== omitted));
+      assert.ok((await checkCandidate(incomplete)) === undefined,
+        `Een weggelaten ${sourceIndex.type(omitted.chunk)}-projectie mag geen hernoembewijs krijgen.`);
+    }
+    const candidateIndex = scanForeignStep(candidate);
+    candidate[candidateIndex.entityStart(candidateIndex.chunkOf(foreignId))] ^= 1;
+    assert.equal(await checkCandidate(candidate), undefined);
   }
   console.log('OK echte plaatsing, blad en WBS, veranderende klok en meermaals het bevestigde bronbewijs overnemen');
 
@@ -188,6 +246,167 @@ try {
   assert.deepEqual(new Uint8Array(readFileSync(filepath)), previous.bytes);
   assert.equal(app.getState().isDirty, true);
   console.log('OK andere bewerking loopt volledig en een veranderd doel vervangt bronbewijs of doelbestand niet');
+
+  const coldPath = join(fileDirectory, 'eerste-ifc-hernoeming.ifc');
+  writeFileSync(coldPath, foreign);
+  await app.getState().openOpenedFile({ name: 'eerste-ifc-hernoeming.ifc', content: '', bytes: foreign,
+    ref: { kind: 'path', path: coldPath } });
+  const coldSource = app.getState().ifcSource!;
+  const coldDocument = app.getState().activeDocumentId;
+  assert.equal(coldSource.renameProof, undefined);
+  assert.equal(app.getState().ifcSource, coldSource);
+  assert.deepEqual(new Uint8Array(readFileSync(coldPath)), foreign);
+  await flushRecoveryNow();
+  now += 1_000;
+  assert.ok(app.getState().runGridMutation([{
+    kind: 'cell-edit', taskId: summary.id, columnId: taskColumnId('task.name'), route: 'task-field', value: 'Eerste hernoeming na openen',
+  }]).ok);
+  const coldInput = buildWriteIFCInput(app.getState(), 'merge');
+  assert.deepEqual(describeIfcEdits(coldSource.opened!, coldInput),
+    [{ kind: 'set', path: ['tasks', { id: summary.id }, 'name'], value: 'Eerste hernoeming na openen' }]);
+  const firstOracle = await prepareIfcWrite(coldInput, coldSource);
+  await app.getState().saveFile();
+  assert.equal(app.getState().isDirty, false);
+  const first = app.getState().ifcSource!;
+  assert.equal(first.renameProof?.checked, 'full');
+  const request = ports.at(-1)?.requests.at(-1);
+  assert.ok(request?.job.kind === 'merge', 'De eerste opslag zonder openingsbewijs loopt via de bewaakte writer.');
+  assert.deepEqual(new Uint8Array(readFileSync(coldPath)), firstOracle.bytes);
+  assert.deepEqual(first.bytes, firstOracle.bytes);
+  assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');
+  console.log('OK de eerste Ctrl+S zonder openingsbewijs gebruikt de bewaakte writer');
+
+  await app.getState().switchDocument(coldDocument);
+  assert.equal(app.getState().activeDocumentId, coldDocument);
+  await checkLifecycle('export zonder gebouwmodel behoudt het hernoembewijs voor Ctrl+S', async () => {
+    const source = app.getState().ifcSource!;
+    const target = join(fileDirectory, 'alleen-planning.ifc');
+    app.getState().updateTask(leaf.id, { name: 'Hernoeming bij export zonder gebouwmodel' });
+    const restoreDialog = internals.invoke;
+    internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : restoreDialog(...args);
+    setPlanOnlyAsker(async () => true);
+    try {
+      const exported = await app.getState().exportAs('ifc', { withoutBuildingModel: true });
+      assert.ok(exported.ok && !exported.cancelled);
+    } finally { resetPlanOnlyAsker(); internals.invoke = restoreDialog; }
+    assert.equal(app.getState().ifcSource, source);
+    assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, false);
+    await app.getState().saveFile();
+    assert.equal(app.getState().isDirty, false);
+    assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
+    assert.ok('rename' in ports.at(-1)!.requests.at(-1)!);
+    assert.equal((await readIfcBytes(readFileSync(coldPath))).tasks.find(task => task.id === leaf.id)?.name,
+      'Hernoeming bij export zonder gebouwmodel');
+  });
+
+  await checkLifecycle('volledige modelexport bouwt geen hernoemindex en draagt haar bytes over', async () => {
+    const source = app.getState().ifcSource!;
+    const target = join(fileDirectory, 'volledige-modelkopie.ifc');
+    app.getState().updateTask(leaf.id, { description: 'Bewerking die de volledige export gebruikt' });
+    const restoreDialog = internals.invoke, refAt = StepIndex.prototype.refAt;
+    let built = 0;
+    internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : restoreDialog(...args);
+    StepIndex.prototype.refAt = function (part, position) {
+      if (position === 1 && this.type(part) === 'IFCWORKSCHEDULE' && /at renameIndex\b/.test(new Error().stack ?? '')) built++;
+      return refAt.call(this, part, position);
+    };
+    try {
+      const exported = await app.getState().exportAs('ifc');
+      assert.ok(exported.ok && !exported.cancelled);
+    } finally {
+      internals.invoke = restoreDialog;
+      StepIndex.prototype.refAt = refAt;
+      app.getState().updateTask(leaf.id, { description: source.opened!.tasks.find(task => task.id === leaf.id)?.description });
+    }
+    assert.equal(app.getState().ifcSource, source);
+    assert.deepEqual([built, ports.at(-1)!.sentBack.at(-1)?.byteLength], [0, 0]);
+    assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, true);
+  });
+
+  await checkLifecycle('AutoSave bevestigt de compacte kandidaat van een inactief model', async () => {
+    const source = app.getState().ifcSource!;
+    let rhythmAt = 0;
+    app.getState().updateTask(leaf.id, { name: 'Hernoemd door AutoSave' });
+    app.getState().setAutoSaveToFile(true);
+    const auto = createFileAutoSaveController({
+      getState: app.getState, enabled: () => true, compute: saveWorker.compute, now: () => rhythmAt,
+    });
+    const plain = app.getState().newDocument();
+    try {
+      auto.observe();
+      rhythmAt += 31_000;
+      await auto.flushModels();
+      assert.equal(app.getState().activeDocumentId, plain);
+      const sent = ports.at(-1)!.requests.at(-1)!;
+      assert.ok('rename' in sent);
+      const rename = sent.rename as { document: string; source: typeof source; edit: { id: string; name: string } };
+      assert.equal(rename.document, coldDocument);
+      assert.equal(rename.source.sha256, source.sha256);
+      assert.deepEqual(rename.edit, { id: leaf.id, name: 'Hernoemd door AutoSave' });
+      const saved = app.getState().getOpenDocumentPayloads().find(doc => doc.id === coldDocument)!.payload;
+      assert.equal(saved.isDirty, false);
+      assert.equal(saved.ifcSource?.renameProof?.checked, 'rename');
+      assert.equal((await readIfcBytes(readFileSync(coldPath))).tasks.find(task => task.id === leaf.id)?.name, 'Hernoemd door AutoSave');
+    } finally {
+      app.getState().setAutoSaveToFile(false);
+      await app.getState().switchDocument(coldDocument);
+    }
+  });
+
+  await checkLifecycle('geweken AutoSave verwerpt alleen zijn kandidaat', async () => {
+    const source = app.getState().ifcSource!;
+    let rhythmAt = 0, queued: Promise<void> | undefined;
+    const compute: typeof saveWorker.compute = async (job, stop, document) => {
+      const output = await saveWorker.compute(job, stop, document);
+      queued = runProjectFileWrite(async () => {}, () => undefined);
+      return output;
+    };
+    compute.finishRename = saveWorker.compute.finishRename;
+    app.getState().updateTask(leaf.id, { name: 'Hernoemd nadat AutoSave week' });
+    app.getState().setAutoSaveToFile(true);
+    try {
+      const auto = createFileAutoSaveController({
+        getState: app.getState, enabled: () => true, compute, now: () => rhythmAt,
+      });
+      auto.observe();
+      rhythmAt += 31_000;
+      await auto.flushModels();
+      assert.ok(queued);
+      await queued;
+    } finally { app.getState().setAutoSaveToFile(false); }
+    assert.equal(app.getState().ifcSource, source);
+    assert.deepEqual(new Uint8Array(readFileSync(coldPath)), source.bytes);
+    await app.getState().saveFile();
+    assert.ok('rename' in ports.at(-1)!.requests.at(-1)!);
+    assert.equal((await readIfcBytes(readFileSync(coldPath))).tasks.find(task => task.id === leaf.id)?.name, 'Hernoemd nadat AutoSave week');
+  });
+
+  await checkLifecycle('alleen de actuele kandidaat mag na bestandsplaatsing het bronbewijs worden', async () => {
+    const source = app.getState().ifcSource!;
+    const stage = async () => (await saveWorker.compute({
+      kind: 'merge', checkRename: true, source, input: buildWriteIFCInput(app.getState(), 'merge'), keepRenameCandidate: true,
+    }, undefined, coldDocument)).prepared!.source;
+    app.getState().updateTask(leaf.id, { name: 'Eerste wachtende kandidaat' });
+    const firstCandidate = await stage();
+    app.getState().updateTask(leaf.id, { name: 'Tweede wachtende kandidaat' });
+    const secondCandidate = await stage();
+    saveWorker.compute.finishRename!(coldDocument, undefined, firstCandidate);
+    saveWorker.compute.finishRename!(coldDocument, firstCandidate);
+
+    app.getState().updateTask(leaf.id, { name: 'Derde naam' });
+    const input = buildWriteIFCInput(app.getState(), 'merge');
+    const against = (base: typeof source) => saveWorker.compute({ kind: 'merge', checkRename: true, source: base, input },
+      undefined, coldDocument);
+    assert.equal((await against(firstCandidate)).prepared?.source.renameProof?.checked, 'full');
+    assert.equal((await against(secondCandidate)).prepared?.source.renameProof?.checked, 'full');
+    assert.equal((await against(source)).prepared?.source.renameProof?.checked, 'rename');
+
+    saveWorker.compute.finishRename!(coldDocument, secondCandidate);
+    assert.equal((await against(secondCandidate)).prepared?.source.renameProof?.checked, 'rename');
+    assert.equal((await against(source)).prepared?.source.renameProof?.checked, 'full');
+    saveWorker.forgetRename!(coldDocument);
+    assert.equal((await against(secondCandidate)).prepared?.source.renameProof?.checked, 'full');
+  });
 } finally {
   globalThis.Date = fullClock;
   unregisterRecovery();
@@ -197,4 +416,5 @@ try {
   rmSync(fileDirectory, { recursive: true, force: true });
 }
 
+assert.deepEqual(failures, []);
 checkVoltooid();
