@@ -331,8 +331,9 @@ try {
     await waitFor(() => { drain(); return replay.requests.length === 3; }, 'Het derde model bereidt zich voor.');
     await replay.answer(2, async () => {
       assert.ok(replay.mirrors.renames.has(modelC), 'De handler is met het derde model begonnen.');
+      const beforeClose = replay.mirrorRequests.length;
       assert.ok(models.getState().closeDocument(modelC));
-      const forgottenC = replay.mirrorRequests.findLast(message => 'forget' in message && message.forget === modelC)!;
+      const forgottenC = replay.mirrorRequests.slice(beforeClose).find(message => 'forget' in message && message.forget === modelC)!;
       assert.ok(forgottenC);
       await replay.mirror(forgottenC);
       assert.equal(replay.mirrors.renames.has(modelC), false, 'De worker ontvangt de sluiting vóór het antwoord.');
@@ -356,8 +357,9 @@ try {
     await replay.answer(4);
     assert.ok((await staged).prepared);
     assert.ok(replay.mirrors.renames.get(otherC)?.candidate);
+    const beforeClose = replay.mirrorRequests.length;
     assert.ok(models.getState().closeDocument(otherC));
-    await replay.mirror(replay.mirrorRequests.findLast(message => 'forget' in message && message.forget === otherC)!);
+    await replay.mirror(replay.mirrorRequests.slice(beforeClose).find(message => 'forget' in message && message.forget === otherC)!);
     assert.equal(replay.mirrors.renames.has(otherC), false);
     assert.ok(replay.mirrors.renames.get(modelA)?.confirmed);
     models.getState().openAsDocument({ ...original, ifcSource: undefined }, { name: 'gewoon.ifc', ref: null });
