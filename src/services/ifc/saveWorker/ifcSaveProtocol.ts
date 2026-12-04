@@ -112,6 +112,7 @@ export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
 function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   if (result.kind === 'merge-unchanged') return [];
   if (result.kind === 'merge-append') return [result.bytes.buffer as ArrayBuffer];
+  if (result.kind === 'merge' && result.appendPrefix !== undefined) return [result.prepared.bytes.buffer as ArrayBuffer];
   const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
   const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];
   const views = result.kind === 'writer' ? [result.bytes] : (result.kind === 'merge-rename' || result.kind === 'merge-task-time')
