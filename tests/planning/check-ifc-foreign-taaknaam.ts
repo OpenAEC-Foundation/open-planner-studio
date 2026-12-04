@@ -335,7 +335,7 @@ try {
   await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: nativeBytes,
     ref: { kind: 'path', path: nativePath } });
   const nativeSource = app.getState().ifcSource!;
-  const nativeDocument = app.getState().activeDocumentId;
+  let nativeDocument = app.getState().activeDocumentId;
   assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
   const openingPort = ports.at(-1)!;
   assert.ok('scanOpen' in openingPort.requests.at(-1)!);
@@ -411,6 +411,20 @@ try {
     const committed = (await loadRecovery()).docs.find(d => d.id === nativeDocument)!;
     assert.equal(committed.ifcSource?.sha256, expected.sha256);
     assert.equal(committed.ifcSource?.pendingSha256, undefined);
+    if (label !== 'Kort') {
+      const saved = new Uint8Array(readFileSync(nativePath));
+      const fileName = (file: Uint8Array) => decoder.decode(file).match(/^FILE_NAME\(.*\);$/m)?.[0];
+      assert.equal(fileName(saved), fileName(nativeBytes), 'De hernoeming bewaart de FILE_NAME-regel.');
+      assert.ok(await app.getState().closeDocumentAfterSaves(nativeDocument, { onlyIfClean: true }));
+      await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: saved,
+        ref: { kind: 'path', path: nativePath } });
+      nativeDocument = app.getState().activeDocumentId;
+      const reopenedSource = app.getState().ifcSource!;
+      assert.notEqual(reopenedSource, previous);
+      assert.equal(reopenedSource.renameProof, undefined);
+      assert.ok(await saveWorker.bindOpeningSource!(nativeDocument, reopenedSource),
+        'Na heropenen bewijst de openingsworker de opgeslagen hernoeming met de bewaarde FILE_NAME-klok.');
+    }
   }
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
 
