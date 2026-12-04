@@ -232,6 +232,13 @@ try {
     ref: { kind: 'path', path: coldPath } });
   const coldSource = app.getState().ifcSource!;
   const coldDocument = app.getState().activeDocumentId;
+  const { handleIfcMirrorRequest, handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+  const forgottenMirrors = new WorkerMirrors();
+  const forgottenPreparation = handleIfcSaveRequest({ id: 1, prepareRename: { document: coldDocument, source: coldSource } }, forgottenMirrors);
+  handleIfcMirrorRequest({ forget: coldDocument }, forgottenMirrors);
+  assert.deepEqual((await forgottenPreparation).response, { id: 1, renameReady: false },
+    'Vergeten tijdens bronvoorbereiding geeft geen nieuw bronbewijs.');
+  assert.equal(forgottenMirrors.has(coldDocument), false, 'De voorbereiding kan de vergeten bron niet terugzetten.');
   assert.equal(coldSource.renameProof, undefined);
   assert.ok(await saveWorker.prepareRename!(coldDocument, coldSource), 'De pas geopende bron krijgt een bruikbare O0.');
   assert.equal(app.getState().ifcSource, coldSource);
