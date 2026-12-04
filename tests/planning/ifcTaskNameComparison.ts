@@ -1,14 +1,14 @@
-import { ifcStr } from '../ifcPsets';
-import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
-import { ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
+import { ifcStr } from '@/services/ifc/ifcPsets';
+import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
+import { ifcObjectSeed, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { hasOwnOrigin } from './classify';
-import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
-import type { IfcSource, PreparedIfcWrite } from './ifcSource';
-import type { IfcEdit } from './mergeEditIntent';
-import { StepIndex } from './stepScanner';
-import { stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from './mergeTaskNameSlots';
-export { preservesTaskNameRanges } from './mergeTaskNameSlots';
+import { hasOwnOrigin } from '@/services/ifc/foreign/classify';
+import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import { StepIndex } from '@/services/ifc/foreign/stepScanner';
+import { stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from '@/services/ifc/foreign/mergeTaskNameSlots';
+export { preservesTaskNameRanges } from '@/services/ifc/foreign/mergeTaskNameSlots';
 
 type Refusal = { readonly kind: 'existing-writer'; readonly reason: 'edit' | 'source' | 'projection' | 'clock' };
 
