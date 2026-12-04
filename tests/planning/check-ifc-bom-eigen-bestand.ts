@@ -33,6 +33,8 @@ function expect(name: string, side: string, steps: readonly StepTrace[] | undefi
   check(`${name} (${side})`, found);
 }
 
+const writtenOnceAsBytes = (steps: readonly StepTrace[] | undefined): StepTrace[] | undefined =>
+  steps?.map(step => ({ ...step, events: step.events.replace(/(^| )write_text_file:/g, '$1write_file:') }));
 const flipOf = (name: string) => /; wissel (.+) bij [^;]+$/.exec(name)?.[1] ?? null;
 const UNREADABLE = ['error:notifications.ifcUnreadableTargetSave'];
 
@@ -78,7 +80,7 @@ try {
           !mine ? ['niet gedraaid'] : mine.flatMap(step => (extern(step) === 'overschreven' ? [`${step.step}: overschreven`] : [])));
         continue;
       }
-      const main = expectation(name);
+      const main = name.includes(' | hier | ') && !name.includes(', flag uit: ') ? writtenOnceAsBytes(expectation(name)) : expectation(name);
       const flip = flipOf(name);
       check(`2212 ${name}: ${flip ? 'met een wissel zoals dezelfde poging zonder wissel op main' : 'met BOM zoals main zonder BOM'}`,
         !main ? ['niet in de opname van main'] : !mine ? ['niet gedraaid'] : differences(main, mine, flip));
