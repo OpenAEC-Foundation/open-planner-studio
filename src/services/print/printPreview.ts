@@ -4,6 +4,7 @@ import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
 import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
@@ -1042,7 +1043,7 @@ export function renderReport(
             const rowMid = rowTop + m.rowHeight / 2;
             let px = statusLineX!;
             const row = printRows[i];
-            const bar = row.kind === 'task' && row.task && !row.task.isMilestone && isLeafTask(row.task)
+            const bar = row.kind === 'task' && row.task && !isZeroDurationMilestone(row.task) && isLeafTask(row.task)
               ? taskBarSpan(row.task, dateToX, zoom)
               : null;
             if (row.task && bar) {
@@ -1140,7 +1141,7 @@ export function renderReport(
     }
     const task = row.task!;
 
-    if (task.isMilestone) {
+    if (isZeroDurationMilestone(task)) {
       const x = milestoneAnchorX(task, dateToX, zoom) ?? Number.NaN;
       const cy = y + barHeight / 2;
       const size = barHeight * 0.45;
