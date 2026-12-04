@@ -15,6 +15,8 @@ const mergeSaveWorker = createIfcSaveWorker({ reuseMergeSource: true });
 const compute: IfcOutputCompute = (job, stop, document) =>
   (job.kind === 'merge' && job.checkRename ? mergeSaveWorker : ifcSaveWorker).compute(job, stop, document);
 compute.finishRename = mergeSaveWorker.compute.finishRename;
+compute.waitForOpening = mergeSaveWorker.compute.waitForOpening;
+compute.stopWaitingForOpening = mergeSaveWorker.compute.stopWaitingForOpening;
 
 export const appStoreContext = createAppStoreContext({
   pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
