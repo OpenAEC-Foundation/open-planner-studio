@@ -1,12 +1,10 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error, prepareMergeBaselineSource, projectMergeBaseline,
-  type MergeBaseline, type MergeBaselineSource } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import { StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
-import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
+import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -22,24 +20,6 @@ export type IfcSaveWireJob =
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-export const MERGE_PREPARATION_VERSION = 1;
-export interface MergePreparationRequest {
-  readonly version: typeof MERGE_PREPARATION_VERSION;
-  readonly generation: string;
-  readonly source: IfcSource;
-  readonly verified: VerifiedOpenMergeIndex;
-  readonly projectCalendarId?: string;
-}
-type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
-export type MergeCalendarProjectionRequest = { readonly id: number; readonly projectPreparation: { readonly projectCalendarId?: string } };
-
-export interface MergePreparationResult extends MergeBaseline {
-  readonly version: typeof MERGE_PREPARATION_VERSION;
-  readonly generation: string;
-  readonly sourceSha256: string;
-  readonly schemaName: string;
-  readonly projectCalendarId?: string;
-}
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -49,10 +29,8 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
-export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeCalendarProjectionRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
-  | Omit<MergePrepareRequest, 'id'>;
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
+export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array };
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -65,7 +43,6 @@ export type IfcSaveResponse =
   | { readonly started: true }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
-  | { readonly id: number; readonly preparation: MergePreparationResult }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
@@ -172,40 +149,6 @@ export async function handleIfcSaveRequest(
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }
-}
-
-type PreparationState = { readonly source: IfcSource; readonly generation: string; readonly prepared: MergeBaselineSource };
-let preparationStates: WeakMap<WorkerMirrors, PreparationState> | undefined;
-
-async function handleMergePreparation(
-  request: MergePrepareRequest | MergeCalendarProjectionRequest, mirrors: WorkerMirrors,
-): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  try {
-    const states = preparationStates ??= new WeakMap();
-    const projectCalendarId = 'prepare' in request ? request.prepare.projectCalendarId : request.projectPreparation.projectCalendarId;
-    if ('prepare' in request) {
-      const { version, generation, source, verified } = request.prepare;
-      if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
-      states.set(mirrors, { source, generation, prepared: await prepareMergeBaselineSource(source, verified) });
-    }
-    const state = states.get(mirrors);
-    if (!state) throw new Error('Mergevoorbereiding: geen voorbereide bron voor de kalenderkeuze.');
-    const { source, generation, prepared } = state;
-    const summary = await projectMergeBaseline(source, prepared, projectCalendarId);
-    return { response: { id: request.id, preparation: {
-      ...summary, version: MERGE_PREPARATION_VERSION, generation, sourceSha256: source.sha256, schemaName: source.schemaName, projectCalendarId,
-    } }, transfer: [] };
-  } catch (error) {
-    return { response: { id: request.id, error: wireError(error) }, transfer: [] };
-  }
-}
-
-export async function handleIfcSaveComparisonRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest | MergeCalendarProjectionRequest,
-  mirrors: WorkerMirrors = new WorkerMirrors(),
-): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if ('prepare' in request || 'projectPreparation' in request) return handleMergePreparation(request, mirrors);
-  return handleIfcSaveRequest(request, mirrors);
 }
 
 const isStringList = (value: unknown): value is readonly string[] =>
