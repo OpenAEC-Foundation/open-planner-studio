@@ -16,7 +16,7 @@ interface ResourceLoadInputs {
   calendar: WorkCalendar;
   calendars: readonly WorkCalendar[];
   cpmResult: CPMResult | null;
-  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions'>;
+  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'statusDate'>;
 }
 
 export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
@@ -24,7 +24,8 @@ export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: R
     || before.calendar !== after.calendar || before.calendars !== after.calendars
     || before.cpmResult !== after.cpmResult
     || before.project.schedulingProfile !== after.project.schedulingProfile
-    || before.project.schedulingOptions !== after.project.schedulingOptions) return false;
+    || before.project.schedulingOptions !== after.project.schedulingOptions
+    || before.project.statusDate !== after.project.statusDate) return false;
   if (before.tasks === after.tasks) return true;
   if (before.tasks.length !== after.tasks.length) return false;
   for (let i = 0; i < after.tasks.length; i++) {

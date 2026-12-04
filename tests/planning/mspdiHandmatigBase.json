@@ -1,0 +1,633 @@
+{
+ "capturedFrom": "origin/main e9eb4c5a6, tests/planning/mspdiHandmatigFixtures.ts via snapshotMspdi",
+ "fallback": {
+  "automatic": {
+   "read": {
+    "Automatisch": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": [
+      [
+       0,
+       540,
+       "actual",
+       480
+      ],
+      [
+       540,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Automatisch": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Automatisch"
+    ]
+   },
+   "calculated": {
+    "Automatisch": [
+     "2026-03-09T07:00",
+     "2026-03-23T15:00"
+    ]
+   },
+   "load": {
+    "2026-03-09": 8,
+    "2026-03-10": 8
+   },
+   "exported": [
+    [
+     [
+      "2026-03-09T07:00:00",
+      "2026-03-09T16:00:00",
+      "actual",
+      "PT8H0M0S"
+     ],
+     [
+      "2026-03-10T07:00:00",
+      "2026-03-10T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ]
+    ]
+   ],
+   "reopened": {
+    "Automatisch": [
+     [
+      0,
+      540,
+      "actual",
+      480
+     ],
+     [
+      540,
+      540,
+      "remaining",
+      480
+     ]
+    ]
+   }
+  },
+  "started": {
+   "read": {
+    "Gestart": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": [
+      [
+       0,
+       540,
+       "actual",
+       480
+      ],
+      [
+       540,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Gestart": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Gestart"
+    ]
+   },
+   "calculated": {
+    "Gestart": [
+     "2026-03-09T07:00",
+     "2026-03-23T15:00"
+    ]
+   },
+   "load": {
+    "2026-03-09": 8,
+    "2026-03-10": 8
+   },
+   "exported": [
+    [
+     [
+      "2026-03-09T07:00:00",
+      "2026-03-09T16:00:00",
+      "actual",
+      "PT8H0M0S"
+     ],
+     [
+      "2026-03-10T07:00:00",
+      "2026-03-10T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ]
+    ]
+   ],
+   "reopened": {
+    "Gestart": [
+     [
+      0,
+      540,
+      "actual",
+      480
+     ],
+     [
+      540,
+      540,
+      "remaining",
+      480
+     ]
+    ]
+   }
+  },
+  "workBeforeAnchor": {
+   "read": {
+    "Werk ervoor": {
+     "start": "2026-03-10T07:00",
+     "finish": "2026-03-11T16:00",
+     "contour": [
+      [
+       0,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Werk ervoor": [
+     "2026-03-10T07:00",
+     "2026-03-11T16:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Werk ervoor"
+    ]
+   },
+   "calculated": {
+    "Werk ervoor": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ]
+   },
+   "load": {
+    "2026-03-23": 8
+   },
+   "exported": [
+    [
+     [
+      "2026-03-23T07:00:00",
+      "2026-03-23T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ]
+    ]
+   ],
+   "reopened": {
+    "Werk ervoor": [
+     [
+      0,
+      540,
+      "remaining",
+      480
+     ]
+    ]
+   }
+  },
+  "morningBeforeAfternoonAnchor": {
+   "read": {
+    "Ochtend": {
+     "start": "2026-03-09T13:00",
+     "finish": "2026-03-10T16:00",
+     "contour": [
+      [
+       180,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Ochtend": [
+     "2026-03-09T13:00",
+     "2026-03-10T16:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Ochtend"
+    ]
+   },
+   "calculated": {
+    "Ochtend": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ]
+   },
+   "load": {
+    "2026-03-23": 5.33,
+    "2026-03-24": 2.67
+   },
+   "exported": [
+    [
+     [
+      "2026-03-23T07:00:00",
+      "2026-03-23T16:00:00",
+      "remaining",
+      "PT5H20M0S"
+     ],
+     [
+      "2026-03-24T07:00:00",
+      "2026-03-24T16:00:00",
+      "remaining",
+      "PT2H40M0S"
+     ]
+    ]
+   ],
+   "reopened": {
+    "Ochtend": [
+     [
+      0,
+      540,
+      "remaining",
+      320
+     ],
+     [
+      540,
+      540,
+      "remaining",
+      160
+     ]
+    ]
+   }
+  },
+  "incompleteAnchors": {
+   "read": {
+    "Zonder anker": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": []
+    },
+    "Half anker": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": []
+    },
+    "Omgekeerd": {
+     "start": "2026-03-13T16:00",
+     "finish": "2026-03-12T07:00",
+     "contour": []
+    },
+    "Onbestaand": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": []
+    },
+    "NA": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": []
+    },
+    "Omgekeerd binnen de minuut": {
+     "start": "2026-03-09T08:00",
+     "finish": "2026-03-09T08:00",
+     "contour": []
+    }
+   },
+   "opened": {
+    "Zonder anker": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ],
+    "Half anker": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ],
+    "Omgekeerd": [
+     "2026-03-13T16:00",
+     "2026-03-12T07:00"
+    ],
+    "Onbestaand": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ],
+    "NA": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ],
+    "Omgekeerd binnen de minuut": [
+     "2026-03-09T08:00",
+     "2026-03-09T08:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Zonder anker",
+     "Half anker",
+     "Omgekeerd",
+     "Onbestaand",
+     "NA",
+     "Omgekeerd binnen de minuut"
+    ]
+   },
+   "calculated": {
+    "Zonder anker": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ],
+    "Half anker": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ],
+    "Omgekeerd": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ],
+    "Onbestaand": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ],
+    "NA": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ],
+    "Omgekeerd binnen de minuut": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ]
+   },
+   "load": {},
+   "exported": [],
+   "reopened": {
+    "Zonder anker": [],
+    "Half anker": [],
+    "Omgekeerd": [],
+    "Onbestaand": [],
+    "NA": [],
+    "Omgekeerd binnen de minuut": []
+   }
+  },
+  "anchorsDifferFromSaved": {
+   "read": {
+    "Anker later": {
+     "start": "2026-03-09T07:00",
+     "finish": "2026-03-10T16:00",
+     "contour": [
+      [
+       1620,
+       540,
+       "remaining",
+       480
+      ],
+      [
+       2160,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Anker later": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Anker later"
+    ]
+   },
+   "calculated": {
+    "Anker later": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ]
+   },
+   "load": {
+    "2026-03-24": 16
+   },
+   "exported": [
+    [
+     [
+      "2026-03-26T07:00:00",
+      "2026-03-26T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ],
+     [
+      "2026-03-27T07:00:00",
+      "2026-03-27T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ]
+    ]
+   ],
+   "reopened": {
+    "Anker later": [
+     [
+      1620,
+      540,
+      "remaining",
+      480
+     ],
+     [
+      2160,
+      540,
+      "remaining",
+      480
+     ]
+    ]
+   }
+  },
+  "earlyDatesDiffer": {
+   "read": {
+    "Vroege datums anders": {
+     "start": "2026-03-12T07:00",
+     "finish": "2026-03-13T16:00",
+     "contour": [
+      [
+       0,
+       540,
+       "remaining",
+       480
+      ],
+      [
+       540,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Vroege datums anders": [
+     "2026-03-09T07:00",
+     "2026-03-10T16:00"
+    ]
+   },
+   "recorded": {
+    "asRecorded": true,
+    "shifted": [
+     "Vroege datums anders"
+    ]
+   },
+   "calculated": {
+    "Vroege datums anders": [
+     "2026-03-23T07:00",
+     "2026-03-24T14:00"
+    ]
+   },
+   "load": {
+    "2026-03-23": 8,
+    "2026-03-24": 8
+   },
+   "exported": [
+    [
+     [
+      "2026-03-23T07:00:00",
+      "2026-03-23T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ],
+     [
+      "2026-03-24T07:00:00",
+      "2026-03-24T16:00:00",
+      "remaining",
+      "PT8H0M0S"
+     ]
+    ]
+   ],
+   "reopened": {
+    "Vroege datums anders": [
+     [
+      0,
+      540,
+      "remaining",
+      480
+     ],
+     [
+      540,
+      540,
+      "remaining",
+      480
+     ]
+    ]
+   }
+  }
+ },
+ "subset": {
+  "unstarted": {
+   "read": {
+    "Onbegonnen": {
+     "start": "2026-03-12T07:00",
+     "finish": "2026-03-13T16:00",
+     "contour": [
+      [
+       0,
+       540,
+       "remaining",
+       480
+      ],
+      [
+       540,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Onbegonnen": [
+     "2026-03-12T07:00",
+     "2026-03-13T16:00"
+    ]
+   }
+  },
+  "afternoon": {
+   "read": {
+    "Middag": {
+     "start": "2026-03-09T13:00",
+     "finish": "2026-03-10T16:00",
+     "contour": [
+      [
+       0,
+       180,
+       "remaining",
+       180
+      ],
+      [
+       180,
+       540,
+       "remaining",
+       480
+      ]
+     ]
+    }
+   },
+   "opened": {
+    "Middag": [
+     "2026-03-09T13:00",
+     "2026-03-10T16:00"
+    ]
+   }
+  },
+  "withoutWork": {
+   "read": {
+    "Zonder werk": {
+     "start": "2026-03-12T07:00",
+     "finish": "2026-03-13T16:00",
+     "contour": []
+    },
+    "Met tekst": {
+     "start": "2026-03-12T07:00",
+     "finish": "2026-03-13T16:00",
+     "contour": []
+    },
+    "Automatisch met anker": {
+     "start": "2026-03-12T07:00",
+     "finish": "2026-03-13T16:00",
+     "contour": []
+    }
+   },
+   "opened": {
+    "Zonder werk": [
+     "2026-03-12T07:00",
+     "2026-03-13T16:00"
+    ],
+    "Met tekst": [
+     "2026-03-12T07:00",
+     "2026-03-13T16:00"
+    ],
+    "Automatisch met anker": [
+     "2026-03-12T07:00",
+     "2026-03-13T16:00"
+    ]
+   }
+  }
+ }
+}

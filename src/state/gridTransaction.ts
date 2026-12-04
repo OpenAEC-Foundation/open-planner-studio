@@ -1145,6 +1145,7 @@ export function prepareGridMutation(
       isolated.calendar,
       isolated.calendars,
       effectiveSchedulingOptions(isolated.project),
+      isolated.project.statusDate,
     );
   } catch (error) {
     return { ok: false, errors: [validationError('derivedCalculation', undefined, String(error))] };
