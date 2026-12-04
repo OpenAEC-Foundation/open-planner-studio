@@ -4086,6 +4086,12 @@ await check('bewezen AutoSave wijkt voor Ctrl+S vóór definitieve plaatsing', a
     try { return await sw.compute(...args); }
     finally { calculated.release(); await reply.held; }
   };
+  const candidates: { document: string; committed?: string; cancelled?: string }[] = [];
+  const finishRename = sw.compute.finishRename!;
+  sw.compute.finishRename = (document, source, rejected) => {
+    candidates.push({ document, committed: source?.sha256, cancelled: rejected?.sha256 });
+    finishRename(document, source, rejected);
+  };
   compute.finishRename = sw.compute.finishRename;
   try {
     writableLog.length = 0;
@@ -4103,9 +4109,14 @@ await check('bewezen AutoSave wijkt voor Ctrl+S vóór definitieve plaatsing', a
     assert.equal(await manual, true);
     assert(request && 'rename' in request && typeof request.rename === 'object' && request.rename
       && 'document' in request.rename && request.rename.document === id, 'de wijkende ronde vroeg een bewezen bewerking');
-    const candidates = sw.workers.flatMap(worker => worker.mirrorRequests)
-      .flatMap(request => 'finishRename' in request ? [request.finishRename] : []);
-    assert.deepEqual(candidates, [{ document: id, sha256: undefined }, { document: id, sha256: hash(fileOf(name)) }]);
+    assertAutoSaveRename(sw, id, source, task, 'Naam met Ctrl+S');
+    const written = hash(fileOf(name)), cancelled = candidates[0]?.cancelled;
+    assert.ok(cancelled && cancelled !== written && cancelled !== source.sha256);
+    assert.deepEqual(candidates, [
+      { document: id, committed: undefined, cancelled },
+      { document: id, committed: written, cancelled: undefined },
+      { document: id, committed: undefined, cancelled: undefined },
+    ]);
     assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
     assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam met Ctrl+S');
     assert.deepEqual(autoErrors(store), []);
