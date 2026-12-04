@@ -191,6 +191,10 @@ export class CalendarEngine {
     return this.bounded.length > 0;
   }
 
+  hasFiniteWorkingTime(): boolean {
+    return this.walksCandidateDays;
+  }
+
   hasRecurringWorkInBothDirections(): boolean {
     if (!this.hasBoundedWorkingTimes()) return this.workDaysPerWeek > 0;
     if (ALL_WEEKDAYS.some(day => this.calendar.workTime!.byWeekday[day]?.some(band => band.end > band.start))) {

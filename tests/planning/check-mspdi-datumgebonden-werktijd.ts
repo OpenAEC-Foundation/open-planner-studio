@@ -145,7 +145,7 @@ async function roundTrip(ifcText: string, name: string) {
     internals.invoke = invoke;
     const { store: second } = await openInStore(readFileSync(target), 'export.xml', {});
     second.getState().runCPM();
-    return { opened: first.getState(), reopened: second.getState() };
+    return { opened: first.getState(), reopened: second.getState(), stores: [first, second] as const };
   } finally {
     roundIpc.dispose();
     rmSync(roundDir, { recursive: true, force: true });
@@ -159,9 +159,15 @@ async function roundTrip(ifcText: string, name: string) {
   assert.equal(finishOf(reopened.tasks, oneDay.name), finishOf(opened.tasks, oneDay.name), 'een taak van één dag eindigt na heropenen op dezelfde werkzaterdag');
 }
 {
-  const { opened, reopened } = await roundTrip(saturdayIfc([twoShifts]), 'twee-zaterdagen');
+  const { opened, reopened, stores } = await roundTrip(saturdayIfc([twoShifts]), 'twee-zaterdagen');
   assert.equal(finishOf(opened.tasks, twoShifts.name), '2027-06-26T10:00', 'vóór de export loopt de taak door tot de tweede werkzaterdag');
   assert.equal(finishOf(reopened.tasks, twoShifts.name), '2027-06-26T10:00', 'na heropenen loopt de taak nog door tot de tweede werkzaterdag');
+  for (const [store, when] of [[stores[0], 'vóór de export'], [stores[1], 'na heropenen']] as const) {
+    const current = store.getState().tasks.find(t => t.name === twoShifts.name)!;
+    store.getState().updateTask(current.id, { time: { ...current.time, durationMinutes: 600, scheduleDuration: 10 / 8 } });
+    store.getState().runCPM();
+    assert.equal(store.getState().cpmResult?.errorInfo?.code, 'taskWithoutWorkHours', `${when} meldt F5 dat tien uren niet op de twee werkzaterdagen passen`);
+  }
 }
 const borrowed: WorkCalendar = {
   ...createDefaultCalendar(), id: 'geleende-uren', name: 'Zaterdag zonder eigen uren', workDays: [], holidays: [],
