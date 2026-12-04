@@ -694,8 +694,8 @@ export function writeMSPDIWithReport(
       const taskContour = task ? contourOf(task, a) : undefined;
       const dayItems = task && taskContour && computedStart(task)
         ? contourPeriodsToDayItems(
-          engineForTask(task), resolveCalendar(task.calendarId, resourceCalendars, calendar),
-          task, parseInstant(computedStart(task)), taskContour.periods, placementOptions,
+          { engine: engineForTask(task), task, taskStart: parseInstant(computedStart(task)), options: placementOptions },
+          resolveCalendar(task.calendarId, resourceCalendars, calendar), taskContour.periods,
         )
         : [];
 

@@ -17,10 +17,13 @@ interface PlacementRange {
   axisMinutes: number;
   minutes: number;
   share: number;
+  workFrom: number;
+  workTo: number;
 }
 
 export interface PlacementDay {
   iso: string;
+  dayMs: number;
   minutes: number;
   share: number;
   residueMinutes?: number;
@@ -79,8 +82,10 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     const dayMinutes = bands.reduce((sum, b) => sum + b.end - b.start, 0);
     const ranges: PlacementRange[] = [];
     let dayResidue = 0;
+    let bandBase = 0;
     for (const band of bands) {
-      let cursor = Math.max(start.getTime(), day.getTime() + band.start * MS_PER_MIN);
+      const bandStartMs = day.getTime() + band.start * MS_PER_MIN;
+      let cursor = Math.max(start.getTime(), bandStartMs);
       const end = Math.min(endMs, day.getTime() + band.end * MS_PER_MIN);
       while (cursor < end && axisMs < axisEndMs) {
         while (gapIndex < gaps.length && toMs(gaps[gapIndex].afterMinutes + gaps[gapIndex].gapMinutes) <= axisMs) gapIndex++;
@@ -94,7 +99,11 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
           const minutes = axisMs + step >= axisEndMs ? rest : Math.min(time, rest);
           rest -= minutes;
           if (minutes > time) dayResidue += minutes - time;
-          ranges.push({ afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator });
+          const workFrom = bandBase + (cursor - bandStartMs) / MS_PER_MIN;
+          ranges.push({
+            afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator,
+            workFrom, workTo: workFrom + time,
+          });
         }
         axisMs += step;
         cursor += step;
@@ -102,9 +111,10 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
         lastStepDay = day;
         lastStepDayMinutes = dayMinutes;
       }
+      bandBase += band.end - band.start;
     }
     if (ranges.length > 0) days.push({
-      iso: formatDate(day), ranges, dayAxisMinutes: dayMinutes,
+      iso: formatDate(day), dayMs: day.getTime(), ranges, dayAxisMinutes: dayMinutes,
       minutes: ranges.reduce((sum, r) => sum + r.minutes, 0),
       share: ranges.reduce((sum, r) => sum + r.share, 0),
       ...(dayResidue > 0 ? { residueMinutes: dayResidue } : {}),
@@ -115,7 +125,10 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   }
   const capped = bounded && placement.duration !== undefined && axisMs < axisEndMs;
   if (!capped && rest > 0 && Number.isFinite(rest) && lastStepDay) {
-    const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
+    const residue: PlacementRange = {
+      afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0,
+      workFrom: lastStepDayMinutes, workTo: lastStepDayMinutes,
+    };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
     if (tail?.iso === iso) {
@@ -124,12 +137,76 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       tail.residueMinutes = (tail.residueMinutes ?? 0) + rest;
     } else {
       days.push({
-        iso, ranges: [residue], dayAxisMinutes: lastStepDayMinutes,
+        iso, dayMs: lastStepDay.getTime(), ranges: [residue], dayAxisMinutes: lastStepDayMinutes,
         minutes: rest, share: 0, residueMinutes: rest,
       });
     }
   }
   return capped ? { days, finish, capped: true } : { days, finish };
+}
+
+export type { PlacementMeasure };
+
+type DayBands = ReadonlyArray<Readonly<{ start: number; end: number }>>;
+
+export interface TaskAxisSegment {
+  iso: string;
+  axisStart: number;
+  axisEnd: number;
+  fromMs: number;
+  toMs: number;
+  dayMs: number;
+  workFrom: number;
+  workTo: number;
+  bands: DayBands;
+}
+
+function clockAtWork(bands: DayBands, dayMs: number, offset: number, side: 'start' | 'end'): number {
+  let left = Math.max(0, offset);
+  for (const b of bands) {
+    const len = b.end - b.start;
+    if (side === 'end' ? left <= len : left < len) return dayMs + (b.start + left) * MS_PER_MIN;
+    left -= len;
+  }
+  return dayMs + bands[bands.length - 1].end * MS_PER_MIN;
+}
+
+export function taskAxisSegments(engine: CalendarEngine, placement: WorkPlacement): TaskAxisSegment[] {
+  const segments: TaskAxisSegment[] = [];
+  for (const d of workPlacement(engine, placement).days) {
+    const ranges = d.ranges.filter(r => r.axisMinutes > AXIS_EPS && r.workTo > r.workFrom);
+    if (ranges.length === 0) continue;
+    const bands = engine.effectiveBandsOn(new Date(d.dayMs));
+    for (const r of ranges) {
+      segments.push({
+        iso: d.iso, axisStart: r.afterMinutes, axisEnd: r.afterMinutes + r.axisMinutes,
+        fromMs: clockAtWork(bands, d.dayMs, r.workFrom, 'start'), toMs: clockAtWork(bands, d.dayMs, r.workTo, 'end'),
+        dayMs: d.dayMs, workFrom: r.workFrom, workTo: r.workTo, bands,
+      });
+    }
+  }
+  return segments;
+}
+
+export function segmentMoment(segment: TaskAxisSegment, axis: number, side: 'start' | 'end'): number {
+  const span = segment.axisEnd - segment.axisStart;
+  const fraction = span > 0 ? Math.min(1, Math.max(0, (axis - segment.axisStart) / span)) : 0;
+  return clockAtWork(segment.bands, segment.dayMs, segment.workFrom + fraction * (segment.workTo - segment.workFrom), side);
+}
+
+export function axisAtMoment(segments: readonly TaskAxisSegment[], ms: number): number {
+  if (segments.length === 0) return 0;
+  if (ms <= segments[0].fromMs) return segments[0].axisStart;
+  let lo = 0;
+  let hi = segments.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if (segments[mid].fromMs <= ms) lo = mid; else hi = mid - 1;
+  }
+  const s = segments[lo];
+  if (ms >= s.toMs) return s.axisEnd;
+  const work = Math.min(s.workTo, Math.max(s.workFrom, workOffset(s.bands, s.dayMs, ms)));
+  return s.axisStart + (work - s.workFrom) / (s.workTo - s.workFrom) * (s.axisEnd - s.axisStart);
 }
 
 function capacityFraction(days: readonly PlacementDay[]): number {
@@ -242,6 +319,7 @@ function measuredWorkdayWalk(
         ranges.push({
           afterMinutes: axis, axisMinutes: step, share: step / mpd,
           minutes: Math.round(next) - Math.round(at),
+          workFrom: at, workTo: next,
         });
         remaining -= step;
       }
@@ -250,7 +328,7 @@ function measuredWorkdayWalk(
       finish = momentAtOffset(engine, bands, dayMs, Math.round(at));
     }
     if (ranges.length > 0) days.push({
-      iso: formatDate(day), ranges, dayAxisMinutes: mpd,
+      iso: formatDate(day), dayMs, ranges, dayAxisMinutes: mpd,
       minutes: ranges.reduce((sum, r) => sum + r.minutes, 0),
       share: ranges.reduce((sum, r) => sum + r.share, 0),
     });

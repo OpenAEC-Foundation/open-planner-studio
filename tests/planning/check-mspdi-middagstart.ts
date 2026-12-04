@@ -5,6 +5,9 @@ import { createAppStoreContext, type AppState } from '@/state/appStore';
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { activeImportResult } from '@/services/importTypes';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
+import { absoluteItemsToContourPeriods, contourPeriodsToDayItems, type AbsoluteWorkItem } from '@/services/contourIo';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { makeBands } from '@/utils/effectiveWorkTime';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
@@ -84,16 +87,60 @@ const timephasedRows = (xml: string) =>
   [...xml.matchAll(/<TimephasedData>\s*<Type>(\d)<\/Type>[\s\S]*?<Start>([^<]*)<\/Start>\s*<Finish>([^<]*)<\/Finish>[\s\S]*?<Value>([^<]*)<\/Value>/g)]
     .map(m => [m[2], m[3], m[1] === '2' ? 'actual' : 'remaining', m[4]]);
 
-async function exportAndReopen(S: () => AppState) {
-  const xml = writeMSPDI(S().project, S().calendar, S().tasks, S().sequences, S().resources, S().assignments, S().calendars);
+const exportXml = (S: () => AppState) =>
+  writeMSPDI(S().project, S().calendar, S().tasks, S().sequences, S().resources, S().assignments, S().calendars);
+
+async function open(xml: string) {
   const parsed = await parseOpenedFile({ name: 'terug.xml', text: xml });
   const { store } = createAppStoreContext();
   store.getState().applyOpenedImport(parsed, { filePath: null, recompute: false, fit: false, linkedOpen: true });
   return {
-    exported: timephasedRows(xml),
+    S: store.getState,
     reopened: contourRows(activeImportResult(parsed).tasks[0]?.timephasedContours?.[0]?.periods),
     load: loadOf(store.getState),
   };
+}
+
+async function exportAndReopen(S: () => AppState) {
+  const xml = exportXml(S);
+  const back = await open(xml);
+  return { exported: timephasedRows(xml), reopened: back.reopened, load: back.load };
+}
+
+function countingEngine(calendar: WorkCalendar): { engine: CalendarEngine; calls: () => number } {
+  let calls = 0;
+  const engine = new Proxy(new CalendarEngine(calendarForEngine(calendar)), {
+    get(target, key, receiver) {
+      const value: unknown = Reflect.get(target, key, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => { calls++; return (value as (...a: unknown[]) => unknown).apply(receiver, args); };
+    },
+  });
+  return { engine, calls: () => calls };
+}
+
+const HOUR_TASK = { time: { durationUnit: 'hours' as const, durationType: 'WORKTIME' as const } };
+const DAY_TASK = { time: { durationUnit: 'days' as const, durationType: 'WORKTIME' as const } };
+const OPS_MEASURE = { workdayDurationMeasure: true };
+const MONDAY = new Date('2026-03-02T08:00:00Z');
+
+function exportCalls(days: number, task: typeof HOUR_TASK | typeof DAY_TASK): number {
+  const { engine, calls } = countingEngine(DAY_SHIFT);
+  const periods = Array.from({ length: days }, (_, k) => remaining(k * 480, 480, 240));
+  const items = contourPeriodsToDayItems({ engine, task, taskStart: MONDAY, options: OPS_MEASURE }, DAY_SHIFT, periods);
+  return items.length === days ? calls() : -1;
+}
+
+function importCalls(days: number, task: typeof HOUR_TASK | typeof DAY_TASK): number {
+  const { engine, calls } = countingEngine(DAY_SHIFT);
+  const plain = new CalendarEngine(calendarForEngine(DAY_SHIFT));
+  const items: AbsoluteWorkItem[] = [];
+  for (let day = new Date('2026-03-02T00:00:00Z'); items.length < days; day = new Date(day.getTime() + 86_400_000)) {
+    if (!plain.isWorkDay(day)) continue;
+    items.push({ start: new Date(day.getTime() + 8 * 3_600_000), finish: new Date(day.getTime() + 16 * 3_600_000), workMinutes: 240, kind: 'remaining' });
+  }
+  const periods = absoluteItemsToContourPeriods({ engine, task, taskStart: MONDAY, options: OPS_MEASURE }, items);
+  return periods.length === days ? calls() : -1;
 }
 
 async function main(): Promise<void> {
@@ -154,6 +201,44 @@ async function main(): Promise<void> {
     ['2026-03-02T08:30:00', '2026-03-02T09:00:00', 'remaining', 'PT0H30M0S'],
   ]);
   eq('7b heropend: de korte periode blijft', seconds.reopened, [[0, 0.5, 'remaining', 0.5], [30, 30, 'remaining', 30]]);
+
+  const older = storeWith(SHORT_TUESDAY, timeOf('days', 3, '2026-03-02T08:00', '2026-03-04T16:00'),
+    [remaining(0, 480, 240), remaining(480, 480, 240), remaining(960, 480, 120)]);
+  const OLDER_ROWS = [
+    ['2026-03-02T08:00:00', '2026-03-02T16:00:00', 'remaining', 'PT4H0M0S'],
+    ['2026-03-03T08:00:00', '2026-03-03T12:00:00', 'remaining', 'PT4H0M0S'],
+    ['2026-03-04T08:00:00', '2026-03-04T16:00:00', 'remaining', 'PT2H0M0S'],
+  ];
+  const OLDER_LOAD = { '2026-03-02': 4, '2026-03-03': 4, '2026-03-04': 2 };
+  eq('8a korte dinsdag met werk op woensdag: de urenverdeling boekt 4, 4 en 2 uur', loadOf(older), OLDER_LOAD);
+  let xml = exportXml(older);
+  eq('8b de export schrijft de records van de uitgebrachte writer', timephasedRows(xml), OLDER_ROWS);
+  for (const round of [1, 2, 3]) {
+    const opened = await open(xml);
+    eq(`8c openen ronde ${round}: dezelfde perioden als de urenverdeling`, opened.reopened,
+      [[0, 480, 'remaining', 240], [480, 480, 'remaining', 240], [960, 480, 'remaining', 120]]);
+    eq(`8d openen ronde ${round}: de belasting is 4, 4 en 2 uur`, opened.load, OLDER_LOAD);
+    xml = exportXml(opened.S);
+    eq(`8e opnieuw exporteren ronde ${round}: dezelfde records`, timephasedRows(xml), OLDER_ROWS);
+  }
+
+  const daySeconds = await exportAndReopen(storeWith(DAY_SHIFT, timeOf('days', 1, '2026-03-02T08:00', '2026-03-02T16:00'),
+    [remaining(0, 0.25, 0.25)]));
+  eq('9a dagenmaat, 15 seconden werk: grenzen op de seconde', daySeconds.exported, [
+    ['2026-03-02T08:00:00', '2026-03-02T08:00:15', 'remaining', 'PT0H0M15S'],
+  ]);
+  eq('9b heropend: het werk blijft', daySeconds.reopened, [[0, 0.25, 'remaining', 0.25]]);
+
+  for (const [name, task] of [['uren', HOUR_TASK], ['dagen', DAY_TASK]] as const) {
+    const exp500 = exportCalls(500, task);
+    const exp1000 = exportCalls(1000, task);
+    eq(`10a export (${name}): 1000 dagen kost hoogstens 2,2 keer 500 dagen kalenderstappen`,
+      [exp500 > 0, exp1000 > 0, exp1000 <= 2.2 * exp500], [true, true, true]);
+    const imp500 = importCalls(500, task);
+    const imp1000 = importCalls(1000, task);
+    eq(`10b import (${name}): 1000 dagen kost hoogstens 2,2 keer 500 dagen kalenderstappen`,
+      [imp500 > 0, imp1000 > 0, imp1000 <= 2.2 * imp500], [true, true, true]);
+  }
 
   finish('mspdi-middagstart');
 }

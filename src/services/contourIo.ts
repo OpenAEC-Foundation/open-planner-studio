@@ -5,7 +5,10 @@ import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
-import { workPlacement, type PlacementOptions } from '@/engine/scheduler/workPlacement';
+import {
+  axisAtMoment, segmentMoment, taskAxisSegments,
+  type PlacementMeasure, type PlacementOptions, type TaskAxisSegment,
+} from '@/engine/scheduler/workPlacement';
 import { addCalendarDays, formatDate, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
@@ -42,20 +45,47 @@ export function axisOffsetMinutes(engine: CalendarEngine, taskStart: Date, at: D
   return (before + own) * mpd;
 }
 
-export function absoluteItemsToContourPeriods(
-  engine: CalendarEngine,
-  taskStart: Date,
-  items: readonly AbsoluteWorkItem[],
-): TimephasedContourPeriod[] {
-  const out: TimephasedContourPeriod[] = [];
-  for (const it of items) {
-    if (isNaN(it.start.getTime()) || isNaN(it.finish.getTime()) || !Number.isFinite(it.workMinutes)) continue;
-    const after = axisOffsetMinutes(engine, taskStart, it.start, false);
-    const end = axisOffsetMinutes(engine, taskStart, it.finish, true);
-    const minutes = end - after;
-    if (!(minutes > 0)) continue;
-    out.push({ afterMinutes: after, minutes, workMinutes: Math.max(0, it.workMinutes), kind: it.kind });
+export type ContourExportTask = { time: Pick<TaskTime, 'durationUnit' | 'durationType'> };
+
+export interface TaskAxis {
+  engine: CalendarEngine;
+  task: ContourExportTask;
+  taskStart: Date;
+  options: PlacementOptions;
+}
+
+function axisMeasure(axis: TaskAxis): PlacementMeasure {
+  return taskCountsInWorkdays(axis.task, axis.options) ? 'workdays' : 'minutes';
+}
+
+function usableItem(it: AbsoluteWorkItem): boolean {
+  return !isNaN(it.start.getTime()) && !isNaN(it.finish.getTime()) && Number.isFinite(it.workMinutes);
+}
+
+export function itemAxisSpans(axis: TaskAxis, items: readonly AbsoluteWorkItem[]): ({ after: number; end: number } | null)[] {
+  const { engine, taskStart } = axis;
+  if (!engine.isHourMode) {
+    return items.map(it => (usableItem(it)
+      ? { after: axisOffsetMinutes(engine, taskStart, it.start, false), end: axisOffsetMinutes(engine, taskStart, it.finish, true) }
+      : null));
   }
+  const lastFinish = Math.max(...items.filter(usableItem).map(it => it.finish.getTime()));
+  const segments = Number.isFinite(lastFinish) && lastFinish > taskStart.getTime()
+    ? taskAxisSegments(engine, { start: taskStart, measure: axisMeasure(axis), finish: new Date(lastFinish) })
+    : [];
+  return items.map(it => (usableItem(it)
+    ? { after: axisAtMoment(segments, it.start.getTime()), end: axisAtMoment(segments, it.finish.getTime()) }
+    : null));
+}
+
+export function absoluteItemsToContourPeriods(axis: TaskAxis, items: readonly AbsoluteWorkItem[]): TimephasedContourPeriod[] {
+  const out: TimephasedContourPeriod[] = [];
+  const spans = itemAxisSpans(axis, items);
+  items.forEach((it, i) => {
+    const span = spans[i];
+    if (!span || !(span.end - span.after > 0)) return;
+    out.push({ afterMinutes: span.after, minutes: span.end - span.after, workMinutes: Math.max(0, it.workMinutes), kind: it.kind });
+  });
   out.sort((a, b) => a.afterMinutes - b.afterMinutes || a.minutes - b.minutes);
   return out;
 }
@@ -138,19 +168,14 @@ const DAY_ITEM_KINDS: readonly ContourKind[] = ['actual', 'remaining'];
 const AXIS_EPS = 1e-9;
 const MS_PER_SECOND = 1000;
 
-export type ContourExportTask = { time: Pick<TaskTime, 'durationUnit' | 'durationType'> };
-
 export function contourPeriodsToDayItems(
-  engine: CalendarEngine,
+  axis: TaskAxis,
   calendar: WorkCalendar,
-  task: ContourExportTask,
-  taskStart: Date,
   periods: readonly TimephasedContourPeriod[],
-  options: PlacementOptions,
 ): ContourDayItem[] {
-  return engine.isHourMode
-    ? workTimeDayItems(engine, taskCountsInWorkdays(task, options) ? 'workdays' : 'minutes', taskStart, periods)
-    : workDaySlotItems(engine, calendar, taskStart, periods);
+  return axis.engine.isHourMode
+    ? workTimeDayItems(axis, periods)
+    : workDaySlotItems(axis.engine, calendar, axis.taskStart, periods);
 }
 
 function workDaySlotItems(
@@ -195,36 +220,13 @@ function workDayInstants(calendar: WorkCalendar, day: Date): { start: Date; fini
   return { start: new Date(base + sh * 3_600_000), finish: new Date(base + eh * 3_600_000) };
 }
 
-interface AxisSegment {
-  iso: string;
-  axisStart: number;
-  axisEnd: number;
-}
-
-function axisSegments(engine: CalendarEngine, measure: 'workdays' | 'minutes', taskStart: Date, axisEnd: number): AxisSegment[] {
-  const mpd = minutesPerWorkDay(engine.hoursPerDay);
-  const { days } = workPlacement(engine, {
-    start: taskStart, measure, duration: measure === 'workdays' ? axisEnd / mpd : axisEnd,
-  });
-  return days.flatMap((d) => d.ranges
-    .filter((r) => r.axisMinutes > AXIS_EPS)
-    .map((r) => ({ iso: d.iso, axisStart: r.afterMinutes, axisEnd: r.afterMinutes + r.axisMinutes })));
-}
-
 function roundedToSecond(ms: number): number {
   return Math.round(ms / MS_PER_SECOND) * MS_PER_SECOND;
 }
 
-function workTimeDayItems(
-  engine: CalendarEngine,
-  measure: 'workdays' | 'minutes',
-  taskStart: Date,
-  periods: readonly TimephasedContourPeriod[],
-): ContourDayItem[] {
-  const mpd = minutesPerWorkDay(engine.hoursPerDay);
-  const momentAt = (axis: number): Date => (measure === 'workdays'
-    ? engine.addMeasuredWorkdays(taskStart, axis / mpd)
-    : engine.addWorkMinutes(taskStart, axis));
+function workTimeDayItems(axis: TaskAxis, periods: readonly TimephasedContourPeriod[]): ContourDayItem[] {
+  const measure = axisMeasure(axis);
+  const mpd = minutesPerWorkDay(axis.engine.hoursPerDay);
   const out: ContourDayItem[] = [];
   for (const kind of DAY_ITEM_KINDS) {
     const own = periods
@@ -232,8 +234,11 @@ function workTimeDayItems(
         && Number.isFinite(p.workMinutes) && p.afterMinutes >= 0 && p.minutes > 0)
       .sort((a, b) => a.afterMinutes - b.afterMinutes);
     if (!own.some((p) => p.workMinutes > 0)) continue;
-    const segments = axisSegments(engine, measure, taskStart, Math.max(...own.map((p) => p.afterMinutes + p.minutes)));
-    const runs: { iso: string; from: number; to: number; workMinutes: number }[] = [];
+    const axisEnd = Math.max(...own.map((p) => p.afterMinutes + p.minutes));
+    const segments = taskAxisSegments(axis.engine, {
+      start: axis.taskStart, measure, duration: measure === 'workdays' ? Math.ceil(axisEnd / mpd) + 1 : axisEnd,
+    });
+    const runs: { from: number; to: number; first: TaskAxisSegment; last: TaskAxisSegment; workMinutes: number }[] = [];
     let first = 0;
     for (const p of own) {
       const end = p.afterMinutes + p.minutes;
@@ -245,12 +250,13 @@ function workTimeDayItems(
         if (!(to - from > AXIS_EPS)) continue;
         const work = Math.max(0, p.workMinutes) * (to - from) / p.minutes;
         const last = runs[runs.length - 1];
-        if (last && last.iso === segment.iso && Math.abs(last.to - from) <= AXIS_EPS
+        if (last && last.last.iso === segment.iso && Math.abs(last.to - from) <= AXIS_EPS
           && (last.workMinutes > 0) === (work > 0)) {
           last.to = to;
+          last.last = segment;
           last.workMinutes += work;
         } else {
-          runs.push({ iso: segment.iso, from, to, workMinutes: work });
+          runs.push({ from, to, first: segment, last: segment, workMinutes: work });
         }
       }
     }
@@ -258,9 +264,9 @@ function workTimeDayItems(
     let lastWork = runs.length - 1;
     while (lastWork >= 0 && !(runs[lastWork].workMinutes > 0)) lastWork--;
     for (const run of runs.slice(firstWork, lastWork + 1)) {
-      const startMs = roundedToSecond(engine.nextWorkInstant(momentAt(run.from)).getTime());
-      const finishMs = Math.max(startMs + MS_PER_SECOND, roundedToSecond(engine.prevWorkInstant(momentAt(run.to)).getTime()));
-      out.push({ iso: run.iso, start: new Date(startMs), finish: new Date(finishMs), workMinutes: run.workMinutes, kind });
+      const startMs = roundedToSecond(segmentMoment(run.first, run.from, 'start'));
+      const finishMs = Math.max(startMs + MS_PER_SECOND, roundedToSecond(segmentMoment(run.last, run.to, 'end')));
+      out.push({ iso: run.first.iso, start: new Date(startMs), finish: new Date(finishMs), workMinutes: run.workMinutes, kind });
     }
   }
   return out;

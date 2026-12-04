@@ -54,7 +54,10 @@ blijft, hoogte zakt"). `src/services/contourIo.ts` is de adapterlaag:
 MSPDI `<TimephasedData>` (Type 1/2, per werkdag) en P6 `<ResourceCurve>` + `<ResourceCurveObjectId>`
 + de `PlannedCurve`/`RemainingCurve`/`ActualCurve`-spreidingsstrings (`"werkuren:periodeuren;…"`,
 MPXJ `TimephasedHelper`) round-trippen daar doorheen — let op: P6's `<PlannedCurve>` is dus GEEN
-curvenaam (dat was een fout van de vroegere writer; de lezer accepteert die naamvorm nog als compat).
+curvenaam (dat was een fout van de vroegere writer; de lezer accepteert die naamvorm nog als compat). In de urenmodus
+rekenen de MSPDI-lezer en -writer tussen kloktijd en de as via één omrekening: de segmenten van `workPlacement`
+(`taskAxisSegments`, `axisAtMoment`, `segmentMoment`), dezelfde plaatsing als belasting en dialoog, in de maat van de
+taak (`taskCountsInWorkdays`); een korte werkdag is in de dagenmaat een hele werkdag op de as (#1541).
 De IFC-lezer leidt resource-ids af uit het GlobalId (`res-ifc-<GlobalId>`) en mapt `contour.resourceId`
 daarom terug (`remapContourResourceIds` → `mappedResourceId`: zelfde id, anders
 `ifcGuid128(ifcObjectSeed('res', id))`, anders de oude `ifcGuid(id)`). Bewerken in de UI (etappe contour-UI + fasen-editor): `ContourDialog.tsx`

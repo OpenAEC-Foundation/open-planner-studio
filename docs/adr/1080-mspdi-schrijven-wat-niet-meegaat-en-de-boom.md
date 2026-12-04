@@ -55,12 +55,14 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
   `<FinishText>`, `<DurationText>`). OPS kent daar geen plek voor; bij een gevolgde handmatige taak telt het
   importverslag die als `manualScheduleTexts` (melding `msProjectLostManualScheduleTexts`).
 - **Grens.** De verdeling van het werk over de dagen schrijft de writer voor elke taak op dezelfde manier, los van
-  handmatige planning. Sinds #1541 (knownbug 2820) loopt die in de urenmodus over dezelfde plaatsing als de
-  urenverdeling en de belasting (`workPlacement`, in de maat van de taak: werkminuten, of gemeten werkdagen waarin een
-  korte werkdag een hele werkdag is), vanaf het begin van de taak, ook bij een start midden op een werkdag of na
-  middernacht in een nachtdienst (`contourPeriodsToDayItems` in `contourIo.ts`). Een stuk met werk en een stuk zonder
-  werk op dezelfde dag blijven aparte records, en de grenzen staan op de seconde, zodat een positief record ook korter
-  dan een minuut blijft bestaan.
+  handmatige planning. Sinds #1541 (knownbug 2820, VP-4) delen lezer en writer in de urenmodus één omrekening tussen
+  kloktijd en de as van de urenverdeling: de segmenten van `workPlacement` (`taskAxisSegments`, `axisAtMoment`,
+  `segmentMoment` in `workPlacement.ts`), dezelfde plaatsing als de urenverdeling en de belasting, in de maat van de
+  taak (werkminuten, of gemeten werkdagen waarin een korte werkdag een hele werkdag is), vanaf het begin van de taak,
+  ook bij een start midden op een werkdag of na middernacht in een nachtdienst. Een ouder bestand met ongelijke
+  werkdagen opent daardoor met dezelfde belasting als in het bestand, en opnieuw exporteren geeft dezelfde records.
+  Een stuk met werk en een stuk zonder werk op dezelfde dag blijven aparte records; de grenzen worden pas bij het
+  schrijven op de seconde afgerond, zodat een positief record ook korter dan een minuut blijft bestaan.
 
 ## Gevolgen
 
