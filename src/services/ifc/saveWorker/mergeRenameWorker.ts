@@ -1,6 +1,6 @@
 import { ifcGuid128, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { mergeIdPlan, prepareIfcWrite, type FirstPlanningTail, type MergeWriteOptions } from '@/services/ifc/foreign/mergeWriter';
-import { sealFirstPlanningTail, stampVerifiedPlanning, withPlanningStampReceipt } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { sealFirstPlanningTail, stampVerifiedPlanning, withSourceReceipt } from '@/services/ifc/foreign/ownedPlanningStamp';
 import { equalByteSpan } from '@/utils/equalByteSpan';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
@@ -17,11 +17,11 @@ export async function readOpeningProof(source: IfcSource, scan: OpeningScan): Pr
   const { nativeRenameIndex, verifyStampedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
   const stamped = await verifyStampedOwnedProjection(source, index, classification,
     () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan);
-  if (stamped) return withPlanningStampReceipt(stamped, source.bytes);
+  if (stamped) return withSourceReceipt(stamped, source);
   const native = nativeRenameIndex(source, index, scan.native);
   if (!native) return undefined;
   const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);
-  return { ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } };
+  return withSourceReceipt({ ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } }, source);
 }
 
 function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classification: Classification,
@@ -101,7 +101,7 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
             end[end.length - 1] = prefixLength + sealed.bytes.length;
             return { ...data, end };
           } };
-          const candidate = withPlanningStampReceipt(Object.defineProperties({} as RenameIndex, descriptors), prepared.bytes);
+          const candidate = withSourceReceipt(Object.defineProperties({} as RenameIndex, descriptors), prepared.source);
           const { bytes: _tail, opened: _input, ...metadata } = prepared.appended!.tailWrite!.source;
           return { appendSource: metadata, candidate };
         })() });
@@ -114,7 +114,7 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
   if (ready) {
     const sealed = await stampVerifiedPlanning({ prepared, index: ready }, retainedAppend, suffixIndex);
     prepared = sealed.prepared;
-    if (job.keepRenameCandidate && !prepared.source.detached) proof = withPlanningStampReceipt(sealed.index, prepared.bytes);
+    if (job.keepRenameCandidate && !prepared.source.detached) proof = withSourceReceipt(sealed.index, prepared.source);
   }
   if (prepared.source === job.source) return { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds };
   const proofReply = proof ? { candidate: proof } : {};

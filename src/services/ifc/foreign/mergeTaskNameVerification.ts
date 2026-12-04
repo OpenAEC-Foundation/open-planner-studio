@@ -36,6 +36,7 @@ type RenameClassification = { readonly classes: Uint8Array; readonly selection: 
 
 export interface RenameIndex {
   readonly stampReceipt?: PlanningStampReceipt;
+  readonly sourceVersion?: { readonly sha256: string; readonly schemaName: string; readonly byteLength: number };
   readonly data: StepIndexData;
   readonly selection: RenameSelection;
   readonly literalCalendarIds: readonly string[];

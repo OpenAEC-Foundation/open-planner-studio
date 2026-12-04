@@ -1,5 +1,5 @@
 import { freeze } from 'immer';
-import { reusePlanningStampReceipt, sealFirstPlanningTail, stampVerifiedPlanning, withPlanningStampReceipt } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { reusePlanningStampReceipt, sealFirstPlanningTail, stampVerifiedPlanning, withSourceReceipt } from '@/services/ifc/foreign/ownedPlanningStamp';
 import { equalByteSpan } from '@/utils/equalByteSpan';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
 import { assertSameSource, checkProvenMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite,
@@ -15,7 +15,7 @@ import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from '@/services
 import { type CalendarEdit, type ProjectSettingsEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
-import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
+import { precomputeSha256, rememberVerifiedSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import {
@@ -210,9 +210,8 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
 
 async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenameCandidate }: SourceIdentity, intent: TaskSaveIntent):
   Promise<IfcSaveResult | undefined> {
-  const source = verifiedEditSource(observed, fromOpen);
+  const source = verifiedEditSource(observed, proof, fromOpen);
   if (!source || proof.requiresWholePlanningProjection) return undefined;
-  reusePlanningStampReceipt(source.bytes, proof.stampReceipt);
   const written = await (intent.kind === 'rename'
     ? import('@/services/ifc/foreign/mergeTaskNameVerification').then(({ writeVerifiedTaskRename }) =>
       writeVerifiedTaskRename(source, proof, intent.edit))
@@ -223,7 +222,7 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
   if (!written) return undefined;
   if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) await checkProvenMergeOutput(source, written.prepared);
   const { prepared, index } = await stampVerifiedPlanning(written);
-  const proofReply = keepRenameCandidate ? { candidate: withPlanningStampReceipt(index, prepared.bytes) } : {};
+  const proofReply = keepRenameCandidate ? { candidate: withSourceReceipt(index, prepared.source) } : {};
   if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
     return { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } }, ...proofReply };
   }
@@ -232,8 +231,14 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
     literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}), ...proofReply };
 }
 
-function verifiedEditSource(observed: IfcSource, fromOpen?: true): IfcSource | undefined {
+function verifiedEditSource(observed: IfcSource, proof: RenameIndex, fromOpen?: true): IfcSource | undefined {
   if (observed.detached) return undefined;
+  const version = proof.sourceVersion;
+  if (version && version.sha256 === observed.sha256 && version.schemaName === observed.schemaName
+    && version.byteLength === observed.bytes.byteLength) {
+    rememberVerifiedSha256(observed.bytes, version.sha256);
+    reusePlanningStampReceipt(observed.bytes, proof.stampReceipt);
+  }
   return fromOpen ? { ...observed, renameProof: { version: 1, sha256: observed.sha256, checked: 'full' } }
     : observed.renameProof?.sha256 === observed.sha256 ? observed : undefined;
 }
@@ -367,9 +372,8 @@ export async function handleIfcSaveRequest(
     }
     if ('planning' in request) {
       const { source: observed, index, input, fromOpen, keepRenameCandidate } = request.planning;
-      const source = verifiedEditSource(observed, fromOpen);
+      const source = verifiedEditSource(observed, index, fromOpen);
       if (source) {
-        reusePlanningStampReceipt(source.bytes, index.stampReceipt);
         const { writeVerifiedPlanning } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
         const written = await writeVerifiedPlanning(source, index, input).catch(() => undefined);
         if (written) {
@@ -377,7 +381,7 @@ export async function handleIfcSaveRequest(
           const sealed = await stampVerifiedPlanning(written);
           const { prepared } = sealed;
           const result: IfcSaveResult = { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } },
-            ...(keepRenameCandidate ? { candidate: withPlanningStampReceipt(sealed.index, prepared.bytes) } : {}) };
+            ...(keepRenameCandidate ? { candidate: withSourceReceipt(sealed.index, prepared.source) } : {}) };
           return { response: { id: request.id, result }, transfer: resultTransfer(result) };
         }
       }
