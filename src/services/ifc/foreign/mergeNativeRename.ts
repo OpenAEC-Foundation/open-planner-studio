@@ -9,6 +9,7 @@ import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
 import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
+import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
 import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
@@ -447,11 +448,12 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
   const verified = projected ? { ...projected, storedProjectionInput: aligned }
     : matchStoredOwnedRows(source, aligned, index, classification, idPlan);
   if (!verified?.taskStructure || !await matchesStampedMixedOwnership(source.bytes, verified.mixedPlanning)) return undefined;
-  if (!sameOpenedPlanning(stored, source.opened)) return undefined;
+  if (!await sameOpenedPlanning(stored, source.opened)) return undefined;
   return verified;
 }
 
-export function sameOpenedPlanning(stored: WriteIFCInput, opened: WriteIFCInput): boolean {
+export async function sameOpenedPlanning(stored: WriteIFCInput, opened: WriteIFCInput): Promise<boolean> {
+  await loadScratchDocumentContextFactory();
   const withAssignmentOrdinals = (input: WriteIFCInput) => ({ ...input, assignments: input.assignments.map((a, i) => ({ ...a, id: String(i) })) });
   return sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(opened));
 }

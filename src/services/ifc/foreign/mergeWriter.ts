@@ -1032,7 +1032,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // bronvorm hangt daarvan af, dus de merge bouwt O1 opnieuw tot de kalenders die letterlijk worden niet meer veranderen.
   // De gevallen van een ronde die niet blijft, tellen niet.
   let newlyLiteral = new Set<string>();
-  const derivedTimes = normalizeOwnedPlanning && pristine.tasks.length > 0 ? openedTaskTimes(input, pristine) : undefined;
+  const normalizesTaskTimes = normalizeOwnedPlanning && pristine.tasks.length > 0;
+  if (normalizesTaskTimes) await loadScratchDocumentContextFactory();
+  const derivedTimes = normalizesTaskTimes ? openedTaskTimes(input, pristine) : undefined;
   const sourceFormOptions = { normalizedTime: derivedTimes?.fromOpen, newProjectPlanning: firstModelPlan };
   let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
   let pending: Parameters<typeof caseAt>[] = [];
