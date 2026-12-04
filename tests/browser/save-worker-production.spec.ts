@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { build, preview } from 'vite';
+import { generatedModel } from '../planning/ifcGeneratedModel';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { FORBIDDEN_INPUTS } from '../../scripts/lib/headless-bundle.mjs';
 
@@ -91,7 +92,7 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       await page.waitForFunction(() => 'saveWorkerProof' in window);
       const text = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
       const proof = await page.evaluate(text => (window as unknown as {
-        saveWorkerProof: (text: string) => Promise<{
+        saveWorkerProof: (text: string, coldPlanned?: boolean) => Promise<{
           workerUrl: string; started: boolean; answers: number; changed: boolean; sourceIntact: boolean;
           worker: { sha256: string; bytes: string; length: number }; main: { sha256: string; bytes: string; length: number };
         }>;
@@ -104,6 +105,18 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       expect(proof).toMatchObject({ started: true, answers: 1, changed: true, sourceIntact: true });
       expect(proof.worker).toEqual(proof.main);
       expect(proof.worker.bytes).toBe(proof.worker.sha256);
+
+      const stale = readFileSync(join(ROOT, 'tests/planning/fixtures/h7-tijden-oude-writer.ifc'), 'utf8');
+      const plannedModel = new TextDecoder().decode(generatedModel(ROOT, stale, 0));
+      const cold = await page.evaluate(text => (window as unknown as {
+        saveWorkerProof: (text: string, coldPlanned: true) => Promise<{
+          started: boolean; answers: number; changed: boolean; sourceIntact: boolean;
+          derivedStart: string | undefined; expectedDerivedStart: string | undefined;
+        }>;
+      }).saveWorkerProof(text, true), plannedModel);
+      expect(cold).toMatchObject({ started: true, answers: 1, changed: true, sourceIntact: true });
+      expect(cold.expectedDerivedStart).toBeDefined();
+      expect(cold.derivedStart).toBe(cold.expectedDerivedStart);
       expect(errors).toEqual([]);
     } finally {
       await context.close();
