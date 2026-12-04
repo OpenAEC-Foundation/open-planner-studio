@@ -331,7 +331,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             const intent = earlyEdit ?? taskSaveIntent(job.source.opened, job.input);
             if (intent) {
               const { sha256, schemaName } = job.source;
-              const identity = { document, sha256, schemaName, ...(job.keepRenameCandidate ? { keepRenameCandidate: true } : {}) };
+              const identity = { document, sha256, schemaName, ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
               answer = await t.ask(intent.kind === 'rename'
                 ? { rename: { ...identity, edit: intent.edit } }
                 : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
