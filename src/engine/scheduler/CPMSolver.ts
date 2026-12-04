@@ -781,7 +781,7 @@ export class CPMSolver {
   }
 
   private recordCappedTask(task: Task, engine: CalendarEngine): void {
-    if (engine.hasBoundedWorkingTimes()) {
+    if (engine.hasFiniteWorkingTime()) {
       this.boundedCalendarFailure ??= { code: 'taskWithoutWorkHours', taskName: task.name };
     } else {
       this.cappedTaskIds.push(task.id);
@@ -792,13 +792,13 @@ export class CPMSolver {
     eng: CalendarEngine, anchor: Date, amount: number, measure: 'workdays' | 'minutes', task: Task,
   ): Date {
     if (amount === 0 || Number.isNaN(amount)) return new Date(anchor.getTime());
-    if (measure === 'minutes' && !eng.hasBoundedWorkingTimes()) {
+    if (measure === 'minutes' && !eng.hasFiniteWorkingTime()) {
       return amount > 0 ? eng.addWorkMinutes(anchor, amount) : eng.subtractWorkMinutes(anchor, -amount);
     }
     const result = measure === 'workdays'
       ? amount > 0 ? eng.addMeasuredWorkdaysChecked(anchor, amount) : eng.subtractMeasuredWorkdaysChecked(anchor, -amount)
       : amount > 0 ? eng.addWorkMinutesChecked(anchor, amount) : eng.subtractWorkMinutesChecked(anchor, -amount);
-    if (eng.hasBoundedWorkingTimes() && result.capped) this.recordCappedTask(task, eng);
+    if (eng.hasFiniteWorkingTime() && result.capped) this.recordCappedTask(task, eng);
     return result.date;
   }
 
@@ -818,7 +818,7 @@ export class CPMSolver {
   }
 
   private addMinutesChecked(eng: CalendarEngine, start: Date, minutes: number): { date: Date; capped: boolean } {
-    return eng.hasBoundedWorkingTimes()
+    return eng.hasFiniteWorkingTime()
       ? eng.addWorkMinutesChecked(start, minutes)
       : { date: eng.addWorkMinutes(start, minutes), capped: false };
   }
@@ -1199,7 +1199,7 @@ export class CPMSolver {
       && splitTotalSpanMinutes(task.splitGaps, this.workMinutesOf(task, eng)) > 0
       ? eng.nextWorkInstantAfter(start)
       : start;
-    const walk = requireComplete && eng.hasBoundedWorkingTimes()
+    const walk = requireComplete && eng.hasFiniteWorkingTime()
       ? (amount: number, measure: 'workdays' | 'minutes') => this.walkCalendar(eng, walkStart, amount, measure, task)
       : undefined;
     return finishOfTaskDuration(task, eng, walkStart, workdays, walk);
