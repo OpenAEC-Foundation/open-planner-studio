@@ -24,6 +24,8 @@ export type IfcSaveJob =
 
 export type IfcOutputCompute = ((job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>) & {
   finishRename?(document: string, source?: IfcSource, discardOnly?: IfcSource): void;
+  waitForOpening?(document: string, job: IfcSaveJob): Promise<boolean> | undefined;
+  stopWaitingForOpening?(document?: string): void;
 };
 
 export function computeForDocument(compute: IfcOutputCompute | undefined, document: string): IfcOutputCompute | undefined {
