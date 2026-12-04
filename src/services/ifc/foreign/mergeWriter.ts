@@ -408,7 +408,6 @@ type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') =
 
 export interface MergeWriteOptions {
   readonly checkRename: true;
-  readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
 }
 
@@ -436,9 +435,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
   const rename = options;
-  const sourceScan = rename?.sourceScan?.bytes === source.bytes ? rename.sourceScan : undefined;
-  const index = sourceScan?.index ?? scanForeignStep(source.bytes);
-  const cls = sourceScan?.classification ?? classify(index);
+  const index = scanForeignStep(source.bytes);
+  const cls = classify(index);
   index.cachePlanningArgs(cls.classes);
   assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
