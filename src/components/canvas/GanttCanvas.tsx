@@ -22,7 +22,7 @@ import {
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { resolveUIFontStack } from '@/utils/uiFont';
 import { scopeTaskResources } from '@/utils/taskResourceScope';
-import { computeResourceLoad } from '@/engine/scheduler/ResourceLoad';
+import { computeResourceLoad, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { MiniMap } from './MiniMap';
@@ -214,8 +214,10 @@ export function GanttCanvas({
       calendar,
       calendars,
       effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions }),
+      undefined,
+      loadProgressOf({ statusDate }, cpmResult),
     );
-  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions]);
+  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions, statusDate, cpmResult]);
 
   const effectiveHistogramResourceId = scopedTaskResources.resources.some(
     resource => resource.id === histogramResourceId,

@@ -346,17 +346,47 @@ function spanFinish(
     : addCalendarDays(parsed, 1);
 }
 
+export interface ProgressSplit {
+  done: readonly number[];
+  remaining: readonly number[];
+  doneShare: number;
+  remainingShare: number;
+}
+
+function bookProgressPhases(
+  shape: readonly number[] | null,
+  days: readonly PlacementDay[],
+  unitsPerDay: number,
+  split: ProgressSplit,
+): number[] {
+  const phase = (window: readonly number[], total: number): number[] => {
+    const shaped = shape ? window.map((w, i) => (days[i].share > 0 ? shape[i] * w / days[i].share : 0)) : [];
+    const shapedSum = shaped.reduce((sum, u) => sum + u, 0);
+    if (shapedSum > 0) return shaped.map(w => w * total / shapedSum);
+    const sum = window.reduce((acc, w) => acc + w, 0);
+    if (!(sum > 0)) return window.map(() => 0);
+    return Math.abs(sum - total) <= 1e-9 ? [...window] : window.map(w => w * total / sum);
+  };
+  const done = phase(split.done, split.doneShare);
+  const remaining = phase(split.remaining, split.remainingShare);
+  return done.map((u, i) => (u + remaining[i]) * unitsPerDay);
+}
+
 export function assignmentPlacementLoad(
   assignment: ResourceAssignment,
   days: readonly PlacementDay[],
   mpd: number,
   contour: TaskTimephasedContour | null,
   slots: () => readonly number[],
+  progress: ProgressSplit | null = null,
 ): number[] {
   if (contour && contour.periods.length > 0) return contourCut(days, mpd, contour).units;
   const totalShare = days.reduce((sum, d) => sum + d.share, 0);
   if (!(totalShare > 0)) return days.map(() => 0);
-  const uniform = (): number[] => days.map(d => d.share * assignment.unitsPerDay);
+  const uniformShape = (): number[] => days.map(d => d.share * assignment.unitsPerDay);
+  const uniform = (): number[] => (progress
+    ? bookProgressPhases(null, days, assignment.unitsPerDay, progress)
+    : uniformShape());
   if (!assignment.curveValues && assignment.remainingWorkMinutes === undefined
     && (!assignment.curve || assignment.curve === 'UNIFORM')) {
     return uniform();
@@ -367,7 +397,7 @@ export function assignmentPlacementLoad(
   if (!storedWork && !(sourceTotal > 0)) return uniform();
   const scale = storedWork ? capacityFraction(days) : assignment.unitsPerDay * totalShare / sourceTotal;
   let position = 0;
-  return days.map(d => {
+  const load = days.map(d => {
     const end = position + d.share / totalShare * source.length;
     let load = 0;
     for (let i = Math.floor(position); i < Math.min(source.length, Math.ceil(end)); i++) {
@@ -376,4 +406,5 @@ export function assignmentPlacementLoad(
     position = end;
     return load * scale;
   });
+  return storedWork || !progress ? load : bookProgressPhases(load, days, assignment.unitsPerDay, progress);
 }

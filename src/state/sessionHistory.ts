@@ -167,6 +167,7 @@ export function materializeHistoryTarget(
         isolated.calendar,
         isolated.calendars,
         effectiveSchedulingOptions(isolated.project),
+        isolated.project.statusDate,
       ),
       isDirty: true,
       clearImportPristine: delta.nonEdit !== true,
