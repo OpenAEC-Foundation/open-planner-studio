@@ -26,7 +26,9 @@ export const FILTER_SORT_BUILTIN_KEYS: BuiltinFieldKey[] = [
 
 const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['status', 'activeDuring'];
 
-function fullFieldList(ctx: FieldCatalogCtx): FieldRef[] {
+type FieldDefsCtx = Pick<FieldCatalogCtx, 'activityCodeTypes' | 'customFieldDefs'>;
+
+function fullFieldList(ctx: FieldDefsCtx): FieldRef[] {
   return [
     ...FILTER_SORT_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
     ...ctx.activityCodeTypes.map((t): FieldRef => ({ src: 'activityCode', typeId: t.id })),
@@ -35,7 +37,7 @@ function fullFieldList(ctx: FieldCatalogCtx): FieldRef[] {
   ];
 }
 
-export function sortFieldList(ctx: FieldCatalogCtx): FieldRef[] {
+export function sortFieldList(ctx: FieldDefsCtx): FieldRef[] {
   return [...fullFieldList(ctx), { src: 'resourceType' }];
 }
 
