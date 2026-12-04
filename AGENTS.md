@@ -452,14 +452,16 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   the changed dot and reset, and `openSettingsAt(id)` / a Help `settings://<id>` link opens it.
   A remembered view choice via a ribbon button or dragging does not belong there.
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
-  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it; after every answer to a
-  merge (a result or a refusal) it stops and the next request starts a fresh one (knownbug 1936: a worker keeps the
-  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
-  writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
+  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses its worker. A checked merge uses
+  a separate worker that retires after its reply to release transient source data (knownbug 1936, about 2 GB on the desktop at 157 MB).
+  The client owns a verified rename index for the exact committed source of each document. Ctrl+S, Save As and AutoSave
+  promote the candidate whose bytes the document commits. A cancelled write releases its candidate, and a copy stages none.
+  The worker keeps one mirror of the writer input
+  per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
   (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
-  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
-  and after the worker was replaced (a model save stops it) the tab gets a new base at the next idle moment. Every document id that leaves the registry or gets new content (closing or
+  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing.
+  Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
   input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
   bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
@@ -494,12 +496,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   output buffers come back transferred, content errors arrive as the same error class, transport failures as
   `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). A worker that sends no `started` within the fixed start limit (10 s,
   the same for every worker) did not start. A plain request then computes on the main thread, as on main, and plain
-  requests stay there for the rest of the session; with the flag off for the whole session this is the only kind of
-  request and the behaviour is main's. One difference (knownbug 2025): after an earlier merge in the same session (flag
-  on, a refusal too) that worker is gone, so after an answer of a merge worker the next plain request can start a fresh
-  one, as long as the plain route is still available, where main reused the started one; if it does not start, plain requests compute on the main thread for the rest of the session, after waiting up to the
-  10 s start limit when it stays silent. A merge falls
-  back only while no worker has started yet in this session; after that its start failure is an error (`not-started`),
+  requests stay there for the rest of the session. A checked merge uses its own client, so an answer or refusal
+  from the merge worker leaves the plain writer's worker and input mirror available. A merge falls
+  back only while its client has never started a worker; after that its start failure is an error (`not-started`),
   never the main thread. A crash, timeout or unreadable answer after the start is an error, never a retry on the main
   thread; so is an answer that does not fit the request (`resultFits`). The save routes treat that error as a failed save
   before any I/O (one notice, `ifcSaveWorkerFailed`). The worker loads `appStoreFactory.ts`, never `appStore.ts`; worker

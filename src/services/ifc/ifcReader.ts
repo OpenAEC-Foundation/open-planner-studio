@@ -881,6 +881,12 @@ function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEnt
   return out[0];
 }
 
+export function readIndexedIfcEntity(span: string, literalQuotes = false): StepEntity | undefined {
+  const clean = stripStepComments(span, literalQuotes);
+  const out: StepEntity[] = [];
+  return readEntity(clean, 0, out, literalQuotes, false) === clean.length ? out[0] : undefined;
+}
+
 function classicDataEnd(content: string, at: number): number {
   if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
   for (const character of CLASSIC_DATA_END) {
@@ -1116,6 +1122,10 @@ function stripQuotes(s: string): string {
 function ifcSlotText(s: string | undefined): string {
   if (!s || s === '$') return '';
   return stripQuotes(s);
+}
+
+export function indexedIfcSlotText(token: string | undefined, literalQuotes = false): string {
+  return ifcSlotText(token?.includes('\\') ? decodeQuotedSegments(token, literalQuotes) : token);
 }
 
 function parseRef(s: string): string | null {

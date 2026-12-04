@@ -44,7 +44,7 @@ const expected: Record<string, string[]> = {
   'src/extensions/extensionApi.ts': ['bereken'],
   'src/extensions/retainActiveDocument.ts': ['bereken'],
   'src/hooks/keyboard/shortcutRegistry.ts': ['bereken'],
-  'src/hooks/keyboard/useKeyboardShortcuts.ts': ['bewerking', 'bereken'],
+  'src/hooks/keyboard/useKeyboardShortcuts.ts': ['bewerking'],
   'src/hooks/useAutoCalcCPM.ts': ['bereken'],
   'src/hooks/useExitRecordedDates.ts': ['bewerking'],
   'src/services/library/occupancy.ts': ['solveProject'],

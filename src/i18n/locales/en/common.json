@@ -138,6 +138,8 @@
     "exportP6Truncated_other": "{{count}} names or codes were shortened to the length P6 allows.",
     "exportInvalidXmlChars_one": "{{count}} character that XML does not allow was replaced with � in the export.",
     "exportInvalidXmlChars_other": "{{count}} characters that XML does not allow were replaced with � in the export.",
+    "exportDatedWorkTimesLost_one": "{{count}} calendar has dated working times that MS Project XML cannot record exactly; those working times were shortened or not exported.",
+    "exportDatedWorkTimesLost_other": "{{count}} calendars have dated working times that MS Project XML cannot record exactly; those working times were shortened or not exported.",
     "exportCriticalHoursLost": "When exporting to MS Project XML, the critical threshold in hours is lost: MS Project only has a threshold in whole days.",
     "exportXerLoss": "The XER export is saved. This was not included, or not exactly:",
     "exportP6XmlLoss": "The P6 XML export is saved. This was not included, or not exactly:",

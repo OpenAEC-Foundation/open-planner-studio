@@ -5,7 +5,7 @@ import { latestFinish } from '@/utils/taskDates';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
   type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
-  remainingDays, remainingMeasure, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
+  remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
 
@@ -21,6 +21,7 @@ export interface ProgressRow {
   completion: number;
   remainingDays: number;
   remaining: MeasuredDuration;
+  hoursPerDay: number;
   totalFloat: number;
   isCritical: boolean;
   isNearCritical: boolean;
@@ -95,6 +96,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       completion: t.time.completion,
       remainingDays: remainingDays(ctx, t),
       remaining: remainingMeasure(t),
+      hoursPerDay: taskHoursPerDay(ctx, t),
       totalFloat: t.time.totalFloat,
       isCritical: state !== 'complete' && t.time.isCritical,
       isNearCritical: state !== 'complete' && isNearCritical(t, opts.nearCriticalDays),

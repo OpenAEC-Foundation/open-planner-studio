@@ -40,6 +40,7 @@ check-calendar-hours.ts matrix
 check-calendar-mirror.ts matrix
 check-capacity-tolerance.ts matrix
 check-code-value-volgorde.ts matrix
+check-column-sort.ts matrix
 check-commands.ts matrix
 check-context-menu-scope.ts matrix
 check-contour-engine.ts matrix
@@ -87,6 +88,7 @@ check-drag-duration-badge.ts matrix
 check-duration-cell-text.ts matrix
 check-duration-change-routes.ts matrix
 check-duration-measure.ts matrix
+check-duurweergave-dagen.ts matrix
 check-export-guard.ts matrix
 check-export-profile-hint.ts matrix
 check-ext-calendar-mapper.ts matrix
@@ -190,6 +192,7 @@ check-ifc-duurvormen.ts matrix
 check-ifc-element-links.ts matrix
 check-ifc-empty-date-slots.ts matrix
 check-ifc-external-links.ts matrix
+check-ifc-foreign-bronvoorbereiding.ts matrix
 check-ifc-foreign-classify.ts matrix
 check-ifc-foreign-detached.ts matrix
 check-ifc-foreign-eigen-toets.ts matrix
@@ -210,6 +213,7 @@ check-ifc-foreign-preserve.ts matrix
 check-ifc-foreign-regel-c.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
+check-ifc-foreign-taaknaam.ts matrix
 check-ifc-foreign-target.ts matrix
 check-ifc-foreign-telling-verschil.ts los
 check-ifc-foreign-telling-vooraf.ts matrix
@@ -320,6 +324,7 @@ check-mpp-walk-units.ts matrix
 check-mspdi-baseline-export.ts matrix
 check-mspdi-baseline-kloktijden.ts matrix
 check-mspdi-cross-project.ts matrix
+check-mspdi-datumgebonden-werktijd.ts matrix
 check-mspdi-export-klok-capaciteit-drempel.ts matrix
 check-mspdi-export-kritiek-uren-melding.ts matrix
 check-mspdi-feestdagen.ts matrix
@@ -347,6 +352,7 @@ check-p6xml-calendar-rules.ts matrix
 check-p6xml-constraint-labels.ts matrix
 check-p6xml-corpus.ts matrix
 check-p6xml-export-loss.ts matrix
+check-p6xml-lege-wbs.ts matrix
 check-p6xml-nested.ts matrix
 check-p6xml-open-notice.ts matrix
 check-p6xml-project-code.ts matrix
