@@ -114,6 +114,7 @@ export function linkMatchesSource(
     return !link.sourceRef.filePath && !!link.sourceRef.projectId && link.sourceRef.projectId === source.projectId;
   }
   if (matchScope === 'project-or-path'
+    && !link.sourceRef.filePath
     && link.sourceRef.projectId
     && link.sourceRef.projectId === source.projectId) return true;
   if (!link.sourceRef.filePath || !source.filePath) return false;
