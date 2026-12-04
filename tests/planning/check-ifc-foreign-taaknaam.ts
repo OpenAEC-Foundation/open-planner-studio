@@ -631,6 +631,8 @@ try {
       'De gewone opslag houdt haar basis als zij een lopende modelvoorbereiding onderbreekt.');
   } finally { stopInterruptibleBases(); interruptible.dispose(); }
 
+  await app.getState().switchDocument(coldDocument);
+  assert.equal(app.getState().activeDocumentId, coldDocument);
   await checkLifecycle('export zonder gebouwmodel behoudt het hernoembewijs voor Ctrl+S', async () => {
     const source = app.getState().ifcSource!;
     const currentPort = ports.at(-1)!;
