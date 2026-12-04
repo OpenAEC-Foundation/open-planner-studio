@@ -1,13 +1,11 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error, prepareMergeBaseline, prepareMergeBaselineSource, projectMergeBaseline,
-  type MergeBaseline, type MergeBaselineSource } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
 import { describeIfcEdits, type IfcEdit, type TaskRename } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
@@ -28,37 +26,18 @@ type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { rea
 export type RenameSaveRequest = { readonly id: number; readonly rename: {
   readonly document: string; readonly sha256: string; readonly schemaName: string; readonly edit: TaskRename;
 } };
-export const MERGE_PREPARATION_VERSION = 1;
-export interface MergePreparationRequest {
-  readonly version: typeof MERGE_PREPARATION_VERSION;
-  readonly generation: string;
-  readonly source: IfcSource;
-  readonly verified: VerifiedOpenMergeIndex;
-  readonly projectCalendarId?: string;
-}
-type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
-export type MergeCalendarProjectionRequest = { readonly id: number; readonly projectPreparation: { readonly projectCalendarId?: string } };
-export type MergeSourcePreparation = Pick<MergePreparationRequest, 'source' | 'verified'>;
+export const MERGE_INTENT_VERSION = 1;
 export interface MergeIntentResult {
   readonly source: string;
   readonly edits: readonly IfcEdit[];
-  readonly proof?: MergeBaseline;
 }
 type MergeIntentRequest = { readonly id: number; readonly mergeIntent: {
-  readonly version: typeof MERGE_PREPARATION_VERSION;
+  readonly version: typeof MERGE_INTENT_VERSION;
   readonly document: string;
   readonly source: string;
   readonly baseline?: InputDelta;
-  readonly prepare?: MergeSourcePreparation;
   readonly delta: InputDelta;
 } };
-export interface MergePreparationResult extends MergeBaseline {
-  readonly version: typeof MERGE_PREPARATION_VERSION;
-  readonly generation: string;
-  readonly sourceSha256: string;
-  readonly schemaName: string;
-  readonly projectCalendarId?: string;
-}
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -69,9 +48,9 @@ export interface InputPart {
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
 export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenamePrepareRequest | RenameSaveRequest | IfcSeedRequest | IfcForgetRequest;
-export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeCalendarProjectionRequest | MergeIntentRequest;
+export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
-  | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'> | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'>;
+  | Omit<MergeIntentRequest, 'id'> | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'>;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -86,7 +65,6 @@ export type IfcSaveResponse =
   | { readonly started: true }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
-  | { readonly id: number; readonly preparation: MergePreparationResult }
   | { readonly id: number; readonly renameReady: boolean }
   | { readonly id: number; readonly renameMissing: true }
   | { readonly id: number; readonly intent: MergeIntentResult }
@@ -240,60 +218,21 @@ export async function handleIfcSaveRequest(
   }
 }
 
-type PreparationState = { readonly source: IfcSource; readonly generation: string; readonly prepared: MergeBaselineSource };
-let preparationStates: WeakMap<WorkerMirrors, PreparationState> | undefined;
-
-async function handleMergePreparation(
-  request: MergePrepareRequest | MergeCalendarProjectionRequest, mirrors: WorkerMirrors,
-): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  try {
-    const states = preparationStates ??= new WeakMap();
-    const projectCalendarId = 'prepare' in request ? request.prepare.projectCalendarId : request.projectPreparation.projectCalendarId;
-    if ('prepare' in request) {
-      const { version, generation, source, verified } = request.prepare;
-      if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
-      states.set(mirrors, { source, generation, prepared: await prepareMergeBaselineSource(source, verified) });
-    }
-    const state = states.get(mirrors);
-    if (!state) throw new Error('Mergevoorbereiding: geen voorbereide bron voor de kalenderkeuze.');
-    const { source, generation, prepared } = state;
-    const summary = await projectMergeBaseline(source, prepared, projectCalendarId);
-    return { response: { id: request.id, preparation: {
-      ...summary, version: MERGE_PREPARATION_VERSION, generation, sourceSha256: source.sha256, schemaName: source.schemaName, projectCalendarId,
-    } }, transfer: [] };
-  } catch (error) {
-    return { response: { id: request.id, error: wireError(error) }, transfer: [] };
-  }
-}
-
 export async function handleIfcSaveComparisonRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | RenamePrepareRequest | RenameSaveRequest | MergePrepareRequest | MergeCalendarProjectionRequest | MergeIntentRequest,
+  request: IfcSaveRequest | IfcxClassifyRequest | RenamePrepareRequest | RenameSaveRequest | MergeIntentRequest,
   mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if ('prepare' in request || 'projectPreparation' in request) return handleMergePreparation(request, mirrors);
   if (!('mergeIntent' in request)) return handleIfcSaveRequest(request, mirrors);
   try {
-    const { version, document, source, baseline, delta, prepare } = request.mergeIntent;
+    const { version, document, source, baseline, delta } = request.mergeIntent;
     try {
-      if (version !== MERGE_PREPARATION_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
-      if (baseline) {
-        const registered = { ...mirrorDelta(mirrors, document, baseline), mergeSource: { key: source } };
-        mirrors.set(document, registered);
-        if (prepare) {
-          if (!prepare.source.opened || describeIfcEdits(registered.input as IFCWriteInput, prepare.source.opened).length) {
-            throw new MirrorMismatchError('openingsinvoer past niet bij het bronbewijs');
-          }
-          const proof = await prepareMergeBaseline(prepare.source, prepare.verified);
-          if (mirrors.get(document) !== registered) throw new MirrorMismatchError('mergebron vrijgegeven tijdens voorbereiding');
-          mirrors.set(document, { ...registered, mergeSource: { key: source, proof } });
-        }
-      }
+      if (version !== MERGE_INTENT_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
+      if (baseline) mirrors.set(document, { ...mirrorDelta(mirrors, document, baseline), mergeSource: source });
       const base = mirrors.get(document);
-      if (!base || base.mergeSource?.key !== source || delta.base !== base.version) throw new MirrorMismatchError('andere mergebron');
+      if (!base || base.mergeSource !== source || delta.base !== base.version) throw new MirrorMismatchError('andere mergebron');
       const current = applyInputDelta(base, delta);
       const edits = describeIfcEdits(base.input as IFCWriteInput, current.input as IFCWriteInput);
-      const proof = base.mergeSource.proof;
-      return { response: { id: request.id, intent: { source, edits, ...(proof ? { proof } : {}) } }, transfer: [] };
+      return { response: { id: request.id, intent: { source, edits } }, transfer: [] };
     } catch (error) {
       if (!(error instanceof MirrorMismatchError)) throw error;
       return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
