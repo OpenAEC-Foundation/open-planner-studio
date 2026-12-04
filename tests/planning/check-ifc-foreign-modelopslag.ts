@@ -530,7 +530,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.equal(catalogBack.tasks.find(value => value.id === task.id)?.customTaskTypeId, 'model-type');
     assert.ok(catalogBack.activityCodeTypes?.some(value => value.name === 'Modelcode'));
 
-    const retained = commands().findLast(request => 'planning' in request);
+    const retained = commands().reverse().find(request => 'planning' in request);
     assert.ok(retained && 'planning' in retained);
     const { source: base, index: layout } = retained.planning;
     const { scan: scanned } = tellendeOpeningsscan(base);

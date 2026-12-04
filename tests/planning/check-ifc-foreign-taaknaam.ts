@@ -34,12 +34,6 @@ async function guardedOracle(input: IFCWriteInput, source: IfcSource) {
   assert('result' in response && response.result.kind === 'merge');
   return response.result.prepared;
 }
-const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
-const { setPlanOnlyAsker, resetPlanOnlyAsker } = await import('@/services/ifc/planOnlyQuestion');
-const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
-const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
-const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
-
 const failures: unknown[] = [];
 const checkLifecycle = async (label: string, run: () => Promise<void>) => {
   try { await run(); console.log(`OK ${label}`); }
