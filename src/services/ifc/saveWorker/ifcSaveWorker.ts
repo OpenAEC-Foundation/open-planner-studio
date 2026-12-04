@@ -272,9 +272,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    if (!stop?.aborted && openingBinding?.connection === connection) stopTransport(stoppedError());
+    if (openingBinding && openingBinding.connection === connection && !stop?.aborted) stopTransport(stoppedError());
     const queuedForgets = document === undefined ? undefined : forgets.get(document);
-    const proof = document === undefined ? undefined : readyRenames.get(document);
+    const proof = reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened
+      ? readyRenames.get(document) : undefined;
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -299,18 +300,17 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           return ask(await transfer(current, scope, job.input, stop), scope);
         };
         let answer: IfcSaveResult | typeof MIRROR_MISSING | undefined;
-        if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened) {
-          if (proof?.source === job.source && forgets.get(document) === queuedForgets) {
-            const intent = taskSaveIntent(job.source.opened, job.input);
-            if (intent) {
-              const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
-                ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
-              answer = await t.ask(intent.kind === 'rename'
-                ? { rename: { ...identity, edit: intent.edit } }
-                : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
-                : { taskStructure: { ...identity, edit: intent.edit } },
-                data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
-            }
+        if (proof && job.kind === 'merge' && document !== undefined && job.source.opened
+          && proof.source === job.source && forgets.get(document) === queuedForgets) {
+          const intent = taskSaveIntent(job.source.opened, job.input);
+          if (intent) {
+            const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
+              ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
+            answer = await t.ask(intent.kind === 'rename'
+              ? { rename: { ...identity, edit: intent.edit } }
+              : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+              : { taskStructure: { ...identity, edit: intent.edit } },
+              data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
           }
         }
         if (answer === undefined || answer === MIRROR_MISSING) answer = await send();

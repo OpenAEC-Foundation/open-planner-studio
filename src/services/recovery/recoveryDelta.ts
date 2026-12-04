@@ -146,7 +146,9 @@ export class RecoveryDeltaTracker {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
         try {
-          const output = await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop));
+          const output = document.source.ifcSource?.foreign
+            ? await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop))
+            : await serialize(document.source, tracked);
           const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
