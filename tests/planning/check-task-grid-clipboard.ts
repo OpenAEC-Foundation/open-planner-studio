@@ -12,6 +12,7 @@ import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import { createEmptyGridSelection, updateGridSelection } from '@/engine/taskGrid/selection';
 import {
   copyTaskGridSelection,
+  copyTaskGridSelectionWithExactLags,
   parseTaskGridTsv,
   planTaskGridClear,
   planTaskGridPaste,
@@ -27,6 +28,7 @@ import {
 import type { Task } from '@/types/task';
 import type { TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { readTaskGridExactLags } from '@/engine/taskGrid/exactLagClipboard';
 import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
@@ -1329,18 +1331,23 @@ function planAndCommitPaste(
   S().newProject();
   const a = S().addTask({ name: 'A' });
   const b = S().addTask({ name: 'B' });
-  const c = S().addTask({ name: 'C' });
   S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0, lagMinutes: 7.5 });
-  const copied = copyTaskGridSelection(liveEnvironment(b, [predecessors]));
-  eq('Een P6-lag van 0,125 uur kopieert en plakt in een andere rij', copied.ok
-    ? planAndCommitPaste(c, [predecessors], copied.value)
-    : copied.errors, { planned: true, committed: true });
-  eq('De geplakte relatie houdt de lag van 7,5 minuut exact',
-    S().sequences.filter(seq => seq.successorId === c).map(seq => [seq.predecessorId, seq.lagMinutes]), [[a, 7.5]]);
-  eq('Een kopie van 8 minuten uit een oudere versie plakt als 8 minuten',
-    [planAndCommitPaste(c, [predecessors], `${S().tasks.find(t => t.id === a)!.wbsCode} FS+0.13h`),
-      S().sequences.filter(seq => seq.successorId === c).map(seq => seq.lagMinutes)],
-    [{ planned: true, committed: true }, [8]]);
+  const copied = copyTaskGridSelectionWithExactLags(liveEnvironment(b, [predecessors]));
+  if (!copied.ok) throw new Error('Relatiecel kopiëren mislukt');
+  const pasteInNewRow = (text: string, withClipboardData = true) => {
+    const c = S().addTask({ name: 'Doel' });
+    const exactLags = withClipboardData ? readTaskGridExactLags(JSON.stringify(copied.value.exactLags ?? null), text) : undefined;
+    const planned = planTaskGridPaste(text, liveEnvironment(c, [predecessors]), { exactLags });
+    if (!planned.ok) return planned.errors.map(error => error.code);
+    return S().runGridMutation([planned.value]).ok
+      ? S().sequences.filter(seq => seq.successorId === c).map(seq => [seq.predecessorId, seq.lagMinutes])
+      : 'niet vastgelegd';
+  };
+  eq('Een P6-lag van 0,125 uur kopieert en plakt exact in een andere rij', pasteInNewRow(copied.value.text), [[a, 7.5]]);
+  eq('De platte tekst van de kopie blijft de gewone syntaxis', / FS\+0[.,]13[uh]$/.test(copied.value.text), true);
+  eq('Zonder de bijbehorende klemborddata plakt de tekst zoals altijd', pasteInNewRow(copied.value.text, false), [[a, 8]]);
+  const edited = copied.value.text.replace(/13([uh])$/, '14$1');
+  eq('Een bewerkte tekst gebruikt de exacte lag niet', pasteInNewRow(edited), [[a, 8]]);
 }
 
 if (diffs.length > 0) {
