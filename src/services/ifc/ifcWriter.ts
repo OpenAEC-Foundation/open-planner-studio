@@ -259,6 +259,15 @@ export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
   return { content: text, literalCalendarIds, issuedGlobalIds };
 }
 
+export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date): {
+  header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
+} {
+  const { header, lines, literalCalendarIds } = writeIfcParts(input, undefined, writtenAt, true);
+  return { header, lines, footer: IFC_FOOTER, literalCalendarIds };
+}
+
+const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
+
 export function writeIfcMergeLines(input: WriteIFCInput, merge: WriterMergeIds, writtenAt?: Date): {
   lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: readonly string[];
 } {
@@ -277,10 +286,19 @@ export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
   return writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
 }
 
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date): {
-  text: string; lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: string[];
+interface IfcWriteRows {
+  lines: string[];
+  idMap: ReadonlyMap<string, number>;
+  literalCalendarIds: string[];
   issuedGlobalIds: ReadonlyMap<string, string>;
-} {
+}
+
+function writeIfcParts(input: WriteIFCInput, merge: undefined, comparisonDate: Date, projection: true):
+  IfcWriteRows & { header: string };
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date):
+  IfcWriteRows & { text: string };
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, projection?: true):
+  IfcWriteRows & ({ header: string } | { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
     activityCodeTypes = [],
@@ -483,12 +501,10 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
-  if (merge) return { text: '', lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids };
-
-  const footer = '\nENDSEC;\nEND-ISO-10303-21;\n';
-
+  if (projection) return { header, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids };
   return {
-    text: header + ctx.lines.join('\n') + footer, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
+    text: merge ? '' : header + ctx.lines.join('\n') + IFC_FOOTER,
+    lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
   };
 }
 

@@ -377,7 +377,10 @@ documentopslag (Ctrl+S, Opslaan als, Automatisch opslaan; geen export) in de wri
 (`hashBytes`, `documentSaveCompute`); het antwoord draagt dan `sha256` en `resultFits` eist hem, en weigert hem zonder
 vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie. Terug draagt
 de worker de uitvoerbuffers en de eventuele index over (`ifcSaveProtocol.ts`). Het bronbewijs hoort bij de precieze
-vastgelegde bron van een document. De client bevestigt een kandidaat zodra de bestandsplaatsing en de bronwissel gelukt
+vastgelegde bron van een document. Alleen een documentopening houdt maximaal één openingsscan vast in de
+mergeworker. De openpoging geeft het ontvangstbewijs vrij bij afronding, tenzij de activatie-abonnee het overneemt
+voor die precieze bron. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
+zodra de bestandsplaatsing en de bronwissel gelukt
 zijn. Annuleren en een exportkopie houden het bevestigde bewijs in stand. Sluiten, vervangen en uitzetten van de vlag
 ruimen het bijbehorende bewijs op. Een inhoudelijke
 fout komt aan als dezelfde foutsoort, een transportfout als `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). Meldt de

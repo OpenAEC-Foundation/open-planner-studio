@@ -75,6 +75,14 @@ export interface OpenMergeIndex {
   readonly classification: Classification;
 }
 
+export interface OpenedScanReceipt {
+  readonly outcome: OpenedForeignScanOutcome;
+  readonly sha256: string;
+  readonly release: () => void;
+}
+
+export type ScanIfcForSave = (bytes: Uint8Array) => Promise<OpenedScanReceipt | undefined>;
+
 /** De scanner weigerde de invoer (ongeschikte of onvolledige STEP); de bytes-route valt dan terug (afwijking 7). */
 interface ForeignScanRefusal {
   readonly ok: false;
@@ -94,7 +102,8 @@ function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
   }
 }
 
-export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean): OpenedForeignScanOutcome {
+export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
+  retainIndex?: (index: StepIndex, classification: Classification) => void): OpenedForeignScanOutcome {
   const index = indexOrRefusal(bytes);
   if (!(index instanceof StepIndex)) return index;
   const cls = classify(index);
@@ -105,6 +114,7 @@ export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean): 
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
   };
+  if (foreign) retainIndex?.(index, cls);
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && foreign && withMergeIndex) {
     return { ...opened, mergeIndex: { data: stepIndexDataForComparison(index), classification: cls } };
   }

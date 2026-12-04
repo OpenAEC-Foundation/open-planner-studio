@@ -3,15 +3,19 @@ import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerificati
 import type { IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IfcSaveResult, RenameSaveRequest } from './ifcSaveProtocol';
 
-export async function runRenamed({ source, index, edit, keepRenameCandidate }: RenameSaveRequest['rename']):
+export async function runRenamed({ source: observed, index, fromOpen, edit, keepRenameCandidate }: RenameSaveRequest['rename']):
   Promise<IfcSaveResult | undefined> {
+  const source = fromOpen
+    ? { ...observed, renameProof: { version: 1, sha256: observed.sha256, checked: 'full' } } as const
+    : observed;
   if (source.detached || source.renameProof?.sha256 !== source.sha256) return undefined;
   const { writeVerifiedTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
   const written = await writeVerifiedTaskRename(source, index, edit).catch(() => undefined);
   if (!written) return undefined;
   const { prepared } = written;
   return { kind: 'merge-rename', bytes: prepared.bytes, sha256: prepared.sha256, chunkStarts: prepared.source.chunkStarts,
-    literalCalendarIds: prepared.literalCalendarIds, ...(keepRenameCandidate ? { candidate: written.index } : {}) };
+    literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}),
+    ...(keepRenameCandidate ? { candidate: written.index } : {}) };
 }
 
 export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>): Promise<IfcSaveResult> {
