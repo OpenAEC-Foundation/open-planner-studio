@@ -3,10 +3,9 @@ import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { IfcSaveJob } from '@/state/prepareIfcOutput';
-import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcSaveResult, RenameSaveRequest, RenameWorkerSlot } from './ifcSaveProtocol';
 
-export async function prepareRenameSource(slot: RenameWorkerSlot, source: IfcSource, opened: IFCWriteInput): Promise<boolean> {
+export async function prepareRenameSource(slot: RenameWorkerSlot, source: IfcSource, opened: NonNullable<IfcSource['opened']>): Promise<boolean> {
   if (await precomputeSha256(source.bytes) !== source.sha256) return false;
   const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
   const native = nativeRenameIndex(source);
