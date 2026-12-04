@@ -263,7 +263,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
     state.updateTask(task.id, { name: task.name + ' aangepast' });
     const input = buildWriteIFCInput(store.getState(), 'merge');
-    const saving = worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, state.activeDocumentId);
+    const saving = worker.compute({ kind: 'merge', input, source, checkRename: true, keepRenameCandidate: true }, undefined, state.activeDocumentId);
     assert.equal(port.terminated, false, 'Opslag houdt het korte stempelonderzoek in stand');
     assert.ok(port.requests.every(request => !('job' in request) && !('rename' in request)));
     submitStampCheck();
@@ -278,6 +278,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.equal(back.tasks.find(value => value.id === task.id)?.name, task.name + ' aangepast');
 
     const lastSource = result.prepared!.source;
+    worker.compute.finishRename?.(state.activeDocumentId, lastSource);
     state.moveTask(task.id, task.parentId, 3);
     const moved = buildWriteIFCInput(store.getState(), 'merge');
     const subtle = globalThis.crypto.subtle;
@@ -289,10 +290,12 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     };
     const next = await (async () => {
       try {
-        return (await worker.compute({ kind: 'merge', input: moved, source: lastSource, checkRename: true }, undefined, state.activeDocumentId)).prepared;
+        return (await worker.compute({ kind: 'merge', input: moved, source: lastSource, checkRename: true, keepRenameCandidate: true },
+          undefined, state.activeDocumentId)).prepared;
       } finally { subtle.digest = digest; }
     })();
     assert.ok(next && next.source.renameProof?.checked === 'task-structure');
+    worker.compute.finishRename?.(state.activeDocumentId, next.source);
     assert.equal(hashedLengths.filter(length => length === next.bytes.length).length, 1, 'De uiteindelijke plaatsingsbytes worden één keer gehasht.');
     assert.ok(!hashedLengths.includes(Buffer.byteLength(prefix)), 'De bewezen modelprefix hoeft niet opnieuw te worden gehasht.');
     assert.equal(next.sha256, createHash('sha256').update(next.bytes).digest('hex'));
@@ -311,7 +314,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     state.setProject({ name: 'Gewijzigde projectnaam' });
     const combined = buildWriteIFCInput(store.getState(), 'merge');
     assert.equal(taskSaveIntent(next.source.opened!, combined), undefined);
-    const afterCombined = (await worker.compute({ kind: 'merge', input: combined, source: next.source, checkRename: true },
+    const afterCombined = (await worker.compute({ kind: 'merge', input: combined, source: next.source, checkRename: true, keepRenameCandidate: true },
       undefined, state.activeDocumentId)).prepared;
     assert.equal(afterCombined?.source.renameProof?.checked, 'planning');
     assert.ok(port.requests.slice(requestCount).some(request => 'planning' in request));
@@ -320,6 +323,19 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const reopened = await readIfcBytes(afterCombined!.bytes);
     assert.equal(reopened.tasks.find(value => value.id === task.id)?.name, 'Naam met projectwijziging');
     assert.equal(reopened.project.name, 'Gewijzigde projectnaam');
+    const { matchesPlacedPlanning } = await import('@/services/ifc/foreign/mergeWriter');
+    const decode = new TextDecoder(), encode = new TextEncoder();
+    const actualText = decode.decode(afterCombined!.bytes);
+    const omittedText = actualText.replace(
+      /^(#\d+=IFCTASK\([^\r\n]*?)'Naam met projectwijziging'/m, "$1'" + task.name + " aangepast'");
+    assert.notEqual(omittedText, actualText);
+    const omitted = encode.encode(omittedText);
+    const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
+    assert.equal(await matchesPlacedPlanning(scanForeignStep(afterCombined!.bytes), afterCombined!.bytes, next.source.opened!,
+      combined, afterCombined!.literalCalendarIds), true);
+    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, next.source.opened!,
+      combined, afterCombined!.literalCalendarIds), false, 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
+    worker.compute.finishRename?.(state.activeDocumentId, afterCombined!.source);
 
     const { id: _calendarId, ...calendar } = state.calendar;
     const resource = state.resources[0];

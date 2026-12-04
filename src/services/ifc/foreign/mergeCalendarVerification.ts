@@ -5,9 +5,10 @@ import { writeIfcLibraryCalendarRows, type IfcTaskProperties, type ifcTaskSpan, 
 import type { IfcSource } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
 import { applyCalendars, type CalendarEdit } from './mergeEditIntent';
-import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
+import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
 import { placeVerifiedOwnedRows, projectOwnedInput, type OwnedProjection, type OwnedRow } from './mergeTaskStructureVerification';
+import { matchesPlacedPlanning } from './mergeWriter';
 import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
 import { isKnownRootType, StepIndex } from './stepScanner';
 
@@ -142,7 +143,14 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
   if (!after) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const sparse = projectUnusedLibraryCalendar(source, index, cached, after, edit, writtenAt);
-  if (Array.isArray(sparse)) return writeCheckedStepRewrites(source, index, cached, after, sparse, 'calendars');
+  if (Array.isArray(sparse)) {
+    const written = await writeCheckedStepRewrites(source, index, cached, after, sparse, 'calendars',
+      read => matchesWrittenClock(index, cached, read, writtenAt));
+    if (!written) return undefined;
+    const bytes = written.prepared.bytes;
+    const placed = new StepIndex({ ...written.index.data, bytes });
+    return await matchesPlacedPlanning(placed, bytes, before, after, written.prepared.literalCalendarIds) ? written : undefined;
+  }
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);
   const changedCalendars = new Set([

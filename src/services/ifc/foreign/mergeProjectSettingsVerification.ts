@@ -4,7 +4,8 @@ import { ifcRequiredStr, type ifcTaskSpan, type WriteIFCInput } from '../ifcWrit
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource } from './ifcSource';
 import { applyProjectSettings, describeIfcEdits, type ProjectSettingsEdit } from './mergeEditIntent';
-import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
+import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece,
+  type WrittenStepArgs } from './mergeTaskNameVerification';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
 import { placeVerifiedOwnedRows, projectOwnedInput } from './mergeTaskStructureVerification';
 import { StepIndex } from './stepScanner';
@@ -50,6 +51,23 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
   return pieces.sort((a, b) => a.start - b.start);
 }
 
+export function matchesWrittenProjectText(index: StepIndex, cached: RenameIndex, before: WriteIFCInput, after: WriteIFCInput,
+  writtenAt: Date, read: WrittenStepArgs): boolean {
+  const { recoveryPlan, taskStructure } = cached;
+  if (!recoveryPlan || !taskStructure || !matchesWrittenClock(index, cached, read, writtenAt)) return false;
+  const previous = before.project, current = after.project;
+  const project = read(index.chunkOf(recoveryPlan.project));
+  const plan = read(cached.selection.workPlan);
+  const emitted = (key: string) => read(index.chunkOf(taskStructure.emitted.get(key) as number | undefined));
+  return (previous.name === current.name
+      || (project?.[2] === ifcRequiredStr(current.name) && plan?.[WORK_CONTROL_SLOT.name] === ifcStr(current.name)))
+    && (previous.description === current.description
+      || (project?.[3] === ifcStr(current.description) && plan?.[WORK_CONTROL_SLOT.description] === ifcStr(current.description)))
+    && (previous.author === current.author || emitted('_person')?.[1] === ifcRequiredStr(current.author))
+    && (previous.company === current.company || emitted('_org')?.[1] === ifcRequiredStr(current.company))
+    && (previous.modifiedAt === current.modifiedAt || emitted('_ps_modifiedat')?.[2] === `IFCTEXT(${ifcStr(current.modifiedAt)})`);
+}
+
 export async function writeVerifiedProjectSettings(source: IfcSource, cached: RenameIndex, edit: ProjectSettingsEdit, writtenAt = new Date()):
   Promise<Awaited<ReturnType<typeof placeVerifiedOwnedRows>>> {
   const before = source.opened, layout = cached.taskStructure;
@@ -60,7 +78,8 @@ export async function writeVerifiedProjectSettings(source: IfcSource, cached: Re
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const text = edit.project && !edit.tasks.length && Object.keys(edit.metadata).length === 0
     ? projectTextRows(source, index, cached, before, after, writtenAt) : undefined;
-  if (text) return writeCheckedStepRewrites(source, index, cached, after, text, 'project-settings');
+  if (text) return writeCheckedStepRewrites(source, index, cached, after, text, 'project-settings',
+    read => matchesWrittenProjectText(index, cached, before, after, writtenAt, read));
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const changedTasks = new Set(edit.tasks.map(({ task }) => task.id));
   if (before.customTaskTypes !== after.customTaskTypes) for (const task of after.tasks) {

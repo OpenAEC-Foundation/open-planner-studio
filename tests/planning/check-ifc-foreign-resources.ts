@@ -17,7 +17,7 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedResources } = await import('@/services/ifc/foreign/mergeResourceVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -87,6 +87,14 @@ for (const scenario of ['resource-tarief', 'resource-nieuw', 'resource-wissen', 
   assert.equal(fast?.prepared.source.renameProof?.checked, 'resources', scenario);
   const actual = fast!.prepared.bytes, expected = guarded.bytes;
   const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
+  if (scenario === 'toewijzing-tarief') {
+    const written = decode.decode(actual);
+    assert.equal(written.split('49.75').length, 2);
+    const omitted = encode.encode(written.replace('49.75', '25'));
+    assert.equal(await matchesPlacedPlanning(actualIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
+    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds), false,
+      'Het oude toewijzingstarief mag niet onder het nieuwe resource-bewijs staan.');
+  }
   assert.equal(actualIndex.count, expectedIndex.count, scenario);
   const assignmentHelpers = new Set([...fast!.index.taskStructure!.emitted].flatMap(([role, id]) =>
     /^(?:_asgn_|_pset_asgn_|_rel_asgn_|_ps_tp_|_pset_tp_|_rel_tp_)/.test(role) && typeof id === 'number' ? [id] : []));
