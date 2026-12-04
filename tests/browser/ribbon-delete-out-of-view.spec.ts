@@ -25,6 +25,12 @@ async function openFullResourcePanel(page: Page): Promise<void> {
 
 const deleteBtn = (page: Page) => page.locator('[data-ops-ribbon-item="delete"]');
 const dissolveBtn = (page: Page) => page.locator('[data-ops-ribbon-item="dissolve"]');
+const nameCell = (page: Page, taskId: string) => page.locator(
+  `[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-row="true"][data-grid-row-key="${taskId}"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]`,
+);
+const contextItem = (page: Page, label: RegExp) => page.locator('[data-ops-context-menu] button', { hasText: label });
+const contextDelete = (page: Page) => contextItem(page, /^(Delete|Verwijderen)$/);
+const contextDissolve = (page: Page) => contextItem(page, /^(Dissolve \(keep chain\)|Dissolve \(keten behouden\))$/);
 
 for (const tab of ['start', 'table'] as const) {
   test(`volledig resourcepaneel open, tabblad ${tab}: Verwijderen en Dissolve staan uit en verwijderen niets`, async ({ page, ops: _ops }) => {
@@ -72,6 +78,25 @@ test('zonder volledig resourcepaneel staan de knoppen aan en verwijdert Verwijde
     await page.keyboard.press('Backspace');
     expect(await taskCount(page)).toBe(2);
   }
+
+  await nameCell(page, idB).click({ button: 'right' });
+  expect(await selectedIds(page)).toEqual([idA, idB]);
+  await expect(contextDelete(page)).toBeDisabled();
+  await expect(contextDissolve(page)).toBeDisabled();
+  await contextDelete(page).click({ force: true });
+  await contextDissolve(page).click({ force: true });
+  expect(await taskCount(page)).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect(contextDelete(page)).toBeHidden();
+
+  await page.evaluate(id => window.__OPS__!.store.getState().selectTasks([id], false), idA);
+  await nameCell(page, idB).click({ button: 'right' });
+  expect(await selectedIds(page)).toEqual([idB]);
+  await expect(contextDelete(page)).toBeEnabled();
+  await contextDelete(page).click();
+  await expect.poll(() => taskCount(page)).toBe(1);
+  expect(await hasTask(page, idA)).toBe(true);
+
   await page.evaluate(id => {
     const s = window.__OPS__!.store.getState();
     s.setFilter(null);
@@ -80,7 +105,7 @@ test('zonder volledig resourcepaneel staan de knoppen aan en verwijdert Verwijde
   await expect(deleteBtn(page)).not.toHaveAttribute('aria-disabled', 'true');
   await expect(dissolveBtn(page)).not.toHaveAttribute('aria-disabled', 'true');
   await deleteBtn(page).click();
-  await expect.poll(() => taskCount(page)).toBe(1);
+  await expect.poll(() => taskCount(page)).toBe(0);
   expect(await hasTask(page, idA)).toBe(false);
 });
 

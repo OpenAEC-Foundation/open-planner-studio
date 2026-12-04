@@ -325,6 +325,7 @@ check-mpp-walk-units.ts matrix
 check-mspdi-baseline-export.ts matrix
 check-mspdi-baseline-kloktijden.ts matrix
 check-mspdi-cross-project.ts matrix
+check-mspdi-datumgebonden-werktijd.ts matrix
 check-mspdi-export-klok-capaciteit-drempel.ts matrix
 check-mspdi-export-kritiek-uren-melding.ts matrix
 check-mspdi-feestdagen.ts matrix
@@ -351,6 +352,7 @@ check-p6xml-calendar-rules.ts matrix
 check-p6xml-constraint-labels.ts matrix
 check-p6xml-corpus.ts matrix
 check-p6xml-export-loss.ts matrix
+check-p6xml-lege-wbs.ts matrix
 check-p6xml-nested.ts matrix
 check-p6xml-open-notice.ts matrix
 check-p6xml-project-code.ts matrix
