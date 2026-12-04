@@ -1,7 +1,6 @@
 import type { XerWriteInput, XerWriteResult } from '@/services/xerWriteTypes';
 import type { BuiltInProfileId } from '@/types/project';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
-import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readCSV } from '@/services/csv/csvReader';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
@@ -111,6 +110,7 @@ async function readIfcViaBytesRoute(
   bytes: Uint8Array, labels?: ImportLabels,
   options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & { deferScan?: true } = {},
 ): Promise<ImportResult> {
+  const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   return readIfcBytes(bytes, labels, {
     ...(options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {}),
     ...(options.deferScan ? { deferScan: true } : {}),
