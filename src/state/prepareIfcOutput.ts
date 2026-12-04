@@ -1,5 +1,4 @@
 import { plainWriteLiteralCalendarIds, writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
-import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
@@ -37,6 +36,7 @@ async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
 
 export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> {
   if (job.kind === 'writer') return job.format === 'ifcx' ? writeIfcxOutput(job.input) : writeIFCWithChoices(job.input);
+  const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
   const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined,
     job.checkRename && { checkRename: true });
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
