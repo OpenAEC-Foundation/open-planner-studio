@@ -139,9 +139,9 @@ if (mode === 'web') {
   eq('gemengd: alleen eigen stukken (P)', scan.ok ? scan.counts.C + scan.counts.A + scan.counts.V : 'scanfout', 0);
   const plain = await open(mixed, 'gemengd.ifc');
   const names = (store: Store) => store.getState().tasks.map(t => t.name);
-  eq('gemengd boven de drempel: opent met bron en zonder waarschuwing, de letterlijke naam van OPS 0.1 blijft (zoals main)',
-    [plain.getState().ifcSource?.sha256 ?? null, plain.getState().tasks.length, names(plain).filter(n => n === literal).length, notices(plain)],
-    [sha(mixed), 20, 1, []]);
+  eq('gemengd boven de drempel: opent zonder vastgehouden bron en zonder waarschuwing, de letterlijke naam van OPS 0.1 blijft (zoals main)',
+    [plain.getState().ifcSource, plain.getState().tasks.length, names(plain).filter(n => n === literal).length, notices(plain)],
+    [null, 20, 1, []]);
   let written = '';
   // De webroute kiest de bestandskiezer alleen als `showOpenFilePicker` bestaat (`hasFSA`).
   Reflect.set(window, 'showOpenFilePicker', async () => []);

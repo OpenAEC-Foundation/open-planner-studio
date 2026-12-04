@@ -20,7 +20,7 @@ import { recoveryDocumentWithSource } from '@/state/readRecoveryDocument';
 import { fakeScanWorker, fakeScanWorkerStats } from './fakeScanWorker';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
-import { cloneDomain, openForeign } from './ifcMergeKern';
+import { cloneDomain, openForeign, openForeignRaw } from './ifcMergeKern';
 import { lengthen, lengthenedTask, loadStore, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
@@ -154,7 +154,8 @@ await check('een oude lay-out en de oude letterlijke codering: die tokens bewaar
 
 await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een lege kaart; met de flag uit geen bron', async () => {
   const plain = await openInStore(bytesOf(PLAIN));
-  const plainSource = plain.store.getState().ifcSource!;
+  assert.equal(plain.store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  const plainSource = (await openForeignRaw(bytesOf(PLAIN))).ifcSource!;
   assert.equal(plainSource.foreign, false);
   assert.equal('sourceSlots' in plainSource, false, 'een eigen bestand: geen nieuw veld op de bron');
   const plainScan = scanForeignToOpen(bytesOf(PLAIN));

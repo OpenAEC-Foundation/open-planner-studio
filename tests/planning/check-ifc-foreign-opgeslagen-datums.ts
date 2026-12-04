@@ -133,7 +133,7 @@ await check('2231 een datumbewerking zonder herberekening (scheduleStale): Ctrl+
   lengthen(store);
   const reopened = await opened(await merged(store));
   const { store: plain } = await openInStore(await recordedExample({ wall: false }), 'zonder-model.ifc');
-  assert.equal(plain.getState().ifcSource?.foreign, false);
+  assert.equal(plain.getState().ifcSource, null);
   lengthen(plain);
   const written = await prepareIfcOutput(plain.getState(), buildWriteIFCInput(plain.getState(), 'merge'));
   assert(!written.prepared, 'zonder gebouwmodel de gewone writer, zoals main');
