@@ -449,6 +449,10 @@ export class CalendarEngine {
     }));
   }
 
+  workBandsOfDay(d: Date): { start: number; end: number }[] {
+    return this.sourceBandsOn(this.dayStartMsOf(d.getTime())).map((b) => ({ start: b.start, end: b.end }));
+  }
+
   private computeDerivedHoursPerDay(): number {
     return modalBandHoursPerDay(this.calendar.workTime!, this.calendar.hoursPerDay);
   }

@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { createDefaultProject } from '@/state/defaults';
+import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import type { WorkCalendar } from '@/types/calendar';
+import type { Task } from '@/types/task';
+import { openInStore } from './ifcAppRoute';
+import { installDOMParser } from './xmldom-shim';
+import { installNodeFileIpc } from './nodeFileIpc';
+import { checkVoltooid } from './checkKit';
+
+installDOMParser();
+
+const calendar: WorkCalendar = {
+  ...createDefaultCalendar(), name: 'Week met werkzaterdag', workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [
+    { name: 'Werkzaterdag', startDate: '2026-06-13', endDate: '2026-06-13', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] },
+    { name: 'Avondploeg', startDate: '2026-06-01', endDate: '2026-06-30', recurrence: 'WEEKLY', weekdays: [3], bands: [{ start: 1080, end: 1320 }] },
+  ],
+};
+const onlySaturday: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'alleen-zaterdag', name: 'Alleen een zaterdag', workDays: [], holidays: [],
+  boundedWorkingTimes: [{ name: 'Laatste werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] }],
+};
+const longShift: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'lange-avondploeg', name: 'Avondploeg van ruim een jaar', workDays: [1, 2, 3, 4, 5, 6, 7], workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [{ name: 'Avondploeg', startDate: '2026-06-01', endDate: '2027-07-31', recurrence: 'DAILY', bands: [{ start: 1200, end: 1320 }] }],
+};
+const nightShift: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'nachtploeg', name: 'Hele vrijdag met nachtploeg', workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [
+    { name: 'Hele vrijdag', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 0, end: 1440 }] },
+    { name: 'Nachtploeg', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 1320, end: 1800 }] },
+  ],
+};
+const fullDayShift: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'etmaaldienst', name: 'Etmaaldienst', workStartHour: 8, workEndHour: 17, holidays: [],
+  boundedWorkingTimes: [{ name: 'Etmaal', startDate: '2026-06-05', endDate: '2026-06-05', recurrence: 'DAILY', bands: [{ start: 480, end: 1920 }] }],
+};
+const project = { ...createDefaultProject(), calendarId: calendar.id, startDate: '2026-06-12' };
+const task: Task = {
+  id: 'over-de-zaterdag', name: 'Zes uren', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
+  isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
+  time: createDefaultTaskTime('2026-06-12T15:00', 6, 'hours', calendar),
+  constraint: { type: 'SNET', date: '2026-06-12T15:00' },
+};
+const ifc = writeIFC({ project, calendar, resourceCalendars: [onlySaturday, longShift, nightShift, fullDayShift], tasks: [task], sequences: [], resources: [], assignments: [] });
+
+function bandsPerDay(cal: WorkCalendar, dates = Array.from({ length: 30 }, (_, i) => Date.UTC(2026, 5, i + 1))): string[] {
+  const engine = new CalendarEngine(cal);
+  return dates.map(ms => {
+    const date = new Date(ms);
+    return `${date.toISOString().slice(0, 10)} ${JSON.stringify(engine.effectiveBandsOn(date))}`;
+  });
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'ops-mspdi-datumgebonden-'));
+const ipc = installNodeFileIpc({ appDataDir: dir });
+try {
+  const { store } = await openInStore(new TextEncoder().encode(ifc), 'werkzaterdag.ifc', {});
+  store.getState().runCPM();
+  const opened = store.getState();
+  assert.equal(opened.tasks[0].time.earlyFinish, '2026-06-13T12:00', 'vóór de export eindigt de taak op de werkzaterdag');
+
+  const target = join(dir, 'export.xml');
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+  const invoke = internals.invoke;
+  internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
+  const result = await store.getState().exportAs('mspdi');
+  assert.equal(result.ok, true);
+
+  const { store: reopened } = await openInStore(readFileSync(target), 'export.xml', {});
+  const back = reopened.getState();
+  assert.deepEqual(bandsPerDay(back.calendar), bandsPerDay(opened.calendar), 'de projectkalender werkt na de MSPDI-export op dezelfde uren');
+  const backSaturday = back.calendars.find(c => c.name === onlySaturday.name);
+  assert(backSaturday, 'de kalender met alleen een werkzaterdag gaat mee');
+  assert.deepEqual(
+    backSaturday.workingExceptions?.map(({ startDate, endDate, bands }) => ({ startDate: startDate.slice(0, 10), endDate: endDate.slice(0, 10), bands })),
+    [{ startDate: '2026-06-20', endDate: '2026-06-20', bands: [{ start: 480, end: 720 }] }],
+    'de enige werkzaterdag staat als werkende uitzondering in het bestand',
+  );
+  const lateDays = [Date.UTC(2027, 4, 31), Date.UTC(2027, 5, 1), Date.UTC(2027, 5, 2), Date.UTC(2027, 6, 30)];
+  const longBack = back.calendars.find(c => c.name === longShift.name);
+  const longOpened = opened.calendars.find(c => c.name === longShift.name);
+  assert(longBack && longOpened, 'de kalender met de lange avondploeg gaat mee');
+  assert.deepEqual(bandsPerDay(longBack, lateDays), bandsPerDay(longOpened, lateDays), 'een avondploeg van ruim een jaar werkt ook na de eerste 366 dagen');
+  const fullBack = back.calendars.find(c => c.name === fullDayShift.name);
+  const fullOpened = opened.calendars.find(c => c.name === fullDayShift.name);
+  assert(fullBack && fullOpened, 'de kalender met de etmaaldienst gaat mee');
+  assert.deepEqual(bandsPerDay(fullBack), bandsPerDay(fullOpened), 'een dienst van precies 24 uur, 08:00 tot 08:00, komt heel terug');
+  const lost = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.exportDatedWorkTimesLost');
+  assert.equal(lost?.params?.count, 1, 'de nachtploeg die over een hele vrijdag heen loopt, past niet in één dag en wordt gemeld');
+  back.runCPM();
+  assert.equal(reopened.getState().cpmResult?.error, undefined);
+  assert.equal(reopened.getState().tasks[0].time.earlyFinish, '2026-06-13T12:00', 'na heropenen eindigt de taak nog op de werkzaterdag');
+} finally {
+  ipc.dispose();
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log('OK #1590: datumgebonden werktijden overleven de export naar MS Project XML');
+checkVoltooid();
