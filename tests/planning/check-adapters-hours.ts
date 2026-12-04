@@ -967,7 +967,7 @@ function roundTrip(label: string, tk: Task[], seq: Sequence[], cal: WorkCalendar
   {
     const zTasks = [plainTask, richTask];
     const { warns: wM } = withWarnings(() => writeMSPDI(projZ, H8, zTasks, [], [], zAssignments));
-    assert(wM.some(w => w.includes('MSPDI-export: 1 handmatig geplande taak/taken')), `Z14 MSPDI manuallyScheduled-warn: kreeg [${wM.join(' | ')}]`);
+    assert(!wM.some(w => w.includes('handmatig gepland')), `Z14 MSPDI: <Manual> wordt geschreven (#814), dus geen manuallyScheduled-warn; kreeg [${wM.join(' | ')}]`);
     assert(wM.some(w => w.includes('MSPDI-export: 1 taak/taken met sub-dag-nivelleervertraging')), `Z14 MSPDI levelingDelayMinutes-warn: kreeg [${wM.join(' | ')}]`);
     assert(wM.some(w => w.includes('MSPDI-export: 1 onderbroken taak/taken zonder urenverdeling')), `Z14 MSPDI splits/timephased-warn: kreeg [${wM.join(' | ')}]`);
     assert(wM.some(w => w.includes('MSPDI-export: 1 taak/taken met resume/stop')), `Z14 MSPDI resume/stop-warn: kreeg [${wM.join(' | ')}]`);

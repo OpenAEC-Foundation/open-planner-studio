@@ -347,10 +347,6 @@ export function writeMSPDIWithReport(
     console.warn(`MSPDI-export: ${noteCount} taak-aantekening(en) weggelaten — MSPDI's native <Notes>-element is bewust niet gebruikt (lossy voor de checklist-vorm, §6).`);
   }
 
-  const manualCount = tasks.filter(t => t.manuallyScheduled).length;
-  if (manualCount > 0) {
-    console.warn(`MSPDI-export: ${manualCount} handmatig geplande taak/taken geëxporteerd zonder native <Manual> — MSPDI-lezer kent dat element nog niet (§6).`);
-  }
   const levelingPrecisionCount = tasks.filter(t => t.levelingDelayMinutes != null).length;
   if (levelingPrecisionCount > 0) {
     console.warn(`MSPDI-export: ${levelingPrecisionCount} taak/taken met sub-dag-nivelleervertraging (levelingDelayMinutes) geëxporteerd zonder native <LevelingDelay>/<LevelingDelayFormat> — MSPDI-lezer kent die elementen nog niet (§6).`);
@@ -523,6 +519,7 @@ export function writeMSPDIWithReport(
     lines.push(`${indent(3)}<UID>${uid}</UID>`);
     lines.push(`${indent(3)}<ID>${uid}</ID>`);
     lines.push(`${indent(3)}<Name>${escapeXml(task.name)}</Name>`);
+    if (task.manuallyScheduled) lines.push(`${indent(3)}<Manual>1</Manual>`);
     const mspType = task.workRule
       ? mspFromWorkRule(task.workRule, task.mspTaskType ? (task.effortDriven ?? false) : undefined)
       : task.mspTaskType ? { type: task.mspTaskType, effortDriven: task.effortDriven ?? false } : undefined;
@@ -536,6 +533,10 @@ export function writeMSPDIWithReport(
     }
     lines.push(`${indent(3)}<Start>${dateTimeXmlText(shownStart(task))}</Start>`);
     lines.push(`${indent(3)}<Finish>${dateTimeXmlText(shownFinish(task))}</Finish>`);
+    if (task.manuallyScheduled) {
+      lines.push(`${indent(3)}<ManualStart>${dateTimeXmlText(task.time.scheduleStart)}</ManualStart>`);
+      lines.push(`${indent(3)}<ManualFinish>${dateTimeXmlText(task.time.scheduleFinish)}</ManualFinish>`);
+    }
     lines.push(`${indent(3)}<WBS>${escapeXml(task.wbsCode)}</WBS>`);
     lines.push(`${indent(3)}<OutlineLevel>${depthById.get(task.id) ?? 1}</OutlineLevel>`);
     lines.push(`${indent(3)}<Summary>${isSummary ? 1 : 0}</Summary>`);
