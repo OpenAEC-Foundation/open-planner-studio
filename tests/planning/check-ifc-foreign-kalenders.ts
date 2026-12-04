@@ -17,7 +17,7 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedCalendars } = await import('@/services/ifc/foreign/mergeCalendarVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -102,6 +102,22 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     const expected = guarded.bytes, actual = fast.prepared.bytes;
     const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
     assert.equal(actualIndex.count, expectedIndex.count, scenario);
+    if (scenario === 'werktijd') {
+      const old = scanForeignStep(source.bytes);
+      const row = (index: typeof old, content: Uint8Array, part: number) =>
+        decode.decode(content.subarray(index.entityStart(part), index.end(part)));
+      const period = Array.from({ length: actualIndex.count }, (_, part) => part).find(part => {
+        if (actualIndex.type(part) !== 'IFCTIMEPERIOD') return false;
+        const previous = old.chunkOf(actualIndex.id(part));
+        return previous >= 0 && row(old, source.bytes, previous) !== row(actualIndex, actual, part);
+      });
+      assert.ok(period !== undefined);
+      const retained = row(old, source.bytes, old.chunkOf(actualIndex.id(period)));
+      const omitted = encode.encode(decode.decode(actual).replace(row(actualIndex, actual, period), retained));
+      assert.equal(await matchesPlacedPlanning(actualIndex, actual, source.opened!, input, fast.prepared.literalCalendarIds), true);
+      assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, source.opened!, input, fast.prepared.literalCalendarIds), false,
+        'Een werkblok op de oude uren mag niet onder het nieuwe kalenderbewijs staan.');
+    }
     const remap = new Map<number, string>();
     for (let part = 0; part < actualIndex.count; part++) {
       if (!actualIndex.isEntity(part) || actualIndex.id(part) === expectedIndex.id(part)) continue;

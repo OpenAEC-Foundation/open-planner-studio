@@ -535,6 +535,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, literalIds);
       if (unchanged) entry.payload.isDirty = false;
     });
+    if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
+      runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
+    }
     const refs = savedSource.ifcxReferences;
     const copy = refs && ifcxCopies.get(refs);
     if (unchanged && copy && 'matches' in copy && copy.matches(savedSource)) {
@@ -780,6 +783,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       notifyWriteError(err);
       return false;
+    } finally {
+      if (state.ifcSource?.foreign) runtime.ifcSaveCompute?.finishRename?.(documentId);
     }
   }, () => false);
 
@@ -878,6 +883,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       console.error('Save As failed:', err);
       get().notify(newTargetWriteNotice(err)
         ?? { severity: 'error', messageKey: 'notifications.saveFailed', detail: saveErrorDetail(err) });
+    } finally {
+      if (state.ifcSource?.foreign) runtime.ifcSaveCompute?.finishRename?.(documentId);
     }
   };
 

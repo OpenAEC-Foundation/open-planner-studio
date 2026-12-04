@@ -9,7 +9,7 @@ import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { mergeProjectedIdPlan, writerStepIds } from './mergeWriter';
+import { matchesPlacedPlanning, mergeProjectedIdPlan, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
@@ -282,6 +282,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   if (workPlan < 0 || schedule < 0) return undefined;
   const clockOwner = oldToNew[cached.clockOwner];
   if (clockOwner < 0 || clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory)) return undefined;
+  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, cached.literalCalendarIds)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
