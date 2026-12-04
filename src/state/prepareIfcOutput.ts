@@ -91,8 +91,14 @@ export function prepareDocumentWrite(
   state: GuardState, input: IFCWriteInput, format: DocumentFileFormat, worker?: IfcOutputCompute, planOnly?: PlanOnlyConfirmation,
 ): Promise<IfcOutput> {
   const references = format === 'ifcx' ? state.ifcxReferences : null;
-  return prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
+  const output = prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
     documentSaveCompute(worker, format));
+  return versionGuarded(state.ui.featureFlags, format) ? output.then(encodedOnce) : output;
+}
+
+export function encodedOnce(output: IfcOutput): IfcOutput {
+  if (output.prepared || output.bytes !== undefined) return output;
+  return { ...output, bytes: new TextEncoder().encode(output.content) };
 }
 
 export function planOnlyQuestionApplies(

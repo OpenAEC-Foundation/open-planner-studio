@@ -15,6 +15,7 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { fakeScanWorker } from './fakeScanWorker';
 import { checkVoltooid } from './checkKit';
 import { settledAfterOpen } from './scanNaOpenen';
+import { placedOn, type FileStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 
 installDeterminism();
 await loadStore();
@@ -1202,6 +1203,53 @@ await check('2212 met de flag uit: Ctrl+S en Automatisch opslaan op een BOM-best
     assert.equal(ipc.bytesRead(), read, 'met de flag uit las de app geen byte van het doel');
     assert.deepEqual(errors(store), []);
   } finally { ipc.dispose(); }
+});
+
+await check('na het schrijven: een fijne stempel binnen het eigen schrijven bindt zonder teruglezen; daarbuiten en bij hele seconden vergelijkt de app het doel met de geschreven bytes', async () => {
+  const written = plainBytes(), now = Date.now();
+  const fine = (at: number) => (at % 1000 === 0 ? at - 1 : at);
+  const whole = Math.floor((now - 10_000) / 1000) * 1000;
+  const confirm = async (disk: Uint8Array, at: number, between?: { from: number; to: number }) => {
+    let reads = 0;
+    const stamp: FileStamp = { size: disk.byteLength, key: `proef:${disk.byteLength}:${at}`, at, settled: at % 1000 !== 0 || at <= Date.now() - 2000 };
+    const out: StampOut = {};
+    placedOn(out, { stamp: async () => stamp, bytes: async () => { reads++; return disk; }, ...(between ? { writtenBetween: between } : {}) }, written);
+    return { bound: (await out.later) !== null, reads };
+  };
+  const window = { from: now - 20, to: now + 20 };
+  assert.deepEqual(await confirm(written, fine(now - 3), window), { bound: true, reads: 0 }, 'fijn, binnen het eigen schrijven');
+  assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 3), window), { bound: true, reads: 0 }, 'fijn en binnen het venster: de stempelregel beslist zonder inhoud');
+  assert.deepEqual(await confirm(written, fine(now - 40), window), { bound: true, reads: 1 }, 'fijn, maar vóór het eigen schrijven');
+  assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 40), window), { bound: false, reads: 1 }, 'vóór het eigen schrijven en een andere inhoud');
+  assert.deepEqual(await confirm(written, whole, window), { bound: true, reads: 1 }, 'hele seconde, dezelfde bytes');
+  assert.deepEqual(await confirm(sameSizeChange(written), whole, window), { bound: false, reads: 1 }, 'hele seconde, andere bytes van dezelfde grootte');
+  assert.deepEqual(await confirm(written.subarray(1), fine(now - 3), window), { bound: false, reads: 0 }, 'fijn, maar een andere grootte');
+  assert.deepEqual(await confirm(written, fine(now - 3)), { bound: true, reads: 1 }, 'zonder venster (pad): de bytecontrole blijft');
+});
+
+await check('Ctrl+S met tekstuitvoer: de app zet de tekst één keer om en schrijft, hasht en bewaart precies die bytes', async () => {
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  edit(store);
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle), encode = TextEncoder.prototype.encode;
+  const encoded: Uint8Array[] = [], hashed: unknown[] = [];
+  TextEncoder.prototype.encode = function (this: TextEncoder, input?: string) {
+    const out = encode.call(this, input);
+    if (out.byteLength > 50_000) encoded.push(out);
+    return out;
+  };
+  Object.defineProperty(subtle, 'digest', { configurable: true, value: (...args: Parameters<SubtleCrypto['digest']>) => { hashed.push(args[1]); return digest(...args); } });
+  try {
+    assert.equal(await ctrlS(store), true);
+    await settled();
+  } finally {
+    TextEncoder.prototype.encode = encode;
+    Reflect.deleteProperty(subtle, 'digest');
+  }
+  assert.equal(encoded.length, 1, `één omzetting van de geschreven tekst, niet ${encoded.length}`);
+  assert.ok(hashed.includes(encoded[0]), 'de hash rekent op de omgezette bytes zelf');
+  assert.deepEqual(onHandle(handle), print(encoded[0]), 'op schijf staan die bytes');
+  assert.deepEqual(known(store), print(encoded[0]), 'de bekende versie is die van die bytes');
 });
 
 rmSync(dir, { recursive: true, force: true });

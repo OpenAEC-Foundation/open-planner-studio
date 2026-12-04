@@ -27,6 +27,7 @@ export interface StampOut {
 export interface WrittenTarget {
   stamp(): Promise<FileStamp | null>;
   bytes(): Promise<Uint8Array>;
+  readonly writtenBetween?: { readonly from: number; readonly to: number };
 }
 
 interface StampedVersion {
@@ -156,6 +157,10 @@ async function confirmWritten(target: WrittenTarget, written: Uint8Array | strin
   const quiet = () => generation === writtenStampGeneration && opens === opensStarted;
   let stamp = await target.stamp();
   if (stamp?.at == null) return null;
+  const ownWrite = target.writtenBetween;
+  if (ownWrite && fineStamp(stamp.at) && stamp.at >= ownWrite.from && stamp.at <= ownWrite.to) {
+    return stamp.settled && stamp.size === writtenLength(written) && quiet() ? stamp : null;
+  }
   if (!fineStamp(stamp.at)) {
     const wait = Math.min(stamp.at + STAMP_TICK_MS + 1 - Date.now(), STAMP_TICK_MS + 1);
     if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
@@ -167,6 +172,9 @@ async function confirmWritten(target: WrittenTarget, written: Uint8Array | strin
   if (!stamp?.settled || stamp.size !== ours.byteLength || !quiet()) return null;
   return sameBytes(await target.bytes(), ours) && quiet() ? stamp : null;
 }
+
+const writtenLength = (written: Uint8Array | string): number =>
+  typeof written === 'string' ? new TextEncoder().encode(written).byteLength : written.byteLength;
 
 export function placedOn(out: StampOut, target: WrittenTarget, written: Uint8Array | string): void {
   out.later = stampOfWritten(target, written);

@@ -1468,9 +1468,9 @@ const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoor
 const PLAIN_SAVE_CALLS: Record<'aan, onbekend' | 'aan, zelf geschreven' | 'uit', string[]> = {
   'aan, onbekend': ['plugin:fs|open <map>/model.ifc', 'plugin:fs|read ', 'plugin:fs|read ', 'plugin:fs|seek ', 'plugin:fs|read ',
     'plugin:fs|read ', 'plugin:resources|close ',
-    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
   'aan, zelf geschreven': ['plugin:fs|stat <map>/model.ifc', 'plugin:fs|read_file <map>/model.ifc',
-    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
   uit: ['plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
 };
 const placedCalls = (calls: string[]): string[] => {
@@ -1485,7 +1485,7 @@ const sameSaveCalls = (calls: string[], expected: string[], overlapping: boolean
   if (!overlapping) return assert.deepEqual(seen, expected, JSON.stringify(seen));
   assert.deepEqual([...seen].sort(), [...expected].sort(), JSON.stringify(seen));
   assert.equal(seen.at(-1), expected.at(-1), JSON.stringify(seen));
-  assert(seen.indexOf('plugin:fs|lstat <map>/model.ifc') < seen.indexOf('plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp'), JSON.stringify(seen));
+  assert(seen.indexOf('plugin:fs|lstat <map>/model.ifc') < seen.indexOf('plugin:fs|write_file <map>/save-<id>.ops-save.tmp'), JSON.stringify(seen));
 };
 for (const flag of [true, false]) {
   await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan: na openen en op een zelf geschreven versie alleen de toets van de bekende versie, gelijk met de lstat en vóór het schrijven; zonder bekende versie de route van main (de doelscan)' : 'uit: dezelfde route en dezelfde aanroepen aan de bestandsrand als main'}`, async () => {

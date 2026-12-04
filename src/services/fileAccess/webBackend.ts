@@ -218,8 +218,9 @@ export async function saveDataDialogWeb(
         ...(opts?.preferDownloads ? { startIn: 'downloads' as const } : {}),
       });
       if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
+      const from = opts?.stampOut ? Date.now() : 0;
       if (!(await writeThroughHandle(handle, data, opts?.refuseBeforePlace))) return null;
-      if (opts?.stampOut) verifiedHandleStamp(opts.stampOut, handle, data);
+      if (opts?.stampOut) verifiedHandleStamp(opts.stampOut, handle, data, from);
       return { ref: { kind: 'handle', handle }, name: handle.name };
     } catch (err) {
       if (isAbort(err)) return null;
@@ -252,16 +253,19 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
   return (await handle.requestPermission?.(opts)) === 'granted';
 }
 
-function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: FileData): void {
+function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: FileData, from: number): void {
   let file: File | undefined;
   placedOn(out, {
     stamp: async () => handleStamp(file = await handle.getFile()),
     bytes: async () => new Uint8Array(await (file ?? await handle.getFile()).arrayBuffer()),
+    writtenBetween: { from, to: Date.now() },
   }, data);
 }
 
-const stampAfterWrite = (handle: FileSystemFileHandle, data: FileData, written: boolean, stampOut?: StampOut | null): boolean => {
-  if (written && stampOut) verifiedHandleStamp(stampOut, handle, data);
+const stampAfterWrite = (
+  handle: FileSystemFileHandle, data: FileData, written: boolean, from: number, stampOut?: StampOut | null,
+): boolean => {
+  if (written && stampOut) verifiedHandleStamp(stampOut, handle, data, from);
   return written;
 };
 
@@ -273,7 +277,8 @@ export async function saveToRefWeb(
   const { handle } = ref;
   try {
     if (!writeGranted && !(await readwriteGranted(handle))) return false;
-    return stampAfterWrite(handle, data, await writeThroughHandle(handle, data, refuseBeforePlace), stampOut);
+    const from = stampOut ? Date.now() : 0;
+    return stampAfterWrite(handle, data, await writeThroughHandle(handle, data, refuseBeforePlace), from, stampOut);
   } catch (err) {
     if (!isAbort(err) && !isPlatformRefusal(err)) throw err;
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;
@@ -295,7 +300,8 @@ export async function saveToRefWithoutPromptWeb(
 ): Promise<boolean> {
   if (!await canWriteToRefWithoutPromptWeb(ref) || ref.kind !== 'handle') return false;
   try {
-    return stampAfterWrite(ref.handle, data, await writeThroughHandle(ref.handle, data, refuseBeforePlace), stampOut);
+    const from = stampOut ? Date.now() : 0;
+    return stampAfterWrite(ref.handle, data, await writeThroughHandle(ref.handle, data, refuseBeforePlace), from, stampOut);
   } catch (err) {
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;
     return false;

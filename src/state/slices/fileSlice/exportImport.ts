@@ -51,7 +51,7 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
-import { bomMark, computeForDocument, planOnlyQuestionApplies } from '../../prepareIfcOutput';
+import { bomMark, computeForDocument, encodedOnce, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
@@ -1107,9 +1107,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         case 'ifc':
         default:
           {
-            const written = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
+            const output = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
               computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
-            if (!written) return { ok: true, warnings: [], cancelled: true };
+            if (!output) return { ok: true, warnings: [], cancelled: true };
+            const written = ifcForeignContentEnabled(state.ui.featureFlags) ? encodedOnce(output) : output;
             preparedExport = written.prepared;
             payload = written.prepared ? written.prepared.bytes : writerData(written);
             exportedLiteral = written.literalCalendarIds;
@@ -1219,9 +1220,11 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');
       if (planOnly === null) return { ok: true, warnings: [], cancelled: true };
-      const project = await prepareAppIfcWrite(state, buildExportIFCInput(state, 'planOnly'), planOnly, undefined,
+      const output = await prepareAppIfcWrite(state, buildExportIFCInput(state, 'planOnly'), planOnly, undefined,
         computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
-      if (!project || project.prepared) return { ok: true, warnings: [], cancelled: true };
+      if (!output || output.prepared) return { ok: true, warnings: [], cancelled: true };
+      const project = ifcForeignContentEnabled(state.ui.featureFlags) ? encodedOnce(output) : output;
+      if (project.prepared) return { ok: true, warnings: [], cancelled: true };
       const projectData = writerData(project);
       const base = suggestedFileBase(state);
       const { refuseTarget, refuseBeforePlace } = exportTargetChecks(state);
