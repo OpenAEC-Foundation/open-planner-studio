@@ -103,7 +103,7 @@ export interface IfcReadOptions {
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
-  scanFactsOut?: { value?: ReaderScanFacts };
+  scanFactsOut?: { value?: () => ReaderScanFacts };
 }
 
 export interface StepIdsOut {
@@ -188,12 +188,16 @@ export function readIFC(
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  const derivedLiteral = options.scanFactsOut && !stepQuotes ? literalStepIdsFromEntities(entities) : undefined;
-  if (options.scanFactsOut && !derivedLiteral) throw new ReaderScanFactsUnknown();
-  if (derivedLiteral) options = { ...options, literalStepIds: derivedLiteral };
+  const scanFactsOut = options.scanFactsOut;
+  if (scanFactsOut && stepQuotes) throw new ReaderScanFactsUnknown();
+  let literalFacts: ReadonlySet<string> | undefined;
   if (content.includes('\\')) {
     const literalByDefault = !stringsAreStepEncoded(entities);
-    const literalStepIds = options.literalStepIds;
+    if (scanFactsOut && literalByDefault) {
+      literalFacts = literalStepIdsFromEntities(entities);
+      if (!literalFacts) throw new ReaderScanFactsUnknown();
+    }
+    const literalStepIds = literalFacts ?? options.literalStepIds;
     if (literalStepIds || stepQuotes || !literalByDefault) {
       const isLiteralText = (id: string, key: string): boolean => literalStepIds
         ? literalStepIds.has(id) || literalStepIds.has(key)
@@ -205,14 +209,7 @@ export function readIFC(
   for (const e of entities) {
     entityMap.set(e.id, e);
   }
-  let derivedOutside: Set<string> | undefined;
-  if (options.scanFactsOut && derivedLiteral) {
-    const planning = planningTaskStepIdsFromEntities(entities, entityMap);
-    if (!planning) throw new ReaderScanFactsUnknown();
-    options.scanFactsOut.value = { literalStepIds: derivedLiteral, literalStepQuotes: literalStrings, planningTaskStepIds: planning.selected };
-    options = { ...options, planningTaskStepIds: planning.selected, projectDataInSettings: false };
-    derivedOutside = planning.outside;
-  }
+  if (scanFactsOut && settingsCarryProjectData(entities, entityMap)) throw new ReaderScanFactsUnknown();
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
@@ -233,13 +230,18 @@ export function readIFC(
   const recordedSourceFormat = ownAuthored ? extractRecordedSourceFormat(entities, entityMap) : undefined;
   const recoveryForeignSource = ownAuthored ? extractRecoveryForeignSource(entities, entityMap) : undefined;
   const calendar = extractCalendar(entities, entityMap);
-  const baselineTaskStepIds = derivedOutside ?? (options.planningTaskStepIds
+  const baselineTaskStepIds = options.planningTaskStepIds
     ? tasksOutsideSelection(entities, options.planningTaskStepIds)
-    : collectBaselineTaskStepIds(entities));
+    : collectBaselineTaskStepIds(entities, scanFactsOut ? entityMap : undefined);
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds } = extractTasks(
     entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
   );
+  if (scanFactsOut) {
+    scanFactsOut.value = () => ({
+      literalStepIds: literalFacts ?? new Set(), literalStepQuotes: literalStrings, planningTaskStepIds: new Set(taskStepIdMap.keys()),
+    });
+  }
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
   );
@@ -1216,7 +1218,7 @@ function extractProject(
 
   let author = '';
   let company = '';
-  const preferProjectOwner = options.planningTaskStepIds !== undefined;
+  const preferProjectOwner = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
   const ownOwner = (object: StepEntity | undefined): StepEntity | undefined => {
     const history = entityMap.get(parseRef(object?.args[1] ?? '') ?? '');
     if (history?.type !== 'IFCOWNERHISTORY') return undefined;
@@ -3252,38 +3254,23 @@ function literalStepIdsFromEntities(entities: readonly StepEntity[]): Set<string
   return !hasApplication && opsPset ? new Set(entities.map(e => e.id)) : new Set();
 }
 
-function planningTaskStepIdsFromEntities(
-  entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>,
-): { selected: Set<string>; outside: Set<string> } | undefined {
-  const projectDataNames: ReadonlySet<string> = new Set([PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription]);
-  const settingsName = PSET.ProjectSettings, quotedSettingsName = `'${PSET.ProjectSettings}'`;
-  const baseline = new Set<string>();
-  const live: StepEntity[] = [];
-  const tasks: string[] = [];
-  for (const e of entities) {
-    if (e.type === 'IFCTASK') tasks.push(e.id);
-    else if (e.type === 'IFCWORKSCHEDULE') {
-      if (isBaselineWorkControl(e.args)) baseline.add(e.id); else live.push(e);
-    } else if (e.type === 'IFCPROPERTYSET' && (e.args[2] === quotedSettingsName || e.args[2] === settingsName)) {
-      for (const ref of parseRefs(e.args[4] || '')) {
-        const prop = entityMap.get(ref);
-        if (prop?.type === 'IFCPROPERTYSINGLEVALUE' && projectDataNames.has(stripQuotes(prop.args[0] || ''))) return undefined;
-      }
+function settingsCarryProjectData(entities: StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): boolean {
+  for (const pset of propertySetsNamed(entities, PSET.ProjectSettings)) {
+    for (const ref of parseRefs(pset.args[4] || '')) {
+      const prop = entityMap.get(ref);
+      if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+      const name = stripQuotes(prop.args[0] || '');
+      if (name === PROP.ProjectSettings.ProjectName || name === PROP.ProjectSettings.ProjectDescription) return true;
     }
   }
-  const ownOrigin = (schedule: StepEntity): boolean => {
-    const history = entityMap.get(parseRef(schedule.args[1] || '') ?? '');
-    if (history?.type !== 'IFCOWNERHISTORY') return false;
-    const app = entityMap.get(parseRef(history.args[1] || '') ?? '');
-    return app?.type === 'IFCAPPLICATION' && ifcSlotText(app.args[3]) === 'OPS';
-  };
-  const excluded = baseline.size > 0 && live.length > 0
-    ? baselineTreeOutsideLive(entities, baseline, new Set(live.map(e => e.id)), live.some(ownOrigin))
-    : new Set<string>();
-  const selected = new Set<string>();
-  const outside = new Set<string>();
-  for (const id of tasks) (excluded.has(id) ? outside : selected).add(id);
-  return { selected, outside };
+  return false;
+}
+
+function ownOriginSchedule(schedule: StepEntity | undefined, entityMap: ReadonlyMap<string, StepEntity>): boolean {
+  const history = entityMap.get(parseRef(schedule?.args[1] || '') ?? '');
+  if (history?.type !== 'IFCOWNERHISTORY') return false;
+  const app = entityMap.get(parseRef(history.args[1] || '') ?? '');
+  return app?.type === 'IFCAPPLICATION' && ifcSlotText(app.args[3]) === 'OPS';
 }
 
 function tasksOutsideSelection(entities: StepEntity[], selected: ReadonlySet<string>): Set<string> {
@@ -3292,14 +3279,15 @@ function tasksOutsideSelection(entities: StepEntity[], selected: ReadonlySet<str
   return out;
 }
 
-function collectBaselineTaskStepIds(entities: StepEntity[]): Set<string> {
+function collectBaselineTaskStepIds(entities: StepEntity[], ownLiveFrom?: ReadonlyMap<string, StepEntity>): Set<string> {
   const baselineSchedIds = new Set<string>();
   const liveSchedIds = new Set<string>();
   for (const e of entities) {
     if (e.type === 'IFCWORKSCHEDULE') (isBaselineWorkControl(e.args) ? baselineSchedIds : liveSchedIds).add(e.id);
   }
   if (baselineSchedIds.size === 0 || liveSchedIds.size === 0) return new Set();
-  return baselineTreeOutsideLive(entities, baselineSchedIds, liveSchedIds, false);
+  const ownLive = !!ownLiveFrom && [...liveSchedIds].some(id => ownOriginSchedule(ownLiveFrom.get(id), ownLiveFrom));
+  return baselineTreeOutsideLive(entities, baselineSchedIds, liveSchedIds, ownLive);
 }
 
 function baselineTreeOutsideLive(

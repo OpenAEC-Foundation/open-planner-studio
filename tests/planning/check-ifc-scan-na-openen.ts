@@ -19,6 +19,8 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { installDeterminism } from './ifcPariteitKern';
+import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -436,6 +438,58 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
     await releaseScans();
     await store.getState().ifcSourceOf(store.getState().activeDocumentId);
   } finally { subtle.digest = digest; }
+}
+
+{
+  const reseed = installDeterminism();
+  type Moment = 'na de belofte' | 'in het venster';
+  type Action = 'Opslaan' | 'tabwissel en Opslaan' | 'sluiten met Opslaan';
+  const settle = async (store: Store) => { await releaseScans(); await untilAllSourcesSettled(store.getState); };
+  async function written(bytes: Uint8Array, action: Action, moment: Moment): Promise<{ bytes: string; during: number; closed: boolean }> {
+    reseed(0x1540);
+    const { store, handle } = await opened(bytes, 'venster.ifc');
+    const id = store.getState().activeDocumentId;
+    const tracker = new RecoveryDeltaTracker();
+    const unregister = registerRecoveryFlush(async () => {
+      const { state, docs } = await store.getState().settledOpenDocuments();
+      await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id: doc, payload }) => recoverySourceDocument(doc, payload, true)));
+    });
+    rename(store, 'Bewerkt in het venster');
+    if (action === 'tabwissel en Opslaan') {
+      store.getState().newDocument();
+      store.getState().switchDocument(id);
+    }
+    if (moment === 'na de belofte') await settle(store);
+    let saving: Promise<unknown>;
+    if (action === 'sluiten met Opslaan') {
+      store.getState().requestCloseDocument(id);
+      saving = createCloseDocumentDialogActions({
+        pendingId: id, getActiveDocumentId: () => store.getState().activeDocumentId,
+        switchDocument: next => store.getState().switchDocument(next),
+        closeDocument: (doc, options) => store.getState().closeDocumentAfterSaves(doc, options),
+        saveFile: () => store.getState().saveFileForDocument(id),
+        clearPending: () => store.getState().setUI({ pendingCloseDocId: null }),
+        restoreOpenerFocus: () => {}, onSavePendingChange: () => {},
+      }).save();
+    } else saving = store.getState().saveFile();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const during = moment === 'in het venster' ? handle.writes : 0;
+    if (moment === 'in het venster') await settle(store);
+    await saving;
+    unregister();
+    return { bytes: text(handle.box.bytes), during, closed: !store.getState().documents.some(document => document.id === id) };
+  }
+  for (const [label, bytes] of [['met vreemd deel', FOREIGN], ['gewoon', PLAIN]] as const) {
+    for (const action of ['Opslaan', 'tabwissel en Opslaan', 'sluiten met Opslaan'] as const) {
+      const after = await written(bytes, action, 'na de belofte');
+      const inWindow = await written(bytes, action, 'in het venster');
+      check(`${label}: ${action} direct na openen schrijft niets zolang de uitgestelde lezing loopt`, inWindow.during === 0, `${inWindow.during} keer`);
+      check(`${label}: ${action} direct na openen schrijft dezelfde bytes als na de uitgestelde lezing`,
+        inWindow.bytes === after.bytes && after.bytes.includes('Bewerkt in het venster') && (bytes !== FOREIGN || after.bytes.includes(FOREIGN_MARK))
+          && inWindow.closed === (action === 'sluiten met Opslaan') && after.closed === inWindow.closed,
+        `${inWindow.bytes.length} tegen ${after.bytes.length} tekens, gesloten ${inWindow.closed}/${after.closed}`);
+    }
+  }
 }
 
 clearTimeout(watchdog);

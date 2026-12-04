@@ -97,17 +97,20 @@ export interface TextAhead {
   readonly grammar: StepFileGrammar;
 }
 
-function decodeAhead(bytes: Uint8Array): { text: string; utf8: boolean } {
+function validUtf8(bytes: Uint8Array, text: string): boolean {
+  if (!text.includes('\uFFFD')) return true;
   try {
-    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), utf8: true };
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return true;
   } catch {
-    return { text: new TextDecoder('utf-8').decode(bytes), utf8: false };
+    return false;
   }
 }
 
 export function readAhead(bytes: Uint8Array): TextAhead {
-  const decoded = decodeAhead(bytes);
-  return { ...decoded, grammar: readStepGrammar(decoded.text, undefined, true) };
+  const text = new TextDecoder('utf-8').decode(bytes);
+  let utf8: boolean | undefined;
+  return { text, get utf8() { return utf8 ??= validUtf8(bytes, text); }, grammar: readStepGrammar(text, undefined, true) };
 }
 
 const usableGrammar = (ahead: TextAhead | undefined, text: string): StepFileGrammar | undefined =>
@@ -122,7 +125,7 @@ export interface ReadBeforeScan {
   readonly result: ImportResult;
   readonly stepIds: () => Readonly<Record<string, string>>;
   readonly unusedAssignmentKeysOut: Map<string, string[]>;
-  readonly facts: ReaderScanFacts;
+  readonly facts: () => ReaderScanFacts;
 }
 
 export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opts: IfcBytesRouteOptions): Promise<ReadBeforeScan | undefined> {
@@ -132,12 +135,15 @@ export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opt
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) return undefined;
   const stepIdsOut: StepIdsOut = {};
   const unusedAssignmentKeysOut = new Map<string, string[]>();
-  const scanFactsOut: { value?: ReaderScanFacts } = {};
+  const scanFactsOut: { value?: () => ReaderScanFacts } = {};
   try {
     const result = await readIFCWithXerReconstruction(ahead.text, labels, {
       ...xerOptions(opts), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut,
     });
-    return scanFactsOut.value ? { result, stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut, facts: scanFactsOut.value } : undefined;
+    const derive = scanFactsOut.value;
+    if (!derive) return undefined;
+    let facts: ReaderScanFacts | undefined;
+    return { result, stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut, facts: () => (facts ??= derive()) };
   } catch {
     return undefined;
   }
@@ -170,9 +176,10 @@ export function readFitsScan(early: ReadBeforeScan, scan: ForeignScanResult, tex
 }
 
 function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult, text: string): boolean {
-  return sameIds(early.facts.planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks))
-    && (!text.includes('\\') || (sameIds(early.facts.literalStepIds, literalChunkStepIds(scan))
-      && early.facts.literalStepQuotes === scan.literalQuotes && !scan.literalQuoteOverrides));
+  const facts = early.facts();
+  return sameIds(facts.planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks))
+    && (!text.includes('\\') || (sameIds(facts.literalStepIds, literalChunkStepIds(scan))
+      && facts.literalStepQuotes === scan.literalQuotes && !scan.literalQuoteOverrides));
 }
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */

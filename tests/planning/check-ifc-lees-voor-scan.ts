@@ -169,8 +169,9 @@ for (const path of files) {
   const { text, early: read } = await early(bytes);
   if (!read) { unknown++; continue; }
   const fromScan = readerOptions(scan);
-  if (!sameSet(read.facts.planningTaskStepIds, fromScan.planningTaskStepIds)) mismatches.push(`${name}: planningstaken`);
-  if (!sameSet(read.facts.literalStepIds, fromScan.literalStepIds)) mismatches.push(`${name}: letterlijke tekst`);
+  const facts = read.facts();
+  if (!sameSet(facts.planningTaskStepIds, fromScan.planningTaskStepIds)) mismatches.push(`${name}: planningstaken`);
+  if (text.includes('\\') && !sameSet(facts.literalStepIds, fromScan.literalStepIds)) mismatches.push(`${name}: letterlijke tekst`);
   if (scan.counts.V === 0) {
     const reference = await referenceRead(text, scan);
     if (comparable(read.result) !== comparable(reference.result)) mismatches.push(`${name}: lezing ${firstDifference(JSON.parse(comparable(read.result)), JSON.parse(comparable(reference.result)))}`);
@@ -212,6 +213,28 @@ const projectData = new TextDecoder().decode(readFileSync(join(repo, 'tests/plan
 const projectDataFacts = await readIFCWithXerReconstruction(projectData, {}, { scanFactsOut: {} }).then(() => 'gelezen', (error: unknown) => error);
 check('de lezer leidt de planningstaken niet zelf af met projectgegevens in de instellingen',
   projectDataFacts instanceof ReaderScanFactsUnknown, String(projectDataFacts));
+{
+  const Decoder = globalThis.TextDecoder;
+  let strict = 0;
+  globalThis.TextDecoder = class extends Decoder {
+    constructor(label?: string, options?: TextDecoderOptions) { super(label, options); if (options?.fatal) strict++; }
+  } as typeof TextDecoder;
+  const strictAfter = (bytes: Uint8Array) => {
+    strict = 0;
+    const ahead = readAhead(bytes);
+    const atRead = strict;
+    return { atRead, utf8: ahead.utf8, asked: strict };
+  };
+  const at = exampleText.indexOf("'", exampleText.indexOf('IFCPROJECT')) + 1;
+  const invalid = new Uint8Array([...encode(exampleText.slice(0, at)), 0xff, ...encode(exampleText.slice(at))]);
+  const replacement = encode(`${exampleText.slice(0, at)}\uFFFD${exampleText.slice(at)}`);
+  const plain = strictAfter(example), broken = strictAfter(invalid), literal = strictAfter(replacement);
+  globalThis.TextDecoder = Decoder;
+  check('vooruit lezen decodeert niet strikt; zonder U+FFFD in de tekst is UTF-8 zonder strikte decodering bewezen',
+    plain.atRead === 0 && plain.utf8 && plain.asked === 0, JSON.stringify(plain));
+  check('ongeldige UTF-8 blijkt pas bij de vraag, met één strikte decodering', broken.atRead === 0 && !broken.utf8 && broken.asked === 1, JSON.stringify(broken));
+  check('een geldig geschreven U+FFFD blijft geldige UTF-8', literal.atRead === 0 && literal.utf8 && literal.asked === 1, JSON.stringify(literal));
+}
 const budget = readAhead(example);
 budget.grammar.releaseInstances();
 check('geen lezing vóór de scan zonder vastgelegde instanties (budget op)', await readBeforeScan(budget, {}, {}) === undefined);
