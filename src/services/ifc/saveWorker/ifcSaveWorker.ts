@@ -243,7 +243,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const stopRenamePreparation = () => {
     const transport = preparingRename?.transport;
     preparingRename = undefined;
-    if (transport) stopIfCurrent(transport, stoppedError());
+    if (transport && connection?.transport === transport) retireMerge();
   };
   const wireJob = (job: IfcSaveJob, delta: InputDelta | null, document: string | undefined): IfcSaveWireJob => {
     if (job.kind === 'merge') return !reuseMergeSource || document === undefined || !job.checkRename ? job : { ...job, document };
