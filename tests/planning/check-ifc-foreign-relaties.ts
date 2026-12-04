@@ -16,9 +16,9 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
-const { writeVerifiedRelations } = await import('@/services/ifc/foreign/mergeRelationVerification');
+const { matchesWrittenRelationKinds, writeVerifiedRelations } = await import('@/services/ifc/foreign/mergeRelationVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
@@ -85,6 +85,26 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
   assert.deepEqual(reopened.ifcSource?.stepIds, guardedReopened.ifcSource?.stepIds);
   assert.deepEqual(fast!.prepared.source.stepIds, guarded.source.stepIds);
   const publicIndex = scanForeignStep(actual), placed = fast!.index.data;
+  if (scenario === 'type' || scenario === 'dagvertraging') {
+    const originalIndex = scanForeignStep(bytes);
+    const step = String(source.stepIds[`seq:${originalId}`]);
+    const previous = originalIndex.chunkOf(step), current = publicIndex.chunkOf(step);
+    const originalRow = decode.decode(bytes.subarray(originalIndex.entityStart(previous), originalIndex.end(previous)));
+    const writtenRow = decode.decode(actual.subarray(publicIndex.entityStart(current), publicIndex.end(current)));
+    assert.notEqual(writtenRow, originalRow);
+    const omitted = encode.encode(decode.decode(actual).replace(writtenRow, originalRow));
+    const incomplete = scanForeignStep(omitted);
+    if (scenario === 'type') {
+      const verify = (candidate: typeof publicIndex) => matchesWrittenRelationKinds(source, originalIndex, cached, intent.edit,
+        part => candidate.argTokens(candidate.chunkOf(originalIndex.id(part))), date);
+      assert.equal(verify(publicIndex), true);
+      assert.equal(verify(incomplete), false, 'Het oude relatietype krijgt geen bewijs voor het nieuwe type.');
+    } else {
+      assert.equal(await matchesPlacedPlanning(publicIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
+      assert.equal(await matchesPlacedPlanning(incomplete, omitted, opened, input, fast!.prepared.literalCalendarIds), false,
+        'De oude relatie zonder de nieuwe vertraging krijgt geen plaatsingsbewijs.');
+    }
+  }
   const scanned = stepIndexData(publicIndex);
   for (const key of ['kind', 'start', 'end', 'entStart', 'idNum', 'outOff', 'outTarget', 'outArg', 'inOff', 'inSource', 'inArg'] as const) {
     assert.deepEqual(placed[key], scanned[key], `${scenario} indexveld ${key}`);

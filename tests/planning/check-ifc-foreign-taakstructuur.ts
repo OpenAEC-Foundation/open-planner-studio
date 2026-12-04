@@ -19,7 +19,7 @@ const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { reorderNativeTaskRows } = await import('@/services/ifc/foreign/mergeTaskReorder');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedTaskStructure } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { projectSparseTaskStructure } = await import('@/services/ifc/foreign/mergeTaskSparseProjection');
@@ -111,6 +111,23 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   }
   const placedIndex = new StepIndex({ ...placed, bytes: actual });
   for (let i = 0; i < publicIndex.count; i++) assert.equal(placedIndex.type(i), publicIndex.type(i));
+  if (scenario === 'verplaatsen') {
+    const oldIndex = new StepIndex({ ...cached.data, bytes });
+    const parent = oldIndex.chunkOf(String(source.stepIds[`task:${summary.id}`]));
+    const nests = Array.from({ length: oldIndex.inEnd(parent) - oldIndex.inStart(parent) }, (_, i) => oldIndex.inStart(parent) + i)
+      .find(ref => oldIndex.inArg(ref) === 4 && oldIndex.type(oldIndex.inSource(ref)) === 'IFCRELNESTS');
+    assert.ok(nests !== undefined);
+    const group = oldIndex.inSource(nests);
+    const current = placedIndex.chunkOf(oldIndex.id(group));
+    const row = (index: InstanceType<typeof StepIndex>, content: Uint8Array, part: number) =>
+      decode.decode(content.subarray(index.entityStart(part), index.end(part)));
+    const previous = row(oldIndex, bytes, group), moved = row(placedIndex, actual, current);
+    assert.notEqual(previous, moved);
+    const omitted = encode.encode(decode.decode(actual).replace(moved, previous));
+    assert.equal(await matchesPlacedPlanning(placedIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
+    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds), false,
+      'De oude nesten-volgorde mag niet onder het nieuwe structuur-bewijs staan.');
+  }
   if (scenario === 'verwijderen') {
     const linked = Object.entries(source.stepIds).find(([id, step]) => id.startsWith('task:') && String(step) === stepTask)![0].slice(5);
     store.getState().deleteTask(linked);
