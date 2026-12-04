@@ -108,8 +108,8 @@ try {
       clock();
       const document = 'klokproef', mirrors = new WorkerMirrors();
       await handleIfcSaveRequest({ id: 1, scanOpen: bytes }, mirrors);
-      await handleIfcSaveRequest({ id: 2, prepareRename: { document, source, opening: 1 } }, mirrors);
-      assert.equal(mirrors.renames.get(document)?.mergeSourceScan?.sha256, source.sha256);
+      await handleIfcSaveRequest({ id: 2, bindOpening: { document, source, opening: 1 } }, mirrors);
+      assert.equal(mirrors.sourceScans.get(document)?.sha256, source.sha256);
       clock('eerste-grens');
       const cache = StepIndex.prototype.cachePlanningArgs;
       let productionIndexes = 0, oracleIndexes = 0;

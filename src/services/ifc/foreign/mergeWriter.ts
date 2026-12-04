@@ -439,7 +439,6 @@ type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') =
 
 export interface MergeWriteOptions {
   readonly checkRename: true;
-  readonly prepareRenameBaseline?: true;
   readonly workerInput?: true;
   readonly authenticatedOpening?: true;
   readonly writeClock?: number;
@@ -561,7 +560,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   if (!rename?.authenticatedOpening || !sourceScan) assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
-  if (!rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
+  if (source.opened && sameWrittenPlanning(input, source.opened)) {
     if (rename && !probe && await precomputeSha256(source.bytes) !== source.sha256) {
       throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
     }
@@ -584,8 +583,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const sid = (chunk: number) => Number(index.id(chunk));
   const label = (chunk: number) => `${index.type(chunk)} #${index.id(chunk)}`;
   const opened = source.opened;
-  const normalizeOwnedPlanning = !!(opened && rename && !rename.prepareRenameBaseline && !source.sourceSlots?.size && !input.recordedSourceFormat);
-  const firstModelPlan = !!(rename && !rename.prepareRenameBaseline && source.buildingModel && opened?.tasks.length === 0 && cls.counts.P === 0);
+  const normalizeOwnedPlanning = !!(opened && rename && !source.sourceSlots?.size && !input.recordedSourceFormat);
+  const firstModelPlan = !!(rename && source.buildingModel && opened?.tasks.length === 0 && cls.counts.P === 0);
   const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
     && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
   const projectCalendarId = input.calendar.id;

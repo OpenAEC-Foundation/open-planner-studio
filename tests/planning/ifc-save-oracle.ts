@@ -62,17 +62,17 @@ async function prepareSource(source: IfcSource) {
   const request = await handleIfcSaveRequest({ id: 1, scanOpen: source.bytes }, mirrors);
   assert('openScan' in request.response && request.response.openScan.ok);
   const ready = await handleIfcSaveRequest({
-    id: 2, prepareRename: { document, source, opening: 1, onlyWritten: true },
+    id: 2, bindOpening: { document, source, opening: 1 },
   }, mirrors);
-  assert('renameReady' in ready.response);
-  const opened = mirrors.renames.get(document);
-  assert(opened?.mergeSourceScan);
-  return { mirrors, opened: { ...opened } };
+  assert('openingProof' in ready.response);
+  const opened = mirrors.sourceScans.get(document);
+  assert(opened);
+  return { mirrors, opened };
 }
 
 async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>) {
   const { mirrors, opened } = prepared;
-  mirrors.renames.set(document, { ...opened });
+  mirrors.sourceScans.set(document, opened);
   const { response } = await handleIfcSaveRequest({
     id: 3, job: { kind: 'merge', document, source, input: { ...input, writeMode: 'merge' }, checkRename: true, keepRenameCandidate: true },
   }, mirrors);

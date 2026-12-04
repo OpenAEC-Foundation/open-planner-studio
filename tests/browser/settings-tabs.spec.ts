@@ -268,7 +268,7 @@ async function reloadSettingsApp(page: Page): Promise<void> {
 
 type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
 type SaveWorkerTrace = { url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean;
-  posts: SaveWorkerPost[]; mergeRequests: number; reusableIndex: boolean };
+  posts: SaveWorkerPost[]; mergeRequests: number };
 
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
@@ -506,15 +506,14 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         super(url, options);
         if (!String(url).includes('ifcSave.worker')) return;
         const entry: SaveWorkerTrace = { url: String(url), type: options?.type, messages: [], terminated: false, posts: [],
-          mergeRequests: 0, reusableIndex: false };
+          mergeRequests: 0 };
         log.push(entry);
         entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
-          const data = event.data as { started?: true; result?: { kind?: string; bytes?: Uint8Array;
-            prepared?: { source: { renameProof?: object } } }; mirrorMissing?: true; renameReady?: boolean; renameMissing?: true };
+          const data = event.data as { started?: true; result?: { kind?: string; bytes?: Uint8Array };
+            mirrorMissing?: true; renameMissing?: true };
           entry.messages.push(data.started ? 'started' : data.result ? `result:${data.result.kind}`
-            : data.mirrorMissing ? 'mirrorMissing' : data.renameReady !== undefined ? 'renameReady' : data.renameMissing ? 'renameMissing' : 'error');
-          if (data.renameReady || data.result?.prepared?.source.renameProof) entry.reusableIndex = true;
+            : data.mirrorMissing ? 'mirrorMissing' : data.renameMissing ? 'renameMissing' : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if (data.result?.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
         });
@@ -598,7 +597,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(worker.type, label).toBe('module');
     expect(worker.messages, label).toContain('started');
     expect(message, label).toMatch(answer);
-    if (!worker.reusableIndex) expect(worker.terminated, `${label}: na zijn merge zonder herbruikbare index gestopt`).toBe(true);
+    expect(worker.terminated, `${label}: de merge-worker is gestopt`).toBe(true);
   };
   /** Een echte duurbewerking van de eerste bladtaak, via het eigenschappenpaneel; F5 rekent. */
   const editFirstLeafDuration = async () => {

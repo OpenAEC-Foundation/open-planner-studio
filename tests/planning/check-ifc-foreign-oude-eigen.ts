@@ -127,12 +127,13 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
     const prepare = async (input: typeof reloaded) => {
       const mirrors = new WorkerMirrors();
       await handleIfcSaveRequest({ id: 2, scanOpen: input.bytes }, mirrors);
-      const { response } = await handleIfcSaveRequest({ id: 3, prepareRename: { document: label, source: input,
-        opening: 2, onlyWritten: true } }, mirrors);
-      return { mirrors, ready: 'renameReady' in response && response.renameReady };
+      const { response } = await handleIfcSaveRequest({ id: 3, bindOpening: { document: label, source: input,
+        opening: 2 } }, mirrors);
+      return { mirrors, ready: 'openingProof' in response ? response.openingProof : null };
     };
     const { mirrors, ready } = await prepare(reloaded);
-    ok(`${label}: stempel herstelt het bewijs van gemengd eigendom`, ready);
+    ok(`${label}: stempel herstelt het bewijs van gemengd eigendom`, !!ready);
+    if (!ready) continue;
     const second = cloneDomain(reopened);
     const target = label === 'vreemd slot'
       ? second.tasks.find(task => {
@@ -143,7 +144,7 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
     if (!target) throw new Error(`${label}: geen taak voor de tweede opslag`);
     target.name += ' tweede opslag';
     const { response: next } = await handleIfcSaveRequest({ id: 4, planning: {
-      document: label, sha256: reloaded.sha256, schemaName: reloaded.schemaName, input: { ...second, writeMode: 'merge' },
+      document: label, source: reloaded, index: ready, fromOpen: true, input: { ...second, writeMode: 'merge' },
     } }, mirrors);
     const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
     ok(`${label}: bewezen tweede opslag houdt het vreemde stuk en token bytegelijk`,
@@ -151,7 +152,7 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
     if (candidate) {
       const result = await openForeign(candidate.bytes);
       ok(`${label}: de bewezen bewerking komt terug`,
-        result.tasks.some(task => task.id === target.id && task.name === target.name) && (await prepare(result.ifcSource!)).ready);
+        result.tasks.some(task => task.id === target.id && task.name === target.name) && !!(await prepare(result.ifcSource!)).ready);
       if (label === 'Bonsai-taak in tweede werkschema') {
         for (const id of [102, 120]) {
           const record = (bytes: Uint8Array) => text(bytes).split(/\r?\n/).find(line => line.startsWith(`#${id}=`));
@@ -445,7 +446,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     const mirrorsBeforeSave = new WorkerMirrors();
     if (kind === 'taak-wissen') {
       await handleIfcSaveRequest({ id: 19, scanOpen: opened.ifcSource!.bytes }, mirrorsBeforeSave);
-      await handleIfcSaveRequest({ id: 20, prepareRename: { document: label, source: opened.ifcSource!, opening: 19 } }, mirrorsBeforeSave);
+      await handleIfcSaveRequest({ id: 20, bindOpening: { document: label, source: opened.ifcSource!, opening: 19 } }, mirrorsBeforeSave);
     }
     const { response } = await handleIfcSaveRequest({ id: 21, job: { kind: 'merge', document: label,
       source: opened.ifcSource!, input: { ...first, writeMode: 'merge' }, checkRename: true } }, mirrorsBeforeSave);
@@ -462,12 +463,13 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     }
     const mirrors = new WorkerMirrors();
     await handleIfcSaveRequest({ id: 22, scanOpen: source.bytes }, mirrors);
-    const { response: ready } = await handleIfcSaveRequest({ id: 23, prepareRename: { document: label,
-      source, opening: 22, onlyWritten: true } }, mirrors);
-    ok(`${label}: stempel herstelt het controleerbare plan`, 'renameReady' in ready && ready.renameReady);
-    if (kind === 'baseline-vastleggen' && 'renameReady' in ready && ready.renameReady) {
+    const { response: ready } = await handleIfcSaveRequest({ id: 23, bindOpening: { document: label,
+      source, opening: 22 } }, mirrors);
+    ok(`${label}: stempel herstelt het controleerbare plan`, 'openingProof' in ready && !!ready.openingProof);
+    if (!('openingProof' in ready) || !ready.openingProof) continue;
+    if (kind === 'baseline-vastleggen') {
       const { response: removed } = await handleIfcSaveRequest({ id: 27, planning: {
-        document: label, sha256: source.sha256, schemaName: source.schemaName,
+        document: label, source, index: ready.openingProof, fromOpen: true,
         input: { ...reopened, baselines: [], activeBaselineId: null, comparedBaselineIds: [null, null], writeMode: 'merge' },
       } }, mirrors);
       ok(`${label}: een bewaard lid verwijderen vraagt de bewaakte writer`, 'renameMissing' in removed);
@@ -477,7 +479,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       !reopened.resourceCalendars?.some(old => old.id === calendar.id)) : undefined;
     if (newCalendar) newCalendar.workTime = synthBandsFromScalar(newCalendar);
     const { response: proven } = await handleIfcSaveRequest({ id: 24, planning: {
-      document: label, sha256: source.sha256, schemaName: source.schemaName, input: { ...second, writeMode: 'merge' },
+      document: label, source, index: ready.openingProof, fromOpen: true, input: { ...second, writeMode: 'merge' },
     } }, mirrors);
     const candidate = 'result' in proven && proven.result.kind === 'merge' ? proven.result.prepared : undefined;
     const unstamped = (bytes: Uint8Array) => latin1(text(bytes).replace(/\/\*OPS-PLANNING-PROOF [^\r\n]*\*\/\r?\n/, ''));
@@ -513,10 +515,10 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
           && back.baselines?.length === second.baselines?.length);
         const again = new WorkerMirrors();
         await handleIfcSaveRequest({ id: 25, scanOpen: candidate.bytes }, again);
-        const { response: preparedAgain } = await handleIfcSaveRequest({ id: 26, prepareRename: { document: label,
-          source: back.ifcSource!, opening: 25, onlyWritten: true } }, again);
+        const { response: preparedAgain } = await handleIfcSaveRequest({ id: 26, bindOpening: { document: label,
+          source: back.ifcSource!, opening: 25 } }, again);
         ok(`${label}: ook het resultaat met drie aggregaten herstelt zijn bewijs uit de stempel`,
-          'renameReady' in preparedAgain && preparedAgain.renameReady);
+          'openingProof' in preparedAgain && !!preparedAgain.openingProof);
       }
     }
   }
@@ -558,13 +560,13 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     const reloaded = reopened.ifcSource!;
     const mirrors = new WorkerMirrors();
     await handleIfcSaveRequest({ id: 2, scanOpen: reloaded.bytes }, mirrors);
-    const ready = (await handleIfcSaveRequest({ id: 3, prepareRename: { document: label, source: reloaded,
-      opening: 2, onlyWritten: true } }, mirrors)).response;
-    ok(`${label}: stempel herstelt de schrijversprojectie uit de opgeslagen bytes`, 'renameReady' in ready && ready.renameReady);
-    if (!('renameReady' in ready) || !ready.renameReady) continue;
+    const ready = (await handleIfcSaveRequest({ id: 3, bindOpening: { document: label, source: reloaded,
+      opening: 2 } }, mirrors)).response;
+    ok(`${label}: stempel herstelt de schrijversprojectie uit de opgeslagen bytes`, 'openingProof' in ready && !!ready.openingProof);
+    if (!('openingProof' in ready) || !ready.openingProof) continue;
     if (label === 'kalendermetadata gedeeld met wand') {
       const { response: changed } = await handleIfcSaveRequest({ id: 8, planning: {
-        document: label, sha256: reloaded.sha256, schemaName: reloaded.schemaName,
+        document: label, source: reloaded, index: ready.openingProof, fromOpen: true,
         input: { ...reopened, calendar: { ...reopened.calendar, hoursPerDay: reopened.calendar.hoursPerDay + 1 }, writeMode: 'merge' },
       } }, mirrors);
       ok(`${label}: een wijziging in de gedeelde uren gaat naar de bewaakte writer`, !('result' in changed));
@@ -573,8 +575,8 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       ? await applyEdit(plannerEdits(reopened, 3).find(edit => edit.kind === 'niveau-hoger')!, cloneDomain(reopened))
       : cloneDomain(reopened);
     if (firstEdit !== 'niveau-hoger') leaves(second)[0].name = 'Tweede wijziging';
-    const next = (await handleIfcSaveRequest({ id: 4, planning: { document: label, sha256: reloaded.sha256,
-      schemaName: reloaded.schemaName, input: { ...second, writeMode: 'merge' } } }, mirrors)).response;
+    const next = (await handleIfcSaveRequest({ id: 4, planning: { document: label, source: reloaded, index: ready.openingProof,
+      fromOpen: true, input: { ...second, writeMode: 'merge' } } }, mirrors)).response;
     if (firstEdit === 'niveau-hoger') {
       ok(`${label}: het bewijs draagt geen gewijzigde restduur zonder invoer`, !('result' in next));
       const { response: guarded } = await handleIfcSaveRequest({ id: 5, job: { kind: 'merge', document: label,

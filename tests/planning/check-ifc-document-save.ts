@@ -1187,7 +1187,7 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
     const state = store.getState();
     const { activeDocumentId, ifcSource } = state;
     assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
-    assert.equal(await worker.client.prepareRename!(activeDocumentId, ifcSource), false);
+    assert.equal(await worker.client.bindOpeningSource!(activeDocumentId, ifcSource), false);
     cacheIfcModelBlob(ifcSource.bytes);
     const planning = generateBenchmarkProject(100, { seed: 0x5eed });
     state.applyProjectEdit({
@@ -1248,7 +1248,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
       await store.getState().openOpenedFile(await openedFromFile(file, { kind: 'handle', handle }, { binaryExtensions: ['ifc'] }));
       const state = store.getState();
       const opening = state.ifcSource!;
-      assert.equal(await worker.client.prepareRename!(state.activeDocumentId, opening), false);
+      assert.equal(await worker.client.bindOpeningSource!(state.activeDocumentId, opening), false);
       cacheIfcModelBlob(opening.bytes);
       const planning = generateBenchmarkProject(100, { seed: 0x5eed });
       state.applyProjectEdit({ ...planning,
@@ -4013,7 +4013,11 @@ async function openProvenAutoSave() {
     const state = store.getState();
     state.updateTask(leaf(store).id, { name: 'Begintaak voor bewezen AutoSave' });
     const edited = store.getState();
-    provenAutoSaveFixture = (await prepareIfcWrite(buildWriteIFCInput(edited, 'merge'), edited.ifcSource!)).bytes;
+    const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: edited.activeDocumentId,
+      input: buildWriteIFCInput(edited, 'merge'), source: edited.ifcSource!, checkRename: true, keepRenameCandidate: true } }, new WorkerMirrors());
+    assert('result' in response && response.result.kind === 'merge');
+    provenAutoSaveFixture = response.result.prepared.bytes;
   }
   const sw = saveWorker('auto', { reuseMergeSource: true });
   const name = `model-${++handleCount}.ifc`;
@@ -4025,8 +4029,8 @@ async function openProvenAutoSave() {
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile(await openedFromFile(await handle.getFile(), { kind: 'handle', handle }, { binaryExtensions: ['ifc'] }));
   const { activeDocumentId: id, ifcSource: source } = store.getState();
-  assert(source && sw.client.hasOpeningScan!(source.bytes), 'de worker heeft de eigen openingsscan');
-  assert(await sw.client.prepareRename!(id, source), 'de geopende bron heeft bewijs voor hernoemen');
+  assert(source);
+  assert(await sw.client.bindOpeningSource!(id, source), 'de geopende bron heeft bewijs voor hernoemen');
   return { store, name, sw, id, source, task: leaf(store).id };
 }
 
@@ -4034,8 +4038,10 @@ function assertAutoSaveRename(sw: SaveWorker, document: string,
   source: { sha256: string; schemaName: string }, task: string, name: string) {
   const request: unknown = sw.requests().at(-1);
   assert(request && typeof request === 'object' && 'rename' in request, 'AutoSave vroeg de bewezen hernoeming');
-  assert.deepEqual(request.rename, { document, sha256: source.sha256, schemaName: source.schemaName,
-    edit: { id: task, name }, keepRenameCandidate: true });
+  const sent = request.rename as { document: string; source: typeof source; edit: { id: string; name: string };
+    keepRenameCandidate?: true };
+  assert.deepEqual([sent.document, sent.source.sha256, sent.source.schemaName, sent.edit, sent.keepRenameCandidate],
+    [document, source.sha256, source.schemaName, { id: task, name }, true]);
 }
 
 await check('bewezen AutoSave bewaart de vastgelegde bewerking en laat een latere naam gewijzigd', async () => {

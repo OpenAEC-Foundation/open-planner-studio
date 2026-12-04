@@ -180,7 +180,12 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+let firstWorker = true;
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const instance = firstWorker ? port : new InProcessWorker();
+  firstWorker = false;
+  return instance;
+} });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const tracker = new RecoveryDeltaTracker();
 let serialized = 0;
@@ -249,9 +254,8 @@ try {
       return result;
     } catch (error) { failure = error; throw error; }
   };
-  const preparation = worker.prepareRename!(document, initial);
+  assert.ok(await worker.bindOpeningSource!(document, initial));
   await app.getState().saveFile();
-  assert.equal(await preparation, true, 'De opslag wacht op het lopende O0 van dezelfde bron.');
   assert.equal(await startedRecovery, guarded.sha256, 'De al lopende herstelronde maakt de kandidaat duurzaam.');
   if (failure) throw failure;
   assert.ok(port.requests.some(request => 'taskTimes' in request));
@@ -295,7 +299,7 @@ try {
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
   assert.deepEqual(readFileSync(filepath), expected, 'De bewaakte vormwijziging schrijft exact de referentiebytes met de gecontroleerde stempel.');
   assert.equal(app.getState().ifcSource?.sha256, sha256(expected));
-  console.log('OK bewezen opslag wacht op O0, hergebruikt de kandidaat vóór, tijdens en na plaatsing en valt bij nieuwe records bewaakt terug');
+  console.log('OK bewezen opslag gebruikt openingsbewijs, hergebruikt de kandidaat vóór, tijdens en na plaatsing en valt bij nieuwe records bewaakt terug');
 } finally {
   internals.invoke = invoke;
   unregister();

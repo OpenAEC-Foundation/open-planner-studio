@@ -13,6 +13,7 @@ import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type Ste
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 import { restampCopiedPlanning } from './ownedPlanningStamp';
+import type { PlanningStampReceipt } from './ownedPlanningStamp';
 import type { MixedPlanningProof } from './mixedPlanningProof';
 import type { RetainedCalendarMetadata } from './retainedCalendarMetadata';
 import type { RetainedAssignmentMembers, SplitScheduleAggregates } from './retainedScheduleMembership';
@@ -34,6 +35,7 @@ type RenameSelection = Pick<Classification['selection'], 'inD' | 'workPlan' | 'l
 type RenameClassification = { readonly classes: Uint8Array; readonly selection: RenameSelection };
 
 export interface RenameIndex {
+  readonly stampReceipt?: PlanningStampReceipt;
   readonly data: StepIndexData;
   readonly selection: RenameSelection;
   readonly literalCalendarIds: readonly string[];

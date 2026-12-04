@@ -158,9 +158,8 @@ try {
       return await invoke(...args);
     } catch (error) { failure = error; throw error; }
   };
-  const preparing = worker.prepareRename!(document, source);
+  assert.ok(await worker.bindOpeningSource!(document, source));
   await app.getState().saveFile();
-  assert.ok(await preparing);
   if (failure) throw failure;
   assert.ok(!first && port.requests.some(request => 'relations' in request));
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'relations');

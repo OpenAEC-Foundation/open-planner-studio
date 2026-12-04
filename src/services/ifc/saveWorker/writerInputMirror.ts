@@ -1,39 +1,16 @@
 import { freeze } from 'immer';
-import type { RetainedRawAppend } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
+import type { RetainedRawAppend } from '@/services/ifc/foreign/mergeWriter';
 import type { NativeRenameScope } from '@/services/ifc/foreign/mergeNativeRename';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
 
 type Fields = Readonly<Record<string, unknown>>;
 
-interface MergeSourceScan {
-  readonly bytes: Uint8Array;
-  readonly sha256: string;
-  readonly index: StepIndex;
-  readonly classification: Classification;
-  readonly retainedAppend?: Promise<RetainedRawAppend | undefined>;
-  readonly authenticatedSource?: IfcSource;
-}
-
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-}
-
-interface RenameEntry {
-  readonly sha256: string;
-  readonly schemaName: string;
-  readonly index: RenameIndex;
-  readonly source: IfcSource;
-  readonly fromOpen: boolean;
-}
-
-interface RenameScope {
-  confirmed?: RenameEntry;
-  candidate?: RenameEntry;
-  mergeSourceScan?: MergeSourceScan;
 }
 
 export interface ElementChange {
@@ -579,29 +556,32 @@ export interface PartialInput {
   next: number;
 }
 
+export interface OpeningScan {
+  readonly id: number;
+  readonly bytes: Uint8Array;
+  readonly sha256: string;
+  readonly index: StepIndex;
+  readonly classification: Classification;
+  native?: NativeRenameScope | null;
+  readonly retainedAppend?: Promise<RetainedRawAppend | undefined>;
+  readonly authenticatedSource?: IfcSource;
+}
+
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
+  readonly openings = new Map<number, OpeningScan>();
+  readonly sourceScans = new Map<string, OpeningScan>();
   readonly pendingAppends = new Map<string, { readonly sha256: string;
-    readonly finish: () => Promise<Omit<IfcSource, 'bytes' | 'opened'>> }>();
-  opened?: MergeSourceScan & { readonly id: number; native?: NativeRenameScope | null };
-  readonly renames = new Map<string, RenameScope>();
-
-  deleteInput(document: string): boolean {
+    readonly finish: () => Promise<{ appendSource: Omit<IfcSource, 'bytes' | 'opened'>; candidate: RenameIndex }> }>();
+  override delete(document: string): boolean {
     this.partial.delete(document);
     return super.delete(document);
   }
-
-  override delete(document: string): boolean {
-    const appended = this.pendingAppends.delete(document);
-    const renamed = this.renames.delete(document);
-    return this.deleteInput(document) || renamed || appended;
-  }
-
   override clear(): void {
     this.partial.clear();
+    this.openings.clear();
+    this.sourceScans.clear();
     this.pendingAppends.clear();
-    this.opened = undefined;
-    this.renames.clear();
     super.clear();
   }
 }

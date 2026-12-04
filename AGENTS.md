@@ -456,18 +456,16 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   the changed dot and reset, and `openSettingsAt(id)` / a Help `settings://<id>` link opens it.
   A remembered view choice via a ribbon button or dragging does not belong there.
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
-  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it. After a merge the worker
-  stops as soon as it has no reusable model index. The worker can retain indexes for 15 seconds from the first one it keeps.
-  When that period runs out, the current request can finish and the next request uses a fresh worker (knownbug 1936: a worker keeps
-  the garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). If the period expires during preparation,
-  the active model is prepared on the new worker. Each document's confirmed index and save candidate are
-  independent of its plain writer input. Ctrl+S, Save As and AutoSave promote only the candidate whose bytes the document
-  commits. Cancelled writes release their candidate. Copies never stage one. The worker keeps one mirror of the writer input
+  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses its worker. A checked merge uses
+  a separate worker that retires after its reply to release transient source data (knownbug 1936, about 2 GB on the desktop at 157 MB).
+  The client owns a verified rename index for the exact committed source of each document. Ctrl+S, Save As and AutoSave
+  promote the candidate whose bytes the document commits. A cancelled write releases its candidate, and a copy stages none.
+  The worker keeps one mirror of the writer input
   per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
   (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
-  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
-  and retiring a model worker immediately seeds the active plain document in its replacement. Every document id that leaves the registry or gets new content (closing or
+  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing.
+  Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
   input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
   bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
