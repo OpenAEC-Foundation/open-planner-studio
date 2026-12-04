@@ -962,6 +962,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       let p6Truncated = 0;
       let xerLoss: readonly XerWriteLoss[] | null = null;
       let invalidXmlChars = 0;
+      let datedWorkTimesLost = 0;
       let filters: { name: string; extensions: string[] }[];
       let mime: string | undefined;
       let nameOverride: string | undefined;
@@ -1010,6 +1011,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
             );
             payload = written.xml;
             invalidXmlChars = written.invalidXmlChars;
+            datedWorkTimesLost = written.datedWorkTimesLost;
           }
           ext = 'xml';
           filters = [{ name: 'XML Files', extensions: ['xml'] }];
@@ -1137,6 +1139,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         notices.push(exportCostResourcesLostNotice(format, state.resources));
         notices.push(exportP6TruncatedNotice(format, p6Truncated));
         notices.push(exportInvalidXmlCharsNotice(format, invalidXmlChars));
+        if (datedWorkTimesLost > 0) {
+          notices.push({ severity: 'info', messageKey: 'notifications.exportDatedWorkTimesLost', params: { count: datedWorkTimesLost } });
+        }
         notices.push(exportCriticalHoursLostNotice(format, state.project));
         if (!lossNotice?.detailLines?.some(line => line.messageKey === 'notifications.exportXerLossItem.schedulingRules')) {
           notices.push(exportProfileNotice(format, state.project.schedulingProfile, name => (

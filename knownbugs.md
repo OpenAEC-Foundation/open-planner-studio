@@ -1982,6 +1982,16 @@ en noem het in je rapport of PR-tekst.
       `offset` in `scripts/gen-core.ts` telt werkdag-offsets met `addBusinessDays` (`src/utils/dateUtils.ts`), dat alleen
       weekenden overslaat en de feestdagen van de voorbeeldkalender niet kent. Gezien in de code. — B
 
+2814. **Een MS Project XML-kalender waarin alle zeven weekdagen niet werken, opent met de standaardwerkweek.**
+      `applyCalendarBody` (`src/services/msproject/mspdiReader.ts`) zet `workDays` alleen als minstens één weekdag werkt;
+      anders blijft de werkweek van de nieuwe kalender staan (ma–vr 07:00–16:00). Gezien bij #1590: een IFC-kalender met
+      alleen een werkzaterdag, geëxporteerd naar MS Project XML en heropend, werkte daarna elke werkdag. De werkende
+      uitzondering staat wel in het bestand. Een lege week alleen zetten is niet genoeg: `CalendarEngine.hasWorkingDays`
+      telt werkende uitzonderingen niet, dus F5 weigert dan met `noWorkingDays`. — B
+2815. **De P6 XML- en XER-export schrijven geen datumgebonden werktijden (`boundedWorkingTimes`).** `p6xmlWriter.ts` en
+      `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
+      wel. Gezien in de code. — S
+
 ## Bibliotheek, bezetting, extensies, AI
 
 28. **Bezettingsoverzicht na een edit in het reeds geopende actieve project** mengt oude startdatums met
