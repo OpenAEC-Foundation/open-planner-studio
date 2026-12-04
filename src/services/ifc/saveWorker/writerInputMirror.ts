@@ -1,7 +1,6 @@
 import { freeze } from 'immer';
 import type { NativeRenameScope } from '@/services/ifc/foreign/mergeNativeRename';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
-import type { Classification } from '@/services/ifc/foreign/classify';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -558,7 +557,6 @@ export interface OpeningScan {
   readonly bytes: Uint8Array;
   readonly sha256: string;
   readonly index: StepIndex;
-  readonly classification: Classification;
   native?: NativeRenameScope | null;
 }
 

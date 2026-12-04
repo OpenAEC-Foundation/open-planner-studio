@@ -68,7 +68,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
   recomputeResourceLoad: () => {
     const s = get();
     const result = computeReliableResourceLoad(
-      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project),
+      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project), s.project.statusDate,
     );
     set((st) => { st.resourceLoadResult = result; });
   },
@@ -80,6 +80,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     const result = solveProject({ ...input, traceDateDrivers: options?.traceDateDrivers }, before.tasks);
     const resourceLoad = computeReliableResourceLoad(
       result, before.resources, before.assignments, tasks, before.calendar, before.calendars, input.schedulingOptions,
+      before.project.statusDate,
     );
 
     const computed = { ...capturePayload(before), tasks, cpmResult: result, resourceLoadResult: resourceLoad,
