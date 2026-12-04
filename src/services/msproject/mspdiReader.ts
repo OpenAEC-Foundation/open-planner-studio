@@ -234,20 +234,20 @@ function mspdiTaskStarted(te: Element, taskAssignments: readonly Element[]): boo
 
 const MANUAL_SCHEDULE_TEXT_FIELDS = ['StartText', 'FinishText', 'DurationText'] as const;
 
-function honouredManualAnchors(
-  te: Element, taskAssignments: readonly Element[], parseTaskDate: (raw: string) => string | undefined,
-  engine: () => CalendarEngine,
-): { start: string; finish: string } | undefined {
-  if (mspdiTaskStarted(te, taskAssignments)) return undefined;
-  const startRaw = getElementText(te, 'ManualStart');
-  const finishRaw = getElementText(te, 'ManualFinish');
-  if (!isExistingXmlDateTime(startRaw) || !isExistingXmlDateTime(finishRaw)) return undefined;
-  const start = parseTaskDate(startRaw);
-  const finish = parseTaskDate(finishRaw);
-  if (start === undefined || finish === undefined) return undefined;
-  const anchor = parseInstant(start);
-  if (!(anchor.getTime() <= parseInstant(finish).getTime())) return undefined;
-  return workKeepsPlacementFrom(engine(), anchor, taskAssignments.flatMap(timephasedWorkItems)) ? { start, finish } : undefined;
+function keepsManualSchedule(
+  te: Element, taskAssignments: readonly Element[], scheduleStart: string | undefined, engine: () => CalendarEngine,
+): boolean {
+  if (scheduleStart === undefined || mspdiTaskStarted(te, taskAssignments)) return false;
+  const at = (tag: string): number => {
+    const raw = getElementText(te, tag);
+    return isExistingXmlDateTime(raw) ? parseImportedInstant(raw).getTime() : NaN;
+  };
+  const agreesIfPresent = (tag: string, value: number) => getElementText(te, tag).trim() === '' || at(tag) === value;
+  const start = at('ManualStart');
+  const finish = at('ManualFinish');
+  return start <= finish && at('Start') === start && at('Finish') === finish
+    && agreesIfPresent('EarlyStart', start) && agreesIfPresent('EarlyFinish', finish)
+    && workKeepsPlacementFrom(engine(), parseInstant(scheduleStart), taskAssignments.flatMap(timephasedWorkItems));
 }
 
 function parseMSPDuration(s: string, hoursPerDay: number): number {
@@ -488,14 +488,13 @@ export function readMSPDI(content: string): ImportResult {
     const startRaw = getElementText(te, 'Start');
     const finishRaw = getElementText(te, 'Finish');
     const parseTaskDate = (raw: string): string | undefined => xmlTaskDate(raw, timeRule, isHour);
+    const sourceStart = parseTaskDate(startRaw);
+    const sourceFinish = parseTaskDate(finishRaw);
     const manualInFile = isXmlTrue(getElementText(te, 'Manual'));
-    const manualAnchors = manualInFile
-      ? honouredManualAnchors(te, taskAssignmentEls.get(uid) ?? [], parseTaskDate, () => manualEngine(taskCalendarId))
-      : undefined;
-    if (manualInFile && !manualAnchors) manualTasksNotHonoured++;
-    if (manualAnchors && MANUAL_SCHEDULE_TEXT_FIELDS.some(field => getElementText(te, field).trim() !== '')) manualScheduleTexts++;
-    const sourceStart = manualAnchors?.start ?? parseTaskDate(startRaw);
-    const sourceFinish = manualAnchors?.finish ?? parseTaskDate(finishRaw);
+    const keepsManual = manualInFile
+      && keepsManualSchedule(te, taskAssignmentEls.get(uid) ?? [], sourceStart, () => manualEngine(taskCalendarId));
+    if (manualInFile && !keepsManual) manualTasksNotHonoured++;
+    if (keepsManual && MANUAL_SCHEDULE_TEXT_FIELDS.some(field => getElementText(te, field).trim() !== '')) manualScheduleTexts++;
     const start = sourceStart ?? localTodayIso();
     const finish = sourceFinish ?? localTodayIso();
     if (sourceStart === undefined) missingDates.start.add(id);
@@ -511,8 +510,8 @@ export function readMSPDI(content: string): ImportResult {
       const earlyStartRaw = getElementText(te, 'EarlyStart');
       const earlyFinishRaw = getElementText(te, 'EarlyFinish');
       const recorded = buildRecordedTime({
-        start: manualAnchors?.start ?? parseTaskDate(earlyStartRaw) ?? sourceStart,
-        finish: manualAnchors?.finish ?? parseTaskDate(earlyFinishRaw) ?? sourceFinish,
+        start: parseTaskDate(earlyStartRaw) ?? sourceStart,
+        finish: parseTaskDate(earlyFinishRaw) ?? sourceFinish,
         lateStart: parseTaskDate(getElementText(te, 'LateStart')),
         lateFinish: parseTaskDate(getElementText(te, 'LateFinish')),
         totalFloat: slackDays(getElementText(te, 'TotalSlack')),
@@ -616,7 +615,7 @@ export function readMSPDI(content: string): ImportResult {
       ...(taskCalendarId ? { calendarId: taskCalendarId } : {}),
       ...(mspTaskType ? { mspTaskType } : {}),
       ...(effortDriven ? { effortDriven: true } : {}),
-      ...(manualAnchors ? { manuallyScheduled: true } : {}),
+      ...(keepsManual ? { manuallyScheduled: true } : {}),
     });
     outlineLevels.push(getElementText(te, 'OutlineLevel') ? outlineLevel : undefined);
     if (!actualFinish && ((remainingMinutes ?? 0) > 0 || (remainingTime ?? 0) > 0)) runningAtFullIds.add(id);

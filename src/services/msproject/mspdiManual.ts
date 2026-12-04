@@ -33,16 +33,18 @@ export function mspdiReopensAsManual(
   calendar: WorkCalendar,
   resourceCalendars: WorkCalendar[],
 ): boolean {
-  const { scheduleStart, scheduleFinish, earlyStart, actualStart, actualFinish, completion } = task.time;
+  const { scheduleStart, scheduleFinish, earlyStart, earlyFinish, actualStart, actualFinish, completion } = task.time;
   if (task.manuallyScheduled !== true || actualStart || actualFinish || (completion ?? 0) > 0) return false;
   if (assignments.some(a => a.taskId === task.id && (a.actualWorkMinutes ?? 0) > 0)) return false;
   if (!scheduleStart || !scheduleFinish) return false;
   const anchor = parseInstant(scheduleStart);
-  if (!(anchor.getTime() <= parseInstant(scheduleFinish).getTime())) return false;
+  const anchorFinish = parseInstant(scheduleFinish);
+  if (!(anchor.getTime() <= anchorFinish.getTime())) return false;
+  if (parseInstant(earlyStart || scheduleStart).getTime() !== anchor.getTime()
+    || parseInstant(earlyFinish || scheduleFinish).getTime() !== anchorFinish.getTime()) return false;
   const contours = (task.timephasedContours ?? []).filter(c => c.periods.some(p => p.workMinutes > 0));
   if (contours.length === 0) return true;
   if (contours.some(c => c.periods.some(p => p.kind === 'actual' && p.workMinutes > 0))) return false;
-  if (parseInstant(earlyStart || scheduleStart).getTime() !== anchor.getTime()) return false;
   const taskCalendar = resolveCalendar(task.calendarId, resourceCalendars, calendar);
   const engine = new CalendarEngine(calendarForEngine(taskCalendar));
   return contours.every(c => workKeepsPlacementFrom(engine, anchor, contourPeriodsToDayItems(engine, taskCalendar, anchor, c.periods)));

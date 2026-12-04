@@ -42,7 +42,7 @@ export const FALLBACK_FIXTURES: Record<string, string> = {
     assignments(assignment(1, 1, 'PT8H0M0S', 'PT8H0M0S', `${timephased(2, '2026-03-09')}${timephased(1, '2026-03-10')}`)),
   ),
   workBeforeAnchor: wrap(
-    task(1, 'Werk ervoor', '2026-03-09T07:00:00', '2026-03-10T16:00:00', anchors('2026-03-10T07:00:00', '2026-03-11T16:00:00')),
+    task(1, 'Werk ervoor', '2026-03-10T07:00:00', '2026-03-11T16:00:00', anchors('2026-03-10T07:00:00', '2026-03-11T16:00:00')),
     assignments(assignment(1, 1, 'PT0H0M0S', 'PT16H0M0S', `${timephased(1, '2026-03-09')}${timephased(1, '2026-03-10')}`)),
   ),
   morningBeforeAfternoonAnchor: wrap(
@@ -53,9 +53,40 @@ export const FALLBACK_FIXTURES: Record<string, string> = {
   incompleteAnchors: wrap([
     task(1, 'Zonder anker', '2026-03-09T07:00:00', '2026-03-10T16:00:00', '<Manual>1</Manual>'),
     task(2, 'Half anker', '2026-03-09T07:00:00', '2026-03-10T16:00:00', '<Manual>1</Manual><ManualStart>2026-03-12T07:00:00</ManualStart>'),
-    task(3, 'Omgekeerd', '2026-03-09T07:00:00', '2026-03-10T16:00:00', anchors('2026-03-13T16:00:00', '2026-03-12T07:00:00')),
+    task(3, 'Omgekeerd', '2026-03-13T16:00:00', '2026-03-12T07:00:00', anchors('2026-03-13T16:00:00', '2026-03-12T07:00:00')),
     task(4, 'Onbestaand', '2026-03-09T07:00:00', '2026-03-10T16:00:00', anchors('2026-02-30T07:00:00', '2026-03-13T16:00:00')),
     task(5, 'NA', '2026-03-09T07:00:00', '2026-03-10T16:00:00', anchors('NA', 'NA')),
+    task(6, 'Omgekeerd binnen de minuut', '2026-03-09T08:00:59', '2026-03-09T08:00:01',
+      anchors('2026-03-09T08:00:59', '2026-03-09T08:00:01')),
+  ].join('\n')),
+  anchorsDifferFromSaved: wrap(
+    task(1, 'Anker later', '2026-03-09T07:00:00', '2026-03-10T16:00:00', anchors('2026-03-12T07:00:00', '2026-03-13T16:00:00')),
+    assignments(assignment(1, 1, 'PT0H0M0S', 'PT16H0M0S', `${timephased(1, '2026-03-12')}${timephased(1, '2026-03-13')}`)),
+  ),
+  earlyDatesDiffer: wrap(
+    task(1, 'Vroege datums anders', '2026-03-12T07:00:00', '2026-03-13T16:00:00',
+      `${anchors('2026-03-12T07:00:00', '2026-03-13T16:00:00')}<EarlyStart>2026-03-09T07:00:00</EarlyStart><EarlyFinish>2026-03-10T16:00:00</EarlyFinish>`),
+    assignments(assignment(1, 1, 'PT0H0M0S', 'PT16H0M0S', `${timephased(1, '2026-03-12')}${timephased(1, '2026-03-13')}`)),
+  ),
+};
+
+export const SUBSET_FIXTURES: Record<string, string> = {
+  unstarted: wrap(
+    task(1, 'Onbegonnen', '2026-03-12T07:00:00', '2026-03-13T16:00:00',
+      `${anchors('2026-03-12T07:00:00', '2026-03-13T16:00:00')}<EarlyStart>2026-03-12T07:00:00</EarlyStart><EarlyFinish>2026-03-13T16:00:00</EarlyFinish>`),
+    assignments(assignment(1, 1, 'PT0H0M0S', 'PT16H0M0S', `${timephased(1, '2026-03-12')}${timephased(1, '2026-03-13')}`)),
+  ),
+  afternoon: wrap(
+    task(1, 'Middag', '2026-03-09T13:00:00', '2026-03-10T16:00:00', anchors('2026-03-09T13:00:00', '2026-03-10T16:00:00')),
+    assignments(assignment(1, 1, 'PT0H0M0S', 'PT11H0M0S',
+      `${timephased(1, '2026-03-09', '13:00', '16:00', 'PT3H0M0S')}${timephased(1, '2026-03-10')}`)),
+  ),
+  withoutWork: wrap([
+    task(1, 'Zonder werk', '2026-03-12T07:00:00', '2026-03-13T16:00:00', anchors('2026-03-12T07:00:00', '2026-03-13T16:00:00')),
+    task(2, 'Met tekst', '2026-03-12T07:00:00', '2026-03-13T16:00:00',
+      `${anchors('2026-03-12T07:00:00', '2026-03-13T16:00:00')}<StartText>Na de vergunning</StartText>`),
+    task(3, 'Automatisch met anker', '2026-03-12T07:00:00', '2026-03-13T16:00:00',
+      '<Manual>0</Manual><ManualStart>2026-03-12T07:00:00</ManualStart><ManualFinish>2026-03-13T16:00:00</ManualFinish>'),
   ].join('\n')),
 };
 
@@ -84,11 +115,17 @@ function load(): Record<string, number> {
     .map(([iso, u]) => [iso, Math.round(u * S().calendar.hoursPerDay * 100) / 100]));
 }
 
+const recorded = () => ({
+  asRecorded: S().datesAsRecorded === true,
+  shifted: (S().recordedDates?.shiftedTaskIds ?? []).map(id => S().tasks.find(t => t.id === id)?.name ?? id),
+});
+
 const dates = () => Object.fromEntries(S().tasks.map(t => [t.name, [t.time.earlyStart, t.time.earlyFinish]]));
 
 export interface MspdiSnapshot {
   read: Record<string, { start: string; finish: string; contour: (readonly [number, number, string, number])[] }>;
   opened: Record<string, string[]>;
+  recorded: { asRecorded: boolean; shifted: string[] };
   calculated: Record<string, string[]>;
   load: Record<string, number>;
   exported: (readonly [string, string, string, string])[][];
@@ -102,13 +139,14 @@ export async function snapshotMspdi(xml: string): Promise<MspdiSnapshot> {
   }]));
   openInApp(parsed);
   const opened = dates();
+  const recordedOnOpen = recorded();
   S().runCPM();
   const calculated = dates();
   const loaded = load();
   const written = exportApp(parsed);
   const back = activeImportResult(await parseOpenedFile({ name: 'handmatig-terug.xml', text: written }));
   return {
-    read, opened, calculated, load: loaded, exported: timephasedOf(written),
+    read, opened, recorded: recordedOnOpen, calculated, load: loaded, exported: timephasedOf(written),
     reopened: Object.fromEntries(back.tasks.map(t => [t.name, contourOf(t)])),
   };
 }
