@@ -5,9 +5,18 @@ import type { NotifyInput } from '../slices/types';
 
 type AppStoreContextFactory = (opts?: StoreRuntimeOptions) => AppStoreContext;
 let contextFactory: AppStoreContextFactory | null = null;
+let loadContextFactory: (() => Promise<unknown>) | undefined;
 
 export function bindScratchDocumentContextFactory(factory: AppStoreContextFactory): void {
   contextFactory = factory;
+}
+
+export function bindScratchDocumentContextLoader(load: () => Promise<unknown>): void {
+  loadContextFactory = load;
+}
+
+export function loadScratchDocumentContextFactory(): Promise<unknown> | undefined {
+  if (!contextFactory) return loadContextFactory?.();
 }
 
 export function createScratchDocumentContext(documentIds?: StoreRuntimeOptions['documentIds']): AppStoreContext {
