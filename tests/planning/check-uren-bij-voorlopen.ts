@@ -2,6 +2,7 @@ import { useAppStore } from '@/state/appStore';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { contourDayModel, remainingMinutesOfRates } from '@/engine/contour/contourDays';
+import { computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
 import { createCheckKit } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -98,6 +99,15 @@ const waitFor = (label: string, statusDate: string, profile?: 'p6'): void => {
   near(`${label}: het gedane werk (120 u) staat vóór de statusdatum`, hoursBetween(load, '2026-09-01', '2026-09-15'), 120);
   near(`${label}: geen werk terwijl de voorganger loopt`, hoursBetween(load, '2026-09-16', '2026-09-21'), 0);
   near(`${label}: het restwerk (40 u) staat vanaf de hervatting`, hoursBetween(load, '2026-09-22', '2026-12-31'), 40);
+  const report = computeHistogramReport({
+    tasks: S().tasks, sequences: S().sequences, assignments: S().assignments, resources: S().resources,
+    calendar: S().calendar, calendars: S().calendars, cpmResult: S().cpmResult, bucket: 'dag',
+    schedulingOptions: effectiveSchedulingOptions(S().project), statusDate: S().project.statusDate,
+  });
+  const buckets = Object.fromEntries((report.resources.find(x => x.resourceId === r)?.buckets ?? []).map(b => [b.start.slice(0, 10), b.load]));
+  near(`${label}: het histogramrapport zet 120 u gedaan werk vóór de statusdatum`, hoursBetween(buckets, '2026-09-01', '2026-09-15'), 120);
+  near(`${label}: het histogramrapport laat het wachten leeg`, hoursBetween(buckets, '2026-09-16', '2026-09-21'), 0);
+  near(`${label}: het histogramrapport zet 40 u restwerk vanaf de hervatting`, hoursBetween(buckets, '2026-09-22', '2026-12-31'), 40);
 };
 waitFor('wachten', '2026-09-16');
 waitFor('wachten met P6', '2026-09-16', 'p6');

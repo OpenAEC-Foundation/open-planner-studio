@@ -4,7 +4,7 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CompanyPool } from '@/types/library';
-import { computeResourceLoad, maxUnitsOn, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import { computeResourceLoad, loadProgressOf, maxUnitsOn, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import { solveProject, cloneTasksForSolve } from '@/engine/scheduler/solveProject';
 import { solveOptionsFor, type ProjectSolveOptions, type SolveProjectFields } from '@/engine/scheduler/solveInput';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
@@ -37,6 +37,7 @@ export interface OccupancyDocInput {
   calendars: WorkCalendar[];
   loadOptions: LoadOptions;
   statusDate?: string;
+  remainingStartByTaskId?: Readonly<Record<string, string>>;
   solveInput?: OccupancySolveInput;
   skipEphemeralSolve?: boolean;
 }
@@ -138,7 +139,8 @@ export function computeLibraryOccupancy(
     }
 
     const loadTasks = solvedTasks ?? doc.tasks;
-    const loadResult = computeResourceLoad(doc.resources, doc.assignments, loadTasks, doc.calendar, doc.calendars, doc.loadOptions, undefined, doc.statusDate);
+    const loadResult = computeResourceLoad(doc.resources, doc.assignments, loadTasks, doc.calendar, doc.calendars, doc.loadOptions, undefined,
+      loadProgressOf(doc, solvedTasks ? null : doc));
 
     for (const resource of stampedResources) {
       const daily = loadResult.load[resource.id];

@@ -34,7 +34,8 @@ function inputs(context: AppStoreContext): DistributionDocInput[] {
       docId: document.id, title: p.project.name, companyId: p.project.companyId ?? null,
       tasks: p.tasks, sequences: p.sequences, resources: p.resources, assignments: p.assignments,
       calendar: p.calendar, calendars: p.calendars, scheduleStale: p.scheduleStale,
-      loadOptions: solveInput.options.schedulingOptions, statusDate: p.project.statusDate, solveInput, levelInput: solveInput,
+      loadOptions: solveInput.options.schedulingOptions, statusDate: p.project.statusDate,
+      remainingStartByTaskId: p.cpmResult?.remainingStartByTaskId, solveInput, levelInput: solveInput,
       rank: index + 1, pinned: false, datesAsRecorded: p.datesAsRecorded, ceilingWorkdays: null,
     };
   });
