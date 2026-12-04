@@ -154,6 +154,13 @@ const lagsByLink = (r: ImportResult) => {
     ['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_START', 'FINISH_START', 'FINISH_START',
       'FINISH_START', 'FINISH_START', 'FINISH_START', 'FINISH_START', 'START_START']);
 
+  const eightMinutes = [link('1', '2', 'FINISH_START', { lagMinutes: 8 })];
+  const eightCsv = writeCSV(noProject, noCalendar, tasks.slice(0, 2), eightMinutes, [], []);
+  eq('3e een lag van 8 minuten blijft 8 minuten: uit een oudere versie en uit deze bouw', [
+    lagsByLink(readCSV(csvOf(['WBS', 'Name', 'Predecessors'], [['1', 'A', ''], ['2', 'B', '1FS+0.13h']])))['1>2'],
+    lagsByLink(readCSV(eightCsv))['1>2'],
+  ], [{ lagDays: 0, lagMinutes: 8 }, { lagDays: 0, lagMinutes: 8 }]);
+
   const S = () => useAppStore.getState();
   const openCsv = (lag: string) => {
     S().applyLoadedProject(readCSV(csvOf(['WBS', 'Name', 'Duration (days)', 'Start', 'Predecessors'], [

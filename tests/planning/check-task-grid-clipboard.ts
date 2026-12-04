@@ -1337,6 +1337,10 @@ function planAndCommitPaste(
     : copied.errors, { planned: true, committed: true });
   eq('De geplakte relatie houdt de lag van 7,5 minuut exact',
     S().sequences.filter(seq => seq.successorId === c).map(seq => [seq.predecessorId, seq.lagMinutes]), [[a, 7.5]]);
+  eq('Een kopie van 8 minuten uit een oudere versie plakt als 8 minuten',
+    [planAndCommitPaste(c, [predecessors], `${S().tasks.find(t => t.id === a)!.wbsCode} FS+0.13h`),
+      S().sequences.filter(seq => seq.successorId === c).map(seq => seq.lagMinutes)],
+    [{ planned: true, committed: true }, [8]]);
 }
 
 if (diffs.length > 0) {

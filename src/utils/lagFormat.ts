@@ -125,15 +125,25 @@ export function sameLagInput(a: string, b: string): boolean {
     && x.lagUnit === y.lagUnit && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes);
 }
 
+const EXACT_HOUR_DECIMALS = 3;
+
+function exactHourText(hours: number): string {
+  const [whole, fraction = ''] = trimNumber(Math.abs(hours), 12).split('.');
+  return `${whole}.${fraction.padEnd(EXACT_HOUR_DECIMALS, '0')}`;
+}
+
 export function formatLagClipboard(seq: LagFields, hourSuffix: 'u' | 'h'): string {
   const visible = formatLagShort(seq, hourSuffix);
   const amount = lagAmountOf(seq);
   if (amount === null || !('minutes' in amount)) return visible;
-  const parsed = parseLagInput(visible);
-  if (parsed?.lagMinutes === amount.minutes) return visible;
+  const shownMinutes = parseLagInput(visible)?.lagMinutes;
+  if (shownMinutes === amount.minutes) return visible;
   const hours = amount.minutes / 60;
-  const exact = signed(hours, `${trimNumber(hours, 12)}${seq.lagUnit === 'ELAPSEDTIME' ? 'e' : ''}${hourSuffix}`);
-  return parseLagInput(exact)?.lagMinutes === amount.minutes ? exact : visible;
+  const exact = signed(hours, `${exactHourText(hours)}${seq.lagUnit === 'ELAPSEDTIME' ? 'e' : ''}${hourSuffix}`);
+  const exactMinutes = parseLagInput(exact)?.lagMinutes;
+  if (exactMinutes === undefined) return visible;
+  const distance = (minutes: number | undefined) => (minutes === undefined ? Infinity : Math.abs(minutes - amount.minutes));
+  return distance(exactMinutes) < distance(shownMinutes) ? exact : visible;
 }
 
 export const LAG_UNIT_SUFFIXES = 'ed|eu|eh|e%|d|u|h|%';
@@ -153,7 +163,9 @@ export function parseLagInput(input: string): LagFields | null {
     return { lagDays: 0, lagUnit, lagPercent: num, lagMinutes: undefined };
   }
   if (suffix === 'u' || suffix === 'h' || suffix === 'eu' || suffix === 'eh') {
-    return { lagDays: 0, lagUnit, lagPercent: undefined, lagMinutes: Number((num * 60).toFixed(6)) };
+    const decimals = m[1].split(/[.,]/)[1]?.length ?? 0;
+    const minutes = decimals >= EXACT_HOUR_DECIMALS ? Number((num * 60).toFixed(6)) : Math.round(num * 60);
+    return { lagDays: 0, lagUnit, lagPercent: undefined, lagMinutes: minutes };
   }
   const days = Number(num.toFixed(6));
   return { lagDays: days || 0, lagUnit, lagPercent: undefined, lagMinutes: undefined };
