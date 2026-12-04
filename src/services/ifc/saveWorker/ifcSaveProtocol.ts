@@ -4,7 +4,6 @@ import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
-import type { Classification } from '@/services/ifc/foreign/classify';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -151,13 +150,13 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
 async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: WorkerMirrors):
   Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   const { scanForeignToOpen, foreignScanTransferables } = await import('@/services/ifc/foreign/foreignScan');
-  let retained: { index: StepIndex; classification: Classification } | undefined;
+  let retained: { index: StepIndex; classes: Uint8Array } | undefined;
   const [sha256, outcome] = await Promise.all([
     precomputeSha256(bytes),
-    Promise.resolve().then(() => scanForeignToOpen(bytes, false, (index, classification) => { retained = { index, classification }; })),
+    Promise.resolve().then(() => scanForeignToOpen(bytes, false, (index, { classes }) => { retained = { index, classes }; })),
   ]);
   if (retained && outcome.ok) {
-    const entry: OpeningScan = { id, bytes, sha256, ...retained };
+    const entry: OpeningScan = { id, bytes, sha256, index: retained.index };
     mirrors.openings.set(id, entry);
     const { classes, sourceSlots, buildingModel, lineEnding } = outcome;
     const foreignMembers = { length: outcome.foreignMembers.length };
@@ -170,7 +169,7 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
       }).catch(() => { entry.native = null; });
     }, 0);
   }
-  const transfer = foreignScanTransferables(outcome).filter(buffer => buffer !== retained?.classification.classes.buffer);
+  const transfer = foreignScanTransferables(outcome).filter(buffer => buffer !== retained?.classes.buffer);
   return { response: { id, openScan: outcome, sha256 }, transfer };
 }
 
