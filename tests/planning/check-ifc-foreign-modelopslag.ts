@@ -671,7 +671,7 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     }
     if (action === 'duur en F5') {
       const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', input: edited, source, checkRename: true,
-        document: 'volledig-model' } }, new WorkerMirrors());
+        document: 'volledig-model', keepRenameCandidate: true } }, new WorkerMirrors());
       assert.ok('result' in response && response.result.kind === 'merge');
       const written = response.result.prepared;
       assert.equal(written.source.renameProof?.checked, 'full');
