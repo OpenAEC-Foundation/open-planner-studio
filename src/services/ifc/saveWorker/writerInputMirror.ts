@@ -10,13 +10,19 @@ type Fields = Readonly<Record<string, unknown>>;
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-  readonly rename?: {
-    readonly sha256: string;
-    readonly schemaName: string;
-    readonly index: RenameIndex;
-    readonly source: IfcSource;
-    readonly fromOpen: boolean;
-  };
+}
+
+interface RenameEntry {
+  readonly sha256: string;
+  readonly schemaName: string;
+  readonly index: RenameIndex;
+  readonly source: IfcSource;
+  readonly fromOpen: boolean;
+}
+
+interface RenameScope {
+  confirmed?: RenameEntry;
+  candidate?: RenameEntry;
 }
 
 export interface ElementChange {
@@ -573,16 +579,22 @@ export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
   opened?: { readonly id: number; readonly bytes: Uint8Array; readonly sha256: string;
     readonly index: StepIndex; readonly classification: Classification; native?: NativeRenameScope | null };
-  readonly renameCandidates = new Map<string, NonNullable<MirroredInput['rename']>>();
-  override delete(document: string): boolean {
+  readonly renames = new Map<string, RenameScope>();
+
+  deleteInput(document: string): boolean {
     this.partial.delete(document);
-    this.renameCandidates.delete(document);
     return super.delete(document);
   }
+
+  override delete(document: string): boolean {
+    const renamed = this.renames.delete(document);
+    return this.deleteInput(document) || renamed;
+  }
+
   override clear(): void {
     this.partial.clear();
     this.opened = undefined;
-    this.renameCandidates.clear();
+    this.renames.clear();
     super.clear();
   }
 }

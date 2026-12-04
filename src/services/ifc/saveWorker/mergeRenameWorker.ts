@@ -35,11 +35,12 @@ export async function runRenamed({ sha256, schemaName, edit }: RenameSaveRequest
 }
 
 export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, slot: RenameWorkerSlot): Promise<IfcSaveResult> {
-  const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+  const buildIndex = job.keepRenameCandidate && (await import('@/services/ifc/foreign/mergeTaskNameVerification')).renameIndex;
   const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
-    verifiedRename: (out, index, classification) =>
-      { slot.retain(out.source, renameIndex(index, classification, out.literalCalendarIds)); },
+    verifiedRename: buildIndex ? (out, index, classification) => {
+      slot.retain(out.source, buildIndex(index, classification, out.literalCalendarIds));
+    } : undefined,
   });
   return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
     : { kind: 'merge', prepared };
