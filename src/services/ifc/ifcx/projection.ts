@@ -19,7 +19,7 @@ import { ownSchemas } from './nodes';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
 import { taskWindow } from './dateProjection';
 import {
-  ATTRIBUTE, CANADIAN_CALENDAR_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, IFCX_DATA_VERSION, IFCX_VERSION,
+  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, IFCX_DATA_VERSION, IFCX_VERSION,
   MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
@@ -114,6 +114,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const resources = input.resources ?? [];
   const resourcePathById = pathsById(resources, resource => pathOf('res', resource.id));
   const baselines = input.baselines ?? [];
+  const baselineCosts = baselines.some(baseline => baseline.tasks.some(row => row.costCurve !== undefined));
   const baselinePathById = pathsById(baselines, baseline => pathOf('bl', baseline.id));
   const [comparedFirst, comparedSecond] = input.comparedBaselineIds ?? [null, null];
   const baselinePath = (id: string | null | undefined) => (id ? baselinePathById.get(id) : undefined);
@@ -121,7 +122,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const data: IfcxEntry[] = [];
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
   const documentSource: DocumentWriteSource = {
-    formatVersion: hasModelReferences ? MODEL_PROFILE_VERSION
+    formatVersion: baselineCosts ? BASELINE_COST_PROFILE_VERSION
+      : hasModelReferences ? MODEL_PROFILE_VERSION
       : canadianGeneration ? CANADIAN_CALENDAR_PROFILE_VERSION : OPS_PROFILE_VERSION,
     project, projectPath, workplanPath, projectCalendarPath: calendars[0].path,
     ...(input.timeModel !== undefined ? { timeModel: input.timeModel } : {}),
@@ -224,7 +226,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: [],
-    schemas: ownSchemas(used, canadianGeneration),
+    schemas: ownSchemas(used, { canadianGeneration, baselineCosts }),
     data,
   };
 }
