@@ -455,9 +455,11 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it. After a merge the worker
   stops as soon as it has no reusable model index. The worker can retain indexes for 15 seconds from the first one it keeps.
   When that period runs out, the current request can finish and the next request uses a fresh worker (knownbug 1936: a worker keeps
-  the garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The confirmed index is replaced after
-  the document commits the matching bytes. Copies and cancelled writes release their candidate. The worker keeps one mirror of the
-  writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
+  the garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). If the deadline discards a preparation
+  in flight, the active model is prepared on the new worker. Each document's confirmed index and save candidate are
+  independent of its plain writer input. Ctrl+S, Save As and AutoSave promote only the candidate whose bytes the document
+  commits. Cancelled writes release their candidate. Copies never stage one. The worker keeps one mirror of the writer input
+  per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
   (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
   instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,

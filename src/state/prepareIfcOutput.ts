@@ -23,7 +23,7 @@ export type IfcSaveJob =
       readonly keepRenameCandidate?: true };
 
 export type IfcOutputCompute = ((job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>) & {
-  finishRename?(document: string, source?: IfcSource): void;
+  finishRename?(document: string, source?: IfcSource, discardOnly?: IfcSource): void;
 };
 
 export function computeForDocument(compute: IfcOutputCompute | undefined, document: string): IfcOutputCompute | undefined {
