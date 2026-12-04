@@ -645,6 +645,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       taskType: 'CONSTRUCTION',
       status: 'NOT_STARTED',
       isMilestone: false,
+      isSummary: true,
       priority: 500,
       parentId: null,
       childIds: [],
