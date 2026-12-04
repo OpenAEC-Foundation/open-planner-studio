@@ -17,14 +17,20 @@ interface MergeSourceScan {
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-  readonly mergeSourceScan?: MergeSourceScan;
-  readonly rename?: {
-    readonly sha256: string;
-    readonly schemaName: string;
-    readonly index: RenameIndex;
-    readonly source: IfcSource;
-    readonly fromOpen: boolean;
-  };
+}
+
+interface RenameEntry {
+  readonly sha256: string;
+  readonly schemaName: string;
+  readonly index: RenameIndex;
+  readonly source: IfcSource;
+  readonly fromOpen: boolean;
+}
+
+interface RenameScope {
+  confirmed?: RenameEntry;
+  candidate?: RenameEntry;
+  mergeSourceScan?: MergeSourceScan;
 }
 
 export interface ElementChange {
@@ -573,16 +579,22 @@ export interface PartialInput {
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
   opened?: MergeSourceScan & { readonly id: number; native?: NativeRenameScope | null };
-  readonly renameCandidates = new Map<string, NonNullable<MirroredInput['rename']>>();
-  override delete(document: string): boolean {
+  readonly renames = new Map<string, RenameScope>();
+
+  deleteInput(document: string): boolean {
     this.partial.delete(document);
-    this.renameCandidates.delete(document);
     return super.delete(document);
   }
+
+  override delete(document: string): boolean {
+    const renamed = this.renames.delete(document);
+    return this.deleteInput(document) || renamed;
+  }
+
   override clear(): void {
     this.partial.clear();
     this.opened = undefined;
-    this.renameCandidates.clear();
+    this.renames.clear();
     super.clear();
   }
 }

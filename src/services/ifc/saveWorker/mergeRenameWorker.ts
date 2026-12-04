@@ -58,7 +58,7 @@ function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classific
 }
 
 export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, slot: RenameWorkerSlot): Promise<IfcSaveResult> {
-  const [{ renameIndex }, { verifyNormalizedOwnedProjection }] = await Promise.all([
+  const indexBuilders = job.keepRenameCandidate && await Promise.all([
     import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
   ]);
   const kept = slot.sourceScan;
@@ -68,9 +68,11 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
   let prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
     sourceScan,
-    verifiedRename: (out, index, classification, projection, writtenInput, storedOutput) =>
-      { ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput)
-        ?? renameIndex(index, classification, out.literalCalendarIds); },
+    verifiedRename: indexBuilders ? (out, index, classification, projection, writtenInput, storedOutput) => {
+      const [{ renameIndex }, { verifyNormalizedOwnedProjection }] = indexBuilders;
+      ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput)
+        ?? renameIndex(index, classification, out.literalCalendarIds);
+    } : undefined,
   });
   if (ready) {
     const sealed = await stampVerifiedPlanning({ prepared, index: ready });

@@ -104,7 +104,7 @@ const source = opened.ifcSource!;
   const edited = await applyEdit(edit, cloneDomain(opened));
   const document = 'oude dubbele planning';
   const { response: save } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document, source: opened.ifcSource!, input: { ...edited, writeMode: 'merge' },
-    checkRename: true } }, new WorkerMirrors());
+    checkRename: true, keepRenameCandidate: true } }, new WorkerMirrors());
   assert('result' in save && save.result.kind === 'merge');
   const stored = save.result.prepared;
   assert(carriesPlanningStamp(stored.bytes));
@@ -119,7 +119,7 @@ const source = opened.ifcSource!;
   await handleIfcSaveRequest({ id: 2, scanOpen: stored.bytes }, mirrors);
   const { response: opening } = await handleIfcSaveRequest({ id: 3, prepareRename: { document, source, opening: 2, onlyWritten: true } }, mirrors);
   assert.deepEqual(opening, { id: 3, renameReady: true });
-  assert.equal(mirrors.get(document)?.rename?.index.requiresWholePlanningProjection, true, 'gewijzigde rekendatums vragen een volledige projectie');
+  assert.equal(mirrors.renames.get(document)?.confirmed?.index.requiresWholePlanningProjection, true, 'gewijzigde rekendatums vragen een volledige projectie');
   const nextEdit = plannerEdits(shown).find(edit => edit.kind === 'relatie-erbij')!;
   const nextInput = await applyEdit(nextEdit, cloneDomain(shown));
   const key = { document, sha256: source.sha256, schemaName: source.schemaName };

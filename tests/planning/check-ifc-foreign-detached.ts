@@ -237,7 +237,7 @@ await check('losgemaakte stukken blijven beschikbaar voor Ctrl+Z terwijl de gesc
   const written = first.result.prepared;
   assert(written.source.detached?.pieces.size, 'dezelfde sessie krijgt de herstelstukken');
   assert.equal(written.source.renameProof, undefined, 'dezelfde sessie blijft achter de bewaakte writer');
-  assert.equal(mirrors.get(document)?.rename, undefined, 'de werkermirror neemt geen sessiebewijs aan');
+  assert.equal(mirrors.renames.get(document)?.confirmed, undefined, 'de werkermirror neemt geen sessiebewijs aan');
   assert(carriesPlanningStamp(written.bytes), 'de bestandsbytes krijgen een apart bewijs');
 
   const { store: fresh } = await openInStore(written.bytes);

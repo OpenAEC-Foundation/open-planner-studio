@@ -192,7 +192,7 @@ function tellendeOpeningsscan(source: IfcSource) {
     assert.equal(preparations().length, 1, 'een ongepland model maakt geen bewaakte openingsplanning');
     const [opening] = preparations();
     assert.ok(opening.onlyWritten && opening.opening !== undefined);
-    const kept = port.mirrors.get(activeDocumentId)?.mergeSourceScan;
+    const kept = port.mirrors.renames.get(activeDocumentId)?.mergeSourceScan;
     assert.ok(kept && kept.sha256 === ifcSource.sha256);
     assert.equal(port.mirrors.opened, undefined);
     const state = store.getState();
@@ -202,7 +202,7 @@ function tellendeOpeningsscan(source: IfcSource) {
       timeModel: MINUTE_MODEL_TIME_MODEL,
     });
     const { response } = await handleIfcSaveRequest({ id: 804, job: { kind: 'merge', document: activeDocumentId,
-      source: ifcSource, input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } }, port.mirrors);
+      source: ifcSource, input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true, keepRenameCandidate: true } }, port.mirrors);
     assert.ok('result' in response && response.result.kind === 'merge');
     const written = response.result.prepared.bytes;
     assert(carriesPlanningStamp(written), 'de eerste eigen planning bewaart de WBS-keuze en krijgt een stempel');
@@ -210,7 +210,7 @@ function tellendeOpeningsscan(source: IfcSource) {
     const reopened = store.getState();
     assert.equal(reopened.tasks.length, input.tasks.length);
     assert.ok(await worker.prepareRename!(reopened.activeDocumentId, reopened.ifcSource!));
-    assert.ok(port.mirrors.get(reopened.activeDocumentId)?.rename?.index.taskStructure);
+    assert.ok(port.mirrors.renames.get(reopened.activeDocumentId)?.confirmed?.index.taskStructure);
     assert.deepEqual(preparations().map(preparation => preparation.onlyWritten), [true, true]);
     const task = reopened.tasks[0];
     reopened.updateTask(task.id, { name: 'Volgende bewerking' });
@@ -255,7 +255,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const ready = worker.prepareRename!(state.activeDocumentId, source);
     if (!viaStamp) {
       assert.ok(await ready);
-      assert.equal(port.mirrors.get(state.activeDocumentId)?.rename?.fromOpen, true, 'Oude of gewijzigde stempel vereist de volledige heropening');
+      assert.equal(port.mirrors.renames.get(state.activeDocumentId)?.confirmed?.fromOpen, true, 'Oude of gewijzigde stempel vereist de volledige heropening');
       return;
     }
     await Promise.resolve();
@@ -268,7 +268,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.ok(port.requests.every(request => !('job' in request) && !('rename' in request)));
     submitStampCheck();
     assert.ok(await ready);
-    assert.equal(port.mirrors.get(state.activeDocumentId)?.rename?.fromOpen, false, 'Geldige stempel bewijst de gelezen bytes');
+    assert.equal(port.mirrors.renames.get(state.activeDocumentId)?.confirmed?.fromOpen, false, 'Geldige stempel bewijst de gelezen bytes');
     const result = await saving;
     assert.equal(result.prepared?.source.renameProof?.checked, 'rename', 'De eerste bewerking na heropenen gebruikt het bronbewijs');
     const saved = result.prepared!.bytes;
@@ -346,7 +346,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const code = state.addActivityCodeType('Modelcode');
     state.setTaskActivityCode(task.id, code, state.addActivityCodeValue(code, { code: 'A' }));
     const catalog = buildWriteIFCInput(store.getState(), 'merge');
-    const workerSource = port.mirrors.get(state.activeDocumentId)?.rename;
+    const workerSource = port.mirrors.renames.get(state.activeDocumentId)?.confirmed;
     assert.ok(workerSource);
     const final = (await worker.compute({ kind: 'merge', input: catalog, source: afterCombined!.source, checkRename: true },
       undefined, state.activeDocumentId)).prepared;

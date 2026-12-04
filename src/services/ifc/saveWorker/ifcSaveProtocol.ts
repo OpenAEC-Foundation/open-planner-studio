@@ -119,7 +119,7 @@ function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
 function mirrorDelta(mirrors: WorkerMirrors, document: string | undefined, delta: InputDelta): MirroredInput {
   if (document === undefined) return applyInputDelta(null, delta);
   const base = mirrors.get(document) ?? null;
-  mirrors.delete(document);
+  mirrors.deleteInput(document);
   const next = applyInputDelta(base, delta);
   mirrors.set(document, next);
   return next;
@@ -150,18 +150,19 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
 }
 
 function renameSlot(mirrors: WorkerMirrors, document: string, retainAs: 'opening' | 'candidate' | 'copy') {
-  const entry: MirroredInput = { ...(mirrors.get(document) ?? { version: 0, input: null }) };
-  mirrors.set(document, entry);
+  const entry = mirrors.renames.get(document) ?? {};
+  if (retainAs !== 'copy') mirrors.renames.set(document, entry);
   return {
-    cached: entry.rename,
+    cached: entry.confirmed,
     sourceScan: entry.mergeSourceScan,
     retain(source: IfcSource, index: RenameIndex, opened?: IfcSource): boolean {
-      if (mirrors.get(document) !== entry) return false;
+      if (mirrors.renames.get(document) !== entry) return false;
+      if (retainAs === 'copy') return true;
       const rename = {
         sha256: source.sha256, schemaName: source.schemaName, index, source: opened ?? source, fromOpen: opened !== undefined,
       };
-      if (retainAs === 'opening') mirrors.set(document, { ...entry, rename });
-      if (retainAs === 'candidate') mirrors.renameCandidates.set(document, rename);
+      if (retainAs === 'opening') entry.confirmed = rename;
+      if (retainAs === 'candidate') entry.candidate = rename;
       return true;
     },
   };
@@ -239,13 +240,13 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | FinishRenameRequest, mirrors: WorkerMirrors): void {
   if ('finishRename' in request) {
     const { document, sha256 } = request.finishRename;
-    const candidate = mirrors.renameCandidates.get(document);
-    mirrors.renameCandidates.delete(document);
-    const entry = mirrors.get(document);
-    if (entry && candidate && candidate.sha256 === sha256) {
-      const mergeSourceScan = entry.mergeSourceScan?.sha256 === sha256 ? entry.mergeSourceScan : undefined;
-      mirrors.set(document, { ...entry, mergeSourceScan, rename: candidate });
+    const entry = mirrors.renames.get(document);
+    if (!entry?.candidate || (sha256 !== undefined && entry.candidate.sha256 !== sha256)) return;
+    if (sha256 !== undefined) {
+      entry.confirmed = entry.candidate;
+      if (entry.mergeSourceScan?.sha256 !== sha256) delete entry.mergeSourceScan;
     }
+    delete entry.candidate;
     return;
   }
   if ('forgetOpening' in request) {
@@ -259,7 +260,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
   try {
     receivePart(mirrors, request.seed, request.part);
   } catch {
-    mirrors.delete(request.seed);
+    mirrors.deleteInput(request.seed);
   }
 }
 
@@ -278,8 +279,9 @@ export async function handleIfcSaveRequest(
         }
         if (kept) {
           const { bytes, sha256, index, classification } = kept;
-          mirrors.set(document, { ...(mirrors.get(document) ?? { version: 0, input: null }),
-            mergeSourceScan: { bytes, sha256, index, classification } });
+          const entry = mirrors.renames.get(document) ?? {};
+          entry.mergeSourceScan = { bytes, sha256, index, classification };
+          mirrors.renames.set(document, entry);
         }
         const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
         const modelWithoutPlanning = input.buildingModel && input.opened?.tasks.length === 0
@@ -353,7 +355,7 @@ export async function handleIfcSaveRequest(
       const slot = renameSlot(mirrors, doc, job.keepRenameCandidate ? 'candidate' : 'copy');
       const { runCheckedMerge } = await import('./mergeRenameWorker');
       const result = await runCheckedMerge(job, slot);
-      const retained = result.kind === 'merge' && result.prepared.source.renameProof !== undefined;
+      const retained = result.kind === 'merge' && mirrors.renames.get(doc)?.candidate?.source === result.prepared.source;
       return { response: { id: request.id, result }, transfer: retained ? [] : resultTransfer(result) };
     }
     const result = await runIfcSaveJob(job);

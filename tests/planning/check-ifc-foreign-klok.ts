@@ -106,7 +106,7 @@ try {
       const document = 'klokproef', mirrors = new WorkerMirrors();
       await handleIfcSaveRequest({ id: 1, scanOpen: bytes }, mirrors);
       await handleIfcSaveRequest({ id: 2, prepareRename: { document, source, opening: 1 } }, mirrors);
-      assert.equal(mirrors.get(document)?.mergeSourceScan?.sha256, source.sha256);
+      assert.equal(mirrors.renames.get(document)?.mergeSourceScan?.sha256, source.sha256);
       clock('eerste-grens');
       const { response } = await handleIfcSaveRequest({ id: 3, job: { kind: 'merge', document, input, source, checkRename: true } }, mirrors);
       assert.ok('result' in response && response.result.kind === 'merge-unchanged');
