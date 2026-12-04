@@ -29,7 +29,7 @@ was.
   in `tests/planning/mspdiHandmatigFixtures.ts` (een gestarte automatische taak, een gestarte handmatige taak, werk
   op de dag vóór het anker, ochtendwerk vóór een middaganker, en vijf onvolledige of ongeldige ankerparen): lezen,
   openen, F5, belasting, export en heropenen geven daar de waarden die op main zijn vastgelegd
-  (`mspdiHandmatigBase.json`, origin/main 04d50a730). Meer beweert deze ADR niet.
+  (`mspdiHandmatigBase.json`, origin/main e9eb4c5a6). Meer beweert deze ADR niet.
 - **Schrijven.** De writer zet `<Manual>1` na `<Name>` en `<ManualStart>`/`<ManualFinish>` (het anker,
   `scheduleStart`/`scheduleFinish`) na `<Start>`/`<Finish>`, voor elke handmatige taak: MS Project leest ze ook bij een
   begonnen taak. Verder schrijft hij alles zoals main.
