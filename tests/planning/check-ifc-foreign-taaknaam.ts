@@ -221,7 +221,7 @@ try {
   const coldInput = buildWriteIFCInput(app.getState(), 'merge');
   assert.deepEqual(describeIfcEdits(coldSource.opened!, coldInput),
     [{ kind: 'set', path: ['tasks', { id: summary.id }, 'name'], value: 'Eerste hernoeming na openen' }]);
-  const firstOracle = await prepareIfcWrite(coldInput, coldSource, undefined, undefined, { writtenAt: now, observe: () => {} });
+  const firstOracle = await prepareIfcWrite(coldInput, coldSource);
   await app.getState().saveFile();
   assert.equal(app.getState().isDirty, false);
   const first = app.getState().ifcSource!;
