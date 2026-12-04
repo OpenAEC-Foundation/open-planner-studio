@@ -37,8 +37,9 @@ Dit hoofdstuk beschrijft de app vóór de bouw (2 november 2026). Wat sindsdien 
 - **Bron lezen.** Alleen in de desktop-app, alleen vanaf schijf en alleen voor een bestand uit de recente bestanden
   (`parseExternalSource` in `fileSlice.ts`). De bron gaat door dezelfde laadgrens als openen (#792), en de late datums
   tellen alleen als het bestand ze droeg (#794).
-- **Herkennen.** Bij verversen zoekt OPS de bron eerst op project-id (`InternalProjectId` in het IFC), dan op pad.
-  Daarna zoekt het de brontaak op taak-id (`OPS_TaskIdentity`). Voor IFC van OPS zijn beide vast.
+- **Herkennen.** Bij verversen herkent een koppeling met een pad haar bron op dat pad; een koppeling zonder pad op
+  project-id (`InternalProjectId` in het IFC). Een kopie heeft hetzelfde project-id, dus verversen van het ene
+  bestand raakt nooit een koppeling naar een kopie op een ander pad (#1570). Daarna zoekt het de brontaak op taak-id (`OPS_TaskIdentity`). Voor IFC van OPS zijn beide vast.
 - **In de browser.** Alleen de handmatige route: project-id, taak-id en anker zelf invullen. In de SuperCloud draait
   OPS in de browser, dus daar is er nu alleen die handmatige route.
 - **Wat de planner ziet.** Tokens in de kolommen *Voorgangers* en *Opvolgers*, een grijze spookbalk in de Gantt, het
