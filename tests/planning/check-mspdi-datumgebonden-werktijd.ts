@@ -112,5 +112,56 @@ try {
   ipc.dispose();
   rmSync(dir, { recursive: true, force: true });
 }
+const twoSaturdays: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'twee-zaterdagen', name: 'Twee werkzaterdagen', workDays: [], holidays: [],
+  boundedWorkingTimes: [
+    { name: 'Eerste werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] },
+    { name: 'Tweede werkzaterdag', startDate: '2027-06-26', endDate: '2027-06-26', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] },
+  ],
+};
+const saturdayProject = { ...createDefaultProject(), calendarId: twoSaturdays.id, startDate: '2026-06-12' };
+const oneDay: Task = {
+  ...task, id: 'een-dag', name: 'Eén dag', wbsCode: '1', calendarId: undefined,
+  time: createDefaultTaskTime('2026-06-12T08:00', 1, 'days', twoSaturdays),
+  constraint: { type: 'SNET', date: '2026-06-12T08:00' },
+};
+const twoShifts: Task = {
+  ...oneDay, id: 'twee-diensten', name: 'Twee diensten', wbsCode: '2',
+  time: createDefaultTaskTime('2026-06-12T08:00', 6, 'hours', twoSaturdays),
+};
+const saturdayIfc = (tasks: Task[]) => writeIFC({ project: saturdayProject, calendar: twoSaturdays, resourceCalendars: [], tasks, sequences: [], resources: [], assignments: [] });
+
+async function roundTrip(ifcText: string, name: string) {
+  const roundDir = mkdtempSync(join(tmpdir(), 'ops-mspdi-uitzonderingen-'));
+  const roundIpc = installNodeFileIpc({ appDataDir: roundDir });
+  try {
+    const { store: first } = await openInStore(new TextEncoder().encode(ifcText), `${name}.ifc`, {});
+    first.getState().runCPM();
+    const target = join(roundDir, 'export.xml');
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
+    assert.equal((await first.getState().exportAs('mspdi')).ok, true);
+    internals.invoke = invoke;
+    const { store: second } = await openInStore(readFileSync(target), 'export.xml', {});
+    second.getState().runCPM();
+    return { opened: first.getState(), reopened: second.getState() };
+  } finally {
+    roundIpc.dispose();
+    rmSync(roundDir, { recursive: true, force: true });
+  }
+}
+
+{
+  const { opened, reopened } = await roundTrip(saturdayIfc([oneDay]), 'een-dag');
+  assert.equal(opened.cpmResult?.error, undefined);
+  assert.equal(reopened.cpmResult?.error, undefined, 'een projectkalender met alleen werkende uitzonderingen rekent na heropenen');
+  assert.equal(finishOf(reopened.tasks, oneDay.name), finishOf(opened.tasks, oneDay.name), 'een taak van één dag eindigt na heropenen op dezelfde werkzaterdag');
+}
+{
+  const { opened, reopened } = await roundTrip(saturdayIfc([twoShifts]), 'twee-zaterdagen');
+  assert.equal(finishOf(opened.tasks, twoShifts.name), '2027-06-26T10:00', 'vóór de export loopt de taak door tot de tweede werkzaterdag');
+  assert.equal(finishOf(reopened.tasks, twoShifts.name), '2027-06-26T10:00', 'na heropenen loopt de taak nog door tot de tweede werkzaterdag');
+}
 console.log('OK #1590: datumgebonden werktijden overleven de export naar MS Project XML');
 checkVoltooid();

@@ -1,4 +1,4 @@
-import { calendarForEngine, calendarHasOwnWorkBlocks } from '@/utils/effectiveWorkTime';
+import { calendarForEngine, calendarHasOwnWorkBlocks, onlyTimedWorkingExceptions } from '@/utils/effectiveWorkTime';
 import { holidayEndDate, isHourModeCalendar, WorkCalendar, type WorkTimeBands } from '@/types/calendar';
 import {  parseDate, isoDayOfWeek, addCalendarDays, formatDate, diffCalendarDays, MS_PER_DAY, utcDayIndex , MS_PER_MIN } from '@/utils/dateUtils';
 
@@ -110,6 +110,17 @@ export class CalendarEngine {
       weekdays: rule.weekdays ?? ALL_WEEKDAYS,
       bands: rule.bands ?? [{ start: 0, end: 1440 }],
     }));
+    if (onlyTimedWorkingExceptions(calendar)) {
+      for (const exc of calendar.workingExceptions ?? []) {
+        if (!exc.bands?.length) continue;
+        this.bounded.push({
+          firstDay: utcDayIndex(parseDate(exc.startDate).getTime()),
+          lastDay: utcDayIndex(parseDate(exc.endDate).getTime()),
+          weekdays: ALL_WEEKDAYS,
+          bands: exc.bands,
+        });
+      }
+    }
     this.workDayMask = new Array(8).fill(false);
     for (const wd of this.calendar.workDays) this.workDayMask[wd] = true;
     this.workDaysPerWeek = 0;
