@@ -346,17 +346,39 @@ function spanFinish(
     : addCalendarDays(parsed, 1);
 }
 
+export interface DoneWorkSplit {
+  elapsedShare: number;
+  doneShare: number;
+}
+
+function bookDoneWork(load: number[], days: readonly PlacementDay[], split: DoneWorkSplit | null): number[] {
+  if (!split) return load;
+  const total = load.reduce((sum, u) => sum + u, 0);
+  let position = 0;
+  const weighted = load.map((u, i) => {
+    const share = days[i].share;
+    const elapsed = Math.max(0, Math.min(share, split.elapsedShare - position));
+    position += share;
+    return share > 0 ? u * (elapsed * split.doneShare / split.elapsedShare + share - elapsed) / share : u;
+  });
+  const weightedTotal = weighted.reduce((sum, u) => sum + u, 0);
+  const totalShare = days.reduce((sum, d) => sum + d.share, 0);
+  const target = total * (totalShare - split.elapsedShare + split.doneShare) / totalShare;
+  return weightedTotal > 0 ? weighted.map(u => u * target / weightedTotal) : weighted;
+}
+
 export function assignmentPlacementLoad(
   assignment: ResourceAssignment,
   days: readonly PlacementDay[],
   mpd: number,
   contour: TaskTimephasedContour | null,
   slots: () => readonly number[],
+  doneWork: DoneWorkSplit | null = null,
 ): number[] {
   if (contour && contour.periods.length > 0) return contourCut(days, mpd, contour).units;
   const totalShare = days.reduce((sum, d) => sum + d.share, 0);
   if (!(totalShare > 0)) return days.map(() => 0);
-  const uniform = (): number[] => days.map(d => d.share * assignment.unitsPerDay);
+  const uniform = (): number[] => bookDoneWork(days.map(d => d.share * assignment.unitsPerDay), days, doneWork);
   if (!assignment.curveValues && assignment.remainingWorkMinutes === undefined
     && (!assignment.curve || assignment.curve === 'UNIFORM')) {
     return uniform();
@@ -367,7 +389,7 @@ export function assignmentPlacementLoad(
   if (!storedWork && !(sourceTotal > 0)) return uniform();
   const scale = storedWork ? capacityFraction(days) : assignment.unitsPerDay * totalShare / sourceTotal;
   let position = 0;
-  return days.map(d => {
+  const load = days.map(d => {
     const end = position + d.share / totalShare * source.length;
     let load = 0;
     for (let i = Math.floor(position); i < Math.min(source.length, Math.ceil(end)); i++) {
@@ -376,4 +398,5 @@ export function assignmentPlacementLoad(
     position = end;
     return load * scale;
   });
+  return storedWork ? load : bookDoneWork(load, days, doneWork);
 }

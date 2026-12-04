@@ -11,10 +11,10 @@ import { resolveCalendar } from './resolveCalendar';
 import { enumerateTaskWorkDays } from './splitWalk';
 import { createTaskEngineCache } from './taskEngineCache';
 import {
-  assignmentPlacementLoad, assignmentPlacementWork, taskWorkPlacement, workPlacement, type PlacementDay,
-  type PlacementOptions, type PlacementResult,
+  assignmentPlacementLoad, assignmentPlacementWork, taskWorkPlacement, workPlacement, type DoneWorkSplit,
+  type PlacementDay, type PlacementOptions, type PlacementResult,
 } from './workPlacement';
-import { isPinnedComplete } from './duration';
+import { isPinnedComplete, isPinnedInProgress } from './duration';
 import {
   CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
@@ -168,7 +168,23 @@ export function assignmentLoadOnPlacement(
   contour: TaskTimephasedContour | null,
 ): number[] {
   const mpd = engine.hoursPerDay * 60;
-  return assignmentPlacementLoad(assignment, days, mpd, contour, () => assignmentDayUnits(task, assignment, mpd, null));
+  return assignmentPlacementLoad(
+    assignment, days, mpd, contour, () => assignmentDayUnits(task, assignment, mpd, null), doneWorkSplit(task, days, mpd),
+  );
+}
+
+const SPLIT_EPS = 1e-9;
+
+export function doneWorkSplit(task: Task, days: readonly PlacementDay[], mpd: number): DoneWorkSplit | null {
+  const t = task.time;
+  if (!isPinnedInProgress(t) || t.durationType === 'ELAPSEDTIME' || task.isHammock === true) return null;
+  const hourTask = t.durationUnit === 'hours' && typeof t.durationMinutes === 'number' && Number.isFinite(t.durationMinutes);
+  const total = hourTask ? t.durationMinutes! / Math.max(1, mpd) : t.scheduleDuration;
+  const remaining = remainingDaysOf(task, Math.max(1, mpd));
+  const elapsedShare = days.reduce((sum, d) => sum + d.share, 0) - remaining;
+  const doneShare = total - remaining;
+  if (!(elapsedShare > SPLIT_EPS) || !(doneShare >= 0) || Math.abs(doneShare - elapsedShare) <= SPLIT_EPS) return null;
+  return { elapsedShare, doneShare };
 }
 
 export function dayslotLoad(
