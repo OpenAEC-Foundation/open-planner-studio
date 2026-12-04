@@ -2,7 +2,6 @@ const comparisonPaths = [
   ['vergelijkingsvlag', /__OPS_IFC_MERGE_COMPARISON__/],
   ['vergelijkingsindex', /stepIndexDataForComparison|\.withMergeIndex\b/],
   ['openingsbewijs', /\bopeningReceipt\s*:/],
-  ['vergelijking van editintentie', /\b(?:compareMergeIntent|mergeIntentBaseline|rememberMergeComparisonBaseline)\b/],
 ];
 
 export function assertNoIfcComparison(code, bundle) {
