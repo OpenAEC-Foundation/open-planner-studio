@@ -367,7 +367,6 @@ try {
   assert.ok(lastScan && typeof lastScan === 'object' && 'scanOpen' in lastScan);
   assert.equal(nativeSource.sha256, await precomputeSha256(nativeSource.bytes));
   assert.ok(saveWorker.hasOpeningScan!(nativeSource.bytes));
-  const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
   const idleTasks: (() => void)[] = [];
   let renameReady: Promise<boolean> | undefined;
   const stopPreparation = giveSaveWorkerDocumentBases(app, {
