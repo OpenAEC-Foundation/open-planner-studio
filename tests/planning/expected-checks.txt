@@ -194,7 +194,6 @@ check-ifc-external-links.ts matrix
 check-ifc-foreign-bronvoorbereiding.ts matrix
 check-ifc-foreign-classify.ts matrix
 check-ifc-foreign-detached.ts matrix
-check-ifc-foreign-editintentie.ts matrix
 check-ifc-foreign-eigen-toets.ts matrix
 check-ifc-foreign-eigen-uitvoer.ts matrix
 check-ifc-foreign-gemengde-relaties.ts matrix
@@ -213,7 +212,6 @@ check-ifc-foreign-preserve.ts matrix
 check-ifc-foreign-regel-c.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
-check-ifc-foreign-taaknaam.ts matrix
 check-ifc-foreign-target.ts matrix
 check-ifc-foreign-telling-verschil.ts los
 check-ifc-foreign-telling-vooraf.ts matrix
