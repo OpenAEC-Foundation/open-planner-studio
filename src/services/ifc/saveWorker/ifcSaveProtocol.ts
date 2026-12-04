@@ -27,7 +27,7 @@ export type IfcSaveWireJob =
   | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta; readonly document?: string })
   | (Extract<IfcSaveJob, { kind: 'merge' }> & { readonly document?: string })
   | { readonly kind: 'merge'; readonly document: string; readonly input: IFCWriteInput; readonly checkRename: true; readonly openingSha256: string;
-    readonly placeThenPrepare?: true; readonly keepRenameCandidate?: true };
+    readonly placeThenPrepare?: true; readonly keepRenameCandidate?: true; readonly exportCopy?: true };
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
 type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array };
@@ -158,7 +158,7 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
     const source = mirrors.renames.get(wire.document)?.mergeSourceScan?.authenticatedSource;
     if (source?.sha256 !== wire.openingSha256) throw new MirrorMismatchError('geauthenticeerde bron ontbreekt');
     return { kind: 'merge', checkRename: true, input: wire.input, source,
-      placeThenPrepare: wire.placeThenPrepare, keepRenameCandidate: wire.keepRenameCandidate };
+      placeThenPrepare: wire.placeThenPrepare, keepRenameCandidate: wire.keepRenameCandidate, exportCopy: wire.exportCopy };
   }
   if (wire.kind === 'merge') return wire;
   const { delta, document, ...rest } = wire;

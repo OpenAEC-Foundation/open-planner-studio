@@ -677,7 +677,8 @@ try {
       assert.ok(exported.ok && !exported.cancelled);
       assert.equal(app.getState().ifcSource, source);
       const currentPort = ports.at(-1)!;
-      assert.equal(currentPort.requests.at(-1)?.job.kind, 'merge');
+      const job = currentPort.requests.at(-1)?.job;
+      assert.ok(job?.kind === 'merge' && job.exportCopy);
       assert.deepEqual([built, currentPort.sentBack.at(-1)?.byteLength], [0, 0]);
       assert.equal((await readIfcBytes(readFileSync(target))).ifcSource?.buildingModel, true);
     } finally {
@@ -778,7 +779,7 @@ try {
     const copyJob = { kind: 'merge', checkRename: true, source, input: buildWriteIFCInput(app.getState(), 'merge') } as const;
     assert.equal((await saveWorker.compute(copyJob, undefined, coldDocument)).prepared?.source.renameProof?.checked, 'rename');
     app.getState().updateTask(leaf.id, { description: 'Volledige kopie tijdens wachtende kandidaat' });
-    const { response, transfer } = await handleIfcSaveRequest({ id: 12, job: { ...copyJob, document: coldDocument,
+    const { response, transfer } = await handleIfcSaveRequest({ id: 12, job: { ...copyJob, document: coldDocument, exportCopy: true,
       source: structuredClone(source), input: buildWriteIFCInput(app.getState(), 'merge') } }, currentPort.mirrors);
     assert.ok('result' in response && response.result.kind === 'merge');
     const sentBytes = response.result.prepared.bytes;

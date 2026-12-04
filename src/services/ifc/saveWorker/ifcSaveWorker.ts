@@ -336,7 +336,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             if (document === undefined || forgets.get(document) !== queuedForgets) return ask(null, undefined);
             if (job.checkRename && retainedSourceScans.get(document) === job.source) {
               const answer = await t.ask({ job: { kind: 'merge', document, checkRename: true, input: job.input,
-                openingSha256: job.source.sha256, placeThenPrepare: job.placeThenPrepare, keepRenameCandidate: job.keepRenameCandidate } },
+                openingSha256: job.source.sha256, placeThenPrepare: job.placeThenPrepare, keepRenameCandidate: job.keepRenameCandidate,
+                exportCopy: job.exportCopy } },
               fits, { limitMs: timeoutMs(job), stop });
               if (answer !== MIRROR_MISSING) return answer;
               retainedSourceScans.delete(document);

@@ -1051,7 +1051,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         default:
           {
             const written = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
-              computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
+              computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId), true);
             if (!written) return { ok: true, warnings: [], cancelled: true };
             preparedExport = written.prepared;
             payload = written.prepared ? written.prepared.bytes : writerData(written);

@@ -66,13 +66,14 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
   const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
     && (kept.bytes === job.source.bytes || equalByteSpan(kept.bytes, 0, job.source.bytes, 0, kept.bytes.length))
     ? { ...kept, bytes: job.source.bytes } : undefined;
-  if (!job.keepRenameCandidate) {
+  if (job.exportCopy) {
     const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, { checkRename: true, sourceScan });
     return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
       : { kind: 'merge', prepared };
   }
-  const [{ renameIndex }, { verifyNormalizedOwnedProjection, planningRecoveryRanges }] = await Promise.all([
-    import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
+  const [rename, { verifyNormalizedOwnedProjection, planningRecoveryRanges }] = await Promise.all([
+    job.keepRenameCandidate && import('@/services/ifc/foreign/mergeTaskNameVerification'),
+    import('@/services/ifc/foreign/mergeNativeRename'),
   ]);
   const authenticatedOpening = kept?.authenticatedSource === job.source;
   let ready: RenameIndex | undefined;
@@ -89,13 +90,13 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
         const normalized = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput);
         suffixIndex = projection?.retainedPlan ? index : undefined;
         recoverFromAppend = !!(projection && normalized?.taskStructure?.independentPrefix && normalized.recoveryPlan?.snapshot);
-        ready = normalized ?? renameIndex(index, classification, out.literalCalendarIds);
+        ready = normalized ?? (rename ? rename.renameIndex(index, classification, out.literalCalendarIds) : undefined);
       },
   };
-  const canDefer = workerInput && job.placeThenPrepare && authenticatedOpening && retainedAppend;
+  const canDefer = rename && workerInput && job.placeThenPrepare && authenticatedOpening && retainedAppend;
   const candidate = canDefer ? await prepareIfcWrite(job.input, job.source, undefined, undefined, { ...options, deferAppend: true })
     : await prepareIfcWrite(job.input, job.source, undefined, undefined, options);
-  if ('finish' in candidate) {
+  if (rename && 'finish' in candidate) {
     const tail: FirstPlanningTail = candidate;
     const { index, retained, roots, project, owner, nextId, prefixLength, literalCalendarIds } = tail;
     const first = retained.claims.index.count - 1, end = index.count - 1;
@@ -111,7 +112,7 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
         mirrors.pendingAppends.set(document, { sha256, finish: () => finishing ??= (async () => {
           const { prepared, classification, projection } = await tail.finish(sealed.bytes, sha256, sealed.registerStamp);
           const normalized = normalizedMergeIndex(prepared, index, classification, verifyNormalizedOwnedProjection, projection);
-          const actual = normalized ?? renameIndex(index, classification, literalCalendarIds);
+          const actual = normalized ?? rename.renameIndex(index, classification, literalCalendarIds);
           const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(actual);
           descriptors.data = { configurable: true, enumerable: true, get() {
             const data = actual.data, end = data.end.slice();
@@ -131,7 +132,7 @@ export async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }
   if (ready) {
     const sealed = await stampVerifiedPlanning({ prepared, index: ready }, retainedAppend, suffixIndex);
     prepared = sealed.prepared;
-    if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
+    if (job.keepRenameCandidate && !prepared.source.detached) slot.retain(prepared.source, sealed.index);
   }
   if (prepared.source === job.source) return { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds };
   const recoveryPlan = recoverFromAppend ? ready?.recoveryPlan : undefined;

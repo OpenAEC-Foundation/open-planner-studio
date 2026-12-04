@@ -365,7 +365,7 @@ function tellendeOpeningsscan(source: IfcSource) {
     const pending = port.mirrors.pendingAppends.get(activeDocumentId);
     const activeBytes = kept.bytes.byteLength;
     await worker.compute({ kind: 'writer', input: buildWriteIFCInput(store.getState(), 'merge') }, undefined, activeDocumentId);
-    const modelCopy = (await worker.compute({ ...job, keepRenameCandidate: undefined }, undefined, activeDocumentId)).prepared;
+    const modelCopy = (await worker.compute({ ...job, keepRenameCandidate: undefined, exportCopy: true }, undefined, activeDocumentId)).prepared;
     assert.ok(modelCopy && (await readIfcBytes(modelCopy.bytes)).ifcSource?.buildingModel);
     assert.equal(port.sentBack.at(-1)?.byteLength, 0, 'De volledige kopie draagt de uitvoerbytes over.');
     assert.equal(port.mirrors.pendingAppends.get(activeDocumentId), pending, 'Beide exports laten het uitgestelde plaatsingsbewijs staan.');

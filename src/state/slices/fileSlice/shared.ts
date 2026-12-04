@@ -98,10 +98,11 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   const prepareAppIfcWrite = async (
     state: AppState, input: IFCWriteInput, planOnly?: PlanOnlyConfirmation, format?: DocumentFileFormat,
     worker: IfcOutputCompute | undefined = runtime.ifcSaveCompute,
+    exportCopy?: true,
   ): Promise<IfcOutput | null> => {
     try {
       return await (format ? prepareDocumentOutput(state, input, format, worker, planOnly)
-        : prepareIfcOutput(state, input, planOnly, worker));
+        : prepareIfcOutput(state, input, planOnly, worker, exportCopy));
     }
     catch (error) {
       if (error instanceof IfcWriteBlockedError) get().notify(ifcWriteBlockedNotice(state));
