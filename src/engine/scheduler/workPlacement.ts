@@ -6,7 +6,7 @@ import { CalendarEngine } from './CalendarEngine';
 import { taskCountsInWorkdays } from './conventions/durationMeasure';
 import { durationMinutesOf, isPinnedComplete, isPinnedInProgress, splitTotalSpanMinutes } from './duration';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
-import {  addCalendarDays, formatDate, parseInstant, utcDayStart , MIN_PER_HOUR, MS_PER_MIN } from '@/utils/dateUtils';
+import {  addCalendarDays, formatDate, parseDate, parseInstant, utcDayStart , MIN_PER_HOUR, MS_PER_MIN } from '@/utils/dateUtils';
 
 type PlacementMeasure = 'minutes' | 'workdays';
 
@@ -23,7 +23,6 @@ interface PlacementRange {
 
 export interface PlacementDay {
   iso: string;
-  dayMs: number;
   minutes: number;
   share: number;
   residueMinutes?: number;
@@ -114,7 +113,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       bandBase += band.end - band.start;
     }
     if (ranges.length > 0) days.push({
-      iso: formatDate(day), dayMs: day.getTime(), ranges, dayAxisMinutes: dayMinutes,
+      iso: formatDate(day), ranges, dayAxisMinutes: dayMinutes,
       minutes: ranges.reduce((sum, r) => sum + r.minutes, 0),
       share: ranges.reduce((sum, r) => sum + r.share, 0),
       ...(dayResidue > 0 ? { residueMinutes: dayResidue } : {}),
@@ -137,7 +136,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       tail.residueMinutes = (tail.residueMinutes ?? 0) + rest;
     } else {
       days.push({
-        iso, dayMs: lastStepDay.getTime(), ranges: [residue], dayAxisMinutes: lastStepDayMinutes,
+        iso, ranges: [residue], dayAxisMinutes: lastStepDayMinutes,
         minutes: rest, share: 0, residueMinutes: rest,
       });
     }
@@ -176,12 +175,13 @@ export function taskAxisSegments(engine: CalendarEngine, placement: WorkPlacemen
   for (const d of workPlacement(engine, placement).days) {
     const ranges = d.ranges.filter(r => r.axisMinutes > AXIS_EPS && r.workTo > r.workFrom);
     if (ranges.length === 0) continue;
-    const bands = engine.effectiveBandsOn(new Date(d.dayMs));
+    const dayMs = parseDate(d.iso).getTime();
+    const bands = engine.effectiveBandsOn(new Date(dayMs));
     for (const r of ranges) {
       segments.push({
         iso: d.iso, axisStart: r.afterMinutes, axisEnd: r.afterMinutes + r.axisMinutes,
-        fromMs: clockAtWork(bands, d.dayMs, r.workFrom, 'start'), toMs: clockAtWork(bands, d.dayMs, r.workTo, 'end'),
-        dayMs: d.dayMs, workFrom: r.workFrom, workTo: r.workTo, bands,
+        fromMs: clockAtWork(bands, dayMs, r.workFrom, 'start'), toMs: clockAtWork(bands, dayMs, r.workTo, 'end'),
+        dayMs, workFrom: r.workFrom, workTo: r.workTo, bands,
       });
     }
   }
@@ -328,7 +328,7 @@ function measuredWorkdayWalk(
       finish = momentAtOffset(engine, bands, dayMs, Math.round(at));
     }
     if (ranges.length > 0) days.push({
-      iso: formatDate(day), dayMs, ranges, dayAxisMinutes: mpd,
+      iso: formatDate(day), ranges, dayAxisMinutes: mpd,
       minutes: ranges.reduce((sum, r) => sum + r.minutes, 0),
       share: ranges.reduce((sum, r) => sum + r.share, 0),
     });
