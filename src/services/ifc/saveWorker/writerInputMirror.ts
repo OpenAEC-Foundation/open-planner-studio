@@ -5,7 +5,6 @@ type Fields = Readonly<Record<string, unknown>>;
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
-  readonly mergeSource?: string;
 }
 
 export interface ElementChange {
