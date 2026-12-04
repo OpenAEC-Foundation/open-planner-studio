@@ -600,9 +600,10 @@ Wat in de bouw anders liep dan hierboven staat:
   nog niet (punten 975, 976 en 979).
 - **Na de bouw (#1570).** Een koppeling met een pad herkent haar bron alleen nog op dat pad; alleen een koppeling
   zonder pad gaat op project-id. Een kopie (zelfde project-id, ander pad) heeft dus haar eigen koppelingen: *Bron
-  vernieuwen* op de ene kopie raakt een koppeling naar de andere niet. Lezen twee bronnen met verschillende paden en
-  hetzelfde project-id, dan slaat *Alle externe relaties vernieuwen* een koppeling zonder pad voor dat project-id
-  over, omdat niet te zeggen is welke kopie ze bedoelt. Een koppeling naar een verplaatst bestand volgt het nieuwe pad
+  vernieuwen* op de ene kopie raakt een koppeling naar de andere niet. Leest *Alle externe relaties vernieuwen* twee
+  bronnen met verschillende paden en hetzelfde project-id, dan ververst geen van die twee een koppeling zonder pad
+  voor dat project-id, omdat niet te zeggen is welke kopie ze bedoelt. Een bron die de actie apart op project-id
+  leest (zoals een geopend document met wijzigingen, met het vinkje van 1.7 aan), ververst zo'n koppeling wel. Een koppeling naar een verplaatst bestand volgt het nieuwe pad
   niet meer vanzelf via een andere koppeling; de planner zet het nieuwe pad in de koppeling.
 
 ## 10. Keuzes voor Ethan (alle besloten)
