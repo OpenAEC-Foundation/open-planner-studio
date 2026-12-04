@@ -205,8 +205,9 @@ export function progressSplit(
   const statusHasTime = !!statusDate && statusDate.length > 10;
   const before = (iso: string) => !statusDay || iso < statusDay || (statusHasTime && iso === statusDay);
   const history = days.map((d, i) => (before(d.iso) ? Math.max(0, d.share - remaining[i]) : 0));
-  const done = history.some(w => w > SPLIT_EPS) ? history : days.map((_, i) => (i === 0 ? 1 : 0));
-  return { done, remaining, doneShare, remainingShare };
+  if (history.some(w => w > SPLIT_EPS)) return { done: history, remaining, doneShare, remainingShare };
+  if (!statusDay) return null;
+  return { done: days.map((_, i) => (i === 0 ? 1 : 0)), remaining, doneShare, remainingShare };
 }
 
 export function dayslotLoad(
