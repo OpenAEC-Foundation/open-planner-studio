@@ -125,7 +125,7 @@ Deze keuzes bewaart de app ook op dit apparaat, maar je stelt ze in bij het onde
 
 **Spelingsband** — de speling als band achter niet-kritieke balken; niet bij voltooide taken. Standaard: aan. Waar: *Beeld › Balken › Spelingsband*.
 
-**Datums bij balken** — de begindatum links en de einddatum rechts van elke balk, in de datumnotatie. Standaard: uit. Waar: *Beeld › Balken › Datums bij balken*.
+**Datums bij balken** — één label per balk met de naam en de datums (*naam | begin tot einde*), in de datumnotatie; in de balk als het helemaal past, anders rechts erachter. Standaard: uit. Waar: *Beeld › Balken › Datums bij balken*.
 
 **Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch* en *Op categorie*. Standaard: *Kritiek pad*. Daarin zijn kritieke balken standaard rood, bijna-kritieke amber en de andere blauw. Effect: de Gantt op het scherm. Het rapport heeft eigen balkkleuren; alleen bij *Zoals de weergave* volgt het deze keuze. Waar: *Beeld › Balken › Balkkleuren*.
 
