@@ -7,11 +7,13 @@ import { sameValue } from '@/utils/sameValue';
 import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
 import type { IFCWriteInput } from './ifcSaveInput';
+import { mergeComparisonBaseline } from './savedLiteralCalendars';
 
 type Source = IfcSource & { readonly opened: NonNullable<IfcSource['opened']> };
 interface SourceVersion {
   readonly source: Source;
   readonly content: number;
+  readonly profile: AppState['project']['schedulingProfile'];
 }
 
 function sourceVersion(state: AppState, id: string): SourceVersion | undefined {
@@ -21,12 +23,12 @@ function sourceVersion(state: AppState, id: string): SourceVersion | undefined {
   const payload = state.activeDocumentId === id ? state : state.documents.find(entry => entry.id === id)?.payload;
   const source = payload?.ifcSource;
   if (payload?.fileFormat !== 'ifc' || !source?.foreign || !source.opened || payload.foreignSourceMark?.sourceMissing) return undefined;
-  if (payload.project.ifcSchema !== source.opened.project.ifcSchema
-    || !sameValue(payload.project.schedulingProfile, source.opened.project.schedulingProfile)) return undefined;
-  return { source: source as Source, content: document.content };
+  if (payload.project.ifcSchema !== source.opened.project.ifcSchema) return undefined;
+  return { source: source as Source, content: document.content, profile: payload.project.schedulingProfile };
 }
 
-const sameSource = (a: SourceVersion, b: SourceVersion | undefined) => a.source === b?.source && a.content === b.content;
+const sameSource = (a: SourceVersion, b: SourceVersion | undefined) =>
+  a.source === b?.source && a.content === b.content && sameValue(a.profile, b.profile);
 let nextContext = 0;
 
 export function observeMergeIntent(
@@ -60,15 +62,16 @@ export function observeMergeIntent(
       if (!version || !sameSource(version, sourceVersion(store.getState(), id))) return null;
       const { source } = version;
       if (input.project.ifcSchema !== source.opened.project.ifcSchema
-        || !sameValue(input.project.schedulingProfile, source.opened.project.schedulingProfile)) return null;
+        || !sameValue(input.project.schedulingProfile, version.profile)) return null;
       let entry = captured.get(id);
       if (!entry || !sameSource(entry, version)) {
         entry = { ...version, key: JSON.stringify([MERGE_INTENT_VERSION, context, id, version.content, ++generation, source.sha256, source.schemaName,
-          source.opened.project.ifcSchema, source.opened.project.schedulingProfile]) };
+          source.opened.project.ifcSchema, version.profile]) };
         captured.set(id, entry);
       }
-      const expected = describeIfcEdits(source.opened, input);
-      const result = await worker.compareMergeIntent?.(id, entry.key, source.opened, input);
+      const baseline = mergeComparisonBaseline(source) ?? source.opened;
+      const expected = describeIfcEdits(baseline, input);
+      const result = await worker.compareMergeIntent?.(id, entry.key, baseline, input);
       return result && captured.get(id) === entry
         ? { source: entry.key, expected, mirrored: result.edits } : null;
     },
