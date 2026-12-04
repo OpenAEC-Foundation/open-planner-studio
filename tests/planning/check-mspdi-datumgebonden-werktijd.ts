@@ -163,5 +163,35 @@ async function roundTrip(ifcText: string, name: string) {
   assert.equal(finishOf(opened.tasks, twoShifts.name), '2027-06-26T10:00', 'vóór de export loopt de taak door tot de tweede werkzaterdag');
   assert.equal(finishOf(reopened.tasks, twoShifts.name), '2027-06-26T10:00', 'na heropenen loopt de taak nog door tot de tweede werkzaterdag');
 }
+const borrowed: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'geleende-uren', name: 'Zaterdag zonder eigen uren', workDays: [], holidays: [],
+  workingExceptions: [
+    { name: 'Werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20' },
+    { name: 'Avonddienst', startDate: '2026-06-22', endDate: '2026-06-22', bands: [{ start: 960, end: 1080 }] },
+  ],
+};
+{
+  const job: Task = { ...twoShifts, id: 'avondklus', name: 'Avondklus', time: createDefaultTaskTime('2026-06-12T08:00', 2, 'hours', borrowed) };
+  const { opened, reopened } = await roundTrip(writeIFC({
+    project: { ...saturdayProject, calendarId: borrowed.id }, calendar: borrowed, resourceCalendars: [], tasks: [job], sequences: [], resources: [], assignments: [],
+  }), 'geleende-uren');
+  assert.equal(finishOf(opened.tasks, job.name), '2026-06-22T18:00', 'een werkzaterdag zonder eigen uren leent de uren van de avonddienst niet');
+  assert.equal(finishOf(reopened.tasks, job.name), '2026-06-22T18:00', 'ook na heropenen leent de werkzaterdag geen uren van een andere datum');
+}
+
+const emptyException: WorkCalendar = {
+  ...createDefaultCalendar(), id: 'lege-uitzondering', name: 'Zaterdagdienst met lege uitzondering', workDays: [], holidays: [],
+  workingExceptions: [{ name: 'Werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20' }],
+  boundedWorkingTimes: [{ name: 'Zaterdagdienst', startDate: '2026-06-20', endDate: '2026-06-20', recurrence: 'DAILY', bands: [{ start: 960, end: 1200 }] }],
+};
+{
+  const job: Task = { ...twoShifts, id: 'zaterdagdienst', name: 'Zaterdagdienst', time: createDefaultTaskTime('2026-06-12T08:00', 2, 'hours', emptyException) };
+  const { opened, reopened } = await roundTrip(writeIFC({
+    project: { ...saturdayProject, calendarId: emptyException.id }, calendar: emptyException, resourceCalendars: [], tasks: [job], sequences: [], resources: [], assignments: [],
+  }), 'lege-uitzondering');
+  assert.equal(finishOf(opened.tasks, job.name), '2026-06-20T18:00');
+  assert.notEqual(reopened.cpmResult?.error, undefined, 'een werkzaterdag zonder uren laat F5 geen werk stil laten vallen');
+}
+
 console.log('OK #1590: datumgebonden werktijden overleven de export naar MS Project XML');
 checkVoltooid();
