@@ -1,0 +1,85 @@
+import { createCheckKit } from './checkKit';
+import { applyColumnSort, columnSortState, sortFieldsByColumn } from '@/engine/view/columnSort';
+import { sortTasks, type ViewContext } from '@/engine/view/visibleRows';
+import type { FieldRef, SortLevel } from '@/types/view';
+import type { Task } from '@/types/task';
+
+const { eq, finish } = createCheckKit();
+
+const name: FieldRef = { src: 'builtin', key: 'name' };
+const start: FieldRef = { src: 'builtin', key: 'start' };
+const code: FieldRef = { src: 'activityCode', typeId: 'fase' };
+const otherCode: FieldRef = { src: 'activityCode', typeId: 'zone' };
+
+const byColumn = sortFieldsByColumn([name, start, code, { src: 'resource' }, { src: 'resourceType' }], 'p1');
+eq('naamkolom sorteert op naam', byColumn.get('task.name' as never), name);
+eq('startkolom sorteert op start', byColumn.get('task.time.start' as never), start);
+eq('resourcekolom sorteert op resource', byColumn.get('assignment.resources' as never), { src: 'resource' });
+eq('resourcetype heeft geen kolom', [...byColumn.values()].some(f => f.src === 'resourceType'), false);
+eq('activiteitscode heeft haar eigen kolom', [...byColumn.values()].filter(f => f.src === 'activityCode').length, 1);
+eq('kolom zonder sorteerveld ontbreekt', byColumn.has('task.notes' as never), false);
+eq('de duurkolom sorteert niet vanuit de kop: haar maat hangt af van de weergave',
+  sortFieldsByColumn([{ src: 'builtin', key: 'duration' }, name], 'p1').has('task.time.scheduleDuration' as never), false);
+
+const none: SortLevel[] = [];
+const asc = applyColumnSort(none, name, 'toggle');
+eq('eerste klik sorteert oplopend', asc, [{ field: name, dir: 'asc' }]);
+const desc = applyColumnSort(asc, name, 'toggle');
+eq('tweede klik sorteert aflopend', desc, [{ field: name, dir: 'desc' }]);
+eq('derde klik wist de sortering', applyColumnSort(desc, name, 'toggle'), []);
+eq('klik op een andere kolom vervangt de sortering', applyColumnSort(desc, start, 'toggle'), [{ field: start, dir: 'asc' }]);
+
+const two: SortLevel[] = [{ field: start, dir: 'asc' }, { field: name, dir: 'desc' }];
+eq('klik op een kolom uit meerdere niveaus begint oplopend op die kolom alleen', applyColumnSort(two, name, 'toggle'), [{ field: name, dir: 'asc' }]);
+eq('shift-klik voegt een niveau toe', applyColumnSort(asc, code, 'add'), [{ field: name, dir: 'asc' }, { field: code, dir: 'asc' }]);
+eq('shift-klik keert een bestaand niveau om', applyColumnSort(two, start, 'add'), [{ field: start, dir: 'desc' }, { field: name, dir: 'desc' }]);
+eq('shift-klik op een aflopend niveau haalt het weg', applyColumnSort(two, name, 'add'), [{ field: start, dir: 'asc' }]);
+eq('menu oplopend zet één niveau', applyColumnSort(two, code, 'asc'), [{ field: code, dir: 'asc' }]);
+eq('menu aflopend zet één niveau', applyColumnSort(none, code, 'desc'), [{ field: code, dir: 'desc' }]);
+eq('wissen haalt alleen dat niveau weg', applyColumnSort(two, start, 'clear'), [{ field: name, dir: 'desc' }]);
+eq('wissen van een ongesorteerde kolom laat de sortering staan', applyColumnSort(two, code, 'clear'), two);
+
+const duplicate: SortLevel[] = [{ field: name, dir: 'desc' }, { field: start, dir: 'asc' }, { field: name, dir: 'asc' }];
+eq('wissen haalt elk niveau van die kolom weg', applyColumnSort(duplicate, name, 'clear'), [{ field: start, dir: 'asc' }]);
+eq('shift-klik op een aflopende kolom haalt elk niveau ervan weg', applyColumnSort(duplicate, name, 'add'), [{ field: start, dir: 'asc' }]);
+
+eq('stand van het tweede niveau', columnSortState(two, name), { dir: 'desc', level: 2 });
+eq('een andere activiteitscode is niet gesorteerd', columnSortState([{ field: code, dir: 'asc' }], otherCode), null);
+
+const task = (id: string, extra: Partial<Task>): Task => ({ id, name: id, ...extra }) as Task;
+const ctx: ViewContext = {
+  activityCodeTypes: [{
+    id: 'fase', name: 'Fase',
+    values: [{ id: 'acv_z', code: 'A' }, { id: 'acv_a', code: 'Z' }],
+  }] as unknown as ViewContext['activityCodeTypes'],
+  customFieldDefs: [], resources: [], assignments: [], noneLabel: '-',
+};
+const ids = (tasks: Task[]) => tasks.map(t => t.id);
+const wbs: FieldRef = { src: 'builtin', key: 'wbsCode' };
+const wbsTasks = ['1.10', '1.2', '1.1', '1.11', '1.9', '1.2.1', '1.A2', '1.A10', '2'].map(code => task(code, { wbsCode: code }));
+eq('WBS sorteert per genummerd deel', ids(sortTasks(wbsTasks, [{ field: wbs, dir: 'asc' }], ctx)),
+  ['1.1', '1.2', '1.2.1', '1.9', '1.10', '1.11', '1.A2', '1.A10', '2']);
+eq('WBS aflopend keert die volgorde om', ids(sortTasks(wbsTasks, [{ field: wbs, dir: 'desc' }], ctx)),
+  ['2', '1.A10', '1.A2', '1.11', '1.10', '1.9', '1.2.1', '1.2', '1.1']);
+const mixed = ['1.10', '1.1A', '1.2', '1.1', '1.01'];
+const mixedOrders = [mixed, [...mixed].reverse(), ['1.2', '1.1A', '1.01', '1.10', '1.1']];
+for (const [index, order] of mixedOrders.entries()) {
+  eq(`gemengde WBS-codes sorteren gelijk, invoervolgorde ${index + 1}`,
+    ids(sortTasks(order.map(code => task(code, { wbsCode: code })), [{ field: wbs, dir: 'asc' }], ctx)),
+    ['1.01', '1.1', '1.1A', '1.2', '1.10']);
+}
+eq('lange cijferreeksen in een WBS-code vergelijken op volle precisie',
+  ids(sortTasks(['1.9007199254740993A', '1.9007199254740992B'].map(code => task(code, { wbsCode: code })),
+    [{ field: wbs, dir: 'asc' }], ctx)),
+  ['1.9007199254740992B', '1.9007199254740993A']);
+
+const codeTasks = [
+  task('z', { activityCodes: { fase: 'acv_a' } }),
+  task('leeg', {}),
+  task('a', { activityCodes: { fase: 'acv_z' } }),
+  task('onbekend', { activityCodes: { fase: 'acv_weg' } }),
+];
+eq('activiteitscode sorteert in de volgorde van de waarden, niet op id',
+  ids(sortTasks(codeTasks, [{ field: code, dir: 'asc' }], ctx)), ['a', 'z', 'onbekend', 'leeg']);
+
+finish('column-sort');

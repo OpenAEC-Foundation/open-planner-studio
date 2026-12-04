@@ -1,3 +1,4 @@
+import { IfcAssignmentWindowsError } from '@/services/ifc/ifcErrors';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { checkVoltooid } from './checkKit';
 const g = globalThis as unknown as Record<string, unknown>;
@@ -43,11 +44,14 @@ win.__TAURI_INTERNALS__ = {
 const clear = () => useAppStore.setState(s => { s.ui.notifications = []; });
 const snapshot = () => ({ taskIds: S().tasks.map(t => t.id), active: S().activeDocumentId,
   documents: S().documents.map(d => d.id), dirty: S().isDirty, filePath: S().filePath });
-async function checkFailure(label: string, run: () => Promise<unknown>, key: string, detail: string) {
+async function checkFailure(
+  label: string, run: () => Promise<unknown>, key: string, detail?: string, params?: Record<string, string>,
+) {
   clear();
   const before = snapshot();
   await run();
-  eq(`${label}: één fout met reden`, S().ui.notifications.map(n => [n.severity, n.messageKey, n.detail]), [['error', key, detail]]);
+  eq(`${label}: één fout met reden`, S().ui.notifications.map(n => [n.severity, n.messageKey, n.detail, n.params]),
+    [['error', key, detail, params]]);
   eq(`${label}: document blijft intact`, snapshot(), before);
 }
 for (const reason of ['Permission denied (os error 13)', new Error('Onleesbaar bestand')]) {
@@ -66,6 +70,11 @@ for (const reason of ['Permission denied (os error 13)', new Error('Onleesbaar b
   await checkFailure(`Voorbeeld ${typeof reason}`, () => S().openExampleFromString(ifc, 'fixture.ifc'), 'notifications.openFailed', detail);
   useAppStore.setState({ applyLoadedProject: originalApply });
 }
+failAt = 'read';
+const ifcResourceGlobalId = '20DFJx7N90a8GYKqZjnTQ5';
+failure = new IfcAssignmentWindowsError(ifcResourceGlobalId);
+await checkFailure('Weigering IFC-toewijzingen', () => S().openFile(),
+  'notifications.ifcAssignmentWindowsConflict', undefined, { resourceGlobalId: ifcResourceGlobalId });
 failAt = 'cancel';
 clear();
 await S().openFile();
