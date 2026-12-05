@@ -92,9 +92,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
     planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false, cancel?: AbortSignal,
+    notify: AppState['notify'] = notice => get().notify(notice),
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
-      get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
+      notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
       return null;
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
@@ -118,7 +119,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId ? opening(state.activeDocumentId, job) : undefined;
         return ready ? ready.then(() => reuse(job, stop)) : reuse(job, stop);
       } : reuse;
-    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute);
+    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute, notify);
     if (write && !write.prepared) {
       rememberLiteralCalendarsWritten(state, write.literalCalendarIds);
       if (refs?.modelSource) ifcxCopies.set(refs, { matches: unchangedSaveFields(state), output: write });
@@ -641,9 +642,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const start = knownTargetOf(documentId, state);
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
-      let ownHandle: Extract<FileRef, { kind: 'handle' }> | null = null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
-      let ownContentCheck: Promise<SourceTargetContent> | undefined;
+      let ownBrowserTarget: Promise<{ ref: Extract<FileRef, { kind: 'handle' }>; content: SourceTargetContent } | null> | undefined;
       let handleRefused = false;
       if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
         try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
@@ -657,23 +657,35 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         else {
           const expected = state.ifcSource!.bytes;
           const firstRead = sourceTargetContent(ref, expected);
-          if (await handleWritePermission(ref)) {
-            ownContentCheck = firstRead.then(content => content === 'unreadable' ? sourceTargetContent(ref, expected) : content);
-            ownHandle = ref;
-          }
+          ownBrowserTarget = handleWritePermission(ref).then(async allowed => {
+            if (!allowed) return null;
+            const first = await firstRead;
+            return { ref, content: first === 'unreadable' ? await sourceTargetContent(ref, expected) : first };
+          });
         }
       }
-      const speculation = ownContentCheck && new AbortController();
+      const speculation = ownBrowserTarget && new AbortController();
+      const held: Parameters<AppState['notify']>[0][] = [];
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
-        speculation?.signal);
-      const ownContent = ownContentCheck && await ownContentCheck;
-      if (ownContent && ownContent !== 'same') {
+        speculation?.signal, speculation ? notice => { held.push(notice); } : undefined)
+        .then(write => ({ write }), (error: unknown) => ({ error }));
+      let browserTarget: Awaited<typeof ownBrowserTarget> | undefined;
+      try {
+        browserTarget = ownBrowserTarget && await ownBrowserTarget;
+      } catch (error) {
         speculation!.abort();
-        preparing.catch(() => undefined);
-        get().notify(ownTargetContentNotice(ownContent));
+        throw error;
+      }
+      if (browserTarget && browserTarget.content !== 'same') {
+        speculation!.abort();
+        get().notify(ownTargetContentNotice(browserTarget.content));
         return false;
       }
-      const write = await preparing;
+      const prepared = await preparing;
+      for (const notice of held) get().notify(notice);
+      if ('error' in prepared) throw prepared.error;
+      const write = prepared.write;
+      const ownHandle = browserTarget?.ref ?? null;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;

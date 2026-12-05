@@ -29,7 +29,7 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.bindOpening || message?.taskTimes) {
+    if (message?.bindOpening || message?.taskTimes || message?.taskStructure) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
@@ -37,6 +37,7 @@ export function installPickers({ flags, file }) {
         this.removeEventListener('message', onAnswer);
         const row = { start, end: performance.now() };
         if (message.taskTimes) state().timeProof = { ...row, changed: message.taskTimes.edits.length, proved: Boolean(data.result) };
+        else if (message.taskStructure) state().structureProof = { ...row, changed: message.taskStructure.edit.changed.length, proved: Boolean(data.result) };
         else state().sourceProof = { ...row, ready: Boolean(data.openingProof) };
       };
       this.addEventListener('message', onAnswer);
@@ -64,14 +65,20 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
     const s = window.__OPS__.store.getState();
     if (s.fileHandle?.name !== ds.file || (s.fileFormat ?? 'ifc') !== ds.format) throw new Error('Verkeerd bestand of opslagformaat geopend');
     if (s.tasks.length !== ds.tasks) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${ds.tasks}`);
-    if (marker && typeof marker === 'object') {
+    if (marker && typeof marker === 'object' && 'position' in marker) {
+      const task = s.tasks.find(t => t.id === taskId);
+      const parent = s.tasks.find(t => t.id === marker.parentId);
+      if (task?.parentId !== marker.parentId || parent?.childIds[marker.position] !== taskId) {
+        throw new Error('Andere zusterpositie ontbreekt na heropenen');
+      }
+    } else if (marker && typeof marker === 'object') {
       const duration = s.tasks.find(t => t.id === taskId)?.time.scheduleDuration;
       if (duration !== marker.duration) throw new Error(`Heropende duur: ${duration} in plaats van ${marker.duration}`);
       if (marker.affected && s.tasks.find(t => t.id === marker.affected.id)?.time.earlyFinish !== marker.affected.earlyFinish) {
         throw new Error('Andere berekende einddatum ontbreekt na heropenen');
       }
     } else if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
-    if (ds.requireTaskTimeProof) {
+    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof) {
       const source = s.ifcSource;
       const tail = source?.foreign && new TextDecoder().decode(source.bytes.subarray(-256 * (ds.foreignLinks + 1)));
       if (!tail || (tail.match(/'Meting verwijzingsdoel'/g) ?? []).length !== ds.foreignLinks) throw new Error('Vreemde koppeling verloren');
@@ -217,6 +224,36 @@ async function editTaskTime(page, dataset, timeout) {
   return { ...before, at, marker: { duration: days, affected: f5.affected }, f5 };
 }
 
+async function moveTaskForSave(page, dataset, timeout) {
+  if (dataset.requireTaskStructureProof) {
+    const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
+    if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
+  }
+  const { taskId, parentId, ancestors, position } = await page.evaluate(() => {
+    const { tasks } = window.__OPS__.store.getState();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const parent = byId.get(byId.get('bm-leaf-0')?.parentId);
+    if (!parent || parent.childIds[0] !== 'bm-leaf-0' || parent.childIds.length < 2) throw new Error('Geen zusterpositie naast de eerste meettaak');
+    const ancestors = [];
+    for (let task = parent; task; task = byId.get(task.parentId)) ancestors.unshift(task.id);
+    return { taskId: parent.childIds[1], parentId: parent.id, ancestors, position: 0 };
+  });
+  const nameCells = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]');
+  const nameCell = id => nameCells.and(page.locator('[data-grid-row-key="' + id + '"]'));
+  await nameCells.first().click();
+  await page.keyboard.press('Control+Home');
+  for (const id of ancestors) {
+    const disclosure = nameCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await nameCell(taskId).click();
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.waitForFunction(({ taskId, parentId, position }) =>
+    window.__OPS__.store.getState().tasks.find(t => t.id === parentId)?.childIds[position] === taskId,
+    { taskId, parentId, position }, { timeout });
+  return { taskId, at: await page.evaluate(() => window.__nm.input.keydown), marker: { parentId, position } };
+}
+
 async function completedWrite(page, timeout, fileName, allowDownload) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
@@ -256,8 +293,10 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
       }, { phase, target });
       const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
-      const { taskId, at: edit } = timeEdit ?? await rename(page, marker, timeout);
-      if (timeEdit) marker = timeEdit.marker;
+      const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await moveTaskForSave(page, dataset, timeout) : null;
+      const editAction = timeEdit ?? structureEdit;
+      const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
+      if (editAction) marker = editAction.marker;
       let start = edit;
       if (key) {
         await page.keyboard.press(key);
@@ -294,13 +333,23 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         measuredTimeEdit = { ...proof, startingDuration: timeEdit.duration, affectedCount: timeEdit.f5?.count ?? 0,
           f5Ms: timeEdit.f5?.ms ?? null, f5ToFileMs: timeEdit.f5 ? end - timeEdit.f5.start : null };
       }
+      if (structureEdit) {
+        await page.waitForFunction(() => !window.__OPS__.store.getState().isDirty, null, { timeout });
+        const proof = await page.evaluate(() => ({ verification: window.__OPS__.store.getState().ifcSource?.renameProof?.checked ?? null,
+          structureProof: window.__nm.structureProof ?? null, sourceProof: window.__nm.sourceProof ?? null }));
+        if (dataset.requireTaskStructureProof && (proof.verification !== 'task-structure' || !proof.structureProof?.proved)) {
+          throw new Error('Taakstructuur: verkeerd opslagbewijs ' + JSON.stringify(proof));
+        }
+        measuredTimeEdit = proof;
+      }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {
-    if (!dataset.taskTimeScenario || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
+    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario)
+      || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
   });
   if (!skip.has('autosave')) await attempt('fileAutoSave', async () => {

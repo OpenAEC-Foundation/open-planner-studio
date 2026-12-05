@@ -170,6 +170,8 @@ interface WriteContext {
   lines: string[];
   nextId: number;
   idMap: Map<string, number>;
+  emitted?: Map<string, number | number[]>;
+  reused?: Map<string, number>;
   guids: Map<string, string>;
   usedGuids: Set<string>;
   preservedGuids: ReadonlyMap<string, string>;
@@ -180,6 +182,11 @@ interface WriteContext {
 
 export interface WriterMergeIds {
   readonly keep: ReadonlyMap<string, number>;
+  readonly reuseAuxiliary?: ReadonlyMap<string, number | readonly number[]>;
+  readonly reuseTaskRows?: {
+    readonly properties: ReadonlyMap<string, IfcTaskProperties>;
+    readonly body: (key: string) => string | undefined;
+  };
   readonly firstId: number;
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
@@ -241,14 +248,31 @@ function allocId(ctx: WriteContext, key: string, baselineGuid?: string): number 
   if (kept !== undefined) return kept;
   let id = ctx.nextId++;
   while (merge.reserved.has(id)) id = ctx.nextId++;
-  return id;
+  const choices = merge.reuseAuxiliary?.get(key);
+  if (typeof choices === 'number') return choices;
+  if (!choices || !ctx.reused) return id;
+  const at = ctx.reused.get(key) ?? 0;
+  ctx.reused.set(key, at + 1);
+  return choices[at] ?? id;
 }
 
 function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: string): number {
   const id = allocId(ctx, key, baselineGuid);
   ctx.idMap.set(key, id);
+  if (ctx.emitted) {
+    const previous = ctx.emitted.get(key);
+    if (typeof previous === 'number') ctx.emitted.set(key, [previous, id]);
+    else if (previous) previous.push(id);
+    else ctx.emitted.set(key, id);
+  }
   ctx.lines.push(`#${id}=${line};`);
   return id;
+}
+
+function addKeptTaskRow(ctx: WriteContext, key: string): number {
+  const body = ctx.merge?.reuseTaskRows?.body(key);
+  if (!body) throw new Error(`Het bewezen taakrecord ${key} ontbreekt.`);
+  return addLine(ctx, key, body);
 }
 
 export type WriteIFCInput = ImportResult & {
@@ -281,14 +305,23 @@ export interface IfcTaskPropertyRecord {
 
 export type IfcTaskProperties = ReadonlyMap<string, readonly IfcTaskPropertyRecord[]>;
 
-export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date): {
+export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
+  idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;
   taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
   taskProperties: ReadonlyMap<string, IfcTaskProperties>;
 } {
   const taskProperties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
-  const { header, lines, literalCalendarIds, taskSpans } = writeIfcParts(input, undefined, writtenAt, taskProperties);
-  return { header, lines, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties };
+  const emitted = new Map<string, number | number[]>();
+  const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } = writeIfcParts(input, merge, writtenAt, taskProperties, emitted);
+  const projected: Map<string, IfcTaskProperties> = merge?.reuseTaskRows ? new Map(taskProperties) : taskProperties;
+  if (merge?.reuseTaskRows) {
+    for (const { id } of input.tasks) {
+      const kept = merge.reuseTaskRows.properties.get(id);
+      if (kept) projected.set(id, kept);
+    }
+  }
+  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties: projected };
 }
 
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -319,13 +352,14 @@ interface IfcWriteRows {
 }
 
 type IfcProofTaskProperties = Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>;
-type IfcProjectedRows = IfcWriteRows & { header: string; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[] };
+type IfcProjectedRows = IfcWriteRows & { header: string; allocationHigh: number; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[] };
 
-function writeIfcParts(input: WriteIFCInput, merge: undefined, comparisonDate: Date, taskProperties: IfcProofTaskProperties):
+function writeIfcParts(input: WriteIFCInput, merge: WriterMergeIds | undefined, comparisonDate: Date, taskProperties: IfcProofTaskProperties,
+  emitted: Map<string, number | number[]>):
   IfcProjectedRows;
 function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date):
   IfcWriteRows & { text: string };
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties):
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties, emitted?: Map<string, number | number[]>):
   IfcProjectedRows | (IfcWriteRows & { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
@@ -361,6 +395,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const ctx: WriteContext = {
     literalCalendarIds: writeView.literalCalendarIds, milestonesAtDayEnd: writeView.atDayEnd,
     lines: [], nextId: merge?.firstId ?? 1, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
+    emitted, ...(merge?.reuseAuxiliary ? { reused: new Map() } : {}),
     preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: project.id,
     ...(merge ? { merge } : {}),
   };
@@ -521,7 +556,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
-  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
+  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
   return {
     text: merge ? '' : header + ctx.lines.join('\n') + IFC_FOOTER,
     lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
@@ -789,6 +824,16 @@ function emitPerTaskPsets(
 ): void {
   for (const desc of PER_TASK_PSETS) {
     for (const task of tasks) {
+      const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
+      if (kept) {
+        const members = kept.get(desc.name);
+        if (members) {
+          for (let i = 0; i < members.length; i++) addKeptTaskRow(ctx, `_prop_${desc.name}_${task.id}_${i}`);
+          addKeptTaskRow(ctx, `_pset_${desc.name}_${task.id}`);
+          addKeptTaskRow(ctx, `_rel_${desc.name}_${task.id}`);
+        }
+        continue;
+      }
       const specs = desc.write(task, {
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
@@ -1302,14 +1347,16 @@ function writeTask(
   workHoursPerDay: number, customTaskTypeLabel?: string,
   withheld?: readonly WithheldTaskTimeField[],
 ): PerTaskWriteOptions {
-  const projection = projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
-  const taskTimeId = addLine(ctx, `tasktime_${task.id}`, ifcTaskTimeRow(projection.slots));
+  const projection = ctx.merge?.reuseTaskRows?.properties.has(task.id) ? undefined
+    : projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
+  const timeKey = `tasktime_${task.id}`;
+  const taskTimeId = projection ? addLine(ctx, timeKey, ifcTaskTimeRow(projection.slots)) : addKeptTaskRow(ctx, timeKey);
   const taskCtx: TaskWriteCtx = {
     task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
   };
   addLine(ctx, `task_${task.id}`,
     `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
-  return projection.properties;
+  return projection?.properties ?? {};
 }
 
 export function ifcTaskTimeRow(slots: TaskTimeWriteCtx): string {

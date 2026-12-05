@@ -52,7 +52,7 @@ function calendarOrResourcePset(index: StepIndex, part: number): boolean {
   return name === PSET.Calendar || name === PSET.Resource;
 }
 
-function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string): boolean {
+export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string): boolean {
   if (actual === written) return true;
   if (!auxiliaryGuid.test(actual) || !auxiliaryGuid.test(written) || !calendarOrResourcePset(index, part)
     || actual.replace(auxiliaryGuid, '$1$2') !== written.replace(auxiliaryGuid, '$1$2')) return false;
@@ -145,5 +145,6 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
   }
   return { ...scope.renameSource, selection: { inD, workPlan, liveSchedules: [schedule] },
     literalCalendarIds: written.literalCalendarIds, recoveryPlan,
-    taskSpans: written.taskSpans, taskProperties: written.taskProperties };
+    taskSpans: written.taskSpans, taskProperties: written.taskProperties,
+    taskStructure: { first, foreignAt, lineOffset: header.length - first, emitted: written.emitted } };
 }

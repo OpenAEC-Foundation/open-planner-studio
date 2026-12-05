@@ -38,6 +38,12 @@ export interface RenameIndex {
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;
+  readonly taskStructure?: {
+    readonly first: number;
+    readonly foreignAt: number;
+    readonly lineOffset: number;
+    readonly emitted: ReadonlyMap<string, number | readonly number[]>;
+  };
 }
 
 export function renameSourceIndex(index: StepIndex, classes: Uint8Array, schedule: number) {

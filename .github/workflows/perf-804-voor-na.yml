@@ -10,8 +10,8 @@ on:
       taaktijdmeting:
         description: Aantal taken en taaktijdbewerking
         type: choice
-        options: ['1000 alles', '1000 duration', '1000 f5', '10000 alles', '10000 duration', '10000 all-f5',
-          '30000 alles', '30000 duration', '30000 f5', '30000 all-f5']
+        options: ['1000 alles', '1000 duration', '1000 f5', '1000 move', '10000 alles', '10000 duration', '10000 all-f5', '10000 move',
+          '30000 alles', '30000 duration', '30000 f5', '30000 all-f5', '30000 move']
         default: '1000 alles'
 
 permissions:

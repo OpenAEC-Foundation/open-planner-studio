@@ -7,7 +7,7 @@ import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
-import { taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import { proofCanWrite, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -303,12 +303,13 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (proof && job.kind === 'merge' && document !== undefined && job.source.opened
           && proof.source === job.source && forgets.get(document) === queuedForgets) {
           const intent = taskSaveIntent(job.source.opened, job.input);
-          if (intent) {
+          if (intent && proofCanWrite(intent, proof.index)) {
             const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
               ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
             answer = await t.ask(intent.kind === 'rename'
               ? { rename: { ...identity, edit: intent.edit } }
-              : { taskTimes: { ...identity, edits: intent.edits } },
+              : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+              : { taskStructure: { ...identity, edit: intent.edit } },
               data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
           }
         }

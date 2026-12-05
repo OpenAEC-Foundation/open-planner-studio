@@ -7,7 +7,7 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { TaskRename, TaskTimeEdit, TaskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import { type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -32,6 +32,7 @@ type SourceIdentity = { readonly document: string; readonly source: IfcSource; r
   readonly fromOpen?: true; readonly keepRenameCandidate?: true };
 type RenameSaveRequest = { readonly id: number; readonly rename: SourceIdentity & { readonly edit: TaskRename } };
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
+type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: SourceIdentity & { readonly edit: TaskStructureEdit } };
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -41,7 +42,7 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | ScanOpenRequest | BindOpeningRequest
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | ScanOpenRequest | BindOpeningRequest
   | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 
 export { WorkerMirrors } from './writerInputMirror';
@@ -175,6 +176,12 @@ async function runTaskEdit({ source: observed, index, fromOpen, keepRenameCandid
     ? { ...observed, renameProof: { version: 1, sha256: observed.sha256, checked: 'full' } } as const
     : observed;
   if (source.detached || source.renameProof?.sha256 !== source.sha256) return undefined;
+  if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
+    const written = await writeOwnedEdit(source, index, intent).catch(() => undefined);
+    if (!written) return undefined;
+    return { kind: 'merge', prepared: { ...written.prepared, source: { ...written.prepared.source, opened: undefined } },
+      ...(keepRenameCandidate ? { candidate: written.index } : {}) };
+  }
   const written = await (intent.kind === 'rename'
     ? import('@/services/ifc/foreign/mergeTaskNameVerification').then(({ writeVerifiedTaskRename }) =>
       writeVerifiedTaskRename(source, index, intent.edit))
@@ -186,6 +193,13 @@ async function runTaskEdit({ source: observed, index, fromOpen, keepRenameCandid
       bytes: prepared.bytes, sha256: prepared.sha256, chunkStarts: prepared.source.chunkStarts,
       literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}),
     ...(keepRenameCandidate ? { candidate: written.index } : {}) };
+}
+
+async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exclude<TaskSaveIntent, { kind: 'rename' | 'task-time' }>) {
+  switch (intent.kind) {
+    case 'task-structure':
+      return (await import('@/services/ifc/foreign/mergeTaskStructureVerification')).writeVerifiedTaskStructure(source, index, intent.edit);
+  }
 }
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
@@ -207,7 +221,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 async function handleIfcControlRequest(
   request: Exclude<Extract<IfcSaveWorkerRequest, { readonly id: number }>, IfcSaveRequest>, mirrors: WorkerMirrors,
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if ('scanOpen' in request) return scanOpening(request, mirrors);
+  if ('scanOpen' in request) return await scanOpening(request, mirrors);
   if ('bindOpening' in request) {
     const { source, opening } = request.bindOpening;
     const scan = mirrors.openings.get(opening);
@@ -226,6 +240,11 @@ async function handleIfcControlRequest(
   }
   if ('taskTimes' in request) {
     const result = await runTaskEdit(request.taskTimes, { kind: 'task-time', edits: request.taskTimes.edits });
+    return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
+      : { response: { id: request.id, renameMissing: true }, transfer: [] };
+  }
+  if ('taskStructure' in request) {
+    const result = await runTaskEdit(request.taskStructure, { kind: 'task-structure', edit: request.taskStructure.edit });
     return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
       : { response: { id: request.id, renameMissing: true }, transfer: [] };
   }
@@ -297,7 +316,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
       && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full'
-        || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time')))
+        || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time' || source.renameProof.checked === 'task-structure')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));
@@ -326,7 +345,8 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
       renameProof: { version: 1, sha256, checked: result.kind === 'merge-rename' ? 'rename' : 'task-time' } };
     return { prepared: { bytes, sha256, source, literalCalendarIds, ...(recoveryPlan ? { recoveryPlan } : {}) }, literalCalendarIds };
   }
-  if ((result.prepared.source.renameProof?.checked === 'rename' || result.prepared.source.renameProof?.checked === 'task-time')
+  if ((result.prepared.source.renameProof?.checked === 'rename' || result.prepared.source.renameProof?.checked === 'task-time'
+    || result.prepared.source.renameProof?.checked === 'task-structure')
     && result.prepared.source.opened === undefined) {
     const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
     return { prepared, literalCalendarIds: prepared.literalCalendarIds };
