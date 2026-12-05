@@ -138,12 +138,10 @@ export function contourPeriodsToDayItems(
 ): ContourDayItem[] {
   const kinds: ContourKind[] = ['actual', 'remaining'];
   const out: ContourDayItem[] = [];
-  const axisEnd = Math.max(0, ...periods.map((p) => p.afterMinutes + p.minutes).filter(Number.isFinite));
+  const axisEnd = periods.reduce((n, p) => Math.max(n, Number.isFinite(p.afterMinutes + p.minutes) ? p.afterMinutes + p.minutes : 0), 0);
   const days = placedDays(engine, taskStart, axisEnd);
   for (const kind of kinds) {
-    const own = periods.filter((p) => p.kind === kind);
-    if (own.length === 0) continue;
-    const slots = days.map((d) => workWithin(own, d.from, d.to));
+    const slots = workPerDay(periods.filter((p) => p.kind === kind), days);
     let first = -1;
     let last = -1;
     for (let k = 0; k < slots.length; k++) {
@@ -158,36 +156,48 @@ export function contourPeriodsToDayItems(
   return out;
 }
 
-function placedDays(engine: CalendarEngine, taskStart: Date, axisEnd: number): { day: Date; from: number; to: number }[] {
+interface PlacedDay { day: Date; from: number; to: number }
+
+function placedDays(engine: CalendarEngine, taskStart: Date, axisEnd: number): PlacedDay[] {
   const mpd = slotMinutesOf(engine);
-  const out: { day: Date; from: number; to: number }[] = [];
-  let day = utcDayStart(taskStart);
+  const out: PlacedDay[] = [];
+  let day = engine.isHourMode ? addCalendarDays(utcDayStart(taskStart), -1) : utcDayStart(taskStart);
   let from = 0;
   let guard = 0;
   while (from < axisEnd - 1e-9 && guard++ < 200_000) {
-    const next = addCalendarDays(day, 1);
-    if (engine.isWorkDay(day)) {
-      const own = engine.isHourMode
-        ? Math.max(0, engine.workMinutesBetween(day < taskStart ? taskStart : day, next))
-        : mpd;
-      if (own > 0) {
-        out.push({ day, from, to: from + own });
-        from += own;
-      }
+    const own = engine.isHourMode ? placedMinutesOn(engine, day, taskStart) : engine.isWorkDay(day) ? mpd : 0;
+    if (own > 0) {
+      out.push({ day, from, to: from + own });
+      from += own;
     }
-    day = next;
+    day = addCalendarDays(day, 1);
   }
   return out;
 }
 
-function workWithin(periods: readonly TimephasedContourPeriod[], from: number, to: number): number {
-  let work = 0;
+function placedMinutesOn(engine: CalendarEngine, day: Date, taskStart: Date): number {
+  const startMinute = (taskStart.getTime() - utcDayStart(day).getTime()) / 60_000;
+  return engine.effectiveBandsOn(day)
+    .reduce((n, b) => n + Math.max(0, b.end - Math.max(b.start, startMinute)), 0);
+}
+
+function workPerDay(periods: readonly TimephasedContourPeriod[], days: readonly PlacedDay[]): number[] {
+  const slots = new Array<number>(days.length).fill(0);
   for (const p of periods) {
-    if (!(p.workMinutes > 0) || !(p.minutes > 0)) continue;
-    const overlap = Math.min(to, p.afterMinutes + p.minutes) - Math.max(from, p.afterMinutes);
-    if (overlap > 0) work += p.workMinutes * (overlap / p.minutes);
+    if (!(p.workMinutes > 0) || !(p.minutes > 0) || !Number.isFinite(p.afterMinutes)) continue;
+    const end = p.afterMinutes + p.minutes;
+    let lo = 0;
+    let hi = days.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (days[mid].to <= p.afterMinutes) lo = mid + 1; else hi = mid;
+    }
+    for (let k = lo; k < days.length && days[k].from < end; k++) {
+      const overlap = Math.min(end, days[k].to) - Math.max(p.afterMinutes, days[k].from);
+      if (overlap > 0) slots[k] += p.workMinutes * (overlap / p.minutes);
+    }
   }
-  return work;
+  return slots;
 }
 
 function dayInstants(engine: CalendarEngine, calendar: WorkCalendar, day: Date): { start: Date; finish: Date } {

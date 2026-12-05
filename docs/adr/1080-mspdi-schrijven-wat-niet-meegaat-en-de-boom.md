@@ -50,8 +50,9 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
 - **Getypte tekst.** MS Project laat bij een handmatige taak tekst toe in begin, einde en duur (`<StartText>`,
   `<FinishText>`, `<DurationText>`). OPS kent daar geen plek voor; bij een gevolgde handmatige taak telt het
   importverslag die als `manualScheduleTexts` (melding `msProjectLostManualScheduleTexts`).
-- **Grens.** De verdeling van het werk over de dagen bij een start midden op een werkdag schrijft de writer zoals main
-  dat voor elke taak doet; daar zit een eigen fout in (knownbug 2820), los van handmatige planning.
+- **Verdeling over de dagen.** De writer verdeelt het werk over de dagen zoals voor elke taak, los van handmatige
+  planning: in de uurmodus vanaf de start van de taak langs de werkblokken van haar kalender, en een blok over
+  middernacht hoort bij de dag waarop het begint (`contourPeriodsToDayItems`, #1541).
 
 ## Gevolgen
 
