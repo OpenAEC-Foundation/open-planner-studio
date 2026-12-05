@@ -221,12 +221,13 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-let firstWorker = true;
+const ports: InProcessWorker[] = [];
 const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const instance = firstWorker ? port : new InProcessWorker();
-  firstWorker = false;
+  const instance = ports.length ? new InProcessWorker() : port;
+  ports.push(instance);
   return instance;
 } });
+const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const activation = await followActivation(app, worker);
 const tracker = new RecoveryDeltaTracker();
@@ -323,6 +324,14 @@ try {
   await app.getState().saveFile();
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
   assert.deepEqual(new Uint8Array(readFileSync(filepath)), shapeChange.bytes);
+  assert.ok(durationEdit(target.time.scheduleDuration + 4).ok);
+  app.getState().runCPM();
+  const afterShape = await prepareIfcWrite(buildWriteIFCInput(app.getState(), 'merge'), app.getState().ifcSource!);
+  const asked = requestKinds().length;
+  await app.getState().saveFile();
+  assert.deepEqual(requestKinds().slice(asked), ['job'],
+    'Een bewijs zonder taakspannen stuurt alleen de bewaakte samenvoeging, zonder taskTimes-verzoek.');
+  assert.deepEqual(new Uint8Array(readFileSync(filepath)), afterShape.bytes);
   console.log('OK bewezen opslag gebruikt openingsbewijs, hergebruikt de kandidaat vóór, tijdens en na plaatsing en valt bij nieuwe records bewaakt terug');
 } finally {
   internals.invoke = invoke;
