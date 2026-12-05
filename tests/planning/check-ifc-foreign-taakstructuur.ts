@@ -142,6 +142,28 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   console.log(`OK structuur ${scenario}: bytes, taakvolgorde en bronidentiteiten gelijk`);
 }
 
+{
+  const bytes = new Uint8Array(readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc'));
+  const { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'bonsai-4d.ifc', content: '', bytes, ref: null });
+  const source = store.getState().ifcSource!, opened = source.opened!;
+  const roots = store.getState().tasks.filter(t => !t.parentId);
+  store.getState().moveTask(roots.at(-1)!.id, null, 0);
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const written = await prepareIfcWrite(input, source);
+  const index = scanForeignStep(written.bytes);
+  const schedule = index.chunkOf(String(written.source.stepIds[`ws:${opened.project.id}`]));
+  const nest = Array.from({ length: index.inEnd(schedule) - index.inStart(schedule) }, (_, i) => index.inStart(schedule) + i)
+    .find(ref => index.inArg(ref) === 4 && index.type(index.inSource(ref)) === 'IFCRELNESTS')!;
+  const members = Array.from({ length: index.outEnd(index.inSource(nest)) - index.outStart(index.inSource(nest)) },
+    (_, i) => index.outStart(index.inSource(nest)) + i).filter(ref => index.outArg(ref) === 5);
+  assert.ok(roots.length > members.length, 'Een taak in een tweede werkschema staat niet in de nest van het eigen werkschema.');
+  assert.equal(await matchesPlacedPlanning(index, written.bytes, opened, input, written.literalCalendarIds, written.source.stepIds), true,
+    'Een hoofdtaak in een ander werkschema maakt de geplaatste nesten-volgorde niet ongeldig.');
+  console.log('OK structuur: hoofdtaak in een tweede werkschema buiten de eigen nest');
+}
+
 assert.ok(workerFixture);
 const fixture = workerFixture;
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-taakstructuur-'));
