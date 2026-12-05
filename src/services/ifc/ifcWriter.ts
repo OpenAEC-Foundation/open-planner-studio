@@ -368,8 +368,8 @@ export function writeNewIfcTaskRows(input: WriteIFCInput, tasks: Task[], literal
 
 export function writeIfcResourceRows(input: WriteIFCInput, writeResources: boolean,
   assignmentGroups: ReadonlyMap<string, ResourceAssignment[]>, owner: number, firstId: number,
-  keep: ReadonlyMap<string, number>, references: Map<string, number>) {
-  const preservedGuids = new Map<string, string>();
+  keep: ReadonlyMap<string, number>, references: Map<string, number>, auxiliaryGuids: ReadonlyMap<string, string>) {
+  const preservedGuids = new Map(auxiliaryGuids);
   for (const resource of input.resources) {
     const key = ifcObjectSeed('res', resource.id), guid = input.ifcGlobalIds?.[key];
     if (guid) preservedGuids.set(key, guid);
