@@ -17,6 +17,8 @@ ORDERS = list(itertools.permutations(("base", "head", "ordinary")))
 ORDERS = [ORDERS[i] for i in (0, 5, 2, 3, 1, 4)]
 STRUCTURE = {"add", "delete", "indent", "outdent", "move"}
 RESOURCES = {"resource", "assignment"}
+CHOICES = [f"{size} {name}" for size, table in SCENARIOS.items()
+           for name in ("alles", *table, "move", "add", "delete", "indent", "outdent", "relation", "resource", "assignment")]
 
 
 def fixture_with_foreign_links(harness, fixture, size, requested):
@@ -79,10 +81,20 @@ def table(rows, scenarios, repeats, size):
     return "\n".join(lines) + "\n"
 
 
+def scenarios_for(size, requested):
+    if f"{size} {requested}" not in CHOICES:
+        raise SystemExit(f"Taaktijdmeting '{size} {requested}' bestaat niet; kies uit: {', '.join(CHOICES)}")
+    table = SCENARIOS[int(size)]
+    return {requested: 0} if requested in STRUCTURE | RESOURCES | {"relation"} else dict(table) if requested == "alles" else {requested: table[requested]}
+
+
 def main():
+    if sys.argv[1] == "--keuze":
+        print("Taaktijdmeting:", scenarios_for(sys.argv[2], sys.argv[3]))
+        return
     harness, base, candidate, evidence, fixture = (Path(arg).resolve() for arg in sys.argv[1:6])
     size, requested = int(sys.argv[6]), sys.argv[7]
-    scenarios = {requested: 0} if requested in STRUCTURE | RESOURCES | {"relation"} else SCENARIOS[size] if requested == "alles" else {requested: SCENARIOS[size][requested]}
+    scenarios = scenarios_for(sys.argv[6], requested)
     evidence.mkdir(parents=True, exist_ok=True)
     metadata, datasets, dataset = fixture_with_foreign_links(harness, fixture, size, requested)
     builds = {"base": base, "head": candidate, "ordinary": candidate}
