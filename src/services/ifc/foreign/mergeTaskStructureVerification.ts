@@ -1,5 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput } from '../ifcWriter';
+import { RECOVERY_SOURCE_MARKER_ROWS } from '../ifcRecoveryMarker';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { replaceRefsOutsideText } from './lossCheck';
@@ -266,7 +267,10 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : renameSourceIndex(index, classes, schedule);
-  const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: high + 1 };
+  let owned = 0;
+  for (let part = 0; part < foreignAt; part++) owned = Math.max(owned, preparedIndex.data.idNum[part]);
+  if (owned + RECOVERY_SOURCE_MARKER_ROWS > MAX_STEP_ID) return undefined;
+  const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: owned + 1 };
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;
