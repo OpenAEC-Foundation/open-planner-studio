@@ -5036,14 +5036,6 @@ en noem het in je rapport of PR-tekst.
       document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
       Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
 
-2820. **De MSPDI-export verdeelt tijdgefaseerd werk verkeerd over de dagen als de taak midden op een werkdag
-   begint.** `contourPeriodsToDayItems` (`contourIo.ts`) knipt de perioden in vakken van een werkdag lang
-   (`hoursPerDay × 60`) vanaf de rekenstart, niet vanaf het begin van die werkdag, en schrijft elk vak als een
-   hele kalenderdag. Gezien met de fixture `AFTERNOON` in `check-mspdi-handmatig.ts`: een onbegonnen handmatige taak met anker
-   9 maart 13:00, 3 uur werk op 9 maart en 8 uur op 10 maart: de export schrijft 8:20 op 9 maart en 2:40 op 10
-   maart. Een automatische taak loopt dezelfde code door (anker = `computedStart`). Voorstel: vak 0 laten
-   eindigen op het einde van de werkdag van de start. — B
-
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat

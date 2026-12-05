@@ -281,7 +281,8 @@ function categoriesFor(
   }
   if (input.tasks.some(task => hasConstraintLoss(capabilities, task))) categories.push('constraints');
   if (input.tasks.some(task => task.manuallyScheduled && !(capabilities.unstartedManualTasks
-    && mspdiReopensAsManual(task, input.assignments, input.calendar, input.resourceCalendars)))) categories.push('manual-scheduling');
+    && mspdiReopensAsManual(task, input.assignments, input.calendar, input.resourceCalendars,
+      effectiveSchedulingOptions(input.project))))) categories.push('manual-scheduling');
   if (!capabilities.hammocks && input.tasks.some(task => task.isHammock)) categories.push('hammock-tasks');
   return categories;
 }
