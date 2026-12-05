@@ -358,7 +358,7 @@ de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein wei
 worker het geopende domein van de bron op de precisie die het bestand vastlegt (`openedAtFileDayPrecision` in
 `verifiedEditSource`): een duur van meer dan 6 decimalen (bijvoorbeeld 2.3333333333333335 plus een dag) staat na een opslag
 als dagmaat van 6 decimalen in het bestand, zoals de gewone writer hem schrijft en leest; de bewezen soort rekent dan met
-die waarde. Alleen een dagmaat die ook afgerond niet gelijk is, weigert de bron; dan gaat de bewaakte merge. Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
+die waarde. Een taak waarvan elke dagmaat al op die precisie staat, blijft hetzelfde object (geen kopie van het domein). Alleen een dagmaat die ook afgerond niet gelijk is, weigert de bron; dan gaat de bewaakte merge. Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
 `tests/planning` en `vite serve`, niet in de productiebouw): `checkProvenMergeOutput` in `ifcSaveProtocol.ts`, na elke
 bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
 `planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
@@ -373,15 +373,21 @@ Elke bewezen soort verwijst eerst naar de openingsscan die de mergeworker al vas
 `openingSchemaName`, alleen als de client dezelfde worker (`generation`) verwacht), zodat bron en index niet opnieuw
 gekopieerd worden. Kent de worker die scan niet (ander id, andere SHA-256 of ander schema), dan antwoordt hij
 `identityMissing` en stuurt de client dezelfde soort één keer met de volledige bron en index; een weigering van de soort zelf gaat zonder tweede poging naar de volgende route. Na een bewezen soort met kandidaat
-(`keepRenameCandidate`) houdt de mergeworker die kandidaat vast onder een nieuw id (`retain`, `provenCandidates` in
-`WorkerMirrors`, hooguit één per document; de openingsscan van dat document vervalt dan) en stopt hij niet na zijn antwoord;
-zijn buffers gaan als kopie terug. De volgende opslag verwijst naar dat id, alleen als document, SHA-256, schema en
-`generation` gelijk zijn; anders `identityMissing` en de volledige aanvraag, zodat een andere of oudere kandidaat nooit de
-basis is. De client geeft de kandidaat vrij (`forgetSourceScan`, en stopt de worker als niets anders hem nodig heeft en de
-rij leeg is) bij annuleren (`finishRename` zonder bron), vergeten, sluiten, vervangen, uitzetten van de vlag, een
-tabbladwissel (`releaseCandidate` vanuit `saveWorkerBase.ts`) en het stoppen van de worker; een gewone bewaakte merge stopt
-de worker zoals voorheen. Met de flag uit draait geen merge en verandert de levensduur niet. Proef: `heldCandidateSaves` in
-`check-ifc-foreign-modelopslag.ts`. Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
+(`keepRenameCandidate`) voor het actieve document houdt de mergeworker die kandidaat vast onder een nieuw id (`retain`,
+`provenCandidates` in `WorkerMirrors`, hooguit één per document; de openingsscan van dat document vervalt dan) en stopt hij
+niet na zijn antwoord. Hij stuurt dan geen kandidaat terug maar alleen welke soorten zij kan schrijven (`held`), zodat de
+kopie van de index buiten de gemeten opslag valt: na het bevestigen (`finishRename` met bron) vraagt de client haar op een
+rustig moment op (`copyCandidate`, in de wachtrij van de worker). Een inactief document krijgt de volledige kandidaat zoals
+voorheen. De volgende opslag verwijst naar het id, alleen als document, SHA-256, schema en `generation` gelijk zijn; anders
+`identityMissing` en de volledige aanvraag met de gekopieerde index, zodat een andere of oudere kandidaat nooit de basis is.
+Stopt de worker vóór de kopie, dan rekent de volgende opslag de bewaakte merge, met dezelfde bytes. De client geeft de
+kandidaat vrij (`forgetSourceScan`, en stopt de worker als niets anders hem nodig heeft en de rij leeg is) bij annuleren
+(`finishRename` zonder bron), vergeten, sluiten, vervangen, uitzetten van de vlag, een tabbladwissel (`activate` vanuit
+`saveWorkerBase.ts`: eerst de kopie, dan de vrijgave) en het stoppen van de worker; de worker stopt verder alleen na een
+bewaakte merge, en kopieert vóór dat stoppen elke vastgehouden kandidaat. De transport kent één openstaand verzoek: de kopie
+wacht op een lopende openingsbinding, een binding wacht op een lopende kopie, en een wachtende kopie houdt de openingsscan niet
+tegen. Met de flag uit draait geen merge en verandert de levensduur niet. Proeven: `heldCandidateSaves` in
+`check-ifc-foreign-modelopslag.ts` en de AutoSave-gevallen in `check-ifc-foreign-taaknaam.ts`. Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
 volgordemutatie weigert in `placeVerifiedOwnedRows`) en `provenOracleRefusal` in de checks per soort. Lukt het niet, dan
 rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of

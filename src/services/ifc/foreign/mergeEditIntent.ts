@@ -90,8 +90,14 @@ export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRenam
   | { readonly kind: 'project-settings'; readonly edit: ProjectSettingsEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
+  return proofCanWriteKind(intent.kind, proof);
+}
+
+export const PROVEN_KINDS = ['rename', 'task-time', 'task-structure', 'relations', 'resources', 'calendars', 'project-settings'] as const;
+
+export function proofCanWriteKind(kind: TaskSaveIntent['kind'], proof: RenameIndex): boolean {
   if (proof.requiresWholePlanningProjection) return false;
-  switch (intent.kind) {
+  switch (kind) {
     case 'rename': return true;
     case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
     case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);

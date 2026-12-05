@@ -29,7 +29,7 @@ giveSaveWorkerDocumentBases(useAppStore, {
   seed: ifcSaveWorker.seed,
   forget: document => { ifcSaveWorker.forget(document); mergeSaveWorker.forget(document); },
   forgetRename: mergeSaveWorker.forgetRename,
-  releaseCandidate: mergeSaveWorker.releaseCandidate,
+  activate: mergeSaveWorker.activate,
   bindOpeningSource: mergeSaveWorker.bindOpeningSource,
   onMergeRetired: ifcSaveWorker.onMergeRetired,
 });

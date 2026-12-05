@@ -25,6 +25,7 @@ export function openedAtFileDayPrecision(index: StepIndex, source: IfcSource): I
   if (!opened) return undefined;
   let rebased = false;
   const tasks = opened.tasks.map(task => {
+    if (FIELDS.every(([, field]) => atFilePrecision(task.time[field]))) return task;
     const id = source.stepIds[`task:${task.id}`];
     const part = id === undefined ? -1 : index.chunkOf(String(id));
     if (part < 0) return undefined;
@@ -44,5 +45,7 @@ export function openedAtFileDayPrecision(index: StepIndex, source: IfcSource): I
   if (tasks.some(task => task === undefined)) return undefined;
   return rebased ? { ...source, opened: { ...opened, tasks: tasks as typeof opened.tasks } } : source;
 }
+
+const atFilePrecision = (value: unknown) => typeof value !== 'number' || roundDays(value) === value;
 
 const FIELDS = [['ScheduleDuration', 'scheduleDuration'], ['RemainingTime', 'remainingTime'], ['ActualDuration', 'actualDuration']] as const;

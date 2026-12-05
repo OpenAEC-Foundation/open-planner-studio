@@ -540,7 +540,7 @@ try {
       const { activeDocumentId: document, ifcSource: source } = app.getState();
       assert.ok(source);
       const binding = activationProof as Promise<boolean> | undefined;
-      assert.ok(binding && !holdOpening, 'De activatie-abonnee start de openingsbinding.');
+      assert.ok(binding, 'De activatie-abonnee start de openingsbinding.');
       const release = await bound;
       const port = ports.at(-1)!;
       const task = data.tasks[0].id;
@@ -652,6 +652,8 @@ try {
       assert.equal(rename.document, coldDocument);
       assert.equal(rename.source.sha256, source.sha256);
       assert.deepEqual(rename.edit, { id: leaf.id, name: 'Hernoemd door AutoSave' });
+      assert.equal(ports.at(-1)!.mirrors.provenCandidates.has(coldDocument), false, 'De worker houdt geen kandidaat vast voor een inactief document.');
+      assert.equal((rename as { retain?: number }).retain, undefined);
       const saved = app.getState().getOpenDocumentPayloads().find(doc => doc.id === coldDocument)!.payload;
       assert.equal(saved.isDirty, false);
       assert.equal(saved.ifcSource?.renameProof?.checked, 'rename');
