@@ -1418,10 +1418,19 @@ export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array,
     await loadScratchDocumentContextFactory();
     const shown = openMergePlanningForVerification(parsed);
     const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
-    return planningCanon(wanted) === planningCanon(shown) && !unchangedPlanningNumberProblem(input, before, wanted, shown);
+    return sameTaskStructure(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
+      && !unchangedPlanningNumberProblem(input, before, wanted, shown);
   } catch {
     return false;
   }
+}
+
+function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  return wanted.tasks.length === shown.tasks.length && wanted.tasks.every((task, i) => {
+    const other = shown.tasks[i];
+    return task.id === other.id && task.parentId === other.parentId && task.wbsCode === other.wbsCode
+      && task.childIds.length === other.childIds.length && task.childIds.every((id, k) => id === other.childIds[k]);
+  });
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */

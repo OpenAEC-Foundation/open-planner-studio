@@ -1,8 +1,9 @@
-import { baselineStart, type Baseline, type BaselineTask } from '@/types/baseline';
+import { baselineStart, isBaselineCostCurve, type Baseline, type BaselineCostCurve, type BaselineTask } from '@/types/baseline';
 import type { MilestoneKind } from '@/types/task';
+import { isRecord } from '@/utils/guards';
 import {
-  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT, type IfcxField, type IfcxValue,
-  type SharedField,
+  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, hasKey, membersOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT, type IfcxField,
+  type IfcxMember, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { existingDatePart } from '../dateProjection';
 
@@ -43,9 +44,15 @@ interface RowValue {
   readonly duration: number;
   readonly isMilestone?: boolean;
   readonly milestoneKind?: MilestoneKind;
+  readonly costCurve?: BaselineCostCurve;
 }
 
-const ROW: IfcxValue = objectOf({
+const COST_CURVE: IfcxValue = objectOf({
+  from: { value: TEXT },
+  points: { value: arrayOf(REAL) },
+});
+
+const ROW_MEMBERS: Record<string, IfcxMember> = {
   task: { value: REFERENCE, optional: true },
   removedTask: { value: TEXT, optional: true },
   sourceTaskId: { value: TEXT, optional: true },
@@ -55,7 +62,10 @@ const ROW: IfcxValue = objectOf({
   duration: { value: REAL },
   isMilestone: { value: BOOLEAN, optional: true },
   milestoneKind: { value: enumOf(['START', 'FINISH']), optional: true },
-});
+};
+
+const ROW: IfcxValue = objectOf({ ...ROW_MEMBERS, costCurve: { value: COST_CURVE, optional: true } });
+const ROW_1_0: IfcxValue = objectOf(ROW_MEMBERS);
 
 const COMPARED: IfcxValue = objectOf({ 1: { value: REFERENCE, optional: true }, 2: { value: REFERENCE, optional: true } });
 const REMOVED_TASK: IfcxValue = objectOf({ id: { value: TEXT }, globalId: { value: TEXT } });
@@ -69,6 +79,7 @@ function rowOut(row: BaselineTask, taskPathById: ReadonlyMap<string, string>): R
     start: row.start, finish: row.finish, duration: row.duration,
     ...(row.isMilestone ? { isMilestone: true } : {}),
     ...(row.milestoneKind !== undefined ? { milestoneKind: row.milestoneKind } : {}),
+    ...(row.costCurve !== undefined ? { costCurve: row.costCurve } : {}),
   };
 }
 
@@ -79,6 +90,7 @@ function rowIn(value: RowValue): BaselineTask {
     ...(value.sourceTaskCode !== undefined ? { sourceTaskCode: value.sourceTaskCode } : {}),
     start: value.start, finish: value.finish, duration: value.duration, isMilestone: value.isMilestone === true,
     ...(value.milestoneKind !== undefined ? { milestoneKind: value.milestoneKind } : {}),
+    ...(isBaselineCostCurve(value.costCurve) ? { costCurve: value.costCurve } : {}),
   };
 }
 
@@ -159,12 +171,18 @@ export const BASELINE_SET_FIELDS: readonly IfcxField<BaselineSetWriteSource, Bas
   },
 ];
 
+export const BASELINE_VALUE_1_0 = objectOf({ ...membersOf(BASELINE_FIELDS), tasks: { value: arrayOf(ROW_1_0) } });
+
+export function baselineCarriesCosts(value: unknown): boolean {
+  return isRecord(value) && Array.isArray(value.tasks) && value.tasks.some(row => isRecord(row) && hasKey(row, 'costCurve'));
+}
+
 export const BASELINE_KEYS_CARRIED: readonly (keyof Baseline)[] = [
   'id', 'sourceProjectId', 'name', 'createdAt', 'tasks', 'projectEnd', 'projectDuration',
 ];
 
 export const BASELINE_TASK_KEYS_CARRIED: readonly (keyof BaselineTask)[] = [
-  'taskId', 'sourceTaskId', 'sourceTaskCode', 'start', 'finish', 'duration', 'isMilestone', 'milestoneKind',
+  'taskId', 'sourceTaskId', 'sourceTaskCode', 'start', 'finish', 'duration', 'isMilestone', 'milestoneKind', 'costCurve',
 ];
 
 export function emptyBaseline(): Baseline {

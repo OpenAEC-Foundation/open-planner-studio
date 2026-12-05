@@ -29,12 +29,12 @@ import { emptyResource, RESOURCE_FIELDS, type ResourceReadTarget } from './field
 import { ASSIGNMENT_FIELDS, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
 import { BASELINE_FIELDS, emptyBaseline, type BaselineReadTarget } from './fields/baselineFields';
 import {
-  attributeValueProblem, hasCanadianGeneration, schemaDefinitionProblems, usesLegacyDocumentSchema, type IfcxCheckProblem,
+  attributeValueProblem, schemaChoiceOf, schemaDefinitionProblems, usesLegacyDocumentSchema, type IfcxCheckProblem,
 } from './schemaCheck';
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
 export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences;
@@ -122,7 +122,7 @@ function ownProfileVersion(data: readonly unknown[]): string | undefined {
     workplan = { path: entry.path, version };
   }
   if (!workplan) return;
-  const [knownMajor, knownMinor] = MODEL_PROFILE_VERSION.split('.').map(Number);
+  const [knownMajor, knownMinor] = LATEST_PROFILE_VERSION.split('.').map(Number);
   const [major, minor] = workplan.version.split('.').map(Number);
   if (major > knownMajor || (major === knownMajor && minor > knownMinor)) {
     throw new IfcxReadError('newer-profile', `Profielversie ${workplan.version} is nieuwer dan deze app kent`,
@@ -143,8 +143,8 @@ function assertValues(nodes: readonly IfcxNode[], legacyDocument: boolean): void
 
 function assertSchemas(schemas: unknown, nodes: readonly IfcxNode[], legacyDocument: boolean): void {
   const used = new Set<string>(nodes.flatMap(node => [...node.attributes.keys()]));
-  const canadianGeneration = nodes.some(node => hasCanadianGeneration(node.attributes.get(ATTRIBUTE.opsCalendar)));
-  const [problem] = schemaDefinitionProblems(schemas, used, canadianGeneration, legacyDocument);
+  const choice = schemaChoiceOf(nodes.flatMap(node => [...node.attributes]));
+  const [problem] = schemaDefinitionProblems(schemas, used, choice, legacyDocument);
   if (problem) throw thrown(problem);
 }
 
@@ -300,18 +300,18 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const { document, profileVersion } = parseDocument(text);
   const header = headerOf(document);
   const data = document.data as unknown[];
-  const sourcePathsAllowed = profileVersion === MODEL_PROFILE_VERSION && data.some(entry =>
+  const sourcePathsAllowed = profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && data.some(entry =>
     isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
   const nodes = nodesOf(data, sourcePathsAllowed);
-  const legacyDocument = profileVersion !== MODEL_PROFILE_VERSION && usesLegacyDocumentSchema(document.schemas);
+  const legacyDocument = !profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && usesLegacyDocumentSchema(document.schemas);
   if (checked) assertValues(nodes, legacyDocument);
   assertSchemas(document.schemas, nodes, legacyDocument);
   const byKind = new Map<NodeKind, IfcxNode[]>();
   const kindAt = new Map<string, NodeKind>();
   for (const node of nodes) {
     const kind = kindOf(node);
-    if (profileVersion !== MODEL_PROFILE_VERSION && (node.attributes.has(ATTRIBUTE.modelSource) || node.attributes.has(ATTRIBUTE.links))) {
-      throw invalid('De bronverwijzing en bouwdeelkoppelingen vereisen profiel 1.2.0', { path: node.path, attribute: ATTRIBUTE.document, field: 'formatVersion' });
+    if (!profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && (node.attributes.has(ATTRIBUTE.modelSource) || node.attributes.has(ATTRIBUTE.links))) {
+      throw invalid(`De bronverwijzing en bouwdeelkoppelingen vereisen profiel ${MODEL_PROFILE_VERSION} of hoger`, { path: node.path, attribute: ATTRIBUTE.document, field: 'formatVersion' });
     }
     kindAt.set(node.path, kind);
     const list = byKind.get(kind);
