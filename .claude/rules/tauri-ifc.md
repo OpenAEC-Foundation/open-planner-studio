@@ -337,10 +337,12 @@ gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebru
 gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeeft (knownbug 1936, bij 157 MB ongeveer 2 GB
 op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. Met dat bewijs gaat een
 bewerking die alleen een taaknaam, taaktijden of de taakstructuur (volgorde, ouder, toevoegen, verwijderen) raakt
-(`taskSaveIntent`) eerst als `rename`, `taskTimes` of `taskStructure` naar de mergeworker. Die schrijft alleen de eigen
-rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste planning terug
-(`matchesPlacedPlanning`: de planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code,
-buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
+(`taskSaveIntent`) eerst als `rename`, `taskTimes` of `taskStructure` naar de mergeworker, maar alleen als het bewijs
+die soort kan schrijven (`proofCanWrite`: taakspannen of structuurindeling, eigenschappen en herstelplan). Een bewijs
+uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
+planning terug (`matchesPlacedPlanning`: de volgorde van elke geplaatste IFCRELNESTS onder werkschema en taak, de
+planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code, buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
@@ -827,9 +829,11 @@ Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitv
 de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`). Daarna lopen tegelijk: de
 schrijftoestemming (`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768),
 de eerste `sourceTargetContent` (bij `unreadable` één tweede lezing) en de voorbereiding van de merge
-(`prepareDocumentWrite`, `'merge'`, met een `AbortSignal`). Is het doel niet meer de bron, dan eindigt de poging meteen
-met `ifcForeignTargetChanged`/`ifcForeignTargetGone`: de voorbereiding krijgt `abort()` en haar uitkomst vervalt; de
-melding wacht er niet op. Dan binnen `replaceWithRecoveryPending`: `replaceHandleWithBytes` (`webBackend.ts`) opent
+(`prepareDocumentWrite`, `'merge'`, met een `AbortSignal`). De voorbereiding legt haar uitkomst, fout of melding
+(zoals `ifcForeignMergeRefused`) meteen vast en meldt niets zelf; pas als het doel gelijk blijkt, gaan die melding en
+fout door. Is het doel niet meer de bron, dan eindigt de poging meteen met `ifcForeignTargetChanged`/`ifcForeignTargetGone`:
+de voorbereiding krijgt `abort()` en haar uitkomst vervalt zonder melding; de melding wacht er niet op. Faalt de
+toestemming of de lezing zelf, dan krijgt de voorbereiding ook `abort()`. Dan binnen `replaceWithRecoveryPending`: `replaceHandleWithBytes` (`webBackend.ts`) opent
 `createWritable()` en schrijft de buffer in één `write`. Met een bewezen kandidaat (`renameProof` `rename`,
 `task-time` of `task-structure`, `stageBeforeRecovery`) vult dat de tijdelijke stroom terwijl het herstel nog wordt
 vastgelegd (`flushRecoveryNow`); zonder zo'n kandidaat begint het pas als het herstel vastligt. Vóór `close()` moeten

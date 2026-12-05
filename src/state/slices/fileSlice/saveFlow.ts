@@ -92,9 +92,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
     planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false, cancel?: AbortSignal,
+    notify: AppState['notify'] = notice => get().notify(notice),
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
-      get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
+      notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
       return null;
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
@@ -118,7 +119,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId ? opening(state.activeDocumentId, job) : undefined;
         return ready ? ready.then(() => reuse(job, stop)) : reuse(job, stop);
       } : reuse;
-    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute);
+    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute, notify);
     if (write && !write.prepared) {
       rememberLiteralCalendarsWritten(state, write.literalCalendarIds);
       if (refs?.modelSource) ifcxCopies.set(refs, { matches: unchangedSaveFields(state), output: write });
@@ -664,16 +665,26 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
       }
       const speculation = ownBrowserTarget && new AbortController();
+      const held: Parameters<AppState['notify']>[0][] = [];
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
-        speculation?.signal);
-      const browserTarget = ownBrowserTarget && await ownBrowserTarget;
+        speculation?.signal, speculation ? notice => { held.push(notice); } : undefined)
+        .then(write => ({ write }), (error: unknown) => ({ error }));
+      let browserTarget: Awaited<typeof ownBrowserTarget> | undefined;
+      try {
+        browserTarget = ownBrowserTarget && await ownBrowserTarget;
+      } catch (error) {
+        speculation!.abort();
+        throw error;
+      }
       if (browserTarget && browserTarget.content !== 'same') {
         speculation!.abort();
-        preparing.catch(() => undefined);
         get().notify(ownTargetContentNotice(browserTarget.content));
         return false;
       }
-      const write = await preparing;
+      const prepared = await preparing;
+      for (const notice of held) get().notify(notice);
+      if ('error' in prepared) throw prepared.error;
+      const write = prepared.write;
       const ownHandle = browserTarget?.ref ?? null;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name

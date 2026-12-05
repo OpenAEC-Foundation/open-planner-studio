@@ -201,7 +201,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   const workPlan = index.chunkOf(String(stepIds[`wp:${input.project.id}`]));
   const schedule = index.chunkOf(String(stepIds[`ws:${input.project.id}`]));
   if (workPlan < 0 || schedule < 0) return undefined;
-  if (!await matchesPlacedPlanning(index, bytes, before, input, cached.literalCalendarIds)) return undefined;
+  if (!await matchesPlacedPlanning(index, bytes, before, input, cached.literalCalendarIds, stepIds)) return undefined;
   const preparedIndex = reorder
     ? { data: stepIndexData(index), clockOwner: oldToNew[cached.clockOwner],
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }

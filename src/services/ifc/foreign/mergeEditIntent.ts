@@ -1,4 +1,5 @@
 import type { WriteIFCInput } from '../ifcWriter';
+import type { RenameIndex } from './mergeTaskNameVerification';
 import type { Task } from '@/types/task';
 
 type PathPart = string | number | { readonly id: string };
@@ -44,6 +45,14 @@ export interface TaskStructureEdit {
 export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
   | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] }
   | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit };
+
+export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
+  switch (intent.kind) {
+    case 'rename': return true;
+    case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
+    case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
+  }
+}
 
 const planEditFields = new Set(['tasks', 'writeMode']);
 const taskTimeFields = new Set(['time', 'status']);
