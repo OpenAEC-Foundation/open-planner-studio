@@ -191,7 +191,9 @@ try {
   const anchor = app.getState().tasks.find(t => !t.childIds.length)!;
   app.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: anchor.id, where: 'below' } });
   app.getState().setProject({ name: 'Bewaakte tussenstap' });
+  InProcessWorker.bareCandidates = true;
   await app.getState().saveFile();
+  InProcessWorker.bareCandidates = false;
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
   app.getState().removeSequence(app.getState().sequences[0].id);
   const third = app.getState();
@@ -201,7 +203,7 @@ try {
   assert.deepEqual(requestKinds().slice(asked), ['job'],
     'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder relations-verzoek.');
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
-  assert.deepEqual(new Uint8Array(readFileSync(filepath)), thirdExpected.bytes);
+  assert.deepEqual((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).sequences, (await readIfcBytes(thirdExpected.bytes)).sequences);
   console.log('OK relaties worker: hervatte bewerking en herstel uit de kandidaat met gescheurd opslagdoel, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;

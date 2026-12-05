@@ -37,6 +37,12 @@ function planningView(input: WriteIFCInput) {
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+function counts(ids: readonly string[]): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const id of ids) result.set(id, (result.get(id) ?? 0) + 1);
+  return result;
+}
+
 function keptTail(order: readonly string[], stay: readonly string[]): ReadonlySet<string> {
   const at = new Map(stay.map((id, k) => [id, k]));
   const kept = new Set<string>();
@@ -78,7 +84,7 @@ export function departuresOf(index: StepIndex, inD: ArrayLike<number>, planning:
     if (type === NESTS && relatingType === 'IFCTASK' && owner?.kind === 'task') {
       if (present.some(o => o.kind !== 'task')) return { unknown: 'een D-lid is geen taak van de planning' };
       if (same(was.children(owner.id), now.children(owner.id))) return NOTHING;
-      const moved = present.filter(o => now.parent(o) !== owner.id), stay = present.filter(o => !moved.includes(o));
+      const moved = present.filter(o => now.parent(o) !== owner.id), stay = present.filter(o => now.parent(o) === owner.id);
       const kept = keptTail(now.children(owner.id), stay.map(o => o.id));
       return leave(chunksOf([...moved, ...stay.filter(o => !kept.has(o.id))]));
     }
@@ -89,14 +95,17 @@ export function departuresOf(index: StepIndex, inD: ArrayLike<number>, planning:
     }
     if (type === PROCESS && relatingType === 'IFCTASK' && owner?.kind === 'task') {
       if (present.some(o => o.kind !== 'res')) return { unknown: 'een D-lid is geen resource van de planning' };
-      if (same(was.assigned(owner.id), now.assigned(owner.id))) return NOTHING;
+      const before = was.assigned(owner.id), after = now.assigned(owner.id);
+      if (same(before, after)) return NOTHING;
       const resources = present.map(o => o.id);
       if (new Set(resources).size !== resources.length) return { unknown: 'dezelfde resource staat meer dan eens in de relatie' };
-      const count = (list: readonly string[], id: string) => list.filter(x => x === id).length;
-      const moved = present.filter(o => count(was.assigned(owner.id), o.id) !== count(now.assigned(owner.id), o.id));
-      const stay = present.filter(o => !moved.includes(o));
-      if (stay.some(o => count(now.assigned(owner.id), o.id) !== 1)) return { unknown: 'een resource staat bij deze taak in meer dan één toewijzing' };
-      const kept = keptTail(now.assigned(owner.id), stay.map(o => o.id));
+      const beforeCount = counts(before), afterCount = counts(after);
+      const moved: DomainObject[] = [], stay: DomainObject[] = [];
+      for (const resource of present) {
+        (beforeCount.get(resource.id) === afterCount.get(resource.id) ? stay : moved).push(resource);
+      }
+      if (stay.some(o => afterCount.get(o.id) !== 1)) return { unknown: 'een resource staat bij deze taak in meer dan één toewijzing' };
+      const kept = keptTail(after, stay.map(o => o.id));
       return leave(chunksOf([...moved, ...stay.filter(o => !kept.has(o.id))]));
     }
     return { unknown: `deze vorm kan pas in fase 2 (relating ${relatingType})` };

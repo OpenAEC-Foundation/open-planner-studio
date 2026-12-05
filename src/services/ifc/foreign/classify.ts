@@ -138,7 +138,7 @@ function isBaselineSchedule(index: StepIndex, i: number): boolean {
  * taken dan de lezer van nu. Fase 1 moet de lezer dezelfde regel geven (de poort toont het verschil op
  * `fix1-leeg-live.ifc` uit het corpus).
  */
-export function selectPlanning(index: StepIndex): PlanningSelection {
+export function selectPlanning(index: StepIndex, first = 0): PlanningSelection {
   const n = index.count;
   const inD = new Uint8Array(n);
   let workPlan = -1;
@@ -148,7 +148,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const allTasks: number[] = [];
   const resources: number[] = [];
   const calendars: number[] = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (!index.isEntity(i)) continue;
     const t = index.type(i);
     if (t === 'IFCWORKSCHEDULE') {
@@ -169,7 +169,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
     const baselineRoots: number[] = [];
     const liveRoots: number[] = [];
     const nestedUnder = new Map<number, number[]>();
-    for (let i = 0; i < n; i++) {
+    for (let i = first; i < n; i++) {
       if (!index.isEntity(i)) continue;
       const t = index.type(i);
       if (t === 'IFCRELNESTS') {
@@ -213,7 +213,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   // `OPS_Baselines`, en geen taken eronder. `OPS_Baselines` zoals `extractBaselines`: de laatste geldige lijst.
   const aggregated = new Uint8Array(n);
   let baselineItems: { name: string; createdAt: string }[] = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (!index.isEntity(i)) continue;
     const t = index.type(i);
     if (t === 'IFCRELAGGREGATES' && workPlan >= 0 && index.refAt(i, 4) === workPlan) {
@@ -262,7 +262,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   for (const r of resources) inD[r] = 1;
   for (const c of calendars) inD[c] = 1;
   const sequences: number[] = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCRELSEQUENCE') continue;
     const pred = index.refAt(i, 4);
     const succ = index.refAt(i, 5);
@@ -274,12 +274,12 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
-function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fields: Set<string> } {
+function structureNames(index: StepIndex, first: number): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
   let sawCodes = false;
   let sawFields = false;
-  for (let i = 0; i < index.count; i++) {
+  for (let i = first; i < index.count; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET' || index.name(i) !== PSET.StructureMeta) continue;
     for (const prop of index.refsAt(i, 4)) {
       if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE') continue;
@@ -311,7 +311,7 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
   if (!sawCodes && !sawFields) {
     codeTypes = [];
     fieldNames = [];
-    for (let i = 0; i < index.count; i++) {
+    for (let i = first; i < index.count; i++) {
       if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
       const setName = index.name(i);
       for (const tmpl of index.refsAt(i, 6)) {
@@ -331,15 +331,29 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
   return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 
+export function classifyAppendedPlanning(index: StepIndex, source: StepIndex, sourceClasses: Classification): Classification {
+  if (sourceClasses.counts.P) return classify(index);
+  const first = source.count - 1;
+  for (let part = 0; part < first; part++) {
+    const type = source.type(part);
+    if (type === 'IFCWORKSCHEDULE' || type === 'IFCPROPERTYSETTEMPLATE') return classify(index);
+    if (type === 'IFCPROPERTYSET') {
+      const name = source.name(part);
+      if (name === PSET.Baselines || name === PSET.StructureMeta) return classify(index);
+    }
+  }
+  return classify(index, selectPlanning(index, first), first);
+}
+
 /** Stap 1 tot en met 4. */
-export function classify(index: StepIndex, selection: PlanningSelection = selectPlanning(index)): Classification {
+export function classify(index: StepIndex, selection: PlanningSelection = selectPlanning(index), first = 0): Classification {
   const n = index.count;
   const { inD, workPlan } = selection;
   const isType = (i: number, t: string) => i >= 0 && index.type(i) === t;
   const dTask = (i: number) => i >= 0 && inD[i] === 1 && index.type(i) === 'IFCTASK';
   const dResource = (i: number) => i >= 0 && inD[i] === 1 && RESOURCE_TYPES.has(index.type(i));
   const dSchedule = (i: number) => i >= 0 && inD[i] === 1 && index.type(i) === 'IFCWORKSCHEDULE';
-  const structure = structureNames(index);
+  const structure = structureNames(index, first);
 
   // ── Stap 2: R ──
   const inR = new Uint8Array(n);
@@ -374,7 +388,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
         return false;
     }
   };
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (index.isEntity(i) && index.type(i).startsWith('IFCREL') && !inD[i] && fitsPattern(i)) inR[i] = 1;
   }
 
@@ -402,14 +416,16 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     return templateName === PSET.CustomFields ? structure.fields.has(name) : structure.codes.has(name);
   };
   const inOwn = new Uint8Array(n);
+  const owned: number[] = [];
   const memberFlag = new Uint8Array(n);
   const stack: number[] = [];
-  for (let i = 0; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
+  for (let i = first; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
   while (stack.length > 0) {
     const x = stack.pop()!;
     if (x < 0 || inOwn[x]) continue;
     if (!inD[x] && !inR[x] && !WRITER_ENTITY_TYPES.has(index.type(x))) continue;
     inOwn[x] = 1;
+    owned.push(x);
     const t = index.type(x);
     const setName = t === 'IFCPROPERTYSET' || t === 'IFCPROPERTYSETTEMPLATE' ? index.name(x) ?? '' : '';
     const memberArg = t === 'IFCPROPERTYSET' && REGISTER_PSET_NAMES.has(setName) ? 4
@@ -461,20 +477,26 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     }
   }
   const inExt = new Uint8Array(n);
-  const seen = new Uint8Array(n);
   const walk = (start: number) => {
     stack.length = 0;
     stack.push(start);
     while (stack.length > 0) {
       const x = stack.pop()!;
-      if (x < 0 || seen[x]) continue;
-      seen[x] = 1;
-      if (inOwn[x]) inExt[x] = 1;
+      if (x < 0 || !inOwn[x] || inExt[x]) continue;
+      inExt[x] = 1;
       if (inD[x] || inR[x]) continue; // Ext loopt niet door D ∪ R heen: die houden hun #id.
       for (let k = index.outStart(x); k < index.outEnd(x); k++) stack.push(index.outTarget(k));
     }
   };
-  for (let i = 0; i < n; i++) if (index.isEntity(i) && !inOwn[i]) walk(i);
+  for (const x of owned) {
+    if (inExt[x]) continue;
+    for (let k = index.inStart(x); k < index.inEnd(x); k++) {
+      const from = index.inSource(k);
+      if (from < 0 || !index.isEntity(from) || inOwn[from]) continue;
+      walk(x);
+      break;
+    }
+  }
   for (const s of extStarts) walk(s);
 
   // ── Uitkomst ──

@@ -431,6 +431,10 @@ export function sha256Hex(input: Uint8Array): string {
 
 const knownDigests = new WeakMap<Uint8Array, { hex: string; byteLength: number }>();
 
+export function rememberVerifiedSha256(input: Uint8Array, hex: string): void {
+  knownDigests.set(input, { hex, byteLength: input.byteLength });
+}
+
 export async function precomputeSha256(input: Uint8Array): Promise<string> {
   const known = knownDigests.get(input);
   if (known && known.byteLength === input.byteLength) return known.hex;
@@ -445,7 +449,7 @@ export async function precomputeSha256(input: Uint8Array): Promise<string> {
     }
   }
   hex ??= sha256HexPortable(input);
-  knownDigests.set(input, { hex, byteLength: input.byteLength });
+  rememberVerifiedSha256(input, hex);
   return hex;
 }
 

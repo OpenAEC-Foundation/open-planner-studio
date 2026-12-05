@@ -46,7 +46,7 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
-import { bomMark, computeForDocument, planOnlyQuestionApplies } from '../../prepareIfcOutput';
+import { bomMark, computeForDocument, planOnlyQuestionApplies, type IfcOutputCompute } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
@@ -604,7 +604,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const editing = opts.intent === 'edit';
       const filePath = opts.filePath !== undefined ? opts.filePath : current.filePath;
       const { result: uniqueParsed, renamed: duplicateIds } = ensureUniqueImportIds(parsed);
-      const payload = payloadFromImport(uniqueParsed, filePath);
+      const payload = payloadFromImport(uniqueParsed, filePath, runtime.documentIds);
       const replacesContent = !editing && payload.project.id !== current.project.id;
       const inheritsTarget = opts.filePath === undefined && opts.fileHandle === undefined && opts.siteFileId === undefined;
       if (editing || inheritsTarget) payload.ifcxReferences = current.ifcxReferences;
@@ -1071,8 +1071,12 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         case 'ifc':
         default:
           {
+            const compute = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+            const computeExport: IfcOutputCompute | undefined = compute && !withoutModel && hasForeignContent(state.ifcSource)
+              ? (job, stop) => compute(job.kind === 'merge' ? { ...job, exportCopy: true } : job, stop)
+              : compute;
             const written = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
-              computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
+              computeExport);
             if (!written) return { ok: true, warnings: [], cancelled: true };
             preparedExport = written.prepared;
             payload = written.prepared ? written.prepared.bytes : writerData(written);

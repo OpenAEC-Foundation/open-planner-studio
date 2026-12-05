@@ -1,7 +1,10 @@
 import type { WriteIFCInput } from '../ifcWriter';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { Task } from '@/types/task';
+import type { WorkCalendar } from '@/types/calendar';
+import type { Project } from '@/types/project';
 import { SEQUENCE_TYPES, type Sequence } from '@/types/sequence';
+import { isValidUnits, RESOURCE_TYPES, type Resource, type ResourceAssignment } from '@/types/resource';
 
 type PathPart = string | number | { readonly id: string };
 type Path = readonly PathPart[];
@@ -49,18 +52,59 @@ export interface RelationEdit {
   readonly removed: readonly string[];
 }
 
+interface CollectionEdit<T> {
+  readonly changed: readonly T[];
+  readonly added: readonly T[];
+  readonly removed: readonly string[];
+}
+
+export interface ResourceEdit {
+  readonly resources?: CollectionEdit<Resource>;
+  readonly assignments?: CollectionEdit<ResourceAssignment>;
+  readonly tasks: readonly Pick<Task, 'id' | 'resourceIds'>[];
+}
+
+export interface CalendarEdit {
+  readonly calendar?: WorkCalendar;
+  readonly library?: CollectionEdit<WorkCalendar>;
+  readonly tasks: readonly { readonly position: number; readonly task: Task }[];
+  readonly resources: readonly Pick<Resource, 'id' | 'calendarId'>[];
+  readonly assignments?: CollectionEdit<ResourceAssignment>;
+}
+
+const projectMetadataKeys = ['baselines', 'activeBaselineId', 'comparedBaselineIds', 'activityCodeTypes', 'customFieldDefs', 'customTaskTypes'] as const;
+type ProjectMetadata = Pick<WriteIFCInput, (typeof projectMetadataKeys)[number]>;
+
+export interface ProjectSettingsEdit {
+  readonly project?: Project;
+  readonly metadata: ProjectMetadata;
+  readonly tasks: readonly { readonly position: number; readonly task: Task }[];
+}
+
 export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
   | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] }
   | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit }
-  | { readonly kind: 'relations'; readonly edit: RelationEdit };
+  | { readonly kind: 'relations'; readonly edit: RelationEdit }
+  | { readonly kind: 'resources'; readonly edit: ResourceEdit }
+  | { readonly kind: 'calendars'; readonly edit: CalendarEdit }
+  | { readonly kind: 'project-settings'; readonly edit: ProjectSettingsEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
+  if (proof.requiresWholePlanningProjection) return false;
   switch (intent.kind) {
     case 'rename': return true;
     case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
     case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
     case 'relations': return !!(proof.taskStructure && proof.recoveryPlan);
+    case 'resources': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
+    case 'calendars': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
+    case 'project-settings': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
   }
+}
+
+export function proofCanWritePlanning(proof: RenameIndex): boolean {
+  return !!(proof.taskStructure && proof.taskStructure.lineOffset === undefined && proof.recoveryPlan
+    && (!proof.mixedPlanning || proof.storedProjectionInput));
 }
 
 const planEditFields = new Set(['tasks', 'writeMode']);
@@ -68,6 +112,187 @@ const taskTimeFields = new Set(['time', 'status']);
 const planStructureFields = new Set(['tasks', 'writeMode', 'sequences', 'assignments']);
 const taskStructureFields = new Set(['parentId', 'childIds', 'wbsCode']);
 const planRelationFields = new Set(['sequences', 'writeMode']);
+const planResourceFields = new Set(['resources', 'assignments', 'tasks', 'writeMode']);
+const taskResourceFields = new Set(['resourceIds']);
+const planCalendarFields = new Set(['project', 'calendar', 'resourceCalendars', 'tasks', 'resources', 'assignments', 'writeMode']);
+const projectCalendarField = new Set(['calendarId']);
+const resourceCalendarField = new Set(['calendarId']);
+const taskCalendarFields = new Set(['calendarId', 'time', 'splitGaps', 'timephasedStartAnchor', 'timephasedFinishFloor', 'timephasedDurationWalks']);
+const assignmentCalendarFields = new Set(['unitsPerDay', 'workMinutes', 'timephased', 'curve']);
+const planProjectFields = new Set(['project', 'tasks', 'writeMode', ...projectMetadataKeys]);
+const taskMetadataFields = new Set([
+  'description', 'priority', 'mandatory', 'color', 'notes', 'activityCodes', 'customFields', 'taskType', 'customTaskTypeId',
+  'constraint', 'constraint2', 'deadline', 'workRule', 'manuallyScheduled', 'effortDriven',
+]);
+
+function retainedProjectIdentity(before: Project, after: Project): boolean {
+  return before.id === after.id && before.calendarId === after.calendarId && before.ifcSchema === after.ifcSchema
+    && before.ifcSchemaUnconfirmed === after.ifcSchemaUnconfirmed;
+}
+
+function projectSettingsIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (before.tasks.length !== after.tasks.length || !sameFields(before, after, planProjectFields)
+    || !retainedProjectIdentity(before.project, after.project)) return undefined;
+  const project = sameWriteValue(before.project, after.project) ? undefined : after.project;
+  const metadata: ProjectMetadata = {};
+  let changedMetadata = false;
+  for (const key of projectMetadataKeys) if (!sameWriteValue(before[key], after[key])) {
+    Object.assign(metadata, { [key]: after[key] });
+    changedMetadata = true;
+  }
+  const tasks: ProjectSettingsEdit['tasks'][number][] = [];
+  if (before.tasks !== after.tasks) for (let position = 0; position < after.tasks.length; position++) {
+    const old = before.tasks[position], task = after.tasks[position];
+    if (sameWriteValue(old, task)) continue;
+    if (!sameFields(old, task, taskMetadataFields)) return undefined;
+    tasks.push({ position, task });
+  }
+  return project || changedMetadata || tasks.length ? { kind: 'project-settings', edit: { project, metadata, tasks } } : undefined;
+}
+
+export function applyProjectSettings(before: WriteIFCInput, edit: ProjectSettingsEdit): WriteIFCInput | undefined {
+  const project = edit.project ?? before.project;
+  if (!retainedProjectIdentity(before.project, project)) return undefined;
+  const metadata: ProjectMetadata = {};
+  for (const key of projectMetadataKeys) if (Object.prototype.hasOwnProperty.call(edit.metadata, key)) {
+    Object.assign(metadata, { [key]: edit.metadata[key] });
+  }
+  const tasks = edit.tasks.length ? before.tasks.slice() : before.tasks;
+  const edited = new Set<number>();
+  for (const { position, task } of edit.tasks) {
+    if (!Number.isInteger(position) || !before.tasks[position] || edited.has(position)
+      || !sameFields(before.tasks[position], task, taskMetadataFields)) return undefined;
+    edited.add(position);
+    tasks[position] = task;
+  }
+  return { ...before, ...metadata, project, tasks };
+}
+
+function collectionEdit<T extends { id: string }>(before: readonly T[], after: readonly T[]): CollectionEdit<T> | null | undefined {
+  if (before === after) return;
+  const previous = new Map(before.map(value => [value.id, value])), next = new Set(after.map(value => value.id));
+  if (previous.size !== before.length || next.size !== after.length) return null;
+  const retained = before.filter(value => next.has(value.id));
+  const changed: T[] = [], added: T[] = [];
+  for (let i = 0; i < after.length; i++) {
+    const value = after[i], prior = retained[i];
+    if (prior) {
+      if (value.id !== prior.id) return null;
+      if (!sameWriteValue(prior, value)) changed.push(value);
+    } else {
+      if (previous.has(value.id)) return null;
+      added.push(value);
+    }
+  }
+  const removed = before.filter(value => !next.has(value.id)).map(value => value.id);
+  return changed.length || added.length || removed.length ? { changed, added, removed } : undefined;
+}
+
+function resourceIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (before.tasks.length !== after.tasks.length || !sameFields(before, after, planResourceFields)) return undefined;
+  const resources = collectionEdit(before.resources, after.resources), assignments = collectionEdit(before.assignments, after.assignments);
+  if (resources === null || assignments === null || !resources && !assignments) return undefined;
+  const tasks: ResourceEdit['tasks'][number][] = [];
+  for (let i = 0; i < before.tasks.length; i++) {
+    const old = before.tasks[i], task = after.tasks[i];
+    if (old === task) continue;
+    if (!sameFields(old, task, taskResourceFields)) return undefined;
+    if (!sameWriteValue(old.resourceIds, task.resourceIds)) tasks.push({ id: task.id, resourceIds: task.resourceIds });
+  }
+  return { kind: 'resources', edit: { resources, assignments, tasks } };
+}
+
+function applyCollectionEdit<T extends { id: string }>(before: T[], edit: CollectionEdit<T> | undefined): T[] | undefined {
+  if (!edit) return before;
+  const previous = new Set(before.map(value => value.id));
+  const changed = new Map(edit.changed.map(value => [value.id, value]));
+  const added = new Set(edit.added.map(value => value.id)), removed = new Set(edit.removed);
+  if (previous.size !== before.length || changed.size !== edit.changed.length || added.size !== edit.added.length
+    || removed.size !== edit.removed.length || edit.removed.some(id => !previous.has(id) || changed.has(id))
+    || edit.changed.some(value => !previous.has(value.id)) || edit.added.some(value => !value.id || previous.has(value.id))) return undefined;
+  return before.filter(value => !removed.has(value.id)).map(value => changed.get(value.id) ?? value).concat(edit.added);
+}
+
+export function applyResources(before: WriteIFCInput, edit: ResourceEdit): WriteIFCInput | undefined {
+  const resources = applyCollectionEdit(before.resources, edit.resources), assignments = applyCollectionEdit(before.assignments, edit.assignments);
+  if (!resources || !assignments || !edit.resources && !edit.assignments) return undefined;
+  const byId = new Map(resources.map(resource => [resource.id, resource]));
+  const taskIds = new Set(before.tasks.map(task => task.id)), updates = new Map(edit.tasks.map(task => [task.id, task.resourceIds]));
+  if (updates.size !== edit.tasks.length || edit.tasks.some(task => !taskIds.has(task.id) || task.resourceIds.some(id => !byId.has(id)))
+    || resources.some(resource => !RESOURCE_TYPES.includes(resource.type) || !isValidUnits(resource.maxUnits)
+      || (resource.parentId && !byId.has(resource.parentId)))
+    || assignments.some(assignment => !byId.has(assignment.resourceId) || !taskIds.has(assignment.taskId) || !isValidUnits(assignment.unitsPerDay))) return undefined;
+  const tasks = updates.size ? before.tasks.map(task => updates.has(task.id) ? { ...task, resourceIds: updates.get(task.id)! } : task) : before.tasks;
+  return { ...before, resources, assignments, tasks };
+}
+
+function calendarIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (before.tasks.length !== after.tasks.length || before.resources.length !== after.resources.length
+    || !sameFields(before, after, planCalendarFields) || !sameFields(before.project, after.project, projectCalendarField)) return undefined;
+  const calendar = sameWriteValue(before.calendar, after.calendar) ? undefined : after.calendar;
+  if (after.calendar.id !== after.project.calendarId) return undefined;
+  const library = collectionEdit(before.resourceCalendars ?? [], after.resourceCalendars ?? []);
+  const assignments = collectionEdit(before.assignments, after.assignments);
+  if (library === null || assignments === null || assignments?.added.length || assignments?.removed.length) return undefined;
+  const tasks: CalendarEdit['tasks'][number][] = [], resources: CalendarEdit['resources'][number][] = [];
+  for (let position = 0; position < after.tasks.length; position++) {
+    const old = before.tasks[position], task = after.tasks[position];
+    if (sameWriteValue(old, task)) continue;
+    if (!sameFields(old, task, taskCalendarFields)) return undefined;
+    tasks.push({ position, task });
+  }
+  for (let position = 0; position < after.resources.length; position++) {
+    const old = before.resources[position], resource = after.resources[position];
+    if (sameWriteValue(old, resource)) continue;
+    if (!sameFields(old, resource, resourceCalendarField)) return undefined;
+    resources.push({ id: resource.id, calendarId: resource.calendarId });
+  }
+  if (!calendar && !library && !resources.length && !tasks.some(({ position, task }) => before.tasks[position].calendarId !== task.calendarId)) return undefined;
+  return { kind: 'calendars', edit: { calendar, library, tasks, resources, assignments } };
+}
+
+export function applyCalendars(before: WriteIFCInput, edit: CalendarEdit): WriteIFCInput | undefined {
+  const calendar = edit.calendar ?? before.calendar;
+  const resourceCalendars = applyCollectionEdit(before.resourceCalendars ?? [], edit.library);
+  const assignments = applyCollectionEdit(before.assignments, edit.assignments);
+  if (!resourceCalendars || !assignments) return undefined;
+  const oldCalendars = new Map((before.resourceCalendars ?? []).map(cal => [cal.id, cal]));
+  oldCalendars.set(before.calendar.id, before.calendar);
+  const calendars = new Map(resourceCalendars.map(cal => [cal.id, cal]));
+  if (calendars.size !== resourceCalendars.length) return undefined;
+  calendars.set(calendar.id, calendar);
+  const taskEdits = new Map(edit.tasks.map(({ position, task }) => [position, task]));
+  const resourceEdits = new Map(edit.resources.map(resource => [resource.id, resource]));
+  if (taskEdits.size !== edit.tasks.length || resourceEdits.size !== edit.resources.length) return undefined;
+  const affected = new Set<string>();
+  const affectedCalendar = (oldId: string | undefined, id: string | undefined) => oldId !== id
+    || !sameWriteValue(oldCalendars.get(oldId ?? before.calendar.id), calendars.get(id ?? calendar.id));
+  const tasks = taskEdits.size || edit.assignments ? before.tasks.map((old, i) => {
+    const task = taskEdits.get(i) ?? old;
+    if (affectedCalendar(old.calendarId, task.calendarId)) affected.add(old.id);
+    return task;
+  }) : before.tasks;
+  if (edit.tasks.some(({ position, task }) => !before.tasks[position] || !affected.has(task.id)
+    || !sameFields(before.tasks[position], task, taskCalendarFields)
+    || task.calendarId !== undefined && !calendars.has(task.calendarId))) return undefined;
+  const resources = resourceEdits.size ? before.resources.map(resource => {
+    const update = resourceEdits.get(resource.id);
+    if (!update) return resource;
+    resourceEdits.delete(resource.id);
+    return { ...resource, calendarId: update.calendarId };
+  }) : before.resources;
+  if (resourceEdits.size || edit.resources.some(resource => resource.calendarId !== undefined && !calendars.has(resource.calendarId))) return undefined;
+  if (edit.assignments) {
+    const oldAssignments = new Map(before.assignments.map(value => [value.id, value]));
+    if (edit.assignments.added.length || edit.assignments.removed.length || edit.assignments.changed.some(value => {
+      const old = oldAssignments.get(value.id);
+      return !old || !affected.has(old.taskId) || !sameFields(old, value, assignmentCalendarFields);
+    })) return undefined;
+  }
+  if (!edit.calendar && !edit.library && !edit.resources.length && !affected.size) return undefined;
+  return { ...before, calendar, resourceCalendars, tasks, resources, assignments,
+    project: calendar.id === before.project.calendarId ? before.project : { ...before.project, calendarId: calendar.id } };
+}
 
 function relationIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (!sameFields(before, after, planRelationFields)) return undefined;
@@ -184,7 +409,12 @@ export function applyTaskStructure(before: WriteIFCInput, edit: TaskStructureEdi
 
 export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (!sameFields(before, after, planEditFields) || before.tasks.length !== after.tasks.length) {
-    return (before.sequences !== after.sequences ? relationIntent(before, after) : undefined) ?? taskStructureIntent(before, after);
+    return (before.sequences !== after.sequences ? relationIntent(before, after) : undefined)
+      ?? (before.calendar !== after.calendar || before.resourceCalendars !== after.resourceCalendars
+        || before.resources !== after.resources ? calendarIntent(before, after) : undefined)
+      ?? (before.resources !== after.resources || before.assignments !== after.assignments ? resourceIntent(before, after) : undefined)
+      ?? taskStructureIntent(before, after)
+      ?? projectSettingsIntent(before, after);
   }
   const touched: TaskTimeEdit[] = [];
   for (let position = 0; position < after.tasks.length; position++) {
@@ -192,7 +422,9 @@ export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): Tas
     if (old === next) continue;
     if (!sameFields(old, next, taskTimeFields)) {
       const rename = touched.length === 0 ? taskRenameIntent(before, after) : undefined;
-      return rename ? { kind: 'rename', edit: rename } : taskStructureIntent(before, after);
+      return rename ? { kind: 'rename', edit: rename }
+        : (old.calendarId !== next.calendarId ? calendarIntent(before, after) : undefined)
+          ?? taskStructureIntent(before, after) ?? projectSettingsIntent(before, after);
     }
     if (!sameWriteValue(old.time, next.time) || old.status !== next.status) {
       touched.push({ position, id: next.id, time: next.time, status: next.status });
@@ -230,7 +462,7 @@ function sameFields(before: object, after: object, omit?: ReadonlySet<string>): 
   return left.length === right.length && left.every((key, index) => key === right[index] && sameWriteValue(a[key], b[key]));
 }
 
-function sameWriteValue(a: unknown, b: unknown): boolean {
+export function sameWriteValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((value, i) => has(b, i) && sameWriteValue(value, b[i]))

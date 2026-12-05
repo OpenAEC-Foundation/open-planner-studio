@@ -111,7 +111,7 @@ export interface StepIndexData {
 }
 
 export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
-export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number, unchangedBefore?: number) => StepIndexData;
 
 export class StepIndex {
   readonly #bytes: Uint8Array;
@@ -130,6 +130,7 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
+  readonly #appendedArgs?: { from: number; end: number; tokens: (string[] | null | undefined)[] };
   readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
   readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
   readonly #shiftApostrophes: boolean;
@@ -145,7 +146,7 @@ export class StepIndex {
   readonly literalQuotes: boolean;
 
   /** @internal */
-  constructor(parts: StepIndexData & { bytes: Uint8Array }) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }, appended?: { from: number; tokens: string[][] }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -162,6 +163,7 @@ export class StepIndex {
     this.#inSource = parts.inSource;
     this.#inArg = parts.inArg;
     this.count = parts.kind.length;
+    if (appended) this.#appendedArgs = { ...appended, end: this.count - 1 };
     let entities = 0;
     for (let i = 0; i < this.count; i++) if (parts.kind[i] === KIND_ENTITEIT) entities++;
     this.entityCount = entities;
@@ -174,12 +176,18 @@ export class StepIndex {
   }
 
   static {
-    stepIndexData = (index, offset) => {
+    stepIndexData = (index, offset, unchangedBefore = 0) => {
+      const positions = (values: Int32Array) => {
+        if (!offset) return values;
+        const shifted = values.slice();
+        for (let i = unchangedBefore; i < values.length; i++) shifted[i] = offset(values[i]);
+        return shifted;
+      };
       const moveQuotes = (modes: ReadonlyMap<number, boolean> | undefined) =>
         offset && modes?.size ? new Map(Array.from(modes, ([at, mode]) => [offset(at), mode])) : modes;
       return {
-        kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
-        end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
+        kind: index.#kind, start: positions(index.#start),
+        end: positions(index.#end), entStart: positions(index.#entStart),
         typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
         outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
         inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
@@ -250,16 +258,19 @@ export class StepIndex {
 
   argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
 
-  cachePlanningArgs(classes: Uint8Array): void { this.#planningArgs = { classes, tokens: [] }; }
+  cachePlanningArgs(classes: Uint8Array): void {
+    if (this.#planningArgs?.classes !== classes) this.#planningArgs = { classes, tokens: [] };
+  }
 
   argTokens(i: number): string[] | undefined {
     const args = this.#rawArgs(i);
-    return this.#planningArgs?.classes[i] === 1 ? args?.slice() : args;
+    return this.#planningArgs?.classes[i] === 1 || this.#isAppended(i) ? args?.slice() : args;
   }
 
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
+    if (this.#isAppended(i)) return unquoteStepToken(this.#rawArgs(i)?.[0], this.entityLiteralQuotes(i));
     const start = this.#firstQuotedArg(i);
     if (start < 0) return '';
     const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
@@ -365,13 +376,22 @@ export class StepIndex {
 
   literalText(i: number): boolean { return this.#literal(i); }
 
+  #isAppended(i: number): boolean {
+    const range = this.#appendedArgs;
+    return range !== undefined && i >= range.from && i < range.end;
+  }
+
   #rawArgs(i: number): string[] | undefined {
-    const cache = this.#planningArgs;
-    if (cache?.classes[i] !== 1) return this.#parseArgs(i);
-    const cached = cache.tokens[i];
+    const appended = this.#appendedArgs;
+    const written = appended && i >= appended.from && i < appended.end;
+    const planning = this.#planningArgs;
+    const tokens = written ? appended.tokens : planning?.classes[i] === 1 ? planning.tokens : undefined;
+    if (!tokens) return this.#parseArgs(i);
+    const at = written ? i - appended.from : i;
+    const cached = tokens[at];
     if (cached !== undefined) return cached ?? undefined;
     const parsed = this.#parseArgs(i);
-    cache.tokens[i] = parsed ?? null;
+    tokens[at] = parsed ?? null;
     return parsed;
   }
 
@@ -405,7 +425,7 @@ export class StepIndex {
   }
 
   #decodeGlobalId(i: number, start: number, end: number): string {
-    const parsedToken = this.#planningArgs?.tokens[i]?.[0];
+    const parsedToken = this.#isAppended(i) ? this.#rawArgs(i)?.[0] : this.#planningArgs?.tokens[i]?.[0];
     const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));
     return token.includes('\\') ? this.#text(i, token) : unquoteStepToken(token);
   }

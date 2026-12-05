@@ -29,9 +29,10 @@ import {
   shownAfterOpen, tryMerge, type Domain, type EditKind, type Opened,
 } from './ifcMergeKern';
 import { partialDateTime, sameMeaning } from '@/services/ifc/foreign/lossCheck';
+import { planningDifference, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
-import { writeIFC } from '@/services/ifc/ifcWriter';
-import { clockToMinutes, getCalendarBands, minutesToClock } from '@/services/subdayIo';
+import { ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
+import { clockToMinutes, getCalendarBands, minutesToClock, synthBandsFromScalar } from '@/services/subdayIo';
 import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -78,6 +79,95 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
   const args = splitArgs(parts[2]);
   args[k] = value;
   return src.replace(line, `${parts[1]}(${args.join(',')});`);
+}
+
+{
+  const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+  const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+  const { sameNativeLine } = await import('@/services/ifc/foreign/mergeNativeRename');
+  const oldClocks = readText('tests/planning/fixtures/h7-tijden-oude-writer.ifc');
+  const clockIndex = scanStep(latin1(oldClocks));
+  const clockRows = oldClocks.split(/\r?\n/).filter(line => /=IFCTIMEPERIOD\('7\.5:00:00'|=IFCTIMEPERIOD\('16:00:00','00:00:00'/.test(line));
+  ok('oude klokvormen: beide geregistreerde vormen staan in de bron', clockRows.length >= 2);
+  for (const original of clockRows) {
+    const id = original.slice(1, original.indexOf('='));
+    const part = clockIndex.chunkOf(id);
+    const same = original.replace("'7.5:00:00'", "'07:30:00'").replace("'00:00:00'", "'24:00:00'");
+    const changed = same.replace("'07:30:00'", "'07:31:00'").replace("'24:00:00'", "'23:59:00'");
+    ok(`oude klokvorm #${id}: alleen dezelfde werkperiode mag haar token houden`,
+      same !== original && changed !== same && sameNativeLine(clockIndex, part, clockIndex.count, original, same)
+      && !sameNativeLine(clockIndex, part, clockIndex.count, original, changed));
+  }
+  const vendor = patchArg(patchArg(walled(`${OLD}/v2026.43.0-halve-dag-10-villa-wassenaar.ifc`),
+    /^#\d+=IFCTASK\(/, 1, '#90005'), /^#\d+=IFCTASK\(/, 8, "'Vreemde werkmethode'");
+  const fixture = 'tests/fixtures/ifc-foreign/council/r5-prop.ifc';
+  for (const [label, raw, protectedRecord, token] of [
+    ['vreemd slot', vendor, REVIT_WALL[4], "'Vreemde werkmethode'"],
+    ['vreemd pset-lid', readText(fixture), "#67=IFCPROPERTYSINGLEVALUE('AndereToolVeld',$,IFCLABEL('x'),$);", "'AndereToolVeld'"],
+    ['Bonsai-taak in tweede werkschema', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'),
+      "#133=IFCRELASSIGNSTOCONTROL('2cbaWOfu$vzAZC2uoxJJ4t',#132,$,$,(#131),$,#129);", "'Afbouw'"],
+    ['vreemde koppeling aan de projectkalender', readText('tests/fixtures/ifc-foreign/twee-werkplannen.ifc'),
+      "#122=IFCRELASSIGNSTOCONTROL('01W06FcH7K8yj9HDhLXKRa',#103,$,$,(#104,#108),$,#98);", "'Werkweek'"],
+    ...['OPS_Assignments', 'OPS_ActivityCodes'].map(set => [`vreemd lid in ${set} zonder eigen leden`,
+      readText(`tests/fixtures/ifc-foreign/council/r6sol-dynamisch-${set}.ifc`),
+      "#9100=IFCPROPERTYSINGLEVALUE('VendorSecretNote',$,IFCTEXT('bewaren'),$);", "'VendorSecretNote'"] as const),
+  ] as const) {
+    const opened = await openForeign(latin1(raw));
+    const source = opened.ifcSource!;
+    const first = cloneDomain(opened);
+    first.tasks[first.tasks.length - 1].name += ' eerste opslag';
+    const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: label,
+      source, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+    const written = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+    ok(`${label}: bewaakte uitvoer houdt de bronbijdrage en draagt een stempel`,
+      !!written && carriesPlanningStamp(written.bytes) && text(written.bytes).includes(protectedRecord) && text(written.bytes).includes(token));
+    if (!written) continue;
+    const reopened = await openForeign(written.bytes);
+    const reloaded = reopened.ifcSource!;
+    const prepare = async (input: typeof reloaded) => {
+      const mirrors = new WorkerMirrors();
+      await handleIfcSaveRequest({ id: 2, scanOpen: input.bytes }, mirrors);
+      const { response } = await handleIfcSaveRequest({ id: 3, bindOpening: { document: label, source: input,
+        opening: 2 } }, mirrors);
+      return { mirrors, ready: 'openingProof' in response ? response.openingProof : null };
+    };
+    const { mirrors, ready } = await prepare(reloaded);
+    ok(`${label}: stempel herstelt het bewijs van gemengd eigendom`, !!ready);
+    if (!ready) continue;
+    const second = cloneDomain(reopened);
+    const target = label === 'vreemd slot'
+      ? second.tasks.find(task => {
+        const id = reloaded.stepIds[ifcObjectSeed('task', task.id)];
+        return reloaded.sourceSlots?.get(id)?.slots.get('workMethod') === token;
+      })
+      : second.tasks.at(-1);
+    if (!target) throw new Error(`${label}: geen taak voor de tweede opslag`);
+    target.name += ' tweede opslag';
+    const { response: next } = await handleIfcSaveRequest({ id: 4, planning: {
+      document: label, source: reloaded, index: ready, fromOpen: true, input: { ...second, writeMode: 'merge' },
+    } }, mirrors);
+    const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
+    ok(`${label}: bewezen tweede opslag houdt het vreemde stuk en token bytegelijk`,
+      !!candidate && text(candidate.bytes).includes(protectedRecord) && text(candidate.bytes).includes(token));
+    if (candidate) {
+      const result = await openForeign(candidate.bytes);
+      ok(`${label}: de bewezen bewerking komt terug`,
+        result.tasks.some(task => task.id === target.id && task.name === target.name) && !!(await prepare(result.ifcSource!)).ready);
+      if (label === 'Bonsai-taak in tweede werkschema') {
+        for (const id of [102, 120]) {
+          const record = (bytes: Uint8Array) => text(bytes).split(/\r?\n/).find(line => line.startsWith(`#${id}=`));
+          const stored = record(written.bytes);
+          ok(`${label}: de gedragen relatie #${id} blijft bytegelijk`, stored !== undefined && record(candidate.bytes) === stored);
+        }
+      }
+    }
+    const editedStamp = text(written.bytes).replace(/(\/\*OPS-PLANNING-PROOF [^\r\n]* )([0-9a-f]{64})(\*\/)/,
+      (_all, head: string, hash: string, tail: string) => head + (hash[0] === '0' ? '1' : '0') + hash.slice(1) + tail);
+    if (editedStamp !== text(written.bytes)) {
+      const tampered = await openForeign(latin1(editedStamp));
+      ok(`${label}: gestempelde eigendomskaart moet overeenkomen`, !(await prepare(tampered.ifcSource!)).ready);
+    }
+  }
 }
 
 /** Heropenen geeft de planning die de planner zag (`shownAfterOpen`): per taak `time`, per relatie de lag, per resource
@@ -338,6 +428,181 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   ok('BLOKKEERT 1: v2026.43.0-halve-dag heeft een halve dag', own.includes("'P0Y0M0.5D'"));
   await proof('BLOKKEERT 1', 'v2026.43.0-halve-dag, zonder bewerking', own, 'schrijft', undefined, both(has("'P0Y0M0.5D'"), hasNot('LiteralTimes')));
   await proof('BLOKKEERT 1', 'v2026.43.0-halve-dag, een taak hernoemd', own, 'schrijft', (d) => { leaves(d)[0].name = 'Hernoemd'; }, has("'P0Y0M0.5D'"));
+
+  const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+  const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+  for (const [label, fixture, kind] of [
+    ['letterlijke kalender toevoegen', walled(`${OLD}/v2026.7.7-urentaak-10-villa-wassenaar.ifc`), 'kalender-erbij'],
+    ['resource aan plan zonder taken toevoegen', readText('tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'resource-erbij'],
+    ['toewijzing na een behouden relatie', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'toewijzing-erbij'],
+    ['bewaarvolgorde van oude kalenders', walled('tests/planning/fixtures/h7-kalender-oude-writer.ifc'), 'taak-wissen'],
+    ['gesplitste werkschema-aggregatie', readText('tests/fixtures/ifc-foreign/twee-werkplannen.ifc'), 'baseline-vastleggen'],
+  ] as const) {
+    const edit = (domain: Domain) => [...plannerEdits(domain, 3), ...ordinaryEdits(domain)].find(candidate => candidate.kind === kind)!;
+    const opened = await openForeign(latin1(fixture));
+    const firstEdit = kind === 'taak-wissen'
+      ? plannerEdits(opened, 5).find(candidate => candidate.label === 'task-muic9xl8t5ie11 wissen')! : edit(opened);
+    const first = await applyEdit(firstEdit, cloneDomain(opened));
+    const mirrorsBeforeSave = new WorkerMirrors();
+    if (kind === 'taak-wissen') {
+      await handleIfcSaveRequest({ id: 19, scanOpen: opened.ifcSource!.bytes }, mirrorsBeforeSave);
+      await handleIfcSaveRequest({ id: 20, bindOpening: { document: label, source: opened.ifcSource!, opening: 19 } }, mirrorsBeforeSave);
+    }
+    const { response } = await handleIfcSaveRequest({ id: 21, job: { kind: 'merge', document: label,
+      source: opened.ifcSource!, input: { ...first, writeMode: 'merge' }, checkRename: true } }, mirrorsBeforeSave);
+    const saved = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+    ok(`${label}: eerste bewaakte resultaat draagt stempel`, !!saved && carriesPlanningStamp(saved.bytes));
+    if (!saved) continue;
+    const reopened = await openForeign(saved.bytes);
+    const source = reopened.ifcSource!;
+    if (kind === 'toewijzing-erbij') {
+      const gap = source.classes.indexOf(1) + 1;
+      const firstForeign = source.classes.findIndex((value, part) => part >= gap && value !== 1);
+      ok(`${label}: de latere eigen relaties staan achter behouden regels`, firstForeign > gap
+        && source.classes.indexOf(1, firstForeign) > firstForeign);
+    }
+    const mirrors = new WorkerMirrors();
+    await handleIfcSaveRequest({ id: 22, scanOpen: source.bytes }, mirrors);
+    const { response: ready } = await handleIfcSaveRequest({ id: 23, bindOpening: { document: label,
+      source, opening: 22 } }, mirrors);
+    ok(`${label}: stempel herstelt het controleerbare plan`, 'openingProof' in ready && !!ready.openingProof);
+    if (!('openingProof' in ready) || !ready.openingProof) continue;
+    if (kind === 'baseline-vastleggen') {
+      const { response: removed } = await handleIfcSaveRequest({ id: 27, planning: {
+        document: label, source, index: ready.openingProof, fromOpen: true,
+        input: { ...reopened, baselines: [], activeBaselineId: null, comparedBaselineIds: [null, null], writeMode: 'merge' },
+      } }, mirrors);
+      ok(`${label}: een bewaard lid verwijderen vraagt de bewaakte writer`, 'renameMissing' in removed);
+    }
+    const second = await applyEdit(edit(reopened), cloneDomain(reopened));
+    const newCalendar = kind === 'kalender-erbij' ? second.resourceCalendars?.find(calendar =>
+      !reopened.resourceCalendars?.some(old => old.id === calendar.id)) : undefined;
+    if (newCalendar) newCalendar.workTime = synthBandsFromScalar(newCalendar);
+    const { response: proven } = await handleIfcSaveRequest({ id: 24, planning: {
+      document: label, source, index: ready.openingProof, fromOpen: true, input: { ...second, writeMode: 'merge' },
+    } }, mirrors);
+    const candidate = 'result' in proven && proven.result.kind === 'merge' ? proven.result.prepared : undefined;
+    const unstamped = (bytes: Uint8Array) => latin1(text(bytes).replace(/\/\*OPS-PLANNING-PROOF [^\r\n]*\*\/\r?\n/, ''));
+    ok(`${label}: tweede opslag is bewezen`, !!candidate);
+    if (candidate) {
+      const expected = await shownAfterOpen(second);
+      const back = await openForeign(candidate.bytes);
+      const differences = mergeProblems(unstamped(source.bytes), unstamped(candidate.bytes));
+      const equal = sameWrittenPlanning(expected, back);
+      ok(`${label}: tweede opslag heropent gelijk${equal ? '' : ' ' + planningDifference(expected, back)}`, equal);
+      ok(`${label}: vreemde bytes blijven gelijk ${JSON.stringify(differences)}`, differences.length === 0);
+      if (kind === 'kalender-erbij') {
+        ok(`${label}: de nieuwe kalender krijgt de letterlijke tijdvorm`,
+          !!newCalendar && candidate.literalCalendarIds.includes(newCalendar.id));
+      }
+      if (kind === 'baseline-vastleggen') {
+        const aggregates = (bytes: Uint8Array) => {
+          const index = scanStep(bytes);
+          const workPlan = index.chunkOf(90);
+          return Array.from({ length: index.count }, (_, part) => part).filter(part =>
+            index.type(part) === 'IFCRELAGGREGATES' && index.refAt(part, 4) === workPlan).map(part => ({
+            id: index.id(part), guid: index.globalId(part), owner: index.id(index.refAt(part, 1)),
+            members: index.refsAt(part, 5).map(member => index.id(member)),
+            bytes: text(bytes.subarray(index.start(part), index.end(part))),
+          }));
+        };
+        const before = aggregates(saved.bytes), after = aggregates(candidate.bytes);
+        ok(`${label}: de twee bronaggregaten behouden bytes, identiteit en onderlinge volgorde`,
+          before.length === 2 && before[0].id === '96' && before.every((row, i) => row.bytes === after[i]?.bytes));
+        ok(`${label}: het nieuwe aggregaat bevat alleen de nieuwe baselinekop`, after.length === 3
+          && new Set(after.map(row => row.guid)).size === 3 && after[2].members.length === 1
+          && !before.some(row => row.members.includes(after[2].members[0]))
+          && back.baselines?.length === second.baselines?.length);
+        const again = new WorkerMirrors();
+        await handleIfcSaveRequest({ id: 25, scanOpen: candidate.bytes }, again);
+        const { response: preparedAgain } = await handleIfcSaveRequest({ id: 26, bindOpening: { document: label,
+          source: back.ifcSource!, opening: 25 } }, again);
+        ok(`${label}: ook het resultaat met drie aggregaten herstelt zijn bewijs uit de stempel`,
+          'openingProof' in preparedAgain && !!preparedAgain.openingProof);
+      }
+    }
+  }
+  for (const [label, fixture, token, firstEdit] of [
+    ['halve dag', own, "'P0Y0M0.5D'"],
+    ['nulvoortgang van oude writer', walled(`${OLD}/v2026.7.2-woongebouw-nieuwbouw.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,\$,0\.0\);/],
+    ['nulvoortgang en kale toewijzingssleutel', walled(`${OLD}/main-df9eafc7d-woongebouw-nieuwbouw.ifc`), "IFCPROPERTYSINGLEVALUE('cx4rl51PBZyhwVFVhdm9aN',"],
+    ['restduur van halve dag bij urentaak op 8 uur', walled(`${OLD}/v2026.43.0-urentaak-10-villa-wassenaar.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,'P0Y0M0\.5D',\$\);/],
+    ['restduur van halve dag bij urentaak op 9 uur', walled(`${OLD}/v2026.9.0-urentaak-10-villa-wassenaar.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,'P0Y0M0\.5D',(?:\$|0\.00)\);/],
+    ['kalender zonder type', readText('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), /IFCWORKCALENDAR\([^\r\n]*,\$\);/],
+    ['dagmaatgroepen', walled(`${OLD}/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc`), "'P0Y0M2.3333333333333335D'"],
+    ['dagmaatgroep bij afgeleide restduur', walled('tests/planning/fixtures/b5-lopend-oude-writer.ifc'),
+      '{"RemainingTime":[3.4,1632]}', 'resource-erbij'],
+    ['oude baseline-identiteit', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',"],
+    ['oude baseline-identiteit na taak wissen', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',", 'taak-wissen'],
+    ['werkende uitzondering', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT("],
+    ['restduur van de lege samenvatting', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT(", 'niveau-hoger'],
+    ['oud werkplan en aggregaat', walled(`${OLD}/v2026.9.0-10-villa-wassenaar.ifc`), "IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',"],
+    ['gemengde baseline-aggregatie', readText('tests/fixtures/ifc-foreign/council/r5-eigen-plus-bonsai-baseline.ifc'), "#900=IFCWORKSCHEDULE('0bonsaibase00000000000',"],
+    ['bewaaraggregaat onder het andere werkplan', readText('tests/fixtures/ifc-foreign/council/r6sol-twee-werkplannen-na-volgorderegel.ifc'),
+      "#55=IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',#6,$,$,#53,(#54));"],
+    ['kalendermetadata gedeeld met wand', readText('tests/fixtures/ifc-foreign/council/r5sol-gedeelde-calendar-pset.ifc'),
+      "#52=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#46,#904),#51);"],
+  ] as const) {
+    const keepsStoredForm = (bytes: Uint8Array) => typeof token === 'string' ? text(bytes).includes(token) : token.test(text(bytes));
+    const opened = await openForeign(latin1(fixture));
+    const source = opened.ifcSource!;
+    const first = firstEdit
+      ? await applyEdit([...plannerEdits(opened, 5), ...ordinaryEdits(opened)].find(edit => edit.kind === firstEdit)!, cloneDomain(opened))
+      : cloneDomain(opened);
+    if (!firstEdit) leaves(first)[0].name = 'Eerste wijziging';
+    const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: label,
+      source, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+    const written = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+    ok(`${label}: bewaakte uitvoer behoudt bronvorm en draagt stempel`,
+      !!written && keepsStoredForm(written.bytes) && carriesPlanningStamp(written.bytes));
+    if (!written || !carriesPlanningStamp(written.bytes)) continue;
+    const reopened = await openForeign(written.bytes);
+    const reloaded = reopened.ifcSource!;
+    const mirrors = new WorkerMirrors();
+    await handleIfcSaveRequest({ id: 2, scanOpen: reloaded.bytes }, mirrors);
+    const ready = (await handleIfcSaveRequest({ id: 3, bindOpening: { document: label, source: reloaded,
+      opening: 2 } }, mirrors)).response;
+    ok(`${label}: stempel herstelt de schrijversprojectie uit de opgeslagen bytes`, 'openingProof' in ready && !!ready.openingProof);
+    if (!('openingProof' in ready) || !ready.openingProof) continue;
+    if (label === 'kalendermetadata gedeeld met wand') {
+      const { response: changed } = await handleIfcSaveRequest({ id: 8, planning: {
+        document: label, source: reloaded, index: ready.openingProof, fromOpen: true,
+        input: { ...reopened, calendar: { ...reopened.calendar, hoursPerDay: reopened.calendar.hoursPerDay + 1 }, writeMode: 'merge' },
+      } }, mirrors);
+      ok(`${label}: een wijziging in de gedeelde uren gaat naar de bewaakte writer`, !('result' in changed));
+    }
+    const second = firstEdit === 'niveau-hoger'
+      ? await applyEdit(plannerEdits(reopened, 3).find(edit => edit.kind === 'niveau-hoger')!, cloneDomain(reopened))
+      : cloneDomain(reopened);
+    if (firstEdit !== 'niveau-hoger') leaves(second)[0].name = 'Tweede wijziging';
+    const next = (await handleIfcSaveRequest({ id: 4, planning: { document: label, source: reloaded, index: ready.openingProof,
+      fromOpen: true, input: { ...second, writeMode: 'merge' } } }, mirrors)).response;
+    if (firstEdit === 'niveau-hoger') {
+      ok(`${label}: het bewijs draagt geen gewijzigde restduur zonder invoer`, !('result' in next));
+      const { response: guarded } = await handleIfcSaveRequest({ id: 5, job: { kind: 'merge', document: label,
+        source: reloaded, input: { ...second, writeMode: 'merge' }, checkRename: true } }, mirrors);
+      const data = 'error' in guarded ? guarded.error.data as { cases?: { kind: string; detail: string }[] } : undefined;
+      ok(`${label}: bewaakte opslag weigert met het verschil in restduur`,
+        data?.cases?.some(item => item.kind === 'planning-na-openen' && item.detail.includes('.time.remainingTime: undefined → 0')) === true);
+      continue;
+    }
+    const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
+    ok(`${label}: bewezen tweede opslag bewaart bronvorm en stempel`,
+      !!candidate && keepsStoredForm(candidate.bytes) && carriesPlanningStamp(candidate.bytes));
+    if (candidate) {
+      const readback = await openForeign(candidate.bytes);
+      ok(`${label}: teruggelezen tweede bewerking`, readback.tasks.some(task => task.name === 'Tweede wijziging')
+        && sameAs(await shownAfterOpen(second), readback) === undefined);
+      if (firstEdit === 'taak-wissen') {
+        const kept = new Set(first.tasks.map(task => task.id));
+        const removed = opened.tasks.find(task => !kept.has(task.id));
+        const originalGuid = removed && opened.ifcGlobalIds?.[ifcObjectSeed('task', removed.id)];
+        const stored = await openForeignRaw(candidate.bytes);
+        ok(`${label}: de baselinerij van de gewiste taak houdt het GlobalId`,
+          !!originalGuid && Object.values(stored.baselineOrphanGuids ?? {}).includes(originalGuid));
+      }
+    }
+  }
 }
 
 // ── BLOKKEERT 2: resources met 9 argumenten (was knownbug 1024) ──

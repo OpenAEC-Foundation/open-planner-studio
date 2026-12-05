@@ -3,9 +3,9 @@ import type { ViewState } from './slices/types';
 import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 
-export function createDefaultProject(): Project {
+export function createDefaultProject(makeId = generateId): Project {
   return {
-    id: generateId('proj'),
+    id: makeId('proj'),
     name: '',
     description: '',
     startDate: localTodayIso(),
