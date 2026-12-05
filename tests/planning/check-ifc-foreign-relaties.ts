@@ -8,6 +8,7 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
+import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -27,7 +28,7 @@ const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveW
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
 const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshot');
-const { loadRecovery } = await import('@/services/recovery/recoveryStore');
+const { clearRecovery, loadRecovery } = await import('@/services/recovery/recoveryStore');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
 const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 
@@ -209,6 +210,104 @@ try {
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { force: true, recursive: true });
+}
+
+{
+  const changedTarget = new Uint8Array(bytes);
+  changedTarget[Buffer.from(changedTarget).indexOf("FILE_NAME('") + 11] ^= 1;
+  let file = bytes, writables = 0, asked = 0, gated = false;
+  let grant!: () => void, prepare!: () => void;
+  const permission = new Promise<void>(resolve => { grant = resolve; });
+  const preparation = new Promise<void>(resolve => { prepare = resolve; });
+  class BrowserHandle {
+    readonly kind = 'file';
+    readonly name = 'relaties-browser.ifc';
+    async queryPermission() {
+      if (gated) { asked++; await permission; }
+      return 'granted';
+    }
+    async isSameEntry(other: BrowserHandle) { return this.name === other.name; }
+    async getFile() { return new File([new Uint8Array(file)], this.name); }
+    async createWritable() {
+      writables++;
+      let staged: Uint8Array | undefined;
+      return { write: async (data: Uint8Array) => { staged = data; }, abort: async () => { staged = undefined; },
+        close: async () => { file = new Uint8Array(staged!); } };
+    }
+  }
+  const handle = new BrowserHandle();
+  const hydrate = (value: unknown) => {
+    if (!value || typeof value !== 'object') return;
+    if (Reflect.get(value, 'name') === handle.name && Reflect.get(value, 'kind') === 'file') Object.setPrototypeOf(value, BrowserHandle.prototype);
+    else for (const child of Object.values(value)) hydrate(child);
+  };
+  installFakeRecoveryIndexedDb({ onRead: (_store, _method, value) => hydrate(value) });
+  const browserPorts: InProcessWorker[] = [];
+  const browserWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+    const instance = new InProcessWorker();
+    browserPorts.push(instance);
+    return instance;
+  } });
+  let held = false, computed = 0;
+  const compute = browserWorker.compute;
+  const slowCompute: typeof compute = Object.assign(async (...args: Parameters<typeof compute>) => {
+    if (!held) return compute(...args);
+    await preparation;
+    const output = await compute(...args);
+    computed++;
+    return output;
+  }, { finishRename: compute.finishRename?.bind(compute), waitForOpening: compute.waitForOpening?.bind(compute),
+    stopWaitingForOpening: compute.stopWaitingForOpening?.bind(compute) });
+  const { store } = createAppStoreContext({ scanIfcForSave: browserWorker.scanIfcForSave, ifcSaveCompute: slowCompute });
+  const browserActivation = await followActivation(store, browserWorker);
+  const browserTracker = new RecoveryDeltaTracker();
+  const unregisterBrowser = registerRecoveryFlush(async () => {
+    const state = store.getState();
+    await runRecoveryTick(browserTracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
+      recoverySourceDocument(id, payload, true)), async source => serializeRecoverySnapshot(source));
+  });
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+  process.on('unhandledRejection', onUnhandled);
+  const turns = async () => { for (let i = 0; i < 15; i++) await new Promise(resolve => setImmediate(resolve)); };
+  try {
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: handle.name, content: '', bytes: file,
+      ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    assert.equal(await browserActivation.proof(), true);
+    const id = store.getState().activeDocumentId;
+    assert.ok(store.getState().addSequence(domainAdd));
+    store.setState(s => { s.ui.notifications = []; });
+    file = changedTarget;
+    held = true;
+    gated = true;
+    const saving = store.getState().saveFileForDocument(id);
+    for (let i = 0; i < 400 && asked === 0; i++) await turns();
+    assert.ok(asked > 0, 'de schrijftoestemming wacht');
+    prepare();
+    const kinds = () => browserPorts.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
+    for (let i = 0; i < 2000 && !kinds().includes('relations'); i++) await turns();
+    store.setState(s => { s.ifcSource = { ...s.ifcSource! }; });
+    for (let i = 0; i < 2000 && !computed; i++) await turns();
+    await turns();
+    assert.ok(kinds().includes('relations') && computed === 1, `de bewezen relatieopslag is voorbereid: ${kinds().join()}`);
+    assert.deepEqual(store.getState().ui.notifications.map(n => n.messageKey), [], 'geen melding zolang de toestemming wacht');
+    assert.equal(writables, 0, 'geen schrijfstroom vóór de doelbeslissing');
+    assert.deepEqual(unhandled, [], 'geen onafgehandelde weigering terwijl de toestemming wacht');
+    grant();
+    assert.equal(await saving, false);
+    await turns();
+    assert.deepEqual(store.getState().ui.notifications.map(n => n.messageKey), ['notifications.ifcForeignTargetChanged']);
+    assert.deepEqual(unhandled, [], 'geen onafgehandelde weigering');
+    assert.equal(writables, 0, 'geen schrijfstroom na een gewijzigd doel');
+    assert.equal(file, changedTarget, 'het gewijzigde doel blijft staan');
+    assert.equal((await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256, undefined);
+    console.log('OK relaties browser: trage toestemming, gewijzigd doel en een vervangen bron tijdens de voorbereiding geven alleen de doelmelding');
+  } finally {
+    grant(); prepare();
+    process.off('unhandledRejection', onUnhandled);
+    unregisterBrowser(); browserActivation.stop(); browserWorker.dispose(); await clearRecovery();
+  }
 }
 
 checkVoltooid();
