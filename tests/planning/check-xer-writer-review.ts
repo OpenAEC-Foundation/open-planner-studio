@@ -1,4 +1,5 @@
 import './domStub';
+import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { writeXER, type XerWriteInput } from '@/services/xer/xerWriter';
 import { isMultiDocumentImport, type ImportResult } from '@/services/importTypes';
@@ -609,6 +610,7 @@ for (const [token, rule] of [['DT_FixedQty', 'FIXED_WORK'], ['DT_FixedRate', 'FI
     const categories = detectXerExportLoss('xer', {
       sourceArchive: null, importMetadata: null, project: {}, tasks: [], sequences: [], assignments: [],
       activityCodeTypes: [], customFieldDefs: [], baselines: [], activeBaselineId: null, ...input,
+      calendar: input.calendar ?? createDefaultCalendar(), resourceCalendars: input.resourceCalendars ?? [],
     }).flatMap(w => w.categories);
     return categories;
   };

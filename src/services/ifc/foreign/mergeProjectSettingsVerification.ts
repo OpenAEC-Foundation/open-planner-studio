@@ -4,8 +4,8 @@ import { ifcRequiredStr, type ifcTaskSpan, type WriteIFCInput } from '../ifcWrit
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource } from './ifcSource';
 import { applyProjectSettings, describeIfcEdits, type ProjectSettingsEdit } from './mergeEditIntent';
-import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece,
-  type WrittenStepArgs } from './mergeTaskNameVerification';
+import { addWrittenSlot, clockRewrites, matchesWrittenSlots, writeCheckedStepRewrites, writtenClockSlots, type RenameIndex,
+  type VerifiedPiece, type WrittenStepArgs } from './mergeTaskNameVerification';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
 import { placeVerifiedOwnedRows, projectOwnedInput } from './mergeTaskStructureVerification';
 import { StepIndex } from './stepScanner';
@@ -54,18 +54,22 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
 export function matchesWrittenProjectText(index: StepIndex, cached: RenameIndex, before: WriteIFCInput, after: WriteIFCInput,
   writtenAt: Date, read: WrittenStepArgs): boolean {
   const { recoveryPlan, taskStructure } = cached;
-  if (!recoveryPlan || !taskStructure || !matchesWrittenClock(index, cached, read, writtenAt)) return false;
+  const slots = recoveryPlan && taskStructure && writtenClockSlots(index, cached, writtenAt);
+  if (!slots) return false;
   const previous = before.project, current = after.project;
-  const project = read(index.chunkOf(recoveryPlan.project));
-  const plan = read(cached.selection.workPlan);
-  const emitted = (key: string) => read(index.chunkOf(taskStructure.emitted.get(key) as number | undefined));
-  return (previous.name === current.name
-      || (project?.[2] === ifcRequiredStr(current.name) && plan?.[WORK_CONTROL_SLOT.name] === ifcStr(current.name)))
-    && (previous.description === current.description
-      || (project?.[3] === ifcStr(current.description) && plan?.[WORK_CONTROL_SLOT.description] === ifcStr(current.description)))
-    && (previous.author === current.author || emitted('_person')?.[1] === ifcRequiredStr(current.author))
-    && (previous.company === current.company || emitted('_org')?.[1] === ifcRequiredStr(current.company))
-    && (previous.modifiedAt === current.modifiedAt || emitted('_ps_modifiedat')?.[2] === `IFCTEXT(${ifcStr(current.modifiedAt)})`);
+  const project = index.chunkOf(recoveryPlan.project), plan = cached.selection.workPlan;
+  const emitted = (key: string) => index.chunkOf(taskStructure.emitted.get(key) as number | undefined);
+  const expect = (part: number, position: number, changed: boolean, token: string) => {
+    if (changed) addWrittenSlot(slots, part, position, token);
+  };
+  expect(project, 2, previous.name !== current.name, ifcRequiredStr(current.name));
+  expect(plan, WORK_CONTROL_SLOT.name, previous.name !== current.name, ifcStr(current.name));
+  expect(project, 3, previous.description !== current.description, ifcStr(current.description));
+  expect(plan, WORK_CONTROL_SLOT.description, previous.description !== current.description, ifcStr(current.description));
+  expect(emitted('_person'), 1, previous.author !== current.author, ifcRequiredStr(current.author));
+  expect(emitted('_org'), 1, previous.company !== current.company, ifcRequiredStr(current.company));
+  expect(emitted('_ps_modifiedat'), 2, previous.modifiedAt !== current.modifiedAt, `IFCTEXT(${ifcStr(current.modifiedAt)})`);
+  return matchesWrittenSlots(index, read, slots);
 }
 
 export async function writeVerifiedProjectSettings(source: IfcSource, cached: RenameIndex, edit: ProjectSettingsEdit, writtenAt = new Date()):

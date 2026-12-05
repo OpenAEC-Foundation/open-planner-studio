@@ -268,7 +268,7 @@ async function reloadSettingsApp(page: Page): Promise<void> {
 
 type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
 type SaveWorkerTrace = { url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean;
-  posts: SaveWorkerPost[]; requests: { kind: string; document?: string }[]; mergeBytes?: number[] };
+  posts: SaveWorkerPost[]; requests: { kind: string; document?: string; at: number }[]; mergeBytes?: number[] };
 const provenSaveRequests = ['rename', 'taskTimes', 'taskStructure', 'relations', 'resources', 'calendars', 'projectSettings', 'planning'] as const;
 
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
@@ -530,10 +530,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
           scanOpen?: Uint8Array; bindOpening?: { document: string } };
         const entry = entries.get(this);
         const proven = provenKinds.find((kind): kind is keyof Proven => kind in request);
-        if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen' });
-        if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document });
-        if (entry && proven) entry.requests.push({ kind: proven, document: request[proven]!.document });
-        if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document });
+        const at = performance.now();
+        if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen', at });
+        if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document, at });
+        if (entry && proven) entry.requests.push({ kind: proven, document: request[proven]!.document, at });
+        if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document, at });
         if (entry && request.seed !== undefined && request.part) {
           entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
           if (request.part.index === 0 && request.part.base === null) entry.messages.push('seed');
@@ -1098,10 +1099,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         const state = window.__OPS__!.store.getState();
         return { path: state.filePath, dirty: state.isDirty, sha256: state.ifcSource!.sha256 };
       })).toEqual(beforeExport);
+      const beforeExportOpen = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const exportChooser = page.waitForEvent('filechooser');
       await page.keyboard.press('Control+o');
       await (await exportChooser).setFiles({ name: exported.suggestedFilename(), mimeType: 'application/octet-stream',
         buffer: await readFile((await exported.path())!) });
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId), { message: 'de heropende export is het actieve document' }).not.toBe(beforeExportOpen);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       const exportChunks = await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
@@ -1114,9 +1117,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await page.keyboard.press('Control+Shift+s');
       const download = await downloadEvent;
       const downloadedPath = (await download.path())!;
+      const beforeDownloadOpen = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const chooserEvent = page.waitForEvent('filechooser');
       await page.keyboard.press('Control+o');
       await (await chooserEvent).setFiles({ name: download.suggestedFilename(), mimeType: 'application/octet-stream', buffer: await readFile(downloadedPath) });
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId), { message: 'de heropende download is het actieve document' }).not.toBe(beforeDownloadOpen);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       const reopened = await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
@@ -1148,10 +1153,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     const writer = await handle.createWritable();
     await writer.write(bytes as BufferSource);
     await writer.close();
+    const opening = performance.now();
     await window.__OPS__!.store.getState().openOpenedFile({ name: handle.name, content: '', bytes, ref: { kind: 'handle', handle } });
+    const activated = performance.now();
     const state = window.__OPS__!.store.getState();
     return { document: state.activeDocumentId, name: state.filePath, foreign: state.ifcSource?.foreign,
-      saveProof: Boolean(state.ifcSource?.renameProof), task: state.tasks[0].id };
+      saveProof: Boolean(state.ifcSource?.renameProof), task: state.tasks[0].id, opening, activated };
   });
   expect(proofFile).toMatchObject({ name: 'openingsbewijs.ifc', foreign: true, saveProof: false });
   const proofName = 'Hernoemd via het openingsbewijs';
@@ -1164,22 +1171,37 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await proofInput.press('Enter');
   await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.name, proofFile.task)).toBe(proofName);
   await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
-  const fullMerge = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
-    const prepare = '/src/state/prepareIfcOutput.ts', input = '/src/state/ifcSaveInput.ts';
-    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const input = '/src/state/ifcSaveInput.ts';
     const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
-    const merged = await computeIfcOutputHere({ kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! });
-    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+    const proof = window as unknown as { __proofReference: object; __proofSaveKey?: number };
+    proof.__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+    addEventListener('keydown', event => {
+      if (event.isTrusted && event.ctrlKey && event.key.toLowerCase() === 's') proof.__proofSaveKey ??= performance.now();
+    }, { capture: true });
   });
   await watchSaveStatus();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   await expectSavingThenSaved();
+  const fullMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const proofSaveKey = await page.evaluate(() => (window as unknown as { __proofSaveKey?: number }).__proofSaveKey);
   const firstSaveWorker = (await saveWorkerLog()).find(worker => worker.requests
     .some(request => request.document === proofFile.document && (request.kind === 'rename' || request.kind === 'merge')))!;
   const openingScan = firstSaveWorker.requests.map(request => request.kind).lastIndexOf('scanOpen');
-  expect(firstSaveWorker.requests.slice(openingScan), 'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
+  const proofBinding = firstSaveWorker.requests.find(request => request.kind === 'bindOpening' && request.document === proofFile.document)!;
+  expect(proofBinding.at, 'de app bindt het openingsbewijs bij de activatie').toBeGreaterThanOrEqual(proofFile.opening);
+  expect(proofBinding.at, 'de app bindt het openingsbewijs bij de activatie').toBeLessThanOrEqual(proofFile.activated);
+  expect(proofSaveKey, 'de Ctrl+S-toetsaanslag is gemeten').toBeGreaterThan(proofFile.activated);
+  expect(firstSaveWorker.requests.slice(openingScan).map(({ kind, document }) => ({ kind, document })),
+    'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
     { kind: 'scanOpen' }, { kind: 'bindOpening', document: proofFile.document }, { kind: 'rename', document: proofFile.document },
   ]);
   expect(firstSaveWorker.messages.slice(-3)).toEqual(['openScan', 'openingProof', 'result:merge-rename']);

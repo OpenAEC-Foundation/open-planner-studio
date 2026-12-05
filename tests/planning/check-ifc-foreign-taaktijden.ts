@@ -107,9 +107,11 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
     const withReference = row.replace(",.PREDICTED.,$,", ",.PREDICTED.,#190000,");
     const withText = row.replace(",.PREDICTED.,$,", ",.PREDICTED.,'#190000',");
     assert.notEqual(withReference, row);
-    const check = (changed: string) => writeCheckedStepRewrites(checkedSource, index, fast.index, input,
-      [{ whole: true, chunk: time, start, end, bytes: encoder.encode(changed) }], 'task-time', () => true);
+    const check = (changed: string, verifyIntent: (read: (part: number) => readonly string[] | undefined) => boolean =
+      read => read(time) !== undefined) => writeCheckedStepRewrites(checkedSource, index, fast.index, input,
+      [{ whole: true, chunk: time, start, end, bytes: encoder.encode(changed) }], 'task-time', verifyIntent);
     assert.ok(await check(withText), 'Een STEP-id tussen aanhalingstekens is geen verwijzing.');
+    assert.ok((await check(withText, () => true)) === undefined, 'Een geschreven record dat het bewijs niet las, valt buiten het bewijs.');
     assert.equal(index.type(index.chunkOf('190000')), 'IFCRELASSIGNSTORESOURCE');
     assert.ok((await check(withReference)) === undefined, 'Controle weigert een uitgegeven verwijzing naar het behouden vreemde stuk.');
     const externalVersion = Uint8Array.of(42);
@@ -163,6 +165,41 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
         assert.deepEqual(disk, saved ? fast.prepared.bytes : scenario === 'extern-gewijzigd' ? externalVersion : source.bytes);
       } finally { release(); }
     }
+  }
+  if (scenario === 'f5') {
+    const index = new StepIndex({ ...fast.index.data, bytes: fast.prepared.bytes });
+    const originalIndex = new StepIndex({ ...cached.data, bytes: source.bytes });
+    const rowOf = (step: InstanceType<typeof StepIndex>, stepBytes: Uint8Array, id: number) => {
+      const part = step.chunkOf(String(id));
+      return decoder.decode(stepBytes.subarray(step.entityStart(part), step.end(part)));
+    };
+    const property = intent.edits.flatMap(edit => [...cached.taskProperties!.get(edit.id)!.values()].flat())
+      .find(record => rowOf(index, fast.prepared.bytes, record.id) !== rowOf(originalIndex, source.bytes, record.id));
+    assert.ok(property, 'F5 schrijft een eigenschap van een bewerkte taak opnieuw.');
+    const verify = (text: string) => {
+      const candidate = scanForeignStep(encoder.encode(text));
+      return matchesWrittenTaskTimes(source, originalIndex, cached, intent.edits,
+        part => candidate.argTokens(candidate.chunkOf(originalIndex.id(part))), writtenAt);
+    };
+    const written = decoder.decode(fast.prepared.bytes);
+    const row = rowOf(index, fast.prepared.bytes, property.id);
+    assert.equal(verify(written), true);
+    const renamed = row.replace(/^(#\d+=IFCPROPERTYSINGLEVALUE\()'[^']*'/, "$1'Verkeerde naam'");
+    assert.notEqual(renamed, row);
+    assert.equal(verify(written.replace(row, renamed)), false, 'Een eigenschap met de juiste waarde onder een andere naam is geen taaktijdbewijs.');
+    const extra = row.replace(/,\$\);$/, ',$,$);');
+    assert.notEqual(extra, row);
+    assert.equal(verify(written.replace(row, extra)), false, 'Een eigenschap met een extra argument is geen taaktijdbewijs.');
+    const root = index.chunkOf(String(source.stepIds[`task:${intent.edits[0].id}`]));
+    const taskRow = rowOf(index, fast.prepared.bytes, Number(index.id(root)));
+    const name = index.argTokens(root)![TASK_SLOT.name];
+    const renamedTask = taskRow.replace(`,${name},`, ",'Andere naam',");
+    assert.notEqual(renamedTask, taskRow);
+    assert.equal(verify(written.replace(taskRow, renamedTask)), false, 'Een taak met een andere naam is geen taaktijdbewijs.');
+    const ownerRow = rowOf(index, fast.prepared.bytes, Number(index.id(fast.index.clockOwner)));
+    const changedOwner = ownerRow.replace('.NOCHANGE.', '.MODIFIED.');
+    assert.notEqual(changedOwner, ownerRow);
+    assert.equal(verify(written.replace(ownerRow, changedOwner)), false, 'Alleen de schrijfklok van de eigenaarhistorie mag veranderen.');
   }
   assert.ok(decoder.decode(fast.prepared.bytes).includes(relation.trim()));
   const reopened = await readIfcBytes(fast.prepared.bytes);

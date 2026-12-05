@@ -335,6 +335,7 @@ check-mspdi-export-klok-capaciteit-drempel.ts matrix
 check-mspdi-export-kritiek-uren-melding.ts matrix
 check-mspdi-feestdagen.ts matrix
 check-mspdi-geneste-velden.ts matrix
+check-mspdi-handmatig.ts matrix
 check-mspdi-hierarchy-export.ts matrix
 check-mspdi-hour-baseline.ts matrix
 check-mspdi-open-notice.ts matrix
@@ -545,6 +546,7 @@ check-undo-bound.ts matrix
 check-undo-coalesce-grid.ts matrix
 check-undo-memory-cap.ts matrix
 check-updater-zip.ts matrix
+check-uren-bij-voorlopen.ts matrix
 check-uren-f5a-adapters.ts matrix
 check-uren-f5a2-adapters.ts matrix
 check-uren-f5b-adapters.ts matrix

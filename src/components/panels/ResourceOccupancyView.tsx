@@ -40,6 +40,7 @@ type OccupancyPayload = Pick<
   | 'calendar'
   | 'calendars'
   | 'scheduleStale'
+  | 'cpmResult'
 >;
 
 interface LibrarySliceCache {
@@ -91,6 +92,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
   const activeCalendar = useAppStore(s => s.calendar);
   const activeCalendars = useAppStore(s => s.calendars);
   const activeScheduleStale = useAppStore(s => s.scheduleStale);
+  const activeCpmResult = useAppStore(s => s.cpmResult);
 
   const autoCalcCPM = useAppStore(s => s.ui.autoCalcCPM);
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
@@ -124,9 +126,10 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     calendar: activeCalendar,
     calendars: activeCalendars,
     scheduleStale: activeScheduleStale,
+    cpmResult: activeCpmResult,
   }), [
     activeProject, activeFilePath, activeXerImportMetadata, activeResources, activeAssignments, activeTasks, activeSequences,
-    activeCalendar, activeCalendars, activeScheduleStale,
+    activeCalendar, activeCalendars, activeScheduleStale, activeCpmResult,
   ]);
 
   const openDocumentPayloads = useMemo(
@@ -179,6 +182,8 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
         calendar: payload.calendar,
         calendars: payload.calendars,
         loadOptions: effectiveSchedulingOptions(payload.project),
+        statusDate: payload.project.statusDate,
+        remainingStartByTaskId: payload.cpmResult?.remainingStartByTaskId,
         skipEphemeralSolve: isActive,
         ...(isActive ? {} : {
           solveInput: occupancySolveInputFor(payload),

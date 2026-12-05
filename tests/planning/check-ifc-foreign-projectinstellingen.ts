@@ -145,6 +145,19 @@ for (const edit of edits) {
     const rows = projection.rows.map(value => value === row ? { ...row, line: row.line.replace(/,#\d+\);$/, ',#190000);') } : value);
     assert.equal(await placeVerifiedOwnedRows(proved, cached, index, input, { ...projection, rows }, 'project-settings', false), undefined);
   }
+  if (typeof edit !== 'string' && ('name' in edit || 'author' in edit)) {
+    const index = new StepIndex({ ...cached.data, bytes: source.bytes });
+    const part = 'name' in edit ? cached.selection.workPlan : index.chunkOf(cached.taskStructure!.emitted.get('_person') as number);
+    const from = actualIndex.entityStart(part), to = actualIndex.end(part);
+    const writtenRow = decode.decode(actual.subarray(from, to));
+    const widened = writtenRow.replace(/\)(;?\s*)$/, ',$)$1');
+    assert.notEqual(widened, writtenRow);
+    const mutant = scanForeignStep(encode.encode(decode.decode(actual.subarray(0, from)) + widened + decode.decode(actual.subarray(to))));
+    const verify = (placed: typeof actualIndex) => matchesWrittenProjectText(index, cached, source.opened!, input, date,
+      at => placed.argTokens(placed.chunkOf(index.id(at))));
+    assert.ok(verify(actualIndex), 'De juiste projectregels zijn bewijs');
+    assert.ok(verify(mutant) === false, 'Een extra argument in een herschreven projectregel is geen bewijs');
+  }
   console.log(`OK projectinstellingen ${typeof edit === 'string' ? edit : Object.keys(edit).join(', ')}: bewaakte writer, herlezen en STEP-topologie`);
 }
 

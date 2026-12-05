@@ -278,14 +278,37 @@ export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameI
 
 export type WrittenStepArgs = (part: number) => readonly string[] | undefined;
 
-export function matchesWrittenClock(index: StepIndex, cached: RenameIndex, read: WrittenStepArgs, writtenAt: Date): boolean {
-  const owner = cached.clockOwner;
+export type WrittenSlots = Map<number, Map<number, string>>;
+
+export function addWrittenSlot(slots: WrittenSlots, part: number, position: number, token: string): void {
+  const row = slots.get(part);
+  if (row) row.set(position, token);
+  else slots.set(part, new Map([[position, token]]));
+}
+
+export function writtenClockSlots(index: StepIndex, cached: RenameIndex, writtenAt: Date): WrittenSlots | undefined {
   const clock = String(Math.floor(writtenAt.getTime() / 1000));
-  if (read(owner)?.[7] !== clock) return false;
-  if (index.argTokens(owner)?.[7] === clock) return true;
+  const slots: WrittenSlots = new Map([[cached.clockOwner, new Map([[7, clock]])]]);
+  if (index.argTokens(cached.clockOwner)?.[7] === clock) return slots;
   const { workPlan, liveSchedules } = cached.selection;
+  if (liveSchedules.length !== 1) return undefined;
   const date = ifcDateTime(writtenAt.toISOString().split('.')[0]);
-  return liveSchedules.length === 1 && [workPlan, liveSchedules[0]].every(part => read(part)?.[WORK_CONTROL_SLOT.creationDate] === date);
+  for (const control of [workPlan, liveSchedules[0]]) addWrittenSlot(slots, control, WORK_CONTROL_SLOT.creationDate, date);
+  return slots;
+}
+
+export function matchesWrittenSlots(index: StepIndex, read: WrittenStepArgs, slots: WrittenSlots): boolean {
+  for (const [part, row] of slots) {
+    const written = read(part), original = index.argTokens(part);
+    if (!written || !original || written.length !== original.length
+      || written.some((token, position) => token !== (row.get(position) ?? original[position]))) return false;
+  }
+  return true;
+}
+
+export function matchesWrittenClock(index: StepIndex, cached: RenameIndex, read: WrittenStepArgs, writtenAt: Date): boolean {
+  const slots = writtenClockSlots(index, cached, writtenAt);
+  return !!slots && matchesWrittenSlots(index, read, slots);
 }
 
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
@@ -349,13 +372,15 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
   const checked = checkedAs === 'task-time' ? undefined : readWrittenPieces(index, bytes, pieces, offset);
   const changed = checkedAs === 'task-time' ? taskTimeClosure(index, source.bytes, bytes, pieces, offset) : checked;
   if (!changed) return undefined;
+  const verified = new Set<number>();
   if (!verifyIntent(part => {
     if (part < 0 || !index.isEntity(part)) return undefined;
+    verified.add(part);
     if (!changed.has(part)) return index.argTokens(part);
     const current = checked?.get(part) ?? readIndexedIfcEntity(
       decode.decode(bytes.subarray(offset(index.entityStart(part)), offset(index.end(part)))), index.entityLiteralQuotes(part));
     return current?.id === index.id(part) && current?.type === index.type(part) ? current.args : undefined;
-  })) return undefined;
+  }) || checkedAs === 'task-time' && [...changed.keys()].some(part => !verified.has(part))) return undefined;
   const checkTarget = referenceTargetCheck(index, source.bytes, {
     id: i => checked?.get(i)?.id ?? index.id(i),
     type: i => checked?.get(i)?.type ?? index.type(i),

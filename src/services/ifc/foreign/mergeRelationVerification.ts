@@ -5,7 +5,8 @@ import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { applyRelations, type RelationEdit } from './mergeEditIntent';
 import { projectRelationRange } from './mergeRelationProjection';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
-import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type WrittenStepArgs } from './mergeTaskNameVerification';
+import { addWrittenSlot, clockRewrites, matchesWrittenSlots, writeCheckedStepRewrites, writtenClockSlots, type RenameIndex,
+  type WrittenStepArgs } from './mergeTaskNameVerification';
 import { placeVerifiedOwnedRows, type OwnedRow } from './mergeTaskStructureVerification';
 import { StepIndex } from './stepScanner';
 
@@ -16,10 +17,14 @@ function onlyTypeChanged(from: Sequence, to: Sequence): boolean {
 
 export function matchesWrittenRelationKinds(source: IfcSource, index: StepIndex, cached: RenameIndex, edit: RelationEdit,
   read: WrittenStepArgs, writtenAt: Date): boolean {
-  return matchesWrittenClock(index, cached, read, writtenAt) && edit.changed.every(sequence => {
+  const slots = writtenClockSlots(index, cached, writtenAt);
+  if (!slots) return false;
+  for (const sequence of edit.changed) {
     const part = index.chunkOf(source.stepIds[`seq:${sequence.id}`]);
-    return index.type(part) === 'IFCRELSEQUENCE' && read(part)?.[SEQUENCE_SLOT.sequenceType] === `.${sequence.type}.`;
-  });
+    if (index.type(part) !== 'IFCRELSEQUENCE') return false;
+    addWrittenSlot(slots, part, SEQUENCE_SLOT.sequenceType, `.${sequence.type}.`);
+  }
+  return matchesWrittenSlots(index, read, slots);
 }
 
 export async function writeVerifiedRelations(source: IfcSource, cached: RenameIndex, edit: RelationEdit, writtenAt = new Date()):
