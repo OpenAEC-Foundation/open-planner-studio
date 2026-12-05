@@ -1,10 +1,3 @@
-// De volgorde van de resources bij een taak, zoals de planner haar ziet, overleeft opslaan en heropenen.
-// IFC draagt `task.resourceIds` niet; de lezer bouwt het op uit de volgorde van de toewijzingen (`reconstructResourceIds`).
-// Daarom moet de app dezelfde regel volgen: `resourceIds` is de volgorde van de toewijzingen van de taak in
-// `s.assignments`, en een verplaatste toewijzing sluit achteraan aan bij haar nieuwe taak.
-// Elke route: de knop Verplaatsen in het toewijzingenpaneel (`moveAssignment`), MCP (`draft.moveAssignment`),
-// slepen of inspringen onder een taak met toewijzingen (de fasevraag met Verplaatsen), wissen bij een dubbele resource,
-// plakken en een extensie die een project laadt. Gewone IFC (flags uit) en de merge-route (flag aan, bonsai-4d.ifc).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeIFC } from '@/services/ifc/ifcWriter';
