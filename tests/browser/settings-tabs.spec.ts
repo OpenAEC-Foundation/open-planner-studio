@@ -523,13 +523,14 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         type Delta = { base: number | null; version: number };
         type Part = Delta & { index: number };
         const request = message as { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
-          rename?: { document: string }; scanOpen?: Uint8Array; bindOpening?: { document: string } };
+          rename?: { document: string }; taskStructure?: { document: string }; scanOpen?: Uint8Array; bindOpening?: { document: string } };
         const entry = entries.get(this);
-        if (entry && (request.job?.kind === 'merge' || request.rename)) entry.mergeRequests++;
+        if (entry && (request.job?.kind === 'merge' || request.rename || request.taskStructure)) entry.mergeRequests++;
         const at = performance.now();
         if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen', at });
         if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document, at });
         if (entry && request.rename) entry.requests.push({ kind: 'rename', document: request.rename.document, at });
+        if (entry && request.taskStructure) entry.requests.push({ kind: 'taskStructure', document: request.taskStructure.document, at });
         if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document, at });
         if (entry && request.seed !== undefined && request.part) {
           entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
@@ -1189,11 +1190,63 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   expect(proofSaved.refusals).toEqual([]);
   expect(proofSaved.text).toContain(`'${proofName}'`);
   expect(withoutTime(proofSaved.text), 'de hernoeming schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(fullMerge));
+  const structureMove = await page.evaluate(() => {
+    const { tasks } = window.__OPS__!.store.getState();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const parent = tasks.find(t => t.childIds.length >= 3)!;
+    const ancestors: string[] = [];
+    for (let task: typeof parent | undefined = parent; task; task = task.parentId ? byId.get(task.parentId) : undefined) ancestors.unshift(task.id);
+    return { task: parent.childIds[1], parent: parent.id, ancestors };
+  });
+  const structureCell = (id: string) => page.locator(`[data-grid-data-row="true"][data-grid-row-key="${id}"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]`).first();
+  for (const id of structureMove.ancestors) {
+    const disclosure = structureCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await structureCell(structureMove.task).click();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(() => page.evaluate(({ parent }) => window.__OPS__!.store.getState().tasks.find(t => t.id === parent)!.childIds[0],
+    structureMove)).toBe(structureMove.task);
+  await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const input = '/src/state/ifcSaveInput.ts';
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    (window as unknown as { __proofReference: object }).__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+  });
+  const structureLogBefore = (await saveWorkerLog()).map(worker => worker.requests.length);
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const structureMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const structureWorkers = await saveWorkerLog();
+  const structureRequests = structureWorkers.flatMap((worker, i) => worker.requests.slice(structureLogBefore[i] ?? 0)
+    .filter(request => request.document === proofFile.document).map(request => request.kind));
+  expect(structureRequests, 'Alt+Pijl-omhoog en Ctrl+S verplaatsen met het bevestigde bewijs, zonder volledige merge').toEqual(['taskStructure']);
+  const structureWorker = structureWorkers.find((worker, i) => worker.requests.slice(structureLogBefore[i] ?? 0)
+    .some(request => request.kind === 'taskStructure'))!;
+  expect(structureWorker.messages.at(-1)).toBe('result:merge');
+  const structureSaved = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  });
+  expect(structureSaved.refusals).toEqual([]);
+  expect(structureSaved.checked).toBe('task-structure');
+  expect(withoutTime(structureSaved.text), 'de verplaatsing schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(structureMerge));
   const proofChooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Control+o');
-  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(proofSaved.text) });
+  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(structureSaved.text) });
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(proofFile.document);
   await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.name, proofFile.task)).toBe(proofName);
+  await expect.poll(() => page.evaluate(({ parent }) => window.__OPS__!.store.getState().tasks.find(t => t.id === parent)?.childIds[0],
+    structureMove)).toBe(structureMove.task);
 
   const ifcxText = await readFile('tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx', 'utf8');
   await page.evaluate(async ({ text }) => {

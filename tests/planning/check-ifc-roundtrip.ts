@@ -284,7 +284,7 @@ const PROJECT_CANON = {
 const BASELINE_TASK_CANON = {
   taskId: { as: 'task', get: (bt: BaselineTask, k: Keys) => k.task(bt.taskId) },
   sourceTaskId: KEEP, sourceTaskCode: KEEP,
-  start: KEEP, finish: KEEP, duration: KEEP, isMilestone: KEEP, milestoneKind: KEEP,
+  start: KEEP, finish: KEEP, duration: KEEP, isMilestone: KEEP, milestoneKind: KEEP, costCurve: KEEP,
 } satisfies CanonSpec<BaselineTask>;
 
 const BASELINE_CANON = {

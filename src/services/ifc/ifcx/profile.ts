@@ -3,6 +3,15 @@ export const IFCX_DATA_VERSION = '1.0.0';
 export const OPS_PROFILE_VERSION = '1.0.0';
 export const CANADIAN_CALENDAR_PROFILE_VERSION = '1.1.0';
 export const MODEL_PROFILE_VERSION = '1.2.0';
+export const BASELINE_COST_PROFILE_VERSION = '1.3.0';
+export const LATEST_PROFILE_VERSION = BASELINE_COST_PROFILE_VERSION;
+
+export function profileAtLeast(version: string | undefined, minimum: string): boolean {
+  if (version === undefined) return false;
+  const [major, minor] = version.split('.').map(Number);
+  const [minMajor, minMinor] = minimum.split('.').map(Number);
+  return major > minMajor || (major === minMajor && minor >= minMinor);
+}
 export const OWN_HEADER_ID_PREFIX = 'urn:openaec:planner:';
 export const DEFAULT_HEADER_AUTHOR = 'Open Planner Studio';
 

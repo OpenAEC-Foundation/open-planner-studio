@@ -28,7 +28,7 @@ import {
   type ReportContext, type SolvedReportContext, type LookAheadRow, type CriticalRow, type ProgressRow, type HealthCheck, type HealthItem, type HealthLag,
   type DcmaMetric, DCMA_DAYS, type ResourceLoadingRow, type ResourceAssignmentRow, type WbsSummaryRow,
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
-  computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, type ProgressCurveRiskRow,
+  computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, curvePercentTicks, type ProgressCurveRiskRow,
   narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
@@ -277,12 +277,24 @@ const CURVE_COLORS = {
   marker: REPORT_COLORS.error,
 } as const;
 
-function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, locale: string): TableReportSpec {
-  const r = computeProgressCurve(ctx);
+function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: T, dd: DD, stale: boolean, locale: string): TableReportSpec {
+  const r = computeProgressCurve(ctx, o.progressCurveWeighting === 'cost'
+    ? { weighting: 'cost', loadOptions: ctx.solveOptions.schedulingOptions }
+    : { weighting: 'workDays' });
   const p = 'tableReports.progressCurve';
   const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
-  if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
-  if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
+  const notPositiveTotal = r.costNotPositiveTotal;
+  const notPositive = notPositiveTotal !== undefined;
+  const nearZeroTotal = r.costNearZeroTotal;
+  const nearZero = nearZeroTotal !== undefined;
+  const missingKey = nearZero ? 'costNearZero' : notPositive ? 'costNotPositive' : 'noCost';
+  if (r.costMissing) {
+    notes.push(nearZero ? t(`${p}.costNearZeroNote`, { total: new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }).format(nearZeroTotal) })
+      : notPositive ? t(`${p}.costNotPositiveNote`, { total: dd.num(notPositiveTotal) }) : t(`${p}.noCostNote`));
+  } else {
+    if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
+    if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
+  }
 
   const behind = r.actualPct + 0.05 < r.plannedPct;
   const m = r.nextMilestone;
@@ -291,12 +303,20 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
     : m.daysUntil > 0 ? `${dd.date(m.day)} · ${t(`${p}.milestoneIn`, { count: m.daysUntil })}`
     : `${dd.date(m.day)} · ${t(`${p}.milestoneAgo`, { count: -m.daysUntil })}`;
   const kpis = [
-    {
-      label: t(`${p}.kpiComplete`),
-      value: `${dd.num(r.actualPct)}%`,
-      detail: t(`${p}.kpiPlanned_${r.plannedBasis}`, { value: `${dd.num(r.plannedPct)}%` }),
+    r.costMissing
+      ? { label: t(`${p}.kpiComplete`), value: '—', detail: t(`${p}.${missingKey}Kpi`) }
+      : {
+        label: t(`${p}.kpiComplete`),
+        value: `${dd.num(r.actualPct)}%`,
+        detail: t(`${p}.kpiPlanned_${r.plannedBasis}`, { value: `${dd.num(r.plannedPct)}%` }),
+        color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
+      },
+    ...(r.cost ? [{
+      label: t(`${p}.kpiEarnedCost`),
+      value: dd.num(r.cost.actual),
+      detail: t(`${p}.kpiCostDetail`, { planned: dd.num(r.cost.planned) }),
       color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
-    },
+    }] : []),
     {
       label: t(`${p}.kpiLate`),
       value: String(r.lateTasks.count),
@@ -318,22 +338,32 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
   ];
 
   let chart: CurveChartSpec | undefined;
-  if (r.axis) {
+  if (r.axis && !r.costMissing) {
     const monthLabel = makeMonthLabeler(locale);
     const series: CurveChartSpec['series'] = [];
-    if (r.plannedCurve) series.push({ key: 'planned', label: t(`${p}.seriesPlanned`), color: CURVE_COLORS.planned, dashed: true, points: r.plannedCurve });
+    if (r.plannedCurve) {
+      const label = t(r.plannedEstimate ? `${p}.seriesPlannedEstimate` : `${p}.seriesPlanned`);
+      series.push({ key: 'planned', label, color: CURVE_COLORS.planned, dashed: true, points: r.plannedCurve });
+    }
     if (!r.lateCurve) series.push({ key: 'early', label: t(`${p}.seriesEarly`), color: CURVE_COLORS.band, points: r.earlyCurve });
-    series.push({ key: 'actual', label: t(`${p}.seriesActual`), color: CURVE_COLORS.actual, points: r.actualCurve });
+    series.push({ key: 'actual', label: t(r.cost ? `${p}.seriesActualEstimate` : `${p}.seriesActual`), color: CURVE_COLORS.actual, points: r.actualCurve });
     chart = {
       from: r.axis.from,
       to: r.axis.to,
       series,
-      band: r.lateCurve ? { key: 'band', label: t(`${p}.band`), color: CURVE_COLORS.band, upper: r.earlyCurve, lower: r.lateCurve } : undefined,
+      band: r.lateCurve ? { key: 'band', label: t(r.hasCredits ? `${p}.bandCredits` : `${p}.band`), color: CURVE_COLORS.band, upper: r.earlyCurve, lower: r.lateCurve } : undefined,
       marker: { day: r.statusDate, label: t('tableReports.statusDate'), color: CURVE_COLORS.marker },
       xTicks: r.ticks.map(tk => ({ day: tk.day, label: tk.kind === 'month' ? monthLabel(tk.day) : dd.date(tk.day) })),
-      yTicks: [0, 25, 50, 75, 100].map(v => ({ pct: v, label: `${dd.num(v)}%` })),
+      yTicks: curvePercentTicks([r.plannedCurve, r.earlyCurve, r.lateCurve, r.actualCurve]).map(v => ({ pct: v, label: `${dd.num(v)}%` })),
       ariaLabel: t(`${p}.chartLabel`),
-      footnote: t(`${p}.actualFootnote`),
+      footnotes: r.cost
+        ? [
+          t(`${p}.costActualFootnote`),
+          t(`${p}.costFootnote`, { total: dd.num(r.cost.total) }),
+          ...(r.plannedCurve ? [t(r.plannedEstimate ? `${p}.costBaselineEstimateFootnote` : `${p}.costBaselineSavedFootnote`)] : []),
+          ...(r.hasCredits && r.lateCurve ? [t(`${p}.creditBandFootnote`)] : []),
+        ]
+        : [t(`${p}.actualFootnote`)],
     };
   }
 
@@ -361,15 +391,17 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
     : r.finishVarianceDays > 0 ? REPORT_COLORS.error : r.finishVarianceDays < 0 ? REPORT_COLORS.info : REPORT_COLORS.ok;
   return {
     title: t(`${p}.title`),
+    subtitle: r.weighting === 'cost' ? t(`${p}.costSubtitle`) : undefined,
     notes,
     summary: [
       { label: t('tableReports.statusDate'), value: dd.date(r.statusDate) },
+      ...(r.cost ? [{ label: t(`${p}.totalCost`), value: dd.num(r.cost.total) }] : []),
       { label: t('tableReports.progress.baselineFinish'), value: dd.date(r.baselineFinish) || '—' },
       { label: t('tableReports.progress.forecastFinish'), value: dd.date(r.forecastFinish) || '—' },
       { label: t('tableReports.progress.finishVariance'), value: r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays), color: varianceColor },
     ],
     kpis,
-    chart: { spec: chart, emptyText: t(`${p}.emptyChart`) },
+    chart: { spec: chart, emptyText: t(!r.costMissing ? `${p}.emptyChart` : `${p}.${missingKey}Chart`) },
     sections: [section<ProgressCurveRiskRow>({ key: 'risk', heading: t(`${p}.riskHeading`), columns, rows: r.riskRows, emptyText: t(`${p}.riskEmpty`) })],
     fileSuffix: t('fileSuffix.progressCurve'),
   };
@@ -641,7 +673,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
         case 'lookAhead': return buildLookAhead(scoped, options, t, dd, stale);
         case 'critical': return buildCritical(scoped, options, t, dd, stale);
         case 'progress': return buildProgress(scoped, options, t, dd, stale);
-        case 'progressCurve': return buildProgressCurve(ctx, t, dd, stale, locale);
+        case 'progressCurve': return buildProgressCurve(ctx, options, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
         case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, dd, stale);
