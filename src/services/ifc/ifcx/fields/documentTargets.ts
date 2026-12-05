@@ -1,7 +1,7 @@
 import type { Project } from '@/types/project';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { CustomTaskType } from '@/types/task';
-import type { RecordedSourceFormat } from '@/services/importTypes';
+import type { RecordedSourceFormat } from '@/engine/scheduler/recordedDates';
 import type { BaselineSetReadTarget, BaselineSetWriteSource } from './baselineFields';
 
 export interface PlanningStructure {
