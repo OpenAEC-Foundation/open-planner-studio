@@ -1,7 +1,7 @@
 import { effectiveCalendarByTask } from '@/services/subdayIo';
 import type { Task } from '@/types/task';
 import { PER_TASK_PSETS, type PerTaskWriteOptions } from '../ifcPsets';
-import { readIndexedIfcEntity } from '../ifcReader';
+import { indexedIfcSlotText } from '../ifcReader';
 import { IFC_TASKTIME_SLOTS, TASK_SLOT, taskStatusArg } from '../ifcTaskSlots';
 import { ifcDateTime, ifcObjectSeed, ifcTaskPropertyRow, ifcTaskSpan, ifcTaskTimeRow, projectIfcTaskTime,
   type IfcTaskProperties, type IfcTaskPropertyRecord } from '../ifcWriter';
@@ -60,10 +60,10 @@ function taskRecord(index: StepIndex, chunk: number, row: string): StepRecordRew
     bytes: encode.encode(`#${index.id(chunk)}=${row};`) };
 }
 
-function writtenAsRow(index: StepIndex, part: number, written: readonly string[] | undefined, row: string): boolean {
-  const expected = readIndexedIfcEntity(`#${index.id(part)}=${row};`, index.entityLiteralQuotes(part));
-  return !!written && expected?.type === index.type(part) && written.length === expected.args.length
-    && written.every((token, slot) => token === expected.args[slot]);
+function writtenAsProperty(index: StepIndex, part: number, written: readonly string[] | undefined, name: string, value: string): boolean {
+  return !!written && index.type(part) === 'IFCPROPERTYSINGLEVALUE' && written.length === 4
+    && written[0].startsWith("'") && indexedIfcSlotText(written[0], index.entityLiteralQuotes(part)) === name
+    && written[1] === '$' && written[2] === value && written[3] === '$';
 }
 
 function sameRecord(source: Uint8Array, { start, end, bytes }: StepRecordRewrite): boolean {
@@ -106,7 +106,7 @@ export function matchesWrittenTaskTimes(source: IfcSource, index: StepIndex, cac
       for (const [position, property] of expected.entries()) {
         const part = index.chunkOf(String(originals[position].id));
         if (property.name !== originals[position].name
-          || !writtenAsRow(index, part, read(part), ifcTaskPropertyRow(property.name, property.value))) return false;
+          || !writtenAsProperty(index, part, read(part), property.name, property.value)) return false;
       }
     }
     spans[edits[position].position] = ifcTaskSpan(task);
