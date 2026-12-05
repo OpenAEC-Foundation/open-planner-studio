@@ -338,7 +338,8 @@ components:
                   not be read, as `Object name (Property)`, separated by `; `; `ids` are the ids of those
                   objects (calendar, resource, task or project). The file comes from Open Planner Studio 0.1,
                   which did not yet write text as standard STEP, and was also written by another program, so
-                  its text is read as standard STEP; the values are left out. For `OPS_01_TEXT_AMBIGUOUS` (same
+                  its text is read as standard STEP; the schedule does not use the values, and saving keeps them
+                  byte for byte until the value is set again. For `OPS_01_TEXT_AMBIGUOUS` (same
                   kind of file) it lists each text whose standard reading differs from the OPS 0.1 reading, as
                   `#id field: "standard" / "literal"`, separated by `; `; `ids` are those STEP records
                   (`#id`). The text is read as standard STEP. A file written only by Open Planner Studio 0.1

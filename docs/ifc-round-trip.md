@@ -689,8 +689,14 @@ main: letterlijk.
 met de flag als `gemengd`: volgens de norm, met de melding, en de bytes-route bewaart het vreemde deel zoals eerder.
 Schreef zo'n bestand JSON met `\"` of `\\` letterlijk (`fixtures/h7-kalender-oude-writer.ifc` met een wand: de
 `LibraryOrigin` van de kalender), dan leest die JSON volgens de norm niet: openen meldt hem (`OPS_JSON_UNREADABLE`) en
-laat hem weg, en opslaan met de flag weigert dan getypeerd (`niet-gedragen`), want de verliescontrole mist hem. Zonder
-flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
+de planning gebruikt hem niet. Opslaan neemt hem ongewijzigd mee (besluit van de orchestrator, 2026-12-05: een weigering
+is geen oplossing en niets mag stil veranderen): de lezer bewaart per onleesbare waarde haar eigen record
+(`ifcUnreadableJson[].values`: eigenaars als `ifcObjectSeed`, pset, naam, de ruwe argumenten en de namen die in de
+bron-pset erna kwamen). Dat is een documentveld, en zowel de gewone writer als de merge schrijft het record byte-gelijk
+terug aan de pset met die naam van dezelfde eigenaar, op de plek uit de bron (`writeCarriedJson` in `ifcWriter.ts`).
+Schrijft de writer die property voor die eigenaar zelf (de planner stelde het gegeven opnieuw in), dan geldt zijn
+waarde en vervalt het record. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
+weigert zolang zo'n waarde er is (`step-only` in `saveKeyPlaces.ts`). Zonder flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
 backslash); een waarde zonder backslash leest in beide lezingen gelijk, dus een bestand zonder backslash kost die toets
 niets.
 

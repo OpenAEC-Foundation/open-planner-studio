@@ -846,9 +846,11 @@ export const fileTools: McpToolDef[] = [
         }
         const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcUnreadableJson ?? []).map(entry => entry.label);
         if (unreadableJson.length > 0) {
-          notices.push(`${unreadableJson.length} stored OPS value${unreadableJson.length === 1 ? '' : 's'} in this IFC file could not be ` +
-            `read and ${unreadableJson.length === 1 ? 'was' : 'were'} left out: ${unreadableJson.join('; ')}. The file probably comes from ` +
-            'Open Planner Studio 0.1, which did not yet write text as standard STEP. Tell the user.');
+          const one = unreadableJson.length === 1;
+          notices.push(`${unreadableJson.length} stored OPS value${one ? '' : 's'} in this IFC file could not be read: ` +
+            `${unreadableJson.join('; ')}. The schedule does not use ${one ? 'it' : 'them'}; saving keeps ${one ? 'it' : 'them'} unchanged ` +
+            'in the file until the value is set again. The file probably comes from Open Planner Studio 0.1, which did not yet write ' +
+            'text as standard STEP. Tell the user.');
         }
         const readings = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcTextReadings ?? []);
         if (readings.length > 0) {

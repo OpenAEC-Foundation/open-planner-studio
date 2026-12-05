@@ -323,6 +323,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       xerArchiveIssue: src.xerArchiveIssue,
       ifcGlobalIds: src.ifcGlobalIds,
       ifcLiteralCalendarIds: src.ifcLiteralCalendarIds,
+      ifcUnreadableJson: src.ifcUnreadableJson,
     };
     const activation = materializeLibraryBoundary({
       payload: copy, companies: source.companies, pools: source.pools, mode: 'silent-switch',

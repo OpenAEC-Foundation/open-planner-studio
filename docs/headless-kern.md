@@ -156,8 +156,8 @@ De samenvatting (`formatVersion: 1`) bevat alleen gewone JSON-waarden:
   bestand: inhoud van OPS 0.1, dat tekst nog niet als gewone STEP schreef, die ook door een ander programma is
   geschreven, zodat de lezer het als gewone STEP leest (eigenaarsbesluit 5, 2026-12-05; de regel staat in
   `docs/ifc-round-trip.md`, *Tekstcodering per bestand*). Een puur 0.1-bestand leest letterlijk, zoals OPS 0.1
-  het schreef, en geeft deze waarschuwing niet. De lezer laat
-  die waarden weg, en `toIfc()` schrijft ze niet meer mee. `ids` zijn de id's van de objecten die de
+  het schreef, en geeft deze waarschuwing niet. De planning
+  gebruikt die waarden niet, maar `toIfc()` schrijft ze byte-gelijk terug zolang het gegeven niet opnieuw is ingesteld. `ids` zijn de id's van de objecten die de
   waarde droegen (kalender, resource, taak of project), `detail` noemt elk object met de property, als
   `Bouwkalender NL (LibraryOrigin)`, gescheiden door `; `. De app meldt hetzelfde bij het openen. Een
   uitbreiding van het contract (nieuwe code, sinds #1451);

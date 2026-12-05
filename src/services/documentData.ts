@@ -12,7 +12,7 @@ type ImportedDocumentData = Pick<DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
   | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds'
   | 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId' | 'ifcSource' | 'foreignSourceMark' | 'ifcxReferences'
-  | 'taskTypesVisible' | 'importPristine' | 'xerArchiveIssue' | 'ifcGlobalIds' | 'ifcLiteralCalendarIds' | 'minuteModelPending'>;
+  | 'taskTypesVisible' | 'importPristine' | 'xerArchiveIssue' | 'ifcGlobalIds' | 'ifcLiteralCalendarIds' | 'ifcUnreadableJson' | 'minuteModelPending'>;
 
 export function documentDataFromImport(parsed: ReadImportResult): ImportedDocumentData {
   const data: ImportedDocumentData = {
@@ -40,6 +40,7 @@ export function documentDataFromImport(parsed: ReadImportResult): ImportedDocume
     xerArchiveIssue: parsed.xerArchiveIssue ?? null,
     ifcGlobalIds: parsed.ifcGlobalIds ?? null,
     ifcLiteralCalendarIds: parsed.ifcLiteralCalendarIds ?? null,
+    ifcUnreadableJson: parsed.ifcUnreadableJson ?? null,
     minuteModelPending: false,
   };
   const migrated = migrateToMinuteModel(data, { timeModel: parsed.timeModel, milestonesAtDayEnd: parsed.milestonesAtDayEnd });
@@ -67,6 +68,7 @@ export type IFCSaveSource = Pick<
   | 'comparedBaselineIds'
   | 'ifcGlobalIds'
   | 'ifcLiteralCalendarIds'
+  | 'ifcUnreadableJson'
   | 'ifcSource'
   | 'minuteModelPending'
 >
@@ -119,6 +121,7 @@ export function buildWriteIFCInput(src: IFCSaveSource, mode: IFCWriteMode): IFCW
     ...(withheld ? { withheldTaskTimeFields: withheld } : {}),
     ...(src.ifcGlobalIds ? { ifcGlobalIds: src.ifcGlobalIds } : {}),
     ...(src.ifcLiteralCalendarIds?.length ? { ifcLiteralCalendarIds: src.ifcLiteralCalendarIds } : {}),
+    ...(src.ifcUnreadableJson?.length ? { ifcUnreadableJson: src.ifcUnreadableJson } : {}),
     ...(src.datesAsRecorded && src.recordedDates?.sourceFormat
       ? { recordedSourceFormat: src.recordedDates.sourceFormat } : {}),
   };

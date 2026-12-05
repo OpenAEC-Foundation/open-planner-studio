@@ -102,6 +102,7 @@ export interface ProjectSlice {
   xerArchiveIssue: XerArchiveIssue | null;
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
+  ifcUnreadableJson: import('../documentContract').DocumentPayload['ifcUnreadableJson'];
   setProject: (project: Partial<Project>) => void;
   setIfcSchema: (schema: IfcSchemaId) => boolean;
   setWbsAutoNumber: (on: boolean) => void;
@@ -159,6 +160,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   xerArchiveIssue: null,
   ifcGlobalIds: null,
   ifcLiteralCalendarIds: null,
+  ifcUnreadableJson: null,
 
   setIfcSchema: (schema) => {
     let changed = false;

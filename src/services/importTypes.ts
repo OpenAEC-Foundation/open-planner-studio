@@ -18,9 +18,18 @@ import type { IfcSource } from './ifc/foreign/ifcSource';
 
 type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
 
+export interface CarriedOpsJson {
+  readonly owners: readonly string[];
+  readonly pset: string;
+  readonly name: string;
+  readonly args: readonly string[];
+  readonly followedBy: readonly string[];
+}
+
 export interface UnreadableOpsJson {
   readonly label: string;
   readonly ids: readonly string[];
+  readonly values: readonly CarriedOpsJson[];
 }
 
 export interface IfcTextReading {

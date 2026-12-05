@@ -21,7 +21,7 @@ import {
   taskMinutesForWrite,
 } from '@/services/subdayIo';
 import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
-import type { ImportResult, RecordedSourceFormat } from '@/services/importTypes';
+import type { CarriedOpsJson, ImportResult, RecordedSourceFormat } from '@/services/importTypes';
 import type { ForeignSourceRecord } from './foreign/foreignSourceMark';
 import { writeRecoveryMarker } from './ifcRecoveryMarker';
 import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey } from './assignmentKeys';
@@ -405,6 +405,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     ifcLiteralCalendarIds = undefined,
     xerSourceArchiveStorage = 'embedded',
     recoveryForeignSource = undefined,
+    ifcUnreadableJson = undefined,
   } = input;
   const keptSpans = merge?.reuseTaskRows?.spans;
   const tasksToNormalize = keptSpans ? sourceTasks.filter(task => !keptSpans.has(task.id)) : sourceTasks;
@@ -582,6 +583,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
+  if (ifcUnreadableJson) writeCarriedJson(ctx, ifcUnreadableJson.flatMap(entry => entry.values), ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
   if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
@@ -626,6 +628,70 @@ function writeXerSourceArchive(
   selector(PROP.XerDocument.SourceProjectId, `IFCTEXT(${ifcStr(sourceProjectId)})`);
   const selectorSet = addLine(ctx, 'pset_xerdocument', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_xerdocument'))},#${ownerHistId},${ifcStr(PSET.XerDocument)},$,(${selectorProps.map(id => `#${id}`).join(',')}))`);
   addLine(ctx, 'rel_xerdocument', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerdocument'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${selectorSet})`);
+}
+
+const CARRIED_OBJECT_LINE = /^#(\d+)=[A-Z0-9_]+\('([^']{22})',/;
+const CARRIED_PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',#\d+,'((?:[^']|'')*)',.*\(([#\d,]*)\)\);$/;
+const CARRIED_REL_LINE = /^#\d+=IFCRELDEFINESBYPROPERTIES\(.*\(([#\d,]*)\),#(\d+)\);$/;
+const CARRIED_PROP_LINE = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('((?:[^']|'')*)',/;
+
+function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], ownerHistId: number): void {
+  if (values.length === 0) return;
+  const refsOf = (list: string) => list.split(',').filter(Boolean).map(ref => Number(ref.slice(1)));
+  const objectByGuid = new Map<string, number>();
+  const propName = new Map<number, string>();
+  const psets = new Map<number, { line: number; name: string; props: number[] }>();
+  const psetsOf = new Map<number, number[]>();
+  ctx.lines.forEach((line, at) => {
+    const pset = CARRIED_PSET_LINE.exec(line);
+    if (pset) {
+      psets.set(Number(pset[1]), { line: at, name: pset[2].replace(/''/g, "'"), props: refsOf(pset[3]) });
+      return;
+    }
+    const rel = CARRIED_REL_LINE.exec(line);
+    if (rel) {
+      for (const owner of refsOf(rel[1])) psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), Number(rel[2])]);
+      return;
+    }
+    const prop = CARRIED_PROP_LINE.exec(line);
+    if (prop) {
+      propName.set(Number(prop[1]), prop[2].replace(/''/g, "'"));
+      return;
+    }
+    const object = CARRIED_OBJECT_LINE.exec(line);
+    if (object) objectByGuid.set(object[2], Number(object[1]));
+  });
+  const ownerId = (seed: string): number | undefined => {
+    const guid = ctx.guids.get(seed);
+    const id = guid === undefined ? undefined : objectByGuid.get(guid);
+    return id ?? (seed.startsWith('proj:') ? ctx.idMap.get('_project') : undefined);
+  };
+  values.forEach((value, k) => {
+    let propId: number | undefined;
+    const record = value.args.join(',');
+    const carried = () => propId ??= addLine(ctx, `_carried_json_${k}`, `IFCPROPERTYSINGLEVALUE(${record})`);
+    for (const seed of value.owners) {
+      const owner = ownerId(seed);
+      if (owner === undefined) continue;
+      const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)
+        .filter((entry): entry is readonly [number, { line: number; name: string; props: number[] }] => entry[1]?.name === value.pset);
+      if (named.some(([, pset]) => pset.props.some(prop => propName.get(prop) === value.name))) continue;
+      const id = carried();
+      if (named.length > 0) {
+        const [, pset] = named[0];
+        const next = pset.props.findIndex(prop => value.followedBy.includes(propName.get(prop) ?? ''));
+        pset.props.splice(next < 0 ? pset.props.length : next, 0, id);
+        ctx.lines[pset.line] = ctx.lines[pset.line].replace(/\([#\d,]*\)\);$/, `(${pset.props.map(prop => `#${prop}`).join(',')}));`);
+        continue;
+      }
+      const setId = addLine(ctx, `_carried_pset_${k}_${seed}`,
+        `IFCPROPERTYSET(${ifcStr(guidOf(ctx, `carried_pset_${seed}_${value.pset}`))},#${ownerHistId},${ifcStr(value.pset)},$,(#${id}))`);
+      addLine(ctx, `_carried_rel_${k}_${seed}`,
+        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, `carried_rel_${seed}_${value.pset}`))},#${ownerHistId},$,$,(#${owner}),#${setId})`);
+      psets.set(setId, { line: ctx.lines.length - 2, name: value.pset, props: [id] });
+      psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), setId]);
+    }
+  });
 }
 
 function writeTaskTypeMeta(

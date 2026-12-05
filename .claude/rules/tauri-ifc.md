@@ -791,8 +791,12 @@ OPS-JSON die de normdecodering onleesbaar maakt (een gemengd bestand met 0.1-JSO
 alleen waarden waarvan de ruwe tekst een backslash had, de rest leest in beide lezingen gelijk), valt niet stil weg: `OPS_JSON_PROPS` (`ifcPsets.ts`) noemt elke OPS-property met een JSON-waarde, `readIFC` geeft elke
 onleesbare als `ifcUnreadableJson` (`label` `<objectnaam> (<property>)` en de app-id's van de objecten) terug, en het
 openen meldt ze blijvend (`notifications.ifcUnreadableJson`; in MCP `planner_import_schedule` als `notice`; in de
-headless kern en de HTTP-API als waarschuwing `OPS_JSON_UNREADABLE` in `openWarnings`). Een nieuwe JSON-property hoort in
-dat register; `check-ifc-ops-json.ts` eist dat voor elk bestand in de repo.
+headless kern en de HTTP-API als waarschuwing `OPS_JSON_UNREADABLE` in `openWarnings`). De planning gebruikt zo'n
+waarde niet, maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een documentveld met per waarde het
+oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in de merge) zet het terug in de pset van
+dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
+IFCX weigert zolang er zo'n waarde is. Een nieuwe JSON-property hoort in dat register; `check-ifc-ops-json.ts` eist dat
+voor elk bestand in de repo en toetst per registerregel opslaan en heropenen.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

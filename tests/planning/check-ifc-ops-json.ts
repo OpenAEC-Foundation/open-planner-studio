@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
 import { OPS_JSON_PROPS } from '@/services/ifc/ifcPsets';
 import { checkVoltooid } from './checkKit';
 
@@ -54,9 +55,15 @@ for (const [pset, props] of OPS_JSON_PROPS) {
       + `#${id + 1}=IFCPROPERTYSET('${guid(1)}',#6,'${pset}',$,(#${id}));\n`
       + `#${id + 2}=IFCRELDEFINESBYPROPERTIES('${guid(2)}',#6,$,$,(#${project[1]}),#${id + 1});\n`;
     const text = base.slice(0, end) + extra + base.slice(end);
-    let got: unknown;
-    try { got = readIFC(text).ifcUnreadableJson; } catch (error) { got = `gooit: ${String(error)}`; }
-    eq(`${pset}.${prop}: een onleesbare waarde noemt het object, zijn id en de property`, got, [{ label: `${project[2]} (${prop})`, ids: [projectId] }]);
+    let read: ReturnType<typeof readIFC> | undefined;
+    try { read = readIFC(text); } catch (error) { eq(`${pset}.${prop}: lezen`, `gooit: ${String(error)}`, 'leest'); continue; }
+    const args = [`'${prop}'`, '$', `IFCTEXT('{"kapot":"a\\\\b')`, '$'];
+    eq(`${pset}.${prop}: een onleesbare waarde noemt het object, zijn id en de property`, read.ifcUnreadableJson,
+      [{ label: `${project[2]} (${prop})`, ids: [projectId], values: [{ owners: [`proj:${projectId}`], pset, name: prop, args, followedBy: [] }] }]);
+    const record = `IFCPROPERTYSINGLEVALUE(${args.join(',')});`;
+    const saved = writeIFC(read);
+    eq(`${pset}.${prop}: opslaan neemt de onleesbare waarde byte-gelijk mee`, saved.split('\n').filter(line => line.endsWith(`=${record}`)).length, 1);
+    eq(`${pset}.${prop}: heropenen meldt dezelfde waarde aan hetzelfde object`, readIFC(saved).ifcUnreadableJson, read.ifcUnreadableJson);
   }
 }
 
