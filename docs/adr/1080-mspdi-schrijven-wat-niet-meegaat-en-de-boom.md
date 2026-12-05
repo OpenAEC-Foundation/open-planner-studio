@@ -36,9 +36,14 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
   ankerparen, een anker dat afwijkt van de opgeslagen datums en afwijkende `<EarlyStart>`/`<EarlyFinish>`) geven
   lezen, openen, de vastgelegde datums en het verschil daarmee, F5, belasting, export en heropenen de waarden die op
   main zijn vastgelegd (`mspdiHandmatigBase.json`, origin/main e9eb4c5a6); voor de gevolgde taken geven lezen en
-  openen die van main. Meer beweert deze ADR niet.
+  openen die van main. Eén bewuste uitzondering: sinds #1541 schrijft de export het werk per dag zoals de belasting
+  het boekt (zie *Grens*), dus export en heropenen van "ochtendwerk vóór een middagstart", "een anker dat afwijkt van
+  de opgeslagen datums" en "afwijkende `<EarlyStart>`/`<EarlyFinish>`" volgen de plaatsing van de taak na F5 in plaats
+  van de hele werkdagen van main; de belasting per dag blijft die van main. Meer beweert deze ADR niet.
 - **Schrijven.** De writer zet `<Manual>1` na `<Name>` en `<ManualStart>`/`<ManualFinish>` (`scheduleStart`/
-  `scheduleFinish`) na `<Start>`/`<Finish>`, voor elke handmatige taak: MS Project leest ze ook bij een begonnen taak.
+  `scheduleFinish`) na `<Start>`/`<Finish>`, voor elke handmatige taak, ook een begonnen taak. Dat Microsoft Project
+  die velden leest, ook bij een begonnen taak, is niet getoetst: pas een round trip door Microsoft Project die de
+  taakmodus en de handmatige datums terugzien bevestigt het.
   Dat de velden in het bestand staan, betekent niet dat OPS de taak bij heropenen weer handmatig leest; dat gebeurt
   alleen onder de drie voorwaarden hierboven. Verder schrijft hij alles zoals main.
 - **De exportbelofte.** De verliesmelding vóór de export (`detectXerExportLoss`, categorie `manual-scheduling`)
@@ -50,8 +55,35 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
 - **Getypte tekst.** MS Project laat bij een handmatige taak tekst toe in begin, einde en duur (`<StartText>`,
   `<FinishText>`, `<DurationText>`). OPS kent daar geen plek voor; bij een gevolgde handmatige taak telt het
   importverslag die als `manualScheduleTexts` (melding `msProjectLostManualScheduleTexts`).
-- **Grens.** De verdeling van het werk over de dagen bij een start midden op een werkdag schrijft de writer zoals main
-  dat voor elke taak doet; daar zit een eigen fout in (knownbug 2820), los van handmatige planning.
+- **Grens.** De verdeling van het werk over de dagen schrijft de writer voor elke taak op dezelfde manier, los van
+  handmatige planning. Sinds #1541 (knownbug 2820, VP-4) belooft de round trip in de urenmodus (elke kalender
+  met werktijd: werkdagen met begin en einde, werkblokken of datumgebonden werktijd, via `calendarForEngine`) **de
+  dagtotalen, voor een urenverdeling die past op de actieve werkstroken van de geschreven taak**.
+  Er is één boekingsregel: `contourBookings` in `workPlacement.ts`. De belasting (`contourCut`, dus histogram,
+  nivelleerder en kosten) telt haar boekingen per dag op; de writer schrijft dezelfde boekingen als records en rekent
+  alleen hun grenzen om naar kloktijd.
+  - **Schrijven** neemt de plaatsing van de taak zoals de belasting haar maakt (`taskWorkPlacement` → `workPlacement`,
+    met de echte werkstroken en onderbrekingen) en boekt de perioden met `contourBookings`. Werk in een onderbreking
+    komt op de eerste werkstrook erna, werk na het einde van de plaatsing op de laatste werkdag; aaneensluitende
+    boekingen van een dag met dezelfde soort (werk of geen werk) worden één record. Overlapt een periode een
+    onderbreking, dan krijgt die onderbreking een record zonder werk, zoals Microsoft Project een split leest.
+  - **Lezen** rekent de intervallen uit het bestand om vanaf de start van de taak in het bestand, met haar kalender en
+    de maat die de heropende taak krijgt, en loopt daarvoor door tot het einde van het laatste interval.
+  - **Eén omrekening tussen kloktijd en de as** voor lezer en writer: de segmenten van `workPlacement`
+    (`taskAxisSegments`, `axisAtMoment`, `segmentMoment`), in de maat van de taak (werkminuten, of gemeten werkdagen
+    waarin een korte werkdag een hele werkdag is), ook bij een start midden op een werkdag of na middernacht in een
+    nachtdienst.
+  - **Wat het formaat niet kan vastleggen.** Boekt de belasting werk op geen enkele dag (de plaatsing heeft geen
+    werkdag, of het werk valt in de rest van de plaatsing die geen kloktijd meer kreeg, `placementResidueAxis`), dan
+    schrijft de writer dat werk niet en meldt de export de toewijzing (`contourWorkLost` in `writeMSPDIWithReport`,
+    melding `exportContourWorkLost`); hij laat het nooit stil weg.
+  - **In de dagmodus** (een kalender zonder enige werktijd) schrijft de writer zoals main: één record per hele werkdag vanaf de start van
+    de taak. Daar vallen de dagen van main en de belasting al samen, en de verliesmelding komt er niet.
+
+  Een ouder bestand met ongelijke werkdagen opent daardoor met dezelfde belasting als in het bestand, en opnieuw
+  exporteren geeft dezelfde dagtotalen. Een stuk met werk en een stuk zonder werk op dezelfde dag blijven aparte
+  records; de grenzen worden pas bij het schrijven op de seconde afgerond, zodat een positief record ook korter dan
+  een minuut blijft bestaan.
 
 ## Gevolgen
 
