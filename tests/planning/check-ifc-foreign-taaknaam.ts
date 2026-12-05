@@ -8,6 +8,8 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import type { IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 
@@ -27,6 +29,13 @@ const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
 const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
 const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
 
+const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+async function guardedOracle(input: IFCWriteInput, source: IfcSource) {
+  const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: 'volledige referentie',
+    source, input, checkRename: true, keepRenameCandidate: true } }, new WorkerMirrors());
+  assert('result' in response && response.result.kind === 'merge');
+  return response.result.prepared;
+}
 const failures: unknown[] = [];
 const checkLifecycle = async (label: string, run: () => Promise<void>) => {
   try { await run(); console.log(`OK ${label}`); }
@@ -113,9 +122,21 @@ class RenameClock extends RealDate {
   static now() { return now; }
 }
 globalThis.Date = RenameClock as DateConstructor;
+
 const ports: InProcessWorker[] = [];
+let refuseProjection = false;
+let refusedProjections = 0;
 let holdOpening: ((release: (refuse?: boolean) => void) => void) | undefined;
-class OpeningTestWorker extends InProcessWorker {
+class RenameProbeWorker extends InProcessWorker {
+  override async answer(index: number) {
+    const request = this.requests[index]!;
+    if (refuseProjection && 'planning' in request) {
+      refusedProjections++;
+      this.emit({ id: request.id, renameMissing: true });
+      return;
+    }
+    await super.answer(index);
+  }
   override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
     const request = message as IfcSaveWorkerRequest;
     if (!('bindOpening' in request) || !holdOpening) return super.postMessage(message, options);
@@ -124,13 +145,13 @@ class OpeningTestWorker extends InProcessWorker {
     notify(refuse => {
       if (refuse) {
         this.mirrors.openings.delete(request.bindOpening.opening);
-        this.emit({ id: request.id, openingProof: null });
+        this.emit({ id: request.id, openingProof: null, retainedSourceScan: false });
       } else super.postMessage(message, options);
     });
   }
 }
 const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const port = new OpeningTestWorker();
+  const port = new RenameProbeWorker();
   ports.push(port);
   return port;
 } });
@@ -187,7 +208,7 @@ try {
     const externalPath = join(fileDirectory, 'externe-bron.ifc');
     writeFileSync(externalPath, foreign);
     const livePorts = () => ports.filter(port => !port.terminated);
-    const retained = () => livePorts().reduce((count, port) => count + port.mirrors.openings.size, 0);
+    const retained = () => livePorts().reduce((count, port) => count + port.mirrors.openings.size + port.mirrors.sourceScans.size, 0);
     const scanCount = () => ports.reduce((count, port) => count + port.requests.filter(request => 'scanOpen' in request).length, 0);
     const finishReleases = () => Promise.all(livePorts().flatMap(port => port.mirrorRequests
       .filter(request => 'forgetOpening' in request).map(request => port.mirror(request))));
@@ -284,7 +305,7 @@ try {
     const saved = app.getState().ifcSource!;
     app.getState().updateTask(id, { name: label });
     const input = buildWriteIFCInput(app.getState(), 'merge');
-    const expected = await prepareIfcWrite(input, saved);
+    const expected = await guardedOracle(input, saved);
     await app.getState().saveFile();
     assert.equal(app.getState().isDirty, false, JSON.stringify([label, app.getState().ui.notifications.slice(-5)]));
     const actual = app.getState().ifcSource!;
@@ -333,7 +354,9 @@ try {
   now += 1_000;
   const previous = app.getState().ifcSource!;
   app.getState().updateTask(leaf.id, { name: 'Andere bewerking', description: 'Ander veld' });
-  await app.getState().saveFile();
+  refuseProjection = true;
+  try { await app.getState().saveFile(); } finally { refuseProjection = false; }
+  assert.equal(refusedProjections, 1, 'De algemene projectie wordt afgewezen om de bewaakte terugval te toetsen.');
   assert.equal(app.getState().isDirty, false);
   const fallback = app.getState().ifcSource!;
   assert.equal(fallback.renameProof?.checked, 'full');
@@ -364,7 +387,7 @@ try {
   const coldInput = buildWriteIFCInput(app.getState(), 'merge');
   assert.deepEqual(describeIfcEdits(coldSource.opened!, coldInput),
     [{ kind: 'set', path: ['tasks', { id: summary.id }, 'name'], value: 'Eerste hernoeming na openen' }]);
-  const firstOracle = await prepareIfcWrite(coldInput, coldSource);
+  const firstOracle = await guardedOracle(coldInput, coldSource);
   await app.getState().saveFile();
   assert.equal(app.getState().isDirty, false);
   const first = app.getState().ifcSource!;

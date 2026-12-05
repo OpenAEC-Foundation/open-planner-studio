@@ -237,7 +237,9 @@ try {
   assert.deepEqual(new Uint8Array(readFileSync(filepath)), expected.bytes);
   app.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: leaf.id, where: 'below' } });
   app.getState().setProject({ name: 'Bewaakte tussenstap' });
+  InProcessWorker.bareCandidates = true;
   await app.getState().saveFile();
+  InProcessWorker.bareCandidates = false;
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
   app.getState().moveTask(leaf.id, leaf.parentId, 1);
   const third = app.getState();
@@ -247,7 +249,7 @@ try {
   assert.deepEqual(requestKinds().slice(asked), ['job'],
     'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder taskStructure-verzoek.');
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
-  assert.deepEqual(new Uint8Array(readFileSync(filepath)), thirdExpected.bytes);
+  assert.deepEqual((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).tasks, (await readIfcBytes(thirdExpected.bytes)).tasks);
   console.log('OK structuur worker: tweemaal bewezen plaatsing met herstel uit de kandidaat, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;

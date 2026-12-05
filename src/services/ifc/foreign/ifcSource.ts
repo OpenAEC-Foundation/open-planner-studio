@@ -13,6 +13,8 @@
  * `opened` (vervolg-PR van #867): een verwijzing naar het domein van het document zoals het na openen was.
  */
 import type { WriteIFCInput } from '../ifcWriter';
+import type { IfcAppendBytes } from './ifcAppendBytes';
+import type { Classification } from './classify';
 import type { ForeignChange, ForeignReferences } from './changeList';
 import type { Detached } from './detached';
 import type { TaskElementLinks } from './elementLinks';
@@ -35,6 +37,8 @@ export interface PreparedIfcWrite {
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
   readonly recoveryPlan?: RecoveryPlanRanges;
+  readonly appended?: IfcAppendBytes;
+  readonly finishAfterPlacement?: () => Promise<PreparedIfcWrite>;
 }
 
 export interface RecoveryPlanRanges {
@@ -44,6 +48,11 @@ export interface RecoveryPlanRanges {
   readonly nextId: number;
   readonly markerGuid: string;
   readonly relationGuid: string;
+  readonly snapshot?: {
+    readonly headerEnd: number;
+    readonly ownedStart: number;
+    readonly retained: readonly (readonly [start: number, end: number])[];
+  };
 }
 
 export interface IfcSource {
@@ -69,7 +78,7 @@ export interface IfcSource {
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
   readonly detached?: Detached;
-  readonly renameProof?: { readonly version: 1; readonly sha256: string; readonly checked: 'full' | 'rename' | 'task-time' | 'task-structure' | 'relations' };
+  readonly renameProof?: { readonly version: 1; readonly sha256: string; readonly checked: 'full' | 'rename' | 'task-time' | 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings' | 'planning' };
   /** Is er een vreemd deel: een entiteit die niet P is (§3)? */
   readonly foreign: boolean;
   /** Aantal entiteiten dat niet P is (C, A en V), voor de melding van §4.15. */
@@ -95,6 +104,21 @@ export interface IfcSource {
 /** Heeft dit document een vreemd deel? Zonder bron (nieuw document, ander formaat, flag uit): nee. */
 export function hasForeignContent(source: IfcSource | null | undefined): boolean {
   return source?.foreign === true;
+}
+
+/** De bron moet de bron zijn waaruit `ifcSource` kwam: dezelfde stukken met dezelfde ids en klassen. */
+export function assertSameSource(index: StepIndex, cls: Classification, source: IfcSource): void {
+  let same = index.count === source.classes.length && cls.classes.every((c, i) => c === source.classes[i]);
+  // Een gewone lus, zonder lijst van alle stuknummers (#804).
+  for (let i = 0; same && i < index.count; i++) {
+    const id = index.id(i);
+    same = (id === '' ? -1 : Number(id)) === source.chunkIds[i];
+  }
+  if (!same) throw new Error('mergeWriter: de bronbytes passen niet bij ifcSource');
+}
+
+export function ifcSourceByteLength(source: IfcSource): number {
+  return source.chunkStarts[source.chunkStarts.length - 1];
 }
 
 /** Heeft dit document een gebouwmodel (#804, knownbug 1768 en 1740)? Vreemde inhoud is niet genoeg: een planning met

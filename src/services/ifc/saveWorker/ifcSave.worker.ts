@@ -15,7 +15,7 @@ async function answer(request: IfcSaveWorkerRequest): Promise<void> {
     handleIfcMirrorRequest(request, mirrors);
     return;
   }
-  const { response, transfer } = await handleIfcSaveRequest(request, mirrors);
+  const { response, transfer } = await handleIfcSaveRequest(request, mirrors, true);
   try {
     post(response, transfer);
   } catch (error) {

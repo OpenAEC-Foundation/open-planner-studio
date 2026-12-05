@@ -1,6 +1,16 @@
+import { equalByteSpan } from '@/utils/equalByteSpan';
+
 export type SourceTargetContent = 'same' | 'changed' | 'missing' | 'unreadable';
 
 export const TARGET_CHUNK_BYTES = 1 << 20;
+
+const openedHandles = new WeakMap<Uint8Array, { handle: FileSystemFileHandle; lastModified: number }>();
+
+export function rememberHandleSnapshot(bytes: Uint8Array, file: File, handle: FileSystemFileHandle): void {
+  if (Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0 && file.size === bytes.length) {
+    openedHandles.set(bytes, { handle, lastModified: file.lastModified });
+  }
+}
 
 export async function compareTargetChunks(
   next: () => Promise<Uint8Array | null>, expected: Uint8Array,
@@ -8,22 +18,22 @@ export async function compareTargetChunks(
   let offset = 0;
   for (let chunk = await next(); chunk !== null; chunk = await next()) {
     if (offset + chunk.length > expected.length) return 'changed';
-    for (let i = 0; i < chunk.length; i++) if (chunk[i] !== expected[offset + i]) return 'changed';
+    if (!equalByteSpan(chunk, 0, expected, offset, chunk.length)) return 'changed';
     offset += chunk.length;
   }
   return offset === expected.length ? 'same' : 'changed';
 }
 
 export async function sourceTargetContentOfHandle(
-  handle: FileSystemFileHandle, expected: Uint8Array,
+  handle: FileSystemFileHandle, expected: Uint8Array, trustOpeningStamp = false,
 ): Promise<SourceTargetContent> {
-  let file: File;
-  try {
-    file = await handle.getFile();
-  } catch (error) {
-    return (error as { name?: unknown } | null)?.name === 'NotFoundError' ? 'missing' : 'unreadable';
-  }
+  const file = await readTargetFile(handle);
+  if (typeof file === 'string') return file;
   if (file.size !== expected.length) return 'changed';
+  const opened = trustOpeningStamp ? openedHandles.get(expected) : undefined;
+  if (opened?.handle === handle && Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0) {
+    return file.lastModified === opened.lastModified ? 'same' : 'changed';
+  }
   let offset = 0;
   try {
     return await compareTargetChunks(async () => {
@@ -36,5 +46,19 @@ export async function sourceTargetContentOfHandle(
     }, expected);
   } catch {
     return 'unreadable';
+  }
+}
+
+export async function sourceTargetSizeProblem(handle: FileSystemFileHandle, expectedLength: number): Promise<Exclude<SourceTargetContent, 'same'> | undefined> {
+  const file = await readTargetFile(handle);
+  if (typeof file === 'string') return file;
+  return file.size === expectedLength ? undefined : 'changed';
+}
+
+async function readTargetFile(handle: FileSystemFileHandle): Promise<File | 'missing' | 'unreadable'> {
+  try {
+    return await handle.getFile();
+  } catch (error) {
+    return (error as { name?: unknown } | null)?.name === 'NotFoundError' ? 'missing' : 'unreadable';
   }
 }

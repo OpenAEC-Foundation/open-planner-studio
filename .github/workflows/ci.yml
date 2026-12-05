@@ -60,13 +60,14 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
+      ifc-save: ${{ steps.diff.outputs.ifc-save }}
     steps:
       - uses: actions/checkout@v5
         with:
           # De merge-commit van de PR en zijn eerste ouder, de basis.
           fetch-depth: 2
 
-      - name: Does this run touch Rust or the package list?
+      - name: Detect Rust, package and IFC save changes
         id: diff
         run: node scripts/ci-changes.mjs "${{ github.event_name }}"
 
@@ -285,6 +286,32 @@ jobs:
           # Een herstart van één shard vervangt zijn eigen manifest en laat de andere staan.
           overwrite: true
 
+  ifc-save-oracle:
+    name: IFC merge save oracle
+    needs: changes
+    if: >-
+      always() && !cancelled() && (github.event_name == 'schedule'
+      || (github.event_name == 'pull_request' && needs.changes.outputs.ifc-save == 'true'
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')))
+    runs-on: ubuntu-22.04
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 10 }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Fetch the pinned KIT building model
+        run: curl --retry 2 -fsSLo "$RUNNER_TEMP/kit.ifc" 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/88c83d0ca5feb93fdaa571c606b910e58a2bbf76/tests/ifcfiles/public/C20-Institute-Var-2.ifc'
+      - name: Save and verify generated plans
+        env:
+          TZ: Europe/Amsterdam
+          OPS_IFC_ORACLE_MODEL: ${{ runner.temp }}/kit.ifc
+          OPS_IFC_ORACLE_CASES: ${{ github.event_name == 'schedule' && '2400' || '180' }}
+          OPS_IFC_ORACLE_SECONDS: ${{ github.event_name == 'schedule' && '3120' || '420' }}
+        run: bash tests/planning/run.sh ifc-save-oracle.ts
+
   # De browsersuite, het duurste deel van `verify`; wanneer die draait staat bovenaan dit bestand.
   # Dezelfde voorwaarde staat in de job `test`, die rood wordt als de twee uiteenlopen.
   browser:
@@ -362,7 +389,7 @@ jobs:
   test:
     name: ${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && 'label zonder controles' || 'test' }}
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-    needs: [verify, browser, changes, build-ubuntu, build-windows, build-macos]
+    needs: [verify, browser, changes, build-ubuntu, build-windows, build-macos, ifc-save-oracle]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -378,14 +405,18 @@ jobs:
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
           MACOS_RESULT: ${{ needs.build-macos.result }}
           RUST_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.rust == 'true' && 'success' || 'skipped' }}
+          IFC_SAVE_ORACLE_RESULT: ${{ needs.ifc-save-oracle.result }}
+          IFC_SAVE_ORACLE_EXPECTED: ${{ (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.ifc-save == 'true')) && 'success' || 'skipped' }}
         run: |
           echo "verify: $VERIFY_RESULT (verwacht: $VERIFY_EXPECTED)"
           echo "browser: $BROWSER_RESULT (verwacht: $BROWSER_EXPECTED)"
           echo "changes: $CHANGES_RESULT, build ubuntu: $UBUNTU_RESULT (verwacht: $BUILD_EXPECTED)"
           echo "build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $RUST_EXPECTED)"
+          echo "IFC merge save oracle: $IFC_SAVE_ORACLE_RESULT (verwacht: $IFC_SAVE_ORACLE_EXPECTED)"
           test "$VERIFY_RESULT" = "$VERIFY_EXPECTED" && test "$BROWSER_RESULT" = "$BROWSER_EXPECTED" \
             && test "$CHANGES_RESULT" = "$BUILD_EXPECTED" && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" \
-            && test "$WINDOWS_RESULT" = "$RUST_EXPECTED" && test "$MACOS_RESULT" = "$RUST_EXPECTED"
+            && test "$WINDOWS_RESULT" = "$RUST_EXPECTED" && test "$MACOS_RESULT" = "$RUST_EXPECTED" \
+            && test "$IFC_SAVE_ORACLE_RESULT" = "$IFC_SAVE_ORACLE_EXPECTED"
 
       # Elke planningscheck moet precies één keer gedraaid hebben, over alle shards samen. Een check die
       # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit

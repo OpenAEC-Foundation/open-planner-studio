@@ -662,7 +662,9 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   assert.equal(mergeJob.source.bytes.byteLength, fixtureState.ifcSource!.bytes.byteLength);
   assert.equal(sha(mergeJob.source.bytes), mergeJob.source.sha256);
   assert.ok(mergeJob.source.chunkStarts.length > 0 && mergeJob.source.classes.length > 0);
-  assert.notEqual(port.requests[0]!.job.kind === 'merge' && port.requests[0]!.job.source.bytes, mergeJob.source.bytes, 'een eigen kopie');
+  const wire = port.requests[0]!.job;
+  assert('source' in wire);
+  assert.notEqual(wire.source.bytes, mergeJob.source.bytes, 'een eigen kopie');
   client.dispose();
 });
 

@@ -153,18 +153,45 @@ export function readIFC(
   labels: ImportLabels = {},
   options: IfcReadOptions = {},
 ): ImportResult {
+  const stages = readIfcStages(content, labels, options);
+  let stage = stages.next();
+  while (!stage.done) stage = stages.next();
+  return stage.value;
+}
+
+export async function readIFCInChunks(content: string, labels: ImportLabels, options: IfcReadOptions,
+  yieldTurn: () => Promise<void>): Promise<ImportResult> {
+  const grammar = grammarForRead(content, options);
+  const entities = !grammar.model && options.literalStepQuotes === false && !options.literalStepQuoteOverrides?.size
+    ? await grammar.takeInstancesInChunks(false, yieldTurn) : undefined;
+  const stages = readIfcStages(content, labels, { ...options, stepGrammarForContent: grammar }, entities);
+  let stage = stages.next();
+  while (!stage.done) {
+    await yieldTurn();
+    stage = stages.next();
+  }
+  return stage.value;
+}
+
+function grammarForRead(content: string, options: IfcReadOptions): StepFileGrammar {
+  const given = options.stepGrammarForContent;
+  return given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+}
+
+function* readIfcStages(content: string, labels: ImportLabels, options: IfcReadOptions,
+  materialized?: StepEntity[]): Generator<void, ImportResult> {
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const given = options.stepGrammarForContent;
-  const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+  const grammar = grammarForRead(content, options);
   if (grammar.model) throw buildingModel();
   const stepQuotes = options.literalStepQuotes === undefined && hasStepShiftApostrophe(content)
     ? scanEntityQuoteOverrides(content, Math.min(options.stepQuoteScanMaxBytes ?? IFC_FOREIGN_SCAN_MAX_BYTES, IFC_FOREIGN_SCAN_MAX_BYTES))
     : undefined;
   const literalStrings = options.literalStepQuotes ?? stepQuotes?.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
   const quoteOverrides = options.literalStepQuoteOverrides ?? stepQuotes?.literalStepQuoteOverrides;
-  const entities = parseSTEP(content, grammar, literalStrings, quoteOverrides);
+  const entities = materialized ?? parseSTEP(content, grammar, literalStrings, quoteOverrides);
+  yield;
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
@@ -182,6 +209,7 @@ export function readIFC(
   for (const e of entities) {
     entityMap.set(e.id, e);
   }
+  yield;
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
@@ -202,6 +230,7 @@ export function readIFC(
   const recordedSourceFormat = ownAuthored ? extractRecordedSourceFormat(entities, entityMap) : undefined;
   const recoveryForeignSource = ownAuthored ? extractRecoveryForeignSource(entities, entityMap) : undefined;
   const calendar = extractCalendar(entities, entityMap);
+  yield;
   const baselineTaskStepIds = options.planningTaskStepIds
     ? tasksOutsideSelection(entities, options.planningTaskStepIds)
     : collectBaselineTaskStepIds(entities);
@@ -214,6 +243,7 @@ export function readIFC(
   );
   const guidLog: Record<string, string> = {};
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
+  yield;
 
   extractNesting(entities, entityMap, tasks, taskStepIdMap);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
@@ -236,6 +266,7 @@ export function readIFC(
   const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap, options.unusedAssignmentKeysOut);
   normalizeCostResources(resources, assignments);
   reconstructResourceIds(tasks, assignments);
+  yield;
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
@@ -262,6 +293,7 @@ export function readIFC(
   const customTaskTypes = extractTaskTypeMeta(entities, entityMap, tasks, taskStepIdMap);
   extractTimephasedDurationWalksMeta(entities, entityMap, tasks, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
+  yield;
 
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
 
@@ -286,6 +318,7 @@ export function readIFC(
     remapLevelingResourceIds(projectOptions, resourceGuidMap, new Set(resources.map(r => r.id)));
     project.schedulingOptions = projectOptions;
   }
+  yield;
 
   if (project.startDate && !projectStartRecorded.value) {
     const earliestTaskStart = tasks
@@ -866,13 +899,24 @@ function indexOfDataSection(content: string, literalStrings = false): number {
 }
 
 export function readStepGrammar(content: string, mode?: StepGrammarRunMode): StepFileGrammar {
+  return stepFileGrammar(content, readRecording(content), mode);
+}
+
+export async function readStepGrammarInChunks(content: string, yieldTurn: () => Promise<void>): Promise<StepFileGrammar> {
+  const grammar = new StepFileGrammar(false, readRecording(content));
+  await grammar.runInChunks(content, yieldTurn);
+  grammar.end(content.length);
+  return grammar;
+}
+
+function readRecording(content: string): NonNullable<Parameters<typeof stepFileGrammar>[1]> {
   const budget = stepInstanceBudget(content.length);
-  return stepFileGrammar(content, {
+  return {
     dataAt: budget > 0 ? indexOfDataSection(content) : -1,
     budget,
     read: readInstanceLikeClassicLoop,
     endsReading: (keywordAt, semicolonAt) => classicDataEnd(content, keywordAt) === semicolonAt + 1,
-  }, mode);
+  };
 }
 
 function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEntity | undefined {
@@ -1678,11 +1722,11 @@ function extractSequences(
   stepLog: Record<string, string> | undefined,
   lagHoursPerDay: (predId: string, succId: string) => number,
 ): Sequence[] {
-  const seqEntities = entities.filter(e => e.type === 'IFCRELSEQUENCE');
   const sequences: Sequence[] = [];
   const usedIds = new Set<string>();
 
-  for (const se of seqEntities) {
+  for (const se of entities) {
+    if (se.type !== 'IFCRELSEQUENCE') continue;
     const predRef = parseRef(se.args[SEQUENCE_SLOT.relatingProcess] || '');
     const succRef = parseRef(se.args[SEQUENCE_SLOT.relatedProcess] || '');
     if (!predRef || !succRef) continue;
@@ -1700,29 +1744,30 @@ function extractSequences(
       const lagEntity = entityMap.get(lagRef);
       if (lagEntity && lagEntity.type === 'IFCLAGTIME') {
         const lagValue = lagValueSlot(lagEntity.args);
-        const durType = (lagEntity.args[lagTimeSlots(lagEntity.args).durationType] || '').trim();
+        const elapsed = /ELAPSEDTIME/i.test(lagEntity.args[lagTimeSlots(lagEntity.args).durationType] || '');
         if (lagValue.kind === LAG_SLOT.ratio) {
           lagPercent = Math.round(parseFloat(lagValue.text) * 100 * 1e6) / 1e6;
         } else {
           const raw = stripQuotes(lagValue.text);
           const timeMinutes = isoDurationToMinutes(raw);
           if (timeMinutes != null) {
-            lagMinutes = timeMinutes + isoDurationLeadingDays(raw) * (/ELAPSEDTIME/i.test(durType) ? 1440 : lagHoursPerDay(predId, succId) * 60);
+            lagMinutes = timeMinutes + isoDurationLeadingDays(raw) * (elapsed ? 1440 : lagHoursPerDay(predId, succId) * 60);
             lagDays = 0;
           } else {
             lagMinutes = undefined;
             lagDays = parseDurationDays(lagValue.text, hoursPerDay);
           }
         }
-        if (/ELAPSEDTIME/i.test(durType)) lagUnit = 'ELAPSEDTIME';
+        if (elapsed) lagUnit = 'ELAPSEDTIME';
       }
     }
-    const dayRecord = dayMeasureLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
+    const sequenceGuid = stripQuotes(se.args[SEQUENCE_SLOT.globalId] || '');
+    const dayRecord = dayMeasureLags.get(sequenceGuid);
     if (dayRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === dayRecord[1]) {
       lagDays = dayRecord[0];
       lagMinutes = undefined;
     }
-    const exactRecord = exactMinuteLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
+    const exactRecord = exactMinuteLags.get(sequenceGuid);
     if (exactRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === exactRecord[1]) {
       lagMinutes = exactRecord[0];
     }
@@ -1737,7 +1782,7 @@ function extractSequences(
     if (lagUnit) seq.lagUnit = lagUnit;
     if (lagPercent !== undefined) seq.lagPercent = lagPercent;
     if (lagMinutes !== undefined) seq.lagMinutes = lagMinutes;
-    if (p6BoundarySequenceGuids.has(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''))) {
+    if (p6BoundarySequenceGuids.has(sequenceGuid)) {
       seq.p6StartAtPredecessorFinishBoundary = true;
     }
     sequences.push(seq);
@@ -3009,7 +3054,11 @@ function extractAssignments(
   const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
-  for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
+  const assignmentRelations = [
+    ...propertySetRelations(entities, entityMap, PSET.Timephased),
+    ...propertySetRelations(entities, entityMap, PSET.Assignments),
+  ];
+  for (const { pset, name: psetName, objectRefs } of assignmentRelations) {
 
     if (psetName === PSET.Timephased) {
       const windowProp = parseRefs(pset.args[4] || '')
@@ -3064,8 +3113,6 @@ function extractAssignments(
       continue;
     }
 
-    if (psetName !== PSET.Assignments) continue;
-
     const props = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))
       .filter((p): p is StepEntity => !!p && p.type === 'IFCPROPERTYSINGLEVALUE');
@@ -3110,11 +3157,11 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
   const placements: AssignmentPlacement[] = [];
   const groupsByTask = new Map<string, { count: number; resources: Map<string, AssignmentPlacement[]> }>();
 
-  for (const ae of assignEntities) {
+  for (const ae of entities) {
+    if (ae.type !== 'IFCRELASSIGNSTOPROCESS') continue;
     const taskRef = parseRef(ae.args[6] || '');
     if (!taskRef) continue;
     const taskId = taskStepIdMap.get(taskRef);

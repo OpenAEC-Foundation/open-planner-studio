@@ -8,7 +8,9 @@ import { writeIFC, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
+import { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { prepareIfcWrite, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { openInStore, lengthen, lengthenedTask, storeEdit } from './ifcAppRoute';
@@ -20,7 +22,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const RealDate = Date, realRandom = Math.random;
 const BASE = RealDate.UTC(2026, 10, 14, 11, 11, 48);
 const reseed = installDeterminism();
-let now = BASE, boundary = Infinity, canons = 0;
+let now = BASE, boundary = Infinity, canons = 0, oracleCanons = 0;
 // De klok telt de ene datumingang van iedere canon, zowel op de basis als na de reparatie.
 // Ook de vaste datum heeft een constructor; de overige datumconversies tellen niet mee.
 class Clock extends RealDate {
@@ -28,6 +30,7 @@ class Clock extends RealDate {
     const stack = !args.length || args[0] === '1970-01-01T00:00:00.000Z' ? new Error().stack ?? '' : '';
     if (stack.includes('at planningCanon (') &&
       ((!args.length && stack.includes('at writeIfcParts (')) || stack.split('\n')[2]?.includes('at writeIFCForComparison ('))) {
+      if (stack.includes('at compareReopenedOutput (')) oracleCanons++;
       if (++canons >= boundary) now = BASE + 1000;
     }
     if (args.length) super(...args as [number]); else super(now);
@@ -39,6 +42,7 @@ const modes = ['vast', 'eerste-grens', 'laatste-grens', 'milliseconde', 'uur'] a
 type Mode = typeof modes[number];
 function clock(mode: Mode = 'vast') {
   canons = 0;
+  oracleCanons = 0;
   boundary = mode === 'eerste-grens' ? 2 : mode === 'laatste-grens' ? 4 : Infinity;
   now = BASE + (mode === 'milliseconde' ? 1 : mode === 'uur' ? 3600000 : 0);
 }
@@ -99,6 +103,29 @@ try {
       assert(output.prepared);
       identical(output.prepared.bytes, bytes);
       assert.equal(canons, 4);
+    });
+    await check(`${name}: onbewerkt met geverifieerde openingsscan`, async () => {
+      clock();
+      const document = 'klokproef', mirrors = new WorkerMirrors();
+      await handleIfcSaveRequest({ id: 1, scanOpen: bytes }, mirrors);
+      await handleIfcSaveRequest({ id: 2, bindOpening: { document, source, opening: 1 } }, mirrors);
+      assert.equal(mirrors.sourceScans.get(document)?.sha256, source.sha256);
+      clock('eerste-grens');
+      const cache = StepIndex.prototype.cachePlanningArgs;
+      let productionIndexes = 0, oracleIndexes = 0;
+      StepIndex.prototype.cachePlanningArgs = function(classes) {
+        if (new Error().stack?.includes('at checkUnchangedInOracle (')) oracleIndexes++;
+        else productionIndexes++;
+        cache.call(this, classes);
+      };
+      try {
+        const { response } = await handleIfcSaveRequest({ id: 3, job: { kind: 'merge', document, input, source, checkRename: true } }, mirrors);
+        assert.ok('result' in response && response.result.kind === 'merge-unchanged');
+      } finally { StepIndex.prototype.cachePlanningArgs = cache; }
+      assert.equal(productionIndexes, 1, 'productie gebruikt de openingsindex en indexeert de bytes niet opnieuw');
+      assert.equal(canons - oracleCanons, 2, 'de productieroute vergelijkt alleen de oorspronkelijke en actuele planning');
+      assert.equal(oracleIndexes, globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ ? 1 : 0);
+      assert.equal(oracleCanons, globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ ? 2 : 0);
     });
     clock('milliseconde');
     const edits: [string, WriteIFCInput][] = [

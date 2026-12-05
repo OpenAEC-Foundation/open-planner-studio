@@ -1,4 +1,5 @@
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
+import { rememberHandleSnapshot } from './sourceTargetContent';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
 
@@ -59,7 +60,9 @@ export function resetWebReadRefusalForTests(): void {
 
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
   if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
-    return { name: file.name, content: '', bytes: new Uint8Array(await file.arrayBuffer()), ref };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (ref?.kind === 'handle') rememberHandleSnapshot(bytes, file, ref.handle);
+    return { name: file.name, content: '', bytes, ref };
   }
   return { name: file.name, content: await file.text(), ref };
 }
@@ -114,11 +117,11 @@ export async function handleWritePermissionWeb(handle: FileSystemFileHandle): Pr
 }
 
 export async function replaceHandleWithBytesWeb(
-  handle: FileSystemFileHandle, bytes: Uint8Array, stillSource: () => Promise<boolean>, refuseBeforePlace: RefuseBeforePlace,
+  handle: FileSystemFileHandle, bytes: Uint8Array | Blob, stillSource: () => Promise<boolean>, refuseBeforePlace: RefuseBeforePlace,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
   try {
-    await writable.write(bytes as BufferSource);
+    await writable.write(bytes as FileSystemWriteChunkType);
   } catch (error) {
     await writable.abort().catch(() => { });
     throw new ByteWriteError('write', error);

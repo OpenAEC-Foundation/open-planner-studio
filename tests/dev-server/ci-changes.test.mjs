@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, touchesRust } from '../../scripts/ci-changes.mjs';
+import { decide, touchesIfcSave, touchesRust } from '../../scripts/ci-changes.mjs';
 
 test('touchesRust: src-tauri en de pakketlijst tellen, de rest niet, ook de workflow niet', () => {
   assert.equal(touchesRust(['src-tauri/src/main.rs']), true);
@@ -23,7 +23,22 @@ test('decide: buiten een PR draait alles; een fout bij het vergelijken laat ook 
   assert.equal(decide('pull_request', () => ['src-tauri/src/lib.rs']).rust, true);
   const failed = decide('pull_request', () => { throw new Error('geen ouder'); });
   assert.equal(failed.rust, true);
+  assert.equal(failed.ifcSave, true);
   assert.match(failed.reason, /geen ouder/);
+});
+
+test('touchesIfcSave: IFC-code, opslagroutes en de opslagproef, zonder overige state of documentatie', () => {
+  for (const file of ['src/services/ifc/foreign/mergeWriter.ts', 'src/state/ifcSaveInput.ts',
+    'src/state/slices/fileSlice/saveFlow.ts', 'src/core/index.ts', 'headless/server/worker.mjs',
+    'src/services/mcp/tools/fileTools.ts', 'tests/planning/ifc-save-oracle.ts']) {
+    assert.equal(touchesIfcSave([file]), true, file);
+  }
+  for (const file of ['src/state/taskDialogSave.ts', 'src/state/slices/uiSlice.ts',
+    'docs/ifc-round-trip.md', 'src-tauri/src/main.rs', 'headless/server/smoke.mjs']) {
+    assert.equal(touchesIfcSave([file]), false, file);
+  }
+  assert.equal(decide('push', () => ['src/services/ifc/ifcWriter.ts']).ifcSave, false);
+  assert.equal(decide('pull_request', () => ['src/services/ifc/ifcWriter.ts']).ifcSave, true);
 });
 
 import { execFileSync } from 'node:child_process';
@@ -82,21 +97,21 @@ function cliOn(change) {
 }
 
 test('git: een verplaatsing uit src-tauri/ telt als Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => renameSync(join(dir, 'src-tauri/icons/icon.ico'), join(dir, 'docs/icon.ico'))), 'rust=true');
+  assert.equal(cliOn((dir) => renameSync(join(dir, 'src-tauri/icons/icon.ico'), join(dir, 'docs/icon.ico'))), 'rust=true\nifc-save=false');
 });
 
 test('git: een verwijdering in src-tauri/ telt als Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => unlinkSync(join(dir, 'src-tauri/src/oud.rs'))), 'rust=true');
+  assert.equal(cliOn((dir) => unlinkSync(join(dir, 'src-tauri/src/oud.rs'))), 'rust=true\nifc-save=false');
 });
 
 test('git: een pad met een niet-ASCII-teken in src-tauri/ telt als Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'src-tauri/src/één.rs'), 'fn een() {}\n')), 'rust=true');
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'src-tauri/src/één.rs'), 'fn een() {}\n')), 'rust=true\nifc-save=false');
 });
 
 test('git: Cargo.toml in de root telt als pakketlijst', () => {
-  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'Cargo.toml'), '[workspace]\n')), 'rust=true');
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'Cargo.toml'), '[workspace]\n')), 'rust=true\nifc-save=false');
 });
 
 test('git: alleen documentatie is geen Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'docs/leesmij.md'), 'andere tekst\n')), 'rust=false');
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'docs/leesmij.md'), 'andere tekst\n')), 'rust=false\nifc-save=false');
 });

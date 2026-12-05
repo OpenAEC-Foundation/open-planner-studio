@@ -771,7 +771,7 @@ export const fileTools: McpToolDef[] = [
       const ref: FileRef = { kind: 'path', path };
       const tab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
-      if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
+      if (tab !== null) await switchToOpenDocument(ctx.app.store.getState(), tab);
       const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });

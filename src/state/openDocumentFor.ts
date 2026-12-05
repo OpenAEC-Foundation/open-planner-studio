@@ -93,10 +93,11 @@ export function launchTabFor(s: Tabs, id: string, read: ReadVersion | null): Ope
   return { id, changedOnDisk: same === false, provenSame: same === true };
 }
 
-export function switchToOpenDocument(s: Pick<AppState, 'switchDocument' | 'markChangedOnDisk' | 'forgetChangedOnDisk'>, tab: OpenTab): void {
-  s.switchDocument(tab.id);
+export function switchToOpenDocument(s: Pick<AppState, 'switchDocument' | 'markChangedOnDisk' | 'forgetChangedOnDisk'>, tab: OpenTab): void | Promise<void> {
+  const switching = s.switchDocument(tab.id);
   if (tab.changedOnDisk) s.markChangedOnDisk(tab.id);
   else if (tab.provenSame) s.forgetChangedOnDisk(tab.id);
+  return switching;
 }
 
 export function changedOnDiskShown(s: Pick<AppState, 'ui' | 'documents' | 'activeDocumentId' | 'fileFormat'>): boolean {

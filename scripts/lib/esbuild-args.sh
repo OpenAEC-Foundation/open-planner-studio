@@ -14,10 +14,12 @@ ops_esbuild_base_args () {
 
 ops_esbuild_defines () {
   local instance="$1"
+  local ifc_save_oracle="${2:-false}"
   ESBUILD_ARGS+=(
     --define:import.meta.env.DEV=false
     --define:import.meta.env.PROD=true
     --define:import.meta.env.MODE='"production"'
+    "--define:globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__=$ifc_save_oracle"
     "--define:__OPS_DEV_INSTANCE__=\"$instance\""
   )
 }

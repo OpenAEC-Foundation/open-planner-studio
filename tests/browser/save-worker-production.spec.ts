@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { build, preview } from 'vite';
+import { generatedModel } from '../planning/ifcGeneratedModel';
 import type { SaveWorkerProof } from './fixtures/saveWorkerProof';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { FORBIDDEN_INPUTS } from '../../scripts/lib/headless-bundle.mjs';
@@ -105,12 +106,21 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       expect(proof).toMatchObject({ started: true, answers: 1, changed: true, sourceIntact: true });
       expect(proof.worker).toEqual(proof.main);
       expect(proof.worker.bytes).toBe(proof.worker.sha256);
-      expect(proof.checked.scoped, 'de bewaakte worker bouwt een kandidaat voor het geopende document').toEqual({
+      expect(proof.checked?.scoped, 'de bewaakte worker bouwt een kandidaat voor het geopende document').toEqual({
         document: proof.document, checkedRequest: true, candidate: true, bytesEqual: true, changed: true,
       });
-      expect(proof.checked.renamed, 'dezelfde documentclient schrijft de hernoeming met de bevestigde kandidaat').toEqual({
+      expect(proof.checked?.renamed, 'dezelfde documentclient schrijft de hernoeming met de bevestigde kandidaat').toEqual({
         document: proof.document, provenReply: true, bytesEqual: true, name: 'Bewezen hernoeming via de productieworker',
       });
+
+      const stale = readFileSync(join(ROOT, 'tests/planning/fixtures/h7-tijden-oude-writer.ifc'), 'utf8');
+      const plannedModel = new TextDecoder().decode(generatedModel(ROOT, stale, 0));
+      const cold = await page.evaluate(text => (window as unknown as {
+        saveWorkerProof: (text: string, coldPlanned: true) => Promise<SaveWorkerProof>;
+      }).saveWorkerProof(text, true), plannedModel);
+      expect(cold).toMatchObject({ started: true, answers: 1, changed: true, sourceIntact: true });
+      expect(cold.expectedDerivedStart).toBeDefined();
+      expect(cold.derivedStart).toBe(cold.expectedDerivedStart);
       expect(errors).toEqual([]);
     } finally {
       await context.close();

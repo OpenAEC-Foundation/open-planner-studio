@@ -2,6 +2,17 @@ export const STUBBED = [
   /^react$/, /^react-dom(\/.*)?$/, /^react-i18next$/, /^@tauri-apps\//, /^@\/i18n\/config$/,
 ];
 
+export function assertNoIfcSaveOracle(file, code) {
+  const markers = [
+    '__OPS_IFC_FIRST_SAVE_ORACLE__',
+    'de testfunctie deed niets of gaf de invoer terug',
+    'veld(en) in de vorm van de bron lezen na openen anders',
+    'uitvoer heropenen voor de opslagproef',
+  ];
+  const found = markers.filter(marker => code.includes(marker));
+  if (found.length > 0) throw new Error(`XX ${file} bevat de IFC-opslagproef: ${found.join(', ')}`);
+}
+
 export const FORBIDDEN_INPUTS = [
   'src/state/appStore.ts',
   'src/components/',
