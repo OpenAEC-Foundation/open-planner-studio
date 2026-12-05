@@ -1631,12 +1631,27 @@ function valueDifference(a: unknown, b: unknown, path: string): string | undefin
   return path;
 }
 
-export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
-  return nestedInOrder(index, input, stepIds) && sequencesInOrder(index, input, stepIds) && assignmentsInOrder(index, input, stepIds);
+interface PlanningChunks {
+  readonly chunk: (key: string) => number;
+  readonly task: (id: string) => number;
 }
 
-function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
-  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+function planningChunks(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): PlanningChunks {
+  const chunk = (key: string) => {
+    const id = stepIds[key];
+    return id === undefined ? -1 : index.chunkOf(id);
+  };
+  const tasks = new Map<string, number>();
+  for (const { id } of input.tasks) tasks.set(id, chunk(`task:${id}`));
+  return { chunk, task: id => tasks.get(id) ?? chunk(`task:${id}`) };
+}
+
+export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunks = planningChunks(index, input, stepIds);
+  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks);
+}
+
+function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {
   const roles = relationRoles(PROCESS)!;
   const resources = new Set(input.resources.map(resource => chunk(`res:${resource.id}`)));
   if (resources.has(-1)) return false;
@@ -1647,13 +1662,13 @@ function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Rea
     else groups.set(task, [resource]);
   };
   for (const { taskId, resourceId } of input.assignments) {
-    const task = chunk(`task:${taskId}`), resource = chunk(`res:${resourceId}`);
+    const task = taskChunk(taskId), resource = chunk(`res:${resourceId}`);
     if (task < 0 || resource < 0) return false;
     group(wanted, task, resource);
   }
   const relations: number[] = [];
   for (const { id } of input.tasks) {
-    const task = chunk(`task:${id}`);
+    const task = taskChunk(id);
     if (task < 0) return false;
     for (let r = index.inStart(task); r < index.inEnd(task); r++) {
       if (index.inArg(r) === roles.relating && index.type(index.inSource(r)) === PROCESS) relations.push(index.inSource(r));
@@ -1678,11 +1693,10 @@ function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Rea
   return true;
 }
 
-function sequencesInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
-  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+function sequencesInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {
   const tasks = new Set<number>();
   for (const { id } of input.tasks) {
-    const part = chunk(`task:${id}`);
+    const part = taskChunk(id);
     if (part < 0) return false;
     tasks.add(part);
   }
@@ -1694,8 +1708,8 @@ function sequencesInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Reado
     const seed = ifcObjectSeed('seq', sequence.id);
     const args = index.argTokens(part);
     if (!args || index.globalId(part) !== (input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed))
-      || index.refAt(part, SEQUENCE_SLOT.relatingProcess) !== chunk(`task:${sequence.predecessorId}`)
-      || index.refAt(part, SEQUENCE_SLOT.relatedProcess) !== chunk(`task:${sequence.successorId}`)
+      || index.refAt(part, SEQUENCE_SLOT.relatingProcess) !== taskChunk(sequence.predecessorId)
+      || index.refAt(part, SEQUENCE_SLOT.relatedProcess) !== taskChunk(sequence.successorId)
       || args[SEQUENCE_SLOT.sequenceType] !== `.${sequence.type}.`) return false;
     const percent = typeof sequence.lagPercent === 'number' && Number.isFinite(sequence.lagPercent);
     const minutes = typeof sequence.lagMinutes === 'number' && Number.isFinite(sequence.lagMinutes) && sequence.lagMinutes !== 0;
@@ -1719,8 +1733,7 @@ function sequencesInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Reado
   return count === input.sequences.length;
 }
 
-function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
-  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+function nestedInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {
   const nestsIn = (parent: number, children: readonly string[]) => {
     if (parent < 0) return false;
     const nests: number[] = [];
@@ -1729,7 +1742,7 @@ function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly
     }
     if (!children.length) return nests.length === 0;
     if (nests.length !== 1) return false;
-    const order = new Map(children.map((id, i) => [chunk(`task:${id}`), i]));
+    const order = new Map(children.map((id, i) => [taskChunk(id), i]));
     let last = -1;
     for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) {
       if (index.outArg(r) !== 5) continue;
@@ -1740,7 +1753,7 @@ function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly
     return last >= 0;
   };
   return nestsIn(chunk(`ws:${input.project.id}`), input.tasks.filter(task => !task.parentId).map(task => task.id))
-    && input.tasks.every(task => nestsIn(chunk(`task:${task.id}`), task.childIds));
+    && input.tasks.every(task => nestsIn(taskChunk(task.id), task.childIds));
 }
 
 function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {

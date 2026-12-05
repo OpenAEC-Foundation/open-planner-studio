@@ -23,7 +23,6 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   if (!layout || !recovery || !previousProperties || !previousSpans || before.customFieldDefs?.length || before.activityCodeTypes?.length
     || before.customTaskTypes?.length || before.tasks.some(task => task.customTaskTypeId)
     || edit.added.some(task => task.customTaskTypeId || task.timephasedDurationWalks?.length)
-    || before.resourceCalendars?.some(calendar => calendar.id !== before.project.calendarId)
     || edit.added.length && before.sequences.length !== after.sequences.length) return undefined;
   const fixedCalendars = new Set(after.ifcLiteralCalendarIds ?? []);
   if (after.calendar.workTime) fixedCalendars.add(after.calendar.id);
@@ -186,6 +185,13 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
       const props = (next && fresh?.properties.get(id) || previousProperties.get(id))?.get(name);
       return props ? [...props.map((_, i) => `_prop_${name}_${id}_${i}`), `_pset_${name}_${id}`, `_rel_${name}_${id}`] : [];
     })) return undefined;
+  }
+  for (const calendar of after.resourceCalendars ?? []) {
+    if (calendar.id === after.project.calendarId) continue;
+    const ids = after.tasks.filter(task => task.calendarId === calendar.id).map(task => task.id);
+    const priorIds = before.tasks.filter(task => task.calendarId === calendar.id).map(task => task.id);
+    if (ids.length === priorIds.length && ids.every((id, i) => id === priorIds[i])) continue;
+    if (!ids.length || !setSlot(oldPart(`taskctrl_${calendar.id}`), 4, `(${refs(ids)})`)) return undefined;
   }
   const roots = after.tasks.filter(task => !task.parentId).map(task => task.id);
   const priorRoots = before.tasks.filter(task => !task.parentId);

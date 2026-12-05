@@ -342,7 +342,9 @@ verdeling) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStruct
 mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of structuurindeling,
 eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
 uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
-schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking. **Wat de bewezen routes in productie toetsen en
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking. De taakstructuur projecteert alleen de geraakte
+rijen (`projectSparseTaskStructure`), ook de kalenderrij (`taskctrl_<kalender>`, IFCRELASSIGNSTOCONTROL) van een
+resourcekalender waarvan de taken of hun volgorde veranderden; kan dat niet, dan de volledige projectie. **Wat de bewezen routes in productie toetsen en
 wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen routes; #804 `perf/804-bewijs-snel`). In
 productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
 `placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,
