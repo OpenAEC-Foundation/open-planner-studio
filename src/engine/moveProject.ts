@@ -138,6 +138,7 @@ const BASELINE_TASK_VERDICTS = {
   taskId: 'n/a', sourceTaskId: 'n/a', sourceTaskCode: 'n/a',
   start: 'shift', finish: 'shift',
   duration: 'n/a', isMilestone: 'n/a', milestoneKind: 'n/a',
+  costCurve: 'shift',
 } satisfies Record<keyof BaselineTask, MoveVerdict>;
 
 void TASK_TIME_VERDICTS; void TASK_VERDICTS; void TASK_CONSTRAINT_VERDICTS;
@@ -241,6 +242,7 @@ export function shiftBaseline(baseline: Baseline, delta: number): Baseline {
       ...bt,
       start: shiftIso(bt.start, delta),
       finish: shiftIso(bt.finish, delta),
+      ...(bt.costCurve ? { costCurve: { ...bt.costCurve, from: shiftIso(bt.costCurve.from, delta) } } : {}),
     })),
   };
 }
