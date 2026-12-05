@@ -100,6 +100,12 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
         part => candidate.argTokens(candidate.chunkOf(originalIndex.id(part))), date);
       assert.equal(verify(publicIndex), true);
       assert.equal(verify(incomplete), false, 'Het oude relatietype krijgt geen bewijs voor het nieuwe type.');
+      const args = publicIndex.argTokens(current)!;
+      const relatingSlot = args.findIndex(token => token.startsWith('#'));
+      const swapped = writtenRow.replace(`,${args[relatingSlot]},`, `,#${stepTask},`);
+      assert.notEqual(swapped, writtenRow);
+      assert.equal(verify(scanForeignStep(encode.encode(decode.decode(actual).replace(writtenRow, swapped)))), false,
+        'Een relatie met het nieuwe type maar een ander argument is geen relatiebewijs.');
     } else {
       assert.equal(await matchesPlacedPlanning(publicIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
       assert.equal(await matchesPlacedPlanning(incomplete, omitted, opened, input, fast!.prepared.literalCalendarIds), false,
