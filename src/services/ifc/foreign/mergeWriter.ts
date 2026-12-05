@@ -1577,7 +1577,7 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
 export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
   literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
   (globalThis as any).__OPS_STAGE__?.('matches:start');
-  if (!nestedInOrder(index, input, stepIds)) return false;
+  if (!nestedInOrder(index, input, stepIds)) { console.log('PLAATSING-ONWAAR nesting'); return false; }
   (globalThis as any).__OPS_STAGE__?.('matches:nested');
   try {
     const cls = classify(index);
@@ -1599,8 +1599,14 @@ export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array,
     (globalThis as any).__OPS_STAGE__?.('matches:canonShown');
     const numbers = !unchangedPlanningNumberProblem(input, before, wanted, shown);
     (globalThis as any).__OPS_STAGE__?.('matches:numbers');
+    if (!(order && canonWanted === canonShown && numbers)) {
+      console.log(`PLAATSING-ONWAAR herlezing ${JSON.stringify({ order, canon: canonWanted === canonShown, numbers,
+        difference: canonWanted === canonShown ? undefined : planningDifference(wanted, shown).slice(0, 400),
+        number: numbers ? undefined : unchangedPlanningNumberProblem(input, before, wanted, shown)?.slice(0, 300) })}`);
+    }
     return order && canonWanted === canonShown && numbers;
-  } catch {
+  } catch (error) {
+    console.log(`PLAATSING-ONWAAR fout ${String(error).slice(0, 300)}`);
     return false;
   }
 }

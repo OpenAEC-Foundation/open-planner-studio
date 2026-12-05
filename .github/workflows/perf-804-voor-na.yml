@@ -27,16 +27,114 @@ on:
         description: Varianten in de meting
         type: string
         default: 'base head ordinary'
+      kandidaat:
+        description: Ref van de kandidaat (leeg is de standaard)
+        type: string
+        default: ''
+      modus:
+        description: Wat deze run doet
+        type: choice
+        options: [meting, profiel, audit]
+        default: meting
 
 permissions:
   contents: read
 
 concurrency:
-  group: perf-804-${{ github.ref_name }}-${{ inputs.taaktijden }}-${{ inputs.taaktijdmeting }}-${{ inputs.varianten }}
+  group: perf-804-${{ github.ref_name }}-${{ inputs.modus }}-${{ inputs.kandidaat }}-${{ inputs.taaktijden }}-${{ inputs.taaktijdmeting }}-${{ inputs.varianten }}
   cancel-in-progress: true
 
 jobs:
+  profiel:
+    if: inputs.modus == 'profiel'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.kandidaat }}
+          path: head
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Profileer de bewezen routes per soort
+        run: |
+          set -eu
+          cp base/tests/planning/check-tmp-bewijsprofiel.ts head/tests/planning/
+          for build in base head; do
+            (cd "$build" && npm ci)
+          done
+          for taken in 1000 10000; do
+            for build in base head; do
+              (cd "$build" && OPS_PROFIEL_TAKEN=$taken OPS_PROFIEL_RONDES=7 bash tests/planning/run.sh check-tmp-bewijsprofiel.ts) \
+                | sed -n "s/^PROFIEL /$build /p" | tee -a profiel.txt
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profiel-804-${{ github.run_id }}
+          path: profiel.txt
+          retention-days: 30
+
+  audit:
+    if: inputs.modus == 'audit'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [base, head]
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: matrix.build == 'head'
+        with:
+          ref: ${{ inputs.kandidaat }}
+          path: head
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+        working-directory: ${{ matrix.build }}
+      - run: curl --retry 2 -fsSLo "$RUNNER_TEMP/kit.ifc" 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/88c83d0ca5feb93fdaa571c606b910e58a2bbf76/tests/ifcfiles/public/C20-Institute-Var-2.ifc'
+      - name: Orakel over corpus en gegenereerde gevallen
+        working-directory: ${{ matrix.build }}
+        env:
+          OPS_IFC_ORACLE_MODEL: ${{ runner.temp }}/kit.ifc
+          OPS_IFC_ORACLE_CASES: '600'
+          OPS_IFC_ORACLE_SECONDS: '15000'
+          OPS_IFC_ORACLE_SECOND: '3'
+          OPS_IFC_ORACLE_SECOND_LEGACY: '1'
+          OPS_IFC_ORACLE_CORPUS: '1'
+        run: |
+          set -o pipefail
+          bash tests/planning/run.sh ifc-save-oracle.ts 2>&1 | tee ../audit-${{ matrix.build }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-804-${{ matrix.build }}-${{ github.run_id }}
+          path: audit-${{ matrix.build }}.log
+          retention-days: 30
+
   meten:
+    if: inputs.modus == 'meting'
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     env:
@@ -63,7 +161,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.taaktijden && github.sha || 'main' }}
+          ref: ${{ inputs.kandidaat || (inputs.taaktijden && github.sha) || 'main' }}
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v5
