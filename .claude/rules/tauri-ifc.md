@@ -341,7 +341,8 @@ bewerking die alleen een taaknaam, taaktijden of de taakstructuur (volgorde, oud
 die soort kan schrijven (`proofCanWrite`: taakspannen of structuurindeling, eigenschappen en herstelplan). Een bewijs
 uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
 schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
-planning terug (`matchesPlacedPlanning`: de volgorde van elke geplaatste IFCRELNESTS onder werkschema en taak, de
+planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNESTS onder werkschema en taak staan in de bedoelde
+volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
 planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code, buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
