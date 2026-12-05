@@ -272,7 +272,7 @@ type SaveWorkerTrace = { url: string; type?: string; messages: string[]; writerB
 
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const titleBar = page.locator('.title-bar');
   const animation = titleBar.locator('[data-ops-topbar-animation]');
@@ -523,16 +523,17 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         type Delta = { base: number | null; version: number };
         type Part = Delta & { index: number };
         const request = message as { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
-          rename?: { document: string }; taskStructure?: { document: string }; relations?: { document: string }; scanOpen?: Uint8Array;
-          bindOpening?: { document: string } };
+          rename?: { document: string }; taskStructure?: { document: string }; relations?: { document: string };
+          resources?: { document: string }; scanOpen?: Uint8Array; bindOpening?: { document: string } };
         const entry = entries.get(this);
-        if (entry && (request.job?.kind === 'merge' || request.rename || request.taskStructure || request.relations)) entry.mergeRequests++;
+        if (entry && (request.job?.kind === 'merge' || request.rename || request.taskStructure || request.relations || request.resources)) entry.mergeRequests++;
         const at = performance.now();
         if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen', at });
         if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document, at });
         if (entry && request.rename) entry.requests.push({ kind: 'rename', document: request.rename.document, at });
         if (entry && request.taskStructure) entry.requests.push({ kind: 'taskStructure', document: request.taskStructure.document, at });
         if (entry && request.relations) entry.requests.push({ kind: 'relations', document: request.relations.document, at });
+        if (entry && request.resources) entry.requests.push({ kind: 'resources', document: request.resources.document, at });
         if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document, at });
         if (entry && request.seed !== undefined && request.part) {
           entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
@@ -1303,9 +1304,57 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   expect(relationSaved.refusals).toEqual([]);
   expect(relationSaved.checked).toBe('relations');
   expect(withoutTime(relationSaved.text), 'de vertraging schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(relationMerge));
+  const resourceEdit = await page.evaluate(() => {
+    const { resources } = window.__OPS__!.store.getState();
+    const resource = resources.find(value => value.type === 'LABOR')!;
+    return { id: resource.id, costPerHour: resource.costPerHour === 91.25 ? 87.5 : 91.25, count: resources.length };
+  });
+  await page.locator('[data-ops-ribbon-tab="resources"]').click();
+  if (!await page.locator('[data-ops-resource-add]').isVisible()) {
+    await page.locator('[data-tour-anchor="ribbon:resources:openResourcePanel"]').click();
+  }
+  const rateField = page.locator(`[data-ops-grid-cell="${resourceEdit.id}:cost"]`);
+  await rateField.fill(String(resourceEdit.costPerHour));
+  await rateField.press('Tab');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().resources.find(r => r.id === id)?.costPerHour,
+    resourceEdit.id)).toBe(resourceEdit.costPerHour);
+  await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const input = '/src/state/ifcSaveInput.ts';
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    (window as unknown as { __proofReference: object }).__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+  });
+  const resourceLogBefore = (await saveWorkerLog()).map(worker => worker.requests.length);
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const resourceMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const resourceWorkers = await saveWorkerLog();
+  expect(resourceWorkers.flatMap((worker, i) => worker.requests.slice(resourceLogBefore[i] ?? 0)
+    .filter(request => request.document === proofFile.document).map(request => request.kind)),
+  'een tarief in het resourcepaneel en Ctrl+S gaan als één resources-verzoek, zonder volledige merge').toEqual(['resources']);
+  const resourceWorker = resourceWorkers.find((worker, i) => worker.requests.slice(resourceLogBefore[i] ?? 0)
+    .some(request => request.kind === 'resources'))!;
+  expect(resourceWorker.messages.at(-1)).toBe('result:merge');
+  const resourceSaved = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  });
+  expect(resourceSaved.refusals).toEqual([]);
+  expect(resourceSaved.checked).toBe('resources');
+  expect(withoutTime(resourceSaved.text), 'het tarief schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(resourceMerge));
+  await page.locator('[data-ops-ribbon-tab="start"]').click();
   const proofChooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Control+o');
-  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(relationSaved.text) });
+  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(resourceSaved.text) });
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(proofFile.document);
   await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.name, proofFile.task)).toBe(proofName);
   await expect.poll(() => page.evaluate(({ parent }) => window.__OPS__!.store.getState().tasks.find(t => t.id === parent)?.childIds[0],
@@ -1314,6 +1363,10 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     const { sequences } = window.__OPS__!.store.getState();
     return sequences.length === count && sequences.some(s => s.predecessorId === predecessor && s.lagDays === lagDays);
   }, relationEdit), 'de vertraging staat er na heropenen').toBe(true);
+  await expect.poll(() => page.evaluate(({ id, costPerHour, count }) => {
+    const { resources } = window.__OPS__!.store.getState();
+    return resources.length === count && resources.find(r => r.id === id)?.costPerHour === costPerHour;
+  }, resourceEdit), 'het tarief staat er na heropenen').toBe(true);
 
   const ifcxText = await readFile('tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx', 'utf8');
   await page.evaluate(async ({ text }) => {
