@@ -1,4 +1,5 @@
 import { localTodayIso } from '@/utils/dateUtils';
+import { groupBy } from '@/utils/collections';
 import { withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
 import type { Project } from '@/types/project';
 import { resolveConventions } from '@/engine/scheduler/conventions/registry';
@@ -6,7 +7,7 @@ import type { WorkCalendar, Holiday, WorkTimeBands, WorkingException } from '@/t
 import type { Task, TaskTime, TaskConstraint, ExternalLink } from '@/types/task';
 import { hourInputFinishFollowsEdits } from '@/utils/taskDefaults';
 import type { Sequence } from '@/types/sequence';
-import type { Resource, ResourceAssignment, AvailabilityStep } from '@/types/resource';
+import { resourceIdsInOrder, type Resource, type ResourceAssignment, type AvailabilityStep } from '@/types/resource';
 import type { ImportResult } from '@/services/importTypes';
 import type { RibbonTab } from '@/state/slices/types';
 import type { CjkFontProvider } from '@/services/pdf/fontRegistry';
@@ -626,13 +627,15 @@ export function fromExtImportResult(r: ExtImportResult): ImportResult {
       `ExtImportResult.tasks['${task.id}']`,
     );
   }
+  const assignments = r.assignments.map(fromExtAssignment);
+  const byTask = groupBy(assignments, a => a.taskId);
   return {
     project: fromExtProject(r.project),
     calendar: fromExtCalendar(r.calendar),
-    tasks: r.tasks.map(fromExtTask),
+    tasks: r.tasks.map(task => ({ ...fromExtTask(task), resourceIds: resourceIdsInOrder(byTask.get(task.id) ?? []) })),
     sequences: r.sequences.map(fromExtSequence),
     resources: r.resources.map(fromExtResource),
-    assignments: r.assignments.map(fromExtAssignment),
+    assignments,
     customTaskTypes: withTaskTypeColors([...catalog.values()]),
   };
 }

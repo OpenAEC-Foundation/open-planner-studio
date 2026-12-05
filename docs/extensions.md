@@ -286,7 +286,8 @@ negeert een `resourceIds` die gelijk is aan de huidige waarde (bijvoorbeeld een 
 `getTasks()`; de volgorde telt niet) en `addTask` accepteert alleen `[]`. Een andere waarde **gooit een
 fout** vóór er iets gewijzigd is — ook de overige velden uit dezelfde aanroep worden dan niet toegepast.
 Toewijzingen zet een extensie mee via `loadProject(result)` (`result.assignments`); losse
-toewijzingsmutaties kent de API niet.
+toewijzingsmutaties kent de API niet. Bij `loadProject` volgt `resourceIds` van elke taak uit `result.assignments`, in de
+volgorde van die lijst; een meegegeven `resourceIds` telt daar niet.
 
 Laad je zo hetzelfde project terug (lees met `getProject()` en de andere getters, wijzig, laad), dan
 blijft de projectdata staan die `ExtImportResult` niet kan dragen. Dat geldt alleen als
