@@ -7,7 +7,7 @@ import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
-import { taskRenameIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import { proofCanWrite, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -302,10 +302,15 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         let answer: IfcSaveResult | typeof MIRROR_MISSING | undefined;
         if (proof && job.kind === 'merge' && document !== undefined && job.source.opened
           && proof.source === job.source && forgets.get(document) === queuedForgets) {
-          const edit = taskRenameIntent(job.source.opened, job.input);
-          if (edit) {
-            answer = await t.ask({ rename: { document, source: proof.source, index: proof.index, edit, fromOpen: proof.fromOpen,
-              ...(job.keepRenameCandidate ? { keepRenameCandidate: true } : {}) } },
+          const intent = taskSaveIntent(job.source.opened, job.input);
+          if (intent && proofCanWrite(intent, proof.index)) {
+            const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
+              ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
+            answer = await t.ask(intent.kind === 'rename'
+              ? { rename: { ...identity, edit: intent.edit } }
+              : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+              : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
+              : { relations: { ...identity, edit: intent.edit } },
               data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
           }
         }
@@ -414,7 +419,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const waitForOpening: NonNullable<IfcOutputCompute['waitForOpening']> = (document, job) => {
     const binding = openingBinding;
     if (!binding || binding.document !== document || job.kind !== 'merge' || !job.checkRename || binding.source !== job.source
-      || !job.source.opened || !taskRenameIntent(job.source.opened, job.input)) return undefined;
+      || !job.source.opened || taskSaveIntent(job.source.opened, job.input)?.kind !== 'rename') return undefined;
     binding.waiting = true;
     return binding.ready;
   };

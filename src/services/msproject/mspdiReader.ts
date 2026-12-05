@@ -56,12 +56,15 @@ import {
 } from '@/services/calendarRecurrence';
 import type { RecurrenceSpec, RawException, HolidayBudget } from '@/services/calendarRecurrence';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { PlacementOptions } from '@/engine/scheduler/workPlacement';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
 import { MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
 import { isExistingXmlDateTime, workKeepsPlacementFrom } from './mspdiManual';
 import {
   absoluteItemsToContourPeriods, attachContours, collectContour, mspdiValueToMinutes, type AbsoluteWorkItem,
+  type ContourExportTask,
 } from '@/services/contourIo';
 import type { TaskTimephasedContour } from '@/types/task';
 import { importedWorkFields, mspTaskTypeFromCode } from '@/engine/work/workRuleMapping';
@@ -236,6 +239,7 @@ const MANUAL_SCHEDULE_TEXT_FIELDS = ['StartText', 'FinishText', 'DurationText'] 
 
 function keepsManualSchedule(
   te: Element, taskAssignments: readonly Element[], scheduleStart: string | undefined, engine: () => CalendarEngine,
+  task: ContourExportTask, options: PlacementOptions,
 ): boolean {
   if (scheduleStart === undefined || mspdiTaskStarted(te, taskAssignments)) return false;
   const at = (tag: string): number => {
@@ -247,7 +251,10 @@ function keepsManualSchedule(
   const finish = at('ManualFinish');
   return start <= finish && at('Start') === start && at('Finish') === finish
     && agreesIfPresent('EarlyStart', start) && agreesIfPresent('EarlyFinish', finish)
-    && workKeepsPlacementFrom(engine(), parseInstant(scheduleStart), taskAssignments.flatMap(timephasedWorkItems));
+    && workKeepsPlacementFrom(
+      { engine: engine(), task, taskStart: parseInstant(scheduleStart), options },
+      taskAssignments.flatMap(timephasedWorkItems),
+    );
 }
 
 function parseMSPDuration(s: string, hoursPerDay: number): number {
@@ -316,6 +323,7 @@ export function readMSPDI(content: string): ImportResult {
   const timeRule = xmlTimeRule(durationUnitMarkerFieldId !== null || isLegacyOpsMspdi(root), literalCalendarsEnabled);
 
   const project = parseProject(root, timeRule);
+  const placementOptions = effectiveSchedulingOptions(project);
   let summaryTask: Element | undefined;
   const allTasks = root.getElementsByTagName('Task');
   for (let i = 0; i < allTasks.length && !summaryTask; i++) {
@@ -492,7 +500,8 @@ export function readMSPDI(content: string): ImportResult {
     const sourceFinish = parseTaskDate(finishRaw);
     const manualInFile = isXmlTrue(getElementText(te, 'Manual'));
     const keepsManual = manualInFile
-      && keepsManualSchedule(te, taskAssignmentEls.get(uid) ?? [], sourceStart, () => manualEngine(taskCalendarId));
+      && keepsManualSchedule(te, taskAssignmentEls.get(uid) ?? [], sourceStart, () => manualEngine(taskCalendarId),
+        { time: { durationUnit, durationType: taskDurationType(te) } }, placementOptions);
     if (manualInFile && !keepsManual) manualTasksNotHonoured++;
     if (keepsManual && MANUAL_SCHEDULE_TEXT_FIELDS.some(field => getElementText(te, field).trim() !== '')) manualScheduleTexts++;
     const start = sourceStart ?? localTodayIso();
@@ -728,7 +737,8 @@ export function readMSPDI(content: string): ImportResult {
         const items = timephasedWorkItems(asgnEl);
         if (items.length > 0 && task.time.scheduleStart) {
           const periods = absoluteItemsToContourPeriods(
-            engineForTask(task), parseInstant(task.time.scheduleStart), items,
+            { engine: engineForTask(task), task, taskStart: parseInstant(task.time.scheduleStart), options: placementOptions },
+            items,
           );
           const hasWork = periods.some(p => p.workMinutes > 0);
           const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;

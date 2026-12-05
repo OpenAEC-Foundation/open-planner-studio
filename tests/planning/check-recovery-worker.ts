@@ -49,6 +49,19 @@ async function main(): Promise<void> {
     writeIFC({ ...buildWriteIFCInput(source, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference' }),
   ));
 
+  for (const latest of [old, newer]) {
+    const tracker = new RecoveryDeltaTracker(), inputs: IFCSaveSource[] = [];
+    const serialize = async (source: IFCSaveSource) => {
+      inputs.push(source);
+      return serializeRecoverySnapshot(source);
+    };
+    tracker.prefetchOrdinary('vervanging', [doc(old)], serialize);
+    const recovery = await tracker.prepareAsync('a', [doc(latest)], serialize);
+    assert.ok(recovery?.upserts[0]);
+    parity(latest, recovery.upserts[0].ifc);
+    assert.equal(inputs.length, latest === old ? 1 : 2, 'Hergebruik alleen een ongewijzigde momentopname.');
+  }
+
   class Transport implements RecoveryWorker {
     onmessage: Worker['onmessage'] = null;
     onerror: Worker['onerror'] = null;

@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -291,7 +291,8 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 }
 
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
-export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
+export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD'> },
+  stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
   bytes: Uint8Array): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -392,6 +393,13 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     ...(appSourceId !== undefined ? { appSourceId } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
+}
+
+export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached: import('./mergeTaskNameVerification').RenameIndex,
+  calendarId: string): WriterMergeIds {
+  const known = cached.projectedIds;
+  return known?.stepIds === source.stepIds && known.calendarId === calendarId ? known.plan
+    : mergeIdPlan(index, { classes: source.classes, selection: cached.selection }, source.stepIds, calendarId, source.bytes).plan;
 }
 
 /**
@@ -1214,7 +1222,7 @@ function goneObjects(source: IfcSource, gone: ReadonlySet<number>, bySource: Rea
 }
 
 /** De domeinsleutels van deze sessie, uit de daadwerkelijke writerkaart en haar hernummering. */
-function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, remap = (id: number) => id): Record<string, number> {
+export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, remap = (id: number) => id): Record<string, number> {
   const ids: Record<string, number> = {};
   const put = (seed: string, key: string) => {
     const id = idMap.get(key);
@@ -1274,6 +1282,69 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
   const pristine = own && await pristineDomain(index, cls, source);
   const checked = own && pristine && { ...own, sourceRowGuid: assumedRowGuid(pristine), rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids };
   await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
+}
+
+export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
+  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
+  if (!nestedInOrder(index, input, stepIds)) return false;
+  try {
+    const scan = foreignScanFrom(index, classify(index), bytes);
+    const parsed = await pristineFromScan(scan, bytes, before.project);
+    await loadScratchDocumentContextFactory();
+    const shown = openMergePlanning(parsed, 'uitvoer');
+    const wanted = openMergePlanning({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
+    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
+      && !unchangedPlanningNumberProblem(input, before, wanted, shown);
+  } catch {
+    return false;
+  }
+}
+
+function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+  const nestsIn = (parent: number, children: readonly string[]) => {
+    if (parent < 0) return false;
+    const nests: number[] = [];
+    for (let r = index.inStart(parent); r < index.inEnd(parent); r++) {
+      if (index.inArg(r) === 4 && index.type(index.inSource(r)) === 'IFCRELNESTS') nests.push(index.inSource(r));
+    }
+    if (!children.length) return nests.length === 0;
+    if (nests.length !== 1) return false;
+    const order = new Map(children.map((id, i) => [chunk(`task:${id}`), i]));
+    let last = -1;
+    for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) {
+      if (index.outArg(r) !== 5) continue;
+      const at = order.get(index.outTarget(r));
+      if (at === undefined || at <= last) return false;
+      last = at;
+    }
+    return last >= 0;
+  };
+  return nestsIn(chunk(`ws:${input.project.id}`), input.tasks.filter(task => !task.parentId).map(task => task.id))
+    && input.tasks.every(task => nestsIn(chunk(`task:${task.id}`), task.childIds));
+}
+
+function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  return wanted.tasks.length === shown.tasks.length && wanted.tasks.every((task, i) => {
+    const other = shown.tasks[i];
+    return task.id === other.id && task.parentId === other.parentId && task.wbsCode === other.wbsCode
+      && task.childIds.length === other.childIds.length && task.childIds.every((id, k) => id === other.childIds[k]);
+  });
+}
+
+function sameRelations(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  const guid = (input: WriteIFCInput, id: string) => {
+    const seed = ifcObjectSeed('seq', id);
+    return input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
+  };
+  return wanted.sequences.length === shown.sequences.length && wanted.sequences.every((sequence, i) => {
+    const other = shown.sequences[i];
+    return guid(wanted, sequence.id) === guid(shown, other.id)
+      && sequence.predecessorId === other.predecessorId && sequence.successorId === other.successorId && sequence.type === other.type
+      && sequence.lagDays === other.lagDays && sequence.lagMinutes === other.lagMinutes && sequence.lagPercent === other.lagPercent
+      && (sequence.lagUnit ?? 'WORKTIME') === (other.lagUnit ?? 'WORKTIME')
+      && !!sequence.p6StartAtPredecessorFinishBoundary === !!other.p6StartAtPredecessorFinishBoundary;
+  });
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
@@ -1441,7 +1512,7 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
   // Alleen de objectidentiteit en haar verwijzingen; geen getal wordt genormaliseerd.
   const view = (value: WriteIFCInput) => {
-    const normalized = planningIdentityInput(value);
+    const normalized = planningIdentityInput(value, 'number-check');
     return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
   };
   [input, opened, wanted, shown] = [input, opened, wanted, shown].map(view);

@@ -210,9 +210,12 @@ check-ifc-foreign-oude-eigen.ts matrix
 check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts matrix
 check-ifc-foreign-regel-c.ts matrix
+check-ifc-foreign-relaties.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
 check-ifc-foreign-taaknaam.ts matrix
+check-ifc-foreign-taakstructuur.ts matrix
+check-ifc-foreign-taaktijden.ts matrix
 check-ifc-foreign-target.ts matrix
 check-ifc-foreign-telling-verschil.ts los
 check-ifc-foreign-telling-vooraf.ts matrix
@@ -333,6 +336,7 @@ check-mspdi-geneste-velden.ts matrix
 check-mspdi-handmatig.ts matrix
 check-mspdi-hierarchy-export.ts matrix
 check-mspdi-hour-baseline.ts matrix
+check-mspdi-middagstart.ts matrix
 check-mspdi-open-notice.ts matrix
 check-mspdi-resource-tarief.ts matrix
 check-mspdi-uitzondering-hele-dag.ts matrix

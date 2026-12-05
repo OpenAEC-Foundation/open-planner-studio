@@ -1370,60 +1370,68 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
     tx.onerror = () => fail(tx.error ?? new Error('IndexedDB-recoverytransactie mislukt.'));
     tx.onabort = () => fail(tx.error ?? new Error('IndexedDB-recoverytransactie afgebroken.'));
 
+    let recordKeys: string[] | undefined;
+    let archiveKeys: Set<string> | undefined;
+    let manifestRecords: WebRecord[] | undefined;
     const keysRequest = store.getAllKeys();
+    const manifestRequest = store.index(WEB_KIND_INDEX).getAll('manifest');
+    const archiveKeysRequest = archiveStore.getAllKeys();
     keysRequest.onerror = () => fail(keysRequest.error ?? new Error('IndexedDB-recoverysleutels niet leesbaar.'));
+    manifestRequest.onerror = () => fail(manifestRequest.error ?? new Error('IndexedDB-recoverymanifesten niet leesbaar.'));
+    archiveKeysRequest.onerror = () => fail(archiveKeysRequest.error ?? new Error('IndexedDB-archiefsleutels niet leesbaar.'));
     keysRequest.onsuccess = () => {
-      const recordKeys = (keysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string');
-      const canonicalKeys = recordKeys.filter(key => key.endsWith('::manifest'));
-      const manifestRecords: WebRecord[] = [];
-      let pendingRequests = 2;
-      const step = () => {
-        pendingRequests -= 1;
-        if (pendingRequests !== 0) return;
-        const previous = manifestRecords.find(record => record.id === manifestKey(sid));
-        const legacyIds = readableWebManifest(previous) && previous.documents === undefined
-          ? (previous.docIds ?? []).filter(id => unserializedIds.has(id)) : [];
-        if (legacyIds.length === 0) { writeRound([]); return; }
-        const preserved: RecoveryManifestDoc[] = [];
-        let pendingLegacy = legacyIds.length;
-        for (const id of legacyIds) {
-          const key = docKey(sid, id), request = store.get(key);
-          request.onerror = () => fail(request.error ?? new Error('Oude browserherstelkopie niet leesbaar.'));
-          request.onsuccess = () => {
-            const record = request.result as WebRecord | undefined;
-            if (record?.kind === 'doc' && record.id === key && record.docId === id && record.sessionId === sid) {
-              preserved.push(legacyWebDocument(record));
-            }
-            if (--pendingLegacy === 0) writeRound(preserved);
-          };
-        }
-      };
-      const manifestRequest = store.index(WEB_KIND_INDEX).getAll('manifest');
-      manifestRequest.onerror = () => fail(manifestRequest.error ?? new Error('IndexedDB-recoverymanifesten niet leesbaar.'));
-      manifestRequest.onsuccess = () => {
-        manifestRecords.push(...manifestRequest.result as WebRecord[]);
-        const indexedIds = new Set(manifestRecords.map(record => record.id));
-        const missingKeys = canonicalKeys.filter(key => !indexedIds.has(key));
-        pendingRequests += missingKeys.length;
-        for (const key of missingKeys) {
-          const request = store.get(key);
-          request.onerror = () => fail(request.error ?? new Error('IndexedDB-recoverymanifest niet leesbaar.'));
-          request.onsuccess = () => {
-            if (request.result !== undefined) manifestRecords.push(request.result as WebRecord);
-            step();
-          };
-        }
-        step();
-      };
-      let archiveKeys = new Set<string>();
-      const archiveKeysRequest = archiveStore.getAllKeys();
-      archiveKeysRequest.onerror = () => fail(archiveKeysRequest.error ?? new Error('IndexedDB-archiefsleutels niet leesbaar.'));
-      archiveKeysRequest.onsuccess = () => {
-        archiveKeys = new Set((archiveKeysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
-        step();
-      };
+      recordKeys = (keysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string');
+      queryMissingManifests();
+    };
+    manifestRequest.onsuccess = () => {
+      manifestRecords = manifestRequest.result as WebRecord[];
+      queryMissingManifests();
+    };
+    archiveKeysRequest.onsuccess = () => {
+      archiveKeys = new Set((archiveKeysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
+      queryMissingManifests();
+    };
 
-      const writeRound = (preservedLegacy: RecoveryManifestDoc[]) => {
+    function queryMissingManifests() {
+      if (!recordKeys || !archiveKeys || !manifestRecords) return;
+      const read = manifestRecords;
+      const keys = recordKeys, archives = archiveKeys;
+      const indexedIds = new Set(read.map(record => record.id));
+      const missingKeys = keys.filter(key => key.endsWith('::manifest') && !indexedIds.has(key));
+      let pending = missingKeys.length;
+      if (pending === 0) writeWithLegacyDocuments(keys, archives, read);
+      for (const key of missingKeys) {
+        const request = store.get(key);
+        request.onerror = () => fail(request.error ?? new Error('IndexedDB-recoverymanifest niet leesbaar.'));
+        request.onsuccess = () => {
+          if (request.result !== undefined) read.push(request.result as WebRecord);
+          if (--pending === 0) writeWithLegacyDocuments(keys, archives, read);
+        };
+      }
+    }
+
+    function writeWithLegacyDocuments(keys: readonly string[], archives: ReadonlySet<string>, read: readonly WebRecord[]) {
+      const previous = read.find(record => record.id === manifestKey(sid));
+      const legacyIds = readableWebManifest(previous) && previous.documents === undefined
+        ? (previous.docIds ?? []).filter(id => unserializedIds.has(id)) : [];
+      const preserved: RecoveryManifestDoc[] = [];
+      let pending = legacyIds.length;
+      if (pending === 0) writeRound(keys, archives, read, preserved);
+      for (const id of legacyIds) {
+        const key = docKey(sid, id), request = store.get(key);
+        request.onerror = () => fail(request.error ?? new Error('Oude browserherstelkopie niet leesbaar.'));
+        request.onsuccess = () => {
+          const record = request.result as WebRecord | undefined;
+          if (record?.kind === 'doc' && record.id === key && record.docId === id && record.sessionId === sid) {
+            preserved.push(legacyWebDocument(record));
+          }
+          if (--pending === 0) writeRound(keys, archives, read, preserved);
+        };
+      }
+    }
+
+      function writeRound(recordKeys: readonly string[], archiveKeys: ReadonlySet<string>, manifestRecords: readonly WebRecord[],
+        preservedLegacy: readonly RecoveryManifestDoc[]) {
         try {
           const candidates = webManifestCandidates(manifestRecords);
           checkWebGenerations(candidates, [sid, ...held]);
@@ -1533,8 +1541,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           fail(err);
           (tx as unknown as { abort?: () => void }).abort?.();
         }
-      };
-    };
+      }
   }).finally(() => {
     for (const release of cleanupClaims.values()) release();
   });

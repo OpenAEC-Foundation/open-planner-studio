@@ -93,19 +93,19 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   const writerData = (write: Extract<IfcOutput, { readonly content: string }>): FileData => write.bytes ?? write.content;
   const prepareAppIfcWrite = async (
     state: AppState, input: IFCWriteInput, planOnly?: PlanOnlyConfirmation, format?: DocumentFileFormat,
-    worker: IfcOutputCompute | undefined = runtime.ifcSaveCompute,
+    worker: IfcOutputCompute | undefined = runtime.ifcSaveCompute, notify: AppState['notify'] = notice => get().notify(notice),
   ): Promise<IfcOutput | null> => {
     try {
       return await (format ? prepareDocumentOutput(state, input, format, worker, planOnly)
         : prepareIfcOutput(state, input, planOnly, worker));
     }
     catch (error) {
-      if (error instanceof IfcWriteBlockedError) get().notify(ifcWriteBlockedNotice(state));
-      else if (error instanceof MergeNeedsPhase2Error) get().notify(IFC_FOREIGN_MERGE_REFUSED_NOTICE);
-      else if (error instanceof IfcxWriteRefusedError) get().notify(ifcxWriteRefusedNotice(error));
+      if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
+      else if (error instanceof MergeNeedsPhase2Error) notify(IFC_FOREIGN_MERGE_REFUSED_NOTICE);
+      else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
       else if (error instanceof IfcSaveWorkerError) {
         console.error('De opslagworker faalde:', error);
-        get().notify(IFC_SAVE_WORKER_FAILED_NOTICE);
+        notify(IFC_SAVE_WORKER_FAILED_NOTICE);
       } else throw error;
       return null;
     }

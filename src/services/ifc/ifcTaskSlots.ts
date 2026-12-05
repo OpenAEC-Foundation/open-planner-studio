@@ -177,6 +177,10 @@ function isRunningAtFullCompletion(task: Task): boolean {
     && task.status === 'STARTED' && task.time.completion >= 1 && !task.time.actualFinish;
 }
 
+export function taskStatusArg(task: Task): string {
+  return isRunningAtFullCompletion(task) ? ifcStr(IFC_TASK_STATUS_RUNNING) : '$';
+}
+
 type TaskSlot<K extends string = string> = WriteSlot<TaskWriteCtx, K>;
 
 const TASK_TABLE = [
@@ -187,7 +191,7 @@ const TASK_TABLE = [
   { key: 'objectType', soort: 'afgeleid', volgt: 'predefinedType', write: (w) => w.task.customTaskTypeId || w.task.taskType === 'USERDEFINED' ? ifcStr(w.customTaskTypeLabel || 'USERDEFINED') : '$' },
   { key: 'identification', soort: 'domein', write: (w) => ifcStr(w.task.wbsCode) },
   { key: 'longDescription', soort: 'constant', write: () => '$' },
-  { key: 'status', soort: 'domein', write: (w) => (isRunningAtFullCompletion(w.task) ? ifcStr(IFC_TASK_STATUS_RUNNING) : '$') },
+  { key: 'status', soort: 'domein', write: (w) => taskStatusArg(w.task) },
   { key: 'workMethod', soort: 'constant', write: () => '$' },
   { key: 'isMilestone', soort: 'domein', write: (w) => ifcBool(w.task.isMilestone) },
   { key: 'priority', soort: 'domein', write: (w) => (w.task.priority !== DEFAULT_PRIORITY ? String(Math.round(w.task.priority)) : '$') },

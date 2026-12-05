@@ -107,6 +107,7 @@ export interface StepIndexData {
   readonly literalQuotes: boolean;
   readonly entityQuoteModes?: ReadonlyMap<number, boolean>;
   readonly confirmedDialects?: ReadonlyMap<number, boolean>;
+  readonly shiftApostrophes?: boolean;
 }
 
 export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
@@ -131,6 +132,7 @@ export class StepIndex {
   readonly #utf8 = new TextDecoder('utf-8');
   readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
   readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
+  readonly #shiftApostrophes: boolean;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
@@ -171,6 +173,7 @@ export class StepIndex {
     this.literalQuotes = parts.literalQuotes;
     this.#entityQuoteModes = parts.entityQuoteModes ?? new Map();
     this.#confirmedDialects = parts.confirmedDialects;
+    this.#shiftApostrophes = parts.shiftApostrophes ?? false;
   }
 
   static {
@@ -186,6 +189,7 @@ export class StepIndex {
         lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
         literalQuotes: index.literalQuotes, entityQuoteModes: moveQuotes(index.#entityQuoteModes),
         confirmedDialects: moveQuotes(index.#confirmedDialects),
+        shiftApostrophes: index.#shiftApostrophes,
       };
     };
     if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
@@ -211,10 +215,12 @@ export class StepIndex {
     while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
-  chunkOf(id: string): number {
-    if (!/^\d{1,10}$/.test(id)) return -1;
-    const n = Number(id);
-    return n <= MAX_STEP_ID ? this.#lookupNum(n) : -1;
+  chunkOf(id: string | number | undefined): number {
+    if (typeof id === 'string') {
+      if (!/^\d{1,10}$/.test(id)) return -1;
+      id = Number(id);
+    }
+    return id !== undefined && Number.isInteger(id) && id >= 0 && id <= MAX_STEP_ID ? this.#lookupNum(id) : -1;
   }
   #lookupNum(n: number): number {
     const t = this.#byNum;
@@ -1133,5 +1139,6 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
     lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
+    shiftApostrophes: candidates !== undefined,
   });
 }
