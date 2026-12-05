@@ -35,6 +35,7 @@ export interface PreparedIfcWrite {
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
   readonly recoveryPlan?: RecoveryPlanRanges;
+  readonly adoptedTaskGlobalIds?: Readonly<Record<string, string>>;
 }
 
 export interface RecoveryPlanRanges {

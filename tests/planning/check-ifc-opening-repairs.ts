@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { sourceAnchorDate } from '@/engine/externalLinks';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
@@ -21,6 +23,7 @@ import { prepareLoadedPayload } from '@/state/documentActivation';
 import { readRecoveryDocument, rewritesSnapshot } from '@/state/readRecoveryDocument';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { openInStore } from './ifcAppRoute';
+import { openAt, saveAs as saveFileAs } from './recoveryIdentityFixture';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 
@@ -451,6 +454,32 @@ for (const item of CASES) {
     else await assertPlanningApart(store, item.name, item.edited.records);
   });
 }
+
+await check('twee taken met dezelfde GlobalId: na het wissen van de eerste houdt het model die GlobalId, ook bij een tweede opslag', async () => {
+  const shared = '22icVZXFsEZ1Ius5rjnii6';
+  const dir = mkdtempSync(join(tmpdir(), 'ops-tweeling-'));
+  try {
+    const store = await openAt(encode(duplicate), join(dir, 'tweeling.ifc'));
+    store.getState().setUI({ foreignChangesQuestion: false });
+    const byName = (name: string) => store.getState().tasks.find(task => task.name === name)!;
+    const survivor = ifcObjectSeed('task', byName('Wand B bouwen').id);
+    assert.notEqual(store.getState().ifcGlobalIds?.[survivor], shared);
+    store.getState().deleteTask(byName('Wand A bouwen').id);
+    const first = new TextDecoder().decode(await saveFileAs(store, join(dir, 'tweeling-opgeslagen.ifc')));
+    assert.equal(taskRecords(first, shared), '#108');
+    assert.match(first, /^#114=IFCRELASSIGNSTOPRODUCT\('0oHvMxggWNftrR39jeFeUQ',#113,\$,\$,\(#144\),\$,#30\);$/m);
+    assert.equal(store.getState().ifcGlobalIds?.[survivor], shared);
+    assert.deepEqual(planningOf((await openInStore(encode(first), 'tweeling-opgeslagen.ifc', both)).store), planningOf(store));
+    editTask(store, 'Stucwerk');
+    const second = await saveFileAs(store, join(dir, 'tweeling-opnieuw.ifc'));
+    assert.equal(taskRecords(new TextDecoder().decode(second), shared), '#108');
+    const reopened = await openInStore(second, 'tweeling-opnieuw.ifc', both);
+    assert.deepEqual(planningOf(reopened.store), planningOf(store));
+    assert.equal(notices(reopened.store).length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 await check('een nest zonder bewijs en een wijziging van de planning gaan apart; het IFC-bestand blijft bytegelijk', async () => {
   const source = encode(atStart(bonsai, nest(90000, 'leeg-nest', 131, '#104')));

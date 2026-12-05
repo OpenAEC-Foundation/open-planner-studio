@@ -7989,3 +7989,9 @@ en noem het in je rapport of PR-tekst.
       (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
       `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
       tekst en haar marker samen migreren naar `'0.2'`. — B
+2904. **Na een bewerking verdwijnt STEP-commentaar dat in een planningsstuk van een bestand met model staat.**
+      `tests/fixtures/ifc-foreign/crlf-commentaar.ifc` heeft vijftien commentaren; na het wijzigen van de
+      projectbeschrijving of het hernoemen van een taak staan er nog zeven in de uitvoer. Het commentaar vóór een taak
+      hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
+      (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
+      dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B

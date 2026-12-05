@@ -205,6 +205,12 @@ terug, en de merge keurt een wijziging alleen goed met de gewone controles van m
 Weigert de merge een document met herstel, dan noemt `notifications.ifcRepairedMergeRefused` de STEP-records van het
 conflict (`IfcSource.planningRepairRecords`) met de actie *Planning apart opslaan*: `exportAs('ifc', { withoutBuildingModel: true })`,
 dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. Toets: `check-ifc-opening-repairs.ts`.
+Taken die in de bron een GlobalId delen, houden in het model die GlobalId: de merge geeft ze aan de writer mee
+(`WriterMergeIds.sourceTaskGlobalIds`), zodat het herstel nooit in de modelbytes komt. Verdwijnt het conflict (een van de
+twee taken gewist), dan geeft de herlezing van de uitvoer een andere GlobalId in de getoonde planning; de merge neemt die
+over (`PreparedIfcWrite.adoptedTaskGlobalIds`) en de store na een geslaagde opslag ook; zo ook een sessie die bij
+crashherstel de gedeelde GlobalIds bewaarde.
+Toetsen: `check-ifc-foreign-preserve.ts`, `check-testmachine-804.ts` (R12.1) en `check-recovery-gedeelde-globalids.ts`.
 
 ### De IFC-writer (`ifcWriter.ts`)
 

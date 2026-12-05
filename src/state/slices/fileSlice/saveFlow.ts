@@ -500,7 +500,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       target.fileFormat = destination.fileFormat;
       if (destination.siteFileId) target.autoSaveToFile = false;
     };
-    const applyPrepared = (target: Pick<AppState, 'project' | 'ifcSource' | 'ifcxReferences' | 'foreignSourceMark' | IfcxDroppedKey | keyof SaveDestination>) => {
+    const applyPrepared = (target: Pick<AppState, 'project' | 'ifcSource' | 'ifcGlobalIds' | 'ifcxReferences' | 'foreignSourceMark' | IfcxDroppedKey | keyof SaveDestination>) => {
       if (destination?.fileFormat === 'ifc' && savedSource.ifcxReferences && savedSource.ifcxReferences === currentSource.ifcxReferences) {
         target.ifcxReferences = null;
       }
@@ -518,6 +518,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (!prepared) return;
       target.ifcSource = castDraft(prepared.source);
+      if (prepared.adoptedTaskGlobalIds) target.ifcGlobalIds = { ...target.ifcGlobalIds, ...prepared.adoptedTaskGlobalIds };
       target.foreignSourceMark = foreignSourceMarkFor(prepared.source, target);
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);

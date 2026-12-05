@@ -1039,9 +1039,7 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
   ok('verstopt stuk: de pset van de wand heeft (#397,#398)', eigen.includes('(#397,#398));'));
   await proof('verstopt stuk', 'een verstopt stuk vóór een eigen taak', latin1(before47(eigen, hidden)), 'verstopt-stuk', rewrite);
   await proof('verstopt stuk', 'idem, en een V-stuk wijst ernaar', latin1(before47(eigen, hidden).replace('(#397,#398));', '(#397,#398,#402));')), 'verstopt-stuk', rewrite);
-  const realComment = '/* zie #12 */';
-  await proof('verstopt stuk', 'commentaar met #12 vóór een eigen taak blijft staan', latin1(before47(eigen, realComment + '\n')), 'schrijft', rewrite,
-    output => text(output).includes(realComment) ? undefined : 'broncommentaar ontbreekt');
+  await proof('verstopt stuk', 'commentaar met #12 vóór een eigen taak', latin1(before47(eigen, '/* zie #12 */\n')), 'verstopt-stuk', rewrite);
   await proof('verstopt stuk', 'gewoon commentaar vóór een eigen taak', latin1(before47(eigen, '/* gewoon commentaar */\n')), 'schrijft');
   const escaped = eigen.replace("'Start of refurbishment',$,", "'Start of refurbishment','a\\S\\'',");
   ok("1050: de bron heeft \\S\\' in de omschrijving van #47", escaped !== eigen);

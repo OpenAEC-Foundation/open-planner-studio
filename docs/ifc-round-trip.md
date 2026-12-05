@@ -640,7 +640,8 @@ bronbytes terug, en heropenen geeft hetzelfde herstel, omdat elke leesroute deze
 maakt (`planningRepairChoices`). Na een wijziging schrijft de merge alleen wat de controles van main uit het origineel
 bewijzen; anders weigert hij en biedt de app *Planning apart opslaan* (export zonder gebouwmodel). Welke gevallen
 volledig opslaan en welke apart gaan, toetst `check-ifc-opening-repairs.ts` per geval; de regels staan in
-`.claude/rules/tauri-ifc.md` ("Herstel bij openen").
+`.claude/rules/tauri-ifc.md` ("Herstel bij openen"). Twee taken met dezelfde GlobalId houden die GlobalId in het model,
+ook na een wijziging elders; alleen de getoonde planning geeft de tweede een eigen GlobalId.
 
 ## Wat dit niet dekt
 

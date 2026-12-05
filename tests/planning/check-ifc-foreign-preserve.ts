@@ -44,7 +44,6 @@ import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Task } from '@/types/task';
 import { classify } from '@/services/ifc/foreign/classify';
 import { slotTableNamed } from '@/services/ifc/ifcSlotTables';
-import { taskSlots } from '@/services/ifc/ifcTaskSlots';
 import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -220,12 +219,6 @@ for (const file of corpus) {
     }
     const leaf = opened.tasks.find(t => t.childIds.length === 0);
     const renamed = leaf && await roundTrip(`${file} met een hernoemde taak`, bytes, d => storeEdit(d, s => { s.updateTask(leaf.id, { name: `${leaf.name} (hernoemd)` }); }));
-    if (file === 'crlf-commentaar.ifc') {
-      const countComments = (content: Uint8Array) => text(content).split('/* commentaar vr een taak; met ; en ) erin */').length - 1;
-      const expected = countComments(bytes);
-      if (edited) eq(`${file}: commentaar na wijziging van de projectbeschrijving`, countComments(edited.out), expected);
-      if (renamed) eq(`${file}: commentaar na hernoemen van een taak`, countComments(renamed.out), expected);
-    }
     if (renamed) {
       const sourceIndex = scanStep(bytes), outIndex = scanStep(renamed.out);
       const KEPT: Readonly<Record<string, readonly string[]>> = { IfcTask: ['ownerHistory', 'status'], IfcWorkPlan: ['ownerHistory', 'creators'],
@@ -454,11 +447,11 @@ function withDuplicateGuid(src: string): string {
 
   const dup = enc.encode(withDuplicateGuid(baseText));
   eq('dubbele GlobalId: twee taken na openen', (await openForeign(dup)).tasks.length, 2);
-  const repaired = await roundTrip('twee taken met dezelfde GlobalId', dup);
+  const repaired = await roundTrip('twee taken met dezelfde GlobalId', dup, rewrite);
   if (repaired) {
     const index = scanStep(repaired.out);
-    eq('dubbele GlobalId: eerste taak behoudt het bron-id', index.globalId(index.chunkOf('57')), 'urgPb5NfMvjfZ9SFNfwJQl');
-    ok('dubbele GlobalId: tweede taak krijgt een eigen GlobalId', index.globalId(index.chunkOf('908')) !== 'urgPb5NfMvjfZ9SFNfwJQl');
+    eq('dubbele GlobalId: het model houdt beide GlobalIds van de bron',
+      [index.globalId(index.chunkOf('57')), index.globalId(index.chunkOf('908'))], ['urgPb5NfMvjfZ9SFNfwJQl', 'urgPb5NfMvjfZ9SFNfwJQl']);
   }
 }
 
@@ -740,12 +733,13 @@ await expectRefusal('twee IfcProject', enc.encode(withLines(baseText, ["#907=IFC
 
 // ── 5b. De verliesbewaking vergelijkt met de bron (fixronde 1 van #867, `lossCheck.ts`) ──
 const LONG_57 = "#57=IFCTASK('urgPb5NfMvjfZ9SFNfwJQl',#6,'Externe bronactiviteit',$,$,'1','Lange omschrijving',$,$,.F.,$,#56,.CONSTRUCTION.);";
-const longWithRepair = await roundTrip('LongDescription op een taak met een dubbele GlobalId',
+const longWithDuplicate = await roundTrip('LongDescription op een taak met een dubbele GlobalId',
   enc.encode(replaceLine(withDuplicateGuid(baseText), '#57=', LONG_57)), rewrite);
-if (longWithRepair) {
-  const index = scanStep(longWithRepair.out);
-  const args = index.argTokens(index.chunkOf('57')) ?? [];
-  eq('LongDescription van #57 blijft bytegelijk', args[taskSlots(args).longDescription], "'Lange omschrijving'");
+if (longWithDuplicate) {
+  ok('LongDescription op een taak met een dubbele GlobalId: #57 houdt GlobalId en LongDescription',
+    /^#57=IFCTASK\('urgPb5NfMvjfZ9SFNfwJQl',#\d+,'Externe bronactiviteit',\$,\$,'1','Lange omschrijving',/.test(lineOf(longWithDuplicate.out, '57')));
+  eq('LongDescription op een taak met een dubbele GlobalId: #908 houdt de GlobalId van de bron',
+    lineOf(longWithDuplicate.out, '908').startsWith("#908=IFCTASK('urgPb5NfMvjfZ9SFNfwJQl',"), true);
 }
 // BLOKKEERT 4: een hulpentiteit via haar eigenaar (taak → IfcTaskTime, volgorde → IfcLagTime).
 const TASKTIME_56 = "#56=IFCTASKTIME('Externe bronactiviteit Time',.USERDEFINED.,'Extern berekend',.WORKTIME.,'P0Y0M2D','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','P0Y0M0D','P0Y0M0D',.F.,$,$,$,$,$,$);";

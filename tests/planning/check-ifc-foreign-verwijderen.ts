@@ -10,8 +10,6 @@ import { applyForeignRule, foreignChangeCount, goneStepIds, newForeignChangeCoun
 import { foreignChangeList, foreignReferences } from '@/services/ifc/foreign/foreignReferences';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
-import { ifcStr } from '@/services/ifc/ifcPsets';
-import { writeTaskIdentityRepairLines } from '@/services/ifc/ifcWriter';
 import { scanForeignToOpen } from '@/services/ifc/foreign/foreignScan';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { cloneDomain, mergeProblems, openForeign, settle, shownAfterOpen } from './ifcMergeKern';
@@ -174,50 +172,27 @@ for (const [veld, vreemdId, bronTekst] of gelijkeKalenderwaarde) {
   });
 }
 
-function outputProblems(source: Uint8Array, output: Uint8Array): string[] {
-  const index = scanForeignStep(source);
-  return validateMergeOutput(index, classify(index), source, output).problems;
-}
-
 for (const globalId of [grondwerkGuid, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)]) {
   await check(`uitvoercontrole weigert de verwisselde taken achter #90008 met gedeelde GlobalId ${globalId}`, async () => {
     const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
+    const opened = await openInStore(bron);
+    const source = opened.store.getState().ifcSource!;
+    const input = cloneDomain(opened.snapshot(opened.store));
     const wissel = taakGuid(hernummerPlanning(bron, new Map([[55, 57], [57, 55]])), 57, globalId);
     assert.equal(lineOf(wissel, 90008), lineOf(bron, 90008));
     assert.match(lineOf(wissel, 55)!, /'Earthworks for extension'/);
-    assert(outputProblems(bron, wissel).some(detail => /#90008.*#55.*geen eenduidige identiteit/.test(detail)));
+    await assert.rejects(checkMergeOutput(wissel, input, source), (error: unknown) =>
+      error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));
   });
 }
 
 await check('uitvoercontrole accepteert een gedeelde GlobalId bij dezelfde interne taakidentiteit', async () => {
   const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
-  assert.deepEqual(outputProblems(bron, bron.slice()), []);
-  assert.deepEqual(outputProblems(bron, taakGuid(bron, 57, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1))), []);
-});
-
-await check('uitvoercontrole leest de interne taakidentiteit uit de herstelde pset zonder owner history', async () => {
-  const bron = encode(text('tests/fixtures/ifc-foreign/dubbele-globalids.ifc'));
   const opened = await openInStore(bron);
   const source = opened.store.getState().ifcSource!;
   const input = cloneDomain(opened.snapshot(opened.store));
-  const id = taskId(opened, 'Wand B bouwen');
-  assert.equal(source.stepRepairs?.internalTaskIds?.get('108'), id);
-  const saved = await save(opened);
-  assert.equal(lineOf(saved.bytes, 116), lineOf(bron, 116));
-  assert.match(decode(saved.bytes), /^#\d+=IFCPROPERTYSET\('[^']*',\$,'OPS_TaskIdentity',/m);
-  assert.equal(taskId(await openInStore(saved.bytes), 'Wand B bouwen'), id);
-  await checkMergeOutput(saved.bytes, input, source);
-
-  const index = scanForeignStep(saved.bytes);
-  const guids = new Set(Array.from({ length: index.count }, (_, i) => index.globalId(i)));
-  const ids = new Map([['104', taskId(opened, 'Wand A bouwen')]]);
-  const metIdentiteiten = encode(withLines(decode(saved.bytes), writeTaskIdentityRepairLines(ids, 91000, guids)));
-  const gedeeld = taakGuid(metIdentiteiten, 108, index.globalId(index.chunkOf('104')));
-  assert.deepEqual(outputProblems(gedeeld, gedeeld.slice()), []);
-  const token = `IFCTEXT(${ifcStr(id)})`;
-  assert(decode(gedeeld).includes(token));
-  const ongeldigeId = encode(decode(gedeeld).replace(token, `IFCTEXT(${ifcStr('x'.repeat(257))})`));
-  assert(outputProblems(ongeldigeId, ongeldigeId.slice()).some(detail => /#116.*#108.*geen eenduidige identiteit/.test(detail)));
+  await checkMergeOutput(bron.slice(), input, source);
+  await checkMergeOutput(taakGuid(bron, 57, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)), input, source);
 });
 
 await check('uitvoercontrole volgt canonieke doelen zonder GlobalId bij hernummering en herkent een ander doel', async () => {

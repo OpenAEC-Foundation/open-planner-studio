@@ -14,7 +14,6 @@ import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { writeIFC, writeIfcMergeLines, type WriteIFCInput, type WriterMergeIds } from '@/services/ifc/ifcWriter';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
-import type { IfcStepRepairs } from '@/services/ifc/planningRepairs';
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { planningIdentityInput } from '@/services/ifc/foreign/planningIdentity';
 import { orphanRowsWithoutId } from '@/services/ifc/foreign/sourceForm';
@@ -773,7 +772,6 @@ function latin1Bytes(s: string): Uint8Array {
 export interface BronKern {
   bytes: Uint8Array;
   classes: Uint8Array;
-  stepRepairs?: IfcStepRepairs;
 }
 
 export interface Oraakel2Resultaat {
@@ -1005,13 +1003,12 @@ export function rootGlobalId(index: StepIndex, r: number): string {
   return /^'[0-9A-Za-z_$]{22}'$/.test(gid) && /^(#\d+|\$)$/.test(args[1].trim()) ? gid.slice(1, -1) : '';
 }
 
-export function stepIdentiteiten(bytes: Uint8Array, index: StepIndex, hersteldeTaakGlobalIds?: ReadonlyMap<string, string>): string[] {
+export function stepIdentiteiten(bytes: Uint8Array, index: StepIndex): string[] {
   const id = new Array<string>(index.count).fill('');
   const staat = new Uint8Array(index.count);
   const bereken = (r: number): string => {
-    const type = index.type(r);
-    const gid = (type === 'IFCTASK' ? hersteldeTaakGlobalIds?.get(index.id(r)) : undefined) ?? rootGlobalId(index, r);
-    if (gid) return `G|${type}|${gid}`;
+    const gid = rootGlobalId(index, r);
+    if (gid) return `G|${index.type(r)}|${gid}`;
     const tekst = latin1(bytes.subarray(index.start(r), index.end(r))).replace(/^\s*#\d+\s*=\s*/, '').trimEnd()
       .replace(STEP_VERWIJZING, (stuk, nummer: string | undefined) => {
         if (nummer === undefined) return stuk;
@@ -1323,7 +1320,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const losgemaakt: string[] = [];
   const aangehecht: string[] = [];
   const herschikt: string[] = [];
-  const bronIds = stepIdentiteiten(bron.bytes, si, bron.stepRepairs?.globalIds);
+  const bronIds = stepIdentiteiten(bron.bytes, si);
   const uitIds = stepIdentiteiten(uitvoer, oi);
   const dood = gewisteSluiting(si, classes, verdween);
   const magWeg = (r: number) => dood[r] === 1 || regel.vervallen.has(Number(si.id(r)));
