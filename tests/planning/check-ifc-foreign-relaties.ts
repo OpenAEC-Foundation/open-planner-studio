@@ -107,8 +107,8 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
       assert.equal(verify(scanForeignStep(encode.encode(decode.decode(actual).replace(writtenRow, swapped)))), false,
         'Een relatie met het nieuwe type maar een ander argument is geen relatiebewijs.');
     } else {
-      assert.equal(await matchesPlacedPlanning(publicIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
-      assert.equal(await matchesPlacedPlanning(incomplete, omitted, opened, input, fast!.prepared.literalCalendarIds), false,
+      assert.equal(await matchesPlacedPlanning(publicIndex, actual, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds), true);
+      assert.equal(await matchesPlacedPlanning(incomplete, omitted, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds), false,
         'De oude relatie zonder de nieuwe vertraging krijgt geen plaatsingsbewijs.');
     }
   }
@@ -125,12 +125,13 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-let firstWorker = true;
+const ports: InProcessWorker[] = [];
 const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const instance = firstWorker ? port : new InProcessWorker();
-  firstWorker = false;
+  const instance = ports.length ? new InProcessWorker() : port;
+  ports.push(instance);
   return instance;
 } });
+const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const activation = await followActivation(app, worker);
 const tracker = new RecoveryDeltaTracker();
@@ -186,7 +187,23 @@ try {
   await app.getState().saveFile();
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'relations');
   assert.deepEqual(new Uint8Array(readFileSync(filepath)), expected.bytes);
-  console.log('OK relaties worker: hervatte bewerking en herstel uit de kandidaat met gescheurd opslagdoel');
+  const anchor = app.getState().tasks.find(t => !t.childIds.length)!;
+  app.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: anchor.id, where: 'below' } });
+  app.getState().setProject({ name: 'Bewaakte tussenstap' });
+  InProcessWorker.bareCandidates = true;
+  await app.getState().saveFile();
+  InProcessWorker.bareCandidates = false;
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
+  app.getState().removeSequence(app.getState().sequences[0].id);
+  const third = app.getState();
+  const thirdExpected = await prepareIfcWrite(buildWriteIFCInput(third, 'merge'), third.ifcSource!);
+  const asked = requestKinds().length;
+  await app.getState().saveFile();
+  assert.deepEqual(requestKinds().slice(asked), ['job'],
+    'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder relations-verzoek.');
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
+  assert.deepEqual((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).sequences, (await readIfcBytes(thirdExpected.bytes)).sequences);
+  console.log('OK relaties worker: hervatte bewerking en herstel uit de kandidaat met gescheurd opslagdoel, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;
   unregister();

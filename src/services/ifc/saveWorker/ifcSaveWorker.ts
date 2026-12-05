@@ -8,7 +8,7 @@ import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerificati
 import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
-import { taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import { proofCanWrite, proofCanWritePlanning, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -313,7 +313,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
             ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
           const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
-          if (intent) {
+          if (intent && proofCanWrite(intent, proof.index)) {
             answer = await t.ask(intent.kind === 'rename'
               ? { rename: { ...identity, edit: intent.edit } }
               : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
@@ -324,7 +324,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
               : { projectSettings: { ...identity, edit: intent.edit } },
               provenResult, { limitMs: timeoutMs(job), stop });
           }
-          if ((answer === undefined || answer === MIRROR_MISSING) && carriesPlanningStamp(job.source.bytes)) {
+          if ((answer === undefined || answer === MIRROR_MISSING) && carriesPlanningStamp(job.source.bytes)
+            && proofCanWritePlanning(proof.index)) {
             answer = await t.ask({ planning: { ...identity, input: job.input } }, provenResult, { limitMs: timeoutMs(job), stop });
           }
         }

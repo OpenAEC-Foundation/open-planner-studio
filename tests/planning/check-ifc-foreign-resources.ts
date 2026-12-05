@@ -92,8 +92,8 @@ for (const scenario of ['resource-tarief', 'resource-nieuw', 'resource-wissen', 
     const written = decode.decode(actual);
     assert.equal(written.split('49.75').length, 2);
     const omitted = encode.encode(written.replace('49.75', '25'));
-    assert.equal(await matchesPlacedPlanning(actualIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds), false,
+    assert.equal(await matchesPlacedPlanning(actualIndex, actual, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds), true);
+    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds), false,
       'Het oude toewijzingstarief mag niet onder het nieuwe resource-bewijs staan.');
   }
   assert.equal(actualIndex.count, expectedIndex.count, scenario);
@@ -133,12 +133,13 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-let firstWorker = true;
+const ports: InProcessWorker[] = [];
 const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const instance = firstWorker ? port : new InProcessWorker();
-  firstWorker = false;
+  const instance = ports.length ? new InProcessWorker() : port;
+  ports.push(instance);
   return instance;
 } });
+const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const activation = await followActivation(store, worker);
 const tracker = new RecoveryDeltaTracker();
@@ -186,7 +187,21 @@ try {
   await store.getState().saveFile();
   assert.equal(store.getState().ifcSource?.renameProof?.checked, 'resources');
   assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).resources.find(item => item.id === cost.id)?.name, 'Bewaarde kosten');
-  console.log('OK resources worker: twee bewezen opslagacties en herstel met een afgeknot doel');
+  const anchor = store.getState().tasks.find(t => !t.childIds.length)!;
+  store.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: anchor.id, where: 'below' } });
+  store.getState().setProject({ name: 'Bewaakte tussenstap' });
+  InProcessWorker.bareCandidates = true;
+  await store.getState().saveFile();
+  InProcessWorker.bareCandidates = false;
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
+  store.getState().updateResource(cost.id, { name: 'Na de bewaakte opslag' });
+  const asked = requestKinds().length;
+  await store.getState().saveFile();
+  assert.deepEqual(requestKinds().slice(asked), ['job'],
+    'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder resources-verzoek.');
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
+  assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).resources.find(item => item.id === cost.id)?.name, 'Na de bewaakte opslag');
+  console.log('OK resources worker: twee bewezen opslagacties en herstel met een afgeknot doel, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;
   unregister();
