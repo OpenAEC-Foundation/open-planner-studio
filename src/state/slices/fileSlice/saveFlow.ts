@@ -327,6 +327,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const replaceOwnHandle = async (
     documentId: string, state: AppState, prepared: PreparedIfcWrite, write: IfcOutput,
     ref: Extract<FileRef, { kind: 'handle' }>, failureNoticeKey: string, mayStage?: () => Promise<boolean>,
+    notify: AppState['notify'] = notice => get().notify(notice),
   ): Promise<boolean> => {
     let committed = false;
     const commit = (candidate = prepared) => { committed = commitSavedDocument(snapshotContent(state), state, undefined, candidate, false, null, localTargetName(ref)); };
@@ -335,17 +336,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         documentId, ref, prepared, source: state.ifcSource!.bytes,
         ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         mayStage,
-        stopBeforeWrite: () => refuseChangedDocumentWrite(state, write),
-        refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
+        stopBeforeWrite: () => refuseChangedDocumentWrite(state, write, false, notify),
+        refuseBeforePlace: () => refuseChangedDocumentWrite(state, write, false, notify),
         commit: prepared.finishAfterPlacement ? () => prepared.finishAfterPlacement!().then(commit) : commit,
       });
       if (result.code === 'replaced') return committed;
-      if (result.code === 'not-recorded') get().notify(IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE);
-      else if (result.code === 'target-changed') get().notify(ownTargetContentNotice(result.content));
+      if (result.code === 'not-recorded') notify(IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE);
+      else if (result.code === 'target-changed') notify(ownTargetContentNotice(result.content));
       return false;
     } catch (err) {
       console.error('Save failed:', err);
-      get().notify({
+      notify({
         severity: 'error', messageKey: 'notifications.ifcForeignReplaceFailed',
         detail: saveErrorDetail(err instanceof ByteWriteError && err.cause !== undefined ? err.cause : err),
         dedupeKey: failureNoticeKey, replaceOnDedupe: true,
@@ -696,7 +697,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             const target = await ownBrowserTarget;
             if (!target) denied = true;
             return target?.content === 'same' && !await documentTargetCheck(state, write, true)(ref);
-          });
+          }, hold);
           return [outcome, denied ? undefined : placed] as const;
         })
         : undefined;
@@ -705,6 +706,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         earlyBrowserTarget = ownBrowserTarget && await ownBrowserTarget;
       } catch (error) {
         speculation!.abort();
+        if (placementStarted) await placing;
         throw error;
       }
       if (earlyBrowserTarget && earlyBrowserTarget.content !== 'same') {
