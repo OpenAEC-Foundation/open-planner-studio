@@ -24,7 +24,6 @@ export interface ForeignCase {
 }
 
 export const OLD_TASK_NAME = String.raw`Set up \X2\00E9\X0\ site`;
-export const OLD_TASK_READ = 'Set up \u00e9 site';
 export const SCANNER_ID_LIMIT = 2147483648;
 
 const BOM = Buffer.from([0xef, 0xbb, 0xbf]);

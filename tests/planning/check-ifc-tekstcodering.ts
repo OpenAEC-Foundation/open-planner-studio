@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openIfc, openIfcBytes } from '@/core';
+import { IfcForeignOpenError, readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
+import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { stepTextCoding, type StepTextCoding } from '@/services/ifc/stepTextCoding';
+import { cloneDomain } from './ifcMergeKern';
+import { openInStore } from './ifcAppRoute';
+import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+installDeterminism();
+const text = (name: string) => readFileSync(join(root, name), 'utf8');
+const encode = (content: string) => new TextEncoder().encode(content);
+const withLines = (content: string, lines: readonly string[]) => {
+  const end = content.lastIndexOf('ENDSEC;');
+  return content.slice(0, end) + lines.join('\n') + '\n' + content.slice(end);
+};
+const swap = (content: string, from: string, to: string) => {
+  assert(content.includes(from), `de bron bevat ${from}`);
+  return content.replace(from, () => to);
+};
+
+let passed = 0, failed = 0;
+async function check(label: string, run: () => Promise<void>) {
+  try { await run(); passed++; console.log(`OK ${label}`); }
+  catch (error) { failed++; console.error(`XX ${label}`, error); }
+}
+
+type Opened = Awaited<ReturnType<typeof openInStore>>;
+const FLAGS = [false, true] as const;
+const flagName = (on: boolean) => (on ? 'aan' : 'uit');
+const open = (bytes: Uint8Array, foreign: boolean) => openInStore(bytes, 'plan.ifc', { ifcForeignContent: foreign });
+const saveAs = async (o: Opened) => {
+  const source = o.store.getState().ifcSource;
+  return source ? (await prepareIfcWrite(cloneDomain(o.snapshot(o.store)), source)).bytes : encode(writeIFC(cloneDomain(o.snapshot(o.store))));
+};
+const readingNotices = (o: Opened) => o.store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcTextReadings');
+const texts = (o: Opened) => {
+  const s = o.store.getState();
+  return {
+    project: [s.project.name, s.project.description ?? ''],
+    tasks: s.tasks.map(t => [t.name, t.description ?? '']),
+    resources: s.resources.map(r => r.name),
+    calendars: [s.calendar, ...s.calendars].map(c => c.name),
+  };
+};
+
+const OPS_01_TAIL = "'Open Planner Studio 0.1','Open Planner Studio','');";
+const VILLA = text('tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc');
+const VOORBEELD = text('tests/planning/fixtures/tekstcodering/v2026.9.0-voorbeeld-10-villa-wassenaar.ifc');
+const NIEUW = text('tests/planning/fixtures/oude-tags/v2026.43.0-10-villa-wassenaar.ifc');
+const SHARE = String.raw`\\server\share\tekening.pdf`;
+const SHARE_STANDARD = String.raw`\server\share\tekening.pdf`;
+const PAD_S = String.raw`C:\S\ `;
+const BOMEN = "#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','$'";
+const START = "#46=IFCTASK('ujR1g$1P1htzNPkXgryZrv',#6,'Start bouw','$'";
+const BOMEN_SHARE = `#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','${SHARE}'`;
+const RONDE_15_SHARE = swap(VILLA, BOMEN, BOMEN_SHARE);
+const RONDE_15 = swap(RONDE_15_SHARE, START, `#46=IFCTASK('ujR1g$1P1htzNPkXgryZrv',#6,'Start bouw','${PAD_S}'`);
+const descriptionOf = (o: Opened, name: string) => o.store.getState().tasks.find(t => t.name.startsWith(name))?.description;
+const otherHeader = (content: string) => swap(content, OPS_01_TAIL, "'Autodesk Revit 2026','Autodesk Revit','');");
+
+const SIGNALS: ReadonlyArray<readonly [string, string, StepTextCoding]> = [
+  ['v2026.7.7 zoals de writer hem schreef', VILLA, 'ops-0.1'],
+  ['voorbeeld uit public/examples van v2026.9.0', VOORBEELD, 'ops-0.1'],
+  ['0.2-bestand van v2026.43.0', NIEUW, 'standaard'],
+  ['0.1 met een losse IFCPROPERTYSET zonder applicatie (aanvaard: leest letterlijk)', withLines(VILLA,
+    ["#9001=IFCPROPERTYSINGLEVALUE('Bron',$,IFCLABEL('extern'),$);"]), 'ops-0.1'],
+  ['0.1 met IFCAPPLICATION alleen in commentaar', withLines(VILLA, ["/* #9001=IFCAPPLICATION(#4,'1.0','Ander','ANDER'); */"]), 'ops-0.1'],
+  ['0.1 met IFCAPPLICATION alleen in een tekst', swap(VILLA, BOMEN,
+    "#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','#9=IFCAPPLICATION(#4,''1.0'',''X'',''X'');'"), 'ops-0.1'],
+  ['0.1 met een applicatie van een ander programma', withLines(VILLA, ["#9001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]), 'gemengd'],
+  ['0.1 met een tweede 0.1-applicatie', withLines(VILLA, ["#9001=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');"]), 'gemengd'],
+  ['0.1 met een 0.2-applicatie', withLines(VILLA, ["#9001=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');"]), 'gemengd'],
+  ['0.1-inhoud onder de FILE_NAME van een ander programma', otherHeader(VILLA), 'gemengd'],
+  ['0.1 zonder FILE_NAME-staart', swap(VILLA, OPS_01_TAIL, "'Open Planner Studio 0.1','Open Planner Studio');"), 'gemengd'],
+  ['0.1 met een wand', withLines(VILLA, ["#9001=IFCWALL('0abcdefghijkmnopqrstuv',$,'Wand',$,$,$,$,$,$);"]), 'gemengd'],
+  ['0.1 met een C:\\S\\-tekst waarvan de grens per lezing verschilt', swap(VILLA, BOMEN,
+    String.raw`#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','C:\S\'`), 'ops-0.1'],
+];
+
+await check('classificatie: elk signaal geeft de verwachte codering, via tekst en via bytes gelijk', async () => {
+  for (const [label, content, want] of SIGNALS) {
+    assert.equal(stepTextCoding(content), want, `${label} (tekst)`);
+    assert.equal(stepTextCoding(encode(content)), want, `${label} (bytes)`);
+  }
+});
+
+await check('classificatie: de IFCAPPLICATION na een letterlijk afgesloten C:\\S\\-tekst is in de letterlijke lezing code, dus gemengd', async () => {
+  const content = withLines(VILLA, [String.raw`#9001=IFCPROPERTYSINGLEVALUE('Pad',$,IFCTEXT('C:\S\'),$);#9002=IFCAPPLICATION(#4,'1.0','Ander','ANDER');`]);
+  assert.equal(stepTextCoding(content), 'gemengd');
+  assert.equal(stepTextCoding(encode(content)), 'gemengd');
+});
+
+await check('classificatie: alle oude-tags-fixtures volgen hun IFCAPPLICATION-versie', async () => {
+  for (const name of ['v2026.7.2-woongebouw-nieuwbouw', 'v2026.7.7-urentaak-10-villa-wassenaar', 'v2026.7.12-data-showcase-verbouwing-eengezinswoning',
+    'v2026.7.12-ohara-showcase-verbouwing-eengezinswoning', 'v2026.9.0-10-villa-wassenaar', 'v2026.9.0-17-cijfers-10-villa-wassenaar',
+    'v2026.9.0-urentaak-10-villa-wassenaar', 'main-df9eafc7d-woongebouw-nieuwbouw']) {
+    assert.equal(stepTextCoding(text(`tests/planning/fixtures/oude-tags/${name}.ifc`)), 'ops-0.1', name);
+  }
+  for (const name of ['v2026.43.0-10-villa-wassenaar', 'v2026.43.0-halve-dag-10-villa-wassenaar', 'v2026.43.0-urentaak-10-villa-wassenaar']) {
+    assert.equal(stepTextCoding(text(`tests/planning/fixtures/oude-tags/${name}.ifc`)), 'standaard', name);
+  }
+});
+
+for (const foreign of FLAGS) {
+  await check(`ronde 15: v2026.7.7 met een netwerkpad en C:\\S\\, flag ${flagName(foreign)}: openen, hernoemen, Opslaan als en heropenen houden de tekst`, async () => {
+    const opened = await open(encode(RONDE_15), foreign);
+    assert.deepEqual([descriptionOf(opened, 'Bomen beschermen'), descriptionOf(opened, 'Start bouw')], [SHARE, PAD_S], 'na openen: letterlijk');
+    assert(!opened.store.getState().ifcSource, 'een puur 0.1-bestand krijgt geen bron');
+    assert.deepEqual(readingNotices(opened), [], 'geen melding');
+    const id = opened.store.getState().tasks.find(t => t.name === 'Bomen beschermen')!.id;
+    opened.store.getState().updateTask(id, { name: 'Bomen beschermen R' });
+    const first = await saveAs(opened);
+    assert.equal(stepTextCoding(first), 'standaard', 'de kopie is 0.2');
+    for (const flag of FLAGS) {
+      const back = await open(first, flag);
+      assert.deepEqual([descriptionOf(back, 'Bomen beschermen R'), descriptionOf(back, 'Start bouw')], [SHARE, PAD_S],
+        `na Opslaan als en heropenen met de flag ${flagName(flag)}`);
+      assert.deepEqual(readingNotices(back), [], `geen melding na heropenen met de flag ${flagName(flag)}`);
+      const second = await saveAs(back);
+      const again = await open(second, flag);
+      assert.deepEqual([descriptionOf(again, 'Bomen beschermen R'), descriptionOf(again, 'Start bouw')], [SHARE, PAD_S],
+        `na een tweede opslag met de flag ${flagName(flag)}`);
+    }
+  });
+}
+
+await check('ronde 15: de kern leest het pure 0.1-bestand letterlijk, via tekst en bytes, zonder waarschuwing', async () => {
+  for (const doc of [await openIfc(RONDE_15), await openIfcBytes(encode(RONDE_15))]) {
+    assert.equal(doc.openWarnings.some(w => w.code === 'OPS_01_TEXT_AMBIGUOUS'), false);
+    const back = readIFC(doc.toIfc());
+    assert.deepEqual([back.tasks.find(t => t.name === 'Bomen beschermen')?.description, back.tasks.find(t => t.name === 'Start bouw')?.description],
+      [SHARE, PAD_S]);
+  }
+});
+
+for (const foreign of FLAGS) {
+  await check(`voorbeeld uit public/examples van v2026.9.0, flag ${flagName(foreign)}: elke tekst blijft gelijk na openen, hernoemen, opslaan en heropenen`, async () => {
+    assert.equal(stepTextCoding(VOORBEELD), 'ops-0.1');
+    const opened = await open(encode(VOORBEELD), foreign);
+    const before = texts(opened);
+    assert(before.calendars.length > 0 && before.tasks.length > 10, 'het voorbeeld heeft taken en kalenders');
+    const sourceTexts = new Set([...VOORBEELD.matchAll(/'((?:[^']|'')*)'/g)].map(m => m[1].replace(/''/g, "'")));
+    for (const [name, description] of before.tasks) assert(sourceTexts.has(name) && (description === '' || sourceTexts.has(description)), `letterlijk: ${name}`);
+    assert.deepEqual(readingNotices(opened), []);
+    const first = opened.store.getState().tasks[1];
+    opened.store.getState().updateTask(first.id, { name: `${first.name} R` });
+    const renamed = texts(opened);
+    const saved = await saveAs(opened);
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      assert.deepEqual(texts(back), renamed, `heropend met de flag ${flagName(flag)}`);
+      assert.deepEqual(texts(await open(await saveAs(back), flag)), renamed, `na een tweede opslag met de flag ${flagName(flag)}`);
+    }
+  });
+}
+
+const GEMENGD = otherHeader(RONDE_15_SHARE);
+const GEMENGD_PAD = otherHeader(RONDE_15);
+const WANT_READINGS = [
+  { record: '#44', field: 4, standard: SHARE_STANDARD, literal: SHARE },
+];
+for (const foreign of FLAGS) {
+  await check(`gemengd: 0.1-inhoud onder de kop van een ander programma, flag ${flagName(foreign)}: standaard lezen en een melding per afwijkende tekst`, async () => {
+    assert.equal(stepTextCoding(GEMENGD), 'gemengd');
+    const parsed = readIFC(GEMENGD);
+    assert.deepEqual(parsed.ifcTextReadings, WANT_READINGS, 'de lezer noemt #44 met beide lezingen');
+    const opened = await open(encode(GEMENGD), foreign);
+    assert.equal(descriptionOf(opened, 'Bomen beschermen'), SHARE_STANDARD, 'standaard STEP');
+    const notices = readingNotices(opened);
+    assert.equal(notices.length, 1, 'één melding');
+    assert.deepEqual([notices[0].severity, notices[0].sticky, notices[0].params?.count], ['info', true, 1]);
+    assert.deepEqual(notices[0].detailLines?.map(l => l.params), WANT_READINGS);
+  });
+}
+
+await check('gemengd: de kern geeft OPS_01_TEXT_AMBIGUOUS met het record en beide lezingen, via tekst en bytes', async () => {
+  const content = GEMENGD;
+  for (const doc of [await openIfc(content), await openIfcBytes(encode(content))]) {
+    const warnings = doc.openWarnings.filter(w => w.code === 'OPS_01_TEXT_AMBIGUOUS');
+    assert.deepEqual(warnings, [{ code: 'OPS_01_TEXT_AMBIGUOUS', ids: ['#44'],
+      detail: `#44 4: ${JSON.stringify(SHARE_STANDARD)} / ${JSON.stringify(SHARE)}` }]);
+    assert.deepEqual(doc.schedule().warnings.filter(w => w.code === 'OPS_01_TEXT_AMBIGUOUS'), warnings, 'schedule() houdt de waarschuwing');
+  }
+});
+
+await check('gemengd met C:\\S\\ : de lezer leest standaard en noemt ook die afwijkende tekst', async () => {
+  const parsed = readIFC(GEMENGD_PAD);
+  assert((parsed.ifcTextReadings ?? []).some(r => r.record === '#46' && r.literal.includes(PAD_S)), JSON.stringify(parsed.ifcTextReadings));
+});
+
+for (const foreign of FLAGS) {
+  await check(`0.2: v2026.43.0 met een backslash, flag ${flagName(foreign)}: standaard, geen melding, gelijk aan de lezer zonder classificatie`, async () => {
+    const content = swap(NIEUW, "'Protect trees',$,", `'Protect trees','${SHARE}',`);
+    assert.equal(stepTextCoding(content), 'standaard');
+    const parsed = readIFC(content);
+    assert.equal(parsed.ifcTextReadings, undefined);
+    assert.equal(parsed.tasks.find(t => t.name === 'Protect trees')?.description, SHARE_STANDARD);
+    const opened = await open(encode(content), foreign);
+    assert.equal(descriptionOf(opened, 'Protect trees'), SHARE_STANDARD);
+    assert.deepEqual(readingNotices(opened), []);
+  });
+}
+
+await check('ronde 14: de terugval te-groot leest het pure 0.1-bestand letterlijk en het gemengde standaard, met dezelfde lezingen', async () => {
+  const pure = await readIfcBytesDetailed(encode(RONDE_15), {}, { maxBytes: 1000 });
+  assert.equal(pure.fallback?.kind, 'te-groot');
+  assert.deepEqual([pure.result.tasks.find(t => t.name === 'Bomen beschermen')?.description, pure.result.ifcTextReadings], [SHARE, undefined]);
+  const mixed = await readIfcBytesDetailed(encode(GEMENGD), {}, { maxBytes: 1000 });
+  assert.equal(mixed.fallback?.kind, 'te-groot');
+  assert.deepEqual([mixed.result.tasks.find(t => t.name === 'Bomen beschermen')?.description, mixed.result.ifcTextReadings], [SHARE_STANDARD, WANT_READINGS]);
+  const direct = await readIfcBytesDetailed(encode(RONDE_15));
+  assert.deepEqual([direct.fallback?.kind, direct.result.tasks.find(t => t.name === 'Bomen beschermen')?.description], ['ops-0.1', SHARE]);
+});
+
+const GROOT_ID = withLines(RONDE_15, ["#2147483648=IFCORGANIZATION($,'Losse organisatie',$,$,$);"]);
+await check('ronde 14: een id boven de scannergrens in een puur 0.1-bestand weigert met de flag getypeerd op de scanner en leest zonder flag letterlijk', async () => {
+  assert.equal(stepTextCoding(GROOT_ID), 'ops-0.1');
+  await assert.rejects(readIfcBytesDetailed(encode(GROOT_ID)), (e: unknown) => e instanceof IfcForeignOpenError && e.fallback.kind === 'scanner');
+  await assert.rejects(open(encode(GROOT_ID), true), (e: unknown) => e instanceof IfcForeignOpenError);
+  const opened = await open(encode(GROOT_ID), false);
+  assert.deepEqual([descriptionOf(opened, 'Bomen beschermen'), descriptionOf(opened, 'Start bouw')], [SHARE, PAD_S]);
+});
+
+const EIGENAAR = withLines(swap(RONDE_15_SHARE, BOMEN_SHARE, BOMEN_SHARE.replace(',#6,', ',#9003,')), [
+  "#9001=IFCORGANIZATION($,'Autodesk',$,$,$);", "#9002=IFCAPPLICATION(#9001,'2026','Revit','REVIT');",
+  '#9003=IFCOWNERHISTORY(#3,#9002,$,.ADDED.,$,$,$,1);']);
+for (const foreign of FLAGS) {
+  await check(`ronde 14: een Revit-eigenaar op het letterlijke record #44, flag ${flagName(foreign)}: gemengd, standaard gelezen, #44 in de melding`, async () => {
+    const content = EIGENAAR;
+    assert.equal(stepTextCoding(content), 'gemengd');
+    const opened = await open(encode(content), foreign);
+    assert.equal(descriptionOf(opened, 'Bomen beschermen'), SHARE_STANDARD);
+    assert.deepEqual(readingNotices(opened)[0]?.detailLines?.map(l => l.params), WANT_READINGS);
+    const saved = await saveAs(opened);
+    for (const flag of FLAGS) assert.equal(descriptionOf(await open(saved, flag), 'Bomen beschermen'), SHARE_STANDARD, `heropend met de flag ${flagName(flag)}`);
+  });
+}
+
+console.log(`\n${passed} geslaagd, ${failed} mislukt`);
+if (failed > 0) process.exit(1);
+checkVoltooid();

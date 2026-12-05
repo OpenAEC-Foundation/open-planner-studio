@@ -252,6 +252,8 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignOpenLarge'
   | 'notifications.ifc2x3PlanningOnly'
   | 'notifications.ifcUnreadableJson'
+  | 'notifications.ifcTextReadings'
+  | 'notifications.ifcTextReadingLine'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
   | 'notifications.ifcForeignSourceMissingFlagOff'

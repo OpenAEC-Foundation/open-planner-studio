@@ -1335,7 +1335,7 @@ for (const [owner, maker] of [
   ...ownerVariants.map(owner => [owner, 'Externe planner'] as const),
   ...ownerVariants.map(owner => [owner, 'OPS 0.1'] as const),
 ]) {
-  await check('gewone handle Ctrl+S leest elke tekst in een OPS 0.1-bestand als gewone STEP: ' + owner + ', maker ' + maker, async () => {
+  await check('gewone handle Ctrl+S leest elke tekst in een OPS 0.1-bestand volgens de codering van het bestand: ' + owner + ', maker ' + maker, async () => {
     const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
     const pathTitle = "Pad \\X2\\0042\\X0\\";
     const shownPath = 'Pad B';
@@ -1389,8 +1389,10 @@ for (const [owner, maker] of [
       assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
       const reopened = await open();
       assert.equal(reopened.getState().project.description, description);
-      assert.deepEqual([before, namesOf(reopened)].map(names => [names.includes(shownPath), names.includes(shownTitle)]),
-        [[true, true], [true, true]], 'elke titel leest gewone STEP, bij openen en na Ctrl+S');
+      const pure = ownerRef === '$';
+      const want = pure ? [pathTitle, literalTitle] : [shownPath, shownTitle];
+      assert.deepEqual([before, namesOf(reopened)].map(names => want.map(title => names.includes(title))),
+        [[true, true], [true, true]], pure ? 'puur 0.1: elke titel letterlijk, bij openen en na Ctrl+S' : 'gemengd: elke titel gewone STEP, bij openen en na Ctrl+S');
     } finally { handleFiles.delete(name); }
   });
 }
@@ -1427,7 +1429,7 @@ await check('gewone handle Ctrl+S bewaart alle taken voorbij ENDSEC met spatie',
     const reopened = (await open()).getState();
     assert.equal(reopened.project.description, description);
     assert.deepEqual([before.length, reopened.tasks.length], [260, 260], 'alle taken bij openen en na Ctrl+S');
-    assert(before.includes('Path C:§') && before.includes('Second C:§'));
+    assert(before.includes(earlyTitle) && before.includes(lateTitle), 'puur 0.1: de titels letterlijk, zoals main');
     assert.deepEqual(reopened.tasks.map(task => task.name), before);
   } finally { handleFiles.delete(name); }
 });

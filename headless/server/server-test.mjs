@@ -71,7 +71,10 @@ const health = async (port) => (await fetch(`http://127.0.0.1:${port}/healthz`))
 
 const example = readFileSync(join(here, '..', '..', 'examples', '01-grachtenpand-amsterdam.ifc'), 'utf8');
 const markerIfc = readFileSync(join(here, 'fixtures', 'log-marker.ifc'), 'utf8');
-const oldOpsIfc = readFileSync(join(here, '..', '..', 'tests', 'planning', 'fixtures', 'h7-kalender-oude-writer.ifc'), 'utf8');
+const pureOldOpsIfc = readFileSync(join(here, '..', '..', 'tests', 'planning', 'fixtures', 'h7-kalender-oude-writer.ifc'), 'utf8');
+const oldOpsIfc = pureOldOpsIfc.replace(/\nENDSEC;\s*END-ISO-10303-21;/,
+  "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;");
+ok('0 de gemengde OPS 0.1-fixture voegt een applicatie toe', oldOpsIfc !== pureOldOpsIfc);
 ok('0 de fixture bevat het merkteken', markerIfc.includes(MARKER));
 
 const srv = startServer();
@@ -145,9 +148,17 @@ try {
   });
   const oldOpsBody = await oldOps.json();
   const unreadable = oldOpsBody.warnings?.filter((w) => w.code === 'OPS_JSON_UNREADABLE');
-  ok('4d een OPS 0.1-bestand meldt de onleesbare LibraryOrigin met kalender-id en naam', oldOps.status === 200
+  ok('4d een gemengd OPS 0.1-bestand meldt de onleesbare LibraryOrigin met kalender-id en naam', oldOps.status === 200
     && unreadable?.length === 1 && unreadable[0].ids.length === 1 && unreadable[0].detail === 'Bouwkalender NL (LibraryOrigin)',
     `${oldOps.status} ${JSON.stringify(unreadable)}`);
+  ok('4d het gemengde bestand meldt ook de afwijkend gelezen teksten', oldOpsBody.warnings?.some((w) => w.code === 'OPS_01_TEXT_AMBIGUOUS'),
+    JSON.stringify(oldOpsBody.warnings));
+  const pureOps = await fetch(`http://127.0.0.1:${port}/v1/schedule`, {
+    method: 'POST', body: pureOldOpsIfc, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/x-step' },
+  });
+  const pureOpsBody = await pureOps.json();
+  ok('4d een puur OPS 0.1-bestand leest letterlijk, zonder die twee waarschuwingen', pureOps.status === 200
+    && !pureOpsBody.warnings?.some((w) => w.code === 'OPS_JSON_UNREADABLE' || w.code === 'OPS_01_TEXT_AMBIGUOUS'), JSON.stringify(pureOpsBody.warnings));
   ok('4e de merkteken-fixture meldt dat niet', !firstBody.warnings?.some((w) => w.code === 'OPS_JSON_UNREADABLE'));
 
   const t0 = Date.now();

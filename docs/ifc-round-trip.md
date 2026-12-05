@@ -630,6 +630,57 @@ kapotte huidige IFC4X3_ADD2-koppen, CRLF en afwijkende velden weigeren daar voor
 in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
 (knownbug 1061). De lexer, parseSTEP en de overige leesregels zijn hiervoor niet veranderd.
 
+## Tekstcodering per bestand
+
+Eigenaarsbesluit 5 (5 december 2026): één regel per bestand, niet per record.
+
+1. **Puur OPS 0.1:** tekst leest letterlijk, precies zoals main. Opslaan verandert geen tekst; openen, hernoemen,
+   opslaan en heropenen houden elke tekst gelijk.
+2. **OPS 0.2 of een ander programma:** lezen volgens de IFC-norm (ISO 10303-21).
+3. **Gemengd** (0.1-inhoud die ook door een ander programma ging): lezen volgens de norm, met een zichtbare melding
+   die elke tekst noemt waarvan de letterlijke en de normlezing verschillen (record, veld, beide lezingen). De melding
+   gaat door het ene meldingenkanaal (`notifications.ifcTextReadings`); MCP noemt dezelfde teksten in de `notice` van
+   `planner_import_schedule`, de headless kern en de HTTP-API geven `OPS_01_TEXT_AMBIGUOUS` in `openWarnings`.
+
+**Bewijs uit git.** De writer schreef van de eerste release (`7eac06470`, 12 februari 2026) tot `283f5de52`
+(28 september 2026) tekst letterlijk: `'` als `''`, een backslash als zichzelf, niet-ASCII rauw, met
+`IFCAPPLICATION(#n,'0.1','Open Planner Studio','OPS')`. Vanaf `283f5de52` codeert hij volgens de norm en schrijft hij
+`'0.2'` (`OPS_APP_VERSION`). De FILE_NAME-staart `'Open Planner Studio 0.1','Open Planner Studio','');` schreef elke
+versie, ook de huidige; ze bewijst alleen dat OPS de kop schreef, niet welke codering. Een kop die een ander programma
+opnieuw schreef, heeft die staart niet meer.
+
+**De indeling** (`stepTextCoding` in `src/services/ifc/stepTextCoding.ts`, één keer per bestand; de lezer, de bytes-route,
+de terugval en de doelcontrole gebruiken dezelfde uitkomst):
+
+1. Zoek elk record `#n=IFCAPPLICATION(`. Heeft geen ervan versie `'0.1'` met identificatie `'OPS'`: `standaard`.
+2. Een kop telt als OPS 0.1-kop als de FILE_NAME-staart vóór de eerste applicatie staat. Vanaf daar (zonder die staart
+   vanaf het begin) lexen we het bestand twee keer: met de normgrenzen en met de letterlijke grenzen. Een applicatie telt
+   als ze in een van beide lezingen code is (niet in een string of commentaar). Telt geen 0.1-applicatie: `standaard`.
+3. `ops-0.1` als er een OPS 0.1-kop is, precies één applicatie telt (de 0.1) en de letterlijke lezing geen type uit het
+   gebouwmodel (`IFC_BUILDING_MODEL_TYPES`) als code ziet. Anders `gemengd`.
+
+Een puur 0.1-bestand krijgt in de bytes-route nooit een `ifcSource`: het opent via de gewone lezer (terugval `ops-0.1`),
+de scan draait op de omgezette bytes (`standardStepBytes`), en ziet die een vreemd deel of weigert hij, dan weigert
+openen met de flag getypeerd. Zonder flag opent het zoals op main. De merge en de verliescontrole zien zo alleen
+gewone STEP.
+
+**Twijfelgevallen, elk als geval in `check-ifc-tekstcodering.ts`:**
+
+- Een record van een ander programma zonder eigen `IFCAPPLICATION` (bijv. een losse pset) laat het bestand `ops-0.1`;
+  zijn tekst leest letterlijk. Alleen een gebouwmodeltype maakt zo'n bestand `gemengd`.
+- Een `IFCAPPLICATION` die alleen in commentaar of in een tekst staat, telt niet.
+- Een `IFCAPPLICATION` die alleen in de letterlijke lezing code is (achter `'C:\S\'`, dat in de norm de string niet
+  sluit), telt wel: `gemengd`.
+- Een tweede 0.1-applicatie, een 0.2-applicatie naast de 0.1, of een applicatie van een ander programma: `gemengd`.
+- Een kop zonder de staart (door een ander programma opnieuw geschreven, of kapot): `gemengd`.
+- Een wand die alleen de letterlijke lezing als code ziet: `gemengd`; de normlezing ziet hem in een string.
+- Na opslaan met de flag en een merge van een gemengd bestand meldt heropenen dezelfde teksten opnieuw, zolang het
+  vreemde deel ze draagt.
+
+**Gevolgen naast main.** Een puur 0.1-bestand met een vreemd deel (de twee oude woongebouw-voorbeelden, C 6 en V 7)
+weigert met de flag te openen, waar de bytes-route het eerder bewaarde; zonder flag opent het als op main. Onleesbare
+OPS-JSON (`OPS_JSON_UNREADABLE`) komt alleen nog in een gemengd bestand voor.
+
 ## Wat dit niet dekt
 
 - **De CSV-, MS Project- en P6-adapters.** Dat zijn import/export-adapters, geen opslagformaat; ze

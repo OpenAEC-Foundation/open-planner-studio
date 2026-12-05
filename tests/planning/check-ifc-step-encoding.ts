@@ -54,8 +54,8 @@ const legacy = writeIFC(buildWriteIFCInput(S(), 'planOnly'))
   .replace("'PLAATSHOUDER'", "'C:\\temp\\né ''t'")
   .split('BASISHOUDER').join('a\\\\b');
 const oldBack = readIFC(legacy);
-eq('OPS 0.1-bestand: taaknaam leest gewone STEP', oldBack.tasks.find((t) => t.id === oldId)?.name, "C:\\temp\\né 't");
-eq('OPS 0.1-bestand: JSON leest gewone STEP', oldBack.baselines?.map((b) => b.name), ['a\b']);
+eq('puur OPS 0.1-bestand: letterlijke taaknaam', oldBack.tasks.find((t) => t.id === oldId)?.name, "C:\\temp\\né 't");
+eq('puur OPS 0.1-bestand: JSON met backslash intact', oldBack.baselines?.map((b) => b.name), ['a\\b']);
 
 const foreign = text
   .replace("'Open Planner Studio','OPS'", "'Ander Pakket','XYZ'")
@@ -117,8 +117,11 @@ eq('ander pakket met OPS_-psets: projectnaam gedecodeerd', foreignOpsPsetBack.pr
     "#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',$,'Bouwplaats inrichten','Hekken \\X2\\2014\\X0\\ poort'");
   const losseApp = zonderHistory.replace('ENDSEC;\nEND-ISO', "#9001=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');\nENDSEC;\nEND-ISO");
   const omschrijving = (text: string, name: string) => readIFC(text).tasks.find(t => t.name === name)?.description;
-  eq('v2026.7.7 zonder history: omschrijving leest gewone STEP', omschrijving(zonderHistory, 'Bouwplaats inrichten'), 'Hekken \u2014 poort');
-  eq('v2026.7.7 met losse 0.2-applicatie: omschrijving leest gewone STEP', omschrijving(losseApp, 'Bouwplaats inrichten'), 'Hekken \u2014 poort');
+  eq('v2026.7.7 zonder history, puur 0.1: omschrijving leest letterlijk', omschrijving(zonderHistory, 'Bouwplaats inrichten'), 'Hekken \\X2\\2014\\X0\\ poort');
+  eq('v2026.7.7 met losse 0.2-applicatie, gemengd: omschrijving leest gewone STEP', omschrijving(losseApp, 'Bouwplaats inrichten'), 'Hekken \u2014 poort');
+  eq('gemengd: het lezen meldt de tekst met beide lezingen', readIFC(losseApp).ifcTextReadings,
+    [{ record: '#42', field: 4, standard: 'Hekken \u2014 poort', literal: 'Hekken \\X2\\2014\\X0\\ poort' }]);
+  eq('puur 0.1: het lezen meldt niets', readIFC(zonderHistory).ifcTextReadings, undefined);
   const gemengd = losseApp
     .replace("#9001=IFCAPPLICATION", "#9002=IFCOWNERHISTORY(#3,#9001,$,.ADDED.,$,$,$,1768478400);\n#9001=IFCAPPLICATION")
     .replace("#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','$'", "#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#9002,'Bomen beschermen','Stam \\X2\\2014\\X0\\ kroon'")

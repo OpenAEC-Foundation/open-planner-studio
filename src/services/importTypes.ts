@@ -23,6 +23,13 @@ export interface UnreadableOpsJson {
   readonly ids: readonly string[];
 }
 
+export interface IfcTextReading {
+  readonly record: string;
+  readonly field: number;
+  readonly standard: string;
+  readonly literal: string;
+}
+
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
   endMarkerSeen: boolean;
@@ -354,6 +361,7 @@ export interface ImportResult {
   /** IFC2X3 zonder model via de bytes-route: §4.11 staat alleen planning toe, met verliesmelding bij openen. */
   ifcLegacySchemaLoss?: true;
   ifcUnreadableJson?: readonly UnreadableOpsJson[];
+  ifcTextReadings?: readonly IfcTextReading[];
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset
    *  `OPS_RecoveryForeignSource`, de vingerafdruk van een bron met een vreemd deel (in een backup met het doel). Alleen
    *  crashherstel en de MCP-backup schrijven hem; een gewone opslag of export niet. Nooit schrijfinvoer. */

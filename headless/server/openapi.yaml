@@ -324,6 +324,7 @@ components:
                   - HAMMOCK_WITHOUT_FINISH_DRIVER
                   - XER_ARCHIVE_DROPPED
                   - OPS_JSON_UNREADABLE
+                  - OPS_01_TEXT_AMBIGUOUS
                   - MINUTE_MODEL_CONVERTED
               ids:
                 type: array
@@ -335,8 +336,13 @@ components:
                   Short fixed reason, only for codes that have one (`XER_ARCHIVE_DROPPED`). For
                   `OPS_JSON_UNREADABLE` it names each object and property whose stored OPS value (JSON) could
                   not be read, as `Object name (Property)`, separated by `; `; `ids` are the ids of those
-                  objects (calendar, resource, task or project). The file usually comes from Open Planner
-                  Studio 0.1, which did not yet write text as standard STEP; the values are left out.
+                  objects (calendar, resource, task or project). The file comes from Open Planner Studio 0.1,
+                  which did not yet write text as standard STEP, and was also written by another program, so
+                  its text is read as standard STEP; the values are left out. For `OPS_01_TEXT_AMBIGUOUS` (same
+                  kind of file) it lists each text whose standard reading differs from the OPS 0.1 reading, as
+                  `#id field: "standard" / "literal"`, separated by `; `; `ids` are those STEP records
+                  (`#id`). The text is read as standard STEP. A file written only by Open Planner Studio 0.1
+                  is read as OPS 0.1 wrote it and gets neither warning.
               maxShiftWorkdays:
                 type: number
                 description: |

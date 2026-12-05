@@ -997,8 +997,11 @@ await check('twee of meer vastgelegde 0.2-histories: elk blijft byte-gelijk en v
 await check('een eigen 0.1-bestand met een latere OPS-applicatie: Opslaan met de flag aan, heropenen met de flag uit leest gelijk', async () => {
   for (const rel of TRIAS_FILES) {
     const bare = bareBytes(root, rel);
-    const opened = await openInStore(bare);
-    if (!opened.store.getState().ifcSource) continue;
+    const opened = await openInStore(bare).catch((error: unknown) => {
+      if (error instanceof IfcForeignOpenError && error.fallback.kind === 'ops-0.1') return undefined;
+      throw error;
+    });
+    if (!opened?.store.getState().ifcSource) continue;
     opened.store.getState().setProject({ description: 'Café — test', author: 'José' });
     const want = [opened.store.getState().project.description, opened.store.getState().project.author];
     const prepared = await prepareIfcWrite(cloneDomain(opened.snapshot(opened.store)), opened.store.getState().ifcSource!);
@@ -1271,16 +1274,16 @@ const VILLA_GROOT_ID = withLines(VILLA
   .replace("#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','$'", () => `#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','${SHARE}'`),
 ['#2147483648=IFCORGANIZATION($,\'Losse organisatie\',$,$,$);']);
 for (const foreign of [false, true]) {
-  await check(`ronde 14, punt 1: v2026.7.7 met een STEP-id boven de grens van de scanner en een netwerkpad van OPS 0.1, flag ${foreign ? 'aan: openen weigert veilig' : 'uit: leest gewone STEP, en hernoemen, Opslaan als en heropenen verliezen niets meer'}`, async () => {
+  await check(`ronde 14, punt 1: v2026.7.7 met een STEP-id boven de grens van de scanner en een netwerkpad van OPS 0.1, flag ${foreign ? 'aan: openen weigert veilig' : 'uit: leest het pure 0.1-bestand letterlijk, en hernoemen, Opslaan als en heropenen houden het netwerkpad'}`, async () => {
     assert(VILLA_GROOT_ID.includes(`'${SHARE}'`) && VILLA_GROOT_ID.includes('#2147483648='), 'de bron draagt het netwerkpad en het grote id');
     if (foreign) {
       await assert.rejects(openInStore(encode(VILLA_GROOT_ID), 'villa.ifc', { ifcForeignContent: true }), (e: unknown) => e instanceof IfcForeignOpenError);
       return;
     }
-    const gelezen = '\\server\\share';
+    const gelezen = SHARE;
     const bomen = (o: Opened) => o.store.getState().tasks.find(t => t.name.startsWith('Bomen beschermen'))?.description;
     const opened = await openInStore(encode(VILLA_GROOT_ID), 'villa.ifc', { ifcForeignContent: false });
-    assert.equal(bomen(opened), gelezen, 'na openen: gewone STEP, één backslash minder dan OPS 0.1 bedoelde');
+    assert.equal(bomen(opened), gelezen, 'na openen: letterlijk, zoals OPS 0.1 het schreef (besluit 5)');
     opened.store.getState().updateTask(taskId(opened, 'Bomen beschermen'), { name: 'Bomen beschermen R' });
     const eerste = await saveAs(opened, PLUS_30_DAGEN);
     for (const flag of [false, true]) {

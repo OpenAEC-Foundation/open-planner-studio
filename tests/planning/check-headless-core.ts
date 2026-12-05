@@ -29,7 +29,7 @@ import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
-import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_READ } from '../mcp/headlessCorpus';
+import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
 import { answerDigest, corpusCases, FORMS } from '../../headless/server/smoke-corpus.mjs';
 import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
@@ -357,7 +357,14 @@ async function main(): Promise<void> {
   }
 
   {
-    const bytes = readFileSync(join(root, 'tests/planning/fixtures/h7-kalender-oude-writer.ifc'));
+    const pure = readFileSync(join(root, 'tests/planning/fixtures/h7-kalender-oude-writer.ifc'));
+    for (const doc of [await openIfc(pure.toString('utf8')), await openIfcBytes(new Uint8Array(pure))]) {
+      ok('7g puur 0.1: de kalender-JSON leest letterlijk, zonder OPS_JSON_UNREADABLE of OPS_01_TEXT_AMBIGUOUS',
+        !doc.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE' || w.code === 'OPS_01_TEXT_AMBIGUOUS'), JSON.stringify(doc.openWarnings));
+    }
+    const bytes = Buffer.from(pure.toString('utf8').replace(/\nENDSEC;\s*END-ISO-10303-21;/,
+      "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;"), 'utf8');
+    ok('7g de gemengde variant voegt een applicatie toe', !bytes.equals(pure));
     for (const [route, foreign] of [['tekst', false], ['bytes', true]] as const) {
       const doc = route === 'tekst' ? await openIfc(bytes.toString('utf8')) : await openIfcBytes(new Uint8Array(bytes));
       const { store } = await openInStore(new Uint8Array(bytes), 'oud.ifc', { ifcForeignContent: foreign });
@@ -365,11 +372,12 @@ async function main(): Promise<void> {
       const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson');
       const calendarIds = [...new Set([app.calendar, ...app.calendars].filter(c => c.name === 'Bouwkalender NL').map(c => c.id))];
       const expected = [{ code: 'OPS_JSON_UNREADABLE', ids: calendarIds, detail: notice[0]?.params?.items }];
-      ok(`7g ${route}: de app meldt de onleesbare LibraryOrigin van de 0.1-kalender`,
+      ok(`7g ${route}: de app meldt de onleesbare LibraryOrigin van de 0.1-kalender in een gemengd bestand`,
         notice.length === 1 && notice[0].params?.items === 'Bouwkalender NL (LibraryOrigin)' && calendarIds.length === 1,
         JSON.stringify([notice.map(n => n.params), calendarIds]));
       ok(`7g ${route}: openWarnings = de app (zelfde kalender-id en dezelfde namen)`,
-        JSON.stringify(doc.openWarnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected),
+        JSON.stringify(doc.openWarnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected)
+        && doc.openWarnings.some(w => w.code === 'OPS_01_TEXT_AMBIGUOUS'),
         JSON.stringify(doc.openWarnings));
       ok(`7g ${route}: de samenvatting van schedule() houdt de waarschuwing`,
         JSON.stringify(doc.schedule().warnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected));
@@ -429,8 +437,8 @@ async function main(): Promise<void> {
     eqText('19 een oude eigen bron met een lege owner history en alleen gedragen slots schrijft zoals main',
       await refusalOf(() => old.toIfc()), 'geschreven');
     const reopened = await openIfc(old.toIfc());
-    ok('19 de oude eigen bron heropent met alle taken en de oude taaknaam als gewone STEP', reopened.schedule().counts.tasks === 47
-      && reopened.schedule().tasks.some(t => t.name === OLD_TASK_READ), JSON.stringify(reopened.schedule().counts));
+    ok('19 de oude eigen bron (puur 0.1) heropent met alle taken en de oude taaknaam letterlijk, zoals main', reopened.schedule().counts.tasks === 47
+      && reopened.schedule().tasks.some(t => t.name === OLD_TASK_NAME), JSON.stringify(reopened.schedule().counts));
   }
 
   {
@@ -863,8 +871,8 @@ async function main(): Promise<void> {
         pinned++;
       }
     }
-    ok('18 de bytes-route bewaart alleen bij de twee oude woongebouw-bestanden, waar de indeling een vreemd deel ziet en main het schrijven weigert, in elke vorm',
-      kept === 2 * forms.length, String(kept));
+    ok('18 de bytes-route bewaart nergens een vreemd deel: de twee oude woongebouw-bestanden zijn puur 0.1, lezen letterlijk en weigeren het schrijven zoals main',
+      kept === 0, String(kept));
     ok('18 de regel is gepind op het hele corpus', pinned === corpus.length * forms.length && pinned >= 130, String(pinned));
   }
 

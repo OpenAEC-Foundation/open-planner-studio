@@ -850,6 +850,14 @@ export const fileTools: McpToolDef[] = [
             `read and ${unreadableJson.length === 1 ? 'was' : 'were'} left out: ${unreadableJson.join('; ')}. The file probably comes from ` +
             'Open Planner Studio 0.1, which did not yet write text as standard STEP. Tell the user.');
         }
+        const readings = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcTextReadings ?? []);
+        if (readings.length > 0) {
+          notices.push(`${readings.length} text${readings.length === 1 ? '' : 's'} in this IFC file read${readings.length === 1 ? 's' : ''} differently ` +
+            'than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so ' +
+            `${readings.length === 1 ? 'it is' : 'they are'} read as standard STEP: ` +
+            readings.map(r => `${r.record}, field ${r.field}: read as "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
+            '. Tell the user and ask them to check these texts.');
+        }
         if (format !== 'IFC') {
           notices.push('The document has NO save target yet: saving writes IFC, so the source file is not overwritten — the user chooses a path when saving.');
         }

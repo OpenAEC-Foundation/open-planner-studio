@@ -19,6 +19,7 @@ import type { ImportLabels, ImportResult } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar } from '../ifcReader';
+import { standardStepBytes, stepTextCoding, type StepTextCoding } from '../stepTextCoding';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex, type ScanIfcForSave } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
@@ -40,7 +41,8 @@ type IfcBytesFallback =
   | { kind: 'te-groot'; size: number }
   | { kind: 'scanner'; reason: StepScanReason; message: string }
   | { kind: 'schema'; schemaName: string | undefined }
-  | { kind: 'selectie'; field: string };
+  | { kind: 'selectie'; field: string }
+  | { kind: 'ops-0.1' };
 
 interface IfcBytesRead {
   result: ImportResult;
@@ -84,14 +86,16 @@ async function currentRoute(
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
   const text = new TextDecoder('utf-8').decode(bytes);
+  const textCoding = stepTextCoding(text);
   const result = await readIFCWithXerReconstruction(text, labels, {
-    ...xerOptions(opts),
+    ...xerOptions(opts), stepTextCoding: textCoding,
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
-  const scan = knownScan ?? await runForeignScan(bytes, opts);
-  if (!scan.ok || scan.counts.C + scan.counts.A + scan.counts.V > 0) throw new IfcForeignOpenError(fallback);
+  const scan = textCoding === 'ops-0.1' ? await runForeignScan(standardStepBytes(bytes), opts) : knownScan ?? await runForeignScan(bytes, opts);
+  if (!scan.ok) throw new IfcForeignOpenError(fallback.kind === 'ops-0.1' ? { kind: 'scanner', reason: scan.reason, message: scan.message } : fallback);
+  if (scan.counts.C + scan.counts.A + scan.counts.V > 0) throw new IfcForeignOpenError(fallback);
   return { result, fallback };
 }
 
@@ -106,13 +110,15 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
+  const textCoding = stepTextCoding(bytes);
+  if (textCoding === 'ops-0.1') return currentRoute(bytes, labels, opts, { kind: 'ops-0.1' });
   const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
     && opts.withMergeIndex;
   const receipt = opts.scanIfcForSave && !withComparisonIndex ? await opts.scanIfcForSave(bytes) : undefined;
   const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
   let retained = false;
   try {
-    const read = await readScannedIfc(bytes, scan, labels, opts, receipt?.sha256);
+    const read = await readScannedIfc(bytes, scan, labels, opts, textCoding, receipt?.sha256);
     retained = read.result.ifcSource?.foreign === true;
     return read;
   } finally {
@@ -121,7 +127,7 @@ export async function readIfcBytesDetailed(
 }
 
 async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof runForeignScan>>, labels: ImportLabels,
-  opts: IfcBytesRouteOptions, sha256?: string): Promise<IfcBytesRead> {
+  opts: IfcBytesRouteOptions, textCoding: StepTextCoding, sha256?: string): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
@@ -140,7 +146,7 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
+    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);

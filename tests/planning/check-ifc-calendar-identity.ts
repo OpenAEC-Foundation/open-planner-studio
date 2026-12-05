@@ -186,16 +186,32 @@ same('§9 fixture: oude writer schreef geen H7-markering', ['WorkStartHour', 'Wo
 {
   const parsed = readIFC(legacyIfc);
   same('§9a oud bestand: projectkalender wordt weer scalair 07-16/8', calendarShape(parsed.calendar), legacy.projectCalendar);
-  same('§9a oud bestand: de letterlijke 0.1-JSON in LibraryOrigin leest als gewone STEP niet, en het lezen noemt de kalender',
-    parsed.ifcUnreadableJson, [{ label: 'Bouwkalender NL (LibraryOrigin)', ids: [parsed.calendar.id] }]);
-  same('§9a oud bestand: zonder leesbare LibraryOrigin is de bibliotheekkopie niet gekoppeld',
-    classifyCalendarOnOpen(parsed.calendar, legacy.pool), 'unbound');
+  same('§9a oud bestand, puur OPS 0.1: de letterlijke JSON in LibraryOrigin leest', parsed.ifcUnreadableJson, undefined);
+  same('§9a oud bestand: bibliotheekkopie in sync', classifyCalendarOnOpen(parsed.calendar, legacy.pool), 'in-sync');
+  const movedPool: CompanyPool = {
+    ...legacy.pool,
+    calendars: legacy.pool.calendars.map((c) => ({ ...c, description: 'bijgewerkt in de bibliotheek' })),
+  };
+  same('§9a oud bestand: bibliotheekkopie loopt achter wanneer de pool bewoog',
+    classifyCalendarOnOpen(parsed.calendar, movedPool), 'behind');
+  const mixedIfc = legacyIfc.replace(/\nENDSEC;\s*END-ISO-10303-21;/, "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;");
+  if (mixedIfc === legacyIfc) throw new Error('§9a: de gemengde variant voegt geen applicatie toe');
+  const mixed = readIFC(mixedIfc);
+  same('§9a gemengd: de 0.1-JSON in LibraryOrigin leest als gewone STEP niet, en het lezen noemt de kalender',
+    mixed.ifcUnreadableJson, [{ label: 'Bouwkalender NL (LibraryOrigin)', ids: [mixed.calendar.id] }]);
+  same('§9a gemengd: zonder leesbare LibraryOrigin is de bibliotheekkopie niet gekoppeld',
+    classifyCalendarOnOpen(mixed.calendar, legacy.pool), 'unbound');
   for (const foreign of [false, true]) {
-    const { store } = await openInStore(new TextEncoder().encode(legacyIfc), 'oud.ifc', { ifcForeignContent: foreign });
-    same(`§9a oud bestand, flag ${foreign ? 'aan' : 'uit'}: openen meldt het weggelaten gegeven blijvend`,
-      store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson')
-        .map(n => [n.severity, n.sticky ?? false, n.params]),
-      [['info', true, { count: 1, items: 'Bouwkalender NL (LibraryOrigin)' }]]);
+    for (const [label, text, count] of [['puur 0.1', legacyIfc, 0], ['gemengd', mixedIfc, 1]] as const) {
+      const { store } = await openInStore(new TextEncoder().encode(text), 'oud.ifc', { ifcForeignContent: foreign });
+      const notices = store.getState().ui.notifications;
+      same(`§9a ${label}, flag ${foreign ? 'aan' : 'uit'}: openen meldt onleesbare JSON ${count ? 'blijvend' : 'niet'}`,
+        notices.filter(n => n.messageKey === 'notifications.ifcUnreadableJson').map(n => [n.severity, n.sticky ?? false, n.params]),
+        count ? [['info', true, { count: 1, items: 'Bouwkalender NL (LibraryOrigin)' }]] : []);
+      same(`§9a ${label}, flag ${foreign ? 'aan' : 'uit'}: openen meldt de twee lezingen ${count ? 'blijvend' : 'niet'}`,
+        notices.filter(n => n.messageKey === 'notifications.ifcTextReadings').map(n => [n.severity, n.sticky ?? false, n.params?.count === mixed.ifcTextReadings?.length]),
+        count ? [['info', true, true]] : []);
+    }
   }
   const current = readIFC(writeIFC(buildWriteIFCInput(createAppStoreContext().store.getState(), 'planOnly')));
   same('§9a een eigen bestand van nu meldt geen onleesbare JSON', current.ifcUnreadableJson, undefined);

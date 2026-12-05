@@ -144,7 +144,7 @@ await check('tekstversie uit latere DATA verandert de eerste planning niet', () 
 const legacySource = source.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'");
 assert.notEqual(legacySource, source);
 const legacyBaseline = readIFC(legacySource).tasks.map(t => t.name);
-for (const laterData of [false, true]) await check('een OPS 0.1-bestand leest gewone STEP, maker in latere DATA: ' + laterData, () => {
+for (const laterData of [false, true]) await check('een OPS 0.1-bestand met een andere maker is gemengd en leest gewone STEP, maker in latere DATA: ' + laterData, () => {
   const withExternalOwner = legacySource
     .replace("#6,'Obtain building permit'", '#99002,' + competing)
     .replace('ENDSEC;\nEND-ISO-10303-21;', [
@@ -157,8 +157,10 @@ for (const laterData of [false, true]) await check('een OPS 0.1-bestand leest ge
   const fullIndex = scanStep(enc.encode(withExternalOwner));
   const task = fullIndex.chunkOf('58');
   assert.equal(stepText(fullIndex.argTokens(task)?.[2]), 'Path C:§');
-  const want = legacyBaseline.map(name => name === 'Obtain building permit' ? 'Path C:§' : name);
-  assert.deepEqual(readIFC(withExternalOwner).tasks.map(t => t.name), want);
+  const want = baseline.map(name => name === 'Obtain building permit' ? 'Path C:§' : name);
+  const read = readIFC(withExternalOwner);
+  assert.deepEqual(read.tasks.map(t => t.name), want);
+  assert.ok(read.ifcTextReadings?.some(r => r.record === '#58' && r.standard === 'Path C:§' && r.literal === "Path C:\\S\\'/* title suffix"));
 });
 for (const boundary of ['ENDSEC ;', 'ENDSEC/* einde */;']) await check('quotegrens volgt de klassieke DATA-afsluiting: ' + boundary, () => {
   const input = legacySource.replace(`'${original}'`, competing)
@@ -168,24 +170,26 @@ for (const boundary of ['ENDSEC ;', 'ENDSEC/* einde */;']) await check('quotegre
   const names = readIFC(input).tasks.map(task => task.name);
   if (boundary === 'ENDSEC ;') {
     assert.equal(names.length, legacyBaseline.length);
-    assert.equal(names.filter(name => name === 'Path C:§').length, 2);
+    assert.equal(names.filter(name => name === "Path C:\\S\\'/* title suffix").length, 2);
   } else {
     assert.equal(names.length, 3);
-    assert.equal(names.filter(name => name === 'Path C:§').length, 1);
+    assert.equal(names.filter(name => name === "Path C:\\S\\'/* title suffix").length, 1);
   }
 });
 for (const [label, text, want] of [
+  ['oud letterlijk pad', legacySource.replace(`'${original}'`, "'Pad C:\\S\\'"), legacyBaseline.map(n => n === original ? 'Pad C:\\S\\' : n)],
   ['CRLF na backslash', source.replace(`'${original}'`, "'a\\\r\nb'"), baseline.map(n => n === original ? 'a\\\r\nb' : n)],
 ] as const) {
   for (const bytesRoute of [false, true]) {
     await check(`${label}, bytes=${bytesRoute}: openen en opslaan/heropenen`, async () => {
       const opened = bytesRoute ? await readIfcBytes(enc.encode(text), {}, { createWorker: () => null }) : readIFC(text);
       assert.deepEqual(opened.tasks.map(t => t.name), want);
+      if (bytesRoute) assert.equal(opened.ifcSource === undefined, label === 'oud letterlijk pad');
       const saved = writeIFC(buildWriteIFCInput(payloadFromImport(opened, null), 'planOnly'));
       const reopened = bytesRoute ? await readIfcBytes(enc.encode(saved), {}, { createWorker: () => null }) : readIFC(saved);
       assert.deepEqual(reopened.tasks.map(t => t.name), want);
       // #916: de huidige kop met gebroken DATA valt buiten het oude sjabloon; geen doelvrijbrief meer.
-      assert.equal(scanTargetBytes(enc.encode(text)), 'no-model');
+      assert.equal(scanTargetBytes(enc.encode(text)), label === 'CRLF na backslash' ? 'no-model' : 'unreadable');
       const old = withOldHeader(text);
       assert.deepEqual(readIFC(old).tasks.map(t => t.name), want);
       assert.equal(scanTargetBytes(enc.encode(old)), 'no-model');

@@ -142,6 +142,11 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
     importWarnings.push({ code: 'OPS_JSON_UNREADABLE', ids: [...new Set(unreadableJson.flatMap(entry => entry.ids))],
       detail: unreadableJson.map(entry => entry.label).join('; ') });
   }
+  const readings = parsed.ifcTextReadings ?? [];
+  if (readings.length > 0) {
+    importWarnings.push({ code: 'OPS_01_TEXT_AMBIGUOUS', ids: [...new Set(readings.map(entry => entry.record))],
+      detail: readings.map(entry => `${entry.record} ${entry.field}: ${JSON.stringify(entry.standard)} / ${JSON.stringify(entry.literal)}`).join('; ') });
+  }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });
   if (featureFlags) ctx.store.setState(s => { s.ui.featureFlags = { ...featureFlags }; });

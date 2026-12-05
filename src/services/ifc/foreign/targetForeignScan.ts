@@ -9,6 +9,7 @@ import { IFC_SLOT_TABLES, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_BASELINE_SCHEDULE_SLOTS, IFC_LIVE_SCHEDULE_SLOTS, workControlSlots } from '../ifcWorkControlSlots';
 import type { SlotPositions } from '../ifcSlotSoort';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { standardStepBytes } from '../stepTextCoding';
 
 export type TargetForeignScan = TargetModelScan | 'foreign';
 export interface OwnBomVersion { readonly sha256: string; readonly byteLength: number }
@@ -24,7 +25,8 @@ function targetOf(scan: ForeignScanOutcome): TargetForeignScan {
   return C + A + V > 0 ? 'foreign' : 'no-model';
 }
 
-function planningOnly(bytes: Uint8Array): Exclude<TargetForeignScan, 'no-model'> | StepIndex {
+function planningOnly(source: Uint8Array): Exclude<TargetForeignScan, 'no-model'> | StepIndex {
+  const bytes = standardStepBytes(source);
   const model = scanTargetBytes(bytes);
   if (model !== 'no-model') return model;
   if (bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES || utf8BomLength(bytes) > 0) return 'unreadable';
@@ -176,7 +178,7 @@ async function scanSource(
   if (model !== 'no-model') return model;
   const bytes = await readWhole(source);
   if (!bytes || (utf8BomLength(bytes) > 0 && !(await isOwnBomVersion(bytes, ownBomVersion)))) return 'unreadable';
-  return targetOf(await classify(bytes));
+  return targetOf(await classify(standardStepBytes(bytes)));
 }
 
 export async function scanForeignTargetSource(source: TargetSource, opts: TargetScanOptions = {}): Promise<TargetForeignScan> {

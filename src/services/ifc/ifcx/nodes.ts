@@ -112,7 +112,7 @@ const MODEL_KEYS = {
   comparedBaselineIds: true, libraryPool: true, timeModel: true, milestonesAtDayEnd: true, sourceScheduleNotes: true,
   recordedFields: true, recordedTimes: true, recordedTimesOrigin: true, importPristine: true, ifcGlobalIds: true,
   baselineOrphanGuids: true, baselineRawOrphanTaskGuids: true, ifcLiteralCalendarIds: true, recordedSourceFormat: true, suggestedProfileId: true, xer: true,
-  xerOrigin: true, xerSourceArchive: true, ifcSource: true, ifcLegacySchemaLoss: true, ifcUnreadableJson: true, recoveryForeignSource: true,
+  xerOrigin: true, xerSourceArchive: true, ifcSource: true, ifcLegacySchemaLoss: true, ifcUnreadableJson: true, ifcTextReadings: true, recoveryForeignSource: true,
   xerSourceProjectId: true, xerArchiveIssue: true, xerMissingPlannedStarts: true, p6xmlReport: true, msProjectReport: true,
   minuteModelPending: true, withheldTaskTimeFields: true, xerSourceArchiveStorage: true,
 } as const satisfies Record<ModelKey, true>;

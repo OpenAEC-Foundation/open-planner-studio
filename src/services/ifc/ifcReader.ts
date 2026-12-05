@@ -29,6 +29,7 @@ import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
+import { stepTextCoding, type StepTextCoding } from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
@@ -39,7 +40,7 @@ import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
 import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
-import type { ImportLabels, ImportResult, RecordedSourceFormat, UnreadableOpsJson, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
+import type { IfcTextReading, ImportLabels, ImportResult, RecordedSourceFormat, UnreadableOpsJson, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
 import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
@@ -96,6 +97,8 @@ export interface IfcReadOptions {
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
+  stepTextCoding?: StepTextCoding;
+  textReadings?: boolean;
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -148,14 +151,18 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
+  const textCoding = options.stepTextCoding ?? stepTextCoding(content);
+  const literal = textCoding === 'ops-0.1';
   const given = options.stepGrammarForContent;
-  const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
-  if (grammar.model) throw buildingModel();
-  const entities = parseSTEP(content, grammar);
+  const grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+  if (grammar?.model) throw buildingModel();
+  if (literal) given?.releaseInstances();
+  const entities = grammar ? parseSTEP(content, grammar) : parseSTEPClassic(content, false, true);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  if (content.includes('\\')) decodeEntityStrings(entities);
+  if (!literal && content.includes('\\')) decodeEntityStrings(entities);
+  const ifcTextReadings = textCoding === 'gemengd' && options.textReadings !== false ? stepTextReadings(content) : [];
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
     entityMap.set(e.id, e);
@@ -165,7 +172,7 @@ export function readIFC(
 
   const settings = projectSettingsChoice(entities, entityMap, options);
   const project = extractProject(entities, entityMap, labels, options, settings.party);
-  const fileSchemaName = readFileSchemaName(content);
+  const fileSchemaName = readFileSchemaName(content, literal);
   if (isIfcSchemaId(fileSchemaName)) project.ifcSchema = fileSchemaName;
   const archiveRead = readXerArchiveOrIssue(entities, entityMap, options);
   const xerSource = archiveRead.source;
@@ -332,6 +339,7 @@ export function readIFC(
     ...(Object.keys(rawOrphanGuids).length > 0 ? { baselineRawOrphanTaskGuids: { ...rawOrphanGuids } } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
     ...(ifcUnreadableJson.length > 0 ? { ifcUnreadableJson } : {}),
+    ...(ifcTextReadings.length > 0 ? { ifcTextReadings } : {}),
   };
 }
 
@@ -806,12 +814,12 @@ function startsWithTokenCI(text: string, i: number, token: string): boolean {
   return true;
 }
 
-function indexOfCode(text: string, token: string, from: number): number {
+function indexOfCode(text: string, token: string, from: number, literal = false): number {
   const first = token.charCodeAt(0);
   for (let i = from; i < text.length;) {
     let c = text.charCodeAt(i);
     if (c === CH_QUOTE || c === CH_SLASH) {
-      const skip = skipStepQuotedOrComment(text, i);
+      const skip = skipStepQuotedOrComment(text, i, literal);
       if (skip >= 0) { i = skip; continue; }
     }
     c = toUpperAscii(c);
@@ -827,7 +835,7 @@ function stepTriviaEnd(text: string, at: number): number {
   return i;
 }
 
-function readEntity(text: string, at: number, out: StepEntity[], includeRaw: boolean): number {
+function readEntity(text: string, at: number, out: StepEntity[], includeRaw: boolean, literal = false): number {
   const n = text.length;
   let i = at + 1;
   const idStart = i;
@@ -853,7 +861,7 @@ function readEntity(text: string, at: number, out: StepEntity[], includeRaw: boo
   while (i < n) {
     const c = text.charCodeAt(i);
     if (c === CH_QUOTE || c === CH_SLASH) {
-      const skip = skipStepQuotedOrComment(text, i);
+      const skip = skipStepQuotedOrComment(text, i, literal);
       if (skip >= 0) { i = skip; continue; }
     }
     if (c === CH_LPAREN) depth++;
@@ -873,15 +881,15 @@ function readEntity(text: string, at: number, out: StepEntity[], includeRaw: boo
   const entity: StepEntity = {
     id,
     type: type.toUpperCase(),
-    args: splitArgs(args),
+    args: splitArgs(args, literal),
   };
   if (includeRaw) entity.raw = text.slice(at, i);
   out.push(entity);
   return i;
 }
 
-function indexOfDataSection(content: string): number {
-  return indexOfStepDataSection(content);
+function indexOfDataSection(content: string, literal = false): number {
+  return indexOfStepDataSection(content, literal);
 }
 
 export function readStepGrammar(content: string, mode?: StepGrammarRunMode): StepFileGrammar {
@@ -942,20 +950,20 @@ function noDataSection(): IfcParseError {
   );
 }
 
-function parseSTEPClassic(content: string, includeRaw: boolean): StepEntity[] {
+function parseSTEPClassic(content: string, includeRaw: boolean, literal = false): StepEntity[] {
   const entities: StepEntity[] = [];
-  const dataAt = indexOfDataSection(content);
+  const dataAt = indexOfDataSection(content, literal);
   if (dataAt < 0) throw noDataSection();
 
-  const data = stripStepComments(content.slice(dataAt + 'DATA;'.length));
+  const data = stripStepComments(content.slice(dataAt + 'DATA;'.length), literal);
   for (let i = 0; i < data.length;) {
     const c = data.charCodeAt(i);
     if (c === CH_QUOTE) {
-      const skip = skipStepQuotedOrComment(data, i);
+      const skip = skipStepQuotedOrComment(data, i, literal);
       if (skip >= 0) { i = skip; continue; }
     }
     if (c === CH_HASH) {
-      const next = readEntity(data, i, entities, includeRaw);
+      const next = readEntity(data, i, entities, includeRaw, literal);
       i = next > 0 ? next : i + 1;
       continue;
     }
@@ -966,11 +974,11 @@ function parseSTEPClassic(content: string, includeRaw: boolean): StepEntity[] {
   return entities;
 }
 
-export function readFileSchemaName(content: string): string | undefined {
-  const dataAt = indexOfDataSection(content);
+export function readFileSchemaName(content: string, literal = false): string | undefined {
+  const dataAt = indexOfDataSection(content, literal);
   const header = dataAt >= 0 ? content.slice(0, dataAt) : content;
   let name: string | undefined;
-  const at = indexOfCode(header, 'FILE_SCHEMA', 0);
+  const at = indexOfCode(header, 'FILE_SCHEMA', 0, literal);
   if (at >= 0) {
     const m = /^FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(header.slice(at));
     name = m?.[1];
@@ -985,14 +993,14 @@ export function readFileSchema(content: string): IfcSchemaId | undefined {
 }
 
 
-function splitArgs(argsStr: string): string[] {
+function splitArgs(argsStr: string, literal = false): string[] {
   const args: string[] = [];
   let segStart = 0;
   let depth = 0;
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
     if (ch === "'") {
-      i = skipStepQuotedOrComment(argsStr, i) - 1;
+      i = skipStepQuotedOrComment(argsStr, i, literal) - 1;
     } else if (ch === '(') {
       depth++;
     } else if (ch === ')') {
@@ -1065,6 +1073,41 @@ function decodeQuotedSegments(arg: string): string {
       : body;
     if (j < arg.length) out += "'";
     i = j + 1;
+  }
+  return out;
+}
+
+export function stepTextReadings(content: string): IfcTextReading[] {
+  const standard = parseSTEPClassic(content, true);
+  decodeEntityStrings(standard);
+  const literal = new Map(parseSTEPClassic(content, true, true).map(entity => [entity.id, entity]));
+  const seen = new Set<string>();
+  const out: IfcTextReading[] = [];
+  const whole = (record: string, s: StepEntity | undefined, l: StepEntity | undefined) =>
+    out.push({ record, field: 0, standard: s?.raw?.trim() ?? '', literal: l?.raw?.trim() ?? '' });
+  for (const s of standard) {
+    seen.add(s.id);
+    const l = literal.get(s.id);
+    const record = `#${s.id}`;
+    if (!l || l.type !== s.type || l.args.length !== s.args.length) { whole(record, s, l); continue; }
+    for (let k = 0; k < s.args.length; k++) {
+      if (s.args[k] === l.args[k]) continue;
+      const a = quotedTexts(s.args[k]), b = quotedTexts(l.args[k]);
+      if (a.length !== b.length) { out.push({ record, field: k + 1, standard: a.join(', '), literal: b.join(', ') }); continue; }
+      for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) out.push({ record, field: k + 1, standard: a[j], literal: b[j] });
+    }
+  }
+  for (const [id, l] of literal) if (!seen.has(id)) whole(`#${id}`, undefined, l);
+  return out;
+}
+
+function quotedTexts(arg: string): string[] {
+  const out: string[] = [];
+  for (let i = arg.indexOf("'"); i >= 0; i = arg.indexOf("'", i)) {
+    const close = stepStringEnd(arg, i, true);
+    const end = close < 0 ? arg.length - 1 : close;
+    out.push(unquoteStepToken(arg.slice(i, end + 1)));
+    i = end + 1;
   }
   return out;
 }
@@ -1821,7 +1864,7 @@ function extractStructure(
         } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
           const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
           const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
-            ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''))
+            ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''), true)
                 .map(v => parseTypedValue(v))
                 .filter((v): v is string => typeof v === 'string')
                 .map(code => ({ id: generateId('acv'), code }))
@@ -1941,7 +1984,7 @@ function extractStructure(
           }
         } else if (psetName === PSET.ActivityCodes && prop.type === 'IFCPROPERTYENUMERATEDVALUE') {
           const type = typeByName.get(name);
-          const codes = splitArgs((prop.args[2] || '').replace(/^\(|\)$/g, ''))
+          const codes = splitArgs((prop.args[2] || '').replace(/^\(|\)$/g, ''), true)
             .map(v => parseTypedValue(v))
             .filter((v): v is string => typeof v === 'string');
           const explicitId = explicitValueIds.get(name);

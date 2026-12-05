@@ -30,6 +30,7 @@ import {
 } from './ifcMergeKern';
 import { partialDateTime, sameMeaning } from '@/services/ifc/foreign/lossCheck';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
+import { IfcForeignOpenError } from '@/services/ifc/foreign/ifcBytesRoute';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { clockToMinutes, getCalendarBands, minutesToClock } from '@/services/subdayIo';
 import { checkVoltooid } from './checkKit';
@@ -351,11 +352,13 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   await proof('BLOKKEERT 2', 'v2026.9.0 villa, zonder bewerking', v9, 'schrijft');
   await proof('BLOKKEERT 2', 'v2026.9.0 villa, een resource hernoemd', v9, 'schrijft', (d) => { d.resources[0].name = 'Hernoemd'; }, has("'Hernoemd'"));
   await proof('BLOKKEERT 2', 'v2026.9.0 villa, een taak hernoemd', v9, 'schrijft', (d) => { leaves(d)[0].name = 'Hernoemd'; });
-  await proof('BLOKKEERT 2', 'v2026.7.2 woongebouw, zonder bewerking', v72, 'schrijft');
-  await proof('BLOKKEERT 2', 'main-df9 woongebouw (kale sleutels in OPS_Assignments), zonder bewerking', df9, 'schrijft');
-  await proof('BLOKKEERT 2', 'main-df9, de eenheden van een toewijzing verdubbeld', df9, 'schrijft', (d) => { d.assignments[0].unitsPerDay *= 2; });
-  await proof('BLOKKEERT 2', 'main-df9, een toewijzing gewist', df9, 'schrijft', (d) => { d.assignments.splice(0, 1); });
-  await proof('BLOKKEERT 2', 'main-df9, een resource hernoemd', df9, 'schrijft', (d) => { d.resources[0].name = 'Hernoemd'; }, has("'Hernoemd'"));
+  for (const [n, src] of [['v2026.7.2 woongebouw', v72], ['main-df9 woongebouw', df9]] as const) {
+    let refusal: unknown;
+    try { await openForeign(latin1(src)); } catch (error) { refusal = error; }
+    ok(`BLOKKEERT 2: ${n} is puur 0.1 met een vreemd deel na omzetting; openen met de flag weigert getypeerd (besluit 5)`,
+      refusal instanceof IfcForeignOpenError && refusal.fallback.kind === 'ops-0.1');
+    rows.push(`| BLOKKEERT 2 · ${n} | weigert te openen (puur 0.1 met een vreemd deel) |`);
+  }
 }
 
 // ── BLOKKEERT 3: een werktijd als uurbreuk (`'7.5:00:00'`) ──

@@ -26,7 +26,7 @@ export class StepDataSectionFinder {
   private prev1 = -1;
   private prev2 = -1;
 
-  constructor(private readonly utf8: boolean) {}
+  constructor(private readonly utf8: boolean, private readonly literal = false) {}
 
   step(c: number, at: number): boolean {
     this.anchor(c, at);
@@ -59,7 +59,7 @@ export class StepDataSectionFinder {
   private code(c: number): boolean {
     switch (this.mode) {
       case Mode.Str:
-        this.stringState = stepString(this.stringState, c);
+        this.stringState = stepString(this.stringState, c, this.literal);
         if (this.stringState !== StepStringState.End) return false;
         this.mode = Mode.Code;
         break;
@@ -92,10 +92,10 @@ export class StepDataSectionFinder {
   }
 }
 
-export function indexOfStepDataSection(content: string): number {
+export function indexOfStepDataSection(content: string, literal = false): number {
   const oldOwn = recognizeOldOwnHeader(content);
   if (oldOwn && oldOwn !== 'main') return oldOwn.dataStart;
-  const finder = new StepDataSectionFinder(false);
+  const finder = new StepDataSectionFinder(false, literal);
   for (let i = 0; i < content.length; i++) {
     if (finder.step(content.charCodeAt(i), i)) return i - 4;
   }

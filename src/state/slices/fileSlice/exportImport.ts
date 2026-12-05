@@ -232,6 +232,17 @@ export function unreadableJsonNotice(results: readonly ImportResult[]): NotifyIn
   return { severity: 'info', sticky: true, messageKey: 'notifications.ifcUnreadableJson', params: { count: items.length, items: items.join('; ') } };
 }
 
+export function textReadingsNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const items = results.flatMap(result => result.ifcTextReadings ?? []);
+  if (items.length === 0) return undefined;
+  return {
+    severity: 'info', sticky: true, messageKey: 'notifications.ifcTextReadings', params: { count: items.length },
+    detailLines: items.map(({ record, field, standard, literal }) => ({
+      messageKey: 'notifications.ifcTextReadingLine' as const, params: { record, field, standard, literal },
+    })),
+  };
+}
+
 export function p6xmlImportNotice(results: readonly ImportResult[]): NotifyInput | undefined {
   const report = results.find(result => result.p6xmlReport)?.p6xmlReport;
   if (!report) return undefined;
@@ -844,6 +855,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
       const jsonNotice = unreadableJsonNotice(results);
       if (jsonNotice) get().notify(jsonNotice);
+      const readingsNotice = textReadingsNotice(results);
+      if (readingsNotice) get().notify(readingsNotice);
       if (results.some(result => result.ifcLegacySchemaLoss)) {
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.ifc2x3PlanningOnly' });
       }
@@ -1287,6 +1300,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         if (archiveNotice) get().notify(archiveNotice);
         const jsonNotice = unreadableJsonNotice([parsed]);
         if (jsonNotice) get().notify(jsonNotice);
+        const readingsNotice = textReadingsNotice([parsed]);
+        if (readingsNotice) get().notify(readingsNotice);
         return true;
       } catch (err) {
         console.error(`Failed to open example "${name}":`, err);
