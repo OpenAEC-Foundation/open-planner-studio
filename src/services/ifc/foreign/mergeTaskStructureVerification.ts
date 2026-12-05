@@ -217,11 +217,15 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
   if (!layout || !recovery || !cached.taskProperties || !source.opened || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
     || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('ts:sha');
   const before = source.opened;
   const input = applyTaskStructure(before, edit);
+  (globalThis as any).__OPS_STAGE__?.('ts:apply');
   if (!input) return undefined;
   const original = new StepIndex({ ...cached.data, bytes: source.bytes });
+  (globalThis as any).__OPS_STAGE__?.('ts:index');
   const reorder = reorderNativeTaskRows(source, original, cached, layout, before, input, edit, writtenAt);
+  (globalThis as any).__OPS_STAGE__?.('ts:reorder');
   const projection = reorder
     ? {
       rows: Array.from({ length: layout.foreignAt - layout.first }, (_, i): OwnedRow => {
@@ -235,6 +239,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
     }
     : projectSparseTaskStructure(source, cached, original, before, input, edit, writtenAt)
       ?? projectTaskStructure(source, cached, layout, original, input, cached.taskProperties, writtenAt);
+  (globalThis as any).__OPS_STAGE__?.('ts:projection');
   return projection && placeVerifiedOwnedRows(source, cached, original, input, projection, 'task-structure', !!reorder);
 }
 
@@ -338,9 +343,12 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     placements.shifts[at] = tailShift;
   }
   copy(recovery.ownedEnd, source.bytes.length);
+  (globalThis as any).__OPS_STAGE__?.('pl:rows');
   const bytes = pack(source.bytes, pieces, length);
+  (globalThis as any).__OPS_STAGE__?.('pl:pack');
   if (!bytes) return undefined;
   const placed = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], reordered, high);
+  (globalThis as any).__OPS_STAGE__?.('pl:index');
   if (!placed) return undefined;
   const { index, oldToNew } = placed;
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
@@ -379,6 +387,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       })) return undefined;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('pl:written');
   const preservedForeign = referenceTargetCheck(original, source.bytes, index, bytes, source.classes);
   let retainedTargetsAreRoots = !reordered && cached.clockReferences.size === 0;
   for (let i = layout.independentPrefix && !layout.interrupted ? layout.foreignAt : 0; i < original.count; i++) {
@@ -397,6 +406,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       if (original.id(i) !== index.id(after) || touchesPlanning && preservedForeign(i, after)) return undefined;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('pl:foreign');
   const inD = new Uint8Array(index.count);
   if (reordered || checked !== 'task-structure' && checked !== 'planning') {
     for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) {
@@ -410,6 +420,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       inD[part] = 1;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('pl:inD');
   const workPlan = index.chunkOf(stepIds[`wp:${input.project.id}`]);
   const schedule = index.chunkOf(stepIds[`ws:${input.project.id}`]);
   if (workPlan < 0 || schedule < 0) return undefined;
@@ -435,11 +446,14 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
         || current[1].some((member, position) => member !== members[position])) return undefined;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('pl:classify');
   if (!source.opened || !placedPlanningInOrder(index, input, stepIds)) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('pl:order');
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : { ...renameSourceIndex(index, classes, schedule), clockOwner };
+  (globalThis as any).__OPS_STAGE__?.('pl:prepared');
   const snapshot = recovery.snapshot;
   const recoveryPlan = { ...recovery, ownedEnd: index.end(foreignAt - 1) + separator.length, nextId: high + 1, ...(snapshot ? {
     snapshot: { ...snapshot, retained: snapshot.retained.map(([start, end]) => start >= recovery.ownedEnd
@@ -453,7 +467,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       start: index.entityStart(layout.first), end: index.end(foreignAt - 1), tail: index.start(index.count - 1),
     });
   }
+  (globalThis as any).__OPS_STAGE__?.('pl:restamp');
   const sha256 = await precomputeSha256(bytes);
+  (globalThis as any).__OPS_STAGE__?.('pl:sha');
   const next: IfcSource = {
     ...source, bytes, sha256, classes, stepIds, opened: input, chunkIds: preparedIndex.data.idNum,
     chunkStarts,

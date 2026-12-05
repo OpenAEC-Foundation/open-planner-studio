@@ -232,6 +232,7 @@ const heldProof = (index: RenameIndex): HeldProof =>
 async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenameCandidate }: SourceIdentity, intent: TaskSaveIntent,
   keep?: KeepCandidate): Promise<IfcSaveResult | undefined> {
   const source = verifiedEditSource(observed, proof, fromOpen);
+  (globalThis as any).__OPS_STAGE__?.('te:source');
   if (!source || proof.requiresWholePlanningProjection) return undefined;
   const written = await (intent.kind === 'rename'
     ? import('@/services/ifc/foreign/mergeTaskNameVerification').then(({ writeVerifiedTaskRename }) =>
@@ -240,12 +241,14 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
       ? import('@/services/ifc/foreign/mergeTaskTimeVerification').then(({ writeVerifiedTaskTimes }) =>
         writeVerifiedTaskTimes(source, proof, intent.edits))
       : writeOwnedEdit(source, proof, intent)).catch(() => undefined);
+  (globalThis as any).__OPS_STAGE__?.('te:written');
   if (!written) return undefined;
   if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) {
     const { checkProvenMergeOutput } = await import('@/services/ifc/foreign/mergeWriter');
     await checkProvenMergeOutput(source, written.prepared);
   }
   const { prepared, index } = await stampVerifiedPlanning(written);
+  (globalThis as any).__OPS_STAGE__?.('te:stamped');
   const candidate = keepRenameCandidate ? withSourceReceipt(index, prepared.source) : undefined;
   const proofReply = !candidate ? {} : keep ? { held: keep(prepared.source, candidate) } : { candidate };
   if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
@@ -282,7 +285,9 @@ function candidateKeeper(identity: ProvenIdentity, mirrors: WorkerMirrors) {
 
 async function answerTaskEdit(id: number, identity: ProvenIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
   Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+  (globalThis as any).__OPS_STAGE__?.('te:start');
   const known = provenIdentity(identity, mirrors);
+  (globalThis as any).__OPS_STAGE__?.('te:identity');
   if (!known) return { response: { id, renameMissing: true, identityMissing: true }, transfer: [] };
   const keeper = candidateKeeper(identity, mirrors);
   const result = await runTaskEdit(known, intent, keeper.keep);

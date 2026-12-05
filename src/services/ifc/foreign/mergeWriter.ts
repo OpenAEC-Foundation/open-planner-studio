@@ -1648,7 +1648,14 @@ function planningChunks(index: StepIndex, input: WriteIFCInput, stepIds: Readonl
 
 export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
   const chunks = planningChunks(index, input, stepIds);
-  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks);
+  (globalThis as any).__OPS_STAGE__?.('or:chunks');
+  const a = nestedInOrder(index, input, chunks);
+  (globalThis as any).__OPS_STAGE__?.('or:nested');
+  const b = a && sequencesInOrder(index, input, chunks);
+  (globalThis as any).__OPS_STAGE__?.('or:sequences');
+  const c = b && assignmentsInOrder(index, input, chunks);
+  (globalThis as any).__OPS_STAGE__?.('or:assignments');
+  return c;
 }
 
 function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {

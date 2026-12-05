@@ -28,6 +28,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   if (after.calendar.workTime) fixedCalendars.add(after.calendar.id);
   if (edit.removed.length && cached.literalCalendarIds.some(id => !fixedCalendars.has(id))) return undefined;
   if (edit.added.some(task => after.ifcGlobalIds?.[`task:${task.id}`])) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('sp:gate');
   const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
   if (!clock) return undefined;
   let high = recovery.nextId - 1;
@@ -77,6 +78,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
     if (old.wbsCode !== wbsCode && !setSlot(part, TASK_SLOT.identification, ifcStr(wbsCode))) return undefined;
     if (taskStatusArg(old) !== taskStatusArg(next) && !setSlot(part, TASK_SLOT.status, taskStatusArg(next))) return undefined;
   }
+  (globalThis as any).__OPS_STAGE__?.('sp:fresh');
   const removedRoles = new Set<string>();
   const groups: ReplacedRange[] = [];
   function reorder(beforeRoles: readonly string[], afterRoles: readonly string[], emptyAt?: () => number): boolean {
@@ -158,6 +160,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   if (!reorder(before.tasks.filter(task => isSummaryTask(task) && task.childIds.length).map(task => `nest_${task.id}`),
     newNests.map(task => `nest_${task.id}`))) return undefined;
 
+  (globalThis as any).__OPS_STAGE__?.('sp:tasks');
   const assigned = new Map<string, string[]>();
   for (const assignment of before.assignments) {
     if (!source.stepIds[`res:${assignment.resourceId}`]) continue;
@@ -193,6 +196,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
     if (ids.length === priorIds.length && ids.every((id, i) => id === priorIds[i])) continue;
     if (!ids.length || !setSlot(oldPart(`taskctrl_${calendar.id}`), 4, `(${refs(ids)})`)) return undefined;
   }
+  (globalThis as any).__OPS_STAGE__?.('sp:psets');
   const roots = after.tasks.filter(task => !task.parentId).map(task => task.id);
   const priorRoots = before.tasks.filter(task => !task.parentId);
   if (!roots.length || (roots.length !== priorRoots.length || roots.some((id, i) => id !== priorRoots[i].id))
@@ -236,6 +240,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
     for (const row of rows) if (typeof row !== 'number' && newRows.has(row.id)) reassigned.set(row.id, ++high);
     if (reassigned.size !== newRows.size || high >= MAX_STEP_ID) return undefined;
   }
+  (globalThis as any).__OPS_STAGE__?.('sp:plan');
   const remap = (id: number) => reassigned.get(id) ?? id;
   const emitted = newRoles.size || removedRoles.size ? new Map(relations?.emitted ?? layout.emitted) : relations?.emitted;
   for (const role of removedRoles) emitted?.delete(role);
