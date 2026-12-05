@@ -11,7 +11,7 @@ export function isPinnedInProgress(time: TaskTime): boolean {
   return (!!time.actualStart || time.completion > 0) && time.completion < 1;
 }
 
-export function taskDurationUnit(task: Task): 'days' | 'hours' {
+export function taskDurationUnit(task: Pick<Task, 'time'>): 'days' | 'hours' {
   const legacy = task.time as Task['time'] & { durationUnit?: 'days' | 'hours' };
   return legacy.durationUnit ?? (legacy.durationMinutes != null ? 'hours' : 'days');
 }
@@ -60,7 +60,7 @@ export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalend
   }
 }
 
-export function durationMinutesOf(task: Task, effCal: DurationCalendar): number {
+export function durationMinutesOf(task: Pick<Task, 'time'>, effCal: DurationCalendar): number {
   if (taskDurationUnit(task) === 'hours') return task.time.durationMinutes ?? 0;
   return task.time.scheduleDuration * effCal.hoursPerDay * 60;
 }

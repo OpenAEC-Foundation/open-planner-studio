@@ -4,7 +4,7 @@ import { SUBSET_FIXTURES, anchors, assignment, assignments, snapshotMspdi, timep
 import { createAppStoreContext, type AppState } from '@/state/appStore';
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { activeImportResult } from '@/services/importTypes';
-import { writeMSPDI } from '@/services/msproject/mspdiWriter';
+import { writeMSPDI, writeMSPDIWithReport } from '@/services/msproject/mspdiWriter';
 import { absoluteItemsToContourPeriods, contourPeriodsToDayItems, type AbsoluteWorkItem } from '@/services/contourIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
@@ -47,6 +47,15 @@ const SHORT_TUESDAY = calendarWith({
   byWeekday: { ...makeBands(WEEKDAYS, [{ start: 480, end: 960 }]).byWeekday, 2: [{ start: 480, end: 720 }] },
 }, 8, 16);
 const NIGHT_SHIFT = calendarWith(makeBands(WEEKDAYS, [{ start: 1320, end: 1800 }]), 22, 6);
+const ONE_WEEK_ONLY: WorkCalendar = {
+  ...DAY_SHIFT,
+  workDays: [],
+  workTime: undefined,
+  boundedWorkingTimes: [{
+    name: 'Alleen deze drie dagen', startDate: '2026-03-02', endDate: '2026-03-04', weekdays: WEEKDAYS,
+    bands: [{ start: 480, end: 960 }],
+  }],
+};
 const RESOURCE: Resource = { id: 'r', name: 'Timmerman', description: '', type: 'LABOR', maxUnits: 1 };
 const ASSIGNMENT: ResourceAssignment = { id: 'a', taskId: 't', resourceId: 'r', unitsPerDay: 1 };
 const remaining = (afterMinutes: number, minutes: number, workMinutes: number): TimephasedContourPeriod =>
@@ -89,6 +98,8 @@ const timephasedRows = (xml: string) =>
 
 const exportXml = (S: () => AppState) =>
   writeMSPDI(S().project, S().calendar, S().tasks, S().sequences, S().resources, S().assignments, S().calendars);
+const report = (S: () => AppState) =>
+  writeMSPDIWithReport(S().project, S().calendar, S().tasks, S().sequences, S().resources, S().assignments, S().calendars);
 
 async function open(xml: string) {
   const parsed = await parseOpenedFile({ name: 'terug.xml', text: xml });
@@ -127,8 +138,10 @@ const MONDAY = new Date('2026-03-02T08:00:00Z');
 function exportCalls(days: number, task: typeof HOUR_TASK | typeof DAY_TASK): number {
   const { engine, calls } = countingEngine(DAY_SHIFT);
   const periods = Array.from({ length: days }, (_, k) => remaining(k * 480, 480, 240));
-  const items = contourPeriodsToDayItems({ engine, task, taskStart: MONDAY, options: OPS_MEASURE }, DAY_SHIFT, periods);
-  return items.length === days ? calls() : -1;
+  const unit = task.time.durationUnit;
+  const placed = { time: timeOf(unit, unit === 'hours' ? days * 8 : days, '2026-03-02T08:00', '2026-03-02T08:00') };
+  const out = contourPeriodsToDayItems({ engine, task: placed, taskStart: MONDAY, options: OPS_MEASURE }, DAY_SHIFT, periods);
+  return out.items.length === days && !out.lostWork ? calls() : -1;
 }
 
 function importCalls(days: number, task: typeof HOUR_TASK | typeof DAY_TASK): number {
@@ -145,11 +158,12 @@ function importCalls(days: number, task: typeof HOUR_TASK | typeof DAY_TASK): nu
 
 async function main(): Promise<void> {
   const started = await snapshotMspdi(STARTED_AFTERNOON);
-  eq('1a gestart om 13:00: de export houdt het werk op de dagen uit het bestand', started.exported, [[
+  eq('1a gestart om 13:00: de export houdt het werk op de dagen van de belasting, binnen de plaatsing (tot 15:02)', started.exported, [[
     ['2026-03-02T13:00:00', '2026-03-02T16:00:00', 'actual', 'PT3H0M0S'],
-    ['2026-03-03T07:00:00', '2026-03-03T16:00:00', 'remaining', 'PT8H0M0S'],
+    ['2026-03-03T07:00:00', '2026-03-03T15:02:00', 'remaining', 'PT8H0M0S'],
   ]]);
-  eq('1b heropend: dezelfde perioden', started.reopened['Middag gestart'], started.read['Middag gestart'].contour);
+  eq('1b heropend: hetzelfde werk per dag', started.reopened['Middag gestart'],
+    [[0, 180, 'actual', 180], [180, 482, 'remaining', 480]]);
   eq('1c belasting op de dagen uit het bestand', started.load, { '2026-03-02': 3, '2026-03-03': 8 });
 
   const manual = await snapshotMspdi(SUBSET_FIXTURES.afternoon);
@@ -228,6 +242,35 @@ async function main(): Promise<void> {
     ['2026-03-02T08:00:00', '2026-03-02T08:00:15', 'remaining', 'PT0H0M15S'],
   ]);
   eq('9b heropend: het werk blijft', daySeconds.reopened, [[0, 0.25, 'remaining', 0.25]]);
+
+  const finite = storeWith(ONE_WEEK_ONLY, timeOf('days', 3, '2026-03-02T08:00', '2026-03-04T16:00'),
+    [remaining(0, 480, 240), remaining(480, 480, 240), remaining(960, 480, 240)]);
+  const FINITE_LOAD = { '2026-03-02': 4, '2026-03-03': 4, '2026-03-04': 4 };
+  eq('11a eindige kalender, dagenmaat: de urenverdeling boekt 4 uur op elk van de drie dagen', loadOf(finite), FINITE_LOAD);
+  const finiteRound = await exportAndReopen(finite);
+  eq('11b de export schrijft een record per dag, ook zonder werkdag na de taak', finiteRound.exported, [
+    ['2026-03-02T08:00:00', '2026-03-02T16:00:00', 'remaining', 'PT4H0M0S'],
+    ['2026-03-03T08:00:00', '2026-03-03T16:00:00', 'remaining', 'PT4H0M0S'],
+    ['2026-03-04T08:00:00', '2026-03-04T16:00:00', 'remaining', 'PT4H0M0S'],
+  ]);
+  eq('11c heropend: dezelfde belasting', finiteRound.load, FINITE_LOAD);
+  eq('11d alles past op de dagen van de taak: geen verlies gemeld', report(finite).contourWorkLost, 0);
+  const overflowing = storeWith(ONE_WEEK_ONLY, timeOf('days', 3, '2026-03-02T08:00', '2026-03-04T16:00'),
+    [remaining(0, 480, 240), remaining(480, 480, 240), remaining(960, 480, 240), remaining(1440, 480, 240)]);
+  const OVERFLOW_LOAD = { '2026-03-02': 4, '2026-03-03': 4, '2026-03-04': 8 };
+  eq('11e werk na de laatste dag van de taak: de urenverdeling boekt het op de laatste dag', loadOf(overflowing), OVERFLOW_LOAD);
+  const overflow = report(overflowing);
+  eq('11f de export schrijft dat werk ook op de laatste dag, zonder verlies', [timephasedRows(overflow.xml), overflow.contourWorkLost], [[
+    ['2026-03-02T08:00:00', '2026-03-02T16:00:00', 'remaining', 'PT4H0M0S'],
+    ['2026-03-03T08:00:00', '2026-03-03T16:00:00', 'remaining', 'PT4H0M0S'],
+    ['2026-03-04T08:00:00', '2026-03-04T16:00:00', 'remaining', 'PT8H0M0S'],
+  ], 0]);
+  eq('11g heropend: dezelfde belasting', (await open(overflow.xml)).load, OVERFLOW_LOAD);
+  const unplaceable = storeWith(ONE_WEEK_ONLY, timeOf('days', 5, '2026-03-02T08:00', '2026-03-06T16:00'),
+    [remaining(0, 2400, 1200)]);
+  eq('11h een taak die niet op de kalender past: de urenverdeling boekt niets', loadOf(unplaceable), {});
+  const lost = report(unplaceable);
+  eq('11i de export schrijft geen records en meldt het verlies', [timephasedRows(lost.xml), lost.contourWorkLost], [[], 1]);
 
   for (const [name, task] of [['uren', HOUR_TASK], ['dagen', DAY_TASK]] as const) {
     const exp500 = exportCalls(500, task);

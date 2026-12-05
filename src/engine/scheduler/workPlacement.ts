@@ -17,8 +17,8 @@ interface PlacementRange {
   axisMinutes: number;
   minutes: number;
   share: number;
-  workFrom: number;
-  workTo: number;
+  at: number;
+  until: number;
 }
 
 export interface PlacementDay {
@@ -54,9 +54,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   const days: PlacementDay[] = [];
   if (!Number.isFinite(start.getTime()) || Number.isNaN(endMs) || endMs <= start.getTime()
     || !(remaining > 0) || !engine.isHourMode || !engine.hasWorkingDays()) return { days, finish: start };
-  const gaps = (placement.gaps ?? []).filter(g => Number.isFinite(g.afterMinutes)
-    && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
-    .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const gaps = placementGaps(placement);
   const bounded = engine.hasBoundedWorkingTimes();
   if (measure === 'workdays') {
     const span = placement.duration !== undefined
@@ -81,10 +79,8 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     const dayMinutes = bands.reduce((sum, b) => sum + b.end - b.start, 0);
     const ranges: PlacementRange[] = [];
     let dayResidue = 0;
-    let bandBase = 0;
     for (const band of bands) {
-      const bandStartMs = day.getTime() + band.start * MS_PER_MIN;
-      let cursor = Math.max(start.getTime(), bandStartMs);
+      let cursor = Math.max(start.getTime(), day.getTime() + band.start * MS_PER_MIN);
       const end = Math.min(endMs, day.getTime() + band.end * MS_PER_MIN);
       while (cursor < end && axisMs < axisEndMs) {
         while (gapIndex < gaps.length && toMs(gaps[gapIndex].afterMinutes + gaps[gapIndex].gapMinutes) <= axisMs) gapIndex++;
@@ -98,10 +94,9 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
           const minutes = axisMs + step >= axisEndMs ? rest : Math.min(time, rest);
           rest -= minutes;
           if (minutes > time) dayResidue += minutes - time;
-          const workFrom = bandBase + (cursor - bandStartMs) / MS_PER_MIN;
           ranges.push({
             afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator,
-            workFrom, workTo: workFrom + time,
+            at: cursor, until: cursor + step,
           });
         }
         axisMs += step;
@@ -110,7 +105,6 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
         lastStepDay = day;
         lastStepDayMinutes = dayMinutes;
       }
-      bandBase += band.end - band.start;
     }
     if (ranges.length > 0) days.push({
       iso: formatDate(day), ranges, dayAxisMinutes: dayMinutes,
@@ -125,8 +119,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   const capped = bounded && placement.duration !== undefined && axisMs < axisEndMs;
   if (!capped && rest > 0 && Number.isFinite(rest) && lastStepDay) {
     const residue: PlacementRange = {
-      afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0,
-      workFrom: lastStepDayMinutes, workTo: lastStepDayMinutes,
+      afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0, at: finish.getTime(), until: finish.getTime(),
     };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
@@ -142,6 +135,22 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     }
   }
   return capped ? { days, finish, capped: true } : { days, finish };
+}
+
+export function placementGaps(placement: WorkPlacement): TaskSplitGap[] {
+  return (placement.gaps ?? []).filter(g => Number.isFinite(g.afterMinutes)
+    && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
+    .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
+}
+
+export function placementSpan(engine: CalendarEngine, placement: WorkPlacement): WorkPlacement {
+  const { start, measure } = placement;
+  if (placement.duration === undefined) return { start, measure, finish: placement.finish };
+  const gaps = placementGaps(placement);
+  const duration = measure === 'workdays'
+    ? measuredSpanDays(placement.duration, gaps, engine)
+    : splitTotalSpanMinutes(gaps, placement.duration);
+  return { start, measure, duration };
 }
 
 export type { PlacementMeasure };
@@ -160,28 +169,21 @@ export interface TaskAxisSegment {
   bands: DayBands;
 }
 
-function clockAtWork(bands: DayBands, dayMs: number, offset: number, side: 'start' | 'end'): number {
-  let left = Math.max(0, offset);
-  for (const b of bands) {
-    const len = b.end - b.start;
-    if (side === 'end' ? left <= len : left < len) return dayMs + (b.start + left) * MS_PER_MIN;
-    left -= len;
-  }
-  return dayMs + bands[bands.length - 1].end * MS_PER_MIN;
-}
-
-export function taskAxisSegments(engine: CalendarEngine, placement: WorkPlacement): TaskAxisSegment[] {
+export function taskAxisSegments(engine: CalendarEngine, days: readonly PlacementDay[]): TaskAxisSegment[] {
   const segments: TaskAxisSegment[] = [];
-  for (const d of workPlacement(engine, placement).days) {
-    const ranges = d.ranges.filter(r => r.axisMinutes > AXIS_EPS && r.workTo > r.workFrom);
+  for (const d of days) {
+    const ranges = d.ranges.filter(r => r.axisMinutes > AXIS_EPS && r.until > r.at);
     if (ranges.length === 0) continue;
     const dayMs = parseDate(d.iso).getTime();
     const bands = engine.effectiveBandsOn(new Date(dayMs));
     for (const r of ranges) {
+      const workFrom = workOffset(bands, dayMs, r.at);
+      const workTo = workOffset(bands, dayMs, r.until);
+      if (!(workTo > workFrom)) continue;
       segments.push({
         iso: d.iso, axisStart: r.afterMinutes, axisEnd: r.afterMinutes + r.axisMinutes,
-        fromMs: clockAtWork(bands, dayMs, r.workFrom, 'start'), toMs: clockAtWork(bands, dayMs, r.workTo, 'end'),
-        dayMs, workFrom: r.workFrom, workTo: r.workTo, bands,
+        fromMs: instantAtOffset(bands, dayMs, workFrom, 'start'), toMs: instantAtOffset(bands, dayMs, workTo),
+        dayMs, workFrom, workTo, bands,
       });
     }
   }
@@ -191,7 +193,7 @@ export function taskAxisSegments(engine: CalendarEngine, placement: WorkPlacemen
 export function segmentMoment(segment: TaskAxisSegment, axis: number, side: 'start' | 'end'): number {
   const span = segment.axisEnd - segment.axisStart;
   const fraction = span > 0 ? Math.min(1, Math.max(0, (axis - segment.axisStart) / span)) : 0;
-  return clockAtWork(segment.bands, segment.dayMs, segment.workFrom + fraction * (segment.workTo - segment.workFrom), side);
+  return instantAtOffset(segment.bands, segment.dayMs, segment.workFrom + fraction * (segment.workTo - segment.workFrom), side);
 }
 
 export function axisAtMoment(segments: readonly TaskAxisSegment[], ms: number): number {
@@ -319,7 +321,7 @@ function measuredWorkdayWalk(
         ranges.push({
           afterMinutes: axis, axisMinutes: step, share: step / mpd,
           minutes: Math.round(next) - Math.round(at),
-          workFrom: at, workTo: next,
+          at: instantAtOffset(bands, dayMs, at), until: instantAtOffset(bands, dayMs, next),
         });
         remaining -= step;
       }
@@ -356,6 +358,22 @@ function workOffset(bands: ReadonlyArray<{ start: number; end: number }>, dayMs:
   return offset;
 }
 
+function instantAtOffset(
+  bands: ReadonlyArray<{ start: number; end: number }>,
+  dayMs: number,
+  offset: number,
+  side: 'start' | 'end' = 'end',
+): number {
+  let left = Math.max(0, offset);
+  for (const b of bands) {
+    const len = b.end - b.start;
+    if (side === 'end' ? left <= len : left < len) return dayMs + (b.start + left) * MS_PER_MIN;
+    left -= len;
+  }
+  const last = bands[bands.length - 1];
+  return dayMs + (last ? last.end : 0) * MS_PER_MIN;
+}
+
 function momentAtOffset(
   engine: CalendarEngine,
   bands: ReadonlyArray<{ start: number; end: number }>,
@@ -376,14 +394,16 @@ export function hasManualPlacement(task: Pick<Task, 'manuallyScheduled'>): boole
   return task.manuallyScheduled === true;
 }
 
-export function placementFollowsSpan(task: Task): boolean {
+export type PlacementTask = Pick<Task, 'time' | 'manuallyScheduled' | 'isHammock' | 'splitGaps'>;
+
+export function placementFollowsSpan(task: PlacementTask): boolean {
   const t = task.time;
   return t.durationType === 'ELAPSEDTIME' || isPinnedComplete(t) || isPinnedInProgress(t)
     || hasManualPlacement(task) || task.isHammock === true;
 }
 
 export function taskWorkPlacement(
-  task: Task,
+  task: PlacementTask,
   engine: CalendarEngine,
   options: PlacementOptions,
   start?: Date,
@@ -485,4 +505,8 @@ export function assignmentPlacementLoad(
     return load * scale;
   });
   return storedWork || !progress ? load : bookProgressPhases(load, days, assignment.unitsPerDay, progress);
+}
+
+export function placementWork(days: readonly PlacementDay[], split: ProgressSplit | null): number[] {
+  return split ? bookProgressPhases(null, days, 1, split) : days.map(d => d.share);
 }

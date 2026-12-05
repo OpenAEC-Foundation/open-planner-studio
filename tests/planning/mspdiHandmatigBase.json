@@ -1,5 +1,5 @@
 {
- "capturedFrom": "origin/main e9eb4c5a6, tests/planning/mspdiHandmatigFixtures.ts via snapshotMspdi; export en heropenen van morningBeforeAfternoonAnchor sinds #1541 (werk per dag langs de taakkalender)",
+ "capturedFrom": "origin/main e9eb4c5a6, tests/planning/mspdiHandmatigFixtures.ts via snapshotMspdi; export en heropenen van morningBeforeAfternoonAnchor, anchorsDifferFromSaved en earlyDatesDiffer sinds #1541 (werk per dag zoals de belasting het boekt)",
  "fallback": {
   "automatic": {
    "read": {
@@ -432,32 +432,20 @@
    "exported": [
     [
      [
-      "2026-03-26T07:00:00",
-      "2026-03-26T16:00:00",
+      "2026-03-24T07:00:00",
+      "2026-03-24T14:00:00",
       "remaining",
-      "PT8H0M0S"
-     ],
-     [
-      "2026-03-27T07:00:00",
-      "2026-03-27T16:00:00",
-      "remaining",
-      "PT8H0M0S"
+      "PT16H0M0S"
      ]
     ]
    ],
    "reopened": {
     "Anker later": [
      [
-      1620,
       540,
+      420,
       "remaining",
-      480
-     ],
-     [
-      2160,
-      540,
-      "remaining",
-      480
+      960
      ]
     ]
    }
@@ -515,7 +503,7 @@
      ],
      [
       "2026-03-24T07:00:00",
-      "2026-03-24T16:00:00",
+      "2026-03-24T14:00:00",
       "remaining",
       "PT8H0M0S"
      ]
@@ -531,7 +519,7 @@
      ],
      [
       540,
-      540,
+      420,
       "remaining",
       480
      ]

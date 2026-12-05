@@ -4,7 +4,9 @@ import type { Task } from '@/types/task';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { PlacementOptions } from '@/engine/scheduler/workPlacement';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { contourPeriodsToDayItems, itemAxisSpans, type AbsoluteWorkItem, type TaskAxis } from '@/services/contourIo';
+import {
+  contourPeriodsToDayItems, itemAxisSpans, type AbsoluteWorkItem, type TaskAxis, type TaskPlacementAxis,
+} from '@/services/contourIo';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { parseInstant, utcDayStart } from '@/utils/dateUtils';
 
@@ -29,7 +31,7 @@ export function workKeepsPlacementFrom(axis: TaskAxis, items: readonly AbsoluteW
   });
 }
 
-export type MspdiManualExportTask = Pick<Task, 'id' | 'manuallyScheduled' | 'calendarId' | 'timephasedContours' | 'time'>;
+export type MspdiManualExportTask = Pick<Task, 'id' | 'manuallyScheduled' | 'isHammock' | 'splitGaps' | 'calendarId' | 'timephasedContours' | 'time'>;
 
 export function mspdiReopensAsManual(
   task: MspdiManualExportTask,
@@ -52,6 +54,6 @@ export function mspdiReopensAsManual(
   if (contours.some(c => c.periods.some(p => p.kind === 'actual' && p.workMinutes > 0))) return false;
   const taskCalendar = resolveCalendar(task.calendarId, resourceCalendars, calendar);
   const engine = new CalendarEngine(calendarForEngine(taskCalendar));
-  const axis: TaskAxis = { engine, task, taskStart: anchor, options };
-  return contours.every(c => workKeepsPlacementFrom(axis, contourPeriodsToDayItems(axis, taskCalendar, c.periods)));
+  const axis: TaskPlacementAxis = { engine, task, taskStart: anchor, options };
+  return contours.every(c => workKeepsPlacementFrom(axis, contourPeriodsToDayItems(axis, taskCalendar, c.periods).items));
 }

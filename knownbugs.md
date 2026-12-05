@@ -841,6 +841,22 @@ en noem het in je rapport of PR-tekst.
      dagpad. De
      solver telt het gat wel als breuk (`splitTotalSpanDays` in `duration.ts`). Gezien in de code en het weggehaalde
      commentaar, niet nagespeeld. — S
+2902. **Een gereedgemelde taak boekt haar belasting door haar onderbreking heen.** `taskWorkPlacement`
+    (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
+    `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
+    pauze. De huidige lijn van de voortgangscurve naar kosten (#1295) volgt die belasting. Nagespeeld in
+    `check-progress-curve-cost.ts` (blok *invariant*): een urentaak van 16 u met een pauze van een dag boekt na
+    gereedmelden en F5 24 u, en haar kosten stijgen van 160 naar 240; een bewaarde baseline houdt haar 160. Voorstel:
+    de onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — B
+2903. **Een onderbreking bewerken verschuift een bewerkte contour per dagslot.** Voeg je een onderbreking toe aan een
+    taak met een aangepaste urenverdeling (contour), verplaats je die of hef je haar op, dan bouwt de splitsbewerker
+    (`applyTaskSplits` in `src/state/splitMutations.ts`, via `contourDaySlots`/`buildEditedContourPeriods` in
+    `contourEdit.ts`) de contour opnieuw op in hele dagslots; `splitDayPattern` rondt de pauze daarbij af op hele dagen.
+    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen, in de resourcetabel en
+    in de huidige lijn van de voortgangscurve naar kosten (#1295); een bewaarde baseline verschuift sinds reviewronde 6
+    niet meer mee. Gezien bij een urentaak van 16 u met 12 en 4 u en een pauze van 4 u na 5 u werk. Voorstel: de
+    contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak `wip/contour-rebase-splits`,
+    in een eigen PR (ADR 0561). — B
 
 ## Tabel, invoer en bediening
 

@@ -4,10 +4,9 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
-import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import {
-  axisAtMoment, segmentMoment, taskAxisSegments,
-  type PlacementMeasure, type PlacementOptions, type TaskAxisSegment,
+  axisAtMoment, placementGaps, placementSpan, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
+  type PlacementMeasure, type PlacementOptions, type PlacementTask, type TaskAxisSegment,
 } from '@/engine/scheduler/workPlacement';
 import { addCalendarDays, formatDate, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -54,6 +53,10 @@ export interface TaskAxis {
   options: PlacementOptions;
 }
 
+export interface TaskPlacementAxis extends TaskAxis {
+  task: PlacementTask;
+}
+
 function axisMeasure(axis: TaskAxis): PlacementMeasure {
   return taskCountsInWorkdays(axis.task, axis.options) ? 'workdays' : 'minutes';
 }
@@ -71,7 +74,7 @@ export function itemAxisSpans(axis: TaskAxis, items: readonly AbsoluteWorkItem[]
   }
   const lastFinish = Math.max(...items.filter(usableItem).map(it => it.finish.getTime()));
   const segments = Number.isFinite(lastFinish) && lastFinish > taskStart.getTime()
-    ? taskAxisSegments(engine, { start: taskStart, measure: axisMeasure(axis), finish: new Date(lastFinish) })
+    ? taskAxisSegments(engine, workPlacement(engine, { start: taskStart, measure: axisMeasure(axis), finish: new Date(lastFinish) }).days)
     : [];
   return items.map(it => (usableItem(it)
     ? { after: axisAtMoment(segments, it.start.getTime()), end: axisAtMoment(segments, it.finish.getTime()) }
@@ -164,18 +167,23 @@ interface ContourDayItem {
   kind: ContourKind;
 }
 
+export interface ContourDayExport {
+  items: ContourDayItem[];
+  lostWork: boolean;
+}
+
 const DAY_ITEM_KINDS: readonly ContourKind[] = ['actual', 'remaining'];
 const AXIS_EPS = 1e-9;
 const MS_PER_SECOND = 1000;
 
 export function contourPeriodsToDayItems(
-  axis: TaskAxis,
+  axis: TaskPlacementAxis,
   calendar: WorkCalendar,
   periods: readonly TimephasedContourPeriod[],
-): ContourDayItem[] {
+): ContourDayExport {
   return axis.engine.isHourMode
     ? workTimeDayItems(axis, periods)
-    : workDaySlotItems(axis.engine, calendar, axis.taskStart, periods);
+    : { items: workDaySlotItems(axis.engine, calendar, axis.taskStart, periods), lostWork: false };
 }
 
 function workDaySlotItems(
@@ -224,41 +232,88 @@ function roundedToSecond(ms: number): number {
   return Math.round(ms / MS_PER_SECOND) * MS_PER_SECOND;
 }
 
-function workTimeDayItems(axis: TaskAxis, periods: readonly TimephasedContourPeriod[]): ContourDayItem[] {
-  const measure = axisMeasure(axis);
-  const mpd = minutesPerWorkDay(axis.engine.hoursPerDay);
+interface AxisSlot {
+  segment: TaskAxisSegment;
+  from: number;
+  to: number;
+  inGap: boolean;
+}
+
+function placementSlots(axis: TaskPlacementAxis): AxisSlot[] {
+  const placement = taskWorkPlacement(axis.task, axis.engine, axis.options, axis.taskStart);
+  if (!placement) return [];
+  const gaps = placementGaps(placement);
+  const segments = taskAxisSegments(axis.engine, workPlacement(axis.engine, placementSpan(axis.engine, placement)).days);
+  const slots: AxisSlot[] = [];
+  let g = 0;
+  for (const segment of segments) {
+    let at = segment.axisStart;
+    while (at < segment.axisEnd - AXIS_EPS) {
+      while (g < gaps.length && gaps[g].afterMinutes + gaps[g].gapMinutes <= at + AXIS_EPS) g++;
+      const gap = gaps[g];
+      const inGap = gap !== undefined && gap.afterMinutes <= at + AXIS_EPS;
+      const boundary = gap ? (inGap ? gap.afterMinutes + gap.gapMinutes : gap.afterMinutes) : Infinity;
+      const to = Math.min(segment.axisEnd, boundary);
+      slots.push({ segment, from: at, to, inGap });
+      at = to;
+    }
+  }
+  return slots;
+}
+
+function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedContourPeriod[]): ContourDayExport {
   const out: ContourDayItem[] = [];
+  let lostWork = false;
+  let slots: AxisSlot[] | null = null;
   for (const kind of DAY_ITEM_KINDS) {
     const own = periods
       .filter((p) => p.kind === kind && Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes)
         && Number.isFinite(p.workMinutes) && p.afterMinutes >= 0 && p.minutes > 0)
       .sort((a, b) => a.afterMinutes - b.afterMinutes);
     if (!own.some((p) => p.workMinutes > 0)) continue;
-    const axisEnd = Math.max(...own.map((p) => p.afterMinutes + p.minutes));
-    const segments = taskAxisSegments(axis.engine, {
-      start: axis.taskStart, measure, duration: measure === 'workdays' ? Math.ceil(axisEnd / mpd) + 1 : axisEnd,
-    });
+    slots ??= placementSlots(axis);
     const runs: { from: number; to: number; first: TaskAxisSegment; last: TaskAxisSegment; workMinutes: number }[] = [];
+    const book = (segment: TaskAxisSegment, from: number, to: number, work: number) => {
+      if (!(to - from > AXIS_EPS) && !(work > 0)) return;
+      const last = runs[runs.length - 1];
+      if (last && last.last.iso === segment.iso && Math.abs(last.to - from) <= AXIS_EPS
+        && (last.workMinutes > 0) === (work > 0)) {
+        last.to = Math.max(last.to, to);
+        last.last = segment;
+        last.workMinutes += work;
+      } else {
+        runs.push({ from, to, first: segment, last: segment, workMinutes: work });
+      }
+    };
+    let carry = 0;
     let first = 0;
     for (const p of own) {
       const end = p.afterMinutes + p.minutes;
-      while (first < segments.length && segments[first].axisEnd <= p.afterMinutes + AXIS_EPS) first++;
-      for (let i = first; i < segments.length && segments[i].axisStart < end - AXIS_EPS; i++) {
-        const segment = segments[i];
-        const from = Math.max(p.afterMinutes, segment.axisStart);
-        const to = Math.min(end, segment.axisEnd);
-        if (!(to - from > AXIS_EPS)) continue;
-        const work = Math.max(0, p.workMinutes) * (to - from) / p.minutes;
-        const last = runs[runs.length - 1];
-        if (last && last.last.iso === segment.iso && Math.abs(last.to - from) <= AXIS_EPS
-          && (last.workMinutes > 0) === (work > 0)) {
-          last.to = to;
-          last.last = segment;
-          last.workMinutes += work;
+      const rate = Math.max(0, p.workMinutes) / p.minutes;
+      let cursor = p.afterMinutes;
+      while (first < slots.length && slots[first].to <= cursor + AXIS_EPS) first++;
+      for (let i = first; i < slots.length && end - cursor > AXIS_EPS; i++) {
+        const slot = slots[i];
+        const stop = Math.min(end, slot.to);
+        if (!(stop > cursor)) continue;
+        const from = Math.max(cursor, slot.from);
+        const work = rate * (stop - cursor);
+        if (slot.inGap) {
+          carry += work;
+          book(slot.segment, from, Math.max(from, stop), 0);
         } else {
-          runs.push({ from, to, first: segment, last: segment, workMinutes: work });
+          book(slot.segment, from, Math.max(from, stop), work + carry);
+          carry = 0;
         }
+        cursor = stop;
       }
+      if (end - cursor > AXIS_EPS) carry += rate * (end - cursor);
+    }
+    if (carry > 0) {
+      const tail = slots.filter((slot) => !slot.inGap).pop();
+      const lastRun = runs[runs.length - 1];
+      if (tail) book(tail.segment, lastRun?.last.iso === tail.segment.iso ? lastRun.to : tail.from, tail.to, carry);
+      else lostWork = true;
     }
     const firstWork = runs.findIndex((r) => r.workMinutes > 0);
     let lastWork = runs.length - 1;
@@ -269,7 +324,7 @@ function workTimeDayItems(axis: TaskAxis, periods: readonly TimephasedContourPer
       out.push({ iso: run.first.iso, start: new Date(startMs), finish: new Date(finishMs), workMinutes: run.workMinutes, kind });
     }
   }
-  return out;
+  return { items: out, lostWork };
 }
 
 export function p6SpreadToContourPeriods(spread: string, anchorOffsetMinutes: number, kind: ContourKind): TimephasedContourPeriod[] {

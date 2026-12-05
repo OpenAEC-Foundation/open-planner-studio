@@ -57,7 +57,10 @@ MPXJ `TimephasedHelper`) round-trippen daar doorheen — let op: P6's `<PlannedC
 curvenaam (dat was een fout van de vroegere writer; de lezer accepteert die naamvorm nog als compat). In de urenmodus
 rekenen de MSPDI-lezer en -writer tussen kloktijd en de as via één omrekening: de segmenten van `workPlacement`
 (`taskAxisSegments`, `axisAtMoment`, `segmentMoment`), dezelfde plaatsing als belasting en dialoog, in de maat van de
-taak (`taskCountsInWorkdays`); een korte werkdag is in de dagenmaat een hele werkdag op de as (#1541).
+taak (`taskCountsInWorkdays`); een korte werkdag is in de dagenmaat een hele werkdag op de as (#1541). De writer
+neemt daarvoor `taskWorkPlacement` (doorgelopen over de onderbrekingen, `placementSpan`) en boekt zoals `contourCut`;
+een plaatsing zonder werkdag meldt hij als verlies (`exportContourWorkLost`). Belofte: werk per dag, voor plaatsingen
+die het formaat kan vastleggen (ADR 1080).
 De IFC-lezer leidt resource-ids af uit het GlobalId (`res-ifc-<GlobalId>`) en mapt `contour.resourceId`
 daarom terug (`remapContourResourceIds` → `mappedResourceId`: zelfde id, anders
 `ifcGuid128(ifcObjectSeed('res', id))`, anders de oude `ifcGuid(id)`). Bewerken in de UI (etappe contour-UI + fasen-editor): `ContourDialog.tsx`

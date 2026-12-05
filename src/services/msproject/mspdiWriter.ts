@@ -307,7 +307,7 @@ export function writeMSPDIWithReport(
   baselines: Baseline[] = [],
   activeBaselineId: string | null = null,
   customTaskTypes: readonly CustomTaskType[] = [],
-): { xml: string; invalidXmlChars: number; datedWorkTimesLost: number } {
+): { xml: string; invalidXmlChars: number; datedWorkTimesLost: number; contourWorkLost: number } {
   const costIds = new Set(resources.filter(r => r.type === 'COST').map(r => r.id));
   if (costIds.size > 0) {
     resources = resources.filter(r => !costIds.has(r.id));
@@ -455,6 +455,7 @@ export function writeMSPDIWithReport(
 
   lines.push(`${indent(1)}<Calendars>`);
   let datedWorkTimesLost = writeCalendarBlock(lines, indent, calendar, 1, true) ? 1 : 0;
+  let contourWorkLost = 0;
   for (const cal of libraryCalendars) {
     if (writeCalendarBlock(lines, indent, cal, calUidMap.get(cal.id)!, false)) datedWorkTimesLost++;
   }
@@ -692,12 +693,14 @@ export function writeMSPDIWithReport(
         : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
           : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
       const taskContour = task ? contourOf(task, a) : undefined;
-      const dayItems = task && taskContour && computedStart(task)
+      const contourExport = task && taskContour && computedStart(task)
         ? contourPeriodsToDayItems(
           { engine: engineForTask(task), task, taskStart: parseInstant(computedStart(task)), options: placementOptions },
           resolveCalendar(task.calendarId, resourceCalendars, calendar), taskContour.periods,
         )
-        : [];
+        : null;
+      const dayItems = contourExport?.items ?? [];
+      if (contourExport?.lostWork) contourWorkLost++;
 
       const uid = asgnUid++;
       lines.push(`${indent(2)}<Assignment>`);
@@ -741,5 +744,5 @@ export function writeMSPDIWithReport(
   lines.push('</Project>');
 
   const { xml, replaced } = replaceInvalidXmlChars(lines.join('\n'));
-  return { xml, invalidXmlChars: replaced, datedWorkTimesLost };
+  return { xml, invalidXmlChars: replaced, datedWorkTimesLost, contourWorkLost };
 }
