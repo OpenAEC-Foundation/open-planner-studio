@@ -32,6 +32,7 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
   const before = source.opened;
   if (!before || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
     || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('rel:start');
   const after = applyRelations(before, edit);
   if (!after) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
@@ -53,10 +54,13 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
         read => matchesWrittenRelationKinds(source, index, cached, edit, read, writtenAt));
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('rel:clock');
   const layout = cached.taskStructure;
   if (!layout || !cached.recoveryPlan || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('rel:sourceSha');
   const projection = projectRelationRange(source, cached, index, before, after, edit);
   if (!projection || !cached.taskProperties) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('rel:projection');
   const clockRows = new Map<number, OwnedRow>();
   for (const piece of clock) {
     const args = index.argTokens(piece.chunk)?.slice();

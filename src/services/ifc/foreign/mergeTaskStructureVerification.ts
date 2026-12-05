@@ -292,6 +292,7 @@ function preservesRemainingOfNewLeaves(before: WriteIFCInput, after: WriteIFCInp
 export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIndex, original: StepIndex, input: WriteIFCInput,
   projection: OwnedProjection, checked: 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings' | 'planning', reordered: boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
+  (globalThis as any).__OPS_STAGE__?.('place:start');
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
   if (!layout || !recovery) return undefined;
   const { rows, high, stepIds, emitted, taskProperties, taskSpans } = projection;
@@ -346,12 +347,15 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     placements.shifts[at] = tailShift;
   }
   copy(recovery.ownedEnd, source.bytes.length);
+  (globalThis as any).__OPS_STAGE__?.('place:pieces');
   const bytes = pack(source.bytes, pieces, length);
-  if (!bytes) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('place:pack');
+    if (!bytes) return undefined;
   const placed = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], reordered, high);
   if (!placed) return undefined;
   const { index, oldToNew } = placed;
-  if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('place:index');
+    if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);
   classes.set(source.classes.subarray(0, layout.first));
   if (interiorClasses) classes.set(interiorClasses, layout.first);
@@ -387,6 +391,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       })) return undefined;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('place:written');
   const preservedForeign = referenceTargetCheck(original, source.bytes, index, bytes, source.classes);
   let retainedTargetsAreRoots = !reordered && cached.clockReferences.size === 0;
   for (let i = layout.independentPrefix && !layout.interrupted ? layout.foreignAt : 0; i < original.count; i++) {
@@ -405,6 +410,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       if (original.id(i) !== index.id(after) || touchesPlanning && preservedForeign(i, after)) return undefined;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('place:foreignrefs');
   const inD = new Uint8Array(index.count);
   if (reordered || checked !== 'task-structure' && checked !== 'planning') {
     for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) {
@@ -443,7 +449,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
         || current[1].some((member, position) => member !== members[position])) return undefined;
     }
   }
+  (globalThis as any).__OPS_STAGE__?.('place:classify');
   if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds, stepIds)) return undefined;
+  (globalThis as any).__OPS_STAGE__?.('place:matches');
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
@@ -461,7 +469,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       start: index.entityStart(layout.first), end: index.end(foreignAt - 1), tail: index.start(index.count - 1),
     });
   }
+  (globalThis as any).__OPS_STAGE__?.('place:restamp');
   const sha256 = await precomputeSha256(bytes);
+  (globalThis as any).__OPS_STAGE__?.('place:sha');
   const next: IfcSource = {
     ...source, bytes, sha256, classes, stepIds, opened: input, chunkIds: preparedIndex.data.idNum,
     chunkStarts,
@@ -475,7 +485,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   return {
     prepared: { bytes, sha256, source: next, literalCalendarIds,
       ...(snapshot || layout.lineOffset !== undefined ? { recoveryPlan } : {}) },
-    index: { ...preparedIndex, selection: actualClassification ? actualClassification.selection : { inD, workPlan, liveSchedules: [schedule] },
+    index: { ...((globalThis as any).__OPS_STAGE__?.('place:foreignReferences'), preparedIndex), selection: actualClassification ? actualClassification.selection : { inD, workPlan, liveSchedules: [schedule] },
       recoveryPlan, literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
       ...(cached.requiresWholePlanningProjection ? { requiresWholePlanningProjection: true } : {}),

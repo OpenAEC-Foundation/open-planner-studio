@@ -1576,15 +1576,30 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
 
 export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
   literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
+  (globalThis as any).__OPS_STAGE__?.('matches:start');
   if (!nestedInOrder(index, input, stepIds)) return false;
+  (globalThis as any).__OPS_STAGE__?.('matches:nested');
   try {
-    const scan = foreignScanFrom(index, classify(index), bytes);
+    const cls = classify(index);
+    (globalThis as any).__OPS_STAGE__?.('matches:classify');
+    const scan = foreignScanFrom(index, cls, bytes);
+    (globalThis as any).__OPS_STAGE__?.('matches:foreignScan');
     const parsed = await pristineFromScan(scan, bytes, before.project);
+    (globalThis as any).__OPS_STAGE__?.('matches:read');
     await loadScratchDocumentContextFactory();
     const shown = openMergePlanningForVerification(parsed);
+    (globalThis as any).__OPS_STAGE__?.('matches:openShown');
     const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
-    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
-      && !unchangedPlanningNumberProblem(input, before, wanted, shown);
+    (globalThis as any).__OPS_STAGE__?.('matches:openWanted');
+    const order = sameTaskStructure(wanted, shown) && sameRelations(wanted, shown);
+    (globalThis as any).__OPS_STAGE__?.('matches:order');
+    const canonWanted = planningCanon(wanted);
+    (globalThis as any).__OPS_STAGE__?.('matches:canonWanted');
+    const canonShown = planningCanon(shown);
+    (globalThis as any).__OPS_STAGE__?.('matches:canonShown');
+    const numbers = !unchangedPlanningNumberProblem(input, before, wanted, shown);
+    (globalThis as any).__OPS_STAGE__?.('matches:numbers');
+    return order && canonWanted === canonShown && numbers;
   } catch {
     return false;
   }

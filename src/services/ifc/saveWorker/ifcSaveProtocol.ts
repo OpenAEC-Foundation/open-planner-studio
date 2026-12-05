@@ -219,6 +219,7 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
 
 async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenameCandidate }: SourceIdentity, intent: TaskSaveIntent):
   Promise<IfcSaveResult | undefined> {
+  (globalThis as any).__OPS_STAGE__?.('edit:start');
   const source = verifiedEditSource(observed, proof, fromOpen);
   if (!source || proof.requiresWholePlanningProjection) return undefined;
   const written = await (intent.kind === 'rename'
@@ -228,12 +229,14 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
       ? import('@/services/ifc/foreign/mergeTaskTimeVerification').then(({ writeVerifiedTaskTimes }) =>
         writeVerifiedTaskTimes(source, proof, intent.edits))
       : writeOwnedEdit(source, proof, intent)).catch(() => undefined);
+  (globalThis as any).__OPS_STAGE__?.('edit:written');
   if (!written) return undefined;
   if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) {
     const { checkProvenMergeOutput } = await import('@/services/ifc/foreign/mergeWriter');
     await checkProvenMergeOutput(source, written.prepared);
   }
   const { prepared, index } = await stampVerifiedPlanning(written);
+  (globalThis as any).__OPS_STAGE__?.('edit:stamped');
   const proofReply = keepRenameCandidate ? { candidate: withSourceReceipt(index, prepared.source) } : {};
   if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
     return { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } }, ...proofReply };
@@ -449,7 +452,9 @@ export async function handleIfcSaveRequest(
       const result = await runCheckedMerge(job, doc, mirrors, workerInput);
       return { response: { id: request.id, result }, transfer: resultTransfer(result) };
     }
+    (globalThis as any).__OPS_STAGE__?.('job:start');
     const result = await runIfcSaveJob(job);
+    (globalThis as any).__OPS_STAGE__?.('job:done');
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
