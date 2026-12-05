@@ -1614,6 +1614,49 @@ for (const c of handleFaultCases) await check(`handle Ctrl+S, ${c.fault}: niets 
   } finally { handleFaults.clear(); unregister(); browser.dispose(); await clearRecovery(); }
 });
 
+await check('handle Ctrl+S, doel gewijzigd tijdens een trage merge: weigering vóór het einde van de voorbereiding, die stopt', async () => {
+  let release!: () => void, began!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { began = resolve; });
+  let merges = 0, finished = false, stopped: AbortSignal | undefined;
+  const slow: IfcOutputCompute = async (job, stop) => {
+    if (job.kind !== 'merge') return computeIfcOutputHere(job);
+    merges++; stopped = stop; began();
+    await gate;
+    if (stop?.aborted) throw stop.reason;
+    const output = await computeIfcOutputHere(job);
+    finished = true;
+    return output;
+  };
+  const { store, name } = await openHandle(bytes, slow), unregister = recoveryRounds(store);
+  let finishedAtNotice: boolean | undefined;
+  const unsubscribe = store.subscribe(state => {
+    if (finishedAtNotice === undefined && state.ui.notifications.some(n => n.messageKey === 'notifications.ifcForeignTargetChanged')) {
+      finishedAtNotice = finished;
+    }
+  });
+  try {
+    longer(store); clearNotices(store); writableLog.length = 0;
+    const before = preserved(store);
+    handleFiles.set(name, otherProgram);
+    const saving = ctrlS(store);
+    await started;
+    const waited = new Promise<'wacht'>(resolve => setTimeout(() => resolve('wacht'), 5000));
+    assert.equal(await Promise.race([saving, waited]), false, 'de weigering wacht niet op de voorbereiding van de merge');
+    assert.equal(merges, 1, 'de merge werd naast de doelcontrole voorbereid');
+    assert.equal(finishedAtNotice, false, 'de melding kwam vóór het einde van de voorbereiding');
+    assert.equal(stopped?.aborted, true, 'de voorbereiding is afgebroken');
+    assertNotice(store, 'notifications.ifcForeignTargetChanged');
+    unchanged(store, before);
+    assert.equal(hash(fileOf(name)), hash(otherProgram));
+    assert.equal(writableLog.length, 0, 'geen schrijfstroom');
+    release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(finished, false, 'de afgebroken voorbereiding levert geen uitvoer meer');
+    assertNotice(store, 'notifications.ifcForeignTargetChanged');
+  } finally { release(); unsubscribe(); unregister(); await clearRecovery(); }
+});
+
 await check('handle Ctrl+S, crash na close() en vóór het manifest: herstel vindt de nieuwe versie via pendingSha256', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store);
   try {
@@ -3440,25 +3483,26 @@ await check('review 1896: gebouwmodel, laadactie tussen de asynchrone broncontro
   await store.getState().openOpenedFile({ name, content: '', bytes, ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
   const unregister = recoveryRounds(store), original = FakeHandle.prototype.getFile;
   let late = false, ran = false;
+  const loadAfterRead = async (buffer: () => Promise<ArrayBuffer>, remaining: number) => {
+    const read = await buffer();
+    const load = () => {
+      if (--remaining > 0) { queueMicrotask(load); return; }
+      assert.equal(hash(fileOf(name)), hash(bytes), 'plaatsing was nog te voorkomen');
+      loadThroughExtension(context, false);
+      ran = true;
+    };
+    queueMicrotask(load);
+    return read;
+  };
   FakeHandle.prototype.getFile = async function() {
     const file = await original.call(this);
     if (this.name !== name || !late) return file;
     late = false;
-    const slice = file.slice.bind(file);
+    const slice = file.slice.bind(file), arrayBuffer = file.arrayBuffer.bind(file);
+    file.arrayBuffer = () => loadAfterRead(arrayBuffer, 3);
     file.slice = (...args) => {
       const blob = slice(...args), buffer = blob.arrayBuffer.bind(blob);
-      blob.arrayBuffer = async () => {
-        const read = await buffer();
-        let remaining = 6;
-        const load = () => {
-          if (--remaining > 0) { queueMicrotask(load); return; }
-          assert.equal(hash(fileOf(name)), hash(bytes), 'plaatsing was nog te voorkomen');
-          loadThroughExtension(context, false);
-          ran = true;
-        };
-        queueMicrotask(load);
-        return read;
-      };
+      blob.arrayBuffer = () => loadAfterRead(buffer, 6);
       return blob;
     };
     return file;

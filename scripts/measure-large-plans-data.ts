@@ -30,6 +30,7 @@ const sizes = (arg('--sizes') ?? '1000,5000,10000').split(',').map(Number);
 const repeats = Math.max(1, Number(arg('--repeats') ?? 3));
 const format = arg('--format') ?? 'ifc';
 const model = arg('--model') ?? 'none';
+const compactTaskTimes = process.argv.includes('--compact-taaktijden');
 const megabytes = model === 'none' ? 0 : Number(model);
 if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(megabytes) && megabytes > 0))) throw new Error('ongeldige --format of --model');
 const clock = new Date('2026-01-05T00:00:01Z');
@@ -67,7 +68,13 @@ function depthOf(task: Task, byId: Map<string, Task>): number {
 
 const datasets = [];
 for (const size of sizes) {
-  const data = generateBenchmarkProject(size, { seed: SEED });
+  const generated = generateBenchmarkProject(size, { seed: SEED });
+  const data = compactTaskTimes ? {
+    ...generated,
+    sequences: generated.sequences.filter((_, position) => position % 4 === 0),
+    assignments: [],
+    tasks: generated.tasks.map(task => ({ ...task, resourceIds: [] })),
+  } : generated;
   const byId = new Map(data.tasks.map(t => [t.id, t]));
   const leaves = data.tasks.filter(isLeafTask);
   const summaries = data.tasks.filter(t => !isLeafTask(t));

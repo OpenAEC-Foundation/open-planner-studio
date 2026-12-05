@@ -90,23 +90,28 @@ type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
 export async function replaceWithRecoveryPending(
   documentId: string,
   nextSha256: string,
-  steps: { replace: () => Promise<boolean>; commit: () => void },
+  steps: { replace: (ready: Promise<boolean>) => Promise<boolean>; commit: () => void; stageBeforeRecovery?: true },
   recovery?: RecoveryRename,
 ): Promise<RecoveryPendingOutcome> {
   if (!isProjectFileWriteBusy()) throw new Error('replaceWithRecoveryPending hoort binnen runProjectFileWrite.');
   if (pending.has(documentId)) throw new Error('Er loopt al een vervanging voor dit document.');
   const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
-    ...(recovery?.candidate.recoveryPlan && recovery.candidate.source.renameProof?.checked === 'rename'
+    ...(recovery?.candidate.recoveryPlan && (recovery.candidate.source.renameProof?.checked === 'rename'
+      || recovery.candidate.source.renameProof?.checked === 'task-time')
       && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
+  let ready: Promise<boolean> | undefined;
   try {
     if (entry.recovery) for (const offer of awaitingPlan.get(documentId) ?? []) offer();
-    try { await flushRecoveryNow(); } catch { }
-    if (!entry.recorded) return 'not-recorded';
-    if (!(await steps.replace())) return 'not-replaced';
+    ready = flushRecoveryNow().catch(() => { }).then(() => entry.recorded);
+    if (!(entry.recovery && steps.stageBeforeRecovery) && !await ready) return 'not-recorded';
+    const placed = await steps.replace(ready);
+    if (!await ready) return 'not-recorded';
+    if (!placed) return 'not-replaced';
     steps.commit();
     return 'replaced';
   } finally {
+    await ready;
     entry.beforePlacement = false;
     await flushRecoveryNow().catch(() => { });
     pending.delete(documentId);

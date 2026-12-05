@@ -136,6 +136,20 @@ function taskDateTimeFormatter(task: Task): (iso: string) => string {
   return taskDurationUnit(task) === 'hours' ? ifcDateTimeHour : ifcDateTime;
 }
 
+export function ifcTaskSpan(task: Task): { start: string; finish: string } {
+  const dt = taskDateTimeFormatter(task);
+  if (task.childIds.length === 0 || !task.time.actualStart && !task.time.actualFinish) {
+    return { start: dt(shownStart(task)), finish: dt(shownFinish(task)) };
+  }
+  const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
+  const normalized: Task = { ...task, time: { ...task.time,
+    scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
+    earlyStart: iso(task.time.earlyStart), earlyFinish: iso(task.time.earlyFinish),
+    actualStart: iso(task.time.actualStart), actualFinish: iso(task.time.actualFinish),
+  } };
+  return { start: dt(shownStart(normalized)), finish: dt(shownFinish(normalized)) };
+}
+
 function ifcDayNumber(days: number): string {
   if (!Number.isFinite(days) || Number.isInteger(days)) return `${days}`;
   return `${Math.round(days * 1e6) / 1e6}`;
@@ -259,11 +273,22 @@ export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
   return { content: text, literalCalendarIds, issuedGlobalIds };
 }
 
+export interface IfcTaskPropertyRecord {
+  readonly id: number;
+  readonly name: string;
+  readonly value: string;
+}
+
+export type IfcTaskProperties = ReadonlyMap<string, readonly IfcTaskPropertyRecord[]>;
+
 export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
+  taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
+  taskProperties: ReadonlyMap<string, IfcTaskProperties>;
 } {
-  const { header, lines, literalCalendarIds } = writeIfcParts(input, undefined, writtenAt, true);
-  return { header, lines, footer: IFC_FOOTER, literalCalendarIds };
+  const taskProperties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
+  const { header, lines, literalCalendarIds, taskSpans } = writeIfcParts(input, undefined, writtenAt, taskProperties);
+  return { header, lines, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties };
 }
 
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -293,12 +318,15 @@ interface IfcWriteRows {
   issuedGlobalIds: ReadonlyMap<string, string>;
 }
 
-function writeIfcParts(input: WriteIFCInput, merge: undefined, comparisonDate: Date, projection: true):
-  IfcWriteRows & { header: string };
+type IfcProofTaskProperties = Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>;
+type IfcProjectedRows = IfcWriteRows & { header: string; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[] };
+
+function writeIfcParts(input: WriteIFCInput, merge: undefined, comparisonDate: Date, taskProperties: IfcProofTaskProperties):
+  IfcProjectedRows;
 function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date):
   IfcWriteRows & { text: string };
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, projection?: true):
-  IfcWriteRows & ({ header: string } | { text: string }) {
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties):
+  IfcProjectedRows | (IfcWriteRows & { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
     activityCodeTypes = [],
@@ -395,21 +423,14 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const projectCalWritten = writeCalendar(ctx, calendar, ownerHistId, '_calendar', hourTaskCalendarIds.has(calendar.id));
   writeCalendarGenerationMeta(ctx, calendar, ownerHistId, projectCalWritten);
 
-  const taskSpans = tasks.map(task => {
-    const dt = taskDateTimeFormatter(task);
-    const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
-    const normalized: Task = { ...task, time: { ...task.time,
-      scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
-      earlyStart: iso(task.time.earlyStart), earlyFinish: iso(task.time.earlyFinish),
-      actualStart: iso(task.time.actualStart), actualFinish: iso(task.time.actualFinish),
-    } };
-    return { start: dt(shownStart(normalized)), finish: dt(shownFinish(normalized)) };
-  });
-  const startArgs = taskSpans.map(span => span.start).filter(arg => arg !== '$').sort();
-  const endArgs = taskSpans.map(span => span.finish).filter(arg => arg !== '$').sort();
-
-  const workControlStartArg = startArgs[0] || ifcDateTime(project.startDate || now);
-  const workControlFinishArg = endArgs[endArgs.length - 1] || ifcDateTime(project.endDate);
+  const taskSpans = tasks.map(ifcTaskSpan);
+  let earliest: string | undefined, latest: string | undefined;
+  for (const { start, finish } of taskSpans) {
+    if (start !== '$' && (earliest === undefined || start < earliest)) earliest = start;
+    if (finish !== '$' && (latest === undefined || finish > latest)) latest = finish;
+  }
+  const workControlStartArg = earliest || ifcDateTime(project.startDate || now);
+  const workControlFinishArg = latest || ifcDateTime(project.endDate);
   const workPlanId = addLine(ctx, '_workplan', `IFCWORKPLAN(${writeSlots(IFC_WORK_PLAN_SLOTS, {
     guid: objectGuid(ctx, 'wp', project.id), ownerHistId, name: project.name, description: project.description,
     creationDateArg: ifcDateTime(now), startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
@@ -493,15 +514,14 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeTaskTypeMeta(ctx, tasks, customTaskTypes, ownerHistId);
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
-  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords);
-  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId,
-    tasks);
+  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords, taskProperties);
+  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId, tasks);
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
-  if (projection) return { header, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids };
+  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
   return {
     text: merge ? '' : header + ctx.lines.join('\n') + IFC_FOOTER,
     lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
@@ -765,6 +785,7 @@ function writeLibraryPool(
 
 function emitPerTaskPsets(
   ctx: WriteContext, tasks: Task[], ownerHistId: number, taskRecords: ReadonlyMap<string, PerTaskWriteOptions>,
+  taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
 ): void {
   for (const desc of PER_TASK_PSETS) {
     for (const task of tasks) {
@@ -773,9 +794,17 @@ function emitPerTaskPsets(
         ...taskRecords.get(task.id),
       });
       if (!specs || specs.length === 0) continue;
-      const propRefs = specs.map((s, i) =>
-        `#${addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`)}`);
+      const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
+      const propRefs = specs.map((s, i) => {
+        const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`, ifcTaskPropertyRow(s.name, s.value));
+        records?.push({ id, name: s.name, value: s.value });
+        return `#${id}`;
+      });
+      if (records && taskProperties) {
+        let groups = taskProperties.get(task.id);
+        if (!groups) taskProperties.set(task.id, groups = new Map());
+        groups.set(desc.name, records);
+      }
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,
@@ -1273,9 +1302,30 @@ function writeTask(
   workHoursPerDay: number, customTaskTypeLabel?: string,
   withheld?: readonly WithheldTaskTimeField[],
 ): PerTaskWriteOptions {
+  const projection = projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
+  const taskTimeId = addLine(ctx, `tasktime_${task.id}`, ifcTaskTimeRow(projection.slots));
+  const taskCtx: TaskWriteCtx = {
+    task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
+  };
+  addLine(ctx, `task_${task.id}`,
+    `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
+  return projection.properties;
+}
+
+export function ifcTaskTimeRow(slots: TaskTimeWriteCtx): string {
+  return `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, slots)})`;
+}
+
+export function ifcTaskPropertyRow(name: string, value: string): string {
+  return `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value},$)`;
+}
+
+export function projectIfcTaskTime(task: Task, statusDate: string | undefined, workHoursPerDay: number,
+  source?: SourceTaskTime, withheld?: readonly WithheldTaskTimeField[]): {
+  slots: TaskTimeWriteCtx; properties: PerTaskWriteOptions;
+} {
   const t = task.time;
   const isHour = taskDurationUnit(task) === 'hours';
-  const source = ctx.merge?.sourceTaskTimes?.get(task.id);
   const exactDays = isHour ? undefined : source?.exactDays;
   const sourceFloat = source?.exactFloat;
   const sourceDays = exactDays?.has('ScheduleDuration') === true;
@@ -1326,19 +1376,11 @@ function writeTask(
     ...(sourceFloat?.size ? { exactFloat: sourceFloat } : {}),
     ...(withheld && withheld.length > 0 ? { withheld: new Set(withheld) } : {}),
   };
-  const taskTimeId = addLine(ctx, `tasktime_${task.id}`,
-    `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, ttCtx)})`);
-
-  const taskCtx: TaskWriteCtx = {
-    task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
-  };
-  addLine(ctx, `task_${task.id}`,
-    `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
-  return {
+  return { slots: ttCtx, properties: {
     ...(Object.keys(dayMeasureDurations).length > 0 ? { dayMeasureDurations } : {}),
     ...(Object.keys(exactFloat).length > 0 ? { exactFloat } : {}),
     ...(Object.keys(exactMinutes).length > 0 ? { exactMinutes } : {}),
-  };
+  } };
 }
 
 function writeWBSNesting(ctx: WriteContext, tasks: Task[], ownerHistId: number): void {

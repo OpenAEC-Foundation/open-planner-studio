@@ -91,7 +91,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
-    planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false,
+    planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false, cancel?: AbortSignal,
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
       get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
@@ -99,7 +99,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
-    const worker = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+    const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+    const worker: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
@@ -642,6 +643,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownHandle: Extract<FileRef, { kind: 'handle' }> | null = null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
+      let ownContentCheck: Promise<SourceTargetContent> | undefined;
       let handleRefused = false;
       if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
         try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
@@ -652,13 +654,26 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (hasForeignContent(state.ifcSource) && ref && ref.kind !== 'site') {
         if (await documentTargetCheck(state, undefined, true)(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
-        else if (await handleWritePermission(ref)) {
-          const content = await sourceTargetContent(ref, state.ifcSource!.bytes);
-          if (content !== 'same') { get().notify(ownTargetContentNotice(content)); return false; }
-          ownHandle = ref;
+        else {
+          const expected = state.ifcSource!.bytes;
+          const firstRead = sourceTargetContent(ref, expected);
+          if (await handleWritePermission(ref)) {
+            ownContentCheck = firstRead.then(content => content === 'unreadable' ? sourceTargetContent(ref, expected) : content);
+            ownHandle = ref;
+          }
         }
       }
-      const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening);
+      const speculation = ownContentCheck && new AbortController();
+      const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
+        speculation?.signal);
+      const ownContent = ownContentCheck && await ownContentCheck;
+      if (ownContent && ownContent !== 'same') {
+        speculation!.abort();
+        preparing.catch(() => undefined);
+        get().notify(ownTargetContentNotice(ownContent));
+        return false;
+      }
+      const write = await preparing;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
