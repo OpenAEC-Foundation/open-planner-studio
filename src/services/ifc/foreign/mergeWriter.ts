@@ -935,8 +935,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
-  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
-  const departures = departuresOf(index, inD, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
+  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, cls, undefined));
+  const departures = departuresOf(index, cls, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));
   // Was knownbug 1102 (besluit van Trias, 10 november 2026): een kalender die bij deze opslag letterlijk wordt (letterlijk in O1,
@@ -1106,7 +1106,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const back = renderedRestorations(returning, seed => stepIds[seed], firstFreeId(outLines.map(l => l.id)), sourceView);
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
-    const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
+    const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits, departures);
     const assembled = concatParts(assemble(source, index, cls, placed.block.map(textOf), undefined, outputEdits,
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended));
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
@@ -1714,14 +1714,15 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
 }
 
 function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classification, bySource: ReadonlyMap<number, { kind: string; id: string }>,
-  stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>):
-  { block: OutLine[]; after: Map<number, OutLine[]> } {
+  stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>,
+  departures: (relation: number) => Departure): { block: OutLine[]; after: Map<number, OutLine[]> } {
   const roles = relationRoles(PROCESS)!;
   const rank = new Map<string, number>();
   for (const a of input.assignments ?? []) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
   let insertAt = -1;
   for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
   const kept: [number, number][] = [];
+  const ownAfter = new Set<number>();
   for (let c = 0; c < index.count; c++) {
     if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
     const relating = index.refAt(c, roles.relating);
@@ -1729,6 +1730,8 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
     const g = task?.kind === 'task' ? rank.get(task.id) : undefined;
     if (g === undefined) continue;
     if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) kept.push([c, g]);
+    const departure = departures(c);
+    if ('leave' in departure && departure.ownAfter) ownAfter.add(g);
   }
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
   if (kept.length === 0 || insertAt < 0) return { block: [...candidate], after };
@@ -1738,7 +1741,7 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const g = task === undefined ? undefined : rank.get(task);
     let target = -1;
-    if (g !== undefined) for (const [c, other] of kept) if (other < g && c > target) target = c;
+    if (g !== undefined) for (const [c, other] of kept) if ((other < g || (other === g && ownAfter.has(g))) && c > target) target = c;
     if (target <= insertAt) { block.push(line); continue; }
     const list = after.get(target);
     if (list) list.push(line); else after.set(target, [line]);

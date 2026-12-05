@@ -116,12 +116,21 @@ async function twoTasks() {
 }
 
 {
-  const { s, t1, t2, x } = await twoTasks();
+  const { s, t1, t2, r, q, x } = await twoTasks();
   s().moveAssignment(x, t2);
+  const originals = s().assignments.map(a => a.id);
   s().copyTasks([t2]);
   s().selectTask(t1);
-  s().pasteTasks();
-  await ordinaryRoundTrip('plakken: een kopie van T2 na het verplaatsen', s());
+  const pasted = s().pasteTasks();
+  const label = 'plakken: een kopie van T2 na het verplaatsen';
+  eq(`${label}: één nieuwe taak`, pasted.length === 1 && ![t1, t2].includes(pasted[0]) ? s().tasks.length : -1, 3);
+  const copy = s().tasks.find(t => t.id === pasted[0]);
+  const own = s().assignments.filter(a => a.taskId === pasted[0]);
+  eq(`${label}: de kopie heeft eigen toewijzingen van Q en R, in die volgorde`,
+    { name: copy?.name, resourceIds: copy?.resourceIds, assignments: own.map(a => a.resourceId), fresh: own.every(a => !originals.includes(a.id)) },
+    { name: 'T2', resourceIds: [q, r], assignments: [q, r], fresh: true });
+  eq(`${label}: T2 zelf houdt Q en R`, s().tasks.find(t => t.id === t2)?.resourceIds, [q, r]);
+  await ordinaryRoundTrip(label, s(), ['T2: resourceIds=Q,R paneel=Q,R', 'T2: resourceIds=Q,R paneel=Q,R']);
 }
 
 {
@@ -142,6 +151,71 @@ async function twoTasks() {
   });
   await ordinaryRoundTrip('extensie: loadProject met resourceIds in een andere volgorde dan de toewijzingen',
     context.store.getState(), ['T1: resourceIds=R paneel=R', 'T2: resourceIds=Q,R paneel=Q,R']);
+}
+
+{
+  const { s, t1, t2, r, q } = await twoTasks();
+  const { loadExtensionProject } = await import('@/extensions/retainActiveDocument');
+  const { toExtProject, toExtCalendar, toExtTask, toExtSequence, toExtResource, toExtAssignment } = await import('@/extensions/extMappers');
+  const context = await freshStore();
+  const st = s();
+  const ghost = { id: 'asgn-zonder-taak', taskId: 'taak-bestaat-niet', resourceId: r, unitsPerDay: 1 };
+  loadExtensionProject(context.store, {
+    project: toExtProject(st.project),
+    calendar: toExtCalendar(st.calendar),
+    tasks: st.tasks.map(task => ({ ...toExtTask(task), resourceIds: task.id === t2 ? [] : [...task.resourceIds] })),
+    sequences: st.sequences.map(toExtSequence),
+    resources: st.resources.filter(x => x.id !== q).map(toExtResource),
+    assignments: [...st.assignments, ghost].map(toExtAssignment),
+  });
+  const label = 'extensie: loadProject met een toewijzing aan een verwijderde resource en een aan een onbekende taak';
+  const loaded = context.store.getState();
+  eq(`${label}: alleen de toewijzing met een bestaande taak en resource blijft`,
+    loaded.assignments.map(a => [a.taskId, a.resourceId]), [[t1, r]]);
+  eq(`${label}: T2 heeft geen resources`, loaded.tasks.find(t => t.id === t2)?.resourceIds, []);
+  await ordinaryRoundTrip(label, loaded, ['T1: resourceIds=R paneel=R']);
+}
+
+{
+  const MODEL = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  const OWN146 = "#146=IFCRELASSIGNSTOPROCESS('2jUD8BMK15MjbFnxgCIsLN',#6,$,$,(#111),$,#65,$);";
+  const KEPT146 = "#146=IFCRELASSIGNSTOPROCESS('0Rv1620MixedQuantity01',#6,$,$,(#111,#354),$,#65,#9000);";
+  if (!MODEL.includes(OWN146)) throw new Error('eigen-plus-model.ifc: #146 is veranderd');
+  const source = new TextEncoder().encode(MODEL.replace(OWN146, KEPT146)
+    .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => `#9000=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);\nENDSEC;${tail}`));
+  const label = 'merge-route (flag aan, eigen-plus-model.ifc met #146 gemengd en met een hoeveelheid): Masonry crew naar Install roof structure';
+  const lineOf = (bytes: Uint8Array, id: number) => new TextDecoder().decode(bytes).match(new RegExp(`^#${id}=.*$`, 'm'))?.[0];
+  const roofOf = (d: Domain) => {
+    const roof = d.tasks.find(t => t.name === 'Install roof structure')!;
+    return roof.resourceIds.map(id => d.resources.find(x => x.id === id)!.name);
+  };
+  const o = await openForeign(source);
+  eq(`${label}: bij openen staat Carpenters op het dak`, roofOf(o), ['Carpenters']);
+  const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
+    const walls = s.tasks.find(t => t.name === 'Build masonry walls')!.id;
+    const roof = s.tasks.find(t => t.name === 'Install roof structure')!.id;
+    const crew = s.assignments.find(a => a.taskId === walls && s.resources.find(x => x.id === a.resourceId)?.name === 'Masonry crew')!;
+    s.moveAssignment(crew.id, roof);
+  });
+  consistent(label, edited);
+  eq(`${label}: wat de planner ziet`, roofOf(edited), ['Carpenters', 'Masonry crew']);
+  const result = await tryMerge(edited, o.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.kinds, 'geschreven');
+  if (result.ok) {
+    eq(`${label}: #146 blijft bytegelijk, met Carpenters, de wand en de hoeveelheid`, lineOf(result.bytes, 146), KEPT146);
+    eq(`${label}: geen vreemd stuk gewijzigd of vervallen`, result.changes.map(c => `${c.kind} #${c.id}`), []);
+    const reopened = await openForeign(result.bytes);
+    eq(`${label}: na opslaan en heropenen dezelfde volgorde`, shown(reopened), shown(edited));
+    const renamed: Domain = await storeEdit(cloneDomain(reopened), (s) => {
+      s.updateTask(s.tasks.find(t => t.name === 'Set up site')!.id, { name: 'Bouwplaats inrichten' });
+    });
+    const again = await tryMerge(renamed, reopened.ifcSource!);
+    eq(`${label}, daarna een andere taak hernoemd: geschreven`, again.ok ? 'geschreven' : again.kinds, 'geschreven');
+    if (again.ok) {
+      eq(`${label}, daarna een andere taak hernoemd: #146 blijft bytegelijk`, lineOf(again.bytes, 146), KEPT146);
+      eq(`${label}, daarna een andere taak hernoemd: dezelfde volgorde na heropenen`, shown(await openForeign(again.bytes)), shown(renamed));
+    }
+  }
 }
 
 {

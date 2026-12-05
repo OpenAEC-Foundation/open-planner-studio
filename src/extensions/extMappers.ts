@@ -627,7 +627,8 @@ export function fromExtImportResult(r: ExtImportResult): ImportResult {
       `ExtImportResult.tasks['${task.id}']`,
     );
   }
-  const assignments = r.assignments.map(fromExtAssignment);
+  const taskIds = new Set(r.tasks.map(t => t.id)), resourceIds = new Set(r.resources.map(x => x.id));
+  const assignments = r.assignments.filter(a => taskIds.has(a.taskId) && resourceIds.has(a.resourceId)).map(fromExtAssignment);
   const byTask = groupBy(assignments, a => a.taskId);
   return {
     project: fromExtProject(r.project),

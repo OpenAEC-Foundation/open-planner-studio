@@ -243,7 +243,7 @@ Shift kiest precies het bereik (`0803-shift-selectie-kiest-precies-het-bereik.md
 (`reconstructResourceIds`). Daarom volgt het in de store dezelfde regel: de resources van de toewijzingen van de taak, in de
 volgorde van `s.assignments`, elke resource één keer (`resourceIdsInOrder` in `types/resource.ts`). `assignmentMutations.ts`
 zet het na elke toewijzingswijziging zo opnieuw, de rastertransactie (`assignmentPlan.ts`) en de extensiegrens
-(`fromExtImportResult`) ook. Een verplaatste toewijzing (`relocateAssignment`: de knop Verplaatsen, MCP en de fasevraag bij
+(`fromExtImportResult`) ook; die laat een toewijzing zonder bestaande taak of resource weg, want de writer schrijft haar niet. Een verplaatste toewijzing (`relocateAssignment`: de knop Verplaatsen, MCP en de fasevraag bij
 slepen of inspringen) sluit achteraan aan bij de toewijzingen van haar nieuwe taak, zoals een nieuwe toewijzing. Zet
 `resourceIds` nooit los van de toewijzingen; anders ziet de planner na opslaan en heropenen een andere volgorde.
 Proef: `check-resource-volgorde.ts` (elke route, gewone IFC en de merge-route).

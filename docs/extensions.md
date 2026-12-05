@@ -287,7 +287,9 @@ negeert een `resourceIds` die gelijk is aan de huidige waarde (bijvoorbeeld een 
 fout** vóór er iets gewijzigd is — ook de overige velden uit dezelfde aanroep worden dan niet toegepast.
 Toewijzingen zet een extensie mee via `loadProject(result)` (`result.assignments`); losse
 toewijzingsmutaties kent de API niet. Bij `loadProject` volgt `resourceIds` van elke taak uit `result.assignments`, in de
-volgorde van die lijst; een meegegeven `resourceIds` telt daar niet.
+volgorde van die lijst; een meegegeven `resourceIds` telt daar niet. Een toewijzing waarvan de taak of de resource niet in
+`result.tasks` of `result.resources` staat, laat de app weg, net als opslaan: zo'n toewijzing overleeft opslaan en
+heropenen niet.
 
 Laad je zo hetzelfde project terug (lees met `getProject()` en de andere getters, wijzig, laad), dan
 blijft de projectdata staan die `ExtImportResult` niet kan dragen. Dat geldt alleen als

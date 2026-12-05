@@ -702,7 +702,13 @@ gelijke waarden blijft de gedeelde relatie bytegelijk en vervalt de eigen pset, 
 `gemengde-relatie` (knownbug 2385; besluit van Trias na review ronde 3). Bij Nests en Process onder een taak vertrekt een gebleven lid
 ook als de volgorde het onmogelijk maakt: de lezer leest de eigen relatie vóór de gemengde, dus alleen de langste staart
 van de kinderen of toewijzingen van het domein die in dezelfde volgorde in de bronrelatie staat, kan blijven
-(`keptTail`; die kijkt per relatie, knownbug 2386). Is die lijst ongewijzigd, dan vertrekt niemand: de bron had die vorm al. Kan de functie het niet eenduidig
+(`keptTail`; die kijkt per relatie, knownbug 2386). Process onder een taak kent daarnaast de omgekeerde plek (fixronde 1
+van #1620): de eigen relatie van de taak na haar laatste bewaarde relatie (`ownAfter` op de `Departure`, uitgevoerd door
+`assignmentPlacement`). Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
+taak in bestandsvolgorde staat (`keptHead`), en de merge kiest die plek als die kop meer leden houdt dan de staarten. Zo
+blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing achteraan zet (een
+nieuwe of verplaatste toewijzing). Bij een ongewijzigde lijst kiest ze die plek als de bewaarde leden precies de kop zijn,
+zodat een tweede opslag de volgorde houdt. Is die lijst ongewijzigd, dan vertrekt niemand: de bron had die vorm al. Kan de functie het niet eenduidig
 zeggen (een D-lid van een andere soort, dezelfde resource twee keer in één relatie, of een gebleven resource met meer dan
 één toewijzing bij een gewijzigde lijst), dan weigert de writer met `gemengde-relatie`. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als
