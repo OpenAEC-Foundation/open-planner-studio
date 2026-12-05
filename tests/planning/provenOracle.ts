@@ -8,7 +8,7 @@ export async function provenOracleRefusal(source: IfcSource, prepared: PreparedI
     await checkProvenMergeOutput(source, { ...prepared, bytes });
     return undefined;
   } catch (error) {
-    if (error instanceof MergeNeedsPhase2Error) return error.cases.map(value => value.kind).join(',');
+    if (error instanceof MergeNeedsPhase2Error) return error.cases.map(value => `${value.kind}: ${value.detail}`).join(', ');
     throw error;
   }
 }

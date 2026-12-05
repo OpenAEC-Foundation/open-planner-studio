@@ -6,7 +6,7 @@ import { appendIfcBytes } from '@/services/ifc/foreign/ifcAppendBytes';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
-import { openedDayMeasuresHold } from '@/services/ifc/foreign/openedDayMeasures';
+import { openedAtFileDayPrecision } from '@/services/ifc/foreign/openedDayMeasures';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { Classification } from '@/services/ifc/foreign/classify';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
@@ -271,7 +271,7 @@ function verifiedEditSource(observed: IfcSource, proof: RenameIndex, fromOpen?: 
   }
   const source = fromOpen ? { ...observed, renameProof: { version: 1, sha256: observed.sha256, checked: 'full' } as const }
     : observed.renameProof?.sha256 === observed.sha256 ? observed : undefined;
-  return source && openedDayMeasuresHold(new StepIndex({ ...proof.data, bytes: observed.bytes }), source) ? source : undefined;
+  return source && openedAtFileDayPrecision(new StepIndex({ ...proof.data, bytes: observed.bytes }), source);
 }
 
 async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exclude<TaskSaveIntent, { kind: 'rename' | 'task-time' }>) {

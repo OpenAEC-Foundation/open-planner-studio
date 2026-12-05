@@ -80,6 +80,7 @@ for (const edit of edits) {
   const proved = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
   const fast = await writeVerifiedProjectSettings(proved, cached, intent.edit, date);
   assert.ok(fast, 'gecontroleerde plaatsing');
+  assert.equal(await provenOracleRefusal(proved, fast.prepared), undefined, `${JSON.stringify(edit)}: de opslagproef met de directe vergelijking`);
   if (typeof edit !== 'string' && ('name' in edit || 'author' in edit)) {
     assert.equal(fast.prepared.source.chunkIds, source.chunkIds, 'De projecttekst behoudt de oorspronkelijke STEP-index');
   }

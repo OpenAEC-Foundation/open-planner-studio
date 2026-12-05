@@ -336,10 +336,11 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt zijn worker. Een gecontroleerde merge
 gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeeft (knownbug 1936, bij 157 MB ongeveer 2 GB
 op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. Met dat bewijs gaat een
-bewerking die alleen een taaknaam, taaktijden, de taakstructuur (volgorde, ouder, toevoegen, verwijderen) of de relaties
-(toevoegen, verwijderen, type, vertraging) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStructure` of
-`relations` naar de mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of
-structuurindeling, eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
+bewerking die alleen een taaknaam, taaktijden, de taakstructuur (volgorde, ouder, toevoegen, verwijderen), de relaties
+(toevoegen, verwijderen, type, vertraging) of de resources en toewijzingen (toevoegen, verwijderen, velden, verplaatsen,
+verdeling) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStructure`, `relations` of `resources` naar de
+mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of structuurindeling,
+eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
 uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
 schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking. **Wat de bewezen routes in productie toetsen en
 wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen routes; #804 `perf/804-bewijs-snel`). In
@@ -353,14 +354,19 @@ staan in de volgorde van `sequences`, elk met de GlobalId van het domein, voorga
 vertraging als en alleen als het domein er een schrijft, met de soort duur en ratio of duur zoals de writer kiest; het aantal
 relaties tussen planningstaken is precies dat van het domein) en de toewijzingen (`assignmentsInOrder`: per taak, in de
 volgorde waarin de taken voor het eerst in `assignments` staan, dezelfde resources in dezelfde volgorde als het domein, zoals
-de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert). Vóór elke bewezen soort neemt de
-worker de bron alleen aan als de dagmaten in het bestand gelijk zijn aan die van het geopende domein
-(`openedDayMeasuresHold` in `verifiedEditSource`): een oud bestand dat een duur van 17 cijfers bij het openen omrekende,
-houdt na de eerste opslag 6 decimalen (de gewone writer schrijft en leest precies zo); dan gaat de bewaakte merge. Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
+de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert). Vóór elke bewezen soort zet de
+worker het geopende domein van de bron op de precisie die het bestand vastlegt (`openedAtFileDayPrecision` in
+`verifiedEditSource`): een duur van meer dan 6 decimalen (bijvoorbeeld 2.3333333333333335 plus een dag) staat na een opslag
+als dagmaat van 6 decimalen in het bestand, zoals de gewone writer hem schrijft en leest; de bewezen soort rekent dan met
+die waarde. Alleen een dagmaat die ook afgerond niet gelijk is, weigert de bron; dan gaat de bewaakte merge. Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
 `tests/planning` en `vite serve`, niet in de productiebouw): `checkProvenMergeOutput` in `ifcSaveProtocol.ts`, na elke
 bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
 `planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
-kinderen en WBS-code en van de relaties, de planningcanon en de ongewijzigde getallen. Een fout daar is een fout van de
+kinderen en WBS-code en van de relaties, een directe vergelijking van de waarden buiten de writer om (`directValueDifference`:
+de resources op volgorde, per taak de toewijzingen op volgorde zonder het toewijzings-id dat de lezer opnieuw afleidt, de
+projectkalender, de resourcekalenders, het project en de taken, de drie dagmaten van een taak op de precisie van hun record),
+de planningcanon en de ongewijzigde getallen. De canon schrijft beide kanten met dezelfde emitter en ziet daarom een
+emitter die een waarde verkeerd schrijft (een tarief van 91.25 als 90) niet; de directe vergelijking wel. Een fout daar is een fout van de
 opslag, geen terugval. Wat productie daardoor niet ziet: een emitter die de juiste structuur in de juiste volgorde schrijft,
 maar een andere waarde (een naam, een duur, een tarief, een werktijd); dat bewaken het orakel in `tests/planning` en de
 CI-job `ifc-save-oracle` (gegenereerde plannen, de bekende gevallen en het corpus, elk met een bewezen tweede opslag).
@@ -870,7 +876,7 @@ Haar meldingen gaan, net als die van de voorbereiding, naar de vastgehouden lijs
 vallen. Met meer dan één tabblad begint de herstelsnapshot van de andere tabbladen tegelijk
 (`prepareRecoveryForReplacement` → `prefetchOrdinary`, alleen gewone documenten). Dan binnen `replaceWithRecoveryPending`:
 `replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()` en schrijft de buffer in één `write`. Met een bewezen
-kandidaat (`renameProof` `rename`, `task-time`, `task-structure` of `relations`, `stageBeforeRecovery`) vult dat de
+kandidaat (`renameProof` `rename`, `task-time`, `task-structure`, `relations` of `resources`, `stageBeforeRecovery`) vult dat de
 tijdelijke stroom terwijl het herstel nog wordt vastgelegd (`flushRecoveryNow`); de vastlegging is bevestigd zodra de
 herstelronde de kandidaat vastlegt (`confirmRecordedPending`), ook als de ronde nog loopt. Zonder zo'n kandidaat begint het
 pas als het herstel vastligt. Vóór `close()` moeten

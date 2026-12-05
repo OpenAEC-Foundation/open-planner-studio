@@ -1,4 +1,4 @@
-import { DAY_MEASURE_DURATIONS_PROP, parseDayMeasureDurations } from '../dayMeasureIo';
+import { DAY_MEASURE_DURATIONS_PROP, parseDayMeasureDurations, roundDays } from '../dayMeasureIo';
 import { PSET } from '../ifcPsets';
 import type { IfcSource } from './ifcSource';
 import { DEFINES } from './ownLine';
@@ -20,19 +20,29 @@ export function dayMeasuresOfTask(index: StepIndex, task: number): ReturnType<ty
   return parseDayMeasureDurations(token);
 }
 
-export function openedDayMeasuresHold(index: StepIndex, source: IfcSource): boolean {
+export function openedAtFileDayPrecision(index: StepIndex, source: IfcSource): IfcSource | undefined {
   const opened = source.opened;
-  if (!opened) return false;
-  for (const task of opened.tasks) {
+  if (!opened) return undefined;
+  let rebased = false;
+  const tasks = opened.tasks.map(task => {
     const id = source.stepIds[`task:${task.id}`];
     const part = id === undefined ? -1 : index.chunkOf(String(id));
-    if (part < 0) return false;
+    if (part < 0) return undefined;
     const records = dayMeasuresOfTask(index, part);
-    if (!records) continue;
-    const time = task.time;
-    if (records.ScheduleDuration && records.ScheduleDuration[0] !== time.scheduleDuration
-      || records.RemainingTime && records.RemainingTime[0] !== time.remainingTime
-      || records.ActualDuration && records.ActualDuration[0] !== time.actualDuration) return false;
-  }
-  return true;
+    if (!records) return task;
+    let time = task.time;
+    for (const [key, field] of FIELDS) {
+      const record = records[key], value = time[field];
+      if (!record || record[0] === value) continue;
+      if (typeof value !== 'number' || roundDays(value) !== record[0]) return undefined;
+      time = { ...time, [field]: record[0] };
+    }
+    if (time === task.time) return task;
+    rebased = true;
+    return { ...task, time };
+  });
+  if (tasks.some(task => task === undefined)) return undefined;
+  return rebased ? { ...source, opened: { ...opened, tasks: tasks as typeof opened.tasks } } : source;
 }
+
+const FIELDS = [['ScheduleDuration', 'scheduleDuration'], ['RemainingTime', 'remainingTime'], ['ActualDuration', 'actualDuration']] as const;

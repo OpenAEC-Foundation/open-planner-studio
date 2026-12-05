@@ -194,6 +194,7 @@ check-ifc-empty-date-slots.ts matrix
 check-ifc-external-links.ts matrix
 check-ifc-foreign-bronvoorbereiding.ts matrix
 check-ifc-foreign-classify.ts matrix
+check-ifc-foreign-dagmaten.ts matrix
 check-ifc-foreign-detached.ts matrix
 check-ifc-foreign-eigen-toets.ts matrix
 check-ifc-foreign-eigen-uitvoer.ts matrix
@@ -201,11 +202,11 @@ check-ifc-foreign-gemengde-relaties.ts matrix
 check-ifc-foreign-grens.ts los
 check-ifc-foreign-groot.ts los
 check-ifc-foreign-herleestoets.ts matrix
-check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-hulp-identiteit.ts matrix
+check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-klok.ts matrix
-check-ifc-foreign-modelopslag.ts matrix
 check-ifc-foreign-merge-telling.ts los
+check-ifc-foreign-modelopslag.ts matrix
 check-ifc-foreign-ongebruikte-sleutels.ts matrix
 check-ifc-foreign-open.ts matrix
 check-ifc-foreign-opgeslagen-datums.ts matrix
@@ -339,6 +340,7 @@ check-mspdi-geneste-velden.ts matrix
 check-mspdi-handmatig.ts matrix
 check-mspdi-hierarchy-export.ts matrix
 check-mspdi-hour-baseline.ts matrix
+check-mspdi-middagstart.ts matrix
 check-mspdi-open-notice.ts matrix
 check-mspdi-resource-tarief.ts matrix
 check-mspdi-uitzondering-hele-dag.ts matrix

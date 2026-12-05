@@ -78,7 +78,7 @@ import { equalByteSpan } from '@/utils/equalByteSpan';
 import { scanForeignStep } from './oldOwnHeader';
 import { createWrittenStepRows, MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
 import { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail, packWrittenStepTail } from './mergeStepLayout';
-import { DAY_MEASURE_DURATION_KEYS, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
+import { DAY_MEASURE_DURATION_KEYS, roundDays, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
 import { dayMeasuresOfTask } from './openedDayMeasures';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
@@ -107,6 +107,7 @@ import {
   SECOND_FORMS, indexView, linesView, ownGroupMembers, ownGroupTrees, restoredOwnGroupDifference, restoredOwnSlots, type RestoredOwnSlots,
 } from './ownGroups';
 import type { ImportResult } from '@/services/importTypes';
+import type { ResourceAssignment } from '@/types/resource';
 
 /** De gevallen waarin de writer zonder fase 2 niet veilig kan schrijven. */
 export type MergePhase2Kind =
@@ -1583,8 +1584,50 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
   if (!sameRelations(wanted, shown)) {
     throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'relaties na heropenen anders of in een andere volgorde' }]);
   }
+  const difference = directValueDifference(wanted, shown);
+  if (difference) throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: `${difference} na heropenen anders` }]);
   checkReopenedCanon(wanted, shown);
   checkReopenedNumbers(input, before, wanted, shown);
+}
+
+function directValueDifference(wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
+  const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
+  const libraryOf = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId);
+  const byTask = (input: WriteIFCInput) => {
+    const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
+    for (const { id: _id, ...assignment } of input.assignments) {
+      const group = groups.get(assignment.taskId);
+      if (group) group.push(assignment);
+      else groups.set(assignment.taskId, [assignment]);
+    }
+    return Object.fromEntries(groups);
+  };
+  return valueDifference(left.resources, right.resources, 'resources')
+    ?? valueDifference(byTask(left), byTask(right), 'toewijzingen')
+    ?? valueDifference(left.calendar, right.calendar, 'projectkalender')
+    ?? valueDifference(libraryOf(left), libraryOf(right), 'resourcekalenders')
+    ?? valueDifference(left.project, right.project, 'project')
+    ?? valueDifference(left.tasks.map(comparableTask), right.tasks.map(comparableTask), 'taken');
+}
+
+function comparableTask(task: WriteIFCInput['tasks'][number]): WriteIFCInput['tasks'][number] {
+  const time = task.time, round = (days: number | undefined) => typeof days === 'number' ? roundDays(days) : days;
+  return { ...task, ...(task.resourceIds ? { resourceIds: [...task.resourceIds].sort() } : {}), time: { ...time, scheduleDuration: roundDays(time.scheduleDuration),
+    remainingTime: round(time.remainingTime), actualDuration: round(time.actualDuration) } };
+}
+
+function valueDifference(a: unknown, b: unknown, path: string): string | undefined {
+  if (sameValue(a, b)) return undefined;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null
+    || Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && Array.isArray(b) && a.length !== b.length)) {
+    return `${path}: ${JSON.stringify(a)?.slice(0, 80)} → ${JSON.stringify(b)?.slice(0, 80)}`;
+  }
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+    const found = valueDifference(left[key], right[key], `${path}.${key}`);
+    if (found) return found;
+  }
+  return path;
 }
 
 export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {

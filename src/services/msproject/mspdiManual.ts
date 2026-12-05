@@ -2,8 +2,11 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import type { PlacementOptions } from '@/engine/scheduler/workPlacement';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { absoluteItemsToContourPeriods, contourPeriodsToDayItems, type AbsoluteWorkItem } from '@/services/contourIo';
+import {
+  contourPeriodsToDayItems, itemAxisSpans, type AbsoluteWorkItem, type TaskAxis, type TaskPlacementAxis,
+} from '@/services/contourIo';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { parseInstant, utcDayStart } from '@/utils/dateUtils';
 
@@ -18,20 +21,24 @@ export function isExistingXmlDateTime(raw: string): boolean {
     && hour <= 23 && minute <= 59 && second <= 59;
 }
 
-export function workKeepsPlacementFrom(engine: CalendarEngine, anchor: Date, items: readonly AbsoluteWorkItem[]): boolean {
-  const anchorDay = utcDayStart(anchor).getTime();
-  return items.every(item => !(item.workMinutes > 0) || !(item.finish.getTime() > item.start.getTime())
-    || (utcDayStart(item.start).getTime() >= anchorDay
-      && absoluteItemsToContourPeriods(engine, anchor, [item]).length === 1));
+export function workKeepsPlacementFrom(axis: TaskAxis, items: readonly AbsoluteWorkItem[]): boolean {
+  const anchorDay = utcDayStart(axis.taskStart).getTime();
+  const spans = itemAxisSpans(axis, items);
+  return items.every((item, i) => {
+    if (!(item.workMinutes > 0) || !(item.finish.getTime() > item.start.getTime())) return true;
+    const span = spans[i];
+    return utcDayStart(item.start).getTime() >= anchorDay && span !== null && span.end - span.after > 0;
+  });
 }
 
-export type MspdiManualExportTask = Pick<Task, 'id' | 'manuallyScheduled' | 'calendarId' | 'timephasedContours' | 'time'>;
+export type MspdiManualExportTask = Pick<Task, 'id' | 'manuallyScheduled' | 'isHammock' | 'splitGaps' | 'calendarId' | 'timephasedContours' | 'time'>;
 
 export function mspdiReopensAsManual(
   task: MspdiManualExportTask,
   assignments: readonly Pick<ResourceAssignment, 'taskId' | 'actualWorkMinutes'>[],
   calendar: WorkCalendar,
   resourceCalendars: WorkCalendar[],
+  options: PlacementOptions,
 ): boolean {
   const { scheduleStart, scheduleFinish, earlyStart, earlyFinish, actualStart, actualFinish, completion } = task.time;
   if (task.manuallyScheduled !== true || actualStart || actualFinish || (completion ?? 0) > 0) return false;
@@ -47,5 +54,6 @@ export function mspdiReopensAsManual(
   if (contours.some(c => c.periods.some(p => p.kind === 'actual' && p.workMinutes > 0))) return false;
   const taskCalendar = resolveCalendar(task.calendarId, resourceCalendars, calendar);
   const engine = new CalendarEngine(calendarForEngine(taskCalendar));
-  return contours.every(c => workKeepsPlacementFrom(engine, anchor, contourPeriodsToDayItems(engine, taskCalendar, anchor, c.periods)));
+  const axis: TaskPlacementAxis = { engine, task, taskStart: anchor, options };
+  return contours.every(c => workKeepsPlacementFrom(axis, contourPeriodsToDayItems(axis, taskCalendar, c.periods).items));
 }

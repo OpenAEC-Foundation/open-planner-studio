@@ -87,6 +87,8 @@ for (const scenario of ['resource-tarief', 'resource-nieuw', 'resource-wissen', 
   }
   const fast = await writeVerifiedResources(proven, cached, intent.edit, date);
   assert.equal(fast?.prepared.source.renameProof?.checked, 'resources', scenario);
+  const refusal = await provenOracleRefusal(proven, fast!.prepared);
+  assert.equal(refusal, undefined, `${scenario}: de opslagproef met de directe vergelijking: ${refusal}`);
   const actual = fast!.prepared.bytes, expected = guarded.bytes;
   const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
   if (scenario === 'toewijzing-tarief') {

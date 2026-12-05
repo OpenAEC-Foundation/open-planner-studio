@@ -98,6 +98,7 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     }
     const guarded = await prepareIfcWrite(input, source);
     assert.ok(fast, `${scenario}: gecontroleerde plaatsing`);
+    assert.equal(await provenOracleRefusal(provedSource, fast.prepared), undefined, `${scenario}: de opslagproef met de directe vergelijking`);
     if (scenario === 'werktijd') {
       assert.equal(fast.prepared.source.chunkIds, source.chunkIds, `De kalenderwijziging behoudt de oorspronkelijke STEP-index: ${JSON.stringify({
         project: intent.edit.calendar?.id, bibliotheek: intent.edit.library?.changed.map(value => value.id), taken: intent.edit.tasks.length,
