@@ -47,6 +47,7 @@ import {
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { IfcParseError, type IfcParseErrorReason } from '@/services/ifc/ifcErrors';
+import { IfcForeignOpenError } from '@/services/ifc/foreign/ifcBytesRoute';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
@@ -132,6 +133,10 @@ const REFUSED_AT_OPEN: Readonly<Record<string, IfcParseErrorReason>> = {
   'model-ifc2x3.ifc': 'building-model',
   // 1103 wordt nu ook met een wand vóór de indeling herkend; het bestand doorloopt hieronder alle bewerkingen.
 };
+const OPS_01_REFUSED_AT_OPEN: ReadonlySet<string> = new Set([
+  'oude-tags/main-df9eafc7d-woongebouw-nieuwbouw.ifc', 'oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc', 'council/r4-k2.ifc',
+  'council/r5-prop.ifc', 'council/r6sol-dynamisch-OPS_ActivityCodes.ifc', 'council/r6sol-dynamisch-OPS_Assignments.ifc',
+]);
 const refusedAtOpen: string[] = [];
 
 /** Zonder bewerking, per eigen bestand: de meldingen `niet-gedragen`. */
@@ -163,9 +168,11 @@ for (const file of files) {
   } catch (e) {
     const want = REFUSED_AT_OPEN[file];
     if (want !== undefined && e instanceof IfcParseError && e.reason === want) { refusedAtOpen.push(shown); continue; }
+    if (OPS_01_REFUSED_AT_OPEN.has(shown) && e instanceof IfcForeignOpenError && e.fallback.kind === 'ops-0.1') { refusedAtOpen.push(shown); continue; }
     others.push(`${shown} · openen: ${e instanceof IfcParseError ? `IfcParseError ${e.reason}` : (e as Error).message.slice(0, 160)}`);
     continue;
   }
+  if (OPS_01_REFUSED_AT_OPEN.has(shown)) { others.push(`${shown} · openen: verwacht geweigerd (ops-0.1), maar opent`); continue; }
   if (REFUSED_AT_OPEN[file] !== undefined) { others.push(`${shown} · openen: verwacht geweigerd (${REFUSED_AT_OPEN[file]}), maar opent`); continue; }
   if (!opened.ifcSource?.foreign) continue;
   bytesOf.set(shown, bytes);
