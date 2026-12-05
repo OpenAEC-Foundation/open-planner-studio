@@ -29,7 +29,7 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations) {
+    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
@@ -39,6 +39,7 @@ export function installPickers({ flags, file }) {
         if (message.taskTimes) state().timeProof = { ...row, changed: message.taskTimes.edits.length, proved: Boolean(data.result) };
         else if (message.taskStructure) state().structureProof = { ...row, changed: message.taskStructure.edit.changed.length, proved: Boolean(data.result) };
         else if (message.relations) state().relationProof = { ...row, changed: message.relations.edit.changed.length, proved: Boolean(data.result) };
+        else if (message.resources) state().resourcesProof = { ...row, proved: Boolean(data.result) };
         else state().sourceProof = { ...row, ready: Boolean(data.openingProof) };
       };
       this.addEventListener('message', onAnswer);
@@ -83,6 +84,17 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
       const relation = s.sequences.find(sequence => sequence.id === id);
       if (s.sequences.length !== marker.relationCount || relation?.predecessorId !== predecessorId
         || relation.successorId !== successorId || relation.lagDays !== lagDays) throw new Error('Andere relatievertraging ontbreekt na heropenen');
+    } else if (marker?.resource) {
+      const { id, costPerHour } = marker.resource;
+      if (s.resources.length !== marker.resourceCount || s.resources.find(resource => resource.id === id)?.costPerHour !== costPerHour) {
+        throw new Error('Ander resourcetarief ontbreekt na heropenen');
+      }
+    } else if (marker?.assignment) {
+      const { resourceId, curve } = marker.assignment;
+      if (s.assignments.length !== marker.assignmentCount
+        || !s.assignments.some(assignment => assignment.taskId === taskId && assignment.resourceId === resourceId && assignment.curve === curve)) {
+        throw new Error('Andere verdeling van de toewijzing ontbreekt na heropenen');
+      }
     } else if (marker && typeof marker === 'object') {
       const duration = s.tasks.find(t => t.id === taskId)?.time.scheduleDuration;
       if (duration !== marker.duration) throw new Error(`Heropende duur: ${duration} in plaats van ${marker.duration}`);
@@ -90,7 +102,7 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
         throw new Error('Andere berekende einddatum ontbreekt na heropenen');
       }
     } else if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
-    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof) {
+    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof || ds.requireResourcesProof) {
       const source = s.ifcSource;
       const tail = source?.foreign && new TextDecoder().decode(source.bytes.subarray(-256 * (ds.foreignLinks + 1)));
       if (!tail || (tail.match(/'Meting verwijzingsdoel'/g) ?? []).length !== ds.foreignLinks) throw new Error('Vreemde koppeling verloren');
@@ -334,6 +346,57 @@ async function editRelation(page, dataset, timeout) {
   return { taskId, at, marker: { relation, relationCount } };
 }
 
+async function editResources(page, dataset, timeout) {
+  if (dataset.requireResourcesProof) {
+    const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
+    if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
+  }
+  if (dataset.resourceScenario === 'resource') {
+    const { taskId, id, resourceCount } = await page.evaluate(() => {
+      const state = window.__OPS__.store.getState();
+      return { taskId: state.tasks[0].id, id: state.resources.find(resource => resource.type === 'LABOR')?.id, resourceCount: state.resources.length };
+    });
+    if (!id) throw new Error('Geen resource voor de tariefmeting');
+    await page.locator('[data-ops-ribbon-tab="resources"]').click();
+    if (!await page.locator('[data-ops-resource-add]').isVisible()) {
+      await page.locator('[data-tour-anchor="ribbon:resources:openResourcePanel"]').click();
+    }
+    const resource = { id, costPerHour: 91.25 };
+    const field = page.locator(`[data-ops-grid-cell="${id}:cost"]`);
+    await field.fill(String(resource.costPerHour));
+    await field.press('Tab');
+    const at = await page.evaluate(() => window.__nm.input.keydown);
+    await page.waitForFunction(({ id, costPerHour }) => window.__OPS__.store.getState().resources
+      .some(value => value.id === id && value.costPerHour === costPerHour), resource, { timeout });
+    return { taskId, at, marker: { resource, resourceCount } };
+  }
+  const { assignment, assignmentCount } = await page.evaluate(() => {
+    const state = window.__OPS__.store.getState();
+    const assignment = state.assignments.find(value => value.curve !== 'FRONT_LOADED' && !value.curveValues?.length);
+    if (assignment) {
+      state.selectTask(assignment.taskId);
+      state.setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
+    }
+    return { assignment, assignmentCount: state.assignments.length };
+  });
+  if (!assignment) throw new Error('Geen toewijzing voor de verdelingsmeting');
+  const { taskId, resourceId, id } = assignment;
+  const row = page.locator(`[data-ops-assignment-row="${id}"]`);
+  const expand = row.locator('[data-ops-assignment-expand]');
+  await expand.waitFor({ state: 'visible', timeout }).catch(error => {
+    throw new Error(`Het eigenschappenpaneel toont toewijzing ${id} van taak ${taskId} niet.`, { cause: error });
+  });
+  if (await expand.getAttribute('aria-expanded') === 'false') await expand.click();
+  const button = row.locator('[data-ops-assignment-curve] button');
+  await button.click();
+  await page.getByRole('listbox').locator('[data-value="FRONT_LOADED"]').hover();
+  await button.press('Enter');
+  const at = await page.evaluate(() => window.__nm.input.keydown);
+  await page.waitForFunction(id => window.__OPS__.store.getState().assignments
+    .some(value => value.id === id && value.curve === 'FRONT_LOADED'), id, { timeout });
+  return { taskId, at, marker: { assignment: { resourceId, curve: 'FRONT_LOADED' }, assignmentCount } };
+}
+
 async function completedWrite(page, timeout, fileName, allowDownload) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
@@ -375,7 +438,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
       const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await editTaskStructure(page, dataset, timeout) : null;
       const relationEdit = phase === 'save' && dataset.relationScenario ? await editRelation(page, dataset, timeout) : null;
-      const editAction = timeEdit ?? structureEdit ?? relationEdit;
+      const resourceEdit = phase === 'save' && dataset.resourceScenario ? await editResources(page, dataset, timeout) : null;
+      const editAction = timeEdit ?? structureEdit ?? relationEdit ?? resourceEdit;
       const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;
       let start = edit;
@@ -432,13 +496,22 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         }
         measuredTimeEdit = proof;
       }
+      if (resourceEdit) {
+        await page.waitForFunction(() => !window.__OPS__.store.getState().isDirty, null, { timeout });
+        const proof = await page.evaluate(() => ({ verification: window.__OPS__.store.getState().ifcSource?.renameProof?.checked ?? null,
+          resourcesProof: window.__nm.resourcesProof ?? null, sourceProof: window.__nm.sourceProof ?? null }));
+        if (dataset.requireResourcesProof && (proof.verification !== 'resources' || !proof.resourcesProof?.proved)) {
+          throw new Error('Resource: verkeerd opslagbewijs ' + JSON.stringify(proof));
+        }
+        measuredTimeEdit = proof;
+      }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {
-    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario)
+    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario && !dataset.resourceScenario)
       || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
   });

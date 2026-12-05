@@ -1,5 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput } from '../ifcWriter';
+import { RECOVERY_SOURCE_MARKER_ROWS } from '../ifcRecoveryMarker';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { replaceRefsOutsideText } from './lossCheck';
@@ -150,7 +151,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
 }
 
 export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIndex, original: StepIndex, input: WriteIFCInput,
-  projection: OwnedProjection, checked: 'task-structure' | 'relations', reordered: boolean):
+  projection: OwnedProjection, checked: 'task-structure' | 'relations' | 'resources', reordered: boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
   if (!layout || !recovery) return undefined;
@@ -244,7 +245,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
   }
   const inD = new Uint8Array(index.count);
-  if (reordered || checked === 'relations') {
+  if (reordered || checked !== 'task-structure') {
     for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) {
       if (oldToNew[i] < 0) return undefined;
       inD[oldToNew[i]] = 1;
@@ -261,12 +262,15 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   if (workPlan < 0 || schedule < 0) return undefined;
   const clockOwner = oldToNew[cached.clockOwner];
   if (clockOwner < 0 || clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory)) return undefined;
-  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, cached.literalCalendarIds, stepIds)) return undefined;
+  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, cached.literalCalendarIds, stepIds, checked)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : renameSourceIndex(index, classes, schedule);
-  const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: high + 1 };
+  let owned = 0;
+  for (let part = 0; part < foreignAt; part++) owned = Math.max(owned, preparedIndex.data.idNum[part]);
+  if (owned + RECOVERY_SOURCE_MARKER_ROWS > MAX_STEP_ID) return undefined;
+  const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: owned + 1 };
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;
