@@ -64,7 +64,8 @@ for (const [pset, props] of OPS_JSON_PROPS) {
   const [pset, props] = [...OPS_JSON_PROPS][0];
   const prop = [...props][0];
   const extra = `#990001=IFCPROPERTYSINGLEVALUE('${prop}',$,IFCTEXT('{"kapot":"ab'),$);\n`
-    + `#990002=IFCPROPERTYSET('0opsjsonzonder1000000',#6,'${pset}',$,(#990001));\n`
+    + `#990004=IFCPROPERTYSINGLEVALUE('Opmerking',$,IFCTEXT('caf\\X\\E9'),$);\n`
+    + `#990002=IFCPROPERTYSET('0opsjsonzonder1000000',#6,'${pset}',$,(#990001,#990004));\n`
     + `#990003=IFCRELDEFINESBYPROPERTIES('0opsjsonzonder2000000',#6,$,$,(#${project[1]}),#990002);\n`;
   const text = base.slice(0, end) + extra + base.slice(end);
   eq(`${pset}.${prop}: kapotte JSON zonder backslash leest in beide lezingen gelijk en is geen tekstcoderingsmelding`,
