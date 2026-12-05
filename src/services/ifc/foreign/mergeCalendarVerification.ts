@@ -149,7 +149,7 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
     if (!written) return undefined;
     const bytes = written.prepared.bytes;
     const placed = new StepIndex({ ...written.index.data, bytes });
-    return await matchesPlacedPlanning(placed, bytes, before, after, written.prepared.literalCalendarIds) ? written : undefined;
+    return await matchesPlacedPlanning(placed, bytes, before, after, written.prepared.literalCalendarIds, written.prepared.source.stepIds) ? written : undefined;
   }
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);

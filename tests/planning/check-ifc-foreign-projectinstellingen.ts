@@ -167,12 +167,13 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-let firstWorker = true;
+const ports: InProcessWorker[] = [];
 const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const instance = firstWorker ? port : new InProcessWorker();
-  firstWorker = false;
+  const instance = ports.length ? new InProcessWorker() : port;
+  ports.push(instance);
   return instance;
 } });
+const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const activation = await followActivation(store, worker);
 const tracker = new RecoveryDeltaTracker();
@@ -219,7 +220,19 @@ try {
   assert.equal(store.getState().isDirty, false);
   assert.equal(serialized, 0);
   assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).baselines?.[0].name, 'Vervolgmeting');
-  console.log('OK projectinstellingen: bewezen opslag, herstel met een afgeknot doel en herhaalde opslag van een baseline');
+  const anchor = store.getState().tasks.find(t => !t.childIds.length)!;
+  store.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: anchor.id, where: 'below' } });
+  store.getState().setProject({ name: 'Bewaakte tussenstap' });
+  await store.getState().saveFile();
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
+  store.getState().setProject({ name: 'Na de bewaakte opslag' });
+  const asked = requestKinds().length;
+  await store.getState().saveFile();
+  assert.deepEqual(requestKinds().slice(asked), ['job'],
+    'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder projectSettings-verzoek.');
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
+  assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).project.name, 'Na de bewaakte opslag');
+  console.log('OK projectinstellingen: bewezen opslag, herstel met een afgeknot doel en herhaalde opslag van een baseline, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;
   unregister();

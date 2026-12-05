@@ -118,8 +118,8 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       assert.ok(period !== undefined);
       const retained = row(old, source.bytes, old.chunkOf(actualIndex.id(period)));
       const omitted = encode.encode(decode.decode(actual).replace(row(actualIndex, actual, period), retained));
-      assert.equal(await matchesPlacedPlanning(actualIndex, actual, source.opened!, input, fast.prepared.literalCalendarIds), true);
-      assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, source.opened!, input, fast.prepared.literalCalendarIds), false,
+      assert.equal(await matchesPlacedPlanning(actualIndex, actual, source.opened!, input, fast.prepared.literalCalendarIds, fast.prepared.source.stepIds), true);
+      assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, source.opened!, input, fast.prepared.literalCalendarIds, fast.prepared.source.stepIds), false,
         'Een werkblok op de oude uren mag niet onder het nieuwe kalenderbewijs staan.');
     }
     const remap = new Map<number, string>();
@@ -170,7 +170,13 @@ const filepath = join(directory, 'kalender.ifc');
 const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
-const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
+const ports: InProcessWorker[] = [];
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const instance = new InProcessWorker();
+  ports.push(instance);
+  return instance;
+} });
+const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
 const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const activation = await followActivation(store, worker);
 const tracker = new RecoveryDeltaTracker();
@@ -215,7 +221,19 @@ try {
   await store.getState().saveFile();
   assert.equal(store.getState().ifcSource?.renameProof?.checked, 'calendars');
   assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).resourceCalendars?.find(value => value.id === calendar.id)?.name, 'Bewaarde kalender');
-  console.log('OK kalenders: twee bewezen opslagacties en herstel met een afgeknot doel');
+  const anchor = store.getState().tasks.find(t => !t.childIds.length)!;
+  store.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: anchor.id, where: 'below' } });
+  store.getState().setProject({ name: 'Bewaakte tussenstap' });
+  await store.getState().saveFile();
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
+  store.getState().updateCalendar(calendar.id, { name: 'Na de bewaakte opslag' });
+  const asked = requestKinds().length;
+  await store.getState().saveFile();
+  assert.deepEqual(requestKinds().slice(asked), ['job'],
+    'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder calendars-verzoek.');
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
+  assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).resourceCalendars?.find(value => value.id === calendar.id)?.name, 'Na de bewaakte opslag');
+  console.log('OK kalenders: twee bewezen opslagacties en herstel met een afgeknot doel, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;
   unregister();
