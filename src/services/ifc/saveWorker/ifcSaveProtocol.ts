@@ -303,6 +303,18 @@ function verifiedEditSource(observed: IfcSource, proof: RenameIndex, fromOpen?: 
   return source && openedAtFileDayPrecision(new StepIndex({ ...proof.data, bytes: observed.bytes }), source);
 }
 
+function preloadOwnedVerifiers() {
+  void Promise.all([
+    import('@/services/ifc/foreign/mergeTaskNameVerification'),
+    import('@/services/ifc/foreign/mergeTaskTimeVerification'),
+    import('@/services/ifc/foreign/mergeTaskStructureVerification'),
+    import('@/services/ifc/foreign/mergeRelationVerification'),
+    import('@/services/ifc/foreign/mergeResourceVerification'),
+    import('@/services/ifc/foreign/mergeCalendarVerification'),
+    import('@/services/ifc/foreign/mergeProjectSettingsVerification'),
+  ]).catch(() => undefined);
+}
+
 async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exclude<TaskSaveIntent, { kind: 'rename' | 'task-time' }>) {
   switch (intent.kind) {
     case 'task-structure':
@@ -404,6 +416,7 @@ async function handleIfcControlRequest(
     }
     const { readOpeningProof } = await import('./mergeRenameWorker');
     const index = await readOpeningProof(authenticatedSource, scan).catch(() => undefined);
+    if (index) preloadOwnedVerifiers();
     mirrors.sourceScans.set(document, index ? { ...scan, openingRename: { source: authenticatedSource, index } } : scan);
     const proof = index && workerInput ? packOpeningProof(index) : { openingProof: index ?? null };
     return { response: { id: request.id, ...proof, retainedSourceScan: true }, transfer: [] };

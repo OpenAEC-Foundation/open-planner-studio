@@ -1702,12 +1702,13 @@ function sequencesInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task:
   }
   let last = -1;
   for (const sequence of input.sequences) {
-    const part = chunk(`seq:${sequence.id}`);
+    const seed = ifcObjectSeed('seq', sequence.id);
+    const part = chunk(seed);
     if (part <= last || index.type(part) !== 'IFCRELSEQUENCE') return false;
     last = part;
-    const seed = ifcObjectSeed('seq', sequence.id);
     const args = index.argTokens(part);
-    if (!args || index.globalId(part) !== (input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed))
+    const guid = input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
+    if (!args || (/['\\]/.test(guid) ? index.globalId(part) !== guid : args[0] !== `'${guid}'`)
       || index.refAt(part, SEQUENCE_SLOT.relatingProcess) !== taskChunk(sequence.predecessorId)
       || index.refAt(part, SEQUENCE_SLOT.relatedProcess) !== taskChunk(sequence.successorId)
       || args[SEQUENCE_SLOT.sequenceType] !== `.${sequence.type}.`) return false;
