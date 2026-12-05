@@ -29,13 +29,13 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.prepareRename || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources || message?.calendars) {
+    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources || message?.calendars) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
         if (data?.id !== id) return;
         this.removeEventListener('message', onAnswer);
-        const row = { start, end: performance.now(), reusedOpen: Boolean(message.prepareRename?.opening) };
+        const row = { start, end: performance.now() };
         if (message.taskTimes) state().timeProof = { ...row, changed: message.taskTimes.edits.length, proved: Boolean(data.result) };
         else if (message.taskStructure) state().structureProof = { ...row, changed: message.taskStructure.edit.changed.length, proved: Boolean(data.result) };
         else if (message.relations) state().relationProof = { ...row, changed: message.relations.edit.changed.length, proved: Boolean(data.result) };
@@ -45,7 +45,7 @@ export function installPickers({ flags, file }) {
           state().calendarsProof = { ...row, proved: Boolean(data.result), project: edit.calendar?.id ?? null,
             library: edit.library?.changed.map(value => value.id) ?? [], tasks: edit.tasks.length, resources: edit.resources.length };
         }
-        else state().sourceProof = { ...row, ready: data.renameReady === true };
+        else state().sourceProof = { ...row, ready: Boolean(data.openingProof) };
       };
       this.addEventListener('message', onAnswer);
     }
