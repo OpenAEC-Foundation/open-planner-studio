@@ -161,7 +161,7 @@ export function readIFC(
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  if (!literal && content.includes('\\')) decodeEntityStrings(entities);
+  const decoded = !literal && content.includes('\\') ? decodeEntityStrings(entities) : new Set<StepEntity>();
   const ifcTextReadings = listsTextReadings(textCoding) && options.textReadings !== false ? stepTextReadings(content) : [];
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
@@ -313,10 +313,12 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
-  const appIdByStep = new Map<string, string>([...taskStepIdMap, ...resourceStepIdMap]);
-  const appIdByGuid = new Map(Object.entries(guidLog).map(([seed, guid]) => [guid, seed.slice(seed.indexOf(':') + 1)]));
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, (object) => object.type === 'IFCPROJECT' ? project.id
-    : appIdByStep.get(object.id) ?? appIdByGuid.get(ifcSlotText(object.args[0])));
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, () => {
+    const appIdByStep = new Map<string, string>([...taskStepIdMap, ...resourceStepIdMap]);
+    const appIdByGuid = new Map(Object.entries(guidLog).map(([seed, guid]) => [guid, seed.slice(seed.indexOf(':') + 1)]));
+    return (object: StepEntity) => object.type === 'IFCPROJECT' ? project.id
+      : appIdByStep.get(object.id) ?? appIdByGuid.get(ifcSlotText(object.args[0]));
+  });
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(timeModel ? { timeModel } : {}),
@@ -346,26 +348,18 @@ export function readIFC(
 function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
-  appIdOf: (object: StepEntity) => string | undefined,
+  decoded: ReadonlySet<StepEntity>,
+  appIds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
-  const owners = new Map<string, StepEntity[]>();
-  for (const { pset, objectRefs } of propertySetRelations(entities, entityMap)) {
-    if (!OPS_JSON_PROPS.has(stripQuotes(pset.args[2] || ''))) continue;
-    const objects = owners.get(pset.id) ?? [];
-    for (const ref of objectRefs) {
-      const object = entityMap.get(ref);
-      if (object) objects.push(object);
-    }
-    owners.set(pset.id, objects);
-  }
-  const unreadable = new Map<string, Set<string>>();
+  const broken: { pset: StepEntity; name: string }[] = [];
+  if (![...decoded].some(prop => prop.type === 'IFCPROPERTYSINGLEVALUE')) return [];
   for (const pset of entities) {
     if (pset.type !== 'IFCPROPERTYSET') continue;
     const jsonProps = OPS_JSON_PROPS.get(stripQuotes(pset.args[2] || ''));
     if (!jsonProps) continue;
     for (const ref of parseRefs(pset.args[4] || '')) {
       const prop = entityMap.get(ref);
-      if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+      if (!prop || !decoded.has(prop) || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) continue;
       const value = parseTypedValue(prop.args[2] || '');
@@ -373,17 +367,32 @@ function unreadableOpsJson(
       try {
         JSON.parse(value);
       } catch {
-        const objects = owners.get(pset.id) ?? [];
-        const names = [...new Set(objects.map(object => stripQuotes(object.args[2] || '') || `#${object.id}`))];
-        const label = names.length > 0 ? `${names.join(', ')} (${name})` : name;
-        const ids = unreadable.get(label) ?? new Set<string>();
-        for (const object of objects) {
-          const id = appIdOf(object);
-          if (id) ids.add(id);
-        }
-        unreadable.set(label, ids);
+        broken.push({ pset, name });
       }
     }
+  }
+  if (broken.length === 0) return [];
+  const owners = new Map<string, StepEntity[]>();
+  for (const { pset, objectRefs } of propertySetRelations(entities, entityMap)) {
+    const objects = owners.get(pset.id) ?? [];
+    for (const ref of objectRefs) {
+      const object = entityMap.get(ref);
+      if (object) objects.push(object);
+    }
+    owners.set(pset.id, objects);
+  }
+  const appIdOf = appIds();
+  const unreadable = new Map<string, Set<string>>();
+  for (const { pset, name } of broken) {
+    const objects = owners.get(pset.id) ?? [];
+    const names = [...new Set(objects.map(object => stripQuotes(object.args[2] || '') || `#${object.id}`))];
+    const label = names.length > 0 ? `${names.join(', ')} (${name})` : name;
+    const ids = unreadable.get(label) ?? new Set<string>();
+    for (const object of objects) {
+      const id = appIdOf(object);
+      if (id) ids.add(id);
+    }
+    unreadable.set(label, ids);
   }
   return [...unreadable].map(([label, ids]) => ({ label, ids: [...ids] }));
 }
@@ -1015,22 +1024,18 @@ function splitArgs(argsStr: string, literal = false): string[] {
   return args;
 }
 
-function projectSettingsSets(entities: StepEntity[]): StepEntity[] {
+function projectSettingsSets(entities: StepEntity[], entityMap: Map<string, StepEntity>): StepEntity[] {
   const project = entities.find(e => e.type === 'IFCPROJECT');
-  const sets = propertySetsNamed(entities, PSET.ProjectSettings);
-  if (!project || sets.length === 0) return [];
-  const onProject = new Set<string>();
-  for (const rel of entities) {
-    if (rel.type !== 'IFCRELDEFINESBYPROPERTIES' || !parseRefs(rel.args[4] || '').includes(project.id)) continue;
-    for (const set of parseRefs(rel.args[5] || '')) onProject.add(set);
-  }
-  return sets.filter(set => onProject.has(set.id));
+  if (!project) return [];
+  const onProject = new Set(propertySetRelations(entities, entityMap, PSET.ProjectSettings)
+    .filter(rel => rel.objectRefs.includes(project.id)).map(rel => rel.pset.id));
+  return propertySetsNamed(entities, PSET.ProjectSettings).filter(set => onProject.has(set.id));
 }
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
 
 function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, StepEntity>, options: IfcReadOptions): ProjectSettingsChoice {
-  const sets = projectSettingsSets(entities);
+  const sets = projectSettingsSets(entities, entityMap);
   if (options.planningTaskStepIds !== undefined || options.projectDataInSettings !== undefined) {
     const party = options.planningTaskStepIds !== undefined || options.projectDataInSettings === true ? sets : [];
     return { party, data: new Set(options.projectDataInSettings === true ? sets.map(set => set.id) : []) };
@@ -1049,13 +1054,17 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
   return { party, data: new Set(data.map(set => set.id)) };
 }
 
-function decodeEntityStrings(entities: StepEntity[]): void {
+function decodeEntityStrings(entities: StepEntity[]): ReadonlySet<StepEntity> {
+  const decoded = new Set<StepEntity>();
   for (const e of entities) {
     const args = e.args;
     for (let k = 0; k < args.length; k++) {
-      if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k]);
+      if (args[k].indexOf('\\') < 0) continue;
+      args[k] = decodeQuotedSegments(args[k]);
+      decoded.add(e);
     }
   }
+  return decoded;
 }
 
 function decodeQuotedSegments(arg: string): string {

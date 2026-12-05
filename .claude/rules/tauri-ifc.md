@@ -787,8 +787,8 @@ een regel telt niet als verwijzing. Een kapot bestand leest de entiteitslus van 
 (de stroomscan van het doel blijft op gewone grenzen, zoals main voor de huidige kop). Een wand die alleen de letterlijke
 lezing als instantie ziet, maakt het bestand `gemengd`; de gewone lezing ziet hem dan in een string
 (`check-ifc-lexical-boundaries.ts`, "oude 0.1-padnaam op \S\").
-OPS-JSON die na gewone decodering niet leest (een gemengd bestand met 0.1-JSON die `\"` en `\\` letterlijk schreef), valt
-niet stil weg: `OPS_JSON_PROPS` (`ifcPsets.ts`) noemt elke OPS-property met een JSON-waarde, `readIFC` geeft elke
+OPS-JSON die de normdecodering onleesbaar maakt (een gemengd bestand met 0.1-JSON die `\"` en `\\` letterlijk schreef;
+alleen waarden waarvan de ruwe tekst een backslash had, de rest leest in beide lezingen gelijk), valt niet stil weg: `OPS_JSON_PROPS` (`ifcPsets.ts`) noemt elke OPS-property met een JSON-waarde, `readIFC` geeft elke
 onleesbare als `ifcUnreadableJson` (`label` `<objectnaam> (<property>)` en de app-id's van de objecten) terug, en het
 openen meldt ze blijvend (`notifications.ifcUnreadableJson`; in MCP `planner_import_schedule` als `notice`; in de
 headless kern en de HTTP-API als waarschuwing `OPS_JSON_UNREADABLE` in `openWarnings`). Een nieuwe JSON-property hoort in

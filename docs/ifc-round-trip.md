@@ -685,9 +685,14 @@ main: letterlijk.
 - Na opslaan met de flag en een merge van een gemengd bestand meldt heropenen dezelfde teksten opnieuw, zolang het
   vreemde deel ze draagt.
 
-**Gevolgen naast main.** Een puur 0.1-bestand met een vreemd deel (de twee oude woongebouw-voorbeelden, C 6 en V 7)
-weigert met de flag te openen, waar de bytes-route het eerder bewaarde; zonder flag opent het als op main. Onleesbare
-OPS-JSON (`OPS_JSON_UNREADABLE`) komt alleen nog in een gemengd bestand voor.
+**Gevolgen naast main.** Een 0.1-bestand met een vreemd deel (de twee oude woongebouw-voorbeelden, C 6 en V 7) opent
+met de flag als `gemengd`: volgens de norm, met de melding, en de bytes-route bewaart het vreemde deel zoals eerder.
+Schreef zo'n bestand JSON met `\"` of `\\` letterlijk (`fixtures/h7-kalender-oude-writer.ifc` met een wand: de
+`LibraryOrigin` van de kalender), dan leest die JSON volgens de norm niet: openen meldt hem (`OPS_JSON_UNREADABLE`) en
+laat hem weg, en opslaan met de flag weigert dan getypeerd (`niet-gedragen`), want de verliescontrole mist hem. Zonder
+flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
+backslash); een waarde zonder backslash leest in beide lezingen gelijk, dus een bestand zonder backslash kost die toets
+niets.
 
 ## Wat dit niet dekt
 
