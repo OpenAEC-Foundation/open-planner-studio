@@ -1285,7 +1285,8 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
 }
 
 export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
-  literalCalendarIds: readonly string[]): Promise<boolean> {
+  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
+  if (!nestedInOrder(index, input, stepIds)) return false;
   try {
     const scan = foreignScanFrom(index, classify(index), bytes);
     const parsed = await pristineFromScan(scan, bytes, before.project);
@@ -1297,6 +1298,24 @@ export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array,
   } catch {
     return false;
   }
+}
+
+function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+  const nestsIn = (parent: number, children: readonly string[]) => {
+    if (parent < 0) return false;
+    const nests: number[] = [];
+    for (let r = index.inStart(parent); r < index.inEnd(parent); r++) {
+      if (index.inArg(r) === 4 && index.type(index.inSource(r)) === 'IFCRELNESTS') nests.push(index.inSource(r));
+    }
+    if (!children.length) return nests.length === 0;
+    if (nests.length !== 1) return false;
+    const related: number[] = [];
+    for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) if (index.outArg(r) === 5) related.push(index.outTarget(r));
+    return related.length === children.length && children.every((id, i) => related[i] === chunk(`task:${id}`));
+  };
+  return nestsIn(chunk(`ws:${input.project.id}`), input.tasks.filter(task => !task.parentId).map(task => task.id))
+    && input.tasks.every(task => nestsIn(chunk(`task:${task.id}`), task.childIds));
 }
 
 function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
