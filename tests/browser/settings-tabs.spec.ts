@@ -1264,13 +1264,78 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   expect(structureSaved.refusals).toEqual([]);
   expect(structureSaved.checked).toBe('task-structure');
   expect(withoutTime(structureSaved.text), 'de verplaatsing schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(structureMerge));
+  const relationEdit = await page.evaluate(() => {
+    const { tasks, sequences } = window.__OPS__!.store.getState();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const relation = sequences.find(sequence => !byId.get(sequence.predecessorId)!.childIds.length)!;
+    const ancestors: string[] = [];
+    for (let task = byId.get(byId.get(relation.predecessorId)!.parentId ?? ''); task; task = task.parentId ? byId.get(task.parentId) : undefined) {
+      ancestors.unshift(task.id);
+    }
+    const successor = byId.get(relation.successorId)!;
+    return { id: relation.id, predecessor: relation.predecessorId, ancestors, successorLabel: successor.wbsCode || successor.name,
+      lagDays: relation.lagDays === 2.5 ? 3.5 : 2.5, count: sequences.length };
+  });
+  for (const id of relationEdit.ancestors) {
+    const disclosure = structureCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await structureCell(relationEdit.predecessor).click();
+  if (!await page.evaluate(() => window.__OPS__!.store.getState().ui.showPropertiesPanel)) {
+    await page.locator('[data-ops-ribbon-tab="beeld"]').click();
+    await page.locator('[data-ops-ribbon-item="properties"]').click();
+  }
+  const relationSuccessor = page.locator('.dependency-wbs-link[data-dependency-role="successor"]')
+    .and(page.getByText(relationEdit.successorLabel, { exact: true }));
+  const lagField = page.locator('.dependency-item').filter({ has: relationSuccessor }).locator('.dependency-lag-field');
+  await lagField.fill(`${relationEdit.lagDays}d`);
+  await lagField.press('Enter');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().sequences.find(s => s.id === id)?.lagDays,
+    relationEdit.id)).toBe(relationEdit.lagDays);
+  await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const input = '/src/state/ifcSaveInput.ts';
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    (window as unknown as { __proofReference: object }).__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+  });
+  const relationLogBefore = (await saveWorkerLog()).map(worker => worker.requests.length);
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const relationMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const relationWorkers = await saveWorkerLog();
+  expect(relationWorkers.flatMap((worker, i) => worker.requests.slice(relationLogBefore[i] ?? 0)
+    .filter(request => request.document === proofFile.document).map(request => request.kind)),
+  'een vertraging in het eigenschappenpaneel en Ctrl+S gaan als één relations-verzoek, zonder volledige merge').toEqual(['relations']);
+  const relationWorker = relationWorkers.find((worker, i) => worker.requests.slice(relationLogBefore[i] ?? 0)
+    .some(request => request.kind === 'relations'))!;
+  expect(relationWorker.messages.at(-1)).toBe('result:merge');
+  const relationSaved = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  });
+  expect(relationSaved.refusals).toEqual([]);
+  expect(relationSaved.checked).toBe('relations');
+  expect(withoutTime(relationSaved.text), 'de vertraging schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(relationMerge));
   const proofChooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Control+o');
-  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(structureSaved.text) });
+  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(relationSaved.text) });
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(proofFile.document);
   await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.name, proofFile.task)).toBe(proofName);
   await expect.poll(() => page.evaluate(({ parent }) => window.__OPS__!.store.getState().tasks.find(t => t.id === parent)?.childIds[0],
     structureMove)).toBe(structureMove.task);
+  await expect.poll(() => page.evaluate(({ predecessor, lagDays, count }) => {
+    const { sequences } = window.__OPS__!.store.getState();
+    return sequences.length === count && sequences.some(s => s.predecessorId === predecessor && s.lagDays === lagDays);
+  }, relationEdit), 'de vertraging staat er na heropenen').toBe(true);
 
   const ifcxText = await readFile('tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx', 'utf8');
   await page.evaluate(async ({ text }) => {
