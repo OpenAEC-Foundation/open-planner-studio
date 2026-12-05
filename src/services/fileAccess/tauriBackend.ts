@@ -141,8 +141,7 @@ export async function readOpenedTauriPath(path: string, asBytes: boolean, io: Ta
   const replaceRemnants = remnants.length > 0 ? { replaceRemnants: remnants } : {};
   try {
     if (asBytes) {
-      const startedAt = Date.now();
-      const bytes = pathReadStarted(await io.readFile(path), path, startedAt);
+      const bytes = pathReadStarted(await io.readFile(path), path);
       return { name: basename(path), content: '', bytes, ref: { kind: 'path', path }, ...replaceRemnants };
     }
     const content = await io.readTextFile(path);

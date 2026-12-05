@@ -1065,15 +1065,21 @@ async function main(): Promise<void> {
       const S = () => store.getState();
       const backgroundTurns = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
       const statsOf = (path: string, after: number) => ipc.calls.slice(after).filter(c => c.command === 'plugin:fs|stat' && c.path === path).length;
-      utimesSync(ownPath, new Date(Date.now() - 1_000), new Date(Date.now() - 1_000));
+      const recent = Math.floor(Date.now() / 1000) * 1000 + 1_000;
+      utimesSync(ownPath, new Date(recent), new Date(recent));
+      const ownAt = ipc.calls.length;
       await S().openOpenedFile(await readOpenedPath(ownPath, true));
       await settledAfterOpen(store);
+      await until(() => statsOf(ownPath, ownAt) >= 1, 'de stat na het openen van het eigen bestand');
       await backgroundTurns();
+      const ownOpened = ipc.calls.slice(ownAt).some(c => c.command === 'plugin:fs|open' && c.path === ownPath);
       let from = ipc.bytesRead();
       S().addTask({ name: 'Eerste werk' });
       await S().saveFile();
-      eq('stempel, Tauri: een bestand dat binnen één tik vóór het lezen veranderde, krijgt bij openen geen stempel; de eerste Ctrl+S leest het nog één keer',
-        [ipc.bytesRead() - from, S().isDirty, readFileSync(ownPath, 'utf8').includes('Eerste werk')], [showcase.byteLength, false, true]);
+      eq('stempel, Tauri: een bestand met een wijzigingstijd in hele seconden die nog geen tik oud is, krijgt bij openen geen stempel en wordt niet teruggelezen; de eerste Ctrl+S leest het nog één keer',
+        [statsOf(ownPath, ownAt) > 0, ownOpened,
+          ipc.bytesRead() - from, S().isDirty, readFileSync(ownPath, 'utf8').includes('Eerste werk')],
+        [true, false, showcase.byteLength, false, true]);
       const stillPath = join(dir, 'stil.ifc');
       writeFileSync(stillPath, showcase);
       utimesSync(stillPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
@@ -1086,8 +1092,10 @@ async function main(): Promise<void> {
       eq('stempel, Tauri: openen zelf vraagt geen stat; die volgt pas na het openen, op een rustmoment',
         [statsOf(stillPath, beforeOpen), still.getState().filePath], [0, stillPath]);
       await settledAfterOpen(still);
-      await backgroundTurns();
-      eq('stempel, Tauri: na het openen één stat van het geopende bestand', statsOf(stillPath, readAt), 1);
+      await until(() => statsOf(stillPath, readAt) === 2, 'de stempel van het geopende bestand is bevestigd');
+      eq('stempel, Tauri: na het openen een stat, een lezing in stukken en een tweede stat van het geopende bestand; geen read_file',
+        [ipc.calls.slice(readAt).filter(c => c.path === stillPath).map(c => c.command), ipc.calls.slice(readAt).some(c => c.command === 'plugin:fs|read_file')],
+        [['plugin:fs|stat', 'plugin:fs|open', 'plugin:fs|stat'], false]);
       from = ipc.bytesRead();
       still.getState().addTask({ name: 'Werk op een stil bestand' });
       await still.getState().saveFile();
@@ -1097,9 +1105,10 @@ async function main(): Promise<void> {
       utimesSync(otherPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
       const other = createAppStoreContext().store;
       other.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+      const otherAt = ipc.calls.length;
       await other.getState().openOpenedFile(await readOpenedPath(otherPath, true));
       await settledAfterOpen(other);
-      await backgroundTurns();
+      await until(() => statsOf(otherPath, otherAt) === 2, 'de stempel van het andere bestand is bevestigd');
       const opened = other.getState().knownTargetFingerprint!;
       from = ipc.bytesRead();
       eq('stempel, Tauri: de eerste vergelijking na openen leest het doel niet en is gelijk',
@@ -1113,6 +1122,28 @@ async function main(): Promise<void> {
       from = ipc.bytesRead();
       eq('stempel, Tauri: een andere versie met dezelfde grootte en een andere wijzigingstijd is weer gelezen en anders',
         [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from > 0], ['changed', true]);
+
+      const swapPath = join(dir, 'vervangen.ifc');
+      writeFileSync(swapPath, showcase);
+      utimesSync(swapPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const swapped = createAppStoreContext().store;
+      swapped.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+      const swapRead = await readOpenedPath(swapPath, true);
+      const replacement = showcase.slice();
+      replacement[replacement.length - 20] ^= 1;
+      writeFileSync(`${swapPath}.nieuw`, replacement);
+      utimesSync(`${swapPath}.nieuw`, new Date(Date.UTC(2026, 0, 1)), new Date(Date.UTC(2026, 0, 1)));
+      const { renameSync } = await import('node:fs');
+      renameSync(`${swapPath}.nieuw`, swapPath);
+      const swapAt = ipc.calls.length;
+      await swapped.getState().openOpenedFile(swapRead);
+      await settledAfterOpen(swapped);
+      await until(() => statsOf(swapPath, swapAt) >= 1, 'de stat na het openen van het vervangen bestand');
+      await backgroundTurns();
+      await backgroundTurns();
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: vervangt een ander het bestand tussen lezen en stat door een even groot bestand met een oudere wijzigingstijd, dan krijgt de lezing geen stempel en leest de eerste vergelijking het doel',
+        [await knownTargetContentOfPathTauri(swapPath, swapped.getState().knownTargetFingerprint!), ipc.bytesRead() - from > 0], ['changed', true]);
 
       dialogAnswer = exportPath;
       const firstExportAt = ipc.calls.length;
@@ -2268,6 +2299,21 @@ async function main(): Promise<void> {
         const unreadable = startsWithBom(c.bytes) ? 'unreadable-target' : withoutBom;
         eq(`9c ${c.name}: knownbug 2212, het doel met precies de vastgelegde eigen BOM-versie scant zoals hetzelfde bestand zonder BOM; elke andere BOM-versie en een doel zonder vastgelegde versie blijven onleesbaar`,
           [own, other, none], [withoutBom, unreadable, unreadable]);
+      }
+      const { bytesReadFrom, plainTargetRead } = await import('@/services/fileAccess/fileStamps');
+      for (const c of cases.filter(c => startsWithBom(c.bytes))) {
+        const bomHandle = {
+          kind: 'file' as const, name: 'met-bom.ifc',
+          isSameEntry: async (other: unknown) => other === bomHandle,
+          getFile: async () => new File([c.bytes as BlobPart], 'met-bom.ifc', { lastModified: 1_700_000_000_123 }),
+        };
+        const target = { kind: 'handle', handle: bomHandle as unknown as FileSystemFileHandle } as const;
+        const unrelated = await refusedTargetContent(target, { readers: () => ({}) });
+        const file = await bomHandle.getFile();
+        plainTargetRead(bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()), target.handle));
+        const afterOpen = await refusedTargetContent(target, { readers: () => ({}) });
+        eq(`9c ${c.name}: geopend als gewone planning en daarna als ander doel gecontroleerd, blijft het zonder bewijs van de eigen versie onleesbaar`,
+          [unrelated, afterOpen], ['unreadable-target', 'unreadable-target']);
       }
     }
     // 9d. Fixronde 1 van #985 (Sol): een Worker die niet start, houdt de opslag niet twee minuten op. De runner wacht kort

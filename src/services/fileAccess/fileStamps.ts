@@ -38,7 +38,6 @@ interface StampedVersion {
 
 interface PendingPathRead {
   readonly path: string;
-  readonly startedAt: number;
   readonly fingerprints: TargetFingerprint[];
   plain: boolean;
 }
@@ -86,19 +85,30 @@ export function bytesReadFrom(file: File, bytes: Uint8Array, handle: FileSystemF
   return stampedRead(bytes, handleStamp(file), handle && { kind: 'handle', handle });
 }
 
-export function pathReadStarted(bytes: Uint8Array, path: string, startedAt: number): Uint8Array {
-  pendingPathReads.set(bytes, { path, startedAt, fingerprints: [], plain: false });
+export function pathReadStarted(bytes: Uint8Array, path: string): Uint8Array {
+  pendingPathReads.set(bytes, { path, fingerprints: [], plain: false });
   return bytes;
 }
 
-export async function stampPathReadLater(bytes: Uint8Array, stat: (path: string) => Promise<PathInfo>): Promise<void> {
+export interface PathReadCheck {
+  stamp(path: string): Promise<FileStamp | null>;
+  holds(path: string, expected: Uint8Array): Promise<boolean>;
+}
+
+export async function stampPathReadLater(bytes: Uint8Array, check: PathReadCheck): Promise<void> {
   const pending = pendingPathReads.get(bytes);
   if (!pending) return;
-  const info = await stat(pending.path).catch(() => null);
+  const opens = opensStarted;
+  const current = () => pendingPathReads.get(bytes) === pending && opens === opensStarted;
+  const before = await check.stamp(pending.path).catch(() => null);
+  const held = !!before?.settled && before.size === bytes.byteLength && current()
+    && await check.holds(pending.path, bytes).catch(() => false);
+  const after = held && current() ? await check.stamp(pending.path).catch(() => null) : null;
   if (pendingPathReads.get(bytes) !== pending) return;
+  const quiet = current();
   pendingPathReads.delete(bytes);
-  if (!info?.mtime || info.mtime.getTime() >= pending.startedAt - STAMP_TICK_MS) return;
-  stampedRead(bytes, pathStamp(info), { kind: 'path', path: pending.path });
+  if (!quiet || !sameStamp(before, after)) return;
+  stampedRead(bytes, before, { kind: 'path', path: pending.path });
   for (const fingerprint of pending.fingerprints) fingerprintOfRead(fingerprint, bytes);
   if (pending.plain) plainTargetRead(bytes);
 }
@@ -193,7 +203,10 @@ export function plainTargetAt(target: StampedTarget, stamp: FileStamp | null): v
   plainTargets.length = Math.min(plainTargets.length, PLAIN_TARGETS);
 }
 
+const startsWithUtf8Bom = (bytes: Uint8Array): boolean => bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+
 export function plainTargetRead(bytes: Uint8Array): void {
+  if (startsWithUtf8Bom(bytes)) return;
   const read = readStamps.get(bytes);
   if (read?.target) plainTargetAt(read.target, read.stamp);
   else if (!read) {

@@ -4,7 +4,7 @@ import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
 import { buildWriteIFCInput } from './ifcSaveInput';
-import { sourceScanPending, untilSourceSettled } from './documentSource';
+import { sourceScanPending, sourceSettledOnceStarted } from './documentSource';
 
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
@@ -22,7 +22,7 @@ export function giveSaveWorkerDocumentBases(
     const state = store.getState();
     if (!unbased(state)) return;
     if (sourceScanPending(state)) {
-      void untilSourceSettled(store.getState).then(seedActive, () => {});
+      void sourceSettledOnceStarted(store.getState, state.activeDocumentId).then(seedActive, () => {});
       return;
     }
     if (!hasForeignContent(state.ifcSource)) worker.seed(state.activeDocumentId, buildWriteIFCInput(state, 'merge'));

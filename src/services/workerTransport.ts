@@ -64,13 +64,13 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
     current?.reject(broken);
     if (first) options.onFail?.(broken);
   };
-  const arm = (limitMs: number) => {
+  const arm = (limitMs: number, rearmed = false) => {
     clearTimeout(timer);
     const wait = started ? limitMs : startTimeoutMs;
     const armedAt = Date.now();
     timer = setTimeout(() => {
-      if (Date.now() - armedAt > wait + MAIN_THREAD_BUSY_MS) {
-        arm(limitMs);
+      if (!rearmed && Date.now() - armedAt > wait + MAIN_THREAD_BUSY_MS) {
+        arm(limitMs, true);
         return;
       }
       fail(started ? hooks.requestTimeout(limitMs) : hooks.startTimeout());

@@ -5,6 +5,7 @@ import {
   saveNewBytesDialogTauri, saveNewBytesToRefTauri, pickSaveTargetTauri, pickSavePathTauri, saveDataToPathTauri, pathStampTauri,
 } from './tauriBackend';
 import { openFileDialogTauri, readOpenedPathTauri } from './tauriOpenPath';
+import { tauriPathReadCheck } from './atomicWrite';
 import type { FileIdentityFs } from './fileIdentity';
 import type { RemnantEvent } from './ownFileReplace';
 import type { TargetReaders } from './foreignSourceTarget';
@@ -215,7 +216,7 @@ export function readOpenedPath(path: string, asBytes: boolean): Promise<OpenedFi
 
 export function stampOpenedReadLater(bytes: Uint8Array): void {
   if (!isTauri()) return;
-  void stampPathReadLater(bytes, async path => (await import('@tauri-apps/plugin-fs')).stat(path)).catch(() => {});
+  void import('@tauri-apps/plugin-fs').then(fs => stampPathReadLater(bytes, tauriPathReadCheck(fs))).catch(() => {});
 }
 
 export function readBytesFromRef(ref: FileRef): Promise<Uint8Array | null> {

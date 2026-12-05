@@ -184,7 +184,10 @@ Opslaan als en exports bewaakt ze niet.
 grootte plus de wijzigtijd: bij een handle `lastModified` van het `File`, bij een pad `stat` met `mtime`, apparaat en
 inode, bij de site de versie. Een wijzigtijd in hele seconden telt pas een tik (`STAMP_TICK_MS`, 2 s) na die tijd, een
 wijzigtijd met milliseconden meteen. Openen hangt de stempel van de gelezen bytes aan de vingerafdruk
-(`fingerprintOfRead`). Na Ctrl+S en Automatisch opslaan bevestigt de app de stempel van het geschreven doel na het
+(`fingerprintOfRead`). Op de desktop komt die stempel na het openen (`stampPathReadLater`): een stat, een vergelijking van
+het pad in stukken met de gelezen bytes en een tweede stat; alleen als beide stats gelijk zijn en de bytes kloppen, krijgt
+de lezing de stempel. Een planning met UTF-8-BOM komt nooit in de lijst van gewone doelen (`plainTargetRead`): de
+doelscan houdt zo de eis van de eigen BOM-versie. Na Ctrl+S en Automatisch opslaan bevestigt de app de stempel van het geschreven doel na het
 sluiten, buiten het opslagvenster (`fingerprintPlaced`, `placedOn`): een wijzigtijd met milliseconden binnen het eigen
 schrijven telt zonder lezen; anders vergelijkt hij het doel in stukken van 1 MiB met de geschreven bytes
 (`sourceTargetContentOfFile` bij een handle, `readChunks` bij een pad), nooit het hele doel in één buffer. Begint

@@ -147,15 +147,23 @@ async function deferredAgainstWaiting(bytes: Uint8Array): Promise<string> {
   const { pendingIfcSource, ...shown } = deferred.result;
   if (!pendingIfcSource) return 'opent niet vóór de scan';
   if (deferred.result.ifcSource) return 'heeft al een bron vóór de scan';
+  reseed(0x804);
   const settled = await pendingIfcSource.settle();
   if (waiting instanceof IfcForeignOpenError) return settled.kind === 'refused' && settled.error instanceof IfcForeignOpenError ? '' : 'de wachtende route weigert, de uitgestelde niet';
   if (!('result' in (waiting as object))) return `de wachtende route faalt: ${String(waiting)}`;
   const { ifcSource, ...read } = (waiting as Awaited<ReturnType<typeof readIfcBytesDetailed>>).result;
+  if (settled.kind === 'reread') {
+    rereads++;
+    const { ifcSource: reread, ...again } = settled.result;
+    if (comparable(again) !== comparable(read)) return `andere herlezing ${firstDifference(JSON.parse(comparable(again)), JSON.parse(comparable(read)))}`;
+    return isDeepStrictEqual(reread, ifcSource) ? '' : 'andere bron na de herlezing';
+  }
   if (comparable(shown) !== comparable(read)) return `andere lezing ${firstDifference(JSON.parse(comparable(shown)), JSON.parse(comparable(read)))}`;
   if (settled.kind !== 'ready') return `uitgesteld geweigerd: ${String(settled.error)}`;
   if (pendingIfcSource.sha256 !== (ifcSource?.sha256 ?? pendingIfcSource.sha256)) return 'andere vingerafdruk';
   return isDeepStrictEqual(settled.source ?? undefined, ifcSource) ? '' : 'andere bron na de scan';
 }
+let rereads = 0;
 
 const deferralMismatches: string[] = [];
 const files = [join(repo, 'public/examples'), join(repo, 'tests')].flatMap(ifcFiles).sort();
@@ -185,7 +193,7 @@ for (const path of files) {
   if (deferral) deferralMismatches.push(`${name}: ${deferral}`);
   proven++;
 }
-console.log(`..  ${files.length} IFC-bestanden: ${proven} afgeleid, ${unknown} zonder vooruit lezen, ${notScanned} niet gescand`);
+console.log(`..  ${files.length} IFC-bestanden: ${proven} afgeleid, ${unknown} zonder vooruit lezen, ${notScanned} niet gescand, ${rereads} na de scan opnieuw gelezen`);
 check(`de afgeleide feiten en de lezing vóór de scan zijn gelijk aan die met de scan (${proven} bestanden)`,
   mismatches.length === 0 && proven >= 60, mismatches.join(' | ') || `${proven} bewezen`);
 check(`openen zonder op de scan te wachten geeft dezelfde lezing en na de scan dezelfde bron of weigering (${proven} bestanden)`,
@@ -194,6 +202,19 @@ check(`openen zonder op de scan te wachten geeft dezelfde lezing en na de scan d
 const example = new Uint8Array(readFileSync(join(repo, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
 const exampleText = new TextDecoder().decode(example);
 const encode = (text: string) => new TextEncoder().encode(text);
+{
+  const loose = encode(exampleText.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90001=IFCPROPERTYSINGLEVALUE('Author',$,IFCLABEL('Alternate author'),$);
+#90002=IFCPROPERTYSET('0Losse0instellingen0000',$,'OPS_ProjectSettings',$,(#90001));
+ENDSEC;
+END-ISO-10303-21;
+`));
+  rereads = 0;
+  const difference = await deferredAgainstWaiting(loose);
+  reseed(0x804);
+  const waiting = await readIfcBytesDetailed(loose, {}, { createWorker: () => null });
+  check('een losse OPS_ProjectSettings die de scan weglaat: na de scan dezelfde lezing en bron als de wachtende route',
+    difference === '' && rereads === 1 && waiting.result.project.author !== 'Alternate author', `${difference}, ${rereads} herlezingen, ${waiting.result.project.author}`);
+}
 const fallbacks: [string, Uint8Array][] = [
   ['een gebouwmodel (grammatica gestopt)', new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-foreign/model-ifc4.ifc')))],
   ['een eigen bestand plus model', new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc')))],

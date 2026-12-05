@@ -4,7 +4,7 @@ import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './index';
-import { pathStamp, placedOn, type FileStamp, type StampOut } from './fileStamps';
+import { pathStamp, placedOn, type FileStamp, type PathReadCheck, type StampOut } from './fileStamps';
 import { compareTargetChunks, readChunks } from './sourceTargetContent';
 
 export interface AtomicWriteFs {
@@ -155,6 +155,12 @@ export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, o
     write: (p, data, mode) => write(p, data, mode === undefined ? undefined : { mode }),
     rename: (a, b) => fs.rename(a, b),
     remove: p => fs.remove(p),
+    ...tauriPathReadCheck(fs),
+  };
+}
+
+export function tauriPathReadCheck(fs: TauriFs): PathReadCheck {
+  return {
     stamp: async p => pathStamp(await fs.stat(p)),
     holds: async (p, expected) => {
       const file = await fs.open(p, { read: true });

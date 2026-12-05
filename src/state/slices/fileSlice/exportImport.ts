@@ -376,6 +376,16 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     foreignTargetCheck, pushRecent, downloadNotice, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
+  const settledForExport = async (): Promise<boolean> => {
+    const requested = snapshotContent(get());
+    if (!sourceScanOf(get(), requested.id)) return true;
+    await untilSourceSettled(get, () => requested.id);
+    const now = get();
+    if (now.activeDocumentId === requested.id && sameDocumentContent(now, requested)) return true;
+    now.notify(IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE);
+    return false;
+  };
+
   /**
    * #804 stap 8, fixronde 2 van de review van #1033: één volgorde voor een IFC-export, van de bronkeuze via de vraag
    * "alleen de planning" en het rekenen tot en met het schrijven. Vanaf het begin houdt de export voorrang
@@ -569,9 +579,22 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     known?.origin === 'opened' && known.sha256 === scan.sha256 && known.byteLength === scan.pending.bytes.byteLength
       ? { ...known, plainStep: true } : null;
 
-  const applySourceSettlement = (scan: SourceScan, settlement: IfcSourceSettlement) => {
+  const reactivated = (scan: SourceScan, result: ImportResult): boolean => {
+    const state = get();
+    const carrying = state.documents.filter(document => document.sourceScan === scan);
+    if (carrying.length !== 1 || carrying[0].id !== state.activeDocumentId || state.isDirty) return false;
+    scan.reopen(result);
+    const large = largeForeignSourceNotice(get().ifcSource);
+    if (large) get().notify(large);
+    return true;
+  };
+
+  const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement) => {
     const before = get();
     if (!before.documents.some(document => document.sourceScan === scan)) return;
+    if (found.kind === 'reread' && reactivated(scan, found.result)) return;
+    const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
+      ? { kind: 'refused', error: found.error } : found;
     const fields = settledSourceFields(scan, settlement,
       source => ({ ...source, opened: buildWriteIFCInput(scan.opened, 'merge') }));
     const plain = settlement.kind === 'ready' && plainStepRead(settlement.source);
@@ -725,7 +748,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const pendingSource = parsed.pendingIfcSource;
       const readSource = ownSource ?? pendingSource;
       const read = parsed.ifcxRead ?? (readSource && ifcForeignContentEnabled(current.ui.featureFlags)
-        ? { sha256: readSource.sha256, byteLength: readSource.bytes.byteLength, ...bomMark(readSource.bytes) } : null);
+        ? { sha256: readSource.sha256, byteLength: readSource.bytes.byteLength, ...bomMark(readSource.bytes),
+          ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
       if (!editing && readSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, readSource.bytes);
@@ -754,7 +778,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
-        { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle });
+        { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle },
+        result => { get().applyLoadedProject(result, opts); });
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
         if (!editing) {
@@ -776,7 +801,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
+        nextFrame(() => setTimeout(() => {
+          sourceScan.start();
+          void get().ifcSourceOf(documentId);
+        }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
@@ -927,6 +955,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     ifcSourceOf: async (documentId) => {
       const scan = sourceScanOf(get(), documentId);
       if (scan) {
+        scan.start();
         applySourceSettlement(scan, await scan.pending.settle());
         scan.pending.release();
       }
@@ -1037,7 +1066,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     exportAs: async (format: ExportFormat, options?: ExportOptions): Promise<ExportResult> => {
-      await untilSourceSettled(get);
+      if (!(await settledForExport())) return { ok: true, warnings: [], cancelled: true };
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
@@ -1270,7 +1299,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     exportProjectWithPool: async (): Promise<ExportResult> => {
-      await untilSourceSettled(get);
+      if (!(await settledForExport())) return { ok: true, warnings: [], cancelled: true };
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;

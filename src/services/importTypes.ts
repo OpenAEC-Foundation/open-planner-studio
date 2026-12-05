@@ -18,7 +18,8 @@ import type { IfcSource } from './ifc/foreign/ifcSource';
 
 export type IfcSourceSettlement =
   | { readonly kind: 'ready'; readonly source: IfcSource | null }
-  | { readonly kind: 'refused'; readonly error: unknown };
+  | { readonly kind: 'refused'; readonly error: unknown }
+  | { readonly kind: 'reread'; readonly result: ImportResult; readonly error: unknown };
 
 export interface PendingIfcSource {
   readonly bytes: Uint8Array;

@@ -349,7 +349,9 @@ planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
-volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Een basis geldt alleen voor de worker die
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk en de herstelronde
+starten de scan zelf niet (`sourceSettledOnceStarted`, `untilAllSourcesSettled`): ze wachten tot het openen hem na de eerste
+paint start; Opslaan, Opslaan als en Exporteren starten hem meteen. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
@@ -405,7 +407,7 @@ blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij i
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
 rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. Een start- of rekentijd telt alleen als verlopen
 wanneer de timer hoogstens 250 ms te laat afging (`MAIN_THREAD_BUSY_MS` in `workerTransport.ts`); was de hoofdthread
-langer bezet, bijvoorbeeld met een lange lezing bij openen, dan begint de wachttijd opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
+langer bezet, bijvoorbeeld met een lange lezing bij openen, dan begint de wachttijd één keer opnieuw; gaat ook die timer te laat af, dan geldt de tijd als verlopen. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`

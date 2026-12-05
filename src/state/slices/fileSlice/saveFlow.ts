@@ -850,10 +850,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   }, () => false);
 
-  const saveActiveDocumentAs = (): Promise<void> => afterSourceSettled(get, () => get().activeDocumentId, () => {
+  const saveActiveDocumentAs = (): Promise<void> => {
     const requested = documentContentOf(get(), get().activeDocumentId)!;
-    return trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined));
-  });
+    return afterSourceSettled(get, requested.id,
+      () => trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined)));
+  };
   const saveDocumentAsOnTurn = async (requested: DocumentContentRef): Promise<void> => {
     const before = get();
     const startDocumentId = before.activeDocumentId;
@@ -951,17 +952,18 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   const waitingSaves = new Map<string, Promise<boolean>>();
-  const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> =>
-    afterSourceSettled(get, () => expectedDocumentId ?? get().activeDocumentId, () => saveSettledDocument(expectedDocumentId));
-  const saveSettledDocument = (expectedDocumentId?: string): Promise<boolean> => {
-    if (saveQuestionOpen(get().ui, expectedDocumentId ?? get().activeDocumentId)) return Promise.resolve(false);
+  const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> => {
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);
     if (!requested) return Promise.resolve(false);
+    return afterSourceSettled(get, requested.id, () => saveSettledDocument(requested, expectedDocumentId === undefined));
+  };
+  const saveSettledDocument = (requested: DocumentContentRef, waitForOpening: boolean): Promise<boolean> => {
+    if (saveQuestionOpen(get().ui, requested.id)) return Promise.resolve(false);
     const key = `${requested.id}\\u0000${requested.content}`;
     const waiting = waitingSaves.get(key);
     if (waiting) return waiting;
     const forget = () => { if (waitingSaves.get(key) === save) waitingSaves.delete(key); };
-    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget, expectedDocumentId === undefined));
+    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget, waitForOpening));
     waitingSaves.set(key, save);
     void save.then(forget, forget);
     return save;

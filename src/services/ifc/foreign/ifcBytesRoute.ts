@@ -235,7 +235,8 @@ export async function readIfcBytesDetailed(
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   if (hashing && early) {
-    const pendingIfcSource = pendingSource(bytes, await hashing, () => settleAfterOpen(bytes, ahead, early, scanning()).then(settlement => {
+    const reread = (scan: OpenedForeignScan) => readScannedIfc(bytes, scan, labels, opts, ahead, undefined, () => receipt?.sha256);
+    const pendingIfcSource = pendingSource(bytes, await hashing, () => settleAfterOpen(bytes, ahead, early, scanning(), reread).then(settlement => {
       if (settlement.kind !== 'ready' || !settlement.source?.foreign) release();
       return settlement;
     }), release);
@@ -306,6 +307,7 @@ function pendingSource(
 
 async function settleAfterOpen(
   bytes: Uint8Array, ahead: TextAhead, early: ReadBeforeScan, scanning: Promise<OpenedForeignScanOutcome>,
+  reread: (scan: OpenedForeignScan) => Promise<IfcBytesRead>,
 ): Promise<IfcSourceSettlement> {
   const refused = (fallback: IfcBytesFallback): IfcSourceSettlement => ({ kind: 'refused', error: new IfcForeignOpenError(fallback) });
   const withoutSource = (scan: ForeignScanResult, fallback: IfcBytesFallback): IfcSourceSettlement =>
@@ -313,6 +315,9 @@ async function settleAfterOpen(
   try {
     const scan = await scanning;
     if (!scan.ok) return refused({ kind: 'scanner', reason: scan.reason, message: scan.message });
+    if (scan.readerTypeHidden) {
+      return { kind: 'reread', result: (await reread(scan)).result, error: new IfcForeignOpenError({ kind: 'selectie', field: 'lezing' }) };
+    }
     if (!factsFitScan(early, scan, ahead.text)) return withoutSource(scan, { kind: 'selectie', field: 'lezing' });
     const stepIds = early.stepIds();
     const mismatch = selectionMismatch(scan, stepIds, early.result.project.id);

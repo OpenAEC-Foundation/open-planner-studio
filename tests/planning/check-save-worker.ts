@@ -286,6 +286,27 @@ await checkWithTimers('de worker start niet: de hoofdthread rekent en geeft hetz
   }
 });
 
+await check('een worker die nooit start, terwijl elke wekker te laat komt: na één keer opnieuw wachten valt hij terug', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  try {
+    const client = createIfcSaveWorker({ createWorker: () => new InProcessWorker('silent'), startTimeoutMs });
+    let settled = false;
+    const run = outcome(() => client.compute(writerJob)).finally(() => { settled = true; });
+    await turn();
+    let lateAlarms = 0;
+    while (!settled && lateAlarms < 5) {
+      mock.timers.setTime(Date.now() + startTimeoutMs + 1_000);
+      mock.timers.tick(0);
+      lateAlarms++;
+      await turn();
+    }
+    assert.equal(lateAlarms, 2, 'de eerste te late wekker wacht nog één keer, de tweede geeft op');
+    const fallback = await run;
+    sameOutcome(fallback, await outcome(() => computeIfcOutputHere(writerJob)), 'terugval na de tweede te late wekker');
+    client.dispose();
+  } finally { mock.timers.reset(); }
+});
+
 await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verkeerd: een fout, de hoofdthread rekent niet opnieuw', async () => {
   for (const [label, act, reason] of [
     ['sterft', (w: InProcessWorker) => w.fail('Out of memory'), 'crashed'],
