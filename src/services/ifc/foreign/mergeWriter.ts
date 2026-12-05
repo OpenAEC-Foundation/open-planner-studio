@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -393,6 +393,13 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     ...(appSourceId !== undefined ? { appSourceId } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
+}
+
+export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached: import('./mergeTaskNameVerification').RenameIndex,
+  calendarId: string): WriterMergeIds {
+  const known = cached.projectedIds;
+  return known?.stepIds === source.stepIds && known.calendarId === calendarId ? known.plan
+    : mergeIdPlan(index, { classes: source.classes, selection: cached.selection }, source.stepIds, calendarId, source.bytes).plan;
 }
 
 /**
@@ -1286,7 +1293,7 @@ export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array,
     await loadScratchDocumentContextFactory();
     const shown = openMergePlanning(parsed, 'uitvoer');
     const wanted = openMergePlanning({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
-    return sameTaskStructure(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
+    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
       && !unchangedPlanningNumberProblem(input, before, wanted, shown);
   } catch {
     return false;
@@ -1322,6 +1329,21 @@ function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean
     const other = shown.tasks[i];
     return task.id === other.id && task.parentId === other.parentId && task.wbsCode === other.wbsCode
       && task.childIds.length === other.childIds.length && task.childIds.every((id, k) => id === other.childIds[k]);
+  });
+}
+
+function sameRelations(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  const guid = (input: WriteIFCInput, id: string) => {
+    const seed = ifcObjectSeed('seq', id);
+    return input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
+  };
+  return wanted.sequences.length === shown.sequences.length && wanted.sequences.every((sequence, i) => {
+    const other = shown.sequences[i];
+    return guid(wanted, sequence.id) === guid(shown, other.id)
+      && sequence.predecessorId === other.predecessorId && sequence.successorId === other.successorId && sequence.type === other.type
+      && sequence.lagDays === other.lagDays && sequence.lagMinutes === other.lagMinutes && sequence.lagPercent === other.lagPercent
+      && (sequence.lagUnit ?? 'WORKTIME') === (other.lagUnit ?? 'WORKTIME')
+      && !!sequence.p6StartAtPredecessorFinishBoundary === !!other.p6StartAtPredecessorFinishBoundary;
   });
 }
 
@@ -1490,7 +1512,7 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
   // Alleen de objectidentiteit en haar verwijzingen; geen getal wordt genormaliseerd.
   const view = (value: WriteIFCInput) => {
-    const normalized = planningIdentityInput(value);
+    const normalized = planningIdentityInput(value, 'number-check');
     return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
   };
   [input, opened, wanted, shown] = [input, opened, wanted, shown].map(view);

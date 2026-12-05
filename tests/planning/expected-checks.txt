@@ -210,6 +210,7 @@ check-ifc-foreign-oude-eigen.ts matrix
 check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts matrix
 check-ifc-foreign-regel-c.ts matrix
+check-ifc-foreign-relaties.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
 check-ifc-foreign-taaknaam.ts matrix

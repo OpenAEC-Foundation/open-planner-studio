@@ -212,10 +212,12 @@ export class StepIndex {
     while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
-  chunkOf(id: string): number {
-    if (!/^\d{1,10}$/.test(id)) return -1;
-    const n = Number(id);
-    return n <= MAX_STEP_ID ? this.#lookupNum(n) : -1;
+  chunkOf(id: string | number | undefined): number {
+    if (typeof id === 'string') {
+      if (!/^\d{1,10}$/.test(id)) return -1;
+      id = Number(id);
+    }
+    return id !== undefined && Number.isInteger(id) && id >= 0 && id <= MAX_STEP_ID ? this.#lookupNum(id) : -1;
   }
   #lookupNum(n: number): number {
     const t = this.#byNum;

@@ -2,7 +2,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { ifcStr } from '../ifcPsets';
 import { indexedIfcSlotText, readIndexedIfcEntity } from '../ifcReader';
 import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
-import { ifcDateTime, ifcObjectSeed, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
+import { ifcDateTime, ifcObjectSeed, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
@@ -38,11 +38,13 @@ export interface RenameIndex {
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;
+  readonly projectedIds?: { readonly stepIds: IfcSource['stepIds']; readonly calendarId: string; readonly plan: WriterMergeIds };
   readonly taskStructure?: {
     readonly first: number;
     readonly foreignAt: number;
     readonly lineOffset: number;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
+    readonly rootGuids: ReadonlySet<string>;
   };
 }
 
@@ -293,12 +295,12 @@ export function matchesWrittenClock(index: StepIndex, cached: RenameIndex, read:
 }
 
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
-  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'task-time', verifyIntent: (read: WrittenStepArgs) => boolean):
+  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'task-time' | 'relations', verifyIntent: (read: WrittenStepArgs) => boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   return completeStepWrite(source, index, cached, input, writeTaskNameRanges(source.bytes, pieces), pieces, checkedAs, verifyIntent);
 }
 
-type StepRewriteKind = 'rename' | 'task-time';
+type StepRewriteKind = 'rename' | 'task-time' | 'relations';
 
 async function completeStepWrite(source: IfcSource, index: StepIndex, cached: RenameIndex, input: WriteIFCInput,
   bytes: Uint8Array, pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind, verifyIntent: (read: WrittenStepArgs) => boolean):
@@ -345,7 +347,7 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     last = at;
     return at + shifts[cursor];
   };
-  const checked = checkedAs === 'rename' ? readWrittenPieces(index, bytes, pieces, offset) : undefined;
+  const checked = checkedAs === 'task-time' ? undefined : readWrittenPieces(index, bytes, pieces, offset);
   const changed = checkedAs === 'task-time' ? taskTimeClosure(index, source.bytes, bytes, pieces, offset) : checked;
   if (!changed) return undefined;
   const verified = new Set<number>();
