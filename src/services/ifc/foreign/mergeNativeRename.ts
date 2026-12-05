@@ -6,6 +6,7 @@ import { readIndexedIfcEntity } from '../ifcReader';
 import { parseIfcClock } from '../ifcClock';
 import { relationRoles } from '../ifcSlotTables';
 import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
+import { RECOVERY_SOURCE_MARKER_ROWS } from '../ifcRecoveryMarker';
 import { stepStringEnd } from '../stepLexical';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
@@ -13,7 +14,7 @@ import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
-import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
+import { COMPLEX_TYPE, isKnownRootType, MAX_STEP_ID, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { partialDateTime, pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
@@ -604,8 +605,10 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const relationGuid = ifcGuid128('recovery_foreign_rel:' + source.sha256);
   if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)) return undefined;
   const snapshot = interrupted ? undefined : planningRecoveryRanges(source.bytes, index, first, foreignAt, index.chunkOf(project));
-  const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
-    nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
+  const ownedEnd = index.end(foreignAt - 1) + lineEnding.length;
+  const nextId = recoveryNextId(index.count, part => index.isEntity(part) ? index.entityStart(part) : -1, part => source.chunkIds[part], ownedEnd, snapshot);
+  if (nextId === undefined) return undefined;
+  const recoveryPlan = { ownedEnd, owner: source.chunkIds[owner], project, nextId, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
   const emitted = sameIds ? writer.emitted : new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
   const taskProperties = sameIds ? writer.taskProperties : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
@@ -622,6 +625,19 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
     taskStructure: { ...layout, emitted, rootGuids, ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
   };
+}
+
+export function recoveryNextId(count: number, entityStart: (part: number) => number, id: (part: number) => number, ownedEnd: number,
+  snapshot: RecoveryPlanRanges['snapshot']): number | undefined {
+  const ranges = snapshot ? [...snapshot.retained, [snapshot.ownedStart, ownedEnd] as const].sort((a, b) => a[0] - b[0]) : [[0, ownedEnd] as const];
+  let high = 0, at = 0;
+  for (let part = 0; part < count && at < ranges.length; part++) {
+    const start = entityStart(part);
+    if (start < 0) continue;
+    while (at < ranges.length && start >= ranges[at][1]) at++;
+    if (at < ranges.length && start >= ranges[at][0]) high = Math.max(high, id(part));
+  }
+  return high + RECOVERY_SOURCE_MARKER_ROWS <= MAX_STEP_ID ? high + 1 : undefined;
 }
 
 function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {

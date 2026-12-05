@@ -214,6 +214,7 @@ check-ifc-foreign-preserve.ts matrix
 check-ifc-foreign-projectinstellingen.ts matrix
 check-ifc-foreign-regel-c.ts matrix
 check-ifc-foreign-relaties.ts matrix
+check-ifc-foreign-resources-emitter.ts los
 check-ifc-foreign-resources.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
