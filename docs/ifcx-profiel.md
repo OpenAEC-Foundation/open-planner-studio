@@ -181,7 +181,7 @@ Het pad van een nieuw object volgt uit zijn GlobalId, met één functie heen en 
 - In een eigen planningsbestand met bronverwijzing houden overgenomen objecten hun exacte IFCX-pad, ook
   `/planning/work-0`. Onderlinge verwijzingen gebruiken hetzelfde pad. De app bewaart afwijkende paden bij
   de GlobalIds in `ifcxReferences.sourcePaths`. Zo blijft een pad bruikbaar als STEP tijdens het schrijven
-  een intern id afleidt. De lezer staat afgeweken paden alleen toe in profiel `1.2.0` met een
+  een intern id afleidt. De lezer staat afgeweken paden alleen toe vanaf profiel `1.2.0` met een
   `openaec::ops::modelSource` in het bestand (`sourcePathsAllowed` in `ifcxReader.ts`); de schrijver neemt ze
   over uit `ifcxReferences.sourcePaths` (`pathsOf` in `projection.ts`, bewaard per GlobalId in `filePlanning` in
   `ifcxWriter.ts`) en de lezer leest ze terug als `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`). De
@@ -239,7 +239,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0` of `1.2.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0` of `1.3.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -287,10 +287,12 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
-geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Voor die twee versies blijven de bestaande
-schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut in een oudere versie als een
-lege verhoging naar `1.2.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+De schrijver kiest `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
+Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
+geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
+ook in `1.3.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
+lege verhoging naar `1.2.0` of `1.3.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -429,10 +431,15 @@ naam in de metadata. De proeven houden dit id uitdrukkelijk buiten de vergelijki
 
 `openaec::ops::baseline`: `id`, `sourceProjectId`, `name`, `createdAt`, `tasks`, `projectEnd` (tekst), `projectDuration`
 (getal), alle verplicht behalve `id` en `sourceProjectId`. `tasks` is een lijst van rijen `{ task | removedTask,
-sourceTaskId, sourceTaskCode, start, finish, duration, isMilestone, milestoneKind }`: `task` is het pad van een taak die
+sourceTaskId, sourceTaskCode, start, finish, duration, isMilestone, milestoneKind, costCurve }`: `task` is het pad van een taak die
 bestaat, `removedTask` het id van een taak die niet meer bestaat (de GlobalId daarvan staat in
-`openaec::ops::document.removedTasks`); `isMilestone` ontbreekt bij onwaar. Datums en tekst staan er zoals STEP ze in
-`OPS_Baselines` bewaart.
+`openaec::ops::document.removedTasks`); `isMilestone` ontbreekt bij onwaar. `costCurve` (optioneel) is de bewaarde
+kostenverdeling van de taak: `{ from, points }`, met `from` een moment `YYYY-MM-DDTHH:mm` en `points` een platte
+lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het baselineschema kent `costCurve` alleen als minstens één rij er een
+heeft, en dan is de profielversie `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
+dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
+versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een
+geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
 
 `openaec::planning::baseline` (projectie): `name`, `start` (de datum van de vroegste start van de rijen) en `finish` (de
 datum van `projectEnd`), zoals STEP het baselineschema schrijft. Staat in een bestand met bronverwijzing een
@@ -913,7 +920,7 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `version`: een andere `ifcxVersion` dan `ifcx_alpha`;
 - `newer-profile`: een hogere hoofdversie of een onbekende hogere tussenversie in `formatVersion`, een onbekend
   `openaec::ops::`-attribuut, of een onbekend veld in zo'n attribuut. Bij een eigen kop en één herkenbare
-  documentbijdrage op het werkplan wordt bijvoorbeeld `1.3.0`
+  documentbijdrage op het werkplan wordt bijvoorbeeld `1.4.0`
   al vóór de controle van imports, attribuutwaarden en schema's geweigerd. De classificatie is dan `unreadable`.
 - `foreign`: niet helemaal van Open Planner Studio (keuze T2): een kop zonder `urn:openaec:planner:`, een onbekend
   kop- of entryveld, `imports`, `children` of `inherits`, een attribuut van een ander, een onbekend veld in een

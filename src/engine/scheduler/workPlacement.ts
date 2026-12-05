@@ -17,6 +17,8 @@ interface PlacementRange {
   axisMinutes: number;
   minutes: number;
   share: number;
+  at: number;
+  until: number;
 }
 
 export interface PlacementDay {
@@ -94,7 +96,10 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
           const minutes = axisMs + step >= axisEndMs ? rest : Math.min(time, rest);
           rest -= minutes;
           if (minutes > time) dayResidue += minutes - time;
-          ranges.push({ afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator });
+          ranges.push({
+            afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator,
+            at: cursor, until: cursor + step,
+          });
         }
         axisMs += step;
         cursor += step;
@@ -115,7 +120,9 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   }
   const capped = bounded && placement.duration !== undefined && axisMs < axisEndMs;
   if (!capped && rest > 0 && Number.isFinite(rest) && lastStepDay) {
-    const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
+    const residue: PlacementRange = {
+      afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0, at: finish.getTime(), until: finish.getTime(),
+    };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
     if (tail?.iso === iso) {
@@ -242,6 +249,7 @@ function measuredWorkdayWalk(
         ranges.push({
           afterMinutes: axis, axisMinutes: step, share: step / mpd,
           minutes: Math.round(next) - Math.round(at),
+          at: instantAtOffset(bands, dayMs, at), until: instantAtOffset(bands, dayMs, next),
         });
         remaining -= step;
       }
@@ -276,6 +284,17 @@ function workOffset(bands: ReadonlyArray<{ start: number; end: number }>, dayMs:
     offset += (Math.min(dayMs + b.end * MS_PER_MIN, tMs) - from) / MS_PER_MIN;
   }
   return offset;
+}
+
+function instantAtOffset(bands: ReadonlyArray<{ start: number; end: number }>, dayMs: number, offset: number): number {
+  let left = Math.max(0, offset);
+  for (const b of bands) {
+    const len = b.end - b.start;
+    if (left <= len) return dayMs + (b.start + left) * MS_PER_MIN;
+    left -= len;
+  }
+  const last = bands[bands.length - 1];
+  return dayMs + (last ? last.end : 0) * MS_PER_MIN;
 }
 
 function momentAtOffset(
@@ -407,4 +426,8 @@ export function assignmentPlacementLoad(
     return load * scale;
   });
   return storedWork || !progress ? load : bookProgressPhases(load, days, assignment.unitsPerDay, progress);
+}
+
+export function placementWork(days: readonly PlacementDay[], split: ProgressSplit | null): number[] {
+  return split ? bookProgressPhases(null, days, 1, split) : days.map(d => d.share);
 }
