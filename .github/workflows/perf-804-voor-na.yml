@@ -34,7 +34,7 @@ on:
       modus:
         description: Wat deze run doet
         type: choice
-        options: [meting, profiel, audit]
+        options: [meting, profiel, audit, controle]
         default: meting
 
 permissions:
@@ -132,6 +132,69 @@ jobs:
           name: audit-804-${{ matrix.build }}-${{ github.run_id }}
           path: audit-${{ matrix.build }}.log
           retention-days: 30
+
+  controle:
+    name: controle (${{ matrix.name }})
+    if: inputs.modus == 'controle'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: static, name: static }
+          - { part: planning, name: planning 1-5, shard: '1/5' }
+          - { part: planning, name: planning 2-5, shard: '2/5' }
+          - { part: planning, name: planning 3-5, shard: '3/5' }
+          - { part: planning, name: planning 4-5, shard: '4/5' }
+          - { part: planning, name: planning 5-5, shard: '5/5' }
+          - { part: suites, name: suites }
+          - { part: oracle, name: ifc-save-oracle }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.kandidaat }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - if: matrix.part == 'oracle'
+        run: curl --retry 2 -fsSLo "$RUNNER_TEMP/kit.ifc" 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/88c83d0ca5feb93fdaa571c606b910e58a2bbf76/tests/ifcfiles/public/C20-Institute-Var-2.ifc'
+      - if: matrix.part == 'oracle'
+        env:
+          TZ: Europe/Amsterdam
+          OPS_IFC_ORACLE_MODEL: ${{ runner.temp }}/kit.ifc
+          OPS_IFC_ORACLE_CASES: '180'
+          OPS_IFC_ORACLE_SECONDS: '420'
+        run: bash tests/planning/run.sh ifc-save-oracle.ts
+      - if: matrix.part != 'oracle'
+        run: node scripts/verify-parts.mjs ${{ matrix.part }}${{ matrix.shard && format(' -- --shard={0} --manifest=planning-manifest-{1}.tsv', matrix.shard, strategy.job-index) || '' }}
+      - if: always() && matrix.part == 'planning'
+        uses: actions/upload-artifact@v4
+        with:
+          name: planning-manifest-${{ strategy.job-index }}
+          path: planning-manifest-${{ strategy.job-index }}.tsv
+          if-no-files-found: ignore
+          retention-days: 3
+
+  telling:
+    needs: controle
+    if: always() && inputs.modus == 'controle'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.kandidaat }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: planning-manifest-*
+          path: planning-manifests
+          merge-multiple: true
+      - run: node scripts/planning-pool.mjs count tests/planning/expected-checks.txt planning-manifests/*.tsv
 
   meten:
     if: inputs.modus == 'meting'
