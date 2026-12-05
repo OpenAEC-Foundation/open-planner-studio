@@ -270,23 +270,24 @@ eq('zonder recordedUnrecordedAxes: lateFinish toont gewoon de datum',
     });
   const inMode = makeAdapter(() => ['ls', 'tf']);
   const cell = (adapter: ReturnType<typeof makeAdapter>, id: string) => adapter.getCell('occ-1', taskColumnId(id));
+  const copied = (adapter: ReturnType<typeof makeAdapter>, id: string) => adapter.copyCell('occ-1', taskColumnId(id));
   eq('adapter+dateNotation: lateStart (niet vastgelegd) toont "Niet vastgelegd", géén verzonnen dd-mm-jjjj',
     cell(inMode, 'task.time.lateStart')?.text, 'Niet vastgelegd');
   eq('adapter+dateNotation: lateStart (niet vastgelegd) kopieert LEEG, niet de `?? rec.start`-terugval',
-    [cell(inMode, 'task.time.lateStart')?.copyText, inMode.copyCell('occ-1', taskColumnId('task.time.lateStart'))], ['', '']);
+    copied(inMode, 'task.time.lateStart'), '');
   eq('adapter+dateNotation: totalFloat (niet vastgelegd) toont "Niet vastgelegd" en kopieert leeg',
-    [cell(inMode, 'task.time.totalFloat')?.text, cell(inMode, 'task.time.totalFloat')?.copyText], ['Niet vastgelegd', '']);
+    [cell(inMode, 'task.time.totalFloat')?.text, copied(inMode, 'task.time.totalFloat')], ['Niet vastgelegd', '']);
   eq('adapter+dateNotation: lateFinish (wél vastgelegd) toont gewoon de datum in dmy-notatie',
     cell(inMode, 'task.time.lateFinish')?.text, '02-01-2026');
   eq('adapter+dateNotation: freeFloat (wél vastgelegd) toont en kopieert het getal',
-    [showsNumber(cell(inMode, 'task.time.freeFloat')?.text, 0), cell(inMode, 'task.time.freeFloat')?.copyText], [true, '0']);
+    [showsNumber(cell(inMode, 'task.time.freeFloat')?.text, 0), copied(inMode, 'task.time.freeFloat')], [true, '0']);
   eq('adapter+dateNotation: de celtitel verraadt de verzonnen datum evenmin',
     cell(inMode, 'task.time.lateStart')?.title, 'Niet vastgelegd');
   const noMode = makeAdapter(undefined);
   eq('adapter+dateNotation zónder modus: byte-identiek — lateStart toont de datum en kopieert die ook',
-    [cell(noMode, 'task.time.lateStart')?.text, cell(noMode, 'task.time.lateStart')?.copyText], ['01-01-2026', '01-01-2026']);
+    [cell(noMode, 'task.time.lateStart')?.text, copied(noMode, 'task.time.lateStart')], ['01-01-2026', '01-01-2026']);
   eq('adapter+dateNotation zónder modus: totalFloat toont het getal',
-    [showsNumber(cell(noMode, 'task.time.totalFloat')?.text, 0), cell(noMode, 'task.time.totalFloat')?.copyText], [true, '0']);
+    [showsNumber(cell(noMode, 'task.time.totalFloat')?.text, 0), copied(noMode, 'task.time.totalFloat')], [true, '0']);
 }
 
 if (diffs.length > 0) {

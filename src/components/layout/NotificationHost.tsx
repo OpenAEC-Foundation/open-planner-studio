@@ -162,6 +162,11 @@ export function NotificationHost() {
       dismissNotification(n.id);
       return;
     }
+    if (action.kind === 'savePlanningSeparately') {
+      dismissNotification(n.id);
+      void useAppStore.getState().exportAs('ifc', { withoutBuildingModel: true });
+      return;
+    }
     if (action.kind === 'showScheduleShift') {
       const { ui } = useAppStore.getState();
       const open = () => {

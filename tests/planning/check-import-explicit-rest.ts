@@ -418,7 +418,7 @@ for (const [name, imported] of [
     const t = leaf(app.getState());
     eq(`387 ${name} ${stage}: lopend met bronrest`, [t.status, t.time.completion, t.time.remainingMinutes, t.time.actualFinish ?? null],
       ['STARTED', 1, 1920, null]);
-    eq(`387 ${name} ${stage}: zichtbare rest`, formatRemainingDurationText(t), '32h');
+    eq(`387 ${name} ${stage}: zichtbare rest`, formatRemainingDurationText(t, 8), '32h');
   };
   check('openen');
   app.getState().runCPM();

@@ -181,6 +181,7 @@ const BASELINE_TASK_FIELD_COVERAGE = {
   milestoneKind: dynamic('technical', 'baseline'),
   sourceTaskId: dynamic('technical', 'baseline'),
   sourceTaskCode: dynamic('technical', 'baseline'),
+  costCurve: dynamic('technical', 'baseline'),
 } satisfies Record<keyof BaselineTask, FieldCoverage>;
 
 const SPLIT_GAP_FIELD_COVERAGE = {

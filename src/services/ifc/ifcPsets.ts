@@ -276,31 +276,16 @@ function recordsJson<K extends string>(keys: readonly K[], records: Partial<Reco
   return Object.keys(out).length > 0 ? out : null;
 }
 
-export function taskIdentityProps(id: string): PropSpec[] {
-  return [{ name: PROP.TaskIdentity.InternalTaskId, value: `IFCTEXT(${ifcStr(id)})` }];
-}
-
-export function isValidPersistedIfcId(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false;
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 31 || code === 127) return false;
-  }
-  return true;
-}
-
-export const TASK_IDENTITY_PSET: PerTaskPset = {
-  name: PSET.TaskIdentity, psetSeed: 'pset_tid_', relSeed: 'rel_tid_',
-  readProps: propList(PROP.TaskIdentity),
-  write(task) {
-    return taskIdentityProps(task.id);
-  },
-  apply() {
-  },
-};
-
 export const PER_TASK_PSETS: PerTaskPset[] = [
-  TASK_IDENTITY_PSET,
+  {
+    name: PSET.TaskIdentity, psetSeed: 'pset_tid_', relSeed: 'rel_tid_',
+    readProps: propList(PROP.TaskIdentity),
+    write(task) {
+      return [{ name: PROP.TaskIdentity.InternalTaskId, value: `IFCTEXT(${ifcStr(task.id)})` }];
+    },
+    apply() {
+    },
+  },
   {
     name: PSET.Constraints, psetSeed: 'pset_cst_', relSeed: 'rel_cst_',
     readProps: propList(PROP.Constraints),

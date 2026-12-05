@@ -196,6 +196,7 @@ const NOT_A_REFUSAL: Record<string, string> = {
   mppInvalidContainer: 'echte importfout (ongeldige bestandsstructuur), geen documentgebonden bewerkingsweigering',
   ifcForeignOpenSchema: 'echte importfout (onbekend schema met vreemde inhoud); er is geen document geactiveerd',
   ifcForeignOpenUnsafe: 'echte importfout (inhoud niet veilig in te delen); er is geen document geactiveerd',
+  ifcAssignmentWindowsConflict: 'echte importfout (werkvensters niet eenduidig toe te wijzen); er is geen document geactiveerd',
   extensionInstallFailed: 'app-globale installatiefout (bijv. ongeldig bestand of opslag); geen documentgebonden weigering',
   extHelpProjectOpenFailed: 'storing (bestand niet te openen), echte fout',
   siteSaveConflict: 'opslaan geweigerd door de site: data staat op het spel, blijft een echte fout die nooit weggeduwd wordt',
@@ -218,7 +219,7 @@ const NOT_A_REFUSAL: Record<string, string> = {
   p6xmlImportUnassignedActivities: 'openingsmelding bij import (eigenaarsbesluit: niet rood)',
   // Importverslag MS Project (#391): detailregels onder een openingsmelding, zoals P6 XML.
   ...Object.fromEntries(['Baselines', 'ExtraBaselines', 'BaselineWorkCost', 'AssignmentBaselineDates', 'CustomFields', 'Notes', 'Hyperlinks', 'FixedCosts', 'ResourceRates',
-    'Subprojects', 'ExternalTasks', 'ManualTasks', 'LevelingDelays', 'InactiveTasks', 'CriticalSlack']
+    'Subprojects', 'ExternalTasks', 'ManualTasks', 'ManualScheduleTexts', 'LevelingDelays', 'InactiveTasks', 'CriticalSlack']
     .map(c => [`msProjectLost${c}`, 'openingsmelding bij import (eigenaarsbesluit: niet rood)'])),
   notAppliedTaskNames: 'detailregel onder een weigering', notAppliedTaskNamesMore: 'detailregel onder een weigering',
   refusedRelationNames: 'detailregel onder een weigering', refusedRelationNamesMore: 'detailregel onder een weigering',

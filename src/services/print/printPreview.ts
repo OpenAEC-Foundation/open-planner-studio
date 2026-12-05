@@ -4,13 +4,18 @@ import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
 import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
-import { printableWidthLogicalPx } from '@/services/print/tileLayout';
+import { printableWidthLogicalPx, timelineSheetWindows } from '@/services/print/tileLayout';
 import type { PaperSize } from '@/services/print/paperSizes';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
+import {
+  BAR_LABEL_SEPARATOR, labelRegions, MILESTONE_NAME_MAX, nameRoomAfterBar, placeBarLabel, TASK_NAME_MAX, taskBarDateText,
+  type BarDateWords, type BarLabelWidths, type LabelArea, type LabelRegion, type PaintedBarPiece,
+} from '@/engine/renderer/barDateLabel';
 import { isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { taskSplitSegments } from '@/engine/renderer/splitBarGeometry';
 import { milestoneAnchorX, milestoneMoment, taskBarSpan, type TaskBarSpan } from '@/engine/renderer/barSpan';
@@ -545,6 +550,8 @@ export interface PrintOptions {
   showTaskNames: boolean;
   showCompletion: boolean;
   showBarDates?: boolean;
+  barDateWords?: BarDateWords;
+  rtl?: boolean;
   taskNameColumnWidth?: number;
   compressNonWorkdays?: boolean;
   showBaselineOverlay?: boolean;
@@ -681,42 +688,70 @@ function drawBarLabel(
 }
 
 const BAR_DATE_GAP = 6;
+const BAR_LABEL_INSIDE_PRINT = { gap: BAR_DATE_GAP, inset: 4 } as const;
 
 function barDateReservePx(m: ReportMetrics, columnWidths: TableColumnWidths | undefined): { left: number; right: number } {
   const width = (key: 'start' | 'end') => m.s(columnWidths?.[key] ?? COL[key].max);
-  return { left: width('start') + BAR_LABEL_PAD_LEFT, right: BAR_LABEL_GAP + width('end') + 10 };
+  return { left: 0, right: BAR_LABEL_GAP + width('start') + width('end') + 10 };
 }
 
+interface InsideBarLabel {
+  regions: LabelRegion[];
+}
 
 function drawBarLabelWithDates(
   d2d: Draw2D,
   m: ReportMetrics,
   name: string,
-  dates: { start: string; finish: string },
+  dates: string,
   barEndX: number,
   barLeftX: number,
   y: number,
-  canvasWidth: number,
+  sheets: readonly LabelArea[],
   bold: boolean,
+  inside: InsideBarLabel | undefined,
+  rtl: boolean,
+  milestone: boolean,
 ) {
   const rightMargin = 10;
   d2d.textBaseline = 'alphabetic';
   d2d.font = m.font(8);
-  const leftEnd = barLeftX - BAR_LABEL_PAD_LEFT;
-  const startW = dates.start ? d2d.measureText(dates.start).width : 0;
-  if (dates.start && startW <= leftEnd - m.tableWidth) {
-    fillLabelText(d2d, dates.start, leftEnd, y, 'right', PRINT_COLORS.textSecondary);
-  }
-  const x = barEndX + BAR_LABEL_GAP;
-  const edge = canvasWidth - rightMargin;
-  const finishW = dates.finish ? d2d.measureText(dates.finish).width : 0;
-  const finishFits = dates.finish !== '' && x + finishW <= edge;
-  if (finishFits) fillLabelText(d2d, dates.finish, x, y, 'left', PRINT_COLORS.textSecondary);
-  if (!name) return;
-  const nameX = finishFits ? x + finishW + BAR_DATE_GAP : x;
+  const separator = d2d.measureText(BAR_LABEL_SEPARATOR).width;
+  const datesWidth = dates ? d2d.measureText(dates).width : 0;
   d2d.font = m.font(9, bold);
-  const label = ellipsize(d2d, name, edge - nameX);
-  if (label) fillLabelText(d2d, label, nameX, y, 'left', PRINT_COLORS.text);
+  const widths: BarLabelWidths = { name: name ? d2d.measureText(name).width : 0, separator, dates: datesWidth };
+  const x = barEndX + BAR_LABEL_GAP;
+  const placed = placeBarLabel({
+    widths, spacing: BAR_LABEL_INSIDE_PRINT, areas: sheets, afterX: x, afterMargin: rightMargin, rtl,
+    inside: inside ? { barLeft: barLeftX, barRight: barEndX, regions: inside.regions, clip: false } : undefined,
+  });
+  if (placed?.inside) {
+    for (const piece of placed.inside.pieces) {
+      const color = piece.regions[0].color;
+      if (piece.piece === 'name') {
+        d2d.font = m.font(9, bold);
+        fillLabelText(d2d, name, piece.x, y, 'left', color);
+      } else {
+        d2d.font = m.font(8);
+        fillLabelText(d2d, piece.piece === 'dates' ? dates : BAR_LABEL_SEPARATOR, piece.x, y, 'left', color);
+      }
+    }
+    return;
+  }
+  if (placed?.after) {
+    const layout = placed.after;
+    if (layout.nameX !== null) fillLabelText(d2d, name, layout.nameX, y, 'left', PRINT_COLORS.text);
+    d2d.font = m.font(8);
+    if (layout.separatorX !== null) fillLabelText(d2d, BAR_LABEL_SEPARATOR, layout.separatorX, y, 'left', PRINT_COLORS.borderDark);
+    if (layout.datesX !== null) fillLabelText(d2d, dates, layout.datesX, y, 'left', PRINT_COLORS.textSecondary);
+    return;
+  }
+  const room = nameRoomAfterBar({
+    areas: sheets, afterX: x, afterMargin: rightMargin, cap: m.s(milestone ? MILESTONE_NAME_MAX : TASK_NAME_MAX),
+  });
+  d2d.font = m.font(9, bold);
+  const onlyName = name && room > 0 ? ellipsize(d2d, name, room) : '';
+  if (onlyName) fillLabelText(d2d, onlyName, x, y, 'left', PRINT_COLORS.text);
 }
 
 export type ReportRowWindowRequest = (result: RenderReportResult) => { y0: number; y1: number } | null;
@@ -1008,7 +1043,7 @@ export function renderReport(
             const rowMid = rowTop + m.rowHeight / 2;
             let px = statusLineX!;
             const row = printRows[i];
-            const bar = row.kind === 'task' && row.task && !row.task.isMilestone && isLeafTask(row.task)
+            const bar = row.kind === 'task' && row.task && !isZeroDurationMilestone(row.task) && isLeafTask(row.task)
               ? taskBarSpan(row.task, dateToX, zoom)
               : null;
             if (row.task && bar) {
@@ -1042,20 +1077,26 @@ export function renderReport(
     barLeftX: number;
     y: number;
     bold: boolean;
-    dates?: { start: string; finish: string };
+    dates?: string;
     barEndX?: number;
+    inside?: InsideBarLabel;
+    milestone?: boolean;
   }
   const barLabelJobs: BarLabelJob[] = [];
-  const barCellOptions: CellTextOptions = { ...options, calendar };
   const wantBarLabel = options.showTaskNames || options.showBarDates === true;
-  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates'>, milestone = false): BarLabelJob => {
-    const cells = options.showBarDates ? taskOwnCellTexts(task, barCellOptions) : undefined;
-    return {
-      ...job,
-      name: options.showTaskNames ? task.name : '',
-      ...(cells ? { dates: { start: milestone ? '' : cells.start, finish: milestone ? (cells.end || cells.start) : cells.end } } : {}),
-    };
-  };
+  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates' | 'milestone'>, milestone = false): BarLabelJob => ({
+    ...job,
+    milestone,
+    name: options.showTaskNames ? task.name : '',
+    ...(options.showBarDates ? {
+      dates: taskBarDateText(task, {
+        calendar: effectiveCalendarOf(task, calendar, options.calendars ?? []),
+        dateNotation: options.dateNotation ?? 'dmy',
+        timeNotation: options.timeNotation ?? '24h',
+        words: options.barDateWords,
+      }, milestone),
+    } : {}),
+  });
 
   const resources = options.resources ?? [];
   const assignments = options.assignments ?? [];
@@ -1100,7 +1141,7 @@ export function renderReport(
     }
     const task = row.task!;
 
-    if (task.isMilestone) {
+    if (isZeroDurationMilestone(task)) {
       const x = milestoneAnchorX(task, dateToX, zoom) ?? Number.NaN;
       const cy = y + barHeight / 2;
       const size = barHeight * 0.45;
@@ -1218,6 +1259,7 @@ export function renderReport(
       const isDone = completion >= 1;
       const progressX = isDone ? Infinity : completion > 0 ? rawX1 + width * completion : -Infinity;
 
+      const painted: PaintedBarPiece[] | null = wantBarLabel && options.showBarDates === true && !task.isHammock ? [] : null;
       for (const s of segs) {
         const minW = split ? 2 : 3;
         const rawSw = Math.max(s.rx2 - s.rx1, minW);
@@ -1236,11 +1278,13 @@ export function renderReport(
             const vx2 = windowed ? Math.min(sx + w, canvasWidth) : sx + w;
             if (!windowed || vx2 > vx1) {
               paintProgressBarPiece(d2d, vx1, vx2, y, barHeight, 3, seg.color, progressX, false, si === 0, isLast);
+              painted?.push({ from: vx1, to: vx2, base: seg.color });
             }
             sx += w;
           });
         } else {
           paintProgressBarPiece(d2d, sx1, sx1 + sw, y, barHeight, 3, advies.fill, progressX, false);
+          painted?.push({ from: sx1, to: sx1 + sw, base: advies.fill });
         }
         if (advies.outline) {
           d2d.strokeStyle = advies.outline;
@@ -1264,7 +1308,10 @@ export function renderReport(
 
       if (wantBarLabel) {
         const barRightX = bandEnd ? Math.max(x2, floatEndX) : x2;
-        barLabelJobs.push(barLabel(task, { barRightX, barEndX: x2, barLeftX: x1, y: y + barHeight / 2 + m.s(3), bold: false }));
+        barLabelJobs.push(barLabel(task, {
+          barRightX, barEndX: x2, barLeftX: x1, y: y + barHeight / 2 + m.s(3), bold: false,
+          ...(painted ? { inside: { regions: labelRegions(painted, progressX, false) } } : {}),
+        }));
       }
     }
 
@@ -1312,8 +1359,15 @@ export function renderReport(
       windowed ? [m.tableWidth, canvasWidth] : undefined);
   }
 
+  const sheets = timelineSheetWindows({
+    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
+    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
+  });
   for (const job of barLabelJobs) {
-    if (job.dates) drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, canvasWidth, job.bold);
+    if (job.dates !== undefined) {
+      drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, sheets,
+        job.bold, job.inside, options.rtl === true, job.milestone === true);
+    }
     else drawBarLabel(d2d, m, job.name, job.barRightX, job.barLeftX, job.y, canvasWidth, PRINT_COLORS.text, 9, job.bold);
   }
 

@@ -356,6 +356,8 @@ const baseInput: GanttRenderOptionsInput = {
   showResourceAccent: true,
   showFloatBand: false,
   showBarDates: true,
+  barDateWords: { range: (a, b) => `${a} tot ${b}`, from: a => `vanaf ${a}`, until: b => `tot ${b}` },
+  rtl: true,
   barColorSelection: { mode: 'category', field: { src: 'activityCode', typeId: 'discipline' } },
   activityCodeTypes: [{
     id: 'discipline', name: 'Discipline',
@@ -435,6 +437,8 @@ const passthrough: [string, unknown, unknown][] = [
   ['showResourceAccent', optsOk.showResourceAccent, baseInput.showResourceAccent],
   ['showFloatBand', optsOk.showFloatBand, baseInput.showFloatBand],
   ['showBarDates', optsOk.showBarDates, baseInput.showBarDates],
+  ['barDateWords', optsOk.barDateWords, baseInput.barDateWords],
+  ['rtl', optsOk.rtl, baseInput.rtl],
   ['barColorSelection', optsOk.barColorSelection, baseInput.barColorSelection],
   ['activityCodeTypes', optsOk.activityCodeTypes, baseInput.activityCodeTypes],
   ['customFieldDefs', optsOk.customFieldDefs, baseInput.customFieldDefs],

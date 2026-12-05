@@ -5,7 +5,7 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath } from './modelReferences';
 import { OWN_ATTRIBUTE_VALUES } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
-import { isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
+import { foreignPathGlobalId, isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
 
 export interface ForeignPlanningLoss {
   attributes: { attribute: string; count: number }[];
@@ -92,7 +92,7 @@ export function readPlanningSource(input: string | Uint8Array) {
   let repaired: ReturnType<typeof repairDuplicateTaskPaths>;
   let byPath = planningAttributesByPath(data);
   if (!byPath) {
-    repaired = repairDuplicateTaskPaths(data);
+    repaired = repairDuplicateTaskPaths(data, foreignPathGlobalId);
     byPath = planningAttributesByPath(repaired?.data ?? data, false)!;
   }
 

@@ -1,10 +1,8 @@
 import { stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { PSET } from '../ifcPsets';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
 export const MAX_STEP_ID = 0x7fffffff;
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
-const TASK_IDENTITY_PSET_TOKEN = `'${PSET.TaskIdentity}'`;
 
 export const COMPLEX_TYPE = '(COMPLEX)';
 
@@ -89,6 +87,32 @@ interface ApplicationFields {
   readonly version: string;
 }
 
+export interface StepIndexData {
+  readonly kind: Uint8Array;
+  readonly start: Int32Array;
+  readonly end: Int32Array;
+  readonly entStart: Int32Array;
+  readonly typeCode: Int32Array;
+  readonly typeNames: readonly string[];
+  readonly idNum: Int32Array;
+  readonly byNum: Int32Array | Map<number, number>;
+  readonly outOff: Int32Array;
+  readonly outTarget: Int32Array;
+  readonly outArg: Int32Array;
+  readonly inOff: Int32Array;
+  readonly inSource: Int32Array;
+  readonly inArg: Int32Array;
+  readonly lineEnding: '\r\n' | '\n';
+  readonly danglingRefCount: number;
+  readonly literalQuotes: boolean;
+  readonly entityQuoteModes?: ReadonlyMap<number, boolean>;
+  readonly confirmedDialects?: ReadonlyMap<number, boolean>;
+  readonly shiftApostrophes?: boolean;
+}
+
+export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
+
 export class StepIndex {
   readonly #bytes: Uint8Array;
   readonly #kind: Uint8Array;
@@ -108,6 +132,7 @@ export class StepIndex {
   readonly #utf8 = new TextDecoder('utf-8');
   readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
   readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
+  readonly #shiftApostrophes: boolean;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
@@ -120,15 +145,7 @@ export class StepIndex {
   readonly literalQuotes: boolean;
 
   /** @internal */
-  constructor(parts: {
-    bytes: Uint8Array; kind: Uint8Array; start: Int32Array; end: Int32Array; entStart: Int32Array;
-    typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
-    outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
-    inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number; literalQuotes: boolean;
-    entityQuoteModes?: ReadonlyMap<number, boolean>;
-    confirmedDialects?: ReadonlyMap<number, boolean>;
-  }) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -153,6 +170,28 @@ export class StepIndex {
     this.literalQuotes = parts.literalQuotes;
     this.#entityQuoteModes = parts.entityQuoteModes ?? new Map();
     this.#confirmedDialects = parts.confirmedDialects;
+    this.#shiftApostrophes = parts.shiftApostrophes ?? false;
+  }
+
+  static {
+    stepIndexData = (index, offset) => {
+      const moveQuotes = (modes: ReadonlyMap<number, boolean> | undefined) =>
+        offset && modes?.size ? new Map(Array.from(modes, ([at, mode]) => [offset(at), mode])) : modes;
+      return {
+        kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
+        end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
+        typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+        outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+        inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+        lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+        literalQuotes: index.literalQuotes, entityQuoteModes: moveQuotes(index.#entityQuoteModes),
+        confirmedDialects: moveQuotes(index.#confirmedDialects),
+        shiftApostrophes: index.#shiftApostrophes,
+      };
+    };
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+      stepIndexDataForComparison = stepIndexData;
+    }
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
@@ -173,10 +212,12 @@ export class StepIndex {
     while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
-  chunkOf(id: string): number {
-    if (!/^\d{1,10}$/.test(id)) return -1;
-    const n = Number(id);
-    return n <= MAX_STEP_ID ? this.#lookupNum(n) : -1;
+  chunkOf(id: string | number | undefined): number {
+    if (typeof id === 'string') {
+      if (!/^\d{1,10}$/.test(id)) return -1;
+      id = Number(id);
+    }
+    return id !== undefined && Number.isInteger(id) && id >= 0 && id <= MAX_STEP_ID ? this.#lookupNum(id) : -1;
   }
   #lookupNum(n: number): number {
     const t = this.#byNum;
@@ -219,7 +260,7 @@ export class StepIndex {
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
-    const start = this.firstQuotedArgumentStart(i);
+    const start = this.#firstQuotedArg(i);
     if (start < 0) return '';
     const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
     let token = '';
@@ -231,7 +272,7 @@ export class StepIndex {
     const cache = this.#decodedGlobalIds ??= new Map<number, string>();
     const cached = cache.get(i);
     if (cached !== undefined) return cached;
-    const start = this.firstQuotedArgumentStart(i);
+    const start = this.#firstQuotedArg(i);
     const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
     cache.set(i, id);
     return id;
@@ -253,7 +294,7 @@ export class StepIndex {
         continue;
       }
 
-      const start = this.firstQuotedArgumentStart(i);
+      const start = this.#firstQuotedArg(i);
       if (start < 0) continue;
       const end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i)), length = end - start - 2;
       if (compressed && length < 22) continue;
@@ -356,16 +397,17 @@ export class StepIndex {
     return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), literalQuotes), literalQuotes);
   }
 
+  #firstQuotedArg(i: number): number {
+    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
+    const b = this.#bytes;
+    const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
+    return b[p] === CH_QUOTE ? p : -1;
+  }
+
   #decodeGlobalId(i: number, start: number, end: number): string {
     const parsedToken = this.#planningArgs?.tokens[i]?.[0];
     const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));
     return token.includes('\\') ? this.#text(i, token) : unquoteStepToken(token);
-  }
-
-  firstQuotedArgumentStart(i: number): number {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
-    const start = skipBlank(this.#bytes, openParenOf(this.#bytes, this.#entStart[i]) + 1);
-    return this.#bytes[start] === CH_QUOTE ? start : -1;
   }
 
   #text(i: number, token: string | undefined): string {
@@ -466,10 +508,7 @@ export class StepIndex {
     for (let i = start; i < end && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
     let opsPset = false;
     for (let i = start; i < end && !hasApplication && !opsPset; i++) {
-      if (this.type(i) === 'IFCPROPERTYSET') {
-        const name = (this.#rawArgs(i)?.[2] ?? '').trim();
-        opsPset = name.startsWith("'OPS_") && name !== TASK_IDENTITY_PSET_TOKEN;
-      }
+      if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
     }
     const info = { hasApplication, legacyLiteral: opsPset };
     if (!scope) this.#fileCoding = info;
@@ -481,10 +520,8 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'decodedGlobalId', 'firstQuotedArgumentStart', 'name', 'templateType', 'workControl',
-  'propertyText', 'enumValues', 'application',
-  'cachePlanningArgs', 'matchingGlobalIds',
-  'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
+  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
   'argTokens', 'tokenText',
 ]);
 
@@ -1088,5 +1125,6 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
     lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
+    shiftApostrophes: candidates !== undefined,
   });
 }

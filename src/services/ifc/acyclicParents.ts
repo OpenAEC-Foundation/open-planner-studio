@@ -4,6 +4,7 @@ export function resolveAcyclicParents(
   tasks: ReadonlyMap<string, { parentId: ParentId }>,
   alternatives?: ReadonlyMap<string, readonly ParentId[]>,
   preferred?: ReadonlyMap<string, string>,
+  keepPreferred?: ReadonlySet<string>,
 ): ReadonlyMap<string, ParentId> | undefined {
   const firstParent = (id: string) => preferred?.get(id) ?? tasks.get(id)?.parentId ?? null;
   const reachesRoot = new Map<string, boolean>();
@@ -54,17 +55,21 @@ export function resolveAcyclicParents(
     remaining--;
   };
   let nextPreferred = rooted.length;
-  for (let i = 0; i < rooted.length; i++) {
-    for (const child of alternateChildren.get(rooted[i]) ?? []) {
-      if (isRooted(child)) continue;
-      const parent = alternatives.get(child)?.find(isRooted);
-      if (parent === undefined) continue;
-      accept(child, parent);
-      while (nextPreferred < rooted.length) {
-        const preferredParent = rooted[nextPreferred++];
-        for (const next of preferredChildren.get(preferredParent) ?? []) if (!isRooted(next)) accept(next, preferredParent);
+  const moveAway = (mayMove: (child: string) => boolean) => {
+    for (let i = 0; i < rooted.length; i++) {
+      for (const child of alternateChildren.get(rooted[i]) ?? []) {
+        if (isRooted(child) || !mayMove(child)) continue;
+        const parent = alternatives.get(child)?.find(isRooted);
+        if (parent === undefined) continue;
+        accept(child, parent);
+        while (nextPreferred < rooted.length) {
+          const preferredParent = rooted[nextPreferred++];
+          for (const next of preferredChildren.get(preferredParent) ?? []) if (!isRooted(next)) accept(next, preferredParent);
+        }
       }
     }
-  }
+  };
+  if (keepPreferred?.size) moveAway(child => !keepPreferred.has(child));
+  if (remaining > 0) moveAway(() => true);
   return remaining === 0 ? changed : undefined;
 }

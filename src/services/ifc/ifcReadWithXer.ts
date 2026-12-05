@@ -3,15 +3,18 @@ import {
   XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT, XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT,
 } from '@/services/xerSourceArchive';
 import type { ImportLabels } from '@/services/importTypes';
+import { planningRepairChoices } from './foreign/planningRepairChoices';
 
 export type IfcReadWithXerOptions = Omit<IfcReadOptions, 'reconstructXerArchive'>;
 
 export async function readIFCWithXerReconstruction(
   content: string,
   labels: ImportLabels = {},
-  options: IfcReadWithXerOptions = {},
+  given: IfcReadWithXerOptions = {},
 ): Promise<IfcStepReadResult> {
-  const repairPlanning = options.repairPlanning ?? true;
+  const repairPlanning = given.repairPlanning ?? true;
+  const options = repairPlanning && !given.chooseIfcNests
+    ? { ...given, ...planningRepairChoices(() => new TextEncoder().encode(content)) } : given;
   if (content.includes(XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT)
     || content.includes(XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT)) {
     const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');

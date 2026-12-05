@@ -270,3 +270,78 @@ test('Vreemd deel: de schema-keuze in Projectinstellingen staat uit en toont de 
   expect(dl, 'Ctrl+S schrijft het bestand met het vreemde deel').not.toBeNull();
   expect(fileSchema(await readFile((await dl!.path())!, 'utf8'))).toBe('IFC4');
 });
+
+test('Herstelde planning met gebouwmodel: Ctrl+S na een bewerking weigert, Planning apart opslaan schrijft alleen de planning', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const bonsai = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8');
+  const nest = "#90000=IFCRELNESTS('1Vd9NNHB1rB0zUxVyY8Ylm',#168,$,$,#131,(#104));";
+  const source = Buffer.from(bonsai.replace('DATA;\n', `DATA;\n${nest}\n`));
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false }));
+  await openFile(page, 'herstelde-planning.ifc', source);
+  const tree = () => page.evaluate(() => {
+    const tasks = window.__OPS__!.store.getState().tasks;
+    return tasks.map(task => [task.name, tasks.find(parent => parent.id === task.parentId)?.name ?? null]);
+  });
+  const opened = await tree();
+  expect(opened).toContainEqual(['Wand A bouwen', 'Ruwbouw']);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey)))
+    .toContain('notifications.ifcPlanningRepaired');
+  const sha256 = await page.evaluate(() => window.__OPS__!.store.getState().ifcSource!.sha256);
+
+  const wall = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(t => t.name === 'Wand B bouwen')!;
+    s.selectTask(task.id);
+    s.setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
+    return { id: task.id, duration: task.time.scheduleDuration };
+  });
+  const duration = page.locator('[data-ops-task-duration] [data-ops-duration-value]').first();
+  await expect(duration).toBeVisible();
+  await duration.fill(String(wall.duration + 1));
+  await duration.press('Enter');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration, wall.id))
+    .toBe(wall.duration + 1);
+
+  let downloads = 0;
+  const count = () => { downloads++; };
+  page.on('download', count);
+  await page.keyboard.press('Control+s');
+  const action = page.getByRole('button', { name: /^(Save planning separately|Planning apart opslaan)$/ });
+  await expect(action).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-ops-notification-action="savePlanningSeparately"]')).toHaveCount(1);
+  const refusal = await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+    .find(n => n.messageKey === 'notifications.ifcRepairedMergeRefused')?.params);
+  expect(refusal).toEqual({ records: '#106, #90000' });
+  expect(downloads).toBe(0);
+
+  await action.click();
+  const question = page.locator('[data-ops-plan-only-question="export"]');
+  await expect(question).toBeVisible();
+  await expect(question.getByRole('button', { name: /^(Cancel|Annuleren)$/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  expect(downloads).toBe(0);
+  await expect(action).toHaveCount(0);
+
+  await page.keyboard.press('Control+s');
+  await expect(action).toBeVisible({ timeout: 30_000 });
+  const separate = page.waitForEvent('download');
+  await action.click();
+  await question.getByRole('button', { name: /^(Export|Exporteren)$/ }).click();
+  const planning = await readFile((await (await separate).path())!, 'utf8');
+  page.off('download', count);
+  expect(planning).toContain('IFCTASK(');
+  expect(planning).not.toContain('IFCWALL(');
+  expect(await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { sha256: s.ifcSource!.sha256, dirty: s.isDirty, path: s.filePath };
+  })).toEqual({ sha256, dirty: true, path: 'herstelde-planning.ifc' });
+
+  const repairNotices = () => page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+    .filter(n => n.messageKey === 'notifications.ifcPlanningRepaired').length);
+  const noticesBefore = await repairNotices();
+  await openFile(page, 'herstelde-planning-apart.ifc', Buffer.from(planning));
+  expect(await tree()).toEqual(opened);
+  expect(await repairNotices()).toBe(noticesBefore);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ifcSource?.buildingModel ?? false)).toBe(false);
+});

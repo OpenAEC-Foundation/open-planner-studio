@@ -841,6 +841,22 @@ en noem het in je rapport of PR-tekst.
      dagpad. De
      solver telt het gat wel als breuk (`splitTotalSpanDays` in `duration.ts`). Gezien in de code en het weggehaalde
      commentaar, niet nagespeeld. — S
+2902. **Een gereedgemelde taak boekt haar belasting door haar onderbreking heen.** `taskWorkPlacement`
+    (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
+    `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
+    pauze. De huidige lijn van de voortgangscurve naar kosten (#1295) volgt die belasting. Nagespeeld in
+    `check-progress-curve-cost.ts` (blok *invariant*): een urentaak van 16 u met een pauze van een dag boekt na
+    gereedmelden en F5 24 u, en haar kosten stijgen van 160 naar 240; een bewaarde baseline houdt haar 160. Voorstel:
+    de onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — B
+2903. **Een onderbreking bewerken verschuift een bewerkte contour per dagslot.** Voeg je een onderbreking toe aan een
+    taak met een aangepaste urenverdeling (contour), verplaats je die of hef je haar op, dan bouwt de splitsbewerker
+    (`applyTaskSplits` in `src/state/splitMutations.ts`, via `contourDaySlots`/`buildEditedContourPeriods` in
+    `contourEdit.ts`) de contour opnieuw op in hele dagslots; `splitDayPattern` rondt de pauze daarbij af op hele dagen.
+    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen, in de resourcetabel en
+    in de huidige lijn van de voortgangscurve naar kosten (#1295); een bewaarde baseline verschuift sinds reviewronde 6
+    niet meer mee. Gezien bij een urentaak van 16 u met 12 en 4 u en een pauze van 4 u na 5 u werk. Voorstel: de
+    contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak `wip/contour-rebase-splits`,
+    in een eigen PR (ADR 0561). — B
 
 ## Tabel, invoer en bediening
 
@@ -1766,6 +1782,11 @@ en noem het in je rapport of PR-tekst.
      horizontale positie door, ook als die gelijk bleef, en de opslagactie schrijft dan de getoonde standaardvoorkeuren
      over de afgewezen ruwe waarde. Gezien in de review van #1361 (Sol), in Node nagespeeld vanaf de store-aanroep, niet
      in de browser. — B
+2813. **De kolommen *Werkelijke duur* en *Nivelleringsvertraging* tonen een kaal getal, zonder eenheid.** In
+     `taskColumnRegistry.ts` hebben `task.time.actualDuration` en `task.levelingDelay` `valueKind: 'duration'` maar geen
+     eigen `format`, dus `readonlyColumn`/`editableColumn` vallen terug op `formatScalar`: een waarde van 2,5 dag staat
+     als `2.5`, zonder `d`, zonder het decimaalteken van de taal en zonder de instelling *Duurweergave*. Gezien bij de
+     audit voor #1288, alleen in de code gelezen. Voorstel: dezelfde duurformatter als de kolom *Duur*. — S
 
 ## Kalenders
 
@@ -1976,6 +1997,10 @@ en noem het in je rapport of PR-tekst.
 2801. **In de gegenereerde voorbeelden kan een constraint-, deadline-, status- of actuele datum op een feestdag vallen.**
       `offset` in `scripts/gen-core.ts` telt werkdag-offsets met `addBusinessDays` (`src/utils/dateUtils.ts`), dat alleen
       weekenden overslaat en de feestdagen van de voorbeeldkalender niet kent. Gezien in de code. — B
+
+2815. **De P6 XML- en XER-export schrijven geen datumgebonden werktijden (`boundedWorkingTimes`).** `p6xmlWriter.ts` en
+      `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
+      wel. Gezien in de code. — S
 
 ## Bibliotheek, bezetting, extensies, AI
 
@@ -4306,16 +4331,6 @@ en noem het in je rapport of PR-tekst.
      `tests/browser/baseline-old-day.spec.ts` oefent de Enter-stap bij de baselinedialoog geen bevestigingshandler uit,
      want die dialoog heeft alleen `onCancel` (`BaselineDialog.tsx`); de klik en Escape toetsen wel iets. Opruimwerk,
      geen fout in gedrag. Gevonden door de review van #987 (Sol, ronde 3). — B (review)
-1961. **Een werkvenster kan na opslaan en openen bij een andere toewijzing van dezelfde resource terugkomen.** De
-     writer sleutelt `OPS_Timephased` op `<resource-GlobalId>#<index>`, met de index over alle toewijzingen van de taak,
-     en slaat een toewijzing zonder venster, curvewaarden, werk of bedrag over (`ifcWriter.ts:2238`). De lezer sorteert
-     de records per resource, gooit de index weg en geeft het eerste aanwezige record aan de eerste toewijzing van die
-     resource (`ifcReader.ts:2617` en `:2685`). Proef: een taak met twee toewijzingen aan dezelfde resource, alleen de
-     tweede (inzet 0,5) met venster 2026-03-04 tot 2026-03-05. Het bestand draagt alleen `…#1`; na `readIFC` heeft de
-     eerste toewijzing (inzet 1) het venster en de tweede geen. De rondgangtest zet het venster op de eerste toewijzing
-     (toewijzing `a1` in `check-ifc-roundtrip.ts`) en raakt dit niet. Richting: bij het lezen de index uit de sleutel bewaren en per
-     toewijzing aan de positie in de taak koppelen, zoals de writer hem telt. Gevonden door de review van #1085 (Sol).
-     — B (proef met `writeIFC`/`readIFC`)
 1963. **Corrupte JSON in een OPS-pset valt bij het lezen stil weg, zonder melding.** De lege `catch` in
      `readTaskTypeDefinitions`, `extractSequenceMeta`, `extractStructure` (structuurdefinities en bibliotheekpool),
      `extractResourceMeta`, `extractCalendarLibraryOrigin`, `extractBaselines`, `extractSchedulingProfile` en
@@ -4900,12 +4915,6 @@ en noem het in je rapport of PR-tekst.
       datums, vanaf de begindatum; `holidayOrExceptionsNode` schrijft alleen die. De exportmelding geeft er geen regel
       voor. Proef uit de review van #1240: een uitzondering die op 12 januari 2000 eindigt, eindigde na heropenen op 8
       januari 2000; met de grens van 3660 datums hoort daar de begindatum 1 januari 1990 bij. — B
-
-2344. **Een lege WBS-rij uit P6 XML komt bij de volgende P6 XML-export terug als activiteit.**
-      `readP6XmlProject` (`src/services/p6/p6xmlReader.ts`) maakt van elke `<WBS>` een taak zonder `isSummary`, en een
-      `<WBS>` zonder kinderen houdt lege `childIds`. `writeP6XMLWithReport` schrijft een taak waarvoor `isLeafTask` waar
-      is als `<Activity>`, dus zo'n rij gaat bij de volgende export als activiteit en verliest haar WBS-identiteit. De
-      XER-lezer zet `isSummary` wel (`xerReader.ts`). Gelezen in de code. Issue #1242. — B
 
 2345. **Twee werkende uitzonderingen op één datum: in P6 XML wint de laatste, ook zonder eigen blokken.**
       `holidayOrExceptionsNode` (`src/services/p6/p6xmlWriter.ts`) zet per datum één element in een kaart; een latere
@@ -7037,13 +7046,6 @@ en noem het in je rapport of PR-tekst.
       Enter vasthouden werkt wel, door toetsherhaling. De tekst is door Ethan goedgekeurd en blijft staan; een andere
       tekst (bijv. "klik 5 seconden snel achter elkaar") ligt bij wrakko. Uit de review van #879, Opus, BEVESTIGD. — B
 
-
-1450. **VERVOLG: sorteren op een activiteitscode volgt de waardevolgorde niet, groeperen wel.** Sorteren gebruikt de
-      gewone veldresolver (`src/engine/view/filterEval.ts`, geeft het waarde-id terug) en vergelijkt dus op id;
-      alleen de groepsbanden gebruiken de plek van de waarde in het type (`src/engine/view/visibleRows.ts`). Na het
-      herordenen van de waarden in Codes & velden (#885) blijft oplopend sorteren dus op id staan. Gedrag bestond al
-      op main. Een eventuele reparatie hoort in de bestaande sorteersleutel, zonder nieuwe cache. Uit de review van
-      #889, Sol, BEVESTIGD. — B
 
 1451. **VERVOLG: browsertests dekken de keuzelijst in het eigenschappenpaneel en in de tabel niet.** De planningscheck
       `check-code-value-volgorde.ts` toetst de veldcatalogus en de kolomdefinitie; het browserblok in

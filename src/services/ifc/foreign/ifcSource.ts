@@ -13,7 +13,6 @@
  * `opened` (vervolg-PR van #867): een verwijzing naar het domein van het document zoals het na openen was.
  */
 import type { WriteIFCInput } from '../ifcWriter';
-import type { IfcStepRepairs } from '../planningRepairs';
 import type { ForeignChange, ForeignReferences } from './changeList';
 import type { Detached } from './detached';
 import type { TaskElementLinks } from './elementLinks';
@@ -35,6 +34,16 @@ export interface PreparedIfcWrite {
   /** Ruimte voor PR 6: een bewaarde uitvoerindex. Deze PR bewaart/hergebruikt hem nog niet. */
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
+  readonly recoveryPlan?: RecoveryPlanRanges;
+}
+
+export interface RecoveryPlanRanges {
+  readonly ownedEnd: number;
+  readonly owner: number;
+  readonly project: number;
+  readonly nextId: number;
+  readonly markerGuid: string;
+  readonly relationGuid: string;
 }
 
 export interface IfcSource {
@@ -53,8 +62,7 @@ export interface IfcSource {
   /** Kaart domein-id → bron-`#id` (§4.3), gesleuteld op `ifcObjectSeed(soort, id)`: `task`, `res`, `seq`, `cal`
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
-  readonly stepRepairs?: IfcStepRepairs;
-  readonly preservedTaskGlobalIds?: ReadonlySet<string>;
+  readonly planningRepairRecords?: readonly number[];
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;
@@ -62,6 +70,7 @@ export interface IfcSource {
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
   readonly detached?: Detached;
+  readonly renameProof?: { readonly version: 1; readonly sha256: string; readonly checked: 'full' | 'rename' | 'task-time' | 'task-structure' | 'relations' };
   /** Is er een vreemd deel: een entiteit die niet P is (§3)? */
   readonly foreign: boolean;
   /** Aantal entiteiten dat niet P is (C, A en V), voor de melding van §4.15. */

@@ -105,7 +105,7 @@ import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, 
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
 import { stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, isStandaloneTaskIdentity, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
@@ -119,6 +119,7 @@ import type { MergePhase2Kind } from './mergeWriter';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
+import { planningRepairChoices } from './planningRepairChoices';
 
 /** Een regel van de writer, ontleed. */
 export interface OutLine {
@@ -204,7 +205,6 @@ export interface SlotEdit { readonly id: number; readonly arg: number; readonly 
 export interface LossCheckInput {
   readonly index: StepIndex;
   readonly cls: Classification;
-  readonly sourceArgTokens?: (chunk: number) => string[] | undefined;
   /** De vaste ids van de merge (`stepIds` en de baselinekoppen). */
   readonly fixed: ReadonlySet<number>;
   /** bron-#id → het domeinobject (soort en id), uit `mergeIdPlan`. */
@@ -257,14 +257,7 @@ export interface LossCheckInput {
 
 /** Het domein zoals de lezer het uit de bron leest: dezelfde bytes, dezelfde opties en dezelfde ingang als de bytes-route
  *  (`readIFCWithXerReconstruction`, ook voor een compact XER-bronarchief; fixronde 4, BLOKKEERT 3). */
-export async function pristineDomain(index: StepIndex, cls: Classification, source: IfcSource): Promise<ImportResult> {
-  if (source.stepRepairs) {
-    const { readIfcBytes } = await import('./ifcBytesRoute');
-    const { ifcSource: _source, ...domain } = await readIfcBytes(source.bytes, {}, {
-      createWorker: () => null, preserveTaskGlobalIds: source.preservedTaskGlobalIds,
-    });
-    return domain;
-  }
+export function pristineDomain(index: StepIndex, cls: Classification, source: IfcSource): Promise<ImportResult> {
   return pristineFromScan(foreignScanFrom(index, cls, source.bytes), source.bytes);
 }
 /** Idem, met een scan die er al is. */
@@ -273,7 +266,7 @@ export function pristineFromScan(scan: ForeignScanResult, bytes: Uint8Array,
   unusedAssignmentKeysOut?: Map<string, string[]>, taskTimeReadingsOut?: Map<string, TaskTimeReading>): Promise<ImportResult> {
   const text = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   return readIFCWithXerReconstruction(text, {}, {
-    ...readerOptions(scan), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut, repairPlanning: false,
+    ...readerOptions(scan), ...planningRepairChoices(() => bytes), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut,
   });
 }
 
@@ -487,7 +480,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       const line = p1b.out.get(p1b.pairedOut.get(chunk)?.[0] ?? -1);
       if (!line) continue;
       const arg = codes ? 6 : 2;
-      const d = { chunk, arg, outArg: arg, source: sourceArgs(input, chunk)![arg], out: line.args[arg] };
+      const d = { chunk, arg, outArg: arg, source: index.argTokens(chunk)![arg], out: line.args[arg] };
       const projectChecks: readonly ProjectExplainer[] = codes
         ? [explainCodeDefinitions]
         : [explainOwnMapGrowth, explainActiveBaseline];
@@ -835,8 +828,7 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
     ids.set(oldId, Number(index.id(s)));
     const line = paired.out.get(oldId)!;
     const args = index.argTokens(s);
-    if (args && args.length >= 5 && isRootLine(line) && isRootLine({ args })
-      && (hasOwnOrigin(index, s) || isStandaloneTaskIdentity(index, s))) {
+    if (hasOwnOrigin(index, s) && args && args.length >= 5 && isRootLine(line) && isRootLine({ args })) {
       guids.set(oldId, args[0]);
     }
   }
@@ -1035,10 +1027,6 @@ function releasesKeptTarget(input: LossCheckInput, d: LossDiff): boolean {
 
 /** Vergelijk elk paar veld voor veld, en meld de P-stukken zonder tegenhanger. `ownerOut`: de eigen owner history van de
  *  writer in deze uitvoer (de schrijfvelden). */
-function sourceArgs(input: LossCheckInput, chunk: number): string[] | undefined {
-  return input.sourceArgTokens ? input.sourceArgTokens(chunk) : input.index.argTokens(chunk);
-}
-
 function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined): LossDiff[] {
   const { index, cls, fixed } = input;
   const n = index.count;
@@ -1062,7 +1050,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   // uitzondering blijft ook nodig voor ongepaarde/dubbelzinnige hulpregels en de veilige
   // terugval naar de kale uitvoer; de behoudstap en de uitvoercontrole volgen hierna.
   const ownAuxGuid = (s: number): boolean => {
-    if (!isP(s) || fixed.has(sid(s)) || !(hasOwnOrigin(index, s) || isStandaloneTaskIdentity(index, s))) return false;
+    if (!isP(s) || fixed.has(sid(s)) || !hasOwnOrigin(index, s)) return false;
     for (let k = index.inStart(s); k < index.inEnd(s); k++) {
       const from = index.inSource(k);
       if (from >= 0 && !isP(from)) return false;
@@ -1179,7 +1167,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const type = index.type(s);
     if (!line) continue;
     if (line.type !== type) { push({ chunk: s, arg: -1, source: type, out: line.type, whole: 'type' }); continue; }
-    const a = sourceArgs(input, s) ?? [];
+    const a = index.argTokens(s) ?? [];
     const b = line.args;
     const map = type === 'IFCLAGTIME' ? lagAlignment(s, a, b) : alignment(type, a, b.length);
     if (!map) { push({ chunk: s, arg: -1, source: String(a.length), out: String(b.length), whole: 'aantal' }); continue; }
@@ -1196,8 +1184,6 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
-      if (k2 === 1 && at === '$' && ownerOut !== undefined && refOf(bt) === ownerOut
-        && isStandaloneTaskIdentity(index, s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
@@ -1260,7 +1246,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   }
   for (let u = 0; u < n; u++) {
     if (!alive[u] || matched[u]) continue;
-    const first = (sourceArgs(input, u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
+    const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
   const repl = input.appReplacement;

@@ -113,6 +113,7 @@
     "externalOpenSourceUnsaved": "{{file}} heeft niet-opgeslagen wijzigingen; het anker komt uit de opgeslagen versie.",
     "scheduleFailed": "Planning kon niet worden berekend",
     "ifcParseFailed": "IFC kon niet worden gelezen",
+    "ifcAssignmentWindowsConflict": "De werkvensters van IFC-resource {{resourceGlobalId}} konden niet aan de juiste toewijzingen worden gekoppeld.",
     "templateSaved": "Tak bewaard als sjabloon '{{name}}'",
     "relationDuplicate": "Deze relatie bestaat al",
     "relationAncestorEndpoint": "Een relatie tussen een taak en zijn eigen (voor)ouder-samenvattingstaak is niet toegestaan.",
@@ -137,6 +138,10 @@
     "exportP6Truncated_other": "{{count}} namen of codes zijn ingekort tot de lengte die P6 toestaat.",
     "exportInvalidXmlChars_one": "{{count}} teken dat in XML niet mag, is in de export vervangen door �.",
     "exportInvalidXmlChars_other": "{{count}} tekens die in XML niet mogen, zijn in de export vervangen door �.",
+    "exportDatedWorkTimesLost_one": "{{count}} kalender heeft datumgebonden werktijden die MS Project XML niet precies kan vastleggen; die werktijden zijn ingekort of niet geëxporteerd.",
+    "exportDatedWorkTimesLost_other": "{{count}} kalenders hebben datumgebonden werktijden die MS Project XML niet precies kan vastleggen; die werktijden zijn ingekort of niet geëxporteerd.",
+    "exportContourWorkLost_one": "Van {{count}} toewijzing valt een deel van de urenverdeling op geen enkele werkdag, omdat de kalender van de taak te weinig werktijd heeft; MS Project XML kan dat werk niet vastleggen, dus het is niet geëxporteerd.",
+    "exportContourWorkLost_other": "Van {{count}} toewijzingen valt een deel van de urenverdeling op geen enkele werkdag, omdat de kalender van de taak te weinig werktijd heeft; MS Project XML kan dat werk niet vastleggen, dus het is niet geëxporteerd.",
     "exportCriticalHoursLost": "Bij export naar MS Project XML gaat de kritiek-drempel in uren verloren: MS Project kent alleen een drempel in hele dagen.",
     "exportXerLoss": "De XER-export is opgeslagen. Dit ging niet of niet precies mee:",
     "exportP6XmlLoss": "De P6 XML-export is opgeslagen. Dit ging niet of niet precies mee:",
@@ -204,7 +209,8 @@
     "actions": {
       "openProjectInfo": "Rekenprofiel openen",
       "openHelp": "Help openen",
-      "undo": "Ongedaan maken"
+      "undo": "Ongedaan maken",
+      "savePlanningSeparately": "Planning apart opslaan"
     },
     "xerArchiveUnusable": "Het XER-bronarchief in dit bestand is onbruikbaar en weggelaten; het project zelf is volledig geopend.",
     "xerArchiveUnusableLine": "Het XER-bronarchief in dit bestand was onbruikbaar en is weggelaten.",
@@ -250,6 +256,8 @@
     "msProjectLostInactiveTasks_other": "{{count}} inactieve taken zijn als actieve taak ingelezen en tellen mee in de berekening.",
     "msProjectLostManualTasks_one": "{{count}} handmatig geplande taak is als automatisch geplande taak ingelezen.",
     "msProjectLostManualTasks_other": "{{count}} handmatig geplande taken zijn als automatisch geplande taak ingelezen.",
+    "msProjectLostManualScheduleTexts_one": "Bij {{count}} handmatig geplande taak is de getypte tekst bij begin, einde of duur niet overgenomen. De app gebruikt de datums en de duur uit het bestand.",
+    "msProjectLostManualScheduleTexts_other": "Bij {{count}} handmatig geplande taken is de getypte tekst bij begin, einde of duur niet overgenomen. De app gebruikt de datums en de duur uit het bestand.",
     "msProjectLostLevelingDelays_one": "De nivelleringsvertraging van {{count}} taak is niet overgenomen.",
     "msProjectLostLevelingDelays_other": "De nivelleringsvertraging van {{count}} taken is niet overgenomen.",
     "msProjectLostCriticalSlack_one": "De drempel voor kritiek uit het bestand (speling tot {{count}} werkdag) is niet overgenomen. De app rekent met drempel 0.",
@@ -382,6 +390,7 @@
     "ifcForeignDownloadCopy": "Kopie gedownload als {{file}}. Het geopende bestand is niet bijgewerkt; de wijzigingen blijven als niet opgeslagen staan.",
     "ifcForeignReplaceFailed": "Niet opgeslagen. Het bestand kon niet worden geschreven. Je wijzigingen staan nog in de app. Probeer opnieuw op te slaan, of kies Opslaan als om ze in een nieuw bestand te bewaren.",
     "ifcForeignMergeRefused": "Het IFC-bestand is niet geschreven. Het gebouwmodel of de gegevens van een ander programma zouden anders niet volledig behouden blijven. Maak de laatste wijziging ongedaan, of exporteer alleen de planning: naar IFC met Zonder gebouwmodel, of naar een ander formaat.",
+    "ifcRepairedMergeRefused": "Het IFC-bestand is niet geschreven. Bij het openen koos de app welke taak of welke bovenliggende taak geldt voor {{records}}. Het oorspronkelijke bestand bewijst niet hoe je wijziging daar in het gebouwmodel moet landen, en de app gokt niet. Sla de planning apart op: dat schrijft de volledige planning naar een eigen bestand en laat het IFC-bestand ongewijzigd.",
     "ifcSaveChangedWhileWaiting": "Niet opgeslagen. Het document of de bron van het gebouwmodel is tijdens het voorbereiden veranderd. Probeer opnieuw op te slaan.",
     "ifcSaveWorkerFailed": "Het IFC-bestand is niet geschreven: het voorbereiden in de achtergrond is onderbroken. Je wijzigingen staan nog in de app. Probeer het opnieuw.",
     "ifcForeignNewTargetOnly": "Dit IFC-bestand kan alleen naar een nieuwe bestandsnaam worden geschreven. Kies een naam die nog niet bestaat.",
@@ -423,9 +432,7 @@
     },
     "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
-    "ifcRepairedNestSourceAction": "Corrigeer eerst het oorspronkelijke IFC-bestand. Vervang in {{records}} de verwijzing naar het lege nest {{nest}} door het geldige doel, of verwijder die verwijzing als die optioneel is. Open het gecorrigeerde IFC-bestand hier opnieuw.",
-    "ifcRepairedNestText": "IFCRELNESTS {{nest}} zou leeg worden, maar heeft een naam of beschrijving. Opslaan als IFC haalt dit nest niet weg en weigert, zodat die tekst niet verloren gaat. Corrigeer eerst het oorspronkelijke IFC-bestand: zet de taak alleen in dit nest of verwijder het nest zelf, en open het gecorrigeerde IFC-bestand hier opnieuw."
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",

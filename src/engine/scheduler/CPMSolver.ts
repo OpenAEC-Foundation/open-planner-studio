@@ -50,6 +50,7 @@ export interface CPMResult {
   backwardFloatTrace?: CpmBackwardFloatTrace;
   plannedFloorTraceByTaskId?: Readonly<Record<string, CPMPlannedFloorTrace>>;
   dateDriverByTaskId?: Record<string, TaskDateDriver>;
+  remainingStartByTaskId?: Record<string, string>;
   drivingSequenceIds: string[];
   drivingUnknown?: true;
   sequenceFreeFloat: Record<string, number>;
@@ -291,6 +292,7 @@ export class CPMSolver {
   private hardPinViolatedIds: string[] = [];
   private hammockNoFinishDriverIds: string[] = [];
   private cappedTaskIds: string[] = [];
+  private remainingStarts = new Map<string, string>();
   private boundedCalendarFailure: ScheduleErrorInfo | undefined;
   private externalLagCalendarFallbackIds = new Set<string>();
   private plannedFloorTraceByTaskId: Record<string, CPMPlannedFloorTrace> = {};
@@ -781,7 +783,7 @@ export class CPMSolver {
   }
 
   private recordCappedTask(task: Task, engine: CalendarEngine): void {
-    if (engine.hasBoundedWorkingTimes()) {
+    if (engine.hasFiniteWorkingTime()) {
       this.boundedCalendarFailure ??= { code: 'taskWithoutWorkHours', taskName: task.name };
     } else {
       this.cappedTaskIds.push(task.id);
@@ -792,13 +794,13 @@ export class CPMSolver {
     eng: CalendarEngine, anchor: Date, amount: number, measure: 'workdays' | 'minutes', task: Task,
   ): Date {
     if (amount === 0 || Number.isNaN(amount)) return new Date(anchor.getTime());
-    if (measure === 'minutes' && !eng.hasBoundedWorkingTimes()) {
+    if (measure === 'minutes' && !eng.hasFiniteWorkingTime()) {
       return amount > 0 ? eng.addWorkMinutes(anchor, amount) : eng.subtractWorkMinutes(anchor, -amount);
     }
     const result = measure === 'workdays'
       ? amount > 0 ? eng.addMeasuredWorkdaysChecked(anchor, amount) : eng.subtractMeasuredWorkdaysChecked(anchor, -amount)
       : amount > 0 ? eng.addWorkMinutesChecked(anchor, amount) : eng.subtractWorkMinutesChecked(anchor, -amount);
-    if (eng.hasBoundedWorkingTimes() && result.capped) this.recordCappedTask(task, eng);
+    if (eng.hasFiniteWorkingTime() && result.capped) this.recordCappedTask(task, eng);
     return result.date;
   }
 
@@ -818,7 +820,7 @@ export class CPMSolver {
   }
 
   private addMinutesChecked(eng: CalendarEngine, start: Date, minutes: number): { date: Date; capped: boolean } {
-    return eng.hasBoundedWorkingTimes()
+    return eng.hasFiniteWorkingTime()
       ? eng.addWorkMinutesChecked(start, minutes)
       : { date: eng.addWorkMinutes(start, minutes), capped: false };
   }
@@ -1199,7 +1201,7 @@ export class CPMSolver {
       && splitTotalSpanMinutes(task.splitGaps, this.workMinutesOf(task, eng)) > 0
       ? eng.nextWorkInstantAfter(start)
       : start;
-    const walk = requireComplete && eng.hasBoundedWorkingTimes()
+    const walk = requireComplete && eng.hasFiniteWorkingTime()
       ? (amount: number, measure: 'workdays' | 'minutes') => this.walkCalendar(eng, walkStart, amount, measure, task)
       : undefined;
     return finishOfTaskDuration(task, eng, walkStart, workdays, walk);
@@ -1224,6 +1226,7 @@ export class CPMSolver {
     this.hardPinViolatedIds = [];
     this.hammockNoFinishDriverIds = [];
     this.cappedTaskIds = [];
+    this.remainingStarts.clear();
     this.boundedCalendarFailure = undefined;
     this.externalLagCalendarFallbackIds.clear();
     this.plannedFloorTraceByTaskId = {};
@@ -1409,6 +1412,7 @@ export class CPMSolver {
       result.plannedFloorTraceByTaskId = { ...this.plannedFloorTraceByTaskId };
     }
     if (this.dateDrivers) result.dateDriverByTaskId = this.dateDrivers;
+    if (this.remainingStarts.size > 0) result.remainingStartByTaskId = Object.fromEntries(this.remainingStarts);
     if (this.backwardFloatTrace) {
       result.backwardFloatTrace = {
         projectEndSource: this.backwardFloatTrace.projectEndSource,
@@ -1831,6 +1835,7 @@ export class CPMSolver {
             }
           }
           const remainingWithGaps = this.remainingWithSplitGaps(task, progressCal, work);
+          this.remainingStarts.delete(taskId);
           let ef: Date;
           if (isElapsedTask) {
             ef = addElapsedMinutes(remStart, remainingElapsedMinutes);
@@ -1841,6 +1846,7 @@ export class CPMSolver {
             ef = r.date;
             if (r.capped) this.recordCappedTask(task, progressCal);
           }
+          const walkedFinish = ef;
           if (usedResumeOverride && ef < actualES) ef = actualES;
           if (task.p6ProjectId && this.options.schedulingOptions?.useExpectedFinishDates === true
               && task.p6ExpectedFinish) {
@@ -1854,6 +1860,10 @@ export class CPMSolver {
           }
           const unboundedRemainingFinish = ef;
           ef = this.finishNotBeforeFinishFinishBound(preds, results, progressCal, ef);
+          if (!isElapsedTask && (task.splitGaps?.length ?? 0) === 0
+            && ef.getTime() === walkedFinish.getTime() && ef > remStart) {
+            this.remainingStarts.set(taskId, formatInstant(remStart, 'hour'));
+          }
           if (drivers) {
             const networkDrivesRest = !usedResumeOverride
               && this.options.progressMode !== 'PROGRESS_OVERRIDE'

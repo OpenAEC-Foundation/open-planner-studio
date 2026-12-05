@@ -36,6 +36,7 @@ interface ContextMenuProps {
   onExpand: () => void;
   onDelete: () => void;
   onDissolve: () => void;
+  removalBlocked?: boolean;
   onAddTask: () => void;
   onInsertAbove: () => void;
   onInsertBelow: () => void;
@@ -71,7 +72,7 @@ export const CONTEXT_MENU_ITEM_CLASS =
 export function ContextMenu({
   x, y, task, barHit, group, traceActive, isTreeMode, calendars, canPaste, onClose,
   onEdit, onAddSubtask, onAddMilestone, onAddRelation, addRelationDisabledReason, onAssignRelation, onTracePath, onSaveTemplate,
-  onCollapse, onExpand, onDelete, onDissolve, onAddTask,
+  onCollapse, onExpand, onDelete, onDissolve, removalBlocked = false, onAddTask,
   onInsertAbove, onInsertBelow, onIndent, onOutdent, onToggleMilestone, onSetManualScheduling,
   onSetCalendar, onSetProgress, onSetPriority,
   onStartRelationFromBar, splitGapIndex = null, onRemoveSplitGap, onRemoveAllSplitGaps,
@@ -104,6 +105,7 @@ export function ContextMenu({
     <div
       ref={menuRef}
       className={CONTEXT_MENU_CONTAINER_CLASS}
+      data-ops-context-menu
       style={{ left: pos.left, top: pos.top }}
       onMouseLeave={() => setOpenSub(null)}
     >
@@ -240,8 +242,8 @@ export function ContextMenu({
             </>
           )}
           <Separator />
-          <MenuItem label={t('context.dissolve')} onClick={() => { onDissolve(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.delete')} danger onClick={() => { onDelete(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.dissolve')} disabled={removalBlocked} onClick={() => { onDissolve(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.delete')} danger disabled={removalBlocked} onClick={() => { onDelete(); closeAll(); }} onEnter={() => setOpenSub(null)} />
         </>
       ) : (
         <>

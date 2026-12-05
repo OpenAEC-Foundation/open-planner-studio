@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -63,18 +63,19 @@ import {
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, type StepIndex } from './stepScanner';
+import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { MergeNeedsPhase2Error } from './mergeErrors';
+export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameValue } from '@/utils/sameValue';
 import { freeze } from 'immer';
 import { openMergePlanning } from '@/state/ifcMergePlanning';
+import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
-import { hiddenStepId, highestStepId, sourceComments, type RepairComments } from './repairTokens';
-import type { SourceRepairAudit } from './repairSource';
 import { departuresOf, type Departure } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
@@ -141,7 +142,6 @@ export type MergePhase2Kind =
    *  getal net onder die grens heeft (`highestHashNumber`, ook in commentaar of een string). De scanner weigert zo'n id
    *  (`id-te-groot`). */
   | 'id-te-groot'
-  | 'bronherstel'
   /** Een veld dat alleen de omzetting naar het minutenmodel bij openen veranderde, schrijft de merge in de vorm van de bron
    *  (`sourceForm.ts`, #886). Na herlezen en dezelfde omzetting geeft het dan een andere waarde dan de planner
    *  zag: de omzetting hangt af van een veld dat de planner wel wijzigde. */
@@ -168,19 +168,6 @@ export interface MergePhase2Case {
   readonly detail: string;
   /** Bij `niet-gedragen`: het verschil zelf (zie `LossDiff` in `lossCheck.ts`), zonder het interne stuknummer. */
   readonly field?: Omit<LossDiff, 'chunk'>;
-}
-
-/** Schrijven met dit vreemde deel kan pas veilig met fase 2. Er is niets geschreven. */
-export class MergeNeedsPhase2Error extends Error {
-  readonly code = 'merge-needs-phase2' as const;
-  readonly cases: readonly MergePhase2Case[];
-  constructor(cases: readonly MergePhase2Case[]) {
-    const kinds = new Map<MergePhase2Kind, number>();
-    for (const c of cases) kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
-    super(`merge-needs-phase2: ${[...kinds].map(([k, n]) => `${k} (${n})`).join(', ')}`);
-    this.name = 'MergeNeedsPhase2Error';
-    this.cases = cases;
-  }
 }
 
 interface WrittenPiece { readonly args: readonly string[]; readonly owned?: readonly string[] }
@@ -292,17 +279,6 @@ function highestHashNumber(bytes: Uint8Array, start: number, end: number): numbe
   return max;
 }
 
-async function repairSourceForMerge(source: IfcSource) {
-  const { repairIfcSource, SourceRepairRefusal } = await import('./repairSource');
-  try {
-    return await repairIfcSource(source);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new MergeNeedsPhase2Error([error instanceof SourceRepairRefusal
-      ? { kind: error.kind, sourceId: error.sourceId, detail } : { kind: 'bronherstel', detail }]);
-  }
-}
-
 function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   for (let k = 0; k < a.length; k++) {
@@ -315,7 +291,8 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 }
 
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
-export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
+export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD'> },
+  stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
   bytes: Uint8Array): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -418,6 +395,13 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
 }
 
+export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached: import('./mergeTaskNameVerification').RenameIndex,
+  calendarId: string): WriterMergeIds {
+  const known = cached.projectedIds;
+  return known?.stepIds === source.stepIds && known.calendarId === calendarId ? known.plan
+    : mergeIdPlan(index, { classes: source.classes, selection: cached.selection }, source.stepIds, calendarId, source.bytes).plan;
+}
+
 /**
  * Schrijf het document met het vreemde deel van `source`. Zonder vreemd deel: de gewone writer (`writeIFC`), zoals nu.
  * Gooit `MergeNeedsPhase2Error` als het niet veilig kan zonder fase 2; dan is er niets geschreven. Async (fixronde 4,
@@ -429,6 +413,11 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
  */
 type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') => Promise<WriteIFCInput>;
 
+export interface MergeWriteOptions {
+  readonly checkRename: true;
+  readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
+}
+
 export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning): Promise<Uint8Array> {
   return (await prepareIfcWrite(input, source, probe)).bytes;
 }
@@ -437,7 +426,7 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
  *  `observe`, alleen voor proeven: wat (c) bij deze opslag doet met de slots die (b) terugzette, precies zoals de opslag het
  *  aan (c) geeft. */
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void): Promise<PreparedIfcWrite> {
+  observe?: (restored: OwnOutputCheck) => void, options?: MergeWriteOptions): Promise<PreparedIfcWrite> {
   input = freeze(structuredClone(input), true);
   if (!source.foreign) {
     const written = writeIFCWithChoices(input);
@@ -452,18 +441,15 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
-  const repaired = source.stepRepairs && await repairSourceForMerge(source);
-  if (repaired) source = repaired.source;
+  const rename = options;
   const index = scanForeignStep(source.bytes);
   const cls = classify(index);
-  const original = repaired?.audit;
-  const repairComments = original && sourceComments(original.source.bytes, original.index);
   index.cachePlanningArgs(cls.classes);
   assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
   if (source.opened && sameWrittenPlanning(input, source.opened)) {
-    await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe, undefined, undefined, repairComments, original);
+    await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
@@ -506,7 +492,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
   const plan: WriterMergeIds = {
-    ...ids.plan, unusedAssignmentKeys: unusedKeysForWriter(source, index),
+    ...ids.plan,
+    unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
@@ -514,13 +501,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
   const rule = applyForeignRule(references, gone, source.unusedKeys);
-  const carriedComments = original ? repairComments : sourceComments(source.bytes, index);
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
-    const from = index.start(i), to = index.entityStart(i), literalQuotes = index.entityLiteralQuotes(i);
-    const hidden = Math.max(highestStepId(source.bytes, from, to, literalQuotes),
-      hiddenStepId(source.bytes, to, index.end(i), literalQuotes));
+    const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
     if (hidden > 0) {
       caseAt('verstopt-stuk', i, `vóór ${label(i)} staat buiten de tokens een # met een getal (#${hidden}); daar kan volgens de norm een stuk staan,`
         + ' en dat schrijft de merge niet terug');
@@ -1037,7 +1021,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const o0 = built0.lines.filter(l => !l.drop);
   const lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
-    ...(original ? { sourceArgTokens: (chunk: number) => original.argsOf(index, chunk) } : {}),
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
@@ -1125,7 +1108,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
     const assembled = concatParts(assemble(source, index, cls, placed.block.map(textOf), undefined, outputEdits,
-      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended, carriedComments));
+      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended));
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
@@ -1153,7 +1136,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       } : {}),
     };
     observe?.(own);
-    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, carriedComments, original);
+    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written);
     const writerLines = new Set(outLines.map(line => line.id));
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     for (let k = 0; k < ids.length; k++) {
@@ -1178,11 +1161,15 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
     });
-    const next = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
+    const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached);
+    const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
+      ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
-    return { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
+    const prepared: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
+    if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification);
+    return prepared;
   }
   const block = checkedLines?.lines ?? lossInput.o1;
   let preserved: readonly OutLine[] | undefined;
@@ -1235,7 +1222,7 @@ function goneObjects(source: IfcSource, gone: ReadonlySet<number>, bySource: Rea
 }
 
 /** De domeinsleutels van deze sessie, uit de daadwerkelijke writerkaart en haar hernummering. */
-function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, remap = (id: number) => id): Record<string, number> {
+export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, remap = (id: number) => id): Record<string, number> {
   const ids: Record<string, number> = {};
   const put = (seed: string, key: string) => {
     const id = idMap.get(key);
@@ -1289,16 +1276,75 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
  *  uitvoer). Gooit `MergeNeedsPhase2Error` zoals bij opslaan. */
 export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   own?: Omit<OwnOutputCheck, 'sourceRowGuid' | 'rawOrphanTaskGuids'>, changes: readonly ForeignChange[] = []): Promise<void> {
-  const repaired = source.stepRepairs && await repairSourceForMerge(source);
-  if (repaired) source = repaired.source;
   const index = scanForeignStep(source.bytes), cls = classify(index);
   assertSameSource(index, cls, source);
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.
   const pristine = own && await pristineDomain(index, cls, source);
   const checked = own && pristine && { ...own, sourceRowGuid: assumedRowGuid(pristine), rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids };
-  const original = repaired?.audit;
-  const comments = original ? sourceComments(original.source.bytes, original.index) : sourceComments(source.bytes, index);
-  await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes, comments, original);
+  await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
+}
+
+export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
+  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
+  if (!nestedInOrder(index, input, stepIds)) return false;
+  try {
+    const scan = foreignScanFrom(index, classify(index), bytes);
+    const parsed = await pristineFromScan(scan, bytes, before.project);
+    await loadScratchDocumentContextFactory();
+    const shown = openMergePlanning(parsed, 'uitvoer');
+    const wanted = openMergePlanning({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
+    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
+      && !unchangedPlanningNumberProblem(input, before, wanted, shown);
+  } catch {
+    return false;
+  }
+}
+
+function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+  const nestsIn = (parent: number, children: readonly string[]) => {
+    if (parent < 0) return false;
+    const nests: number[] = [];
+    for (let r = index.inStart(parent); r < index.inEnd(parent); r++) {
+      if (index.inArg(r) === 4 && index.type(index.inSource(r)) === 'IFCRELNESTS') nests.push(index.inSource(r));
+    }
+    if (!children.length) return nests.length === 0;
+    if (nests.length !== 1) return false;
+    const order = new Map(children.map((id, i) => [chunk(`task:${id}`), i]));
+    let last = -1;
+    for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) {
+      if (index.outArg(r) !== 5) continue;
+      const at = order.get(index.outTarget(r));
+      if (at === undefined || at <= last) return false;
+      last = at;
+    }
+    return last >= 0;
+  };
+  return nestsIn(chunk(`ws:${input.project.id}`), input.tasks.filter(task => !task.parentId).map(task => task.id))
+    && input.tasks.every(task => nestsIn(chunk(`task:${task.id}`), task.childIds));
+}
+
+function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  return wanted.tasks.length === shown.tasks.length && wanted.tasks.every((task, i) => {
+    const other = shown.tasks[i];
+    return task.id === other.id && task.parentId === other.parentId && task.wbsCode === other.wbsCode
+      && task.childIds.length === other.childIds.length && task.childIds.every((id, k) => id === other.childIds[k]);
+  });
+}
+
+function sameRelations(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  const guid = (input: WriteIFCInput, id: string) => {
+    const seed = ifcObjectSeed('seq', id);
+    return input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
+  };
+  return wanted.sequences.length === shown.sequences.length && wanted.sequences.every((sequence, i) => {
+    const other = shown.sequences[i];
+    return guid(wanted, sequence.id) === guid(shown, other.id)
+      && sequence.predecessorId === other.predecessorId && sequence.successorId === other.successorId && sequence.type === other.type
+      && sequence.lagDays === other.lagDays && sequence.lagMinutes === other.lagMinutes && sequence.lagPercent === other.lagPercent
+      && (sequence.lagUnit ?? 'WORKTIME') === (other.lagUnit ?? 'WORKTIME')
+      && !!sequence.p6StartAtPredecessorFinishBoundary === !!other.p6StartAtPredecessorFinishBoundary;
+  });
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
@@ -1312,7 +1358,7 @@ function concatParts(parts: readonly Uint8Array[]): Uint8Array {
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
 async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: OpenMergePlanning, own?: OwnOutputCheck,
-  changes: readonly ForeignChange[] = [], repairComments?: RepairComments, original?: SourceRepairAudit) {
+  changes: readonly ForeignChange[] = []) {
   let actual: ReturnType<typeof validateMergeOutput>;
   let shown: WriteIFCInput, wanted: WriteIFCInput;
   let parsed: ImportResult;
@@ -1320,17 +1366,13 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const writtenUnusedKeys = new Map<string, string[]>();
   const slotInput = own && input.recordedSourceFormat ? input : undefined;
   const readings = new Map<string, TaskTimeReading>();
-  const originalIndex = original?.index ?? index;
-  const originalClasses = original?.classification ?? cls;
-  const originalSource = original?.source ?? source;
   try {
-    actual = validateMergeOutput(originalIndex, originalClasses, originalSource.bytes, bytes, {
-      changes, repairComments, planning: { stepIds: source.stepIds, before: opened, after: input },
-      nestRepairs: original?.nests, recoveredPrefixes: original?.recoveredPrefixes, taskGuidRepairs: original?.source.stepRepairs?.globalIds,
-    });
+    actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
     parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
+    const loadingPlanning = loadScratchDocumentContextFactory();
+    if (loadingPlanning) await loadingPlanning;
     // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
     shown = openMergePlanning(freeze(structuredClone(parsed), true), 'uitvoer');
     wanted = openMergePlanning(input, 'domein');
@@ -1340,9 +1382,9 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   }
   const unusedKeys = unusedKeysFromRead(writtenUnusedKeys);
   const taskIds = input.tasks.map(t => t.id);
-  const unusedProblem = droppedUnusedKeysProblem(originalSource, originalIndex, changes, actual.index)
-    ?? (own && (unusedKeysProblem(originalSource, originalIndex, taskIds, unusedKeys, actual.index, own.stepIds)
-    ?? duplicateAssignmentKeyProblem(originalSource, originalIndex, taskIds, actual.index, own.stepIds)));
+  const unusedProblem = droppedUnusedKeysProblem(source, index, changes, actual.index)
+    ?? (own && (unusedKeysProblem(source, index, taskIds, unusedKeys, actual.index, own.stepIds)
+    ?? duplicateAssignmentKeyProblem(source, index, taskIds, actual.index, own.stepIds)));
   if (unusedProblem) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: unusedProblem }]);
   if (probe) {
     for (const [side, probeOpened] of [['uitvoer', shown], ['domein', wanted]] as const) {
@@ -1369,7 +1411,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const numberProblem = unchangedPlanningNumberProblem(input, opened, wanted, shown);
   if (numberProblem) throw new MergeNeedsPhase2Error([{ kind: 'ongewijzigd-getal', detail: numberProblem }]);
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
-  const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, originalIndex, originalClasses, parsed, input, own) : undefined;
+  const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
   return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys };
 }
@@ -1470,7 +1512,7 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
   // Alleen de objectidentiteit en haar verwijzingen; geen getal wordt genormaliseerd.
   const view = (value: WriteIFCInput) => {
-    const normalized = planningIdentityInput(value);
+    const normalized = planningIdentityInput(value, 'number-check');
     return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
   };
   [input, opened, wanted, shown] = [input, opened, wanted, shown].map(view);
@@ -1667,7 +1709,7 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
   }
   return readIFCWithXerReconstruction(new TextDecoder('utf-8').decode(bytes), {}, {
     literalStepIds, literalStepQuotes: scan.literalQuotes, literalStepQuoteOverrides,
-    planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP, repairPlanning: false,
+    planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP,
   });
 }
 
@@ -1706,8 +1748,7 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
 
 function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly string[],
   skip: (i: number) => boolean = () => false, edits: ReadonlyMap<number, Uint8Array | null> = new Map(),
-  after: ReadonlyMap<number, readonly string[]> = new Map(), appended: readonly Uint8Array[] = [],
-  repairComments?: RepairComments): Uint8Array[] {
+  after: ReadonlyMap<number, readonly string[]> = new Map(), appended: readonly Uint8Array[] = []): Uint8Array[] {
   const n = index.count;
   const bytes = source.bytes;
   const starts = source.chunkStarts;
@@ -1722,34 +1763,20 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
   };
   const enc = new TextEncoder();
   const le = source.lineEnding;
-  const lineBreak = repairComments && enc.encode(le);
-  const comments: Uint8Array[] = [];
-  let firstWrittenPlanning: number | undefined;
   const BATCH = 2000;
   for (let i = 0; i < n; i++) {
     const moved = i > 0 ? after.get(i - 1) : undefined;
-    if (moved?.length) {
+    if (moved) {
       flush(i);
-      firstWrittenPlanning ??= parts.length;
       parts.push(enc.encode(le + moved.join(le)));
-    }
-    const skipped = cls.classes[i] === 1 || skip(i);
-    const edited = edits.get(i);
-    if (repairComments && lineBreak && (skipped || edited !== undefined)) {
-      const missing = repairComments.uncarried(bytes, starts[i], starts[i + 1], index.entityLiteralQuotes(i),
-        skipped ? undefined : edited ?? undefined);
-      if (missing.length) {
-        comments.push(lineBreak);
-        for (const comment of missing) comments.push(comment);
-      }
     }
     if (i === insertAt) {
       flush(i);
-      if (block.length) firstWrittenPlanning ??= parts.length;
       for (let b = 0; b < block.length; b += BATCH) parts.push(enc.encode(le + block.slice(b, b + BATCH).join(le)));
       for (const piece of appended) parts.push(enc.encode(le), piece);
     }
-    if (skipped) { flush(i); continue; }
+    if (cls.classes[i] === 1 || skip(i)) { flush(i); continue; }
+    const edited = edits.get(i);
     if (edited !== undefined) {
       flush(i);
       if (edited) parts.push(edited);
@@ -1758,11 +1785,7 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
     if (runStart < 0) runStart = i;
   }
   flush(n);
-  if (!comments.length) return parts;
-  if (firstWrittenPlanning === undefined) {
-    throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: 'Er is geen geschreven planningstuk voor het broncommentaar.' }]);
-  }
-  return parts.slice(0, firstWrittenPlanning).concat(comments, parts.slice(firstWrittenPlanning));
+  return parts;
 }
 
 /** Een dagduur in de oude vormen van OPS, ook met een breuk, minteken of exponent. */

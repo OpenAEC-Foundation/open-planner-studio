@@ -1,12 +1,12 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
-import type { Task, TaskSplitGap, TaskTimephasedContour } from '@/types/task';
+import type { Task, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { EffectiveSchedulingOptions } from '@/types/project';
 import { CalendarEngine } from './CalendarEngine';
 import { taskCountsInWorkdays } from './conventions/durationMeasure';
 import { durationMinutesOf, isPinnedComplete, isPinnedInProgress, splitTotalSpanMinutes } from './duration';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
-import {  addCalendarDays, formatDate, parseInstant, utcDayStart , MIN_PER_HOUR, MS_PER_MIN } from '@/utils/dateUtils';
+import {  addCalendarDays, formatDate, parseDate, parseInstant, utcDayStart , MIN_PER_HOUR, MS_PER_MIN } from '@/utils/dateUtils';
 
 type PlacementMeasure = 'minutes' | 'workdays';
 
@@ -17,6 +17,8 @@ interface PlacementRange {
   axisMinutes: number;
   minutes: number;
   share: number;
+  at: number;
+  until: number;
 }
 
 export interface PlacementDay {
@@ -94,7 +96,10 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
           const minutes = axisMs + step >= axisEndMs ? rest : Math.min(time, rest);
           rest -= minutes;
           if (minutes > time) dayResidue += minutes - time;
-          ranges.push({ afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator });
+          ranges.push({
+            afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator,
+            at: cursor, until: cursor + step,
+          });
         }
         axisMs += step;
         cursor += step;
@@ -115,7 +120,9 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   }
   const capped = bounded && placement.duration !== undefined && axisMs < axisEndMs;
   if (!capped && rest > 0 && Number.isFinite(rest) && lastStepDay) {
-    const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
+    const residue: PlacementRange = {
+      afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0, at: finish.getTime(), until: finish.getTime(),
+    };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
     if (tail?.iso === iso) {
@@ -130,6 +137,64 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     }
   }
   return capped ? { days, finish, capped: true } : { days, finish };
+}
+
+export type { PlacementMeasure };
+
+type DayBands = ReadonlyArray<Readonly<{ start: number; end: number }>>;
+
+export interface TaskAxisSegment {
+  iso: string;
+  axisStart: number;
+  axisEnd: number;
+  fromMs: number;
+  toMs: number;
+  dayMs: number;
+  workFrom: number;
+  workTo: number;
+  bands: DayBands;
+}
+
+export function taskAxisSegments(engine: CalendarEngine, days: readonly PlacementDay[]): TaskAxisSegment[] {
+  const segments: TaskAxisSegment[] = [];
+  for (const d of days) {
+    const ranges = d.ranges.filter(r => r.axisMinutes > AXIS_EPS && r.until > r.at);
+    if (ranges.length === 0) continue;
+    const dayMs = parseDate(d.iso).getTime();
+    const bands = engine.effectiveBandsOn(new Date(dayMs));
+    for (const r of ranges) {
+      const workFrom = workOffset(bands, dayMs, r.at);
+      const workTo = workOffset(bands, dayMs, r.until);
+      if (!(workTo > workFrom)) continue;
+      segments.push({
+        iso: d.iso, axisStart: r.afterMinutes, axisEnd: r.afterMinutes + r.axisMinutes,
+        fromMs: instantAtOffset(bands, dayMs, workFrom, 'start'), toMs: instantAtOffset(bands, dayMs, workTo),
+        dayMs, workFrom, workTo, bands,
+      });
+    }
+  }
+  return segments;
+}
+
+export function segmentMoment(segment: TaskAxisSegment, axis: number, side: 'start' | 'end'): number {
+  const span = segment.axisEnd - segment.axisStart;
+  const fraction = span > 0 ? Math.min(1, Math.max(0, (axis - segment.axisStart) / span)) : 0;
+  return instantAtOffset(segment.bands, segment.dayMs, segment.workFrom + fraction * (segment.workTo - segment.workFrom), side);
+}
+
+export function axisAtMoment(segments: readonly TaskAxisSegment[], ms: number): number {
+  if (segments.length === 0) return 0;
+  if (ms <= segments[0].fromMs) return segments[0].axisStart;
+  let lo = 0;
+  let hi = segments.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if (segments[mid].fromMs <= ms) lo = mid; else hi = mid - 1;
+  }
+  const s = segments[lo];
+  if (ms >= s.toMs) return s.axisEnd;
+  const work = Math.min(s.workTo, Math.max(s.workFrom, workOffset(s.bands, s.dayMs, ms)));
+  return s.axisStart + (work - s.workFrom) / (s.workTo - s.workFrom) * (s.axisEnd - s.axisStart);
 }
 
 function capacityFraction(days: readonly PlacementDay[]): number {
@@ -165,18 +230,35 @@ export function assignmentPlacementWork(
   return booked / capacityFraction(days);
 }
 
-function contourCut(
+export interface ContourBooking {
+  day: number;
+  range: number;
+  from: number;
+  to: number;
+  workMinutes: number;
+  overflow?: true;
+}
+
+export interface ContourBookings {
+  bookings: ContourBooking[];
+  residues: number[];
+  unbookedMinutes: number;
+}
+
+export function contourBookings(
   days: readonly PlacementDay[],
-  mpd: number,
-  contour: TaskTimephasedContour,
-): { units: number[]; residue: number } {
-  const units = days.map(() => 0);
-  let residue = 0;
+  periods: readonly TimephasedContourPeriod[],
+): ContourBookings {
+  const bookings: ContourBooking[] = [];
+  const residues: number[] = [];
+  let unbookedMinutes = 0;
   const tail = placementResidueAxis(days);
-  const ranges = days.flatMap((d, day) => d.ranges.map(r => ({ ...r, day })));
-  for (const p of contour.periods) {
+  const ranges = days.flatMap((d, day) => d.ranges.map((r, range) => ({ ...r, day, range })));
+  const lastDay = days.length - 1;
+  const lastRange = lastDay >= 0 ? days[lastDay].ranges.length - 1 : -1;
+  for (const p of periods) {
     if (!Number.isFinite(p.afterMinutes) || !Number.isFinite(p.minutes) || !Number.isFinite(p.workMinutes)
-      || p.afterMinutes < 0 || p.minutes <= 0 || p.workMinutes <= 0) continue;
+      || p.afterMinutes < 0 || p.minutes <= 0 || p.workMinutes < 0) continue;
     let cursor = p.afterMinutes;
     const end = cursor + p.minutes;
     let lo = 0;
@@ -189,17 +271,39 @@ function contourCut(
       const r = ranges[i];
       const stop = Math.min(end, r.afterMinutes + r.axisMinutes);
       if (stop > cursor) {
-        units[r.day] += p.workMinutes * (stop - cursor) / p.minutes / mpd;
+        const from = Math.max(cursor, r.afterMinutes);
+        bookings.push({
+          day: r.day, range: r.range, from, to: Math.max(from, stop),
+          workMinutes: p.workMinutes * (stop - cursor) / p.minutes,
+        });
         cursor = stop;
       }
       if (cursor >= end) break;
     }
     if (cursor < end && days.length > 0) {
       const free = tail ? Math.max(0, Math.min(end, tail.to) - Math.max(cursor, tail.from)) : 0;
-      if (free > 0) residue += p.workMinutes * free / p.minutes / mpd;
-      units[days.length - 1] += p.workMinutes * (end - cursor - free) / p.minutes / mpd;
+      if (free > 0) residues.push(p.workMinutes * free / p.minutes);
+      bookings.push({
+        day: lastDay, range: lastRange, from: cursor, to: end,
+        workMinutes: p.workMinutes * (end - cursor - free) / p.minutes, overflow: true,
+      });
+    } else if (cursor < end) {
+      unbookedMinutes += p.workMinutes * (end - cursor) / p.minutes;
     }
   }
+  return { bookings, residues, unbookedMinutes };
+}
+
+function contourCut(
+  days: readonly PlacementDay[],
+  mpd: number,
+  contour: TaskTimephasedContour,
+): { units: number[]; residue: number } {
+  const units = days.map(() => 0);
+  let residue = 0;
+  const { bookings, residues } = contourBookings(days, contour.periods);
+  for (const b of bookings) units[b.day] += b.workMinutes / mpd;
+  for (const r of residues) residue += r / mpd;
   return { units, residue };
 }
 
@@ -242,6 +346,7 @@ function measuredWorkdayWalk(
         ranges.push({
           afterMinutes: axis, axisMinutes: step, share: step / mpd,
           minutes: Math.round(next) - Math.round(at),
+          at: instantAtOffset(bands, dayMs, at), until: instantAtOffset(bands, dayMs, next),
         });
         remaining -= step;
       }
@@ -278,6 +383,22 @@ function workOffset(bands: ReadonlyArray<{ start: number; end: number }>, dayMs:
   return offset;
 }
 
+function instantAtOffset(
+  bands: ReadonlyArray<{ start: number; end: number }>,
+  dayMs: number,
+  offset: number,
+  side: 'start' | 'end' = 'end',
+): number {
+  let left = Math.max(0, offset);
+  for (const b of bands) {
+    const len = b.end - b.start;
+    if (side === 'end' ? left <= len : left < len) return dayMs + (b.start + left) * MS_PER_MIN;
+    left -= len;
+  }
+  const last = bands[bands.length - 1];
+  return dayMs + (last ? last.end : 0) * MS_PER_MIN;
+}
+
 function momentAtOffset(
   engine: CalendarEngine,
   bands: ReadonlyArray<{ start: number; end: number }>,
@@ -298,14 +419,16 @@ export function hasManualPlacement(task: Pick<Task, 'manuallyScheduled'>): boole
   return task.manuallyScheduled === true;
 }
 
-export function placementFollowsSpan(task: Task): boolean {
+export type PlacementTask = Pick<Task, 'time' | 'manuallyScheduled' | 'isHammock' | 'splitGaps'>;
+
+export function placementFollowsSpan(task: PlacementTask): boolean {
   const t = task.time;
   return t.durationType === 'ELAPSEDTIME' || isPinnedComplete(t) || isPinnedInProgress(t)
     || hasManualPlacement(task) || task.isHammock === true;
 }
 
 export function taskWorkPlacement(
-  task: Task,
+  task: PlacementTask,
   engine: CalendarEngine,
   options: PlacementOptions,
   start?: Date,
@@ -346,17 +469,47 @@ function spanFinish(
     : addCalendarDays(parsed, 1);
 }
 
+export interface ProgressSplit {
+  done: readonly number[];
+  remaining: readonly number[];
+  doneShare: number;
+  remainingShare: number;
+}
+
+function bookProgressPhases(
+  shape: readonly number[] | null,
+  days: readonly PlacementDay[],
+  unitsPerDay: number,
+  split: ProgressSplit,
+): number[] {
+  const phase = (window: readonly number[], total: number): number[] => {
+    const shaped = shape ? window.map((w, i) => (days[i].share > 0 ? shape[i] * w / days[i].share : 0)) : [];
+    const shapedSum = shaped.reduce((sum, u) => sum + u, 0);
+    if (shapedSum > 0) return shaped.map(w => w * total / shapedSum);
+    const sum = window.reduce((acc, w) => acc + w, 0);
+    if (!(sum > 0)) return window.map(() => 0);
+    return Math.abs(sum - total) <= 1e-9 ? [...window] : window.map(w => w * total / sum);
+  };
+  const done = phase(split.done, split.doneShare);
+  const remaining = phase(split.remaining, split.remainingShare);
+  return done.map((u, i) => (u + remaining[i]) * unitsPerDay);
+}
+
 export function assignmentPlacementLoad(
   assignment: ResourceAssignment,
   days: readonly PlacementDay[],
   mpd: number,
   contour: TaskTimephasedContour | null,
   slots: () => readonly number[],
+  progress: ProgressSplit | null = null,
 ): number[] {
   if (contour && contour.periods.length > 0) return contourCut(days, mpd, contour).units;
   const totalShare = days.reduce((sum, d) => sum + d.share, 0);
   if (!(totalShare > 0)) return days.map(() => 0);
-  const uniform = (): number[] => days.map(d => d.share * assignment.unitsPerDay);
+  const uniformShape = (): number[] => days.map(d => d.share * assignment.unitsPerDay);
+  const uniform = (): number[] => (progress
+    ? bookProgressPhases(null, days, assignment.unitsPerDay, progress)
+    : uniformShape());
   if (!assignment.curveValues && assignment.remainingWorkMinutes === undefined
     && (!assignment.curve || assignment.curve === 'UNIFORM')) {
     return uniform();
@@ -367,7 +520,7 @@ export function assignmentPlacementLoad(
   if (!storedWork && !(sourceTotal > 0)) return uniform();
   const scale = storedWork ? capacityFraction(days) : assignment.unitsPerDay * totalShare / sourceTotal;
   let position = 0;
-  return days.map(d => {
+  const load = days.map(d => {
     const end = position + d.share / totalShare * source.length;
     let load = 0;
     for (let i = Math.floor(position); i < Math.min(source.length, Math.ceil(end)); i++) {
@@ -376,4 +529,9 @@ export function assignmentPlacementLoad(
     position = end;
     return load * scale;
   });
+  return storedWork || !progress ? load : bookProgressPhases(load, days, assignment.unitsPerDay, progress);
+}
+
+export function placementWork(days: readonly PlacementDay[], split: ProgressSplit | null): number[] {
+  return split ? bookProgressPhases(null, days, 1, split) : days.map(d => d.share);
 }

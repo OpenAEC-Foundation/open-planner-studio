@@ -99,7 +99,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
     const next = convertTaskDurationUnit(task, target, calendar, { workdayDurationMeasure: countsWorkdays });
     if (!next) {
       setMessage(null);
-      setNotExact(formatTaskDurationText(task, hoursPerDay, { suffixes: durationSuffixesFrom(tCommon), locale: i18n.language }));
+      setNotExact(formatTaskDurationText(task, hoursPerDay, { display, suffixes: durationSuffixesFrom(tCommon), locale: i18n.language }));
       return;
     }
     apply(next);

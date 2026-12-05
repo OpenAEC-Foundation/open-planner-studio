@@ -24,15 +24,3 @@ export function baselineTaskIdForRepair(rowId: string, guid: string, linked: str
   original: string | undefined, repaired: boolean, shared: boolean): string | undefined {
   return (shared && original === guid) || (linked === undefined && repaired) ? rowId : linked;
 }
-
-export function baselineRowIds(raw: string): string[] | undefined {
-  try {
-    const data: unknown = JSON.parse(raw);
-    if (!Array.isArray(data)) return undefined;
-    return data.flatMap(baseline => isRecord(baseline) && Array.isArray(baseline.tasks)
-      ? baseline.tasks.flatMap(row => isRecord(row) && typeof row.taskId === 'string' ? [row.taskId] : [])
-      : []);
-  } catch {
-    return undefined;
-  }
-}

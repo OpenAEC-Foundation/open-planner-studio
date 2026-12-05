@@ -209,8 +209,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcPlanningRepaired'
   | 'notifications.ifcRepairedTaskGlobalId'
   | 'notifications.ifcRepairedTaskParent'
-  | 'notifications.ifcRepairedNestSourceAction'
-  | 'notifications.ifcRepairedNestText'
+  | 'notifications.ifcRepairedMergeRefused'
   | 'ifcx.open.foreign'
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
@@ -354,6 +353,7 @@ export type NotificationMessageKey =
   | 'notifications.externalOpenSourceUnsaved'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
+  | 'notifications.ifcAssignmentWindowsConflict'
   | 'notifications.templateSaved'
   | 'notifications.relationDuplicate'
   | 'notifications.relationAncestorEndpoint'
@@ -458,6 +458,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostSubprojects'
   | 'notifications.msProjectLostExternalTasks'
   | 'notifications.msProjectLostManualTasks'
+  | 'notifications.msProjectLostManualScheduleTexts'
   | 'notifications.msProjectLostLevelingDelays'
   | 'notifications.msProjectLostInactiveTasks'
   | 'notifications.msProjectLostCriticalSlack'
@@ -519,6 +520,8 @@ export type NotificationMessageKey =
   | 'notifications.exportSplitsLost'
   | 'notifications.exportP6Truncated'
   | 'notifications.exportInvalidXmlChars'
+  | 'notifications.exportDatedWorkTimesLost'
+  | 'notifications.exportContourWorkLost'
   | 'notifications.exportCriticalHoursLost'
   // Een onbruikbaar XER-bronarchief is bij het
   // openen weggelaten — zie `src/state/xerArchiveIssueNotice.ts`. Bewust geen meervoud (ook bij
@@ -589,7 +592,8 @@ type NotificationActionLabelKey =
   | 'view.filter.clear'
   | 'scheduleShift.why'
   | 'scheduleShift.undo'
-  | 'notifications.actions.undo';
+  | 'notifications.actions.undo'
+  | 'notifications.actions.savePlanningSeparately';
 
 /** Een SERIALISEERBARE vervolgactie op een melding (geen functies in de store). `NotificationHost`
  *  voert hem uit en sluit daarna de melding; nieuwe soorten krijgen een eigen `kind`.
@@ -606,7 +610,8 @@ export type NotificationAction =
   | { kind: 'clearViewArrangement'; labelKey: NotificationActionLabelKey }
   | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
-  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey };
+  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey }
+  | { kind: 'savePlanningSeparately'; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */

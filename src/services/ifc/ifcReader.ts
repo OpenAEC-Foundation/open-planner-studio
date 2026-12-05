@@ -3,7 +3,7 @@ import { stepShiftApostropheAt, stepStringEnd, skipStepComment, skipStepQuotedOr
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, isValidPersistedIfcId, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -22,14 +22,14 @@ import { DEFAULT_CALENDAR_ID, createDefaultCalendar } from '@/engine/calendar/de
 import type { HolidayCountry } from '@/engine/calendar/holidays';
 import type { LibraryOrigin } from '@/types/library';
 import { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
-import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
+import { Baseline, BaselineTask, isBaselineCostCurve, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
 import { generateId } from '@/utils/id';
 import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, replacementTaskGlobalId } from './ifcWriter';
-import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair, IfcStepRepairs, IfcTaskGuidMetadataReads } from './planningRepairs';
+import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair } from './planningRepairs';
 import { resolveAcyclicParents } from './acyclicParents';
 import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
-import { IfcParseError } from './ifcErrors';
+import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
 import {
   IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex,
 } from './foreign/stepScanner';
@@ -107,13 +107,13 @@ export interface IfcReadOptions {
   stepGrammarForContent?: StepFileGrammar;
   repairPlanning?: boolean;
   preserveTaskGlobalIds?: ReadonlySet<string>;
-  foreignSourceBytes?: Uint8Array;
-  reserveSourceGlobalIds?: (bytes: Uint8Array) => Set<string>;
+  planningRepairRecords?: boolean;
+  reserveSourceGlobalIds?: () => Iterable<string>;
   chooseIfcNests?: ChooseIfcNests;
 }
 
 export interface IfcStepReadResult extends ImportResult {
-  ifcStepRepairs?: IfcStepRepairs;
+  ifcPlanningRepairRecords?: number[];
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -233,7 +233,6 @@ export function readIFC(
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
 
   const nesting = extractNesting(nestEntities, taskById, taskStepIdMap, options, repairPlanning);
-  const nestMembers = nesting?.nestMembers;
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
   extractResourceMeta(entities, entityMap, resources, resourceStepIdMap, resourceGuidMap);
   extractCrewNesting(nestEntities, resources, resourceStepIdMap);
@@ -278,13 +277,12 @@ export function readIFC(
   }
   for (const task of tasks) reconcileP6SuspendResume(task);
   const taskGuidConflicts = collectTaskGlobalIds(entityMap, taskStepIdMap, guidLog, repairPlanning, options.preserveTaskGlobalIds);
-  const guidMetadata: IfcTaskGuidMetadataReads | undefined = taskGuidConflicts && options.foreignSourceBytes ? {} : undefined;
-  const customTaskTypes = extractTaskTypeMeta(entities, entityMap, taskById, taskStepIdMap, guidMetadata);
+  const customTaskTypes = extractTaskTypeMeta(entities, entityMap, taskById, taskStepIdMap);
   extractTimephasedDurationWalksMeta(entities, entityMap, taskById, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
 
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } =
-    extractBaselines(entities, entityMap, taskStepIdMap, taskGuidConflicts, guidLog, guidMetadata);
+    extractBaselines(entities, entityMap, taskStepIdMap, taskGuidConflicts, guidLog);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
   const sequences = extractSequences(
@@ -336,10 +334,10 @@ export function readIFC(
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }
 
-  const taskRepairs = taskGuidConflicts && repairTaskGlobalIds(taskGuidConflicts, entities, entityMap, taskById, taskIdentityByStepId, guidLog, options);
-  const repairs = taskRepairs && nesting ? taskRepairs.notices.concat(nesting.repairs) : taskRepairs?.notices ?? nesting?.repairs;
-  const stepGlobalIds = taskRepairs?.stepGlobalIds;
-  const internalTaskIds = taskRepairs?.internalTaskIds;
+  const taskRepairs = taskGuidConflicts && repairTaskGlobalIds(taskGuidConflicts, entities, entityMap, taskById, guidLog, options);
+  const repairs = taskRepairs && nesting ? taskRepairs.concat(nesting.repairs) : taskRepairs ?? nesting?.repairs;
+  const repairRecords = options.planningRepairRecords && repairs
+    ? planningRepairRecords(taskGuidConflicts, entityMap, taskStepIdMap, nesting?.records) : undefined;
   const ifcGlobalIds = collectIfcGlobalIds(entities, project.id, guidLog);
   if (options.stepIdsOut && stepLog) {
     Object.assign(options.stepIdsOut, collectIfcStepIds(entities, taskStepIdMap, resourceStepIdMap, project.id, calendar.id, stepLog));
@@ -353,7 +351,7 @@ export function readIFC(
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
-    ...(stepGlobalIds || nestMembers ? { ifcStepRepairs: { globalIds: stepGlobalIds, internalTaskIds, guidMetadata, nestMembers } } : {}),
+    ...(repairRecords ? { ifcPlanningRepairRecords: repairRecords } : {}),
     ...(timeModel ? { timeModel } : {}),
     milestonesAtDayEnd: new Set(tasks.filter(milestoneWasAtDayEnd).map(task => task.id)),
     activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars,
@@ -412,15 +410,10 @@ function repairTaskGlobalIds(
   entities: StepEntity[],
   entityMap: ReadonlyMap<string, StepEntity>,
   taskById: ReadonlyMap<string, Task>,
-  persistedIds: ReadonlyMap<string, string>,
   guidLog: Record<string, string>,
-  { foreignSourceBytes, reserveSourceGlobalIds }: Pick<IfcReadOptions, 'foreignSourceBytes' | 'reserveSourceGlobalIds'>,
-): {
-  notices: IfcPlanningRepair[];
-  stepGlobalIds?: Map<string, string>;
-  internalTaskIds?: Map<string, string>;
-} {
-  const reserved = (foreignSourceBytes && reserveSourceGlobalIds?.(foreignSourceBytes)) ?? new Set<string>();
+  { reserveSourceGlobalIds }: Pick<IfcReadOptions, 'reserveSourceGlobalIds'>,
+): IfcPlanningRepair[] {
+  const reserved = new Set<string>(reserveSourceGlobalIds?.());
   for (const entity of entityMap.values()) {
     const guid = ifcSlotText(entity.args[0]);
     if (guid) reserved.add(guid);
@@ -439,20 +432,31 @@ function repairTaskGlobalIds(
   }
   const repeats = new Map<string, number>();
   const notices: IfcPlanningRepair[] = [];
-  const stepGlobalIds = foreignSourceBytes ? new Map<string, string>() : undefined;
-  let internalTaskIds: Map<string, string> | undefined;
-  for (const { stepId, taskId, from } of conflicts) {
+  for (const { taskId, from } of conflicts) {
     const occurrence = (repeats.get(from) ?? 1) + 1;
     repeats.set(from, occurrence);
     const to = replacementTaskGlobalId(from, occurrence, reserved);
     guidLog[ifcObjectSeed('task', taskId)] = to;
     notices.push({ kind: 'globalId', task: taskById.get(taskId)!.name, from, to });
-    if (stepGlobalIds) {
-      stepGlobalIds.set(stepId, to);
-      if (!persistedIds.has(stepId)) (internalTaskIds ??= new Map()).set(stepId, taskId);
+  }
+  return notices;
+}
+
+function planningRepairRecords(
+  conflicts: readonly TaskGuidConflict[] | undefined,
+  entityMap: ReadonlyMap<string, StepEntity>,
+  taskStepIdMap: ReadonlyMap<string, string>,
+  nests: ReadonlySet<string> | undefined,
+): number[] {
+  const records = new Set<string>(nests);
+  if (conflicts) {
+    const shared = new Set(conflicts.map(conflict => conflict.from));
+    for (const stepId of taskStepIdMap.keys()) {
+      const guid = ifcSlotText(entityMap.get(stepId)?.args[TASK_SLOT.globalId]);
+      if (guid && shared.has(guid)) records.add(stepId);
     }
   }
-  return { notices, stepGlobalIds, internalTaskIds };
+  return Array.from(records, Number).sort((a, b) => a - b);
 }
 
 function collectIfcGlobalIds(
@@ -983,6 +987,12 @@ function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEnt
   return out[0];
 }
 
+export function readIndexedIfcEntity(span: string, literalQuotes = false): StepEntity | undefined {
+  const clean = stripStepComments(span, literalQuotes);
+  const out: StepEntity[] = [];
+  return readEntity(clean, 0, out, literalQuotes, false) === clean.length ? out[0] : undefined;
+}
+
 function classicDataEnd(content: string, at: number): number {
   if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
   for (const character of CLASSIC_DATA_END) {
@@ -1218,6 +1228,10 @@ function stripQuotes(s: string): string {
 function ifcSlotText(s: string | undefined): string {
   if (!s || s === '$') return '';
   return stripQuotes(s);
+}
+
+export function indexedIfcSlotText(token: string | undefined, literalQuotes = false): string {
+  return ifcSlotText(token?.includes('\\') ? decodeQuotedSegments(token, literalQuotes) : token);
 }
 
 function parseRef(s: string): string | null {
@@ -1552,6 +1566,15 @@ function extractTaskIdentityByStepId(
   return out;
 }
 
+function isValidPersistedIfcId(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return false;
+  }
+  return true;
+}
+
 function stableIfcTaskId(
   entity: StepEntity,
   persistedId: string | undefined,
@@ -1640,7 +1663,6 @@ function extractTasks(
  * vrije kleur (`withTaskTypeColors`, #856), die het volgende opslaan meeschrijft. */
 function extractTaskTypeMeta(
   entities: StepEntity[], entityMap: Map<string, StepEntity>, taskById: ReadonlyMap<string, Task>, taskStepIdMap: Map<string, string>,
-  metadata?: IfcTaskGuidMetadataReads,
 ): CustomTaskType[] {
   let raw: unknown;
   for (const pset of propertySetsNamed(entities, PSET.TaskTypes)) {
@@ -1648,7 +1670,6 @@ function extractTaskTypeMeta(
       const prop = entityMap.get(ref);
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE' || stripQuotes(prop.args[0] || '') !== PROP.TaskTypes.TaskTypes) continue;
       raw = parseTypedValue(prop.args[2] || '');
-      if (metadata) metadata.taskTypes = typeof raw === 'string' ? { pset: pset.id, property: prop.id } : undefined;
     }
   }
   if (typeof raw !== 'string') return [];
@@ -2084,9 +2105,9 @@ function extractNesting(
   nestEntities: StepEntity[],
   taskById: ReadonlyMap<string, Task>,
   taskStepIdMap: Map<string, string>,
-  options: Pick<IfcReadOptions, 'foreignSourceBytes' | 'chooseIfcNests'>,
+  options: Pick<IfcReadOptions, 'chooseIfcNests'>,
   repairPlanning: boolean,
-): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } | undefined {
+): { repairs: IfcPlanningRepair[]; records: Set<string> } | undefined {
   const nestsByParent = new Map<string, Map<string, string>>();
   let competingNests: Map<Task, IfcNestConflict> | undefined;
   let possibleCycle = false;
@@ -2141,22 +2162,24 @@ function repairCompetingNests(
   nestEntities: StepEntity[],
   taskById: ReadonlyMap<string, Task>,
   taskStepIdMap: ReadonlyMap<string, string>,
-  options: Pick<IfcReadOptions, 'foreignSourceBytes' | 'chooseIfcNests'>,
-): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } {
+  options: Pick<IfcReadOptions, 'chooseIfcNests'>,
+): { repairs: IfcPlanningRepair[]; records: Set<string> } {
   for (const [child, conflict] of competingNests) conflict.current = nestsByParent.get(child.parentId!)!.get(child.id)!;
-  const bytes = options.foreignSourceBytes;
-  const preferred = bytes && options.chooseIfcNests?.(bytes, competingNests.values());
+  const preferred = options.chooseIfcNests?.(competingNests.values());
   const preferredParents = new Map<string, string>();
   const alternatives = new Map<string, string[]>();
+  let keepPreferred: Set<string> | undefined;
   for (const [child, { childRef, nests, current }] of competingNests) {
-    const preferredNest = nests.find(nest => nest.relation === (preferred?.get(childRef) ?? current))!;
+    const kept = preferred?.get(childRef);
+    if (kept !== undefined) (keepPreferred ??= new Set()).add(child.id);
+    const preferredNest = nests.find(nest => nest.relation === (kept ?? current))!;
     preferredParents.set(child.id, preferredNest.parent);
     alternatives.set(child.id, [child.parentId!, ...nests.map(nest => nest.parent)]);
   }
-  const changed = resolveAcyclicParents(taskById, alternatives, preferredParents);
+  const changed = resolveAcyclicParents(taskById, alternatives, preferredParents, keepPreferred);
   if (!changed) throw taskParentCycle();
   const repairs: IfcPlanningRepair[] = [];
-  let nestMembers: IfcStepRepairs['nestMembers'];
+  const records = new Set<string>();
   const affectedParents = new Map<string, Task>();
   for (const [child, { childRef, nests, current }] of competingNests) {
     const relation = preferred?.get(childRef) ?? current;
@@ -2169,16 +2192,11 @@ function repairCompetingNests(
     nestsByParent.get(parent.id)!.set(child.id, keep.relation);
     repairs.push({ kind: 'parent', task: child.name || child.id, parent: parent.name || parent.id });
     for (const nest of nests) {
+      records.add(nest.relation);
       if (nest === keep) continue;
       if (nest.parent !== parent.id) {
         affectedParents.set(nest.parent, taskById.get(nest.parent)!);
         nestsByParent.get(nest.parent)!.delete(child.id);
-      }
-      if (bytes) {
-        nestMembers ??= new Map();
-        let members = nestMembers.get(nest.relation);
-        if (!members) nestMembers.set(nest.relation, members = new Set());
-        members.add(childRef);
       }
     }
   }
@@ -2195,7 +2213,7 @@ function repairCompetingNests(
       surviving.delete(childId);
     }
   }
-  return { repairs, nestMembers };
+  return { repairs, records };
 }
 
 function taskParentCycle(): IfcParseError {
@@ -3068,6 +3086,7 @@ function extractCalendarLibrary(
 interface AssignmentMeta {
   unitsPerDay: number;
   curve?: ResourceCurve;
+  index?: string;
 }
 
 interface WindowMeta {
@@ -3090,6 +3109,71 @@ interface TaskAssignmentMeta {
   legacy: Map<string, AssignmentMeta>;
 }
 
+interface AssignmentPlacement {
+  taskId: string;
+  resourceId: string;
+  place: number;
+  meta?: AssignmentMeta;
+  window?: WindowMeta;
+}
+
+type AssignmentWindowRecord = readonly [index: string, window: WindowMeta, propertySet: string];
+
+const NUMBERED_ASSIGNMENT_KEY = /^(.+)#(\d+)$/;
+const canonicalAssignmentIndex = (index: string): string => index.replace(/^0+(?=\d)/, '');
+const compareAssignmentIndices = (a: string, b: string): number => a.length - b.length || a.localeCompare(b);
+
+function windowAliasKey([index, window, propertySet]: AssignmentWindowRecord): string {
+  return JSON.stringify([propertySet, canonicalAssignmentIndex(index), window]);
+}
+
+function resolveAssignmentWindows(
+  rows: readonly AssignmentPlacement[],
+  windows: readonly AssignmentWindowRecord[],
+  resourceGuid: string,
+  positionsAgreeWithSettings: boolean,
+): void {
+  const fail = (): never => { throw new IfcAssignmentWindowsError(resourceGuid); };
+  const numbered = new Map<string, AssignmentPlacement | null>();
+  const positional = new Map<string, AssignmentPlacement>();
+  for (const row of rows) {
+    const index = row.meta?.index;
+    if (index !== undefined) numbered.set(index, numbered.has(index) ? null : row);
+    else if (positionsAgreeWithSettings) positional.set(String(row.place), row);
+  }
+
+  const matched = new Map<AssignmentPlacement, AssignmentWindowRecord>();
+  const remaining: AssignmentWindowRecord[] = [];
+  for (const record of windows) {
+    const row = numbered.get(record[0]);
+    if (row === undefined) {
+      remaining.push(record);
+      continue;
+    }
+    if (row === null || matched.has(row)) return fail();
+    matched.set(row, record);
+  }
+  for (const record of remaining) {
+    const row = positional.get(canonicalAssignmentIndex(record[0]));
+    if (row && !matched.has(row)) matched.set(row, record);
+  }
+
+  if (numbered.size === 0 && windows.length === rows.length
+    && new Set(windows.map(([index]) => canonicalAssignmentIndex(index))).size === rows.length
+    && rows.every((row, i) => !matched.has(row) || matched.get(row) === windows[i])) {
+    rows.forEach((row, i) => { row.window = windows[i][1]; });
+    return;
+  }
+
+  const retained = new Set(matched.values());
+  if (retained.size !== windows.length) {
+    if (matched.size !== rows.length) fail();
+    const retainedAliases = new Set(Array.from(retained, windowAliasKey));
+    if (windows.some(record => !retained.has(record) && !retainedAliases.has(windowAliasKey(record)))) fail();
+  }
+  for (const [row, record] of matched) row.window = record[1];
+}
+
 function extractAssignments(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
@@ -3098,7 +3182,8 @@ function extractAssignments(
   unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
-  const windowsByTask = new Map<string, Map<string, WindowMeta[]>>();
+  const windowsByTask = new Map<string, Map<string, AssignmentWindowRecord[]>>();
+  const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
@@ -3108,15 +3193,16 @@ function extractAssignments(
         .map(r => entityMap.get(r))
         .find((p): p is StepEntity =>
           !!p && p.type === 'IFCPROPERTYSINGLEVALUE' && stripQuotes(p.args[0] || '') === PROP.Timephased.Windows);
-      const raw = windowProp ? parseTypedValue(windowProp.args[2] || '') : undefined;
+      if (!windowProp) continue;
+      const raw = parseTypedValue(windowProp.args[2] || '');
       if (typeof raw !== 'string' || !raw) continue;
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { continue; }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
-      const indexed: { guid: string; index: number; meta: WindowMeta }[] = [];
+      const windows: { guid: string; index: string; meta: WindowMeta }[] = [];
       for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-        const m = key.match(/^(.+)#(\d+)$/);
-        if (!m || !val || typeof val !== 'object') continue;
+        const match = NUMBERED_ASSIGNMENT_KEY.exec(key);
+        if (!match || !val || typeof val !== 'object') continue;
         const vv = val as Record<string, unknown>;
         const curveValues = normalizeCurveValues(vv.curveValues);
         const planned = workMinutesOf(vv.plannedWorkMinutes);
@@ -3135,16 +3221,21 @@ function extractAssignments(
           ...(costAmount !== undefined ? { costAmount } : {}),
         };
         if (Object.keys(meta).length === 0) continue;
-        indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
+        windows.push({ guid: match[1], index: match[2], meta });
       }
-      indexed.sort((a, b) => a.index - b.index);
+      if (windows.length === 0) continue;
+      windows.sort((a, b) => compareAssignmentIndices(canonicalAssignmentIndex(a.index), canonicalAssignmentIndex(b.index)));
       for (const objRef of objectRefs) {
+        let seenSets = windowSetsByTask.get(objRef);
+        if (!seenSets) { seenSets = new Set(); windowSetsByTask.set(objRef, seenSets); }
+        if (seenSets.has(pset.id)) continue;
+        seenSets.add(pset.id);
         let taskWindows = windowsByTask.get(objRef);
         if (!taskWindows) { taskWindows = new Map(); windowsByTask.set(objRef, taskWindows); }
-        for (const { guid, meta } of indexed) {
-          let queue = taskWindows.get(guid);
-          if (!queue) { queue = []; taskWindows.set(guid, queue); }
-          queue.push(meta);
+        for (const { guid, index, meta } of windows) {
+          let resourceWindows = taskWindows.get(guid);
+          if (!resourceWindows) { resourceWindows = []; taskWindows.set(guid, resourceWindows); }
+          resourceWindows.push([index, meta, pset.id]);
         }
       }
       continue;
@@ -3176,12 +3267,14 @@ function extractAssignments(
         const unitsPerDay = parseFloat(unitsRaw);
         const curve = isResourceCurve(curveRaw) ? curveRaw : undefined;
         const meta: AssignmentMeta = { unitsPerDay: Number.isFinite(unitsPerDay) ? unitsPerDay : 1, curve };
-        taskKeys?.push({ prop, meta });
-        const m = propName.match(/^(.+)#(\d+)$/);
-        if (m) {
-          indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
+        const match = NUMBERED_ASSIGNMENT_KEY.exec(propName);
+        if (match) {
+          const numbered = { ...meta, index: match[2] };
+          indexed.push({ guid: match[1], index: parseInt(match[2], 10), meta: numbered });
+          taskKeys?.push({ prop, meta: numbered });
         } else {
           taskMeta.legacy.set(propName, meta);
+          taskKeys?.push({ prop, meta });
         }
       }
       indexed.sort((a, b) => a.index - b.index);
@@ -3194,9 +3287,9 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  for (const windows of windowsByTask.values()) for (const queue of windows.values()) queue.reverse();
   const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
-  const assignments: ResourceAssignment[] = [];
+  const placements: AssignmentPlacement[] = [];
+  const groupsByTask = new Map<string, { count: number; resources: Map<string, AssignmentPlacement[]> }>();
 
   for (const ae of assignEntities) {
     const taskRef = parseRef(ae.args[6] || '');
@@ -3204,6 +3297,12 @@ function extractAssignments(
     const taskId = taskStepIdMap.get(taskRef);
     if (!taskId) continue;
     const taskMeta = metaByTask.get(taskRef);
+    const taskWindows = windowsByTask.get(taskRef);
+    let grouped = groupsByTask.get(taskRef);
+    if (taskWindows && !grouped) {
+      grouped = { count: 0, resources: new Map() };
+      groupsByTask.set(taskRef, grouped);
+    }
 
     const resRefs = parseRefs(ae.args[4] || '');
     for (const resRef of resRefs) {
@@ -3213,26 +3312,45 @@ function extractAssignments(
       const resEntity = entityMap.get(resRef);
       const resGuid = resEntity ? stripQuotes(resEntity.args[RESOURCE_SLOT.globalId] || '') : '';
       const meta = taskMeta?.queues.get(resGuid)?.pop() ?? taskMeta?.legacy.get(resGuid);
-      if (meta && keysByTask) usedMeta.add(meta);
-      const window = windowsByTask.get(taskRef)?.get(resGuid)?.pop();
-
-      assignments.push({
-        id: generateId('asgn'),
-        taskId,
-        resourceId: resId,
-        unitsPerDay: meta?.unitsPerDay ?? 1,
-        ...(window?.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: window.plannedUnitsPerDay } : {}),
-        ...(meta?.curve && meta.curve !== 'UNIFORM' ? { curve: meta.curve } : {}),
-        ...(window?.workWindowStart !== undefined ? { workWindowStart: window.workWindowStart } : {}),
-        ...(window?.workWindowFinish !== undefined ? { workWindowFinish: window.workWindowFinish } : {}),
-        ...(window?.curveValues !== undefined ? { curveValues: window.curveValues } : {}),
-        ...(window?.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: window.plannedWorkMinutes } : {}),
-        ...(window?.actualWorkMinutes !== undefined ? { actualWorkMinutes: window.actualWorkMinutes } : {}),
-        ...(window?.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: window.remainingWorkMinutes } : {}),
-        ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
-      });
+      const placement: AssignmentPlacement = { taskId, resourceId: resId, place: grouped ? grouped.count++ : 0, meta };
+      placements.push(placement);
+      if (!grouped) continue;
+      let rows = grouped.resources.get(resGuid);
+      if (!rows) grouped.resources.set(resGuid, rows = []);
+      rows.push(placement);
     }
   }
+
+  for (const [taskRef, { resources }] of groupsByTask) {
+    const taskWindows = windowsByTask.get(taskRef)!;
+    const positionsAgreeWithSettings = [...resources.values()].every(rows => rows.every(row => {
+      const index = row.meta?.index;
+      return index === undefined || canonicalAssignmentIndex(index) === String(row.place);
+    }));
+    for (const [resourceGuid, rows] of resources) {
+      const windows = taskWindows.get(resourceGuid);
+      if (windows) resolveAssignmentWindows(rows, windows, resourceGuid, positionsAgreeWithSettings);
+    }
+  }
+
+  const assignments = placements.map(({ taskId, resourceId, meta, window }): ResourceAssignment => {
+    if (meta && keysByTask) usedMeta.add(meta);
+    return {
+      id: generateId('asgn'),
+      taskId,
+      resourceId,
+      unitsPerDay: meta?.unitsPerDay ?? 1,
+      ...(window?.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: window.plannedUnitsPerDay } : {}),
+      ...(meta?.curve && meta.curve !== 'UNIFORM' ? { curve: meta.curve } : {}),
+      ...(window?.workWindowStart !== undefined ? { workWindowStart: window.workWindowStart } : {}),
+      ...(window?.workWindowFinish !== undefined ? { workWindowFinish: window.workWindowFinish } : {}),
+      ...(window?.curveValues !== undefined ? { curveValues: window.curveValues } : {}),
+      ...(window?.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: window.plannedWorkMinutes } : {}),
+      ...(window?.actualWorkMinutes !== undefined ? { actualWorkMinutes: window.actualWorkMinutes } : {}),
+      ...(window?.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: window.remainingWorkMinutes } : {}),
+      ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
+    };
+  });
 
   for (const [taskRef, keys] of keysByTask ?? []) {
     if (!taskStepIdMap.has(taskRef)) continue;
@@ -3330,7 +3448,6 @@ function extractBaselines(
   taskStepIdMap: Map<string, string>,
   taskGuidConflicts: readonly TaskGuidConflict[] | undefined,
   guidLog: Readonly<Record<string, string>>,
-  metadata?: IfcTaskGuidMetadataReads,
 ): { baselines: Baseline[]; activeBaselineId: string | null; comparedBaselineIds: ComparedBaselineIds;
   orphanGuids: Record<string, string>; rawOrphanGuids: Record<string, unknown> } {
   let baselines: Baseline[] = [];
@@ -3350,7 +3467,6 @@ function extractBaselines(
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
             baselines = parsed as Baseline[];
-            if (metadata) metadata.baselineRows = { pset: e.id, property: prop.id };
           }
         } catch { }
       } else if (name === PROP.Baselines.ActiveBaselineId) {
@@ -3362,7 +3478,6 @@ function extractBaselines(
           const parsed: unknown = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             taskGuids = parsed as Record<string, unknown>;
-            if (metadata) metadata.baselineGuids = { pset: e.id, property: prop.id };
           }
         } catch { }
       }
@@ -3384,6 +3499,7 @@ function extractBaselines(
   for (const b of baselines) {
     if (!Array.isArray(b.tasks)) { b.tasks = []; continue; }
     for (const bt of b.tasks as BaselineTask[]) {
+      if (bt.costCurve !== undefined && !isBaselineCostCurve(bt.costCurve)) delete bt.costCurve;
       const raw = taskGuids && Object.prototype.hasOwnProperty.call(taskGuids, bt.taskId) ? taskGuids[bt.taskId] : undefined;
       const guid = raw ?? ifcGuid(bt.taskId);
       if (typeof guid === 'string') {
