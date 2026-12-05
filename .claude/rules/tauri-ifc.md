@@ -346,12 +346,17 @@ wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen rout
 productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
 `placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,
 de verwijzingen van bewaarde stukken, werkplan, werkschema en klok, gemengde en gesplitste indelingen), de slotcontroles van
-de slotroutes (`writeCheckedStepRewrites`) en de twee volgordegaranties van `placedPlanningInOrder`: de nesting
+de slotroutes (`writeCheckedStepRewrites`) en de drie volgordegaranties van `placedPlanningInOrder`: de nesting
 (`nestedInOrder`: de leden van de enige IFCRELNESTS onder werkschema en elke taak staan in de volgorde van het domein; een
 hoofdtaak in een tweede werkschema hoort niet in de eigen nest) en de relaties (`sequencesInOrder`: de IFCRELSEQUENCE-rijen
 staan in de volgorde van `sequences`, elk met de GlobalId van het domein, voorganger- en opvolgertaak, het type, en een
 vertraging als en alleen als het domein er een schrijft, met de soort duur en ratio of duur zoals de writer kiest; het aantal
-relaties tussen planningstaken is precies dat van het domein). Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
+relaties tussen planningstaken is precies dat van het domein) en de toewijzingen (`assignmentsInOrder`: per taak, in de
+volgorde waarin de taken voor het eerst in `assignments` staan, dezelfde resources in dezelfde volgorde als het domein, zoals
+de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert). Vóór elke bewezen soort neemt de
+worker de bron alleen aan als de dagmaten in het bestand gelijk zijn aan die van het geopende domein
+(`openedDayMeasuresHold` in `verifiedEditSource`): een oud bestand dat een duur van 17 cijfers bij het openen omrekende,
+houdt na de eerste opslag 6 decimalen (de gewone writer schrijft en leest precies zo); dan gaat de bewaakte merge. Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
 `tests/planning` en `vite serve`, niet in de productiebouw): `checkProvenMergeOutput` in `ifcSaveProtocol.ts`, na elke
 bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
 `planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
@@ -359,7 +364,11 @@ kinderen en WBS-code en van de relaties, de planningcanon en de ongewijzigde get
 opslag, geen terugval. Wat productie daardoor niet ziet: een emitter die de juiste structuur in de juiste volgorde schrijft,
 maar een andere waarde (een naam, een duur, een tarief, een werktijd); dat bewaken het orakel in `tests/planning` en de
 CI-job `ifc-save-oracle` (gegenereerde plannen, de bekende gevallen en het corpus, elk met een bewezen tweede opslag).
-Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
+Elke bewezen soort verwijst eerst naar de openingsscan die de mergeworker al vasthoudt (`opening`, `openingSha256`,
+`openingSchemaName`, alleen als de client dezelfde worker (`generation`) verwacht), zodat bron en index niet opnieuw
+gekopieerd worden. Kent de worker die scan niet (ander id, andere SHA-256 of ander schema), dan antwoordt hij
+`identityMissing` en stuurt de client dezelfde soort één keer met de volledige bron en index; een weigering van de soort zelf
+gaat zonder tweede poging naar de volgende route. Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
 volgordemutatie weigert in `placeVerifiedOwnedRows`) en `provenOracleRefusal` in de checks per soort. Lukt het niet, dan
 rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of

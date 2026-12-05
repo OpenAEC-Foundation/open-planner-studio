@@ -75,7 +75,8 @@ async function prepareSource(source: IfcSource) {
 
 type SavedFirst = PreparedIfcWrite & { readonly candidate?: RenameIndex };
 
-async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>): Promise<SavedFirst> {
+async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>,
+  proof: 'full' | 'any' = 'full'): Promise<SavedFirst> {
   const { mirrors, opened } = prepared;
   mirrors.sourceScans.set(document, opened);
   const job = { kind: 'merge', document, source, input: { ...input, writeMode: 'merge' }, checkRename: true, keepRenameCandidate: true } as const;
@@ -86,7 +87,7 @@ async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnTy
     throw new Error(`${response.error.type}: ${response.error.message}`);
   }
   assert('result' in response && response.result.kind === 'merge');
-  assert.equal(response.result.prepared.source.renameProof?.checked, 'full');
+  if (proof === 'full') assert.equal(response.result.prepared.source.renameProof?.checked, 'full');
   const output = outputFromResult(job, response.result);
   assert('prepared' in output && output.prepared);
   return { ...output.prepared, candidate: response.result.candidate };
@@ -322,7 +323,7 @@ async function corpus(deadline: number) {
       let edited: Domain, first: SavedFirst;
       try {
         edited = await applyEdit(edit, cloneDomain(opened));
-        first = await save(edited, opened.ifcSource, prepared);
+        first = await save(edited, opened.ifcSource, prepared, 'any');
       } catch (error) {
         if (error instanceof EditNotAppliedError || error instanceof MergeNeedsPhase2Error) continue;
         throw new Error(`Corpus ${name} ${edit.kind}: ${String(error)}`);

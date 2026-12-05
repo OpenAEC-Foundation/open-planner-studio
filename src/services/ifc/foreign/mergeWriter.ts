@@ -78,7 +78,8 @@ import { equalByteSpan } from '@/utils/equalByteSpan';
 import { scanForeignStep } from './oldOwnHeader';
 import { createWrittenStepRows, MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
 import { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail, packWrittenStepTail } from './mergeStepLayout';
-import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
+import { DAY_MEASURE_DURATION_KEYS, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
+import { dayMeasuresOfTask } from './openedDayMeasures';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -1587,7 +1588,50 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
 }
 
 export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
-  return nestedInOrder(index, input, stepIds) && sequencesInOrder(index, input, stepIds);
+  return nestedInOrder(index, input, stepIds) && sequencesInOrder(index, input, stepIds) && assignmentsInOrder(index, input, stepIds);
+}
+
+function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+  const roles = relationRoles(PROCESS)!;
+  const resources = new Set(input.resources.map(resource => chunk(`res:${resource.id}`)));
+  if (resources.has(-1)) return false;
+  const wanted = new Map<number, number[]>(), shown = new Map<number, number[]>();
+  const group = (groups: Map<number, number[]>, task: number, resource: number) => {
+    const list = groups.get(task);
+    if (list) list.push(resource);
+    else groups.set(task, [resource]);
+  };
+  for (const { taskId, resourceId } of input.assignments) {
+    const task = chunk(`task:${taskId}`), resource = chunk(`res:${resourceId}`);
+    if (task < 0 || resource < 0) return false;
+    group(wanted, task, resource);
+  }
+  const relations: number[] = [];
+  for (const { id } of input.tasks) {
+    const task = chunk(`task:${id}`);
+    if (task < 0) return false;
+    for (let r = index.inStart(task); r < index.inEnd(task); r++) {
+      if (index.inArg(r) === roles.relating && index.type(index.inSource(r)) === PROCESS) relations.push(index.inSource(r));
+    }
+  }
+  relations.sort((a, b) => a - b);
+  for (let i = 0; i < relations.length; i++) {
+    if (relations[i] === relations[i - 1]) continue;
+    const task = index.refAt(relations[i], roles.relating);
+    for (const target of index.refsAt(relations[i], roles.related)) {
+      if (resources.has(target)) group(shown, task, target);
+      else if (index.type(target).endsWith('RESOURCE')) return false;
+    }
+  }
+  if (wanted.size !== shown.size) return false;
+  const shownGroups = [...shown];
+  let at = 0;
+  for (const [task, list] of wanted) {
+    const [other, found] = shownGroups[at++];
+    if (other !== task || found.length !== list.length || found.some((resource, k) => resource !== list[k])) return false;
+  }
+  return true;
 }
 
 function sequencesInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
@@ -2363,21 +2407,6 @@ function derivesRemainingOnImport(task: WriteIFCInput['tasks'][number], statusDa
     && withoutRemaining.time.remainingMinutes === task.time.remainingMinutes;
 }
 
-function dayMeasuresOfTask(index: StepIndex, task: number): ReturnType<typeof parseDayMeasureDurations> {
-  let token: string | undefined;
-  for (let ref = index.inStart(task); ref < index.inEnd(task); ref++) {
-    const relation = index.inSource(ref);
-    if (index.inArg(ref) !== 4 || index.type(relation) !== DEFINES || index.refsAt(relation, 4).length !== 1) continue;
-    const pset = index.refAt(relation, 5);
-    if (index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.WorkRule) continue;
-    for (const property of index.refsAt(pset, 4)) {
-      if (index.type(property) !== 'IFCPROPERTYSINGLEVALUE' || index.name(property) !== DAY_MEASURE_DURATIONS_PROP) continue;
-      if (token !== undefined) return undefined;
-      token = index.propertyText(property);
-    }
-  }
-  return parseDayMeasureDurations(token);
-}
 
 /** De relaties van `domain` met een lag die de planner niet wijzigde, en die de bron als gebroken dag in de oude vorm had
  *  (`WriterMergeIds.sourceDayLagIds`; fixronde 7 van #867, BLOKKEERT 4). */
