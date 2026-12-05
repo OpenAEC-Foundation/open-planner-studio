@@ -24,7 +24,7 @@ export interface StepRecordRewrite extends StepByteRewrite {
   readonly whole: true;
 }
 
-type VerifiedPiece = VerifiedSlot | StepRecordRewrite;
+export type VerifiedPiece = VerifiedSlot | StepRecordRewrite;
 
 type RenameSelection = Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules'>;
 type RenameClassification = { readonly classes: Uint8Array; readonly selection: RenameSelection };
@@ -295,12 +295,12 @@ export function matchesWrittenClock(index: StepIndex, cached: RenameIndex, read:
 }
 
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
-  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'task-time' | 'relations', verifyIntent: (read: WrittenStepArgs) => boolean):
+  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'task-time' | 'relations' | 'calendars' | 'project-settings', verifyIntent: (read: WrittenStepArgs) => boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   return completeStepWrite(source, index, cached, input, writeTaskNameRanges(source.bytes, pieces), pieces, checkedAs, verifyIntent);
 }
 
-type StepRewriteKind = 'rename' | 'task-time' | 'relations';
+type StepRewriteKind = 'rename' | 'task-time' | 'relations' | 'calendars' | 'project-settings';
 
 async function completeStepWrite(source: IfcSource, index: StepIndex, cached: RenameIndex, input: WriteIFCInput,
   bytes: Uint8Array, pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind, verifyIntent: (read: WrittenStepArgs) => boolean):

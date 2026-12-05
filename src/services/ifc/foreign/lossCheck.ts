@@ -128,6 +128,15 @@ export interface OutLine {
   readonly literalQuoteArgs?: ReadonlySet<number>;
 }
 
+export function stepIdsInWriterText(line: OutLine): number[] | undefined {
+  if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
+  return textIdList(line.args[2], stepText);
+}
+
+export function remapWriterTextIds(ids: readonly number[], remap: (id: number) => number): string {
+  return `IFCTEXT(${ifcJson(ids.map(id => String(remap(id))))})`;
+}
+
 /** Wat de bewaking meldt. Bij `niet-gedragen` staat het verschil erbij (`diff`). */
 interface LossFinding { kind: MergePhase2Kind; chunk: number; detail: string; diff?: LossDiff }
 
@@ -841,10 +850,8 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
     const args = line.args.map((token, arg) => replaceRefsOutsideText(token, id => (ids.has(id) ? `#${ids.get(id)}` : undefined), line.literalQuoteArgs?.has(arg)));
     if (guids.has(line.id)) args[0] = guids.get(line.id)!;
     // Deze bestaande native property bewaart STEP-ids als JSON-tekst, niet als #verwijzingen.
-    if (line.type === 'IFCPROPERTYSINGLEVALUE' && ID_LIST_PROPS.has(stepText(line.args[0]))) {
-      const list = textIdList(line.args[2], stepText);
-      if (list) args[2] = `IFCTEXT(${ifcJson(list.map(id => String(remap(id))))})`;
-    }
+    const list = stepIdsInWriterText(line);
+    if (list) args[2] = remapWriterTextIds(list, remap);
     const id = remap(line.id);
     changed ||= id !== line.id || args.some((arg, k) => arg !== line.args[k]);
     return { id, type: line.type, args, ...(line.literalQuoteArgs ? { literalQuoteArgs: line.literalQuoteArgs } : {}) };
