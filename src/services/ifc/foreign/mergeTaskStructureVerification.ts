@@ -282,7 +282,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   if (workPlan < 0 || schedule < 0) return undefined;
   const clockOwner = oldToNew[cached.clockOwner];
   if (clockOwner < 0 || clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory)) return undefined;
-  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, cached.literalCalendarIds, stepIds)) return undefined;
+  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, cached.literalCalendarIds, stepIds, checked)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
