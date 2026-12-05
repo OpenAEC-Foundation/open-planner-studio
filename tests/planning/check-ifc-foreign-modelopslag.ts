@@ -556,8 +556,11 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     assert.ok(catalogBack.activityCodeTypes?.some(value => value.name === 'Modelcode'));
 
     const retained = commands().reverse().find(request => 'planning' in request);
-    assert.ok(retained && 'planning' in retained && 'source' in retained.planning);
-    const { source: base, index: layout } = retained.planning;
+    assert.ok(retained && 'planning' in retained);
+    const asked = retained.planning;
+    const held = 'source' in asked ? asked : ports.flatMap(port => [...port.mirrors.provenCandidates.values()]).find(value => value.id === asked.opening);
+    assert.ok(held && held.source.sha256 === afterCombined!.source.sha256, 'De laatste opslag verwijst naar de vastgehouden kandidaat van de vorige');
+    const { source: base, index: layout } = held;
     const { scan: scanned } = tellendeOpeningsscan(base);
     const original = scanned.index;
     const projected = projectOwnedInput(base, layout, layout.taskStructure!, original, catalog,
@@ -814,6 +817,88 @@ for (const action of Object.keys(provenKinds) as (keyof typeof provenKinds)[]) {
   }
 }
 console.log('OK bewezen soorten via de openingsscan; een andere SHA-256, id, schema of een vergeten scan valt terug op de volledige identiteit');
+
+type HeldStep = 'gewoon' | 'oudere kandidaat' | 'worker gestopt';
+type HeldEvent = 'vergeten' | 'sluiten' | 'vervangen' | 'tabbladwissel' | 'worker stopt' | 'annuleren';
+const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(resolve => setTimeout(resolve, 1)); };
+async function heldCandidateSaves(step: HeldStep, event?: HeldEvent) {
+  reseed(807);
+  const ports: InProcessWorker[] = [];
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+    const port = new InProcessWorker();
+    ports.push(port);
+    return port;
+  } });
+  let stopActivation = () => {};
+  try {
+    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    const activation = await followActivation(store, worker);
+    stopActivation = activation.stop;
+    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'vastgehouden.ifc', content: '', bytes: stampedFixture, ref: null });
+    assert.ok(await activation.proof());
+    const document = store.getState().activeDocumentId;
+    let source = store.getState().ifcSource!;
+    const candidates = () => ports.at(-1)!.mirrors.provenCandidates;
+    const saveWith = async (edit: () => void) => {
+      edit();
+      const input = buildWriteIFCInput(store.getState(), 'merge');
+      const before = ports.flatMap(port => port.requests).length;
+      const prepared = (await worker.compute({ kind: 'merge', input, source, checkRename: true, keepRenameCandidate: true }, undefined, document)).prepared!;
+      const asked = ports.flatMap(port => port.requests as IfcSaveWorkerRequest[]).slice(before).flatMap(request =>
+        Object.values(request).filter((value): value is object => typeof value === 'object' && value !== null && 'document' in value));
+      return { prepared, held: asked.filter(identity => 'opening' in identity).length, full: asked.filter(identity => 'source' in identity).length };
+    };
+    const task = (id: string) => store.getState().tasks.find(value => value.id === id)!;
+    const first = await saveWith(() => store.getState().updateTask('bm-leaf-0', { name: 'Eerste opslag' }));
+    assert.deepEqual([first.held, first.full, ports.length], [1, 0, 1], `${step}: de eerste opslag via de openingsscan`);
+    assert.ok(!ports[0]!.terminated, `${step}: de worker blijft na een bewezen opslag met kandidaat`);
+    assert.equal(candidates().size, 1, `${step}: één kandidaat per document`);
+    assert.ok(!ports[0]!.mirrors.sourceScans.has(document), `${step}: de openingsscan is vervangen door de kandidaat`);
+    worker.compute.finishRename!(document, first.prepared.source);
+    source = first.prepared.source;
+    const older = candidates().get(document)!;
+    if (event) {
+      if (event === 'annuleren') {
+        const cancelled = await saveWith(() => store.getState().updateTask('bm-leaf-1', { name: 'Geannuleerd' }));
+        assert.equal(candidates().size, 1, `${event}: nog steeds één kandidaat per document`);
+        worker.compute.finishRename!(document, undefined, cancelled.prepared.source);
+      } else if (event === 'vergeten') worker.forget(document);
+      else if (event === 'worker stopt') worker.dispose();
+      else if (event === 'tabbladwissel') store.getState().newDocument();
+      else if (event === 'sluiten') { store.getState().newDocument(); assert.ok(store.getState().closeDocument(document)); }
+      else store.getState().newProject();
+      await settle();
+      const port = ports[0]!;
+      assert.ok(port.terminated || !port.mirrors.provenCandidates.has(document), `${event}: de worker houdt de kandidaat niet meer vast`);
+      assert.ok(port.terminated || port.mirrors.provenCandidates.size === 0, `${event}: geen kandidaat blijft achter`);
+      return undefined;
+    }
+    const second = await saveWith(() => store.getState().updateTask('bm-leaf-1', { name: 'Tweede opslag' }));
+    assert.deepEqual([second.held, second.full, ports.length], [1, 0, 1], `${step}: de tweede opslag verwijst naar de kandidaat van de eerste`);
+    worker.compute.finishRename!(document, second.prepared.source);
+    source = second.prepared.source;
+    if (step === 'oudere kandidaat') {
+      const token = candidates().get(document)!.id;
+      candidates().set(document, { ...older, id: token });
+    } else if (step === 'worker gestopt') {
+      ports[0]!.fail('De worker stierf tussen twee opslagen');
+      await settle();
+    }
+    const third = await saveWith(() => store.getState().updateTask(task('bm-leaf-2').id, { name: 'Derde opslag' }));
+    return { first, second, third, ports: ports.length };
+  } finally { stopActivation(); worker.dispose(); }
+}
+const steady = (await heldCandidateSaves('gewoon'))!;
+assert.deepEqual([steady.third.held, steady.third.full, steady.ports], [1, 0, 1], 'de derde opslag verwijst naar de kandidaat van de tweede');
+const stale = (await heldCandidateSaves('oudere kandidaat'))!;
+assert.deepEqual([stale.third.held, stale.third.full], [1, 1], 'een oudere kandidaat onder hetzelfde id valt terug op de volledige identiteit');
+assert.equal(Buffer.compare(stale.third.prepared.bytes, steady.third.prepared.bytes), 0, 'een oudere kandidaat: dezelfde bytes als de vastgehouden kandidaat');
+const restarted = (await heldCandidateSaves('worker gestopt'))!;
+assert.deepEqual([restarted.third.held, restarted.third.full, restarted.ports], [0, 1, 2], 'een gestopte worker: de volledige aanvraag aan een nieuwe worker');
+assert.equal(Buffer.compare(restarted.third.prepared.bytes, steady.third.prepared.bytes), 0, 'een gestopte worker: dezelfde bytes');
+for (const event of ['vergeten', 'sluiten', 'vervangen', 'tabbladwissel', 'worker stopt', 'annuleren'] as const) await heldCandidateSaves('gewoon', event);
+console.log('OK de worker houdt na een bewezen opslag één kandidaat per document vast; een andere identiteit of een gestopte worker valt terug met dezelfde bytes, en vergeten, sluiten, vervangen, een tabbladwissel, stoppen en annuleren geven haar vrij');
 
 const { store } = createAppStoreContext();
 store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });

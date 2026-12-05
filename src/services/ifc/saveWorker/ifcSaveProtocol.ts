@@ -43,7 +43,7 @@ type SourceIdentity = { readonly document: string; readonly source: IfcSource; r
   readonly fromOpen?: true; readonly keepRenameCandidate?: true };
 type OpeningIdentity = { readonly document: string; readonly opening: number; readonly openingSha256: string;
   readonly openingSchemaName: string; readonly keepRenameCandidate?: true };
-export type ProvenIdentity = SourceIdentity | OpeningIdentity;
+export type ProvenIdentity = (SourceIdentity | OpeningIdentity) & { readonly retain?: number };
 type RenameSaveRequest = { readonly id: number; readonly rename: ProvenIdentity & { readonly edit: TaskRename } };
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: ProvenIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: ProvenIdentity & { readonly edit: TaskStructureEdit } };
@@ -218,8 +218,10 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
   return { response: { id, openScan: outcome, sha256 }, transfer };
 }
 
-async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenameCandidate }: SourceIdentity, intent: TaskSaveIntent):
-  Promise<IfcSaveResult | undefined> {
+type KeepCandidate = (source: IfcSource, candidate: RenameIndex) => void;
+
+async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenameCandidate }: SourceIdentity, intent: TaskSaveIntent,
+  keep?: KeepCandidate): Promise<IfcSaveResult | undefined> {
   const source = verifiedEditSource(observed, proof, fromOpen);
   if (!source || proof.requiresWholePlanningProjection) return undefined;
   const written = await (intent.kind === 'rename'
@@ -236,6 +238,7 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
   }
   const { prepared, index } = await stampVerifiedPlanning(written);
   const proofReply = keepRenameCandidate ? { candidate: withSourceReceipt(index, prepared.source) } : {};
+  if (proofReply.candidate) keep?.(prepared.source, proofReply.candidate);
   if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
     return { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } }, ...proofReply };
   }
@@ -246,18 +249,34 @@ async function runTaskEdit({ source: observed, index: proof, fromOpen, keepRenam
 
 function provenIdentity(identity: ProvenIdentity, mirrors: WorkerMirrors): SourceIdentity | undefined {
   if (!('opening' in identity)) return identity;
+  const held = mirrors.provenCandidates.get(identity.document);
+  if (held?.id === identity.opening) {
+    return held.source.sha256 === identity.openingSha256 && held.source.schemaName === identity.openingSchemaName
+      ? { source: held.source, index: held.index, document: identity.document, keepRenameCandidate: identity.keepRenameCandidate } : undefined;
+  }
   const scan = mirrors.sourceScans.get(identity.document);
   if (scan?.id !== identity.opening || scan.sha256 !== identity.openingSha256 || !scan.openingRename
     || scan.openingRename.source.schemaName !== identity.openingSchemaName) return undefined;
   return { ...scan.openingRename, document: identity.document, fromOpen: true, keepRenameCandidate: identity.keepRenameCandidate };
 }
 
+function candidateKeeper(identity: ProvenIdentity, mirrors: WorkerMirrors) {
+  let kept = false;
+  const keep: KeepCandidate | undefined = identity.retain === undefined ? undefined : (source, candidate) => {
+    mirrors.sourceScans.delete(identity.document);
+    mirrors.provenCandidates.set(identity.document, { id: identity.retain!, source, index: candidate });
+    kept = true;
+  };
+  return { keep, transfer: (result: IfcSaveResult) => kept ? [] : resultTransfer(result) };
+}
+
 async function answerTaskEdit(id: number, identity: ProvenIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
   Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   const known = provenIdentity(identity, mirrors);
   if (!known) return { response: { id, renameMissing: true, identityMissing: true }, transfer: [] };
-  const result = await runTaskEdit(known, intent);
-  return result ? { response: { id, result }, transfer: resultTransfer(result) } : { response: { id, renameMissing: true }, transfer: [] };
+  const keeper = candidateKeeper(identity, mirrors);
+  const result = await runTaskEdit(known, intent, keeper.keep);
+  return result ? { response: { id, result }, transfer: keeper.transfer(result) } : { response: { id, renameMissing: true }, transfer: [] };
 }
 
 function verifiedEditSource(observed: IfcSource, proof: RenameIndex, fromOpen?: true): IfcSource | undefined {
@@ -320,6 +339,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
   }
   if ('forget' in request) {
     mirrors.sourceScans.delete(request.forget);
+    mirrors.provenCandidates.delete(request.forget);
     mirrors.pendingAppends.delete(request.forget);
     mirrors.delete(request.forget);
     return;
@@ -327,6 +347,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
   if ('forgetSourceScan' in request) {
     const { document, opening } = request.forgetSourceScan;
     if (mirrors.sourceScans.get(document)?.id === opening) mirrors.sourceScans.delete(document);
+    if (mirrors.provenCandidates.get(document)?.id === opening) mirrors.provenCandidates.delete(document);
     return;
   }
   if ('forgetOpening' in request) {
@@ -377,14 +398,15 @@ async function handleIfcControlRequest(
     const identity = provenIdentity(rename, mirrors);
     if (!identity) return { response: { id: request.id, renameMissing: true, identityMissing: true }, transfer: [] };
     if ('opening' in rename) mirrors.sourceScans.delete(rename.document);
-    const result = await runTaskEdit(identity, { kind: 'rename', edit: rename.edit });
+    const keeper = candidateKeeper(rename, mirrors);
+    const result = await runTaskEdit(identity, { kind: 'rename', edit: rename.edit }, keeper.keep);
     if ('opening' in rename && result?.kind === 'merge-rename' && result.candidate) {
       const { candidate, ...output } = result;
       const { data, recoveryPlan, stampReceipt, sourceVersion } = candidate;
       const compact = { ...output, openingCandidate: { data, recoveryPlan, stampReceipt, sourceVersion } };
-      return { response: { id: request.id, result: compact }, transfer: resultTransfer(compact) };
+      return { response: { id: request.id, result: compact }, transfer: keeper.transfer(compact) };
     }
-    return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
+    return result ? { response: { id: request.id, result }, transfer: keeper.transfer(result) }
       : { response: { id: request.id, renameMissing: true }, transfer: [] };
   }
   if ('taskTimes' in request) return answerTaskEdit(request.id, request.taskTimes, { kind: 'task-time', edits: request.taskTimes.edits }, mirrors);
@@ -412,9 +434,12 @@ async function handleIfcControlRequest(
         }
         const sealed = await stampVerifiedPlanning(written);
         const { prepared } = sealed;
+        const candidate = keepRenameCandidate ? withSourceReceipt(sealed.index, prepared.source) : undefined;
+        const keeper = candidateKeeper(request.planning, mirrors);
+        if (candidate) keeper.keep?.(prepared.source, candidate);
         const result: IfcSaveResult = { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } },
-          ...(keepRenameCandidate ? { candidate: withSourceReceipt(sealed.index, prepared.source) } : {}) };
-        return { response: { id: request.id, result }, transfer: resultTransfer(result) };
+          ...(candidate ? { candidate } : {}) };
+        return { response: { id: request.id, result }, transfer: keeper.transfer(result) };
       }
     }
     return { response: { id: request.id, renameMissing: true }, transfer: [] };

@@ -457,7 +457,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   A remembered view choice via a ribbon button or dragging does not belong there.
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
   plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses its worker. A checked merge uses
-  a separate worker that retires after its reply to release transient source data (knownbug 1936, about 2 GB on the desktop at 157 MB).
+  a separate worker that retires after its reply to release transient source data (knownbug 1936, about 2 GB on the desktop at 157 MB),
+  except after a proven save that keeps its candidate: that worker then holds one candidate per document until the next save,
+  a cancel, close, replace, tab switch or stop.
   The client owns a verified rename index for the exact committed source of each document. Ctrl+S, Save As and AutoSave
   promote the candidate whose bytes the document commits. A cancelled write releases its candidate, and a copy stages none.
   The worker keeps one mirror of the writer input

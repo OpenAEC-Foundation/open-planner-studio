@@ -120,7 +120,7 @@ async function provenSecondSave(label: string, first: SavedFirst, next: Domain, 
       kind = 'planning';
     }
     if (response && 'error' in response) {
-      throw new Error(`Bewezen tweede opslag (${label}, ${kind}) geweigerd door de opslagproef: ${response.error.type}: ${response.error.message}`);
+      throw new Error(`Bewezen tweede opslag (${label}, ${kind}) geweigerd door de opslagproef: ${response.error.type}: ${response.error.message} ${JSON.stringify(response.error.data)}`);
     }
     if (response && 'result' in response) return `bewezen:${kind}`;
     return intent ? `afgewezen:${intent.kind}` : 'geen-intentie';

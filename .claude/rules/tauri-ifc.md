@@ -363,8 +363,7 @@ die waarde. Alleen een dagmaat die ook afgerond niet gelijk is, weigert de bron;
 bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
 `planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
 kinderen en WBS-code en van de relaties, een directe vergelijking van de waarden buiten de writer om (`directValueDifference`:
-de resources op volgorde, per taak de toewijzingen op volgorde zonder het toewijzings-id dat de lezer opnieuw afleidt, de
-projectkalender, de resourcekalenders, het project en de taken, de drie dagmaten van een taak op de precisie van hun record),
+de resources op volgorde, per taak de toewijzingen op volgorde zonder het toewijzings-id dat de lezer opnieuw afleidt, de projectkalender, de resourcekalenders op id (hun volgorde na heropenen is die van de writer, zoals de canon), het project en de taken, de drie dagmaten van een taak op de precisie van hun record),
 de planningcanon en de ongewijzigde getallen. De canon schrijft beide kanten met dezelfde emitter en ziet daarom een
 emitter die een waarde verkeerd schrijft (een tarief van 91.25 als 90) niet; de directe vergelijking wel. Een fout daar is een fout van de
 opslag, geen terugval. Wat productie daardoor niet ziet: een emitter die de juiste structuur in de juiste volgorde schrijft,
@@ -373,8 +372,16 @@ CI-job `ifc-save-oracle` (gegenereerde plannen, de bekende gevallen en het corpu
 Elke bewezen soort verwijst eerst naar de openingsscan die de mergeworker al vasthoudt (`opening`, `openingSha256`,
 `openingSchemaName`, alleen als de client dezelfde worker (`generation`) verwacht), zodat bron en index niet opnieuw
 gekopieerd worden. Kent de worker die scan niet (ander id, andere SHA-256 of ander schema), dan antwoordt hij
-`identityMissing` en stuurt de client dezelfde soort één keer met de volledige bron en index; een weigering van de soort zelf
-gaat zonder tweede poging naar de volgende route. Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
+`identityMissing` en stuurt de client dezelfde soort één keer met de volledige bron en index; een weigering van de soort zelf gaat zonder tweede poging naar de volgende route. Na een bewezen soort met kandidaat
+(`keepRenameCandidate`) houdt de mergeworker die kandidaat vast onder een nieuw id (`retain`, `provenCandidates` in
+`WorkerMirrors`, hooguit één per document; de openingsscan van dat document vervalt dan) en stopt hij niet na zijn antwoord;
+zijn buffers gaan als kopie terug. De volgende opslag verwijst naar dat id, alleen als document, SHA-256, schema en
+`generation` gelijk zijn; anders `identityMissing` en de volledige aanvraag, zodat een andere of oudere kandidaat nooit de
+basis is. De client geeft de kandidaat vrij (`forgetSourceScan`, en stopt de worker als niets anders hem nodig heeft en de
+rij leeg is) bij annuleren (`finishRename` zonder bron), vergeten, sluiten, vervangen, uitzetten van de vlag, een
+tabbladwissel (`releaseCandidate` vanuit `saveWorkerBase.ts`) en het stoppen van de worker; een gewone bewaakte merge stopt
+de worker zoals voorheen. Met de flag uit draait geen merge en verandert de levensduur niet. Proef: `heldCandidateSaves` in
+`check-ifc-foreign-modelopslag.ts`. Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
 volgordemutatie weigert in `placeVerifiedOwnedRows`) en `provenOracleRefusal` in de checks per soort. Lukt het niet, dan
 rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of

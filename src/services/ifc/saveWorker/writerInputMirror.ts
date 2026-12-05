@@ -572,6 +572,7 @@ export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
   readonly openings = new Map<number, OpeningScan>();
   readonly sourceScans = new Map<string, OpeningScan>();
+  readonly provenCandidates = new Map<string, { readonly id: number; readonly source: IfcSource; readonly index: RenameIndex }>();
   readonly pendingAppends = new Map<string, { readonly sha256: string;
     readonly finish: () => Promise<{ appendSource: Omit<IfcSource, 'bytes' | 'opened'>; candidate: RenameIndex }> }>();
   override delete(document: string): boolean {
@@ -582,6 +583,7 @@ export class WorkerMirrors extends Map<string, MirroredInput> {
     this.partial.clear();
     this.openings.clear();
     this.sourceScans.clear();
+    this.provenCandidates.clear();
     this.pendingAppends.clear();
     super.clear();
   }

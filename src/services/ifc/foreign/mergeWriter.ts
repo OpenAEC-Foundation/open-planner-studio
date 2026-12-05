@@ -1592,7 +1592,8 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
 
 function directValueDifference(wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
   const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
-  const libraryOf = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId);
+  const libraryOf = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId)
+    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const byTask = (input: WriteIFCInput) => {
     const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
     for (const { id: _id, ...assignment } of input.assignments) {
