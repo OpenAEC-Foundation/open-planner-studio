@@ -7,6 +7,7 @@ import { computeTileLayout, footerLayoutWidthFor } from '@/services/print/tileLa
 import { PAPER_PT } from '@/services/print/paperSizes';
 import { fitColumnsToHeaders, makeSectionedRenderReport, makeTableRenderReport } from '@/services/pdf/pdfTable';
 import { drawCurveChart, layoutCurveChart } from '@/services/pdf/pdfCurveChart';
+import { wrapText } from '@/engine/renderer/textFit';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task, TaskTime } from '@/types/task';
@@ -488,7 +489,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       ok(JSON.stringify(record(FIX_TASKS, [], cal, fixed)) === JSON.stringify(record(FIX_TASKS, [], cal, { ...fixed, timeWindow: undefined })),
         'zonder venster byte-identiek');
 
-      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10' }) });
+      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10', scheduleDuration: 0 }) });
       const low = record([ms, T_CRIT], [], cal, { ...fixed, customZoom: 4, timeWindow: win });
       const ld = low.dims;
       const inBodyPt = (y: number) => y >= ld.headerHeight && y < ld.height - ld.footerHeight;
@@ -733,7 +734,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       title: 'T', summary: [], sections: [{ columns, rows: rows.slice(0, 3) }],
       kpis: [{ label: 'Gereed', value: '40%', detail: 'gepland 50%' }, { label: 'Te laat', value: '2' }],
       chart: { spec: {
-        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnote: 'benaderd',
+        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnotes: ['benaderd', '100% = de totale kosten (160)'],
         series: [{ key: 'actual', label: 'Werkelijk', color: '#D97706', points: curvePts.slice(0, 2) }],
         band: { key: 'band', label: 'Doelband', color: '#10B981', upper: curvePts, lower: curvePts },
         marker: { day: '2026-09-15', label: 'Statusdatum', color: '#DC2626' },
@@ -742,7 +743,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     })(() => recStub);
     ok(withChart.width >= 760, `voortgangscurve: rapport minstens grafiekbreed (got ${withChart.width})`);
     ok((withChart.breakOffsets?.[0] ?? 0) > 36 + 66 + 280, `voortgangscurve: eerste breekpositie ligt onder de grafiek (got ${withChart.breakOffsets?.[0]})`);
-    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', 'sep 2026', '100%']) {
+    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', '100% = de totale kosten (160)', 'sep 2026', '100%']) {
       ok(lines.includes(want), `voortgangscurve: PDF tekent "${want}"`);
     }
     const strokes: string[] = [];
@@ -756,6 +757,28 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     ok(flat.band?.edges.length === 2 && flat.band.edges[0].length === curvePts.length, 'voortgangscurve: band heeft twee randen');
     drawCurveChart(strokeStub, flat, 0, 0, 'Inter');
     ok(strokes.filter(c => c === '#10B981').length === 2, `voortgangscurve: PDF tekent beide bandranden bij nul speling (got ${strokes.join(',')})`);
+    const caveat = 'Dit project heeft creditbedragen. De doelband toont dan twee kostenscenario\'s: alle taken op hun vroegste data, en alle taken op hun laatste data. Een planning zonder vertraging kan daarbuiten vallen, bijvoorbeeld als een creditering vroeg valt en het werk laat. Werkelijk onder de band betekent dan niet per se vertraging.';
+    const longNote = `${caveat} ${caveat}`;
+    const drawn = (lineList: readonly string[]) => lineList.join(' ').replace(/\s+/g, ' ');
+    for (const [label, notes, footnotes] of [['notitie', [longNote], ['kort']], ['voetnoot', [], ['kort', caveat]]] as const) {
+      const wrapLines: string[] = [];
+      const wrapStub: Draw2D = { ...stub, fillText: (t: string) => { wrapLines.push(t); } };
+      const single = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [], chart: { spec: { ...flatSpec, footnotes: ['kort'] } },
+      }, meterPdf)(() => stub);
+      const wrapped = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [...notes], chart: { spec: { ...flatSpec, footnotes: [...footnotes] } },
+      }, meterPdf)(() => wrapStub);
+      const text = notes.length > 0 ? longNote : caveat;
+      ok(drawn(wrapLines).includes(text), `lange ${label}: PDF tekent de hele tekst (got ${JSON.stringify(wrapLines.filter(l => l.length > 20))})`);
+      ok(!wrapLines.some(l => l.endsWith('…')), `lange ${label}: geen regel afgekapt`);
+      ok(wrapLines.every(l => meterPdf(l) <= wrapped.width), `lange ${label}: elke regel past in de breedte ${wrapped.width}`);
+      ok(wrapped.height > single.height + 2 * 18, `lange ${label}: het rapport groeit met de extra regels (${single.height} → ${wrapped.height})`);
+    }
+    const unspaced = '项目'.repeat(150);
+    const unspacedLines = wrapText({ measureText: (t: string) => ({ width: meterPdf(t) }) }, unspaced, 200);
+    ok(unspacedLines.join('') === unspaced && unspacedLines.length > 1 && unspacedLines.every(l => meterPdf(l) <= 200),
+      `tekst zonder spaties breekt per teken (got ${unspacedLines.length} regels)`);
     const noChart = makeSectionedRenderReport({ title: 'T', summary: [], sections: [], chart: { emptyText: 'geen curve' } })(() => recStub);
     ok(lines.includes('geen curve') && noChart.height < 120, 'voortgangscurve: zonder curve alleen de lege-staattekst');
   }

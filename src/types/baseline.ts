@@ -9,6 +9,28 @@ export interface BaselineTask {
   duration: number;
   isMilestone: boolean;
   milestoneKind?: MilestoneKind;
+  costCurve?: BaselineCostCurve;
+}
+
+export interface BaselineCostCurve {
+  from: string;
+  points: number[];
+}
+
+const LOCAL_MINUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+export function isBaselineCostCurve(value: unknown): value is BaselineCostCurve {
+  if (!value || typeof value !== 'object') return false;
+  const { from, points } = value as Partial<BaselineCostCurve>;
+  if (typeof from !== 'string' || !LOCAL_MINUTE.test(from) || !Number.isFinite(Date.parse(`${from}Z`))) return false;
+  if (!Array.isArray(points) || points.length === 0 || points.length % 2 !== 0) return false;
+  if (!points.every(n => typeof n === 'number' && Number.isFinite(n))) return false;
+  for (let at = 2; at < points.length; at += 2) if (points[at] < points[at - 2]) return false;
+  return true;
+}
+
+export function baselineHasCosts(baseline: Pick<Baseline, 'tasks'>): boolean {
+  return baseline.tasks.some(t => t.costCurve !== undefined);
 }
 
 interface BaselineOverlayEntry {

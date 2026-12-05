@@ -350,6 +350,7 @@ export type NotificationMessageKey =
   | 'notifications.externalOpenSourceUnsaved'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
+  | 'notifications.ifcAssignmentWindowsConflict'
   | 'notifications.templateSaved'
   | 'notifications.relationDuplicate'
   | 'notifications.relationAncestorEndpoint'
@@ -454,6 +455,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostSubprojects'
   | 'notifications.msProjectLostExternalTasks'
   | 'notifications.msProjectLostManualTasks'
+  | 'notifications.msProjectLostManualScheduleTexts'
   | 'notifications.msProjectLostLevelingDelays'
   | 'notifications.msProjectLostInactiveTasks'
   | 'notifications.msProjectLostCriticalSlack'
@@ -515,6 +517,8 @@ export type NotificationMessageKey =
   | 'notifications.exportSplitsLost'
   | 'notifications.exportP6Truncated'
   | 'notifications.exportInvalidXmlChars'
+  | 'notifications.exportDatedWorkTimesLost'
+  | 'notifications.exportContourWorkLost'
   | 'notifications.exportCriticalHoursLost'
   // Een onbruikbaar XER-bronarchief is bij het
   // openen weggelaten — zie `src/state/xerArchiveIssueNotice.ts`. Bewust geen meervoud (ook bij

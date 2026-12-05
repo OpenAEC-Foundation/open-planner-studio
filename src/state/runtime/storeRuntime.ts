@@ -26,6 +26,7 @@ export interface StoreRuntimeOptions {
   emitHostEvents?: boolean;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
+  scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
   ifcxClassify?: IfcxClassify;
 }
 
@@ -78,6 +79,7 @@ export interface StoreRuntime {
   resetUndoCoalescing(): void;
   finishPendingTextEdits(): void;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
+  readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
   openHistorySession(): string;
   endHistorySession(key: string): void;
@@ -270,6 +272,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       pendingTextEdits.finish();
     },
     ifcSaveCompute: opts?.ifcSaveCompute,
+    scanIfcForSave: opts?.scanIfcForSave,
     ifcxClassify: opts?.ifcxClassify,
     resetUndoCoalescing() {
       coalesce = null;

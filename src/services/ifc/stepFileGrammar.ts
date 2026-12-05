@@ -537,14 +537,19 @@ export class StepFileGrammar {
     const typeAt = skipSpaces(text, equalsAt + 1);
     if (!isUpper(text.charCodeAt(typeAt))) return -1;
     let typeEnd = typeAt + 1;
+    let typeHash = Math.imul(MODEL_TYPE_FNV_OFFSET ^ text.charCodeAt(typeAt), MODEL_TYPE_FNV_PRIME);
     let c = text.charCodeAt(typeEnd);
-    while (isUpper(c) || isDigit(c)) c = text.charCodeAt(++typeEnd);
+    while (isUpper(c) || isDigit(c)) {
+      typeHash = Math.imul(typeHash ^ c, MODEL_TYPE_FNV_PRIME);
+      c = text.charCodeAt(++typeEnd);
+    }
     const open = c === SPACE ? skipSpaces(text, typeEnd + 1) : typeEnd;
-    if (text.charCodeAt(open) !== OPEN || typeEnd - typeAt > WORD_MAX) return -1;
+    const typeLength = typeEnd - typeAt;
+    if (text.charCodeAt(open) !== OPEN || typeLength > WORD_MAX) return -1;
 
     this.beginInstance(at, idEnd, false);
-    const type = text.slice(typeAt, typeEnd);
-    if (!this.model && type.length <= MODEL_TYPE_MAX_LENGTH && IFC_BUILDING_MODEL_TYPES.has(type)) {
+    if (!this.model && typeLength <= MODEL_TYPE_MAX_LENGTH && isModelTypeHash(typeHash)
+      && IFC_BUILDING_MODEL_TYPES.has(text.slice(typeAt, typeEnd))) {
       this.model = true;
       this.stopCollecting();
     }

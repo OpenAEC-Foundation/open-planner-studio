@@ -87,6 +87,28 @@ interface ApplicationFields {
   readonly version: string;
 }
 
+export interface StepIndexData {
+  readonly kind: Uint8Array;
+  readonly start: Int32Array;
+  readonly end: Int32Array;
+  readonly entStart: Int32Array;
+  readonly typeCode: Int32Array;
+  readonly typeNames: readonly string[];
+  readonly idNum: Int32Array;
+  readonly byNum: Int32Array | Map<number, number>;
+  readonly outOff: Int32Array;
+  readonly outTarget: Int32Array;
+  readonly outArg: Int32Array;
+  readonly inOff: Int32Array;
+  readonly inSource: Int32Array;
+  readonly inArg: Int32Array;
+  readonly lineEnding: '\r\n' | '\n';
+  readonly danglingRefCount: number;
+}
+
+export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
+
 export class StepIndex {
   readonly #bytes: Uint8Array;
   readonly #kind: Uint8Array;
@@ -113,13 +135,7 @@ export class StepIndex {
   readonly danglingRefCount: number;
 
   /** @internal */
-  constructor(parts: {
-    bytes: Uint8Array; kind: Uint8Array; start: Int32Array; end: Int32Array; entStart: Int32Array;
-    typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
-    outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
-    inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number;
-  }) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -143,6 +159,20 @@ export class StepIndex {
     this.danglingRefCount = parts.danglingRefCount;
   }
 
+  static {
+    stepIndexData = (index, offset) => ({
+      kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
+      end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
+      typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+      outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+      inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+      lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+    });
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+      stepIndexDataForComparison = stepIndexData;
+    }
+  }
+
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
   isEntity(i: number): boolean { return this.#kind[i] === KIND_ENTITEIT; }
   start(i: number): number { return this.#start[i]; }
@@ -160,10 +190,12 @@ export class StepIndex {
     while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
-  chunkOf(id: string): number {
-    if (!/^\d{1,10}$/.test(id)) return -1;
-    const n = Number(id);
-    return n <= MAX_STEP_ID ? this.#lookupNum(n) : -1;
+  chunkOf(id: string | number | undefined): number {
+    if (typeof id === 'string') {
+      if (!/^\d{1,10}$/.test(id)) return -1;
+      id = Number(id);
+    }
+    return id !== undefined && Number.isInteger(id) && id >= 0 && id <= MAX_STEP_ID ? this.#lookupNum(id) : -1;
   }
   #lookupNum(n: number): number {
     const t = this.#byNum;

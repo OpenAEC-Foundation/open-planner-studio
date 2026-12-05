@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import { createAppStoreContext, type AppState } from '@/state/appStoreFactory';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import { writeIFC } from '@/services/ifc/ifcWriter';

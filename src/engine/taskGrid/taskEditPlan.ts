@@ -1,3 +1,4 @@
+import { isSummaryTask } from '@/utils/taskHierarchy';
 import { clamp } from '@/utils/collections';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
@@ -128,11 +129,11 @@ function cloneTaskForEdit(task: Task): Task {
   return {
     ...task,
     time: { ...task.time },
-    activityCodes: task.activityCodes ? { ...task.activityCodes } : undefined,
-    customFields: task.customFields ? { ...task.customFields } : undefined,
-    notes: task.notes ? task.notes.map(note => ({ ...note })) : undefined,
-    constraint: task.constraint ? { ...task.constraint } : undefined,
-    constraint2: task.constraint2 ? { ...task.constraint2 } : undefined,
+    ...(task.activityCodes ? { activityCodes: { ...task.activityCodes } } : {}),
+    ...(task.customFields ? { customFields: { ...task.customFields } } : {}),
+    ...(task.notes ? { notes: task.notes.map(note => ({ ...note })) } : {}),
+    ...(task.constraint ? { constraint: { ...task.constraint } } : {}),
+    ...(task.constraint2 ? { constraint2: { ...task.constraint2 } } : {}),
   };
 }
 
@@ -487,7 +488,7 @@ function applyMilestoneEdit(
   if (id === 'task.isMilestone') {
     if (typeof edit.value !== 'boolean') return failure('boolean', edit);
     if (task.isMilestone !== edit.value) {
-      if (edit.value && milestoneRefusal({ hasChildren: task.childIds.length > 0, hasAssignments: false })) {
+      if (edit.value && milestoneRefusal({ hasChildren: isSummaryTask(task), hasAssignments: false })) {
         return failure('milestoneUnavailable', edit);
       }
       const transition = taskMilestoneTransition(task, edit.value);

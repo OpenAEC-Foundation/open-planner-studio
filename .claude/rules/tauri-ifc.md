@@ -333,16 +333,25 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 `check-ifc-document-save.ts` en de stap met `bonsai-4d.ifc` in `settings-tabs.spec.ts`.
 
 **De opslagworker** (#804 stap 4 tot en met 6, `src/services/ifc/saveWorker/`) rekent wat `prepareIfcOutput` rekent (de
-gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt hem; na elk antwoord op een merge (een
-uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (knownbug 1936: een worker houdt het afval
-van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De worker houdt per document
+gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt zijn worker. Een gecontroleerde merge
+gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeeft (knownbug 1936, bij 157 MB ongeveer 2 GB
+op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. Met dat bewijs gaat een
+bewerking die alleen een taaknaam, taaktijden, de taakstructuur (volgorde, ouder, toevoegen, verwijderen) of de relaties
+(toevoegen, verwijderen, type, vertraging) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStructure` of
+`relations` naar de mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of
+structuurindeling, eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
+uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
+planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNESTS onder werkschema en taak staan in de bedoelde
+volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
+planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code en van de relaties op volgorde
+(GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
-hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets; is de worker
-intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het volgende rustmoment een nieuwe basis; stopt
-de modelopslag de worker terwijl een planningstabblad al actief is, dan vraagt de worker zelf dat rustmoment
-(`onMergeRetired`). Een job onthoudt bij het in de rij zetten hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
+hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
+worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
+hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
 tabblad sloot terwijl de job nog wachtte), dan vergeten client en worker de spiegel van dat document na de job. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
 wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
 de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
@@ -376,12 +385,19 @@ startte niet). De gewone writer houdt zijn recht op overschrijven (`saveFileDial
 opslag); `saveNewBytesDialog` blijft de exclusieve route van de merge. Met de flag `ifcForeignContent` vraagt een
 documentopslag (Ctrl+S, Opslaan als, Automatisch opslaan; geen export) in de writer-job ook de SHA-256 van de bytes
 (`hashBytes`, `documentSaveCompute`); het antwoord draagt dan `sha256` en `resultFits` eist hem, en weigert hem zonder
-vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie, terug de uitvoerbuffers overgedragen (`ifcSaveProtocol.ts`); een inhoudelijke
+vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie. Terug draagt
+de worker de uitvoerbuffers en de eventuele index over (`ifcSaveProtocol.ts`). Het bronbewijs hoort bij de precieze
+vastgelegde bron van een document. Alleen een documentopening houdt maximaal één openingsscan vast in de
+mergeworker. De openpoging geeft het ontvangstbewijs vrij bij afronding, tenzij de activatie-abonnee het overneemt
+voor die precieze bron. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
+zodra de bestandsplaatsing en de bronwissel gelukt
+zijn. Annuleren en een exportkopie houden het bevestigde bewijs in stand. Sluiten, vervangen en uitzetten van de vlag
+ruimen het bijbehorende bewijs op. Een inhoudelijke
 fout komt aan als dezelfde foutsoort, een transportfout als `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). Meldt de
 worker geen `started` binnen de vaste starttijd (10 s, voor elke worker dezelfde), dan startte hij niet. Een gewoon verzoek
 rekent dan op de hoofdthread, zoals op main, en gewone verzoeken blijven daar de rest van de sessie; staat de flag de hele
-sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug 2025): na een eerdere
-merge in dezelfde sessie (flag aan, ook een weigering) is die worker gestopt: na een antwoord van een mergeworker kan het
+sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug 2025): wanneer een eerdere
+merge in dezelfde sessie (flag aan, ook een weigering) de worker heeft gestopt, kan het
 volgende gewone verzoek een verse worker starten, zolang de gewone route nog beschikbaar is, waar main de gestarte
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
@@ -834,13 +850,29 @@ neemt alleen `path`/`handle`. Proef: `check-file-ifc-bytes.ts`.
 
 ### Ctrl+S op het eigen bestand via de handle (#804, knownbug 1131 stap 2)
 
-Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument`). Vóór de
-merge: de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`), de schrijftoestemming
-(`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768) en `sourceTargetContent` (anders
-`ifcForeignTargetChanged`/`ifcForeignTargetGone`). Dan één merge (`prepareIfcOutput`, `'merge'`) en binnen
-`replaceWithRecoveryPending`: `replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()`, schrijft de buffer
-in één `write`, vraagt vlak vóór `close()` opnieuw `sourceTargetContent` (verschil ⇒ `abort()`, het bestand blijft ongemoeid) en
-sluit. Daarna `commitSavedDocument` met `prepared`. `'not-recorded'` ⇒ niet schrijven, `ifcForeignReplaceNotRecorded`
+Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument`). Eerst
+de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`). Daarna lopen tegelijk: de
+schrijftoestemming (`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768),
+de eerste `sourceTargetContent` (bij `unreadable` één tweede lezing) en de voorbereiding van de merge
+(`prepareDocumentWrite`, `'merge'`, met een `AbortSignal`). De voorbereiding legt haar uitkomst, fout of melding
+(zoals `ifcForeignMergeRefused`) meteen vast en meldt niets zelf; pas als het doel gelijk blijkt, gaan die melding en
+fout door. Is het doel niet meer de bron, dan eindigt de poging meteen met `ifcForeignTargetChanged`/`ifcForeignTargetGone`:
+de voorbereiding krijgt `abort()` en haar uitkomst vervalt zonder melding; de melding wacht er niet op. Faalt de
+toestemming of de lezing zelf, dan krijgt de voorbereiding ook `abort()`. Levert de voorbereiding een bewezen kandidaat
+met herstelplan en zonder vreemde wijzigingen, dan begint de plaatsing al vóór de doelbeslissing: `replaceWithRecoveryPending`
+legt het herstel vast, maar `createWritable()` wacht op de beslissing (`mayStage`: doel gelijk en de doelcontrole slaagt).
+Haar meldingen gaan, net als die van de voorbereiding, naar de vastgehouden lijst; een geweigerde plaatsing eindigt als
+`stopped` zonder eigen melding. Bij een gewijzigd doel wacht de poging een begonnen plaatsing af en laat haar uitkomst
+vallen. Met meer dan één tabblad begint de herstelsnapshot van de andere tabbladen tegelijk
+(`prepareRecoveryForReplacement` → `prefetchOrdinary`, alleen gewone documenten). Dan binnen `replaceWithRecoveryPending`:
+`replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()` en schrijft de buffer in één `write`. Met een bewezen
+kandidaat (`renameProof` `rename`, `task-time`, `task-structure` of `relations`, `stageBeforeRecovery`) vult dat de
+tijdelijke stroom terwijl het herstel nog wordt vastgelegd (`flushRecoveryNow`); de vastlegging is bevestigd zodra de
+herstelronde de kandidaat vastlegt (`confirmRecordedPending`), ook als de ronde nog loopt. Zonder zo'n kandidaat begint het
+pas als het herstel vastligt. Vóór `close()` moeten
+twee controles slagen, in deze volgorde: de bevestiging dat het herstel vastligt (anders `abort()` en
+`'not-recorded'`) en een tweede `sourceTargetContent` (verschil ⇒ `abort()`, het bestand blijft ongemoeid); daarna
+`refuseBeforePlace`. Pas dan `close()`, dat het doel vervangt, en `commitSavedDocument` met `prepared`. `'not-recorded'` ⇒ niet schrijven, `ifcForeignReplaceNotRecorded`
 (1764); een schrijf- of sluitfout ⇒ `ifcForeignReplaceFailed`; het document blijft dan zoals het was. Een wijziging
 door een ander programma tussen de tweede controle en `close()` gaat verloren (ontwerp §4.15; de beschrijving van de
 flag noemt het). Een pad (desktop) gaat via de vervanging hieronder (stap 5b).

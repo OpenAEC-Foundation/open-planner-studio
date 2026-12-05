@@ -22,8 +22,10 @@ toets (5) controleert de volgorde binnen een `<Activity>`. De lengtegrenzen kome
   twee WBS-taken allebei een nummer hebben; `childIds` volgt bij het koppelen de volgorde in het XML (ADR 0261,
   knownbug 2305). MPXJ sorteert WBS-broers ook op `SequenceNumber` (`WbsRowComparatorPMXML`).
 - Een taak waarvoor `isSummaryTask` waar is, wordt een `<WBS>`: een taak met kinderen, of een taak met `isSummary`
-  zonder kinderen. Die vlag zet de XER-lezer op elke WBS-rij (`xerReader.ts`); de P6 XML-lezer zet haar niet, dus een
-  lege WBS uit P6 XML komt bij de volgende export als `<Activity>` terug (knownbug 2344). Alleen een taak waarvoor
+  zonder kinderen. Die vlag zetten de XER-lezer (`xerReader.ts`) en de P6 XML-lezer (`p6xmlReader.ts`) op elke
+  WBS-rij, dus een lege WBS blijft bij de volgende export een `<WBS>`. Een bestand met één project en alleen WBS (de
+  export na het wissen van de laatste activiteit) opent daarom ook weer; het raster maakt van zo'n lege WBS geen
+  mijlpaal (`check-p6xml-lege-wbs.ts`). Alleen een taak waarvoor
   `isLeafTask` waar is, wordt een `<Activity>`. Toets 8h zet `isSummary` zelf en bewijst alleen dat de writer een taak
   met die vlag en zonder kinderen als `<WBS>` schrijft. Wat er gebeurt met een relatie of toewijzing van een
   samenvattingstaak: knownbug 2339 en 2340.
