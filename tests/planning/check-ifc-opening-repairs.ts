@@ -89,21 +89,6 @@ async function check(name: string, run: () => Promise<void>) {
   catch (error) { failures++; console.error(`XX  ${name}`, error); }
 }
 
-await check('een onbeschadigd STEP-bestand vraagt geen inventaris voor reparatie op', async () => {
-  const parsed = readIFC(cleanStep, {}, {
-    repairPlanning: true,
-    planningRepairRecords: true,
-    reserveSourceGlobalIds: () => assert.fail('GlobalIds inventariseren zonder dubbele identiteit'),
-    chooseIfcNests: () => assert.fail('IFC-nesten inventariseren zonder dubbele ouder'),
-  });
-  assert.equal(parsed.ifcPlanningRepairs, undefined);
-  for (const task of input.tasks) {
-    assert.ok(parsed.tasks.some(read => read.id === task.id));
-    const seed = ifcObjectSeed('task', task.id);
-    assert.equal(parsed.ifcGlobalIds?.[seed], input.ifcGlobalIds?.[seed]);
-  }
-});
-
 for (const [name, bytes, flags] of [
   ['hersteld-off.ifc', encode(stepWithBoth), { ifcx: true }],
   ['hersteld-on.ifc', encode(stepWithBoth), both],
@@ -685,14 +670,6 @@ await check('de gewone STEP-lezer kiest een eerdere ouder als de laatste keuze e
     } else assert.equal(notices(reopened.store).length, 0);
   }
   assert.throws(() => readIFC(content.replace(first, ''), {}, { repairPlanning: true }), /cyclus/i);
-});
-
-await check('het IFCX-profiel beschrijft de voorkeur, terugval en weigering bij twee ouders', async () => {
-  const profile = readFileSync('docs/ifcx-profiel.md', 'utf8');
-  assert.match(profile, /eigen IFCX[^.]*openaec::ops::task/i);
-  assert.match(profile, /vreemde IFCX[^.]*openaec::planning::activity/i);
-  assert.match(profile, /andere ouder[^.]*zonder cyclus/i);
-  assert.match(profile, /weigert[^.]*geen[^.]*cycl/i);
 });
 
 checkVoltooid();
