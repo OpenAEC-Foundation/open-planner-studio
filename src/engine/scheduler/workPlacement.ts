@@ -1,5 +1,5 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
-import type { Task, TaskSplitGap, TaskTimephasedContour } from '@/types/task';
+import type { Task, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { EffectiveSchedulingOptions } from '@/types/project';
 import { CalendarEngine } from './CalendarEngine';
@@ -54,7 +54,9 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   const days: PlacementDay[] = [];
   if (!Number.isFinite(start.getTime()) || Number.isNaN(endMs) || endMs <= start.getTime()
     || !(remaining > 0) || !engine.isHourMode || !engine.hasWorkingDays()) return { days, finish: start };
-  const gaps = placementGaps(placement);
+  const gaps = (placement.gaps ?? []).filter(g => Number.isFinite(g.afterMinutes)
+    && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
+    .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
   const bounded = engine.hasBoundedWorkingTimes();
   if (measure === 'workdays') {
     const span = placement.duration !== undefined
@@ -135,22 +137,6 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     }
   }
   return capped ? { days, finish, capped: true } : { days, finish };
-}
-
-export function placementGaps(placement: WorkPlacement): TaskSplitGap[] {
-  return (placement.gaps ?? []).filter(g => Number.isFinite(g.afterMinutes)
-    && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
-    .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
-}
-
-export function placementSpan(engine: CalendarEngine, placement: WorkPlacement): WorkPlacement {
-  const { start, measure } = placement;
-  if (placement.duration === undefined) return { start, measure, finish: placement.finish };
-  const gaps = placementGaps(placement);
-  const duration = measure === 'workdays'
-    ? measuredSpanDays(placement.duration, gaps, engine)
-    : splitTotalSpanMinutes(gaps, placement.duration);
-  return { start, measure, duration };
 }
 
 export type { PlacementMeasure };
@@ -244,18 +230,35 @@ export function assignmentPlacementWork(
   return booked / capacityFraction(days);
 }
 
-function contourCut(
+export interface ContourBooking {
+  day: number;
+  range: number;
+  from: number;
+  to: number;
+  workMinutes: number;
+  overflow?: true;
+}
+
+export interface ContourBookings {
+  bookings: ContourBooking[];
+  residues: number[];
+  unbookedMinutes: number;
+}
+
+export function contourBookings(
   days: readonly PlacementDay[],
-  mpd: number,
-  contour: TaskTimephasedContour,
-): { units: number[]; residue: number } {
-  const units = days.map(() => 0);
-  let residue = 0;
+  periods: readonly TimephasedContourPeriod[],
+): ContourBookings {
+  const bookings: ContourBooking[] = [];
+  const residues: number[] = [];
+  let unbookedMinutes = 0;
   const tail = placementResidueAxis(days);
-  const ranges = days.flatMap((d, day) => d.ranges.map(r => ({ ...r, day })));
-  for (const p of contour.periods) {
+  const ranges = days.flatMap((d, day) => d.ranges.map((r, range) => ({ ...r, day, range })));
+  const lastDay = days.length - 1;
+  const lastRange = lastDay >= 0 ? days[lastDay].ranges.length - 1 : -1;
+  for (const p of periods) {
     if (!Number.isFinite(p.afterMinutes) || !Number.isFinite(p.minutes) || !Number.isFinite(p.workMinutes)
-      || p.afterMinutes < 0 || p.minutes <= 0 || p.workMinutes <= 0) continue;
+      || p.afterMinutes < 0 || p.minutes <= 0 || p.workMinutes < 0) continue;
     let cursor = p.afterMinutes;
     const end = cursor + p.minutes;
     let lo = 0;
@@ -268,17 +271,39 @@ function contourCut(
       const r = ranges[i];
       const stop = Math.min(end, r.afterMinutes + r.axisMinutes);
       if (stop > cursor) {
-        units[r.day] += p.workMinutes * (stop - cursor) / p.minutes / mpd;
+        const from = Math.max(cursor, r.afterMinutes);
+        bookings.push({
+          day: r.day, range: r.range, from, to: Math.max(from, stop),
+          workMinutes: p.workMinutes * (stop - cursor) / p.minutes,
+        });
         cursor = stop;
       }
       if (cursor >= end) break;
     }
     if (cursor < end && days.length > 0) {
       const free = tail ? Math.max(0, Math.min(end, tail.to) - Math.max(cursor, tail.from)) : 0;
-      if (free > 0) residue += p.workMinutes * free / p.minutes / mpd;
-      units[days.length - 1] += p.workMinutes * (end - cursor - free) / p.minutes / mpd;
+      if (free > 0) residues.push(p.workMinutes * free / p.minutes);
+      bookings.push({
+        day: lastDay, range: lastRange, from: cursor, to: end,
+        workMinutes: p.workMinutes * (end - cursor - free) / p.minutes, overflow: true,
+      });
+    } else if (cursor < end) {
+      unbookedMinutes += p.workMinutes * (end - cursor) / p.minutes;
     }
   }
+  return { bookings, residues, unbookedMinutes };
+}
+
+function contourCut(
+  days: readonly PlacementDay[],
+  mpd: number,
+  contour: TaskTimephasedContour,
+): { units: number[]; residue: number } {
+  const units = days.map(() => 0);
+  let residue = 0;
+  const { bookings, residues } = contourBookings(days, contour.periods);
+  for (const b of bookings) units[b.day] += b.workMinutes / mpd;
+  for (const r of residues) residue += r / mpd;
   return { units, residue };
 }
 

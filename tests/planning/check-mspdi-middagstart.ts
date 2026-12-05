@@ -70,12 +70,12 @@ function timeOf(unit: 'days' | 'hours', amount: number, start: string, finish: s
   };
 }
 
-function storeWith(calendar: WorkCalendar, time: TaskTime, periods: TimephasedContourPeriod[]): () => AppState {
+function storeWith(calendar: WorkCalendar, time: TaskTime, periods: TimephasedContourPeriod[], extra: Partial<Task> = {}): () => AppState {
   const { store } = createAppStoreContext();
   const task = {
     id: 't', name: 'Taak', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
     isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: ['r'], time,
-    timephasedContours: [{ resourceUid: null, resourceId: 'r', periods }],
+    timephasedContours: [{ resourceUid: null, resourceId: 'r', periods }], ...extra,
   } as Task;
   store.setState({
     calendar, calendars: [], tasks: [task], resources: [{ ...RESOURCE }], assignments: [{ ...ASSIGNMENT }], sequences: [],
@@ -271,6 +271,30 @@ async function main(): Promise<void> {
   eq('11h een taak die niet op de kalender past: de urenverdeling boekt niets', loadOf(unplaceable), {});
   const lost = report(unplaceable);
   eq('11i de export schrijft geen records en meldt het verlies', [timephasedRows(lost.xml), lost.contourWorkLost], [[], 1]);
+
+  const intoSplit = storeWith(DAY_SHIFT, timeOf('days', 3, '2026-03-02T08:00', '2026-03-05T16:00'),
+    [remaining(0, 720, 600), remaining(1440, 480, 480)], { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 }] });
+  const SPLIT_LOAD = { '2026-03-02': 6.67, '2026-03-04': 3.33, '2026-03-05': 8 };
+  eq('12a periode die in de onderbreking eindigt: de belasting boekt dat deel op de eerste werkdag erna', loadOf(intoSplit), SPLIT_LOAD);
+  const intoSplitRound = report(intoSplit);
+  eq('12b de export schrijft het op dezelfde dag als de belasting, zonder verlies', [timephasedRows(intoSplitRound.xml), intoSplitRound.contourWorkLost], [[
+    ['2026-03-02T08:00:00', '2026-03-02T16:00:00', 'remaining', 'PT6H40M0S'],
+    ['2026-03-02T16:00:00', '2026-03-04T08:00:00', 'remaining', 'PT0H0M0S'],
+    ['2026-03-04T08:00:00', '2026-03-04T16:00:00', 'remaining', 'PT3H20M0S'],
+    ['2026-03-05T08:00:00', '2026-03-05T16:00:00', 'remaining', 'PT8H0M0S'],
+  ], 0]);
+  eq('12c heropend: dezelfde belasting per dag', (await open(intoSplitRound.xml)).load, SPLIT_LOAD);
+
+  const RECORDS = 200_000;
+  const many: AbsoluteWorkItem[] = Array.from({ length: RECORDS }, (_, i) => {
+    const day = Date.UTC(2026, 2, 2 + 7 * Math.floor(i / 72_000) + Math.floor((i % 72_000) / 14_400));
+    const start = day + 8 * 3_600_000 + (i % 14_400) * 2_000;
+    return { start: new Date(start), finish: new Date(start + 2_000), workMinutes: 1 / 30, kind: 'remaining' };
+  });
+  const manyPeriods = absoluteItemsToContourPeriods(
+    { engine: new CalendarEngine(calendarForEngine(DAY_SHIFT)), task: HOUR_TASK, taskStart: MONDAY, options: OPS_MEASURE }, many);
+  eq('12d een toewijzing met 200.000 records leest in zonder de argumentgrens van de runtime',
+    [manyPeriods.length, Math.round(manyPeriods.reduce((sum, p) => sum + p.workMinutes, 0))], [RECORDS, Math.round(RECORDS / 30)]);
 
   for (const [name, task] of [['uren', HOUR_TASK], ['dagen', DAY_TASK]] as const) {
     const exp500 = exportCalls(500, task);

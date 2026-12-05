@@ -5,8 +5,8 @@ import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import {
-  axisAtMoment, placementGaps, placementSpan, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
-  type PlacementMeasure, type PlacementOptions, type PlacementTask, type TaskAxisSegment,
+  axisAtMoment, contourBookings, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
+  type PlacementDay, type PlacementMeasure, type PlacementOptions, type PlacementTask, type TaskAxisSegment,
 } from '@/engine/scheduler/workPlacement';
 import { addCalendarDays, formatDate, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -72,7 +72,8 @@ export function itemAxisSpans(axis: TaskAxis, items: readonly AbsoluteWorkItem[]
       ? { after: axisOffsetMinutes(engine, taskStart, it.start, false), end: axisOffsetMinutes(engine, taskStart, it.finish, true) }
       : null));
   }
-  const lastFinish = Math.max(...items.filter(usableItem).map(it => it.finish.getTime()));
+  let lastFinish = -Infinity;
+  for (const it of items) if (usableItem(it) && it.finish.getTime() > lastFinish) lastFinish = it.finish.getTime();
   const segments = Number.isFinite(lastFinish) && lastFinish > taskStart.getTime()
     ? taskAxisSegments(engine, workPlacement(engine, { start: taskStart, measure: axisMeasure(axis), finish: new Date(lastFinish) }).days)
     : [];
@@ -232,96 +233,121 @@ function roundedToSecond(ms: number): number {
   return Math.round(ms / MS_PER_SECOND) * MS_PER_SECOND;
 }
 
-interface AxisSlot {
-  segment: TaskAxisSegment;
+interface WorkRun {
+  iso: string;
   from: number;
   to: number;
-  inGap: boolean;
+  workMinutes: number;
 }
 
-function placementSlots(axis: TaskPlacementAxis): AxisSlot[] {
-  const placement = taskWorkPlacement(axis.task, axis.engine, axis.options, axis.taskStart);
-  if (!placement) return [];
-  const gaps = placementGaps(placement);
-  const segments = taskAxisSegments(axis.engine, workPlacement(axis.engine, placementSpan(axis.engine, placement)).days);
-  const slots: AxisSlot[] = [];
-  let g = 0;
-  for (const segment of segments) {
-    let at = segment.axisStart;
-    while (at < segment.axisEnd - AXIS_EPS) {
-      while (g < gaps.length && gaps[g].afterMinutes + gaps[g].gapMinutes <= at + AXIS_EPS) g++;
-      const gap = gaps[g];
-      const inGap = gap !== undefined && gap.afterMinutes <= at + AXIS_EPS;
-      const boundary = gap ? (inGap ? gap.afterMinutes + gap.gapMinutes : gap.afterMinutes) : Infinity;
-      const to = Math.min(segment.axisEnd, boundary);
-      slots.push({ segment, from: at, to, inGap });
-      at = to;
+interface PlacementGap {
+  from: number;
+  to: number;
+  fromMs: number;
+  toMs: number;
+  iso: string;
+}
+
+function segmentAt(segments: readonly TaskAxisSegment[], axis: number, side: 'start' | 'end'): TaskAxisSegment | undefined {
+  let lo = 0;
+  let hi = segments.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const before = side === 'start' ? segments[mid].axisStart <= axis + AXIS_EPS : segments[mid].axisStart < axis - AXIS_EPS;
+    if (before) { found = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return segments[Math.max(0, found)];
+}
+
+function lastOf<T>(list: readonly T[], match: (item: T) => boolean): T | undefined {
+  for (let i = list.length - 1; i >= 0; i--) if (match(list[i])) return list[i];
+  return undefined;
+}
+
+function placementGapsOf(days: readonly PlacementDay[]): PlacementGap[] {
+  const gaps: PlacementGap[] = [];
+  let prev: { end: number; until: number; iso: string } | null = null;
+  for (const d of days) {
+    for (const r of d.ranges) {
+      if (!(r.axisMinutes > AXIS_EPS) || !(r.until > r.at)) continue;
+      if (prev && r.afterMinutes > prev.end + AXIS_EPS) {
+        gaps.push({ from: prev.end, to: r.afterMinutes, fromMs: prev.until, toMs: r.at, iso: prev.iso });
+      }
+      prev = { end: r.afterMinutes + r.axisMinutes, until: r.until, iso: d.iso };
     }
   }
-  return slots;
+  return gaps;
 }
 
 function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedContourPeriod[]): ContourDayExport {
   const out: ContourDayItem[] = [];
   let lostWork = false;
-  let slots: AxisSlot[] | null = null;
+  let placed: { days: PlacementDay[]; segments: TaskAxisSegment[]; gaps: PlacementGap[] } | null = null;
   for (const kind of DAY_ITEM_KINDS) {
     const own = periods
       .filter((p) => p.kind === kind && Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes)
         && Number.isFinite(p.workMinutes) && p.afterMinutes >= 0 && p.minutes > 0)
       .sort((a, b) => a.afterMinutes - b.afterMinutes);
     if (!own.some((p) => p.workMinutes > 0)) continue;
-    slots ??= placementSlots(axis);
-    const runs: { from: number; to: number; first: TaskAxisSegment; last: TaskAxisSegment; workMinutes: number }[] = [];
-    const book = (segment: TaskAxisSegment, from: number, to: number, work: number) => {
-      if (!(to - from > AXIS_EPS) && !(work > 0)) return;
-      const last = runs[runs.length - 1];
-      if (last && last.last.iso === segment.iso && Math.abs(last.to - from) <= AXIS_EPS
-        && (last.workMinutes > 0) === (work > 0)) {
-        last.to = Math.max(last.to, to);
-        last.last = segment;
-        last.workMinutes += work;
-      } else {
-        runs.push({ from, to, first: segment, last: segment, workMinutes: work });
-      }
-    };
-    let carry = 0;
-    let first = 0;
-    for (const p of own) {
-      const end = p.afterMinutes + p.minutes;
-      const rate = Math.max(0, p.workMinutes) / p.minutes;
-      let cursor = p.afterMinutes;
-      while (first < slots.length && slots[first].to <= cursor + AXIS_EPS) first++;
-      for (let i = first; i < slots.length && end - cursor > AXIS_EPS; i++) {
-        const slot = slots[i];
-        const stop = Math.min(end, slot.to);
-        if (!(stop > cursor)) continue;
-        const from = Math.max(cursor, slot.from);
-        const work = rate * (stop - cursor);
-        if (slot.inGap) {
-          carry += work;
-          book(slot.segment, from, Math.max(from, stop), 0);
-        } else {
-          book(slot.segment, from, Math.max(from, stop), work + carry);
-          carry = 0;
-        }
-        cursor = stop;
-      }
-      if (end - cursor > AXIS_EPS) carry += rate * (end - cursor);
+    if (!placed) {
+      const placement = taskWorkPlacement(axis.task, axis.engine, axis.options, axis.taskStart);
+      const days = placement ? workPlacement(axis.engine, placement).days : [];
+      placed = { days, segments: taskAxisSegments(axis.engine, days), gaps: placementGapsOf(days) };
     }
-    if (carry > 0) {
-      const tail = slots.filter((slot) => !slot.inGap).pop();
-      const lastRun = runs[runs.length - 1];
-      if (tail) book(tail.segment, lastRun?.last.iso === tail.segment.iso ? lastRun.to : tail.from, tail.to, carry);
-      else lostWork = true;
+    const { days, segments, gaps } = placed;
+    const booked = contourBookings(days, own);
+    if (booked.unbookedMinutes > 0 || booked.residues.some((r) => r > 0)) lostWork = true;
+    const runs: WorkRun[] = [];
+    for (const b of booked.bookings) {
+      const iso = days[b.day].iso;
+      if (b.overflow) {
+        if (!(b.workMinutes > 0)) continue;
+        const target = lastOf(runs, (r) => r.iso === iso && r.workMinutes > 0);
+        const tail = lastOf(segments, (seg) => seg.iso === iso);
+        if (target) target.workMinutes += b.workMinutes;
+        else if (tail) runs.push({ iso, from: tail.axisStart, to: tail.axisEnd, workMinutes: b.workMinutes });
+        else lostWork = true;
+        continue;
+      }
+      if (!(b.to - b.from > AXIS_EPS) && !(b.workMinutes > 0)) continue;
+      const last = runs[runs.length - 1];
+      if (last && last.iso === iso && Math.abs(last.to - b.from) <= AXIS_EPS
+        && ((last.workMinutes > 0) === (b.workMinutes > 0) || !(last.to - last.from > AXIS_EPS))) {
+        last.to = Math.max(last.to, b.to);
+        last.workMinutes += b.workMinutes;
+      } else {
+        runs.push({ iso, from: b.from, to: b.to, workMinutes: b.workMinutes });
+      }
     }
     const firstWork = runs.findIndex((r) => r.workMinutes > 0);
     let lastWork = runs.length - 1;
     while (lastWork >= 0 && !(runs[lastWork].workMinutes > 0)) lastWork--;
-    for (const run of runs.slice(firstWork, lastWork + 1)) {
-      const startMs = roundedToSecond(segmentMoment(run.first, run.from, 'start'));
-      const finishMs = Math.max(startMs + MS_PER_SECOND, roundedToSecond(segmentMoment(run.last, run.to, 'end')));
-      out.push({ iso: run.first.iso, start: new Date(startMs), finish: new Date(finishMs), workMinutes: run.workMinutes, kind });
+    let g = 0;
+    for (let k = Math.max(0, firstWork); k <= lastWork; k++) {
+      const run = runs[k];
+      if (k > firstWork) {
+        const before = runs[k - 1].to;
+        while (g < gaps.length && gaps[g].to <= before + AXIS_EPS) g++;
+        while (g < gaps.length && gaps[g].from >= before - AXIS_EPS && gaps[g].to <= run.from + AXIS_EPS) {
+          const gap = gaps[g++];
+          if (!own.some((p) => p.afterMinutes < gap.to - AXIS_EPS && p.afterMinutes + p.minutes > gap.from + AXIS_EPS)) continue;
+          const startMs = roundedToSecond(gap.fromMs);
+          const finishMs = Math.max(startMs + MS_PER_SECOND, roundedToSecond(gap.toMs));
+          out.push({ iso: gap.iso, start: new Date(startMs), finish: new Date(finishMs), workMinutes: 0, kind });
+        }
+      }
+      if (!(run.to - run.from > AXIS_EPS)) {
+        const next = runs[k + 1];
+        const limit = next && next.iso === run.iso ? next.from : Infinity;
+        run.to = Math.min(limit, segmentAt(segments, run.from, 'start')?.axisEnd ?? run.to);
+      }
+      const first = segmentAt(segments, run.from, 'start');
+      const last = segmentAt(segments, run.to, 'end');
+      if (!first || !last) { lostWork = true; continue; }
+      const startMs = roundedToSecond(segmentMoment(first, run.from, 'start'));
+      const finishMs = Math.max(startMs + MS_PER_SECOND, roundedToSecond(segmentMoment(last, run.to, 'end')));
+      out.push({ iso: run.iso, start: new Date(startMs), finish: new Date(finishMs), workMinutes: run.workMinutes, kind });
     }
   }
   return { items: out, lostWork };
