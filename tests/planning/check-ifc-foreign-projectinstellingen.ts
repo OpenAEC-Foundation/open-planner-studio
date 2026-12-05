@@ -19,6 +19,7 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { matchesWrittenProjectText, writeVerifiedProjectSettings } = await import('@/services/ifc/foreign/mergeProjectSettingsVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -99,6 +100,13 @@ for (const edit of edits) {
   ])}`);
   assert.ok(decode.decode(actual).includes(foreign.trim()));
   assert.deepEqual(fast.prepared.source.stepIds, guarded.source.stepIds);
+  if (typeof edit !== 'string' && 'defaultTaskDurationUnit' in edit) {
+    const written = decode.decode(actual);
+    assert.equal(written.split("IFCLABEL('hours')").length, 2);
+    assert.equal(await provenOracleRefusal(proved, fast.prepared), undefined);
+    assert.ok(await provenOracleRefusal(proved, fast.prepared, encode.encode(written.replace("IFCLABEL('hours')", "IFCLABEL('days')"))),
+      'De oude duureenheid gaat niet door de opslagproef van het projectbewijs.');
+  }
   const reopened = await readIfcBytes(actual), guardedReopened = await readIfcBytes(expected);
   assert.deepEqual(reopened.project, guardedReopened.project);
   if (edit === 'baseline') {

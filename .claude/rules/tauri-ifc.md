@@ -341,11 +341,27 @@ bewerking die alleen een taaknaam, taaktijden, de taakstructuur (volgorde, ouder
 `relations` naar de mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of
 structuurindeling, eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
 uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
-schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
-planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNESTS onder werkschema en taak staan in de bedoelde
-volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
-planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code en van de relaties op volgorde
-(GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking. **Wat de bewezen routes in productie toetsen en
+wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen routes; #804 `perf/804-bewijs-snel`). In
+productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
+`placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,
+de verwijzingen van bewaarde stukken, werkplan, werkschema en klok, gemengde en gesplitste indelingen), de slotcontroles van
+de slotroutes (`writeCheckedStepRewrites`) en de twee volgordegaranties van `placedPlanningInOrder`: de nesting
+(`nestedInOrder`: de leden van de enige IFCRELNESTS onder werkschema en elke taak staan in de volgorde van het domein; een
+hoofdtaak in een tweede werkschema hoort niet in de eigen nest) en de relaties (`sequencesInOrder`: de IFCRELSEQUENCE-rijen
+staan in de volgorde van `sequences`, elk met de GlobalId van het domein, voorganger- en opvolgertaak, het type, en een
+vertraging als en alleen als het domein er een schrijft, met de soort duur en ratio of duur zoals de writer kiest; het aantal
+relaties tussen planningstaken is precies dat van het domein). Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
+`tests/planning` en `vite serve`, niet in de productiebouw): `checkProvenMergeOutput` in `ifcSaveProtocol.ts`, na elke
+bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
+`planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
+kinderen en WBS-code en van de relaties, de planningcanon en de ongewijzigde getallen. Een fout daar is een fout van de
+opslag, geen terugval. Wat productie daardoor niet ziet: een emitter die de juiste structuur in de juiste volgorde schrijft,
+maar een andere waarde (een naam, een duur, een tarief, een werktijd); dat bewaken het orakel in `tests/planning` en de
+CI-job `ifc-save-oracle` (gegenereerde plannen, de bekende gevallen en het corpus, elk met een bewezen tweede opslag).
+Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
+volgordemutatie weigert in `placeVerifiedOwnedRows`) en `provenOracleRefusal` in de checks per soort. Lukt het niet, dan
+rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die

@@ -20,7 +20,8 @@ const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { reorderNativeTaskRows } = await import('@/services/ifc/foreign/mergeTaskReorder');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { placedPlanningInOrder, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedTaskStructure } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { projectSparseTaskStructure } = await import('@/services/ifc/foreign/mergeTaskSparseProjection');
@@ -127,9 +128,11 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
     assert.notEqual(previous, moved);
     const omitted = encode.encode(decode.decode(actual).replace(moved, previous));
     const stepIds = fast!.prepared.source.stepIds;
-    assert.equal(await matchesPlacedPlanning(placedIndex, actual, opened, input, fast!.prepared.literalCalendarIds, stepIds), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds, stepIds), false,
+    assert.equal(placedPlanningInOrder(placedIndex, input, stepIds), true);
+    assert.equal(placedPlanningInOrder(scanForeignStep(omitted), input, stepIds), false,
       `De oude nesten-volgorde (${scenario}) mag niet onder het nieuwe structuur-bewijs staan.`);
+    assert.equal(await provenOracleRefusal(proven, fast!.prepared), undefined);
+    assert.ok(await provenOracleRefusal(proven, fast!.prepared, omitted));
   }
   if (scenario === 'verwijderen') {
     const linked = Object.entries(source.stepIds).find(([id, step]) => id.startsWith('task:') && String(step) === stepTask)![0].slice(5);
@@ -159,7 +162,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   const members = Array.from({ length: index.outEnd(index.inSource(nest)) - index.outStart(index.inSource(nest)) },
     (_, i) => index.outStart(index.inSource(nest)) + i).filter(ref => index.outArg(ref) === 5);
   assert.ok(roots.length > members.length, 'Een taak in een tweede werkschema staat niet in de nest van het eigen werkschema.');
-  assert.equal(await matchesPlacedPlanning(index, written.bytes, opened, input, written.literalCalendarIds, written.source.stepIds), true,
+  assert.equal(placedPlanningInOrder(index, input, written.source.stepIds), true,
     'Een hoofdtaak in een ander werkschema maakt de geplaatste nesten-volgorde niet ongeldig.');
   console.log('OK structuur: hoofdtaak in een tweede werkschema buiten de eigen nest');
 }

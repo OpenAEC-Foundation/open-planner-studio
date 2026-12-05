@@ -18,7 +18,8 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { placedPlanningInOrder, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedCalendars } = await import('@/services/ifc/foreign/mergeCalendarVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -118,9 +119,10 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       assert.ok(period !== undefined);
       const retained = row(old, source.bytes, old.chunkOf(actualIndex.id(period)));
       const omitted = encode.encode(decode.decode(actual).replace(row(actualIndex, actual, period), retained));
-      assert.equal(await matchesPlacedPlanning(actualIndex, actual, source.opened!, input, fast.prepared.literalCalendarIds, fast.prepared.source.stepIds), true);
-      assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, source.opened!, input, fast.prepared.literalCalendarIds, fast.prepared.source.stepIds), false,
-        'Een werkblok op de oude uren mag niet onder het nieuwe kalenderbewijs staan.');
+      assert.equal(placedPlanningInOrder(actualIndex, input, fast.prepared.source.stepIds), true);
+      assert.equal(await provenOracleRefusal(source, fast.prepared), undefined);
+      assert.ok(await provenOracleRefusal(source, fast.prepared, omitted),
+        'Een werkblok op de oude uren gaat niet door de opslagproef van het kalenderbewijs.');
     }
     const remap = new Map<number, string>();
     for (let part = 0; part < actualIndex.count; part++) {

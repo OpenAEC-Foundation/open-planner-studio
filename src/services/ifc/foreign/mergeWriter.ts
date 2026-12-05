@@ -38,6 +38,8 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
+import { LAG_SLOT, lagValueSlot } from '../ifcLagTimeSlots';
+import { lagTimeSlots, SEQUENCE_SLOT } from '../ifcSequenceSlots';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, writeIfcMergeLines, writeIfcProjection, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PROP, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
@@ -1565,29 +1567,68 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
 export async function checkProvenMergeOutput(source: IfcSource, written: PreparedIfcWrite): Promise<void> {
   const input = written.source.opened;
   if (!input) throw new Error('Geen planning om te heropenen voor de opslagproef');
+  const before = source.opened ?? input;
   const index = scanForeignStep(written.bytes);
-  const parsed = await pristineFromScan(foreignScanFrom(index, classify(index), written.bytes), written.bytes, input.project);
+  if (!placedPlanningInOrder(index, input, written.source.stepIds)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'nesting of relaties niet in de bedoelde volgorde' }]);
+  }
+  const parsed = await pristineFromScan(foreignScanFrom(index, classify(index), written.bytes), written.bytes, before.project);
   await loadScratchDocumentContextFactory();
   const shown = openMergePlanningForVerification(parsed);
   const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...written.literalCalendarIds] }, 'domein');
+  if (!sameTaskStructure(wanted, shown)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'taakvolgorde, ouder, kinderen of WBS-code na heropenen anders' }]);
+  }
+  if (!sameRelations(wanted, shown)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'relaties na heropenen anders of in een andere volgorde' }]);
+  }
   checkReopenedCanon(wanted, shown);
-  checkReopenedNumbers(input, source.opened ?? input, wanted, shown);
+  checkReopenedNumbers(input, before, wanted, shown);
 }
 
-export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
-  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
-  if (!nestedInOrder(index, input, stepIds)) return false;
-  try {
-    const scan = foreignScanFrom(index, classify(index), bytes);
-    const parsed = await pristineFromScan(scan, bytes, before.project);
-    await loadScratchDocumentContextFactory();
-    const shown = openMergePlanningForVerification(parsed);
-    const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
-    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
-      && !unchangedPlanningNumberProblem(input, before, wanted, shown);
-  } catch {
-    return false;
+export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  return nestedInOrder(index, input, stepIds) && sequencesInOrder(index, input, stepIds);
+}
+
+function sequencesInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+  const tasks = new Set<number>();
+  for (const { id } of input.tasks) {
+    const part = chunk(`task:${id}`);
+    if (part < 0) return false;
+    tasks.add(part);
   }
+  let last = -1;
+  for (const sequence of input.sequences) {
+    const part = chunk(`seq:${sequence.id}`);
+    if (part <= last || index.type(part) !== 'IFCRELSEQUENCE') return false;
+    last = part;
+    const seed = ifcObjectSeed('seq', sequence.id);
+    const args = index.argTokens(part);
+    if (!args || index.globalId(part) !== (input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed))
+      || index.refAt(part, SEQUENCE_SLOT.relatingProcess) !== chunk(`task:${sequence.predecessorId}`)
+      || index.refAt(part, SEQUENCE_SLOT.relatedProcess) !== chunk(`task:${sequence.successorId}`)
+      || args[SEQUENCE_SLOT.sequenceType] !== `.${sequence.type}.`) return false;
+    const percent = typeof sequence.lagPercent === 'number' && Number.isFinite(sequence.lagPercent);
+    const minutes = typeof sequence.lagMinutes === 'number' && Number.isFinite(sequence.lagMinutes) && sequence.lagMinutes !== 0;
+    if (sequence.lagDays === 0 && !percent && !minutes) {
+      if (args[SEQUENCE_SLOT.timeLag] !== '$') return false;
+      continue;
+    }
+    const lag = index.refAt(part, SEQUENCE_SLOT.timeLag);
+    const lagArgs = lag < 0 || index.type(lag) !== 'IFCLAGTIME' ? undefined : index.argTokens(lag);
+    if (!lagArgs || lagArgs[lagTimeSlots(lagArgs).durationType] !== `.${sequence.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : 'WORKTIME'}.`
+      || (lagValueSlot(lagArgs).kind === LAG_SLOT.ratio) !== percent) return false;
+  }
+  let count = 0;
+  for (const task of tasks) {
+    for (let r = index.inStart(task); r < index.inEnd(task); r++) {
+      const relation = index.inSource(r);
+      if (index.inArg(r) === SEQUENCE_SLOT.relatingProcess && index.type(relation) === 'IFCRELSEQUENCE'
+        && tasks.has(index.refAt(relation, SEQUENCE_SLOT.relatedProcess))) count++;
+    }
+  }
+  return count === input.sequences.length;
 }
 
 function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {

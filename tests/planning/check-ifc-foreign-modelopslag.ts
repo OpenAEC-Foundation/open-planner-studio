@@ -522,7 +522,8 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     const reopened = await readIfcBytes(afterCombined!.bytes);
     assert.equal(reopened.tasks.find(value => value.id === task.id)?.name, 'Naam met projectwijziging');
     assert.equal(reopened.project.name, 'Gewijzigde projectnaam');
-    const { matchesPlacedPlanning } = await import('@/services/ifc/foreign/mergeWriter');
+    const { placedPlanningInOrder } = await import('@/services/ifc/foreign/mergeWriter');
+    const { provenOracleRefusal } = await import('./provenOracle');
     const decode = new TextDecoder(), encode = new TextEncoder();
     const actualText = decode.decode(afterCombined!.bytes);
     const omittedText = actualText.replace(
@@ -530,10 +531,9 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     assert.notEqual(omittedText, actualText);
     const omitted = encode.encode(omittedText);
     const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(afterCombined!.bytes), afterCombined!.bytes, next.source.opened!,
-      combined, afterCombined!.literalCalendarIds, afterCombined!.source.stepIds), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, next.source.opened!,
-      combined, afterCombined!.literalCalendarIds, afterCombined!.source.stepIds), false, 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
+    assert.equal(placedPlanningInOrder(scanForeignStep(afterCombined!.bytes), combined, afterCombined!.source.stepIds), true);
+    assert.equal(await provenOracleRefusal(next.source, afterCombined!), undefined);
+    assert.ok(await provenOracleRefusal(next.source, afterCombined!, omitted), 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
     worker.compute.finishRename?.(state.activeDocumentId, afterCombined!.source);
 
     const { id: _calendarId, ...calendar } = state.calendar;
