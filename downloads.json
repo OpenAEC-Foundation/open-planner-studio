@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-05T04:01:24.423Z",
-  "downloads": 6077,
+  "generatedAt": "2026-12-05T06:01:40.186Z",
+  "downloads": 6101,
   "releases": [
     {
       "tag": "v2026.48.0",
@@ -21,26 +21,26 @@
         },
         "macos": {
           "install": 130,
-          "update": 49,
+          "update": 50,
           "both": 0,
           "byKind": {
             "dmg": 130,
-            "app.tar.gz": 49
+            "app.tar.gz": 50
           }
         },
         "linux": {
           "install": 10,
           "update": 0,
-          "both": 302,
+          "both": 304,
           "byKind": {
             "snap": 10,
             "rpm": 26,
-            "AppImage": 181,
+            "AppImage": 183,
             "deb": 95
           }
         }
       },
-      "polls": 6393
+      "polls": 6413
     },
     {
       "tag": "v2026.47.0",
@@ -48,11 +48,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 215,
+          "install": 216,
           "update": 313,
           "both": 0,
           "byKind": {
-            "exe": 215,
+            "exe": 216,
             "nsis.zip": 313
           }
         },
@@ -233,11 +233,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1283,
+          "install": 1284,
           "update": 69,
           "both": 0,
           "byKind": {
-            "exe": 1283,
+            "exe": 1284,
             "nsis.zip": 69
           }
         },
@@ -270,11 +270,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 101,
+          "install": 102,
           "update": 15,
           "both": 0,
           "byKind": {
-            "exe": 101,
+            "exe": 102,
             "nsis.zip": 15
           }
         },
@@ -307,11 +307,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 16,
+          "install": 17,
           "update": 7,
           "both": 0,
           "byKind": {
-            "exe": 16,
+            "exe": 17,
             "nsis.zip": 7
           }
         },
@@ -344,11 +344,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 46,
+          "install": 47,
           "update": 12,
           "both": 0,
           "byKind": {
-            "exe": 46,
+            "exe": 47,
             "nsis.zip": 12
           }
         },
@@ -381,11 +381,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 13,
+          "install": 14,
           "update": 7,
           "both": 0,
           "byKind": {
-            "exe": 13,
+            "exe": 14,
             "nsis.zip": 7
           }
         },
@@ -418,11 +418,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 15,
+          "install": 16,
           "update": 4,
           "both": 0,
           "byKind": {
-            "exe": 15,
+            "exe": 16,
             "nsis.zip": 4
           }
         },
@@ -454,11 +454,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 12,
+          "install": 13,
           "update": 8,
           "both": 0,
           "byKind": {
-            "exe": 12,
+            "exe": 13,
             "nsis.zip": 8
           }
         },
@@ -491,11 +491,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 25,
+          "install": 26,
           "update": 11,
           "both": 0,
           "byKind": {
-            "exe": 25,
+            "exe": 26,
             "nsis.zip": 11
           }
         },
@@ -528,11 +528,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 8,
+          "install": 9,
           "update": 3,
           "both": 0,
           "byKind": {
-            "exe": 8,
+            "exe": 9,
             "nsis.zip": 3
           }
         },
@@ -565,11 +565,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 7,
+          "install": 8,
           "update": 4,
           "both": 0,
           "byKind": {
-            "exe": 7,
+            "exe": 8,
             "nsis.zip": 4
           }
         },
@@ -602,11 +602,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 4,
+          "install": 5,
           "update": 8,
           "both": 0,
           "byKind": {
-            "exe": 4,
+            "exe": 5,
             "nsis.zip": 8
           }
         },
@@ -639,11 +639,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 7,
+          "install": 8,
           "update": 5,
           "both": 0,
           "byKind": {
-            "exe": 7,
+            "exe": 8,
             "nsis.zip": 5
           }
         },
@@ -676,11 +676,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 2,
+          "install": 3,
           "update": 3,
           "both": 0,
           "byKind": {
-            "exe": 2,
+            "exe": 3,
             "nsis.zip": 3
           }
         },
@@ -713,11 +713,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1,
+          "install": 2,
           "update": 2,
           "both": 0,
           "byKind": {
-            "exe": 1,
+            "exe": 2,
             "nsis.zip": 2
           }
         },
@@ -750,11 +750,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 2,
+          "install": 3,
           "update": 3,
           "both": 0,
           "byKind": {
-            "exe": 2,
+            "exe": 3,
             "nsis.zip": 3
           }
         },
@@ -787,11 +787,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 2,
+          "install": 3,
           "update": 1,
           "both": 0,
           "byKind": {
-            "exe": 2,
+            "exe": 3,
             "nsis.zip": 1
           }
         },
@@ -824,11 +824,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1,
+          "install": 2,
           "update": 4,
           "both": 0,
           "byKind": {
-            "exe": 1,
+            "exe": 2,
             "nsis.zip": 4
           }
         },
@@ -861,11 +861,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1,
+          "install": 2,
           "update": 1,
           "both": 0,
           "byKind": {
-            "exe": 1,
+            "exe": 2,
             "nsis.zip": 1
           }
         },
@@ -898,11 +898,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 8,
+          "install": 9,
           "update": 1,
           "both": 0,
           "byKind": {
-            "exe": 8,
+            "exe": 9,
             "nsis.zip": 1
           }
         },
@@ -935,11 +935,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 29,
+          "install": 30,
           "update": 2,
           "both": 0,
           "byKind": {
-            "exe": 29,
+            "exe": 30,
             "nsis.zip": 2
           }
         },
@@ -971,11 +971,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 14,
+          "install": 15,
           "update": 0,
           "both": 0,
           "byKind": {
-            "exe": 14
+            "exe": 15
           }
         },
         "macos": {
@@ -1002,36 +1002,36 @@
   ],
   "totals": {
     "windows": {
-      "install": 3529,
+      "install": 3551,
       "update": 1616,
       "both": 0,
       "byKind": {
-        "exe": 3529,
+        "exe": 3551,
         "nsis.zip": 1616
       }
     },
     "macos": {
       "install": 653,
-      "update": 243,
+      "update": 244,
       "both": 0,
       "byKind": {
         "dmg": 653,
-        "app.tar.gz": 243
+        "app.tar.gz": 244
       }
     },
     "linux": {
       "install": 132,
       "update": 0,
-      "both": 1763,
+      "both": 1765,
       "byKind": {
         "snap": 132,
         "rpm": 240,
-        "AppImage": 966,
+        "AppImage": 968,
         "deb": 557
       }
     }
   },
-  "polls": 20550,
+  "polls": 20570,
   "unknown": [
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
     "v2026.47.0: open-planner-studio-2026.47.0.mcpb",
