@@ -1027,9 +1027,18 @@ function splitArgs(argsStr: string, literal = false): string[] {
 function projectSettingsSets(entities: StepEntity[], entityMap: Map<string, StepEntity>): StepEntity[] {
   const project = entities.find(e => e.type === 'IFCPROJECT');
   if (!project) return [];
-  const onProject = new Set(propertySetRelations(entities, entityMap, PSET.ProjectSettings)
+  const sets = propertySetsNamed(entities, PSET.ProjectSettings);
+  if (sets.length === 0) return [];
+  const index = propertySets(entities, entityMap);
+  const onProject = new Set((index.byName.get(PSET.ProjectSettings) ?? [])
     .filter(rel => rel.objectRefs.includes(project.id)).map(rel => rel.pset.id));
-  return propertySetsNamed(entities, PSET.ProjectSettings).filter(set => onProject.has(set.id));
+  const ids = new Set(sets.map(set => set.id));
+  for (const rel of index.unindexed) {
+    const related = parseRefs(rel.args[5] || '').filter(set => ids.has(set));
+    if (related.length === 0 || !parseRefs(rel.args[4] || '').includes(project.id)) continue;
+    for (const set of related) onProject.add(set);
+  }
+  return sets.filter(set => onProject.has(set.id));
 }
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
@@ -2177,6 +2186,7 @@ interface PropertySetIndex {
   all: PropertySetRelation[];
   byName: Map<string, PropertySetRelation[]>;
   calendarsByTarget: Map<string, PropertySetRelation[]>;
+  unindexed: StepEntity[];
 }
 
 const propertySetRelationIndex = new WeakMap<StepEntity[], PropertySetIndex>();
@@ -2201,11 +2211,14 @@ function propertySetsNamed(entities: StepEntity[], name: string): readonly StepE
 function propertySets(entities: StepEntity[], entityMap: Map<string, StepEntity>): PropertySetIndex {
   let index = propertySetRelationIndex.get(entities);
   if (!index) {
-    index = { all: [], byName: new Map(), calendarsByTarget: new Map() };
+    index = { all: [], byName: new Map(), calendarsByTarget: new Map(), unindexed: [] };
     for (const rel of entities) {
       if (rel.type !== 'IFCRELDEFINESBYPROPERTIES') continue;
       const pset = entityMap.get(parseRef(rel.args[5] || '') || '');
-      if (!pset || pset.type !== 'IFCPROPERTYSET') continue;
+      if (!pset || pset.type !== 'IFCPROPERTYSET') {
+        index.unindexed.push(rel);
+        continue;
+      }
       const entry = { pset, name: stripQuotes(pset.args[2] || ''), objectRefs: parseRefs(rel.args[4] || '') };
       index.all.push(entry);
       let named = index.byName.get(entry.name);
