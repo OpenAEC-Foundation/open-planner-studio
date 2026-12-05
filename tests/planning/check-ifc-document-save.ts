@@ -1172,12 +1172,17 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
   const activation = await followActivation(store, worker.client);
   const unregister = recoveryRounds(store);
   const getFile = FakeHandle.prototype.getFile;
-  let bytesRead = 0;
+  let wholeReads = 0, comparedTargets = 0;
   let modified = openedAt;
   const readTarget = async () => {
     const file = new File([new Uint8Array(fileOf(name)).buffer], name, { lastModified: modified });
-    const read = file.arrayBuffer.bind(file);
-    file.arrayBuffer = () => { bytesRead++; return read(); };
+    const read = file.arrayBuffer.bind(file), slice = file.slice.bind(file);
+    let compared = false;
+    file.arrayBuffer = () => { wholeReads++; return read(); };
+    file.slice = (start?: number, end?: number, contentType?: string) => {
+      if (!compared) { compared = true; comparedTargets++; }
+      return slice(start, end, contentType);
+    };
     return file;
   };
   handleFiles.set(name, raw);
@@ -1185,7 +1190,8 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     const ref = { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } as const;
     await store.getState().openOpenedFile(await openedFromFile(await readTarget(), ref, { binaryExtensions: ['ifc'] }));
-    bytesRead = 0;
+    wholeReads = 0;
+    comparedTargets = 0;
     const state = store.getState();
     const { ifcSource } = state;
     assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
@@ -1212,7 +1218,8 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
     assert(worker.requests().some(({ job }) => job && 'openingSha256' in job && !('source' in job)),
       'de worker gebruikt de geauthenticeerde bron zonder de modelbytes opnieuw te ontvangen');
     assert(stagedBlob, 'de browser ontvangt het bewaarde model en de planning als Blob');
-    assert.equal(bytesRead, expectedReads, 'alleen een grove stempel vereist de doelbytes');
+    assert.equal(comparedTargets, expectedReads, 'alleen een grove stempel vereist de doelbytes');
+    assert.equal(wholeReads, 0, 'het doel wordt alleen in stukken van 1 MiB gelezen');
     if (saved) {
       assert(fileOf(name).length > raw.length);
       assert(!store.getState().isDirty);
