@@ -455,15 +455,23 @@ for (const item of CASES) {
   });
 }
 
-await check('twee taken met dezelfde GlobalId: na het wissen van de eerste houdt het model die GlobalId, ook bij een tweede opslag', async () => {
+await check('twee taken met dezelfde GlobalId: na een andere volgorde en na het wissen van de eerste houdt het model die GlobalId, ook bij een tweede opslag', async () => {
   const shared = '22icVZXFsEZ1Ius5rjnii6';
   const dir = mkdtempSync(join(tmpdir(), 'ops-tweeling-'));
   try {
     const store = await openAt(encode(duplicate), join(dir, 'tweeling.ifc'));
     store.getState().setUI({ foreignChangesQuestion: false });
     const byName = (name: string) => store.getState().tasks.find(task => task.name === name)!;
+    const kept = ifcObjectSeed('task', byName('Wand A bouwen').id);
     const survivor = ifcObjectSeed('task', byName('Wand B bouwen').id);
-    assert.notEqual(store.getState().ifcGlobalIds?.[survivor], shared);
+    const repaired = store.getState().ifcGlobalIds?.[survivor];
+    assert.notEqual(repaired, shared);
+    store.getState().moveTaskTo(byName('Wand B bouwen').id, { parentId: byName('Wand B bouwen').parentId, childIndex: 0 });
+    const moved = new TextDecoder().decode(await saveFileAs(store, join(dir, 'tweeling-volgorde.ifc')));
+    assert.equal(taskRecords(moved, shared), '#108, #104');
+    assert.equal(store.getState().ifcGlobalIds?.[kept], shared);
+    assert.equal(store.getState().ifcGlobalIds?.[survivor], repaired);
+    assert.deepEqual(planningOf((await openInStore(encode(moved), 'tweeling-volgorde.ifc', both)).store), planningOf(store));
     store.getState().deleteTask(byName('Wand A bouwen').id);
     const first = new TextDecoder().decode(await saveFileAs(store, join(dir, 'tweeling-opgeslagen.ifc')));
     assert.equal(taskRecords(first, shared), '#108');

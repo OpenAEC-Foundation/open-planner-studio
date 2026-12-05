@@ -387,22 +387,24 @@ function collectTaskGlobalIds(
   repairPlanning: boolean,
   preservedGuids: ReadonlySet<string> | undefined,
 ): TaskGuidConflict[] | undefined {
-  const seen = repairPlanning && taskStepIdMap.size > 1 ? new Set<string>() : undefined;
-  let seenCount = 0;
-  let conflicts: TaskGuidConflict[] | undefined;
+  const tasksPerGlobalId = repairPlanning && taskStepIdMap.size > 1 ? new Map<string, TaskGuidConflict[]>() : undefined;
   taskStepIdMap.forEach((taskId, stepId) => {
     const from = ifcSlotText(entityMap.get(stepId)?.args[TASK_SLOT.globalId]);
     if (!from) return;
     guidLog[ifcObjectSeed('task', taskId)] = from;
-    if (seen) {
-      const count = seen.add(from).size;
-      if (count === seenCount && !preservedGuids?.has(from)) {
-        (conflicts ??= []).push({ stepId, taskId, from });
-      }
-      seenCount = count;
+    if (tasksPerGlobalId && !preservedGuids?.has(from)) {
+      const tasks = tasksPerGlobalId.get(from);
+      if (tasks) tasks.push({ stepId, taskId, from });
+      else tasksPerGlobalId.set(from, [{ stepId, taskId, from }]);
     }
   });
-  return conflicts;
+  let conflicts: TaskGuidConflict[] | undefined;
+  tasksPerGlobalId?.forEach(tasks => {
+    if (tasks.length < 2) return;
+    tasks.sort((a, b) => Number(a.stepId) - Number(b.stepId));
+    (conflicts ??= []).push(...tasks.slice(1));
+  });
+  return conflicts?.sort((a, b) => Number(a.stepId) - Number(b.stepId));
 }
 
 function repairTaskGlobalIds(

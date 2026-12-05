@@ -195,7 +195,8 @@ het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
 Herstel bij openen (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Buiten twee conflictvormen
 (twee taken met dezelfde GlobalId, en een kind in de kinderlijsten van twee `IFCRELNESTS`) leest en schrijft de app
 zoals op main. Binnen die vormen herstelt de lezer alleen de planning die de app toont; interne taak-id's blijven.
-De eerste taak houdt de gedeelde GlobalId, een volgende krijgt `replacementTaskGlobalId`. Bij twee ouders wint een nest
+De taak met het laagste STEP-nummer houdt de gedeelde GlobalId, een volgende krijgt `replacementTaskGlobalId`; de merge
+houdt de STEP-nummers van de bron, dus een andere volgorde in de planning ruilt de GlobalIds niet. Bij twee ouders wint een nest
 met naam of beschrijving of een nest waarnaar een ander record verwijst (`planningRepairChoices` in
 `src/services/ifc/foreign/planningRepairChoices.ts`); daarna `resolveAcyclicParents`, dat eerst een ander kind
 verplaatst voordat het een beschermd nest leeg zou maken. Elke STEP-leesroute gebruikt dezelfde keuzes uit de volledige
