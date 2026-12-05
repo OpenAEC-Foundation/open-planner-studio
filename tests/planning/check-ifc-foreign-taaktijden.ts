@@ -175,6 +175,12 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
     const extra = row.replace(/,\$\);$/, ',$,$);');
     assert.notEqual(extra, row);
     assert.equal(verify(written.replace(row, extra)), false, 'Een eigenschap met een extra argument is geen taaktijdbewijs.');
+    const described = row.replace(/^(#\d+=IFCPROPERTYSINGLEVALUE\('[^']*'),\$,/, "$1,'Uitleg',");
+    assert.notEqual(described, row);
+    assert.equal(verify(written.replace(row, described)), false, 'Een eigenschap met een beschrijving is geen taaktijdbewijs.');
+    const withUnit = row.replace(/,\$\);$/, ',#1);');
+    assert.notEqual(withUnit, row);
+    assert.equal(verify(written.replace(row, withUnit)), false, 'Een eigenschap met een eenheid is geen taaktijdbewijs.');
     const root = index.chunkOf(String(source.stepIds[`task:${intent.edits[0].id}`]));
     const taskRow = rowOf(index, fast.prepared.bytes, Number(index.id(root)));
     const name = index.argTokens(root)![TASK_SLOT.name];
