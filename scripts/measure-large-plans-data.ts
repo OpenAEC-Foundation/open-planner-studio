@@ -32,6 +32,7 @@ const format = arg('--format') ?? 'ifc';
 const model = arg('--model') ?? 'none';
 const compactTaskTimes = process.argv.includes('--compact-taaktijden');
 const measureIndent = process.argv.includes('--meet-inspringen');
+const measureCalendar = process.argv.includes('--meet-kalender');
 const megabytes = model === 'none' ? 0 : Number(model);
 if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(megabytes) && megabytes > 0))) throw new Error('ongeldige --format of --model');
 const clock = new Date('2026-01-05T00:00:01Z');
@@ -112,7 +113,8 @@ for (const size of sizes) {
   let ifc = '';
   for (let i = 0; i < repeats; i++) {
     const t0 = performance.now();
-    ifc = writeIFCWithChoices(data, clock).content;
+    const input = measureCalendar ? { ...data, resourceCalendars: [{ ...data.calendar, id: 'meting-kalender', name: 'Meetkalender' }] } : data;
+    ifc = writeIFCWithChoices(input, clock).content;
     write.push(performance.now() - t0);
   }
   const read: number[] = [];
