@@ -33,14 +33,14 @@ function moetSlagen(cmd, args, opts) {
   return res.stdout;
 }
 
-export function claudeArgs(prompt, { tools, toegestaan }) {
-  return ['-p', prompt, '--model', MODEL, '--effort', 'high', '--output-format', 'json', '--no-session-persistence',
+export function claudeArgs({ tools, toegestaan }) {
+  return ['-p', '--model', MODEL, '--effort', 'high', '--output-format', 'json', '--no-session-persistence',
     '--permission-mode', 'dontAsk', '--tools', tools.join(','), '--allowedTools', ...toegestaan, '--strict-mcp-config',
     '--max-budget-usd', '40'];
 }
 
 function claude(prompt, { cwd, tools, toegestaan }) {
-  const res = draai('claude', claudeArgs(prompt, { tools, toegestaan }), { cwd, timeoutMs: 90 * 60_000 });
+  const res = draai('claude', claudeArgs({ tools, toegestaan }), { cwd, input: prompt, timeoutMs: 90 * 60_000 });
   let json;
   try { json = JSON.parse(res.stdout); } catch { }
   if (res.status !== 0 || !json || json.is_error || json.subtype !== 'success') {
