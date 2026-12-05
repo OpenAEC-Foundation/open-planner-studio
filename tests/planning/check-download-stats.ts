@@ -121,6 +121,20 @@ await (async () => {
   const bad = memStorage();
   bad.map.set('ops-downloadStats', '{"fetchedAt": 1, "stats": {"schemaVersion": 1}}');
   check('corrupte cache-inhoud wordt genegeerd', readCachedStats(bad) === null);
+  for (const [publishedAt, expected] of [
+    ['ongeldige datum', null],
+    ['2026-02-29T10:00:00Z', null],
+    ['2026-04-31T10:00:00Z', null],
+    ['2024-02-29T10:00:00Z', '2024-02-29T10:00:00Z'],
+    ['2024-02-29T23:59:59-05:00', '2024-02-29T23:59:59-05:00'],
+  ] as const) {
+    const datedFixture = { ...FIXTURE, releases: [{ ...FIXTURE.releases[0], publishedAt }] };
+    const datedStorage = memStorage();
+    datedStorage.setItem('ops-downloadStats', JSON.stringify({ fetchedAt: T0, stats: datedFixture }));
+    check(`#1505: datum ${publishedAt} uit bestaande cache`, readCachedStats(datedStorage)?.stats.releases[0].publishedAt === expected);
+    const loaded = await loadDownloadStats({ storage: null, fetchImpl: fakeFetch([], datedFixture) });
+    check(`#1505: datum ${publishedAt} uit HTTP-antwoord`, loaded.stats.releases[0].publishedAt === expected);
+  }
   check('zonder opslag werkt laden ook', (await loadDownloadStats({ storage: null, fetchImpl: fakeFetch([], FIXTURE) })).stats.polls === 1061);
 })();
 
