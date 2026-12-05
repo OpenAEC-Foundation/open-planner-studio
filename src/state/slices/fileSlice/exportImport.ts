@@ -965,6 +965,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         tasks: state.tasks,
         sequences: state.sequences,
         assignments: state.assignments,
+        calendar: state.calendar,
+        resourceCalendars: state.calendars,
         activityCodeTypes: state.activityCodeTypes,
         customFieldDefs: state.customFieldDefs,
         baselines: state.baselines,

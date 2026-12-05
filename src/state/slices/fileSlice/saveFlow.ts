@@ -93,7 +93,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
     planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state),
-    placeThenPrepare = false, waitForOpening = false,
+    placeThenPrepare = false, waitForOpening = false, cancel?: AbortSignal,
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
       get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
@@ -101,7 +101,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
-    const worker = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+    const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+    const worker: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
@@ -674,27 +675,35 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           });
         }
       }
+      const speculation = ownBrowserTarget && new AbortController();
       const preparing = prepareDocumentWrite(
-        state, buildWriteIFCInput(state, 'merge'), undefined, format, !!(ownPath || ownBrowserTarget), waitForOpening,
+        state, buildWriteIFCInput(state, 'merge'), undefined, format, !!(ownPath || ownBrowserTarget), waitForOpening, speculation?.signal,
       );
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
-      const [[initialWrite, placed], earlyBrowserTarget] = ownBrowserTarget && ref?.kind === 'handle'
-        ? await Promise.all([preparing.then(async write => {
-          if (!write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [write] as const;
+      let placementStarted = false;
+      const placing = ownBrowserTarget && ref?.kind === 'handle'
+        ? preparing.then(async write => {
+          if (speculation!.signal.aborted || !write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [write] as const;
           if (refuseChangedDocumentWrite(state, write)) return [write, false] as const;
           let denied = false;
+          placementStarted = true;
           const placed = await replaceOwnHandle(documentId, state, write.prepared, write, ref, failureNoticeKey, async () => {
             const target = await ownBrowserTarget;
-            if (!target) { denied = true; return false; }
-            if (target.content !== 'same') {
-              get().notify(ownTargetContentNotice(target.content));
-              return false;
-            }
-            return !await documentTargetCheck(state, write, true)(ref);
+            if (!target) denied = true;
+            return target?.content === 'same' && !await documentTargetCheck(state, write, true)(ref);
           });
           return [write, denied ? undefined : placed] as const;
-        }), ownBrowserTarget])
-        : [[await preparing, undefined] as const, null];
+        })
+        : undefined;
+      const earlyBrowserTarget = ownBrowserTarget && await ownBrowserTarget;
+      if (earlyBrowserTarget && earlyBrowserTarget.content !== 'same') {
+        speculation!.abort();
+        get().notify(ownTargetContentNotice(earlyBrowserTarget.content));
+        const discarded = (placing ?? preparing).catch(() => undefined);
+        if (placementStarted) await discarded;
+        return false;
+      }
+      const [initialWrite, placed] = placing ? await placing : [await preparing, undefined] as const;
       if (placed !== undefined) return placed;
       let write = initialWrite;
       const browserTarget = deferredBrowserRead && earlyBrowserTarget?.content === 'same'

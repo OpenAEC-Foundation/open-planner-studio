@@ -708,7 +708,7 @@ function getResourceHistogram(ctx: McpContext, args: HistogramArgs, freshen: () 
       calendars: s.calendars,
       cpmResult: s.cpmResult,
       bucket: 'dag',
-      schedulingOptions: effectiveSchedulingOptions(s.project),
+      schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
     });
     const round2 = (v: number) => Math.round(v * 100) / 100;
     const resources = dayReport.resources.map((r) => {
@@ -770,7 +770,7 @@ function getResourceHistogram(ctx: McpContext, args: HistogramArgs, freshen: () 
     from,
     to,
     bucket,
-    schedulingOptions: effectiveSchedulingOptions(s.project),
+    schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
   });
   const resources = report.resources.map((r) => ({
     resourceId: r.resourceId,
