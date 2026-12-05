@@ -140,6 +140,8 @@
     "exportInvalidXmlChars_other": "{{count}} tekens die in XML niet mogen, zijn in de export vervangen door �.",
     "exportDatedWorkTimesLost_one": "{{count}} kalender heeft datumgebonden werktijden die MS Project XML niet precies kan vastleggen; die werktijden zijn ingekort of niet geëxporteerd.",
     "exportDatedWorkTimesLost_other": "{{count}} kalenders hebben datumgebonden werktijden die MS Project XML niet precies kan vastleggen; die werktijden zijn ingekort of niet geëxporteerd.",
+    "exportContourWorkLost_one": "Van {{count}} toewijzing valt een deel van de urenverdeling op geen enkele werkdag, omdat de kalender van de taak te weinig werktijd heeft; MS Project XML kan dat werk niet vastleggen, dus het is niet geëxporteerd.",
+    "exportContourWorkLost_other": "Van {{count}} toewijzingen valt een deel van de urenverdeling op geen enkele werkdag, omdat de kalender van de taak te weinig werktijd heeft; MS Project XML kan dat werk niet vastleggen, dus het is niet geëxporteerd.",
     "exportCriticalHoursLost": "Bij export naar MS Project XML gaat de kritiek-drempel in uren verloren: MS Project kent alleen een drempel in hele dagen.",
     "exportXerLoss": "De XER-export is opgeslagen. Dit ging niet of niet precies mee:",
     "exportP6XmlLoss": "De P6 XML-export is opgeslagen. Dit ging niet of niet precies mee:",

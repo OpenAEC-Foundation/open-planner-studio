@@ -337,6 +337,7 @@ check-mspdi-geneste-velden.ts matrix
 check-mspdi-handmatig.ts matrix
 check-mspdi-hierarchy-export.ts matrix
 check-mspdi-hour-baseline.ts matrix
+check-mspdi-middagstart.ts matrix
 check-mspdi-open-notice.ts matrix
 check-mspdi-resource-tarief.ts matrix
 check-mspdi-uitzondering-hele-dag.ts matrix
