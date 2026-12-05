@@ -347,7 +347,12 @@ planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNEST
 volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
 planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code en van de relaties op volgorde
 (GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om; bij `resources` ook de resources op
-volgorde en per taak de toewijzingen op volgorde, alle velden, zonder het toewijzings-id dat de lezer opnieuw afleidt). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
+volgorde en per taak de toewijzingen op volgorde, alle velden, zonder het toewijzings-id dat de lezer opnieuw afleidt; op hun
+werkelijke waarde: een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum). Bij `resources` houden
+de herschreven eigen property sets, hun relaties, ploegnesten en toewijzingsrijen de GlobalId van hun bronrij (de rolkaart
+van het bewijs). Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
+eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
+dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
