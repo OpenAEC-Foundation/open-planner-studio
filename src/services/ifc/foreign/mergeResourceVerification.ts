@@ -8,7 +8,7 @@ import { sameNativeLine } from './mergeNativeRename';
 import { clockRewrites, type RenameIndex } from './mergeTaskNameVerification';
 import { placeVerifiedOwnedRows, type OwnedRow } from './mergeTaskStructureVerification';
 import { mergeProjectedIdPlan } from './mergeWriter';
-import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { isKnownRootType, MAX_STEP_ID, StepIndex } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 const resourceRole = /^(?:res_|nest_res_|_res(?:mu|ch|uom|col|as|pg|lo)_|_pset_res_|_rel_res_)/;
@@ -100,7 +100,12 @@ export async function writeVerifiedResources(source: IfcSource, cached: RenameIn
   let highest = recovery.nextId - 1;
   for (const id of source.chunkIds) if (id > highest) highest = id;
   const keep = new Map([...resourceRows, ...assignmentRows]);
-  const projected = writeIfcResourceRows(after, !!resourceRange, projectedAssignments, recovery.owner, highest + 1, keep, references);
+  const auxiliaryGuids = new Map<string, string>();
+  for (const [role, id] of keep) {
+    const part = index.chunkOf(id);
+    if (part >= 0 && !role.startsWith('res_') && isKnownRootType(index.type(part))) auxiliaryGuids.set(role.replace(/^_/, ''), index.globalId(part));
+  }
+  const projected = writeIfcResourceRows(after, !!resourceRange, projectedAssignments, recovery.owner, highest + 1, keep, references, auxiliaryGuids);
   if (!projected || projected.high >= MAX_STEP_ID) return undefined;
   const copied = new Set<number>();
   const newById = new Map<number, string>();

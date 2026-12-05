@@ -1353,15 +1353,19 @@ function sameResources(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
   const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
   const byTask = (input: WriteIFCInput) => {
     const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
-    for (const { id: _id, ...assignment } of input.assignments) {
+    for (const { id: _id, ...value } of input.assignments) {
+      const assignment = { ...value, curve: value.curve ?? 'UNIFORM' };
       const group = groups.get(assignment.taskId);
       if (group) group.push(assignment);
       else groups.set(assignment.taskId, [assignment]);
     }
     return groups;
   };
+  const resources = (input: WriteIFCInput) => input.resources.map(resource => resource.availabilitySteps
+    ? { ...resource, availabilitySteps: [...resource.availabilitySteps].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0) }
+    : resource);
   const wantedAssignments = byTask(left), shownAssignments = byTask(right);
-  return sameValue(left.resources, right.resources) && wantedAssignments.size === shownAssignments.size
+  return sameValue(resources(left), resources(right)) && wantedAssignments.size === shownAssignments.size
     && [...wantedAssignments].every(([task, group]) => sameValue(group, shownAssignments.get(task)));
 }
 
