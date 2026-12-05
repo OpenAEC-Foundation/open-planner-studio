@@ -21,6 +21,7 @@ import {
   STAMP_TICK_MS, fineStamp, fingerprintPlaced, fingerprintSeenOn, fingerprintStillOn, handleStamp, openStarted, pathStamp, type FileStamp, type StampOut,
 } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
+import { saveToRefWeb } from '@/services/fileAccess/webBackend';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import { compareFilePaths, type FileIdentityInfo, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
@@ -223,8 +224,11 @@ async function main(): Promise<void> {
       const when = at(), size = new TextEncoder().encode(made.files.get(p)!.data).byteLength;
       return { size, key: `stempel:${size}:${when}`, at: when, settled: fineStamp(when) || when <= Date.now() - STAMP_TICK_MS };
     };
-    const read = async (p: string) => new TextEncoder().encode(onTarget?.() ?? made.files.get(p)!.data);
-    return { ...made, fs: { ...made.fs, stamp, read } };
+    const holds = async (p: string, expected: Uint8Array) => {
+      const now = new TextEncoder().encode(onTarget?.() ?? made.files.get(p)!.data);
+      return now.length === expected.length && now.every((byte, i) => byte === expected[i]);
+    };
+    return { ...made, fs: { ...made.fs, stamp, holds } };
   };
   {
     const { fs, calls } = stampedFs(() => Date.now() - 10 * STAMP_TICK_MS);
@@ -351,6 +355,50 @@ async function main(): Promise<void> {
       writeFileSync(path, text.toLowerCase());
       eq('6h het echte pad: schrijft een ander direct daarna even groot, dan geen stempel', await other.later, null);
     } finally { ipc.dispose(); rmSync(root, { recursive: true, force: true }); }
+  }
+  {
+    const root = mkdtempSync(join(tmpdir(), 'ops-user-stamp-chunks-'));
+    const ipc = installNodeFileIpc();
+    try {
+      const path = join(root, 'plan.ifc'), data = new Uint8Array((1 << 20) + 1).fill(65);
+      writeFileSync(path, 'OUD');
+      const out: StampOut = {};
+      eq('6l het echte pad met 1 MiB + 1 byte: schrijven lukt', await writeUserFileTauri(path, data, null, out), true);
+      const from = ipc.calls.length;
+      const stamp = await out.later;
+      const after = ipc.calls.slice(from).map(c => c.command);
+      eq('6l de bevestiging van de stempel leest het geschreven doel in stukken van 1 MiB, nooit in één keer', [
+        stamp?.settled, after.includes('plugin:fs|read_file'), after.filter(c => c === 'plugin:fs|read').length >= 2,
+      ], [true, false, true]);
+    } finally { ipc.dispose(); rmSync(root, { recursive: true, force: true }); }
+  }
+  {
+    const data = new Uint8Array((1 << 20) + 1).fill(66);
+    const lastModified = wholeSecond() - 10 * STAMP_TICK_MS;
+    const slices: number[] = [];
+    let whole = 0;
+    const fileOf = (bytes: Uint8Array) => {
+      const file = new File([bytes.slice()], 'plan.ifc', { lastModified });
+      const slice = file.slice.bind(file), buffer = file.arrayBuffer.bind(file);
+      Object.defineProperty(file, 'slice', { value: (start?: number, end?: number) => { slices.push((end ?? file.size) - (start ?? 0)); return slice(start, end); } });
+      Object.defineProperty(file, 'arrayBuffer', { value: () => { whole++; return buffer(); } });
+      return file;
+    };
+    let onDisk = data;
+    const handle = {
+      createWritable: async () => ({ write: async () => { }, close: async () => { }, abort: async () => { } }),
+      getFile: async () => fileOf(onDisk),
+    } as unknown as FileSystemFileHandle;
+    const out: StampOut = {};
+    eq('6m de eigen handle met 1 MiB + 1 byte: schrijven lukt', await saveToRefWeb({ kind: 'handle', handle }, data, null, true, out), true);
+    const stamp = await out.later;
+    eq('6m de bevestiging van de stempel leest het geschreven doel in stukken van 1 MiB, nooit het hele bestand', [stamp?.settled, slices, whole], [true, [1 << 20, 1], 0]);
+    const other = data.slice();
+    other[other.length - 1] = 67;
+    onDisk = other;
+    const changed: StampOut = {};
+    await saveToRefWeb({ kind: 'handle', handle }, data, null, true, changed);
+    eq('6m staat er na het schrijven een even grote andere versie, dan geen stempel', [await changed.later, whole], [null, 0]);
   }
 
   // 7. ECHTE filesystemgevallen voor CI, door de echte Tauri-JS-adapter voor zowel tekst als bytes.

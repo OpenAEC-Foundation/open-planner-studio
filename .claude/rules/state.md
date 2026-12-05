@@ -177,9 +177,23 @@ planning) gebruikt die stand; een flagwissel geldt pas vanaf de volgende poging 
 De stop van Automatisch opslaan vervalt zodra `guardedKnownTarget` een
 andere waarde geeft: een vastgelegde eigen opslag of een export die het eigen doel schreef (`settleFingerprintAfterExport`;
 een nieuw object, ook als er intussen nieuw werk is), de flag uit (`setUI` wist het veld) of een onbekende versie;
-daarnaast de bestaande voorwaarden (niet gewijzigd, ander doel). De volgende ronde vergelijkt dan opnieuw. Geen wijzigingstijd: lezen en
-hashen van 11,8 MB kostte in Node 24 ms; wat er van de doelscan overblijft: knownbug 2203. Opslaan als en exports bewaakt
-ze niet. Proef: `check-bewaakte-opslag.ts` (2203 A tot en met G en de gevallen van fixronde 1) en de bestandsaanroepen per
+daarnaast de bestaande voorwaarden (niet gewijzigd, ander doel). De volgende ronde vergelijkt dan opnieuw. Met de flag
+uit leest en hasht de toets altijd (11,8 MB kostte in Node 24 ms); wat er van de doelscan overblijft: knownbug 2203.
+Opslaan als en exports bewaakt ze niet.
+**Stempels** (`src/services/fileAccess/fileStamps.ts`, alleen met de flag `ifcForeignContent`). Een stempel is de
+grootte plus de wijzigtijd: bij een handle `lastModified` van het `File`, bij een pad `stat` met `mtime`, apparaat en
+inode, bij de site de versie. Een wijzigtijd in hele seconden telt pas een tik (`STAMP_TICK_MS`, 2 s) na die tijd, een
+wijzigtijd met milliseconden meteen. Openen hangt de stempel van de gelezen bytes aan de vingerafdruk
+(`fingerprintOfRead`). Na Ctrl+S en Automatisch opslaan bevestigt de app de stempel van het geschreven doel na het
+sluiten, buiten het opslagvenster (`fingerprintPlaced`, `placedOn`): een wijzigtijd met milliseconden binnen het eigen
+schrijven telt zonder lezen; anders vergelijkt hij het doel in stukken van 1 MiB met de geschreven bytes
+(`sourceTargetContentOfFile` bij een handle, `readChunks` bij een pad), nooit het hele doel in één buffer. Begint
+intussen een open-actie (`openStarted`), dan vervalt de bevestiging. Staat dezelfde stempel nog op het doel, dan geeft
+`knownTargetContent` `same` zonder te lezen (`fingerprintStillOn`); tot de bevestiging vergelijkt hij met de geschreven
+bytes (`writtenBytesOf`) in plaats van te hashen. Een doel waarop dit tabblad zelf een gewone planning schreef of las,
+met dezelfde stempel, slaat de doelscan over (`plainTargetAt`, `stillPlainTarget` in `targetRefusal`); ook een IFC-export
+legt zo de stempel van zijn doel vast. Een andere stempel volgt de route van main. Proef: `check-user-file-write.ts`
+(6c tot en met 6m), `check-tabblad-schijfversie.ts`, `check-bewaakte-opslag.ts` en `check-ifc-foreign-target.ts`. Proef: `check-bewaakte-opslag.ts` (2203 A tot en met G en de gevallen van fixronde 1) en de bestandsaanroepen per
 herkomst in `check-ifc-own-file-replace.ts`; het gat tussen toets en plaatsen: knownbug 2069.
 Bronvervanging is geen undo-event en telt niet als inhoudsverschil (`sameIFCSource`, ook voor de recoverydelta).
 `sameIFCSource` vergelijkt per referentie, met één uitzondering: een andere werksoortcatalogus telt alleen als de door

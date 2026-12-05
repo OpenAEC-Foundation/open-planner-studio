@@ -35,7 +35,6 @@ import {
 import { readOpenedTauriPath } from '@/services/fileAccess/tauriBackend';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
 import { userFileTempPath } from '@/services/fileAccess/atomicWrite';
-import { forgetWrittenStampsForTests } from '@/services/fileAccess/fileStamps';
 import { readsAsBytes, type ExportFormat } from '@/services/formatRegistry';
 import type { ExportResult } from '@/state/slices/fileSlice';
 import { readBytesFromRef } from '@/services/fileAccess';
@@ -1522,7 +1521,6 @@ for (const flag of [true, false]) {
     const seen = ipc.calls.slice(from).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
     sameSaveCalls(seen, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], flag);
     assert.equal(overlapped, flag, 'met de flag aan loopt de toets van het doel gelijk op met de lstat van het doel, vóór het schrijven');
-    forgetWrittenStampsForTests();
     assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
     assert.equal(store.getState().isDirty, false);
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag'));
@@ -1536,7 +1534,6 @@ for (const flag of [true, false]) {
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag zonder bekende versie'));
     assert.equal(store.getState().knownTargetFingerprint?.origin ?? null, flag ? 'written' : null);
     const id = store.getState().activeDocumentId;
-    forgetWrittenStampsForTests();
     store.getState().updateTask(task.id, { name: 'Gewone opslag in de sluitvraag' });
     let closed = false;
     const fromClose = ipc.calls.length;

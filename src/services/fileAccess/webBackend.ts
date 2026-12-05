@@ -2,6 +2,7 @@ import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseB
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
 import { bytesReadFrom, handleStamp, placedOn, type StampOut } from './fileStamps';
+import { sourceTargetContentOfFile } from './sourceTargetContent';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -256,7 +257,7 @@ function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: 
   let file: File | undefined;
   placedOn(out, {
     stamp: async () => handleStamp(file = await handle.getFile()),
-    bytes: async () => new Uint8Array(await (file ?? await handle.getFile()).arrayBuffer()),
+    holds: async expected => await sourceTargetContentOfFile(file ?? await handle.getFile(), expected) === 'same',
     ...(out.from === undefined ? {} : { writtenBetween: { from: out.from, to: Date.now() } }),
   }, data);
 }

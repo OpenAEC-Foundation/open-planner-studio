@@ -403,7 +403,9 @@ volgende gewone verzoek een verse worker starten, zolang de gewone route nog bes
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
-rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
+rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. Een start- of rekentijd telt alleen als verlopen
+wanneer de timer hoogstens 250 ms te laat afging (`MAIN_THREAD_BUSY_MS` in `workerTransport.ts`); was de hoofdthread
+langer bezet, bijvoorbeeld met een lange lezing bij openen, dan begint de wachttijd opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`

@@ -27,7 +27,7 @@ export interface StampOut {
 
 export interface WrittenTarget {
   stamp(): Promise<FileStamp | null>;
-  bytes(): Promise<Uint8Array>;
+  holds(expected: Uint8Array): Promise<boolean>;
   readonly writtenBetween?: { readonly from: number; readonly to: number };
 }
 
@@ -136,9 +136,6 @@ export function writtenBytesOf(fingerprint: TargetFingerprint): Uint8Array | und
   return bytes;
 }
 
-const pendingWrittenStamps = new Set<Promise<unknown>>();
-let writtenStampGeneration = 0;
-
 const idle = () => new Promise<void>(resolve => {
   if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: STAMP_TICK_MS });
   else resolve();
@@ -153,9 +150,9 @@ export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
   return true;
 };
 
-async function confirmWritten(target: WrittenTarget, written: Uint8Array | string, generation: number): Promise<FileStamp | null> {
+async function confirmWritten(target: WrittenTarget, written: Uint8Array | string): Promise<FileStamp | null> {
   const opens = opensStarted;
-  const quiet = () => generation === writtenStampGeneration && opens === opensStarted;
+  const quiet = () => opens === opensStarted;
   let stamp = await target.stamp();
   if (stamp?.at == null) return null;
   const ownWrite = target.writtenBetween;
@@ -171,7 +168,7 @@ async function confirmWritten(target: WrittenTarget, written: Uint8Array | strin
   }
   const ours = typeof written === 'string' ? new TextEncoder().encode(written) : written;
   if (!stamp?.settled || stamp.size !== ours.byteLength || !quiet()) return null;
-  return sameBytes(await target.bytes(), ours) && quiet() ? stamp : null;
+  return await target.holds(ours) && quiet() ? stamp : null;
 }
 
 const writtenLength = (written: Uint8Array | string): number =>
@@ -183,18 +180,7 @@ export function placedOn(out: StampOut, target: WrittenTarget, written: Uint8Arr
 }
 
 function stampOfWritten(target: WrittenTarget, written: Uint8Array | string): Promise<FileStamp | null> {
-  const confirmed = confirmWritten(target, written, writtenStampGeneration).catch(() => null);
-  pendingWrittenStamps.add(confirmed);
-  void confirmed.then(() => pendingWrittenStamps.delete(confirmed));
-  return confirmed;
-}
-
-export async function writtenStampsSettled(): Promise<void> {
-  while (pendingWrittenStamps.size > 0) await Promise.all([...pendingWrittenStamps]);
-}
-
-export function forgetWrittenStampsForTests(): void {
-  writtenStampGeneration++;
+  return confirmWritten(target, written).catch(() => null);
 }
 
 export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): boolean {

@@ -15,7 +15,7 @@
 //   5. fixronde 2 (review van #864, ronde 2): de app leest het gekozen bestaande doel zelf. Een IFC met een gebouwmodel
 //      krijgt geen planning eroverheen: na herstel ook een gewijzigde modelversie (Sol: één ander byte, een extra
 //      commentaarregel), een modelbestand dat niet open is, en bij AutoSave (twee documenten, één doel: model intact, A
-import { writtenStampsSettled } from '@/services/fileAccess/fileStamps';
+import { mayBePlainTarget } from '@/services/fileAccess/fileStamps';
 //      gewijzigd, precies één melding, geen nieuwe poging). Een bestaand CSV, een eigen IFC en een doel dat de app niet
 //      kan lezen, mogen. Per route (handle, Tauri-pad via plugin-fs `read`, site) en voor de dev-bridge; met de flag uit
 //      geen inhoudscontrole;
@@ -58,7 +58,7 @@ import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
 import { checkVoltooid } from './checkKit';
-import { settledAfterOpen } from './scanNaOpenen';
+import { settledAfterOpen, until } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1122,9 +1122,11 @@ async function main(): Promise<void> {
       eq('stempel, Tauri: de export vraagt geen stempel van het eigen hulpbestand',
         [renameAt >= 0, exportCalls.filter(c => c.command === 'plugin:fs|stat' && c.path?.endsWith('.ops-save.tmp')).length], [true, 0]);
       utimesSync(exportPath, new Date(Date.UTC(2026, 0, 4)), new Date(Date.UTC(2026, 0, 4)));
-      await writtenStampsSettled();
-      eq('stempel, Tauri: met wijzigtijden in hele seconden bevestigen een stat direct na de plaatsing, een stat een tik later en een lezing van het doel de stempel',
-        ipc.calls.slice(firstExportAt + renameAt + 1).filter(c => c.path === exportPath).map(c => c.command), ['plugin:fs|stat', 'plugin:fs|stat', 'plugin:fs|read_file']);
+      await until(() => mayBePlainTarget({ kind: 'path', path: exportPath }), 'de export is als eigen gewone planning bevestigd');
+      const confirmCalls = ipc.calls.slice(firstExportAt + renameAt + 1);
+      eq('stempel, Tauri: met wijzigtijden in hele seconden bevestigen een stat direct na de plaatsing, een stat een tik later en een lezing van het doel in stukken van 1 MiB de stempel',
+        [confirmCalls.filter(c => c.path === exportPath).map(c => c.command), confirmCalls.some(c => c.command === 'plugin:fs|read'), confirmCalls.some(c => c.command === 'plugin:fs|read_file')],
+        [['plugin:fs|stat', 'plugin:fs|stat', 'plugin:fs|open'], true, false]);
       from = ipc.bytesRead();
       S().addTask({ name: 'Werk voor de tweede export' });
       const second = await S().exportAs('ifc');

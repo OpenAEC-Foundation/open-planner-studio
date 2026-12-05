@@ -30,8 +30,8 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
-import { settledAfterOpen } from './scanNaOpenen';
-import { STAMP_TICK_MS, writtenStampsSettled } from '@/services/fileAccess/fileStamps';
+import { settledAfterOpen, until } from './scanNaOpenen';
+import { STAMP_TICK_MS, writtenBytesOf } from '@/services/fileAccess/fileStamps';
 
 installDeterminism();
 await loadStore();
@@ -66,6 +66,10 @@ const known = (store: Store, id?: string) => {
   return fingerprint && { sha256: fingerprint.sha256, byteLength: fingerprint.byteLength };
 };
 const origin = (store: Store, id?: string) => fingerprintOf(store, id)?.origin ?? null;
+const writtenStampConfirmed = (store: Store) => until(() => {
+  const fingerprint = fingerprintOf(store);
+  return !!fingerprint && writtenBytesOf(fingerprint) === undefined;
+}, 'de stempel van het geschreven bestand is bevestigd');
 async function digestsOf<T>(path: string, run: () => Promise<T>): Promise<{ result: T; digests: { sha256: string; onDisk: boolean }[] }> {
   const subtle = globalThis.crypto.subtle, digest = subtle.digest;
   const digests: { sha256: string; onDisk: boolean }[] = [];
@@ -1581,7 +1585,7 @@ for (const route of ['pad', 'handle'] as const) {
       edit(own.store);
       assert.equal(await ctrlS(own.store), true);
       own.aged();
-      await writtenStampsSettled();
+      await writtenStampConfirmed(own.store);
       const before = own.contentReads();
       own.beforeNextWrite();
       edit(own.store);
@@ -1637,14 +1641,14 @@ for (const route of ['pad', 'handle'] as const) {
         own.granule(null);
         edit(own.store);
         assert.equal(await ctrlS(own.store), true);
-        await writtenStampsSettled();
+        await writtenStampConfirmed(own.store);
         const before = own.contentReads();
         own.beforeNextWrite();
         edit(own.store);
         assert.equal(await ctrlS(own.store), true);
         assert.equal(own.readsUpToWrite() - before, 0, 'binnen de tik leest de toets het doel niet');
         assert.deepEqual(known(own.store), own.now());
-        await writtenStampsSettled();
+        await writtenStampConfirmed(own.store);
         const other = otherPlainBytes();
         own.put(other);
         edit(own.store);
@@ -1690,7 +1694,7 @@ for (const route of ['pad', 'handle'] as const) {
       edit(own.store);
       await controller.flush();
       own.aged();
-      await writtenStampsSettled();
+      await writtenStampConfirmed(own.store);
       const before = own.contentReads();
       own.beforeNextWrite();
       edit(own.store);

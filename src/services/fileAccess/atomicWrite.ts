@@ -5,6 +5,7 @@ import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './index';
 import { pathStamp, placedOn, type FileStamp, type StampOut } from './fileStamps';
+import { compareTargetChunks, readChunks } from './sourceTargetContent';
 
 export interface AtomicWriteFs {
   writeTextFile(path: string, text: string): Promise<void>;
@@ -68,7 +69,7 @@ export interface UserFileFs<D> {
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   stamp?(path: string): Promise<FileStamp | null>;
-  read?(path: string): Promise<Uint8Array>;
+  holds?(path: string, expected: Uint8Array): Promise<boolean>;
 }
 
 export class OwnFileWriteError extends Error {
@@ -131,8 +132,8 @@ export async function replaceUserFile<D extends FileData>(
     await fs.write(path, data);
     return true;
   }
-  const { stamp, read } = fs;
-  if (stampOut && stamp && read) placedOn(stampOut, { stamp: () => stamp(path), bytes: () => read(path) }, data);
+  const { stamp, holds } = fs;
+  if (stampOut && stamp && holds) placedOn(stampOut, { stamp: () => stamp(path), holds: expected => holds(path, expected) }, data);
   return true;
 }
 
@@ -155,7 +156,14 @@ export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, o
     rename: (a, b) => fs.rename(a, b),
     remove: p => fs.remove(p),
     stamp: async p => pathStamp(await fs.stat(p)),
-    read: p => fs.readFile(p),
+    holds: async (p, expected) => {
+      const file = await fs.open(p, { read: true });
+      try {
+        return await compareTargetChunks(readChunks(buffer => file.read(buffer)), expected) === 'same';
+      } finally {
+        await file.close().catch(() => { });
+      }
+    },
   };
 }
 

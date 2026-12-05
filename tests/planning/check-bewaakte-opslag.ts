@@ -15,7 +15,7 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { fakeScanWorker } from './fakeScanWorker';
 import { checkVoltooid } from './checkKit';
 import { settledAfterOpen } from './scanNaOpenen';
-import { placedOn, type FileStamp, type StampOut } from '@/services/fileAccess/fileStamps';
+import { placedOn, sameBytes, type FileStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 
 installDeterminism();
 await loadStore();
@@ -99,6 +99,7 @@ class CountedFile extends File {
   override arrayBuffer() { countRead(this.name); return super.arrayBuffer(); }
   override text() { countRead(this.name); return super.text(); }
   override stream() { countRead(this.name); return super.stream(); }
+  override slice(start?: number, end?: number, type?: string) { if (!start) countRead(this.name); return super.slice(start, end, type); }
 }
 let onSameEntry: (() => void) | null = null;
 let closeHeld: { reached: () => void; release: Promise<void>; fails: boolean; parts?: unknown[] } | null = null;
@@ -1230,7 +1231,7 @@ await check('na het schrijven: een fijne stempel binnen het eigen schrijven bind
     let reads = 0;
     const stamp: FileStamp = { size: disk.byteLength, key: `proef:${disk.byteLength}:${at}`, at, settled: at % 1000 !== 0 || at <= Date.now() - 2000 };
     const out: StampOut = {};
-    placedOn(out, { stamp: async () => stamp, bytes: async () => { reads++; return disk; }, ...(between ? { writtenBetween: between } : {}) }, written);
+    placedOn(out, { stamp: async () => stamp, holds: async expected => { reads++; return sameBytes(disk, expected); }, ...(between ? { writtenBetween: between } : {}) }, written);
     return { bound: (await out.later) !== null, reads };
   };
   const window = { from: now - 20, to: now + 20 };
