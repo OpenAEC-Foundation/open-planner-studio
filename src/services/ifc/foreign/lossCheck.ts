@@ -119,7 +119,7 @@ import type { MergePhase2Kind } from './mergeWriter';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
-import { stepTextCoding } from '../stepTextCoding';
+import { foreignSourceTextCoding } from '../stepTextCoding';
 
 /** Een regel van de writer, ontleed. */
 export interface OutLine {
@@ -266,7 +266,7 @@ export function pristineFromScan(scan: ForeignScanResult, bytes: Uint8Array,
   unusedAssignmentKeysOut?: Map<string, string[]>, taskTimeReadingsOut?: Map<string, TaskTimeReading>): Promise<ImportResult> {
   const text = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   return readIFCWithXerReconstruction(text, {}, {
-    ...readerOptions(scan), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut, stepTextCoding: stepTextCoding(bytes), textReadings: false,
+    ...readerOptions(scan), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut, stepTextCoding: foreignSourceTextCoding(bytes), textReadings: false,
   });
 }
 

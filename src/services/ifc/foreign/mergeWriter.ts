@@ -92,7 +92,7 @@ import {
   SECOND_FORMS, indexView, linesView, ownGroupMembers, ownGroupTrees, restoredOwnGroupDifference, restoredOwnSlots, type RestoredOwnSlots,
 } from './ownGroups';
 import type { ImportResult } from '@/services/importTypes';
-import { stepTextCoding } from '../stepTextCoding';
+import { foreignSourceTextCoding } from '../stepTextCoding';
 
 /** De gevallen waarin de writer zonder fase 2 niet veilig kan schrijven. */
 export type MergePhase2Kind =
@@ -1855,7 +1855,7 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
   const skip = (i: number) => cls.classes[i] === 4 && i !== scan.projectContext && !alsoRead.has(i);
   const bytes = concatParts(assemble(source, index, cls, block.map(line => line.text), skip, edits, new Map(), appended));
   return readIFCWithXerReconstruction(new TextDecoder('utf-8').decode(bytes), {}, {
-    planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP, stepTextCoding: stepTextCoding(source.bytes), textReadings: false,
+    planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP, stepTextCoding: foreignSourceTextCoding(source.bytes), textReadings: false,
   });
 }
 

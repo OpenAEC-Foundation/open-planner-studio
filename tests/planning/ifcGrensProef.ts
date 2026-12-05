@@ -138,9 +138,15 @@ if (mode === 'web') {
   eq('gemengd: alleen eigen stukken (P)', scan.ok ? scan.counts.C + scan.counts.A + scan.counts.V : 'scanfout', 0);
   const plain = await open(mixed, 'gemengd.ifc');
   const names = (store: Store) => store.getState().tasks.map(t => t.name);
-  eq('gemengd boven de drempel: opent met bron en zonder waarschuwing, de naam van OPS 0.1 leest als gewone STEP',
+  const READINGS_KEY = 'notifications.ifcTextReadings';
+  const readings = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === READINGS_KEY);
+  eq('gemengd boven de drempel: opent met bron, de naam van OPS 0.1 leest als gewone STEP, één melding met de vier afwijkende teksten (besluit 5)',
     [plain.getState().ifcSource?.sha256 ?? null, plain.getState().tasks.length, names(plain).filter(n => n === decoded).length, notices(plain)],
-    [sha(mixed), 20, 1, []]);
+    [sha(mixed), 20, 1, [[READINGS_KEY, { count: 4 }]]]);
+  const lines = readings(plain)[0]?.detailLines?.map(l => l.params as { record: string; standard: string; literal: string }) ?? [];
+  eq('gemengd: de melding noemt vier teksten, waaronder de taaknaam met beide lezingen',
+    [lines.length, lines.some(l => l.standard === decoded && l.literal === encoded)], [4, true]);
+  const openNotice = readings(plain)[0];
   let written = '';
   // De webroute kiest de bestandskiezer alleen als `showOpenFilePicker` bestaat (`hasFSA`).
   Reflect.set(window, 'showOpenFilePicker', async () => []);
@@ -154,7 +160,8 @@ if (mode === 'web') {
     }),
   }));
   await plain.getState().saveFileAs();
-  eq('gemengd: Opslaan als zonder melding', notices(plain), []);
+  eq('gemengd: Opslaan als geeft geen nieuwe melding; alleen die van het openen staat er', [notices(plain), readings(plain)[0] === openNotice],
+    [[[READINGS_KEY, { count: 4 }]], true]);
   const reopened = await open(enc.encode(written), 'kopie.ifc');
   eq('gemengd: na Opslaan als en heropenen dezelfde taaknamen', names(reopened), names(plain));
   eq('gemengd: de heropende kopie draagt dezelfde naam', [written.length > 0, names(reopened).includes(decoded)], [true, true]);

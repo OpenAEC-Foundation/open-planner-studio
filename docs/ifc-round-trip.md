@@ -659,15 +659,23 @@ de terugval en de doelcontrole gebruiken dezelfde uitkomst):
 3. `ops-0.1` als er een OPS 0.1-kop is, precies één applicatie telt (de 0.1) en de letterlijke lezing geen type uit het
    gebouwmodel (`IFC_BUILDING_MODEL_TYPES`) als code ziet. Anders `gemengd`.
 
-Een puur 0.1-bestand krijgt in de bytes-route nooit een `ifcSource`: het opent via de gewone lezer (terugval `ops-0.1`),
-de scan draait op de omgezette bytes (`standardStepBytes`), en ziet die een vreemd deel of weigert hij, dan weigert
-openen met de flag getypeerd. Zonder flag opent het zoals op main. De merge en de verliescontrole zien zo alleen
-gewone STEP.
+4. Met de flag draait de bytes-route daarna de vreemd-deelscan op de omgezette bytes (`standardStepBytes`). OPS 0.1
+   schreef nooit een record van een ander programma; ziet de scan een vreemd deel (C, A of V), dan is het bestand niet
+   puur en wordt het `gemengd` (`foreignSourceTextCoding`): de lezer leest volgens de norm en meldt de afwijkende
+   teksten, en de merge en de verliescontrole lezen de bron en hun uitvoer zo ook. Weigert die scan, dan weigert openen
+   getypeerd (terugval `scanner`).
+
+Een puur 0.1-bestand zonder vreemd deel krijgt met de flag een `ifcSource` zonder vreemd deel, zoals op main (scan op
+de oorspronkelijke bytes); de lezer leest het letterlijk, en opslaan gaat door de gewone writer. Weigert alleen die
+scan op de oorspronkelijke bytes, of ziet hij er een vreemd deel waar de omgezette bytes er geen hebben, dan opent het
+zonder bron via de gewone lezer (terugval `ops-0.1`). Zonder flag is er geen scan en opent elk 0.1-bestand zoals op
+main: letterlijk.
 
 **Twijfelgevallen, elk als geval in `check-ifc-tekstcodering.ts`:**
 
-- Een record van een ander programma zonder eigen `IFCAPPLICATION` (bijv. een losse pset) laat het bestand `ops-0.1`;
-  zijn tekst leest letterlijk. Alleen een gebouwmodeltype maakt zo'n bestand `gemengd`.
+- Een record van een ander programma zonder eigen `IFCAPPLICATION` (bijv. een pset van Bonsai) laat de indeling zelf
+  `ops-0.1`: zonder scan is het in het bestand niet te onderscheiden van een eigen record. Met de flag ziet de scan het
+  als vreemd deel en wordt het bestand `gemengd`; zonder flag leest het letterlijk, zoals main.
 - Een `IFCAPPLICATION` die alleen in commentaar of in een tekst staat, telt niet.
 - Een `IFCAPPLICATION` die alleen in de letterlijke lezing code is (achter `'C:\S\'`, dat in de norm de string niet
   sluit), telt wel: `gemengd`.

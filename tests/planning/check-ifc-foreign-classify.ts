@@ -38,7 +38,7 @@ import {
 } from '@/services/ifc/foreign/classify';
 import { scanForeign, foreignScanFrom } from '@/services/ifc/foreign/foreignScan';
 import { readIFC } from '@/services/ifc/ifcReader';
-import { IfcForeignOpenError, readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
+import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
 import { PER_TASK_PSETS, PSET } from '@/services/ifc/ifcPsets';
 import { recognizeOldOwnHeader } from '@/services/ifc/oldOwnHeader';
@@ -481,9 +481,6 @@ const ROUTE_REFUSED: Record<string, string> = {
   'model-ifc2x3.ifc': 'IFC2X3 met een model: de huidige route met de modelweigering (§4.11)',
 };
 
-const ROUTE_OPS_01 = new Set(['council/r4-k2.ifc', 'council/r5-prop.ifc', 'council/r6sol-dynamisch-OPS_ActivityCodes.ifc',
-  'council/r6sol-dynamisch-OPS_Assignments.ifc']);
-
 /** Eigen bestanden die de scanner bewust weigert (knownbug 1049: de gewone route opent ze dan, zoals main). */
 const SCANNER_REFUSED: Record<string, string> = {
   // #870, ronde 8: de echte uitvoer van de writer van v2026.7.12 met `O'Hara Tower` (een kapotte kop).
@@ -663,9 +660,6 @@ for (const path of corpusFiles) {
   const refused = ROUTE_REFUSED[name];
   if (refused) {
     ok(`${label}: de bytes-route weigert (${refused})`, route instanceof Error && route.message.includes('building model'));
-  } else if (ROUTE_OPS_01.has(name)) {
-    ok(`${label}: puur OPS 0.1 met een vreemd deel zonder eigen applicatie; de bytes-route weigert getypeerd (besluit 5)`,
-      route instanceof IfcForeignOpenError && route.fallback.kind === 'ops-0.1');
   } else if (route instanceof Error) {
     ok(`${label}: de bytes-route opent (${route.message.slice(0, 80)})`, false);
   } else {

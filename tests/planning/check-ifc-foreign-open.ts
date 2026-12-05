@@ -23,7 +23,6 @@ import { fakeScanWorker, fakeScanWorkerStats, type FakeScanWorkerMode } from './
 import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRow } from './ifcOudeKopVergelijking';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
-import { stepTextCoding } from '@/services/ifc/stepTextCoding';
 import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
@@ -165,7 +164,7 @@ async function main(): Promise<void> {
         continue;
       }
       eq(`${label}: alle taken en juiste naam`, [state.tasks.length, state.project.name], [20, name]);
-      if (flagOn) ok(`${label}: met wand een bron met vreemd deel, puur 0.1 zonder bron (besluit 5)`, wall ? !!state.ifcSource?.foreign : !state.ifcSource);
+      if (flagOn) ok(`${label}: bytes-route zonder terugval`, !!state.ifcSource && state.ifcSource.foreign === wall);
       // Onafhankelijke controle: dezelfde DATA onder een correct gequote kop via de gewone app-route.
       const escaped = oudeKop(...fields.map(f => f.replace(/'/g, "''")) as [string, string, string]);
       const controlText = escaped + text.slice(oudeKop(...fields).length);
@@ -247,15 +246,6 @@ async function main(): Promise<void> {
       ...[false, true].flatMap(unicode => ['wand-tweede-sectie', 'vreemde-property'].map(kind => `grens-${unicode}-1-${kind}`)),
     ]);
     eq('E6 oude koppentabel: ieder vastgelegd geval bestaat', [...scannerRefusals].filter(name => !rows.some(row => row.name === name)), []);
-    const ops01Refusals = new Set([false, true].flatMap(unicode => [-1, 0].map(n => `grens-${unicode}-${n}-vreemde-property`)));
-    eq('besluit 5 oude koppentabel: ieder vastgelegd geval bestaat', [...ops01Refusals].filter(name => !rows.some(row => row.name === name)), []);
-    for (const row of rows.filter(row => ops01Refusals.has(row.name))) {
-      const on = row.routes.find(route => route.flag)!;
-      eq(`besluit 5 ${row.name}: puur 0.1 met een vreemde property weigert met de flag vóór activatie, nul writes en bron intact`,
-        [on.opened, on.tasks, on.writes, on.saveAsWrites, on.intact, on.saveAsSourceIntact,
-          (on.notices as Array<{ detail?: string }>).map(n => n.detail)],
-        [false, 0, [], [], true, true, ['IFC open refused: unsafe ops-0.1 fallback']]);
-    }
     for (const row of rows.filter(row => scannerRefusals.has(row.name))) {
       eq(`E6 ${row.name}: beide vaste instellingen`, row.routes.map(route => route.flag), [false, true]);
       const on = row.routes.find(route => route.flag)!;
@@ -273,7 +263,7 @@ async function main(): Promise<void> {
     }
     // Alleen de hierboven exact getoetste flag-aan-route heeft een nieuw beleid. Alle flag-uit-rijen blijven in de
     // bestaande byte-/payloadvergelijking, en alle andere flag-aan-rijen houden de oorspronkelijke drie strenge eisen.
-    const comparable = (rows: OldHeaderRow[]) => rows.map(row => scannerRefusals.has(row.name) || ops01Refusals.has(row.name)
+    const comparable = (rows: OldHeaderRow[]) => rows.map(row => scannerRefusals.has(row.name)
       ? { ...row, routes: row.routes.filter(route => !route.flag) } : row);
     const table = compareOldHeaderTable(comparable(reference.rows), comparable(rows));
 
@@ -430,11 +420,13 @@ async function main(): Promise<void> {
       [all.tasks.length - 1, false]);
   }
 
+  // Oude ruwe OPS-kop: de bytes-route krijgt nu een bron, zonder terugval, met dezelfde planning/opslag als main.
   {
     const bytes = fileBytes('tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc');
     const detail = await readIfcBytesDetailed(bytes, {}, { createWorker: () => null });
-    eq('oude kop: puur 0.1, de terugval van besluit 5 op de gewone lezer', detail.fallback, { kind: 'ops-0.1' });
-    eq('oude kop: zonder bron', detail.result.ifcSource, undefined);
+    eq('oude kop: geen scannerterugval meer', detail.fallback, undefined);
+    ok('oude kop: oorspronkelijke bytes in ifcSource', detail.result.ifcSource?.bytes === bytes);
+    eq('oude kop: geen vreemd deel zonder toevoeging', detail.result.ifcSource?.foreign, false);
     const withWall = enc.encode(dec(bytes).replace('ENDSEC;\nEND-ISO-10303-21;',
       "#999999=IFCWALL('0abcdefghijkmnopqrstuv',$,'Wand',$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;"));
     const wallOn = await open(true, 'oude-kop-wand.ifc', withWall);
@@ -451,9 +443,9 @@ async function main(): Promise<void> {
   const OWN_FOREIGN: Record<string, { opensWithoutFlag: boolean }> = {
     'tests/planning/fixtures/werkdag-einde-tussenwaarde.ifc': { opensWithoutFlag: true },
     'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc': { opensWithoutFlag: false },
+    'tests/planning/fixtures/oude-tags/main-df9eafc7d-woongebouw-nieuwbouw.ifc': { opensWithoutFlag: true },
+    'tests/planning/fixtures/oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc': { opensWithoutFlag: true },
   };
-  const OPS_01_FOREIGN = new Set(['tests/planning/fixtures/oude-tags/main-df9eafc7d-woongebouw-nieuwbouw.ifc',
-    'tests/planning/fixtures/oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc']);
   const listIfc = (dir: string, recursive = false): string[] => readdirSync(join(ROOT, dir)).sort().flatMap((n) => {
     const pad = `${dir}/${n}`;
     if (statSync(join(ROOT, pad)).isDirectory()) return recursive ? listIfc(pad, true) : [];
@@ -469,12 +461,6 @@ async function main(): Promise<void> {
     const on = await open(true, name, bytes);
     const foreign = OWN_FOREIGN[pad];
     const src = on.getState().ifcSource;
-    if (OPS_01_FOREIGN.has(pad)) {
-      ownForeign++;
-      eq(`${pad}: puur 0.1 met een vreemd deel: met flag geweigerd, zonder flag geopend (besluit 5)`,
-        [opened(on, name), on.getState().ui.notifications.map(n => n.messageKey), opened(off, name)], [false, ['notifications.ifcForeignOpenUnsafe'], true]);
-      continue;
-    }
     if (foreign) {
       ownForeign++;
       ok(`${pad}: met flag geopend, met een vreemd deel en opslaan geweigerd`, opened(on, name) && src?.foreign === true && ifcSaveBlocked(on.getState()));
@@ -488,8 +474,7 @@ async function main(): Promise<void> {
     eq(`${pad}: meldingen met en zonder flag`, notices(on), notices(off));
     if (!opened(off, name)) continue;
     // Ook v2026.7.12 O'Hara krijgt nu een bron: de smalle kopherkenning verandert de planning/opslag niet.
-    if (stepTextCoding(bytes) === 'ops-0.1') eq(`${pad}: puur 0.1, met flag geen bron (besluit 5)`, src, null);
-    else ok(`${pad}: met flag een bron zonder vreemd deel`, src !== null && src.foreign === false && src.foreignObjectCount === 0 && !src.buildingModel);
+    ok(`${pad}: met flag een bron zonder vreemd deel`, src !== null && src.foreign === false && src.foreignObjectCount === 0 && !src.buildingModel);
     ok(`${pad}: met flag opslaan toegestaan`, !ifcSaveBlocked(on.getState()));
     eq(`${pad}: zonder flag geen bron`, off.getState().ifcSource, null);
     const a = saved(on);

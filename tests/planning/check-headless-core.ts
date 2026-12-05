@@ -871,8 +871,8 @@ async function main(): Promise<void> {
         pinned++;
       }
     }
-    ok('18 de bytes-route bewaart nergens een vreemd deel: de twee oude woongebouw-bestanden zijn puur 0.1, lezen letterlijk en weigeren het schrijven zoals main',
-      kept === 0, String(kept));
+    ok('18 de bytes-route bewaart alleen bij de twee oude woongebouw-bestanden, waar de scan een vreemd deel ziet (dus gemengd, besluit 5) en main het schrijven weigert, in elke vorm',
+      kept === 2 * forms.length, String(kept));
     ok('18 de regel is gepind op het hele corpus', pinned === corpus.length * forms.length && pinned >= 130, String(pinned));
   }
 

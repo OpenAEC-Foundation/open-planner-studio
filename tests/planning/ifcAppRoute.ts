@@ -145,11 +145,7 @@ export function withoutModel(rel: string, src: string): string {
 }
 /** De gewone opslag van het bestand zonder model: openen via de app, een dag langer, F5, `writeIFC`. */
 export async function plainSaveAfterF5(bare: Uint8Array): Promise<string> {
-  const { IfcForeignOpenError } = await import('@/services/ifc/foreign/ifcBytesRoute');
-  const { store, snapshot } = await openInStore(bare).catch(async (error: unknown) => {
-    if (error instanceof IfcForeignOpenError && error.fallback.kind === 'ops-0.1') return openInStore(bare, 'bron.ifc', { ifcForeignContent: false });
-    throw error;
-  });
+  const { store, snapshot } = await openInStore(bare);
   const { ifcSource: _source, ...d } = snapshot(store);
   const input = await lengthen(structuredClone(d) as WriteIFCInput, lengthenedTask(d).id);
   return writeIFC(await recalculated(input));

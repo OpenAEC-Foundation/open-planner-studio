@@ -333,7 +333,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `ifcWriter`/`ifcReader`, or it is gone after saving. CSV/MSPDI/P6/`.mpp`/`.xer` are adapters. The file schema is
   per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Text is read with
   one rule per file (owner decision 5, 2026-12-05; `stepTextCoding`): a file only OPS 0.1 wrote reads literally,
-  as main did; OPS 0.2 and other programs read as standard STEP; a mixed file reads as standard STEP and reports
+  as main did (with the flag on, a foreign part found by the scan makes it mixed); OPS 0.2 and other programs read as standard STEP; a mixed file reads as standard STEP and reports
   every text whose two readings differ (`ifcTextReadings`, core warning `OPS_01_TEXT_AMBIGUOUS`). Route:
   `docs/ifc-round-trip.md`; depth in the `tauri-ifc` rule.
 - **IFCX behind the flag `ifcx` (#804 phase 3, F3-4).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,

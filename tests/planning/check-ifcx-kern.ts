@@ -18,7 +18,7 @@ import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
 import { HEADER_VALUE } from '@/services/ifc/ifcx/ownAttributes';
-import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
+import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
 import { IDENTITY_KINDS, intendedGlobalIds, type PlanningModel } from '@/services/ifc/ifcx/identity';
 import { unsupportedContent } from '@/services/ifc/ifcx/unsupportedContent';
 import { TASK_TIME_FIELDS } from '@/services/ifc/ifcx/fields/taskFields';
@@ -438,6 +438,7 @@ test('R1 volledig: elk veld dat de STEP-lezer naast het model teruggeeft, is ing
     assert.ok(carried.has(key as never), `${key} hoort bij een node`);
   }
   assert.deepEqual(LOAD_BOUNDARY_MODEL_KEYS, ['milestonesAtDayEnd'], 'de laadgrens verbruikt de hint; de planning van het bestand heeft haar niet');
+  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
   for (const input of [d7Plan(), maximalPlan()]) assert.ok(!('milestonesAtDayEnd' in readIfcx(encode(writeIfcx(input, CLOCK)))));
 });
 

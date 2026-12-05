@@ -113,7 +113,7 @@ for (const foreign of FLAGS) {
   await check(`ronde 15: v2026.7.7 met een netwerkpad en C:\\S\\, flag ${flagName(foreign)}: openen, hernoemen, Opslaan als en heropenen houden de tekst`, async () => {
     const opened = await open(encode(RONDE_15), foreign);
     assert.deepEqual([descriptionOf(opened, 'Bomen beschermen'), descriptionOf(opened, 'Start bouw')], [SHARE, PAD_S], 'na openen: letterlijk');
-    assert(!opened.store.getState().ifcSource, 'een puur 0.1-bestand krijgt geen bron');
+    assert.equal(opened.store.getState().ifcSource?.foreign ?? null, foreign ? false : null, 'met de flag een bron zonder vreemd deel, zoals main');
     assert.deepEqual(readingNotices(opened), [], 'geen melding');
     const id = opened.store.getState().tasks.find(t => t.name === 'Bomen beschermen')!.id;
     opened.store.getState().updateTask(id, { name: 'Bomen beschermen R' });
@@ -217,7 +217,7 @@ await check('ronde 14: de terugval te-groot leest het pure 0.1-bestand letterlij
   assert.equal(mixed.fallback?.kind, 'te-groot');
   assert.deepEqual([mixed.result.tasks.find(t => t.name === 'Bomen beschermen')?.description, mixed.result.ifcTextReadings], [SHARE_STANDARD, WANT_READINGS]);
   const direct = await readIfcBytesDetailed(encode(RONDE_15));
-  assert.deepEqual([direct.fallback?.kind, direct.result.tasks.find(t => t.name === 'Bomen beschermen')?.description], ['ops-0.1', SHARE]);
+  assert.deepEqual([direct.fallback, direct.result.ifcSource?.foreign, direct.result.tasks.find(t => t.name === 'Bomen beschermen')?.description], [undefined, false, SHARE]);
 });
 
 const GROOT_ID = withLines(RONDE_15, ["#2147483648=IFCORGANIZATION($,'Losse organisatie',$,$,$);"]);
@@ -243,6 +243,25 @@ for (const foreign of FLAGS) {
     for (const flag of FLAGS) assert.equal(descriptionOf(await open(saved, flag), 'Bomen beschermen'), SHARE_STANDARD, `heropend met de flag ${flagName(flag)}`);
   });
 }
+
+const VREEMDE_PSET = withLines(RONDE_15_SHARE, ["#9001=IFCPROPERTYSINGLEVALUE('Bron',$,IFCLABEL('extern'),$);",
+  "#9002=IFCPROPERTYSET('0bonsaipsetxxxxxxxxxxx',#6,'Bonsai_Extra',$,(#9001));",
+  "#9003=IFCRELDEFINESBYPROPERTIES('0bonsairelxxxxxxxxxxxx',#6,$,$,(#44),#9002);"]);
+await check('besluit 5: 0.1-kop met een vreemde pset zonder applicatie, flag aan: de scan ziet een vreemd deel, dus gemengd: bron, standaard gelezen, #44 in de melding, opslaan en heropenen houden de normlezing', async () => {
+  assert.equal(stepTextCoding(VREEMDE_PSET), 'ops-0.1', 'zonder scan wijst niets in het bestand op een ander programma');
+  const opened = await open(encode(VREEMDE_PSET), true);
+  assert.equal(opened.store.getState().ifcSource?.foreign, true, 'de bytes-route bewaart het vreemde deel');
+  assert.equal(descriptionOf(opened, 'Bomen beschermen'), SHARE_STANDARD);
+  assert.deepEqual(readingNotices(opened).map(n => n.detailLines?.map(l => l.params)), [WANT_READINGS]);
+  opened.store.getState().updateTask(opened.store.getState().tasks.find(t => t.name === 'Bomen beschermen')!.id, { name: 'Bomen beschermen R' });
+  const saved = await saveAs(opened);
+  assert(new TextDecoder().decode(saved).includes("'Bonsai_Extra'"), 'de vreemde pset blijft staan');
+  for (const flag of FLAGS) assert.equal(descriptionOf(await open(saved, flag), 'Bomen beschermen R'), SHARE_STANDARD, `heropend met de flag ${flagName(flag)}`);
+});
+await check('besluit 5: dezelfde 0.1-kop met een vreemde pset, flag uit: geen scan, letterlijk zoals main, geen melding', async () => {
+  const opened = await open(encode(VREEMDE_PSET), false);
+  assert.deepEqual([descriptionOf(opened, 'Bomen beschermen'), readingNotices(opened)], [SHARE, []]);
+});
 
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 if (failed > 0) process.exit(1);

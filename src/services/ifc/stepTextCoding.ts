@@ -6,6 +6,15 @@ import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 
 export type StepTextCoding = 'standaard' | 'ops-0.1' | 'gemengd';
 
+export const readsLiteralText = (coding: StepTextCoding): boolean => coding === 'ops-0.1';
+
+export const listsTextReadings = (coding: StepTextCoding): boolean => coding === 'gemengd';
+
+export function foreignSourceTextCoding(src: StepSource): StepTextCoding {
+  const coding = stepTextCoding(src);
+  return readsLiteralText(coding) ? 'gemengd' : coding;
+}
+
 type StepSource = string | Uint8Array;
 
 const APPLICATION = 'IFCAPPLICATION';
@@ -146,6 +155,6 @@ export function standardStepText(text: string): string {
 }
 
 export function standardStepBytes(bytes: Uint8Array): Uint8Array {
-  if (stepTextCoding(bytes) !== 'ops-0.1') return bytes;
+  if (!readsLiteralText(stepTextCoding(bytes))) return bytes;
   return new TextEncoder().encode(standardStepText(new TextDecoder('utf-8').decode(bytes)));
 }

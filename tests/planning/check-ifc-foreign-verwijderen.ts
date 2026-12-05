@@ -997,11 +997,8 @@ await check('twee of meer vastgelegde 0.2-histories: elk blijft byte-gelijk en v
 await check('een eigen 0.1-bestand met een latere OPS-applicatie: Opslaan met de flag aan, heropenen met de flag uit leest gelijk', async () => {
   for (const rel of TRIAS_FILES) {
     const bare = bareBytes(root, rel);
-    const opened = await openInStore(bare).catch((error: unknown) => {
-      if (error instanceof IfcForeignOpenError && error.fallback.kind === 'ops-0.1') return undefined;
-      throw error;
-    });
-    if (!opened?.store.getState().ifcSource) continue;
+    const opened = await openInStore(bare);
+    if (!opened.store.getState().ifcSource) continue;
     opened.store.getState().setProject({ description: 'Café — test', author: 'José' });
     const want = [opened.store.getState().project.description, opened.store.getState().project.author];
     const prepared = await prepareIfcWrite(cloneDomain(opened.snapshot(opened.store)), opened.store.getState().ifcSource!);

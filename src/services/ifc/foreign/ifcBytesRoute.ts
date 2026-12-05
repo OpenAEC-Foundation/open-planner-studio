@@ -19,7 +19,7 @@ import type { ImportLabels, ImportResult } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar } from '../ifcReader';
-import { standardStepBytes, stepTextCoding, type StepTextCoding } from '../stepTextCoding';
+import { foreignSourceTextCoding, readsLiteralText, standardStepBytes, stepTextCoding, type StepTextCoding } from '../stepTextCoding';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex, type ScanIfcForSave } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
@@ -83,17 +83,17 @@ export async function readIfcBytes(bytes: Uint8Array, labels: ImportLabels = {},
  * geen eigen kopherkenning of reparatie toe. */
 async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
-  knownScan?: ForeignScanOutcome,
+  knownScan?: ForeignScanOutcome, coding?: StepTextCoding,
 ): Promise<IfcBytesRead> {
   const text = new TextDecoder('utf-8').decode(bytes);
-  const textCoding = stepTextCoding(text);
+  const textCoding = coding ?? stepTextCoding(text);
   const result = await readIFCWithXerReconstruction(text, labels, {
     ...xerOptions(opts), stepTextCoding: textCoding,
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
-  const scan = textCoding === 'ops-0.1' ? await runForeignScan(standardStepBytes(bytes), opts) : knownScan ?? await runForeignScan(bytes, opts);
+  const scan = knownScan ?? await runForeignScan(readsLiteralText(textCoding) ? standardStepBytes(bytes) : bytes, opts);
   if (!scan.ok) throw new IfcForeignOpenError(fallback.kind === 'ops-0.1' ? { kind: 'scanner', reason: scan.reason, message: scan.message } : fallback);
   if (scan.counts.C + scan.counts.A + scan.counts.V > 0) throw new IfcForeignOpenError(fallback);
   return { result, fallback };
@@ -110,14 +110,23 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
-  const textCoding = stepTextCoding(bytes);
-  if (textCoding === 'ops-0.1') return currentRoute(bytes, labels, opts, { kind: 'ops-0.1' });
+  let textCoding = stepTextCoding(bytes);
+  let pure: ForeignScanOutcome | undefined;
+  if (readsLiteralText(textCoding)) {
+    pure = await runForeignScan(standardStepBytes(bytes), opts);
+    if (!pure.ok) return currentRoute(bytes, labels, opts, { kind: 'ops-0.1' }, pure, textCoding);
+    if (pure.counts.C + pure.counts.A + pure.counts.V > 0) {
+      textCoding = foreignSourceTextCoding(bytes);
+      pure = undefined;
+    }
+  }
   const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
     && opts.withMergeIndex;
   const receipt = opts.scanIfcForSave && !withComparisonIndex ? await opts.scanIfcForSave(bytes) : undefined;
   const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
   let retained = false;
   try {
+    if (pure && (!scan.ok || scan.counts.C + scan.counts.A + scan.counts.V > 0)) return await currentRoute(bytes, labels, opts, { kind: 'ops-0.1' }, pure, textCoding);
     const read = await readScannedIfc(bytes, scan, labels, opts, textCoding, receipt?.sha256);
     retained = read.result.ifcSource?.foreign === true;
     return read;
@@ -128,14 +137,14 @@ export async function readIfcBytesDetailed(
 
 async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof runForeignScan>>, labels: ImportLabels,
   opts: IfcBytesRouteOptions, textCoding: StepTextCoding, sha256?: string): Promise<IfcBytesRead> {
-  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
+  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding);
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const grammar = readStepGrammar(readerText);
   const schemaName = readFileSchemaName(readerText);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     grammar.releaseInstances();
-    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
+    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, textCoding);
   }
 
   const { C, A, V } = scan.counts;
@@ -149,7 +158,7 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
     ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
-  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
+  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, textCoding);
 
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);

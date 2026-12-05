@@ -29,7 +29,7 @@ import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
-import { stepTextCoding, type StepTextCoding } from './stepTextCoding';
+import { listsTextReadings, readsLiteralText, stepTextCoding, type StepTextCoding } from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
@@ -152,7 +152,7 @@ export function readIFC(
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
   const textCoding = options.stepTextCoding ?? stepTextCoding(content);
-  const literal = textCoding === 'ops-0.1';
+  const literal = readsLiteralText(textCoding);
   const given = options.stepGrammarForContent;
   const grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar?.model) throw buildingModel();
@@ -162,7 +162,7 @@ export function readIFC(
     throw buildingModel();
   }
   if (!literal && content.includes('\\')) decodeEntityStrings(entities);
-  const ifcTextReadings = textCoding === 'gemengd' && options.textReadings !== false ? stepTextReadings(content) : [];
+  const ifcTextReadings = listsTextReadings(textCoding) && options.textReadings !== false ? stepTextReadings(content) : [];
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
     entityMap.set(e.id, e);
