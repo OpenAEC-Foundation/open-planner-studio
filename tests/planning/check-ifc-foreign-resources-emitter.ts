@@ -25,6 +25,7 @@ try {
     define: {
       'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true', 'import.meta.env.MODE': '"production"',
       '__OPS_DEV_INSTANCE__': '"test"', 'import.meta.env.BASE_URL': '"/"', '__OPS_IFC_MERGE_COMPARISON__': 'false',
+      'globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__': 'true',
     },
     plugins: [{
       name: 'ops-resource-emitter-fout',
