@@ -27,6 +27,6 @@ const intent = taskSaveIntent(source.opened!, input);
 assert.equal(intent?.kind, 'resources');
 if (intent?.kind !== 'resources') throw new Error('geen resources-bewerking');
 const proven = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
-assert.equal(await writeVerifiedResources(proven, cached, intent.edit, date), undefined,
+assert.ok(await writeVerifiedResources(proven, cached, intent.edit, date) === undefined,
   'Een kandidaat van een emitter die 91.25 als 90 schrijft, krijgt geen resource-bewijs.');
 console.log('OK resources emitter: de schrijffout die ook de vergelijkingswriter maakt, valt buiten het bewijs');
