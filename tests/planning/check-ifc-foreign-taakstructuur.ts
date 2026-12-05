@@ -38,7 +38,7 @@ const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 const encode = new TextEncoder(), decode = new TextDecoder();
 let workerFixture: { bytes: Uint8Array; taskId: string } | undefined;
 
-for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen', 'verplaatsen'] as const) {
+for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen', 'verplaatsen', 'hoofdniveau'] as const) {
   const data = generateBenchmarkProject(100, { seed: 0x5eed });
   if (scenario === 'inspringen') {
     data.sequences = [];
@@ -68,7 +68,8 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   else if (scenario === 'verwijderen') before.deleteTask(leaf.id);
   else if (scenario === 'inspringen') before.indentTasks([leaf.id]);
   else if (scenario === 'uitspringen') before.outdentTasks([leaf.id]);
-  else before.moveTask(leaf.id, leaf.parentId, 0);
+  else if (scenario === 'verplaatsen') before.moveTask(leaf.id, leaf.parentId, 0);
+  else before.moveTask(before.tasks.filter(t => !t.parentId).at(-1)!.id, null, 0);
   const input = buildWriteIFCInput(store.getState(), 'merge'), opened = source.opened!;
   assert.notDeepEqual(input.tasks, opened.tasks, scenario);
   const guarded = await prepareIfcWrite(input, source);
@@ -112,9 +113,9 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   }
   const placedIndex = new StepIndex({ ...placed, bytes: actual });
   for (let i = 0; i < publicIndex.count; i++) assert.equal(placedIndex.type(i), publicIndex.type(i));
-  if (scenario === 'verplaatsen') {
+  if (scenario === 'verplaatsen' || scenario === 'hoofdniveau') {
     const oldIndex = new StepIndex({ ...cached.data, bytes });
-    const parent = oldIndex.chunkOf(String(source.stepIds[`task:${summary.id}`]));
+    const parent = oldIndex.chunkOf(String(source.stepIds[scenario === 'verplaatsen' ? `task:${summary.id}` : `ws:${opened.project.id}`]));
     const nests = Array.from({ length: oldIndex.inEnd(parent) - oldIndex.inStart(parent) }, (_, i) => oldIndex.inStart(parent) + i)
       .find(ref => oldIndex.inArg(ref) === 4 && oldIndex.type(oldIndex.inSource(ref)) === 'IFCRELNESTS');
     assert.ok(nests !== undefined);
@@ -125,9 +126,10 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
     const previous = row(oldIndex, bytes, group), moved = row(placedIndex, actual, current);
     assert.notEqual(previous, moved);
     const omitted = encode.encode(decode.decode(actual).replace(moved, previous));
-    assert.equal(await matchesPlacedPlanning(placedIndex, actual, opened, input, fast!.prepared.literalCalendarIds), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds), false,
-      'De oude nesten-volgorde mag niet onder het nieuwe structuur-bewijs staan.');
+    const stepIds = fast!.prepared.source.stepIds;
+    assert.equal(await matchesPlacedPlanning(placedIndex, actual, opened, input, fast!.prepared.literalCalendarIds, stepIds), true);
+    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds, stepIds), false,
+      `De oude nesten-volgorde (${scenario}) mag niet onder het nieuwe structuur-bewijs staan.`);
   }
   if (scenario === 'verwijderen') {
     const linked = Object.entries(source.stepIds).find(([id, step]) => id.startsWith('task:') && String(step) === stepTask)![0].slice(5);
@@ -148,12 +150,13 @@ const ipc = installNodeFileIpc({ appDataDir: directory });
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoke = internals.invoke;
 const port = new InProcessWorker();
-let firstWorker = true;
+const ports: InProcessWorker[] = [];
 const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const instance = firstWorker ? port : new InProcessWorker();
-  firstWorker = false;
+  const instance = ports.length ? new InProcessWorker() : port;
+  ports.push(instance);
   return instance;
 } });
+const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
 const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
 const activation = await followActivation(app, worker);
 const tracker = new RecoveryDeltaTracker();
@@ -210,7 +213,20 @@ try {
   await app.getState().saveFile();
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'task-structure');
   assert.deepEqual(new Uint8Array(readFileSync(filepath)), expected.bytes);
-  console.log('OK structuur worker: tweemaal bewezen plaatsing met herstel uit de kandidaat');
+  app.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: leaf.id, where: 'below' } });
+  app.getState().setProject({ name: 'Bewaakte tussenstap' });
+  await app.getState().saveFile();
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
+  app.getState().moveTask(leaf.id, leaf.parentId, 1);
+  const third = app.getState();
+  const thirdExpected = await prepareIfcWrite(buildWriteIFCInput(third, 'merge'), third.ifcSource!);
+  const asked = requestKinds().length;
+  await app.getState().saveFile();
+  assert.deepEqual(requestKinds().slice(asked), ['job'],
+    'Een bewijs zonder structuurindeling stuurt alleen de bewaakte samenvoeging, zonder taskStructure-verzoek.');
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
+  assert.deepEqual(new Uint8Array(readFileSync(filepath)), thirdExpected.bytes);
+  console.log('OK structuur worker: tweemaal bewezen plaatsing met herstel uit de kandidaat, daarna direct bewaakt zonder structuurindeling');
 } finally {
   internals.invoke = invoke;
   unregister();
