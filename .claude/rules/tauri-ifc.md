@@ -338,7 +338,8 @@ gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeef
 op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
-(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
@@ -408,7 +409,8 @@ bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging,
 (ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
 een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving (ook als het planningstabblad
 al weer actief is), Exporteren → IFC via de spiegel, een gesloten tabblad, een export die wacht terwijl zijn tabblad
-sluit, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+sluit, een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten, en een basis die op de scan na het openen
+volgt; `settings-tabs.spec.ts` legt elk
 uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.

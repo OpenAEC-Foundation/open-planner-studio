@@ -1,4 +1,5 @@
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { sourceScanPending, type ScannedDocuments } from './documentSource';
 import { splitIfcSchemaPatch } from './ifcSchemaChoice';
 import type { Project } from '@/types/project';
 import type { Sequence } from '@/types/sequence';
@@ -13,13 +14,13 @@ export interface ProjectPatchOutcome {
 }
 
 export function applyProjectPatch(
-  s: DefaultWorkRuleSwitchState & { sequences: Sequence[]; taskTypesVisible: boolean; ifcSource?: IfcSource | null },
+  s: DefaultWorkRuleSwitchState & ScannedDocuments & { sequences: Sequence[]; taskTypesVisible: boolean; ifcSource?: IfcSource | null },
   updates: Partial<Project>,
   clear: readonly ClearableProjectKey[] = [],
 ): ProjectPatchOutcome {
   const prevStartDate = s.project.startDate;
   const previousDefault = s.project.defaultWorkRule;
-  const metadata = hasForeignContent(s.ifcSource) ? splitIfcSchemaPatch(updates, s.project).rest : updates;
+  const metadata = hasForeignContent(s.ifcSource) || sourceScanPending(s) ? splitIfcSchemaPatch(updates, s.project).rest : updates;
   Object.assign(s.project, metadata);
   for (const key of clear) delete s.project[key];
   s.project.modifiedAt = new Date().toISOString();

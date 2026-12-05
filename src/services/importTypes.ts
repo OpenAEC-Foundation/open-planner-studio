@@ -16,6 +16,17 @@ import type { XerSourceArchive } from './xerSourceArchive';
 import type { ForeignSourceRecord } from './ifc/foreign/foreignSourceMark';
 import type { IfcSource } from './ifc/foreign/ifcSource';
 
+export type IfcSourceSettlement =
+  | { readonly kind: 'ready'; readonly source: IfcSource | null }
+  | { readonly kind: 'refused'; readonly error: unknown };
+
+export interface PendingIfcSource {
+  readonly bytes: Uint8Array;
+  readonly sha256: string;
+  settle(): Promise<IfcSourceSettlement>;
+  release(): void;
+}
+
 type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
 
 export interface XerTableReportMetadata {
@@ -346,6 +357,7 @@ export interface ImportResult {
   /** Alleen de IFC-bytes-route (#804 fase 1a, flag `ifcForeignContent`): de bron met indeling (§4.8). Afwezig op de
    *  route zonder flag, bij een ander formaat en als de bytes-route terugvalt op de huidige route (afwijking 7). */
   ifcSource?: IfcSource;
+  pendingIfcSource?: PendingIfcSource;
   /** IFC2X3 zonder model via de bytes-route: §4.11 staat alleen planning toe, met verliesmelding bij openen. */
   ifcLegacySchemaLoss?: true;
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset

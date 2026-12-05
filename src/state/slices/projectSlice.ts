@@ -16,6 +16,7 @@ import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyProjectPatch } from '../projectPatch';
+import { sourceScanPending } from '../documentSource';
 import { applyIfcSchemaChoice, splitIfcSchemaPatch } from '../ifcSchemaChoice';
 import { markDocumentUnsaved } from '../documentEdited';
 import {
@@ -163,7 +164,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   setIfcSchema: (schema) => {
     let changed = false;
     set((s) => {
-      changed = applyIfcSchemaChoice(s.project, schema, s.ifcSource);
+      changed = !sourceScanPending(s) && applyIfcSchemaChoice(s.project, schema, s.ifcSource);
       if (changed) markDocumentUnsaved(s);
     });
     return changed;

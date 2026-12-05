@@ -21,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
 await loadStore();
 const { prepareIfcOutput, computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { handleIfcSaveRequest, wireError, errorFromWire } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, wireError, errorFromWire, resultFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { createIfcSaveWorker, ifcSaveTimeoutMs } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { IfcSaveWorkerError } = await import('@/services/ifc/saveWorker/ifcSaveWorkerError');
 const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
@@ -664,6 +664,25 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   assert.ok(mergeJob.source.chunkStarts.length > 0 && mergeJob.source.classes.length > 0);
   assert.notEqual(port.requests[0]!.job.kind === 'merge' && port.requests[0]!.job.source.bytes, mergeJob.source.bytes, 'een eigen kopie');
   client.dispose();
+});
+
+await check('de worker hasht zijn bytes niet: het antwoord draagt geen hash en een antwoord met een hash past niet', async () => {
+  const port = new InProcessWorker('auto');
+  const client = createIfcSaveWorker({ createWorker: () => port });
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: number[] = [];
+  const spy = mock.method(subtle, 'digest', (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    hashed.push(data.byteLength);
+    return digest(algorithm, data);
+  });
+  try {
+    const output = await client.compute(writerJob);
+    const bytes = output.bytes!;
+    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 0, 'de worker hasht niet');
+    assert.equal(output.sha256, undefined, 'geen hash in het antwoord');
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [] }), true);
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een antwoord met een hash past niet');
+  } finally { spy.mock.restore(); client.dispose(); }
 });
 
 await check('de rekentijd groeit mee met de bron', () => {

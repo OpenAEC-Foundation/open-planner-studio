@@ -141,7 +141,8 @@ grootte is veranderd; dezelfde grootte is lezen en SHA-256 (`knownTargetContent`
 onleesbaar: niet schrijven, de melding van een gebouwmodel (`ownTargetContentNotice`; Automatisch opslaan
 `MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE` en `stopFor` met die versie). De toets is de laatste inhoudstoets vóór het
 schrijven, ná de broncontrole en ná elke doelscan (fixronde 1 van #1194).
-**Een zelf geschreven versie** (`origin: 'written'`, `writtenKnownTarget`; knownbug 2203): eigen schrijfuitvoer die op het
+**Een zelf geschreven of bij openen gecontroleerde versie** (`verifiedKnownTarget`; knownbug 2203). Zelf geschreven
+(`origin: 'written'`): eigen schrijfuitvoer die op het
 doel staat, ook als een export haar op een andere naam schreef en het doel bytegelijk is (`settleFingerprintAfterExport`
 vergelijkt de inhoud, geen pad). Dan laat de doelcontrole alleen de doelscan weg (`refusedTargetIdentity` met
 `contentLeftToKnownTarget`, de splitsing van #1179); de broncontrole (regel 1) loopt wel. Regel 3 geldt voor deze twee routes niet,
@@ -154,9 +155,14 @@ document (een document met een vreemd deel exporteert nooit over zijn eigen best
 document met een vreemd deel komt hier niet langs: zijn opslag vergelijkt de bronbytes (`replaceOwnPathWithRecovery`,
 `sourceTargetContent`) en leest dit veld niet; geen route laat het zijn vreemde deel kwijtraken met dezelfde
 vingerafdruk (Opslaan als met ontbrekende bron zet een nieuwe, van de geschreven planning, op het nieuwe doel; IFC
-toepassen staat dicht). Een geopende versie (`'opened'`) en een onbekende houden de volgorde en de stroomscan van main:
-de scanner van openen aanvaardt meer dan de doelscan (twee datasecties, `stepScanner.ts`), en bij twijfel weigert de app
-(besluit Trias, 10 november 2026). Uitzondering voor een geopende versie met een UTF-8-BOM: zie *Oude eigen kop, scan
+toepassen staat dicht). Bij openen gecontroleerd (`origin: 'opened'` met `plainStep`): de vingerafdruk hoort bij de
+gelezen bytes, die hebben geen vreemd deel, en openen bewees wat de doelscan eist (`singleValidStep` van de bron die de
+lezer gaf; de store houdt van een gewone planning geen bron vast, alleen `plainStep` op de vingerafdruk):
+geldige UTF-8, de hele grammatica geldig met precies één datasectie, en geen modeltype voor grammatica of lezer
+(`parseIfcText`, het vooruit lezen in `ifcBytesRoute.ts`, zonder extra pas). De scanner van openen aanvaardt meer dan de
+doelscan (twee datasecties, `stepScanner.ts`); bij twijfel weigert de app (besluit Trias, 10 november 2026), dus zonder
+dat bewijs en bij een onbekende versie blijven de volgorde en de stroomscan van main. `check-ifc-foreign-open.ts` toetst
+over elk IFC-bestand in de repo dat het bewijs alleen staat waar de doelscan `no-model` zegt. Uitzondering voor een geopende versie met een UTF-8-BOM: zie *Oude eigen kop, scan
 en datasectie* in `tauri-ifc.md` (knownbug 2212); `utf8Bom` zegt of de bekende bytes met een BOM beginnen. Ctrl+S en
 Automatisch opslaan leggen die versie één keer per poging vast als waarde, vóór het rekenen (`ownBomVersion`); de
 doelscan vergelijkt zijn eigen bytes daarmee, en de uitvoer krijgt dan de BOM.

@@ -32,7 +32,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installDeterminism } from './ifcPariteitKern';
 import {
-  applyEdit, fixedCatalogEdits, savedCatalogStart, fixedSequenceEdits, savedSequenceStart, basicEdits, canon, cloneDomain, concat, doubleMemberships, firstDiff, mergeProblems, openForeign, plannerEdits, sameBytes, settle,
+  applyEdit, fixedCatalogEdits, savedCatalogStart, fixedSequenceEdits, savedSequenceStart, basicEdits, canon, cloneDomain, concat, doubleMemberships, firstDiff, mergeProblems, openForeign, openForeignRaw, plannerEdits, sameBytes, settle,
   lossProbe, reopenPlain, shownAfterOpen, tryMerge,
   type Domain, type Opened,
 } from './ifcMergeKern';
@@ -950,11 +950,12 @@ for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw
   const label = `${name} met ProjectName`;
   const opened = await openForeign(bytes);
   const plain = readIFC(new TextDecoder().decode(bytes));
-  ok(`${label}: geen vreemd deel (het project is P)`, opened.ifcSource?.foreign === false);
+  const source = (await openForeignRaw(bytes)).ifcSource!;
+  ok(`${label}: geen vreemd deel (het project is P)`, opened.ifcSource === undefined && source.foreign === false);
   eq(`${label}: de naam komt uit het IfcProject, zoals main`, opened.project.name, plain.project.name);
   ok(`${label}: niet de naam uit OPS_ProjectSettings`, opened.project.name !== 'Naam van een ander programma');
   reseed(0x1b01);
-  const saved = await writeIfcMerge(cloneDomain(opened), opened.ifcSource!);
+  const saved = await writeIfcMerge(cloneDomain(opened), source);
   reseed(0x1b01);
   const main = enc.encode(writeIFC(cloneDomain(plain as Opened)));
   ok(`${label}: Opslaan is de gewone writer, gelijk aan de lezer van main`, sameBytes(saved, main));

@@ -48,7 +48,7 @@ export function readVersionOf(ref: FileRef, parsed: OpenedImport, siteVersion?: 
   if (ref.kind === 'site') return siteVersion ? { kind: 'site', version: siteVersion } : null;
   if (isMultiDocumentImport(parsed)) return null;
   if (parsed.ifcxRead) return { kind: 'bytes', fingerprint: parsed.ifcxRead };
-  const source = parsed.ifcSource;
+  const source = parsed.ifcSource ?? parsed.pendingIfcSource;
   return source ? { kind: 'bytes', fingerprint: { sha256: source.sha256, byteLength: source.bytes.byteLength } } : null;
 }
 

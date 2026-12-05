@@ -80,6 +80,7 @@ export interface IfcSource {
   readonly buildingModel: boolean;
   /** Regeleinde van de bron. */
   readonly lineEnding: '\r\n' | '\n';
+  readonly singleValidStep?: true;
   /**
    * Het domein zoals de app het na het openen liet zien, in de vorm van de writer (`buildWriteIFCInput`): na de lezer,
    * de omzetting naar het minutenmodel en de herberekening bij openen (#886). De store zet het bij het openen

@@ -39,7 +39,7 @@ export async function recoveryDocumentWithSource(
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'herstelbron.ifc', content: '', bytes, ref: null }, labels);
-  const source = store.getState().ifcSource;
+  const source = await store.getState().ifcSourceOf(store.getState().activeDocumentId);
   if (!source?.foreign || !source.opened) throw new Error('Herstelbron kon niet als volledig IFC worden geopend.');
   return { ...snapshot, ifcSource: source, sourceRestored: true,
     filePath: snapshot.foreignSource?.filePath ?? null,

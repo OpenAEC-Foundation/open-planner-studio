@@ -19,6 +19,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
+import { settledLikeWaitingOpen } from './scanNaOpenen';
 
 type StoreModules = {
   createAppStoreContext: typeof import('@/state/appStoreFactory').createAppStoreContext;
@@ -56,6 +57,7 @@ export async function openInStore(bytes: Uint8Array, name = 'bron.ifc', flags: F
   console.error = (...args: unknown[]) => { if (args[0] === 'Failed to open file:') failure = args[1]; else realError(...args); };
   try {
     await store.getState().openOpenedFile({ name, ...opened, ref: null });
+    await settledLikeWaitingOpen(store);
   } finally {
     console.error = realError;
   }

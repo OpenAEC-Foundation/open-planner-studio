@@ -13,9 +13,11 @@ import { exportP6XmlLossNotice } from '@/state/p6XmlExportNotice';
 import { countSplitTasksWithoutContour } from '@/services/contourIo';
 import {
   fileIdentityFs, openFileDialog, readBytesFromRef, readFromRef, readOpenedPath, saveDataDialog, saveFileDialog, saveNewBytesDialog, saveTargetRef,
+  stampOpenedReadLater,
   type FileData, type FileFilter, type FileRef, type OpenedFile, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
 import { ReadAfterSettleError } from '@/services/fileAccess/tauriBackend';
+import { fingerprintOfRead, plainTargetAt, plainTargetRead, unlessOpenedSince, type StampOut } from '@/services/fileAccess/fileStamps';
 import { isSiteNotFound, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { openSiteFile } from '@/services/fileAccess/siteBackend';
 import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDialogs';
@@ -39,6 +41,9 @@ import {
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { plainStepRead, SourceScan, settledSourceFields, sourceScanOf, untilSourceSettled } from '../../documentSource';
+import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../../minuteModelTransition';
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
@@ -46,12 +51,12 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
-import { bomMark, computeForDocument, planOnlyQuestionApplies } from '../../prepareIfcOutput';
+import { bomMark, computeForDocument, encodedOnce, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
-import { isMultiDocumentImport, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
+import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
-import { hydratePayload, isFreshImportOrigin, payloadFromImport } from '../../documentContract';
+import { hydratePayload, isFreshImportOrigin, payloadFromImport, type TargetFingerprint } from '../../documentContract';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
@@ -74,10 +79,11 @@ import { ensureExtension } from '@/utils/filePath';
 import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS } from '@/services/extensionEvents';
-import { withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
+import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
 import { withSchedulingProfileNotice } from '../../schedulingProfileNotice';
 import { msProjectImportNotice } from '../../msProjectImportNotice';
 import { isTauri } from '@/utils/platform';
+import { nextFrame } from '@/utils/nextFrame';
 import type { Task } from '@/types/task';
 import type { Resource } from '@/types/resource';
 import type { Project } from '@/types/project';
@@ -357,7 +363,7 @@ export interface OpenOpenedFileOptions {
 
 export type FileExportImport = Pick<FileSlice,
   'exportAs' | 'exportProjectWithPool' | 'exportLibrary' | 'hydrateRecentFiles' | 'openFile' | 'openOpenedFile' | 'openRecentFile' | 'openFromSite'
-  | 'openExampleFromString' | 'applyLoadedProject' | 'applyProjectEdit' | 'applyOpenedImport' | 'openAsDocument'
+  | 'openExampleFromString' | 'applyLoadedProject' | 'applyProjectEdit' | 'applyOpenedImport' | 'openAsDocument' | 'ifcSourceOf'
 > & {
   readonly recentFiles: RecentEntry[];
   readonly recentFilesLoaded: boolean;
@@ -508,12 +514,16 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     const scan = options.ifcBytes ? runtime.scanIfcForSave : undefined;
     if (!scan) return undefined;
     let release: (() => void) | undefined;
+    let opened = false;
     options.scanIfcForSave = async bytes => {
       const receipt = await scan(bytes);
-      release = receipt?.release;
+      if (!opened) release = receipt?.release;
       return receipt;
     };
-    return () => release?.();
+    return () => {
+      opened = true;
+      release?.();
+    };
   };
 
   const openSiteChoice = async (choice: Extract<SiteOpenChoice, { kind: 'site' }>, labels?: ImportLabels) => {
@@ -521,7 +531,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
     const releaseScan = openingScan(readOptions);
     try {
-      const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
+      const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+        { ...readOptions, deferForeignScan: true });
       const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
       if (choice.version === undefined && opened.readOnly) {
         get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
@@ -548,6 +559,53 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     } finally {
       releaseScan?.();
     }
+  };
+
+  const notePlainRead = (bytes: Uint8Array) => {
+    if (ifcForeignContentEnabled(get().ui.featureFlags)) plainTargetRead(bytes);
+  };
+
+  const plainKnown = (known: TargetFingerprint | null, scan: SourceScan): TargetFingerprint | null =>
+    known?.origin === 'opened' && known.sha256 === scan.sha256 && known.byteLength === scan.pending.bytes.byteLength
+      ? { ...known, plainStep: true } : null;
+
+  const applySourceSettlement = (scan: SourceScan, settlement: IfcSourceSettlement) => {
+    const before = get();
+    if (!before.documents.some(document => document.sourceScan === scan)) return;
+    const fields = settledSourceFields(scan, settlement,
+      source => ({ ...source, opened: buildWriteIFCInput(scan.opened, 'merge') }));
+    const plain = settlement.kind === 'ready' && plainStepRead(settlement.source);
+    const proven = new Map<string, TargetFingerprint>();
+    if (plain) {
+      for (const document of before.documents) {
+        if (document.sourceScan !== scan) continue;
+        const known = plainKnown(document.id === before.activeDocumentId ? before.knownTargetFingerprint
+          : document.payload?.knownTargetFingerprint ?? null, scan);
+        if (known) proven.set(document.id, known);
+      }
+    }
+    set((s) => {
+      for (const document of s.documents) {
+        if (document.sourceScan !== scan) continue;
+        delete document.sourceScan;
+        const target = document.id === s.activeDocumentId ? s : document.payload;
+        if (!target) continue;
+        target.ifcSource = castDraft(fields.ifcSource);
+        target.foreignSourceMark = fields.foreignSourceMark ?? target.foreignSourceMark;
+        const known = proven.get(document.id);
+        if (known) target.knownTargetFingerprint = known;
+      }
+    });
+    if (plain) {
+      for (const known of proven.values()) fingerprintOfRead(known, scan.pending.bytes);
+      notePlainRead(scan.pending.bytes);
+    }
+    if (settlement.kind === 'refused') {
+      const refused = importFailureNotice(settlement.error, saveErrorDetail(settlement.error));
+      get().notify({ ...refused, detailLines: [...(refused.detailLines ?? []), { messageKey: 'notifications.ifcForeignScanAfterOpen' }] });
+    }
+    const large = largeForeignSourceNotice(fields.ifcSource);
+    if (large) get().notify(large);
   };
 
   const readLocalRef = async (
@@ -610,6 +668,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       if (editing || inheritsTarget) payload.ifcxReferences = current.ifcxReferences;
       const ownSource = payload.ifcSource;
       if (!payload.ifcSource && inheritsTarget) payload.ifcSource = current.ifcSource;
+      else if (!hasForeignContent(ownSource)) payload.ifcSource = null;
       if (editing) {
         payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(current.ifcLiteralCalendarIds, payload.ifcLiteralCalendarIds);
         if (payload.ifcGlobalIds && payload.project.id !== current.project.id) {
@@ -662,10 +721,15 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         payload.siteFileId = null;
         payload.siteFileVersion = null;
       }
-      const read = parsed.ifcxRead ?? (ownSource && ifcForeignContentEnabled(current.ui.featureFlags)
-        ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes) } : null);
+      if (editing && parsed.pendingIfcSource) throw new Error('Een bewerking kan geen bron met een lopende scan meenemen.');
+      const pendingSource = parsed.pendingIfcSource;
+      const readSource = ownSource ?? pendingSource;
+      const read = parsed.ifcxRead ?? (readSource && ifcForeignContentEnabled(current.ui.featureFlags)
+        ? { sha256: readSource.sha256, byteLength: readSource.bytes.byteLength, ...bomMark(readSource.bytes) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
+      if (!editing && readSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, readSource.bytes);
+      if (!editing && !parsed.ifcxRead && plainStepRead(ownSource)) notePlainRead(ownSource.bytes);
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
         stripLibraryOrigins(payload);
@@ -689,6 +753,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
+      const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
+        { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle });
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
         if (!editing) {
@@ -699,12 +765,19 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           invalidateDocumentRedo(s, s.activeDocumentId);
         }
         hydratePayload(s, activation.payload);
+        const entry = editing ? undefined : s.documents.find(document => document.id === s.activeDocumentId);
+        if (entry && sourceScan) entry.sourceScan = sourceScan;
+        else if (entry) delete entry.sourceScan;
         if (conversion) recordMinuteModelTransition(s, conversion);
         s.viewRows = [...activation.viewRows];
         s.resourceLoadResult = activation.resourceLoadResult;
         s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
         s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
+      if (sourceScan) {
+        const documentId = get().activeDocumentId;
+        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
+      }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
         if (opened.ifcxReferences) ifcxCopies.set(opened.ifcxReferences, {
@@ -851,6 +924,18 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       };
     },
 
+    ifcSourceOf: async (documentId) => {
+      const scan = sourceScanOf(get(), documentId);
+      if (scan) {
+        applySourceSettlement(scan, await scan.pending.settle());
+        scan.pending.release();
+      }
+      const state = get();
+      const fields = documentId === state.activeDocumentId ? state
+        : state.documents.find(document => document.id === documentId)?.payload;
+      return fields?.ifcSource ?? null;
+    },
+
     openAsDocument: (parsed, source) => {
       const model = !isMultiDocumentImport(parsed) && parsed.ifcxModel;
       if (model && parsed.ifcxReferences) bindIfcxModel(parsed.ifcxReferences, source.ref, model);
@@ -904,7 +989,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const releaseScan = openingScan(readOptions);
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
-        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
+        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+          { ...readOptions, deferForeignScan: true });
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -940,6 +1026,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);
+        const readBytes = opened.bytes;
+        if (readBytes && opened.ref?.kind === 'path' && ifcForeignContentEnabled(get().ui.featureFlags)) whenIdle(unlessOpenedSince(() => stampOpenedReadLater(readBytes)));
       } catch (err) {
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
@@ -949,6 +1037,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     exportAs: async (format: ExportFormat, options?: ExportOptions): Promise<ExportResult> => {
+      await untilSourceSettled(get);
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
@@ -1069,9 +1158,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         case 'ifc':
         default:
           {
-            const written = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
+            const output = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
               computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
-            if (!written) return { ok: true, warnings: [], cancelled: true };
+            if (!output) return { ok: true, warnings: [], cancelled: true };
+            const written = ifcForeignContentEnabled(state.ui.featureFlags) ? encodedOnce(output) : output;
             preparedExport = written.prepared;
             payload = written.prepared ? written.prepared.bytes : writerData(written);
             exportedLiteral = written.literalCalendarIds;
@@ -1087,12 +1177,14 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       // IFC-export wacht op de schrijflock (hieronder): na de kiezer ook kijken of het document nog gelijk is, en
       // (knownbug 1896) vlak vóór de plaatsing (`exportTargetChecks`).
       const refuseDownload = ext === 'ifc' ? () => refuseExportBeforePicker(state) : null;
+      const plainPlan: StampOut | null = ext === 'ifc' && !preparedExport && !hasForeignContent(state.ifcSource)
+        && ifcForeignContentEnabled(state.ui.featureFlags) ? {} : null;
       const dialogOpts = () => {
         const { refuseTarget, refuseBeforePlace } = ext === 'ifc'
           ? exportTargetChecks(state) : { refuseTarget: foreignTargetCheck(state.activeDocumentId), refuseBeforePlace: null };
         return format === 'progress-xlsx'
           ? { preferDownloads: true, mime, refuseTarget, refuseDownload }
-          : { refuseTarget, refuseDownload, refuseBeforePlace };
+          : { refuseTarget, refuseDownload, refuseBeforePlace, stampOut: plainPlan };
       };
       const writeAndRecord = async () => {
         if (ext === 'ifc' && refuseExportBeforePicker(state)) return null;
@@ -1108,6 +1200,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           return null;
         }
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
+        const plainRef = written?.ref && written.ref.kind !== 'site' ? written.ref : null;
+        if (plainRef) void plainPlan?.later?.then(stamp => plainTargetAt(plainRef, stamp));
         if (written) notifyForeignChangesWritten(get().notify, preparedExport, () => written.ref?.kind === 'path' ? written.ref.path : written.name, written.viaDownload === true);
         if (written && ext === 'ifc' && exportContentReplaced(state)) return null;
         return written;
@@ -1171,6 +1265,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     exportProjectWithPool: async (): Promise<ExportResult> => {
+      await untilSourceSettled(get);
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
@@ -1179,9 +1274,11 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');
       if (planOnly === null) return { ok: true, warnings: [], cancelled: true };
-      const project = await prepareAppIfcWrite(state, buildExportIFCInput(state, 'planOnly'), planOnly, undefined,
+      const output = await prepareAppIfcWrite(state, buildExportIFCInput(state, 'planOnly'), planOnly, undefined,
         computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
-      if (!project || project.prepared) return { ok: true, warnings: [], cancelled: true };
+      if (!output || output.prepared) return { ok: true, warnings: [], cancelled: true };
+      const project = ifcForeignContentEnabled(state.ui.featureFlags) ? encodedOnce(output) : output;
+      if (project.prepared) return { ok: true, warnings: [], cancelled: true };
       const projectData = writerData(project);
       const base = suggestedFileBase(state);
       const { refuseTarget, refuseBeforePlace } = exportTargetChecks(state);

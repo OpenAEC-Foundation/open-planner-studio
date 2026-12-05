@@ -46,8 +46,8 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       // De browser weigert IndexedDB (sandbox-iframe zonder `allow-same-origin`, issue #582): er is
       // geen plek voor een snapshot. Sla de hele ronde over, ook de IFC-serialisatie.
       if (recoveryStorageUnavailable()) return;
-      const state = useAppStore.getState();
-      const docs = state.getOpenDocumentPayloads();
+      const { state, docs } = await useAppStore.getState().settledOpenDocuments();
+      if (!enabled()) return;
       // Een verse, volledig schone sessie hoeft geen crashsnapshot te maken. Vanaf de eerste
       // echte save blijven actieve-tab- en metadatawijzigingen echter wél bewaard, ook als geen
       // document op dat moment dirty is. `isDirty` is dus hoogstens een eerste-eligibilityflag,

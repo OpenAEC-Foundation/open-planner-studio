@@ -4,17 +4,18 @@ import { basename, dirname, join } from 'node:path';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import type { FileRef } from '@/services/fileAccess';
+import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { SiteStorage } from '@/services/fileAccess/siteHost';
 import { resetBrowserSaveNoticeForTests } from '@/state/browserSaveNotice';
 import type { AppNotification } from '@/state/slices/types';
 import { outputFromResult, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const UTF8_BOM = [0xef, 0xbb, 0xbf] as const;
 export const addBom = (data: Uint8Array) => new Uint8Array(Buffer.concat([Buffer.from(UTF8_BOM), data]));
@@ -44,6 +45,7 @@ export interface StepTrace {
   readonly dirty: boolean;
   readonly events: string;
   readonly extra?: Readonly<Record<string, unknown>>;
+  readonly openingProof?: true;
 }
 
 export interface Files {
@@ -123,7 +125,9 @@ class Tracker {
     this.withBomOutput = addBom(bytes);
   }
   digest(data: Uint8Array) {
-    if (new Error().stack?.includes('isOwnBomVersion')) { this.note('hash-bomversie', 'bomversie'); return; }
+    const stack = new Error().stack ?? '';
+    if (stack.includes('verifiedHandleStamp')) { this.note('hash-na-schrijven'); return; }
+    if (stack.includes('isOwnBomVersion')) { this.note('hash-bomversie', 'bomversie'); return; }
     const plain = !!this.output && sameBytes(data, this.output);
     const bom = !!this.withBomOutput && sameBytes(data, this.withBomOutput);
     if (plain || bom) this.note('hash-uitvoer', (this.withBom ? bom : plain) ? 'hash' : undefined);
@@ -168,7 +172,8 @@ class Handle {
     return this.request;
   }
   async getFile() {
-    this.tracker.read('lezen');
+    if (new Error().stack?.includes('verifiedHandleStamp')) this.tracker.note('lezen-na-schrijven');
+    else this.tracker.read('lezen');
     if (this.readError) throw this.readError;
     if (!this.box.bytes) throw new DOMException('weg', 'NotFoundError');
     return new File([new Uint8Array(this.box.bytes).buffer], this.name);
@@ -269,6 +274,7 @@ async function openStore(data: Uint8Array, ref: FileRef, compute?: IfcOutputComp
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const name = ref.kind === 'path' ? basename(ref.path) : 'planning.ifc';
   await store.getState().openOpenedFile({ name, content: '', bytes: data, ref });
+  await settledAfterOpen(store);
   return store;
 }
 
@@ -305,11 +311,17 @@ function computeFor(mode: Compute, tracker: Tracker, control: { fail: boolean })
       const result = await runIfcSaveJob({ kind: 'writer', input: job.input });
       if (result.kind !== 'writer') return outputFromResult(job, result);
       tracker.setOutput(result.bytes);
-      return outputFromResult(job, job.hashBytes ? { ...result, sha256: await precomputeSha256(result.bytes) } : result);
+      return outputFromResult(job, result);
     } finally {
       tracker.inCompute = false;
     }
   };
+}
+
+function provedByOpening(s: ReturnType<Store['getState']>): boolean {
+  const known = s.knownTargetFingerprint;
+  return !!s.ui.featureFlags.ifcForeignContent && s.fileFormat !== 'ifcx' && known?.origin === 'opened'
+    && known.plainStep === true && !hasForeignContent(s.ifcSource);
 }
 
 function fingerprintOf(known: TargetFingerprint | null, disk: Uint8Array | null): Fingerprint {
@@ -464,6 +476,7 @@ export function scenarios(): Scenario[] {
         const before = r.store.getState().getOpenDocumentPayloads().length;
         const name = r.place.ref.kind === 'path' ? basename(r.place.ref.path) : 'planning.ifc';
         await r.store.getState().openOpenedFile({ name, content: '', bytes: r.place.read()!, ref: r.place.ref });
+        await settledAfterOpen(r.store);
         const s = r.store.getState();
         r.record('opnieuw geopend', null, {
           extraTabs: s.getOpenDocumentPayloads().length - before,
@@ -637,7 +650,7 @@ async function runScenario(
     };
     const stable = (text: string) => text.split(root).join('<root>').replace(/<root>\/pad-[^/"\\\s]+/g, '<map>')
       .replace(/save-[a-z0-9]+\.ops-save\.tmp/g, '<tijdelijk>');
-    const record = (step: string, outcome: boolean | null, extra?: Record<string, unknown>) => {
+    const record = (step: string, outcome: boolean | null, extra?: Record<string, unknown>, openingProof = false) => {
       const s = store.getState();
       const target = placeOf() ?? place;
       const disk = target.read();
@@ -654,6 +667,7 @@ async function runScenario(
         dirty: s.isDirty,
         events: tracker.take().join(' '),
         ...(extra ? { extra } : {}),
+        ...(openingProof ? { openingProof: true as const } : {}),
       });
       store.setState(st => { st.ui.notifications = []; });
     };
@@ -671,6 +685,7 @@ async function runScenario(
       record,
       save: async (step, how, after) => {
         let outcome: boolean;
+        const proof = provedByOpening(store.getState());
         if (how === 'Ctrl+S') outcome = await store.getState().saveFileForDocument(store.getState().activeDocumentId);
         else if (how === 'sluitvraag') outcome = await closeQuestionSave(store);
         else {
@@ -679,7 +694,7 @@ async function runScenario(
           outcome = !store.getState().isDirty;
         }
         const extra = { ...tracker.settle(), ...after?.() };
-        record(step, outcome, Object.keys(extra).length ? extra : undefined);
+        record(step, outcome, Object.keys(extra).length ? extra : undefined, proof);
       },
       picker: answer => {
         win.showOpenFilePicker = async () => [];
@@ -695,6 +710,7 @@ async function runScenario(
         const id = store.getState().activeDocumentId;
         const ref = place.twin();
         await store.getState().openOpenedFile({ name: 'ander.ifc', content: '', bytes: place.read()!, ref });
+        await settledAfterOpen(store);
         const s = store.getState();
         record('ander tabblad geopend', null, { tabs: s.getOpenDocumentPayloads().length, otherActive: s.activeDocumentId !== id });
         if (s.activeDocumentId !== id) await store.getState().switchDocument(id);
@@ -871,8 +887,8 @@ function bomHashBeforeWrite(tokens: readonly string[], at: number): boolean {
 
 export function waitPoints(events: string): string {
   const tokens = events ? events.split(' ') : [];
-  return tokens.filter((token, i) => token !== 'hash-bomversie' || bomHashBeforeWrite(tokens, i)).join(' ')
-    .replace(/hash-uitvoer(?: hash-uitvoer)+/g, 'hash-uitvoer');
+  const stampOfOwnWrite = (token: string) => token === 'stat:tijdelijk' || token.endsWith('-na-schrijven');
+  return tokens.filter((token, i) => !stampOfOwnWrite(token) && token !== 'hash-uitvoer' && (token !== 'hash-bomversie' || bomHashBeforeWrite(tokens, i))).join(' ');
 }
 
 export const lastWaitIsBomHash = (events: string) => {
@@ -880,19 +896,156 @@ export const lastWaitIsBomHash = (events: string) => {
   return tokens.some((token, i) => token === 'hash-bomversie' && bomHashBeforeWrite(tokens, i));
 };
 
+const fired = (step: StepTrace | undefined) => (step?.extra as { ingreep?: boolean } | undefined)?.ingreep === true;
+
+export function unreachedAfterProof(m: StepTrace, p: StepTrace | undefined): boolean {
+  return !!p?.openingProof && fired(m) && !fired(p);
+}
+
+const TARGET_CONTENT = /(?:^| )(?:read_file|open):doel(?= |$)/;
+export const stampSkipped = (m: StepTrace, p: StepTrace | undefined): boolean =>
+  !!p && TARGET_CONTENT.test(m.events) && / stat:doel(?= |$)/.test(` ${p.events}`) && !TARGET_CONTENT.test(p.events);
+
+const UNREADABLE_TARGET = 'error:notifications.ifcUnreadableTarget';
+export function unreachedAfterStamp(m: StepTrace, p: StepTrace | undefined): boolean {
+  if (!stampSkipped(m, p)) return false;
+  return fired(m) ? !fired(p) : m.outcome !== true && m.notices.length > 0 && m.notices.every(n => n.startsWith(UNREADABLE_TARGET));
+}
+
+export const placedNothing = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern === 'niet geplaatst';
+
+export function withoutOpeningScan(events: string): string {
+  const tokens = events ? events.split(' ') : [];
+  const start = tokens.findIndex(token => /^open:(?:doel|koppeling)$|^lezen$/.test(token));
+  if (start < 0) return events;
+  let end = start + 1;
+  if (tokens[start] !== 'lezen') {
+    while (end < tokens.length && /^(?:read|seek|hash-bomversie)$/.test(tokens[end])) end++;
+    if (tokens[end] !== 'close') return events;
+    end++;
+  } else if (tokens[end] === 'hash-bomversie') end++;
+  return [...tokens.slice(0, start), ...tokens.slice(end)].join(' ');
+}
+
+const SCAN_START = /^open:(?:doel|koppeling)$|^lezen$/;
+const KNOWN_READ = /^(?:stat|read_file):(?:doel|koppeling)$|^lezen$|^hash$/;
+
+function proofReadBeforeMainCheck(main: string, pr: string): boolean {
+  const m = main ? main.split(' ') : [], p = pr ? pr.split(' ') : [];
+  const at = m.findIndex(token => SCAN_START.test(token));
+  const extra = p.length - m.length;
+  return at >= 0 && extra > 0 && p.slice(0, at).join(' ') === m.slice(0, at).join(' ')
+    && p.slice(at, at + extra).every(token => KNOWN_READ.test(token)) && p.slice(at + extra).join(' ') === m.slice(at).join(' ');
+}
+
+const stampedWaitPoints = (main: string, pr: string): boolean =>
+  waitPoints(pr) === waitPoints(main).replace(/stat:doel read_file:doel hash(?= |$)/, 'stat:doel');
+
+const ownBytesWaitPoints = (main: string, pr: string): boolean =>
+  waitPoints(pr) === waitPoints(main).replace(/((?:^| )(?:read_file:doel|lezen)) hash(?= |$)/g, '$1');
+
+export function proofWaitPoints(main: string, pr: string): boolean {
+  const m = waitPoints(main), p = waitPoints(pr);
+  return p === m || p === waitPoints(withoutOpeningScan(main)) || proofReadBeforeMainCheck(m, p);
+}
+
+function unreachedDifferences(p: StepTrace): string[] {
+  const extra = p.extra as { extern?: string } | undefined;
+  const found: string[] = [];
+  if (p.outcome !== true) found.push(`uitkomst ${p.outcome}`);
+  if (p.notices.length) found.push(`meldingen ${JSON.stringify(p.notices)}`);
+  if (p.fingerprint !== 'klopt') found.push(`kenmerk ${p.fingerprint}`);
+  if (extra?.extern !== undefined && extra.extern !== 'niet geplaatst') found.push(`extern ${extra.extern}`);
+  return found.map(f => `${p.step}: het moment van main komt na het bewijs van openen niet voor, dus gewoon schrijven, maar ${f}`);
+}
+
+const FIRST_WRITE = /^write(?:_text)?_file:(?:tijdelijk|doel|koppeling)$|^schrijven$/;
+const PREPARES = /^lstat:(?:doel|koppeling)$|^schrijfstroom$|^recht-vragen$/;
+const CHECKS = (token: string) => KNOWN_READ.test(token) || token === 'hash-uitvoer';
+const ATTEMPT_END = (token: string | undefined) => token === undefined || FIRST_WRITE.test(token) || token === 'kiezer';
+const WINDOW_END = (token: string) => ATTEMPT_END(token) || token === 'afbreken' || /^open:(?:doel|koppeling)$/.test(token);
+
+export function lstatBesideCheck(events: string): string {
+  const tokens = events ? events.split(' ') : [];
+  const found = tokens.findIndex(WINDOW_END);
+  const end = found < 0 ? tokens.length : found;
+  let start = end;
+  while (start > 0 && (PREPARES.test(tokens[start - 1]) || CHECKS(tokens[start - 1]))) start--;
+  const window = tokens.slice(start, end);
+  const rest = tokens[end] === 'afbreken' ? tokens.slice(end + 1) : tokens.slice(end);
+  if (!ATTEMPT_END(tokens[end])) return [...tokens.slice(0, start), ...window.filter(token => !PREPARES.test(token)), ...rest].join(' ');
+  const from = window.findIndex((token, i) => PREPARES.test(token) && window.slice(i + 1).some(t => KNOWN_READ.test(t)));
+  if (from < 0) return events;
+  const later = window.slice(from);
+  return [...tokens.slice(0, start), ...window.slice(0, from), ...later.filter(token => !PREPARES.test(token)),
+    ...later.filter(token => PREPARES.test(token)), ...rest].join(' ');
+}
+
+const TEMP_WRITE = /^write(?:_text)?_file:tijdelijk$|^schrijven$/;
+const PLACES = /^(?:rename|sluiten)$|^write(?:_text)?_file:(?:doel|koppeling)$/;
+const DROPS = /^(?:afbreken|remove:tijdelijk)$/;
+const READS_BESIDE_WRITE = /^(?:stat|read_file|open):(?:doel|koppeling)$|^(?:lezen|hash|hash-uitvoer|read|seek|close)$/;
+const PREPARED = (token: string) => PREPARES.test(token) || token === 'hash-uitvoer';
+
+export const withoutPlacedStamp = (events: string): string =>
+  events.replace(/((?:^| )(?:rename|sluiten|write(?:_text)?_file:(?:doel|koppeling))) stat:(?:doel|koppeling)(?= |$)/g, '$1');
+
+export function writeBesideCheck(events: string, dropUnplaced: boolean): string {
+  const tokens = events ? events.split(' ') : [];
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length;) {
+    let end = i + 1;
+    while (TEMP_WRITE.test(tokens[i]) && end < tokens.length && READS_BESIDE_WRITE.test(tokens[end])) end++;
+    if (!TEMP_WRITE.test(tokens[i]) || end >= tokens.length || !(PLACES.test(tokens[end]) || DROPS.test(tokens[end]))) { out.push(tokens[i++]); continue; }
+    let start = out.length;
+    while (start > 0 && PREPARED(out[start - 1])) start--;
+    const prepared = out.splice(start);
+    const dropped = DROPS.test(tokens[end]);
+    const after = dropped && tokens[end + 1] === 'hash' ? 1 : 0;
+    out.push(...tokens.slice(i + 1, end), ...tokens.slice(end + 1, end + 1 + after),
+      ...(dropped && dropUnplaced ? [] : [...prepared, tokens[i], tokens[end]]));
+    i = end + 1 + after;
+  }
+  return out.join(' ');
+}
+
+const externOf = (step: StepTrace) => (step.extra as { extern?: string } | undefined)?.extern;
+
+export const keepsWhereMainOverwrote = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
+  && externOf(p) === 'byte voor byte' && p.outcome !== true && p.notices.length > 0
+  && p.notices.every(n => n.startsWith('error:notifications.ifc'));
+
+export function hashedAfterPlacement(events: string): boolean {
+  const tokens = events ? events.split(' ') : [];
+  const placedAt = tokens.findIndex(token => PLACES.test(token));
+  return placedAt >= 0 && tokens.includes('hash-uitvoer') && tokens.every((token, i) => token !== 'hash-uitvoer' || i > placedAt);
+}
+
+export const keepsWhatLandsAfterOwnPlacement = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
+  && externOf(p) === 'byte voor byte' && m.outcome === true && p.outcome === true && p.fingerprint === 'anders'
+  && hashedAfterPlacement(p.events);
+
 export function differences(main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null): string[] {
   if (main.length !== pr.length) return [`aantal stappen ${main.length} ≠ ${pr.length}`];
   const out: string[] = [];
   const withoutIngreep = (extra: StepTrace['extra']) => (extra ? Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'ingreep')) : {});
   main.forEach((m, i) => {
     const p = pr[i];
+    if (unreachedAfterProof(m, p) || unreachedAfterStamp(m, p)) { out.push(...unreachedDifferences(p)); return; }
+    if (keepsWhereMainOverwrote(m, p)) return;
     const clearedBySetting = switched !== null && switched !== 'aan' && p.outcome !== true && p.fingerprint === 'geen';
+    const keptAfterPlacement = keepsWhatLandsAfterOwnPlacement(m, p);
     for (const field of ['step', 'outcome', 'notices', 'disk', 'fingerprint', 'dirty', 'extra'] as const) {
       if (field === 'fingerprint' && clearedBySetting) continue;
+      if (keptAfterPlacement && (field === 'disk' || field === 'fingerprint' || field === 'extra')) continue;
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    if (waitPoints(m.events) !== waitPoints(p.events)) out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"`);
+    const sameWaits = (events: string) => (p.openingProof ? proofWaitPoints(m.events, events)
+      : waitPoints(m.events) === waitPoints(events) || stampedWaitPoints(m.events, events) || ownBytesWaitPoints(m.events, events));
+    if (![false, true].some(drop => sameWaits(lstatBesideCheck(writeBesideCheck(withoutPlacedStamp(p.events), drop))))) {
+      out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
+    }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);
     if (m.bomOk === false || p.bomOk === false) out.push(`${m.step}: de BOM klopt niet (main ${m.bomOk}, PR ${p.bomOk})`);
   });

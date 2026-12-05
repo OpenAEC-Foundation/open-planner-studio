@@ -6,6 +6,7 @@
 // neemt of terugvalt op `postMessage`, bewijst dit niet.
 import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
+import { forgetWrittenStampsForTests } from '@/services/fileAccess/fileStamps';
 
 interface OpenOptions {
   read?: boolean; write?: boolean; create?: boolean; createNew?: boolean; truncate?: boolean; append?: boolean; mode?: number;
@@ -152,6 +153,7 @@ function openFlags(o: OpenOptions): number {
  *  onverwacht, zoals voorheen. `read_file` en `read_text_file` beantwoordt de adapter altijd, zoals plugin-fs: de
  *  bestandskiezer van Opslaan als op de desktop leest het gekozen doel (`pickSaveTarget`, fixronde 1 van #1071). */
 export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
+  forgetWrittenStampsForTests();
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const handles = new Map<number, { fd: number; path: string; written: number; readAt: number }>();
   let nextRid = 1;
@@ -165,6 +167,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
      *  Standaard uit, zodat de oudere proeven hun nabootsing houden. */
     forbiddenMeta: false,
     noIdentity: false,
+    mtimeGranuleMs: 1000 as number | null,
     mapPath: null as ((path: string) => string) | null,
     onCall: null as ((command: string, path: string | undefined) => void) | null,
     writeErrorAfter: null as number | null,
@@ -209,7 +212,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         }
         return {
           isFile: st.isFile(), isDirectory: st.isDirectory(), isSymlink: st.isSymbolicLink(),
-          size: st.size, mtime: st.mtimeMs, atime: st.atimeMs, birthtime: st.birthtimeMs,
+          size: st.size, mtime: faults.mtimeGranuleMs ? Math.floor(st.mtimeMs / faults.mtimeGranuleMs) * faults.mtimeGranuleMs : st.mtimeMs, atime: st.atimeMs, birthtime: st.birthtimeMs,
           readonly: (st.mode & 0o222) === 0, fileAttributes: null,
           dev: faults.noIdentity ? null : st.dev, ino: faults.noIdentity ? null : st.ino, mode: st.mode, nlink: st.nlink,
           uid: st.uid, gid: st.gid, rdev: st.rdev, blksize: st.blksize, blocks: st.blocks,
@@ -371,6 +374,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     /** Zo vaak vroeg de lezer `plugin:fs|seek`. */
     seeks: () => seeks,
     dispose: () => {
+      forgetWrittenStampsForTests();
       for (const h of handles.values()) fs.closeSync(h.fd);
       handles.clear();
       if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
