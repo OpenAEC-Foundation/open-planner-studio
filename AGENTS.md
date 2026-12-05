@@ -133,7 +133,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 
 - **A test has to earn its place before you write it** (owner decision 2026-12-05). Write a test only when
   it catches a fault a planner would notice: a wrong date, a field lost after saving and reopening, an action
-  that does nothing. Test through the outside of the app: a user route in the browser, a file that is read,
+  that does nothing. For repository tooling (the dev server, the scripts) the user is the developer who runs
+  it. Test through the outside of the app: a user route in the browser, a file that is read,
   saved and reopened, an MCP tool call, or a scheduling case with its expected outcome. Do not write a test
   for one internal function, and do not write a new test that reads source text instead of running the code.
   A new planning check extends an existing `check-*.ts` or `cases-*.json` first; a new file only when no
