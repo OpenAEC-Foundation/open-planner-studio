@@ -531,9 +531,9 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     const omitted = encode.encode(omittedText);
     const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
     assert.equal(await matchesPlacedPlanning(scanForeignStep(afterCombined!.bytes), afterCombined!.bytes, next.source.opened!,
-      combined, afterCombined!.literalCalendarIds), true);
+      combined, afterCombined!.literalCalendarIds, afterCombined!.source.stepIds), true);
     assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, next.source.opened!,
-      combined, afterCombined!.literalCalendarIds), false, 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
+      combined, afterCombined!.literalCalendarIds, afterCombined!.source.stepIds), false, 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
     worker.compute.finishRename?.(state.activeDocumentId, afterCombined!.source);
 
     const { id: _calendarId, ...calendar } = state.calendar;

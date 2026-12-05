@@ -1861,6 +1861,56 @@ await check('handle Ctrl+S, doel gewijzigd tijdens een trage merge: weigering v�
   } finally { release(); unsubscribe(); unregister(); await clearRecovery(); }
 });
 
+for (const fault of ['merge-weigering', 'ontsnapte fout'] as const) {
+  await check(`handle Ctrl+S, trage toestemming, gewijzigd doel en ${fault} in de voorbereiding: alleen de doelmelding`, async () => {
+    const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeErrors');
+    const permission = gate();
+    let merges = 0, began!: () => void;
+    const started = new Promise<void>(resolve => { began = resolve; });
+    const refusing: IfcOutputCompute = async job => {
+      if (job.kind !== 'merge') return computeIfcOutputHere(job);
+      merges++;
+      began();
+      await Promise.resolve();
+      throw fault === 'merge-weigering' ? new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: 'proef' }]) : new Error('ontsnapt');
+    };
+    const { store, name, handle } = await openHandle(bytes, refusing), unregister = recoveryRounds(store);
+    const query = handle.queryPermission.bind(handle);
+    let asked = 0;
+    (handle as unknown as { queryPermission: () => Promise<string> }).queryPermission = async () => {
+      asked++;
+      await permission.held;
+      return query();
+    };
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    const turns = async () => { for (let i = 0; i < 15; i++) await new Promise(resolve => setImmediate(resolve)); };
+    try {
+      longer(store); clearNotices(store); writableLog.length = 0;
+      const before = preserved(store);
+      handleFiles.set(name, otherProgram);
+      const saving = ctrlS(store);
+      const waited = new Promise<'wacht'>(resolve => setTimeout(() => resolve('wacht'), 5000));
+      assert.equal(await Promise.race([started.then(() => 'gestart' as const), waited]), 'gestart', 'de merge start terwijl de toestemming wacht');
+      await turns();
+      assert.ok(asked > 0, 'de toestemming is gevraagd en wacht');
+      assert.deepEqual(store.getState().ui.notifications.map(n => n.messageKey), [], 'geen melding zolang de toestemming wacht');
+      assert.deepEqual(unhandled, [], 'geen onafgehandelde weigering terwijl de toestemming wacht');
+      permission.release();
+      assert.equal(await saving, false);
+      await turns();
+      assert.equal(merges, 1);
+      assert.deepEqual(store.getState().ui.notifications.map(n => n.messageKey), ['notifications.ifcForeignTargetChanged']);
+      assertNotice(store, 'notifications.ifcForeignTargetChanged');
+      assert.deepEqual(unhandled, [], 'geen onafgehandelde weigering');
+      unchanged(store, before);
+      assert.equal(hash(fileOf(name)), hash(otherProgram));
+      assert.equal(writableLog.length, 0, 'geen schrijfstroom');
+    } finally { permission.release(); process.off('unhandledRejection', onUnhandled); unregister(); await clearRecovery(); }
+  });
+}
+
 await check('handle Ctrl+S, crash na close() en vóór het manifest: herstel vindt de nieuwe versie via pendingSha256', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store);
   try {

@@ -94,9 +94,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     state: AppState, input: IFCWriteInput,
     planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state),
     placeThenPrepare = false, waitForOpening = false, cancel?: AbortSignal,
+    notify: AppState['notify'] = notice => get().notify(notice),
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
-      get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
+      notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
       return null;
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
@@ -122,7 +123,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId ? opening(state.activeDocumentId, job) : undefined;
         return ready ? ready.then(() => placedCompute(job, stop)) : placedCompute(job, stop);
       } : placedCompute;
-    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute);
+    const write = await shared.prepareAppIfcWrite(state, input, planOnly, format, compute, notify);
     if (write && !write.prepared) {
       rememberLiteralCalendarsWritten(state, write.literalCalendarIds);
       if (refs?.modelSource) ifcxCopies.set(refs, { matches: unchangedSaveFields(state), output: write });
@@ -136,11 +137,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
    *  planner intussen in een ander tabblad werkt; is het weg of is zijn bron vervangen, dan de weigering.
    *  `missingSourceSaveAs`: Opslaan als met een ontbrekende bron, na het ja op "alleen de planning". De bevestiging gaat
    *  los mee, naast de uitvoer: zo blijft de luie tekst van een workeruitvoer ongelezen (review van #1027). */
-  const refuseChangedDocumentWrite = (snapshot: AppState, write: IfcOutput, missingSourceSaveAs = false): boolean => {
+  const refuseChangedDocumentWrite = (snapshot: AppState, write: IfcOutput, missingSourceSaveAs = false,
+    notify: AppState['notify'] = notice => get().notify(notice)): boolean => {
     const app = get();
     if (!sameDocumentContent(app, snapshotContent(snapshot))
       || (snapshot.ifcxReferences && saveSourceForDocument(app, snapshot.activeDocumentId)?.ifcxReferences !== snapshot.ifcxReferences)) {
-      app.notify(SAVE_CHANGED_NOTICE);
+      notify(SAVE_CHANGED_NOTICE);
       return true;
     }
     if (!missingSourceSaveAs && !write.prepared) return false;
@@ -150,10 +152,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (doc && doc.ifcSource === snapshot.ifcSource && doc.foreignSourceMark === snapshot.foreignSourceMark
         && missingSourceSaveAsAllowed(doc)) return false;
     } else if (doc && ifcFullWriteBlocked(doc)) {
-      app.notify(ifcWriteBlockedNotice(doc));
+      notify(ifcWriteBlockedNotice(doc));
       return true;
     } else if (doc && doc.ifcSource === snapshot.ifcSource) return false;
-    app.notify(SAVE_CHANGED_NOTICE);
+    notify(SAVE_CHANGED_NOTICE);
     return true;
   };
 
@@ -676,15 +678,18 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
       }
       const speculation = ownBrowserTarget && new AbortController();
+      const held: Parameters<AppState['notify']>[0][] = [];
+      const hold = speculation ? (notice: Parameters<AppState['notify']>[0]) => { held.push(notice); } : undefined;
       const preparing = prepareDocumentWrite(
-        state, buildWriteIFCInput(state, 'merge'), undefined, format, !!(ownPath || ownBrowserTarget), waitForOpening, speculation?.signal,
-      );
+        state, buildWriteIFCInput(state, 'merge'), undefined, format, !!(ownPath || ownBrowserTarget), waitForOpening, speculation?.signal, hold,
+      ).then(write => ({ write }), (error: unknown) => ({ error }));
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
       let placementStarted = false;
       const placing = ownBrowserTarget && ref?.kind === 'handle'
-        ? preparing.then(async write => {
-          if (speculation!.signal.aborted || !write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [write] as const;
-          if (refuseChangedDocumentWrite(state, write)) return [write, false] as const;
+        ? preparing.then(async outcome => {
+          const write = 'write' in outcome ? outcome.write : null;
+          if (speculation!.signal.aborted || !write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [outcome] as const;
+          if (refuseChangedDocumentWrite(state, write, false, hold)) return [outcome, false] as const;
           let denied = false;
           placementStarted = true;
           const placed = await replaceOwnHandle(documentId, state, write.prepared, write, ref, failureNoticeKey, async () => {
@@ -692,10 +697,16 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             if (!target) denied = true;
             return target?.content === 'same' && !await documentTargetCheck(state, write, true)(ref);
           });
-          return [write, denied ? undefined : placed] as const;
+          return [outcome, denied ? undefined : placed] as const;
         })
         : undefined;
-      const earlyBrowserTarget = ownBrowserTarget && await ownBrowserTarget;
+      let earlyBrowserTarget: Awaited<typeof ownBrowserTarget> | undefined;
+      try {
+        earlyBrowserTarget = ownBrowserTarget && await ownBrowserTarget;
+      } catch (error) {
+        speculation!.abort();
+        throw error;
+      }
       if (earlyBrowserTarget && earlyBrowserTarget.content !== 'same') {
         speculation!.abort();
         get().notify(ownTargetContentNotice(earlyBrowserTarget.content));
@@ -703,9 +714,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         if (placementStarted) await discarded;
         return false;
       }
-      const [initialWrite, placed] = placing ? await placing : [await preparing, undefined] as const;
-      if (placed !== undefined) return placed;
-      let write = initialWrite;
+      const [prepared, placed] = placing ? await placing : [await preparing, undefined] as const;
+      const release = () => { for (const notice of held.splice(0)) get().notify(notice); };
+      if (placed !== undefined) {
+        release();
+        return placed;
+      }
       const browserTarget = deferredBrowserRead && earlyBrowserTarget?.content === 'same'
         ? { ref: earlyBrowserTarget.ref, content: await sourceTargetContent(earlyBrowserTarget.ref, state.ifcSource!.bytes) }
         : earlyBrowserTarget;
@@ -713,6 +727,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         get().notify(ownTargetContentNotice(browserTarget.content));
         return false;
       }
+      release();
+      if ('error' in prepared) throw prepared.error;
+      let write = prepared.write;
       const ownHandle = browserTarget?.ref ?? null;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
