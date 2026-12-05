@@ -1,5 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { ifcStr, PROP } from '../ifcPsets';
+import { indexedIfcSlotText } from '../ifcReader';
 import { ifcRequiredStr, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource } from './ifcSource';
@@ -51,6 +52,16 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
   return pieces.sort((a, b) => a.start - b.start);
 }
 
+function writtenText(token: string, literalQuotes: boolean, typed?: 'IFCTEXT'): string | undefined {
+  let text = token;
+  if (typed) {
+    if (!text.startsWith(`${typed}(`) || !text.endsWith(')')) return undefined;
+    text = text.slice(typed.length + 1, -1);
+  }
+  if (text === '$') return typed ? undefined : '';
+  return text.length >= 2 && text.startsWith("'") && text.endsWith("'") ? indexedIfcSlotText(text, literalQuotes) : undefined;
+}
+
 export function matchesWrittenProjectText(index: StepIndex, cached: RenameIndex, before: WriteIFCInput, after: WriteIFCInput,
   writtenAt: Date, read: WrittenStepArgs): boolean {
   const { recoveryPlan, taskStructure } = cached;
@@ -59,17 +70,21 @@ export function matchesWrittenProjectText(index: StepIndex, cached: RenameIndex,
   const previous = before.project, current = after.project;
   const project = index.chunkOf(recoveryPlan.project), plan = cached.selection.workPlan;
   const emitted = (key: string) => index.chunkOf(taskStructure.emitted.get(key) as number | undefined);
-  const expect = (part: number, position: number, changed: boolean, token: string) => {
-    if (changed) addWrittenSlot(slots, part, position, token);
+  const expect = (part: number, position: number, changed: boolean, text: string, typed?: 'IFCTEXT') => {
+    if (!changed) return true;
+    const token = read(part)?.[position];
+    if (token === undefined || writtenText(token, index.entityLiteralQuotes(part), typed) !== text) return false;
+    addWrittenSlot(slots, part, position, token);
+    return true;
   };
-  expect(project, 2, previous.name !== current.name, ifcRequiredStr(current.name));
-  expect(plan, WORK_CONTROL_SLOT.name, previous.name !== current.name, ifcStr(current.name));
-  expect(project, 3, previous.description !== current.description, ifcStr(current.description));
-  expect(plan, WORK_CONTROL_SLOT.description, previous.description !== current.description, ifcStr(current.description));
-  expect(emitted('_person'), 1, previous.author !== current.author, ifcRequiredStr(current.author));
-  expect(emitted('_org'), 1, previous.company !== current.company, ifcRequiredStr(current.company));
-  expect(emitted('_ps_modifiedat'), 2, previous.modifiedAt !== current.modifiedAt, `IFCTEXT(${ifcStr(current.modifiedAt)})`);
-  return matchesWrittenSlots(index, read, slots);
+  return expect(project, 2, previous.name !== current.name, current.name)
+    && expect(plan, WORK_CONTROL_SLOT.name, previous.name !== current.name, current.name)
+    && expect(project, 3, previous.description !== current.description, current.description)
+    && expect(plan, WORK_CONTROL_SLOT.description, previous.description !== current.description, current.description)
+    && expect(emitted('_person'), 1, previous.author !== current.author, current.author)
+    && expect(emitted('_org'), 1, previous.company !== current.company, current.company)
+    && expect(emitted('_ps_modifiedat'), 2, previous.modifiedAt !== current.modifiedAt, current.modifiedAt, 'IFCTEXT')
+    && matchesWrittenSlots(index, read, slots);
 }
 
 export async function writeVerifiedProjectSettings(source: IfcSource, cached: RenameIndex, edit: ProjectSettingsEdit, writtenAt = new Date()):

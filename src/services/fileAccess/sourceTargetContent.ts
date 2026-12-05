@@ -28,11 +28,6 @@ export async function sourceTargetContentOfHandle(
   if (file.size !== expected.length) return 'changed';
   let offset = 0;
   try {
-    if (file.size <= 2 * TARGET_CHUNK_BYTES) {
-      const actual = new Uint8Array(await file.arrayBuffer());
-      if (actual.length !== expected.length) return 'changed';
-      return equalByteSpan(actual, 0, expected, 0, actual.length) ? 'same' : 'changed';
-    }
     return await compareTargetChunks(async () => {
       if (offset >= file.size) return null;
       const end = Math.min(offset + TARGET_CHUNK_BYTES, file.size);
