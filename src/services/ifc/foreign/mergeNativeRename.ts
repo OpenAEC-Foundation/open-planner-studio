@@ -592,10 +592,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (foreign && !foreign.complete()) return undefined;
   const project = plan.projectSourceId ?? remap(writer.idMap.get('_project') ?? -1);
   if (index.type(index.chunkOf(project)) !== 'IFCPROJECT') return undefined;
-  let high = 0;
   const rootGuids = new Set<string>();
   for (let part = 0; part < index.count; part++) {
-    high = Math.max(high, source.chunkIds[part]);
     if (!isKnownRootType(index.type(part))) continue;
     const root = index.globalId(part);
     if (!root || rootGuids.has(root)) return undefined;
