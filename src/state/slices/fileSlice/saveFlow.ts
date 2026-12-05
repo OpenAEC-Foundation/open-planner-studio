@@ -91,7 +91,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
-    planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false,
+    planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false, cancel?: AbortSignal,
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
       get().notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
@@ -99,7 +99,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
-    const worker = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+    const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
+    const worker: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
@@ -662,9 +663,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           }
         }
       }
-      const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening);
-      const [write, ownContent] = ownContentCheck ? await Promise.all([preparing, ownContentCheck]) : [await preparing, undefined];
-      if (ownContent && ownContent !== 'same') { get().notify(ownTargetContentNotice(ownContent)); return false; }
+      const speculation = ownContentCheck && new AbortController();
+      const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
+        speculation?.signal);
+      const ownContent = ownContentCheck && await ownContentCheck;
+      if (ownContent && ownContent !== 'same') {
+        speculation!.abort();
+        preparing.catch(() => undefined);
+        get().notify(ownTargetContentNotice(ownContent));
+        return false;
+      }
+      const write = await preparing;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;

@@ -13,6 +13,7 @@ SCENARIOS = {
     10000: {"all-f5": 2, "duration": 2},
     30000: {"f5": 2, "duration": 2, "all-f5": 400},
 }
+CHOICES = [f"{size} {name}" for size, table in SCENARIOS.items() for name in ("alles", *table)]
 ORDERS = list(itertools.permutations(("base", "head", "ordinary")))
 ORDERS = [ORDERS[i] for i in (0, 5, 2, 3, 1, 4)]
 
@@ -75,10 +76,19 @@ def table(rows, scenarios, repeats, size):
     return "\n".join(lines) + "\n"
 
 
+def scenarios_for(size, requested):
+    if f"{size} {requested}" not in CHOICES:
+        raise SystemExit(f"Taaktijdmeting '{size} {requested}' bestaat niet; kies uit: {', '.join(CHOICES)}")
+    table = SCENARIOS[int(size)]
+    return dict(table) if requested == "alles" else {requested: table[requested]}
+
+
 def main():
+    if sys.argv[1] == "--keuze":
+        print("Taaktijdmeting:", scenarios_for(sys.argv[2], sys.argv[3]))
+        return
     harness, base, candidate, evidence, fixture = (Path(arg).resolve() for arg in sys.argv[1:6])
-    size, requested = int(sys.argv[6]), sys.argv[7]
-    scenarios = SCENARIOS[size] if requested == "alles" else {requested: SCENARIOS[size][requested]}
+    size, scenarios = int(sys.argv[6]), scenarios_for(sys.argv[6], sys.argv[7])
     evidence.mkdir(parents=True, exist_ok=True)
     metadata, datasets, dataset = fixture_with_foreign_links(harness, fixture, size)
     builds = {"base": base, "head": candidate, "ordinary": candidate}

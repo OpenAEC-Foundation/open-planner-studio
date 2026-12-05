@@ -29,15 +29,15 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.prepareRename || message?.taskTimes) {
+    if (message?.bindOpening || message?.taskTimes) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
         if (data?.id !== id) return;
         this.removeEventListener('message', onAnswer);
-        const row = { start, end: performance.now(), reusedOpen: Boolean(message.prepareRename?.opening) };
+        const row = { start, end: performance.now() };
         if (message.taskTimes) state().timeProof = { ...row, changed: message.taskTimes.edits.length, proved: Boolean(data.result) };
-        else state().sourceProof = { ...row, ready: data.renameReady === true };
+        else state().sourceProof = { ...row, ready: Boolean(data.openingProof) };
       };
       this.addEventListener('message', onAnswer);
     }
