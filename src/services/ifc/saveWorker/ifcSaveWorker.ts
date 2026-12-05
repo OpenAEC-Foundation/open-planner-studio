@@ -9,10 +9,10 @@ import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
 import { proofCanWrite, proofCanWritePlanning, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
-import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
+import { createWorkerTransport, type WorkerPort, type WorkerRequestBody, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, recoverPlacedAppend, resultFits, wireErrorFits,
-  type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
+  type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest, type ProvenIdentity,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
 import { unpackOpeningProof } from './openingProofWire';
@@ -26,6 +26,7 @@ export const IFC_SAVE_START_TIMEOUT_MS = 10_000;
 const IFC_SAVE_TIMEOUT_MS = 60_000;
 const IFCX_CLASSIFY_TIMEOUT_MS = 60_000;
 const MIRROR_MISSING = Symbol('mirrorMissing');
+const IDENTITY_MISSING = Symbol('identityMissing');
 
 export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
   return job.kind === 'merge' ? saveTimeoutForBytes(job.source.bytes.byteLength) : IFC_SAVE_TIMEOUT_MS;
@@ -338,28 +339,31 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (proof && job.kind === 'merge' && document !== undefined && job.source.opened
           && proof.source === job.source && forgets.get(document) === queuedForgets) {
           const intent = taskSaveIntent(job.source.opened, job.input);
-          const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
-            ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
-          const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
-          if (intent?.kind === 'rename' && proof.opening?.generation === generation) {
-            answer = await t.ask({ rename: { document, opening: proof.opening.id, openingSha256: proof.source.sha256,
-              openingSchemaName: proof.source.schemaName, edit: intent.edit, keepRenameCandidate: identity.keepRenameCandidate } },
-            provenResult, { limitMs: timeoutMs(job), stop });
-          }
-          if (intent && proofCanWrite(intent, proof.index) && (answer === undefined || answer === MIRROR_MISSING)) {
-            answer = await t.ask(intent.kind === 'rename'
-              ? { rename: { ...identity, edit: intent.edit } }
-              : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
-              : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
-              : intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
-              : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
-              : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
-              : { projectSettings: { ...identity, edit: intent.edit } },
-              provenResult, { limitMs: timeoutMs(job), stop });
+          const keepRenameCandidate = job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {};
+          const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen, ...keepRenameCandidate };
+          const opening = proof.opening?.generation === generation ? { document, opening: proof.opening.id,
+            openingSha256: proof.source.sha256, openingSchemaName: proof.source.schemaName, ...keepRenameCandidate } : undefined;
+          const provenResult = (data: IfcSaveResponse) => !('renameMissing' in data) ? fits(data)
+            : 'identityMissing' in data ? IDENTITY_MISSING : MIRROR_MISSING;
+          const askProven = async (request: (known: ProvenIdentity) => WorkerRequestBody<AskedRequest>) => {
+            const options = { limitMs: timeoutMs(job), stop };
+            const held = opening && await t.ask(request(opening), provenResult, options);
+            if (held !== undefined && held !== IDENTITY_MISSING) return held;
+            const full = await t.ask(request(identity), provenResult, options);
+            return full === IDENTITY_MISSING ? MIRROR_MISSING : full;
+          };
+          if (intent && (proofCanWrite(intent, proof.index) || (intent.kind === 'rename' && opening))) {
+            answer = await askProven(known => intent.kind === 'rename' ? { rename: { ...known, edit: intent.edit } }
+              : intent.kind === 'task-time' ? { taskTimes: { ...known, edits: intent.edits } }
+              : intent.kind === 'task-structure' ? { taskStructure: { ...known, edit: intent.edit } }
+              : intent.kind === 'relations' ? { relations: { ...known, edit: intent.edit } }
+              : intent.kind === 'resources' ? { resources: { ...known, edit: intent.edit } }
+              : intent.kind === 'calendars' ? { calendars: { ...known, edit: intent.edit } }
+              : { projectSettings: { ...known, edit: intent.edit } });
           }
           if ((answer === undefined || answer === MIRROR_MISSING) && carriesPlanningStamp(job.source.bytes)
             && proofCanWritePlanning(proof.index)) {
-            answer = await t.ask({ planning: { ...identity, input: job.input } }, provenResult, { limitMs: timeoutMs(job), stop });
+            answer = await askProven(known => ({ planning: { ...known, input: job.input } }));
           }
         }
         if (answer === undefined || answer === MIRROR_MISSING) answer = await send();

@@ -18,7 +18,8 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { placedPlanningInOrder, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { matchesWrittenRelationKinds, writeVerifiedRelations } = await import('@/services/ifc/foreign/mergeRelationVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -108,9 +109,10 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
       assert.equal(verify(scanForeignStep(encode.encode(decode.decode(actual).replace(writtenRow, swapped)))), false,
         'Een relatie met het nieuwe type maar een ander argument is geen relatiebewijs.');
     } else {
-      assert.equal(await matchesPlacedPlanning(publicIndex, actual, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds), true);
-      assert.equal(await matchesPlacedPlanning(incomplete, omitted, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds), false,
-        'De oude relatie zonder de nieuwe vertraging krijgt geen plaatsingsbewijs.');
+      assert.equal(placedPlanningInOrder(publicIndex, input, fast!.prepared.source.stepIds), true);
+      assert.equal(await provenOracleRefusal(proven, fast!.prepared), undefined);
+      assert.ok(await provenOracleRefusal(proven, fast!.prepared, omitted),
+        'De oude relatie zonder de nieuwe vertraging gaat niet door de opslagproef.');
     }
   }
   const scanned = stepIndexData(publicIndex);

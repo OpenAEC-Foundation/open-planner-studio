@@ -522,7 +522,8 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     const reopened = await readIfcBytes(afterCombined!.bytes);
     assert.equal(reopened.tasks.find(value => value.id === task.id)?.name, 'Naam met projectwijziging');
     assert.equal(reopened.project.name, 'Gewijzigde projectnaam');
-    const { matchesPlacedPlanning } = await import('@/services/ifc/foreign/mergeWriter');
+    const { placedPlanningInOrder } = await import('@/services/ifc/foreign/mergeWriter');
+    const { provenOracleRefusal } = await import('./provenOracle');
     const decode = new TextDecoder(), encode = new TextEncoder();
     const actualText = decode.decode(afterCombined!.bytes);
     const omittedText = actualText.replace(
@@ -530,10 +531,9 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     assert.notEqual(omittedText, actualText);
     const omitted = encode.encode(omittedText);
     const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(afterCombined!.bytes), afterCombined!.bytes, next.source.opened!,
-      combined, afterCombined!.literalCalendarIds, afterCombined!.source.stepIds), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, next.source.opened!,
-      combined, afterCombined!.literalCalendarIds, afterCombined!.source.stepIds), false, 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
+    assert.equal(placedPlanningInOrder(scanForeignStep(afterCombined!.bytes), combined, afterCombined!.source.stepIds), true);
+    assert.equal(await provenOracleRefusal(next.source, afterCombined!), undefined);
+    assert.ok(await provenOracleRefusal(next.source, afterCombined!, omitted), 'Een gewijzigde projectnaam bewijst de weggelaten taaknaam niet.');
     worker.compute.finishRename?.(state.activeDocumentId, afterCombined!.source);
 
     const { id: _calendarId, ...calendar } = state.calendar;
@@ -556,7 +556,7 @@ async function checkOpeningProof(file: Uint8Array, expectedProof: boolean) {
     assert.ok(catalogBack.activityCodeTypes?.some(value => value.name === 'Modelcode'));
 
     const retained = commands().reverse().find(request => 'planning' in request);
-    assert.ok(retained && 'planning' in retained);
+    assert.ok(retained && 'planning' in retained && 'source' in retained.planning);
     const { source: base, index: layout } = retained.planning;
     const { scan: scanned } = tellendeOpeningsscan(base);
     const original = scanned.index;
@@ -755,6 +755,65 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     console.log('OK modelopslag ' + action);
   } finally { stopActivation(); worker.dispose(); }
 }
+
+type OpeningSabotage = (scans: InstanceType<typeof WorkerMirrors>['sourceScans'], document: string) => void;
+const provenKinds = { hernoemen: 'rename', 'duur en F5': 'taskTimes', verplaatsen: 'taskStructure', relatievertraging: 'relations' } as const;
+async function provenOpeningSave(action: keyof typeof provenKinds, sabotage?: OpeningSabotage) {
+  reseed(806);
+  const ports: InProcessWorker[] = [];
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+    const port = new InProcessWorker();
+    ports.push(port);
+    return port;
+  } });
+  let stopActivation = () => {};
+  try {
+    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    const activation = await followActivation(store, worker);
+    stopActivation = activation.stop;
+    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'identiteit.ifc', content: '', bytes: stampedFixture, ref: null });
+    assert.ok(await activation.proof(), action);
+    const state = store.getState(), source = state.ifcSource!, document = state.activeDocumentId;
+    const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
+    if (action === 'hernoemen') state.updateTask(task.id, { name: 'Hernoemd via de openingsscan' });
+    else if (action === 'verplaatsen') state.moveTask(task.id, task.parentId, 3);
+    else if (action === 'duur en F5') {
+      state.updateTask(task.id, { time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 2 } });
+      store.getState().runCPM();
+    } else {
+      const { id, lagDays } = state.sequences[0];
+      assert.ok(state.updateSequence(id, { lagDays: (lagDays ?? 0) + 2 }));
+    }
+    sabotage?.(ports[0].mirrors.sourceScans, document);
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const prepared = (await worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, document)).prepared!;
+    const key = provenKinds[action];
+    const asked = ports.flatMap(port => port.requests as IfcSaveWorkerRequest[]).flatMap(request =>
+      key in request ? [(request as unknown as Record<typeof key, object>)[key]] : []);
+    return { prepared, held: asked.filter(identity => 'opening' in identity).length, full: asked.filter(identity => !('opening' in identity)).length };
+  } finally { stopActivation(); worker.dispose(); }
+}
+const sabotages: Readonly<Record<string, OpeningSabotage>> = {
+  'andere SHA-256': (scans, document) => { const scan = scans.get(document)!; scans.set(document, { ...scan, sha256: '0'.repeat(64) }); },
+  'ander openings-id': (scans, document) => { const scan = scans.get(document)!; scans.set(document, { ...scan, id: scan.id + 1 }); },
+  'ander schema': (scans, document) => {
+    const scan = scans.get(document)!, held = scan.openingRename!;
+    scans.set(document, { ...scan, openingRename: { ...held, source: { ...held.source, schemaName: 'IFC2X3' } } });
+  },
+  'scan vergeten': (scans, document) => { scans.delete(document); },
+};
+for (const action of Object.keys(provenKinds) as (keyof typeof provenKinds)[]) {
+  const held = await provenOpeningSave(action);
+  assert.deepEqual([held.held, held.full], [1, 0], `${action}: de bewezen soort verwijst naar de openingsscan in de worker`);
+  for (const [label, sabotage] of Object.entries(sabotages)) {
+    const fallback = await provenOpeningSave(action, sabotage);
+    assert.deepEqual([fallback.held, fallback.full], [1, 1], `${action}, ${label}: één poging op de scan, dan de volledige identiteit`);
+    assert.equal(fallback.prepared.source.renameProof?.checked, held.prepared.source.renameProof?.checked, `${action}, ${label}`);
+    assert.equal(Buffer.compare(fallback.prepared.bytes, held.prepared.bytes), 0, `${action}, ${label}: dezelfde bytes als via de scan`);
+  }
+}
+console.log('OK bewezen soorten via de openingsscan; een andere SHA-256, id, schema of een vergeten scan valt terug op de volledige identiteit');
 
 const { store } = createAppStoreContext();
 store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
