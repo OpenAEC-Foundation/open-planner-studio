@@ -1600,9 +1600,15 @@ function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly
     }
     if (!children.length) return nests.length === 0;
     if (nests.length !== 1) return false;
-    const related: number[] = [];
-    for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) if (index.outArg(r) === 5) related.push(index.outTarget(r));
-    return related.length === children.length && children.every((id, i) => related[i] === chunk(`task:${id}`));
+    const order = new Map(children.map((id, i) => [chunk(`task:${id}`), i]));
+    let last = -1;
+    for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) {
+      if (index.outArg(r) !== 5) continue;
+      const at = order.get(index.outTarget(r));
+      if (at === undefined || at <= last) return false;
+      last = at;
+    }
+    return last >= 0;
   };
   return nestsIn(chunk(`ws:${input.project.id}`), input.tasks.filter(task => !task.parentId).map(task => task.id))
     && input.tasks.every(task => nestsIn(chunk(`task:${task.id}`), task.childIds));
