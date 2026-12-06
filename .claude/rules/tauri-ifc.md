@@ -378,7 +378,11 @@ Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCREL
 (`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
 bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
-dan weigert het bewijs vóór het herstel de kandidaat krijgt. **Wat de bewezen routes in productie toetsen en
+dan weigert het bewijs vóór het herstel de kandidaat krijgt. De wortelset van het volgende bewijs (`rootGuids`) is die
+van de uitvoer: `placeVerifiedOwnedRows` haalt de GlobalIds van eigen wortelrijen die de bewerking laat vallen eruit en
+toetst een nieuwe wortel alleen tegen de wortels die blijven, voor elke soort (taakstructuur, relaties, resources,
+kalenders, projectinstellingen, planning). Zo blijft een rij die na een bewezen verwijdering met dezelfde GlobalId
+terugkomt (ongedaan maken) op het bewijs (`check-ifc-foreign-wortelset.ts`). **Wat de bewezen routes in productie toetsen en
 wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen routes; #804 `perf/804-bewijs-snel`). In
 productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
 `placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,

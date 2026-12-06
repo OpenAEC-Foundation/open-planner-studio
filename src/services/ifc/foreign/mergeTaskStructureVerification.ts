@@ -351,6 +351,17 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   if (interiorClasses) classes.set(interiorClasses, layout.first);
   else classes.fill(1, layout.first, foreignAt);
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
+  const kept = new Uint8Array(original.count);
+  for (const row of rows) if (typeof row === 'number') kept[row] = 1;
+  for (const { id } of written.values()) {
+    const old = original.chunkOf(id);
+    if (old >= 0) kept[old] = 1;
+  }
+  const departed = new Set<string>();
+  for (let part = layout.first; part < layout.foreignAt; part++) {
+    if (!kept[part] && source.classes[part] === 1 && original.isEntity(part) && isKnownRootType(original.type(part))) departed.add(original.globalId(part));
+  }
+  const liveRoots = departed.size ? new Set([...layout.rootGuids].filter(global => !departed.has(global))) : layout.rootGuids;
   const newRoots = new Set<string>();
   for (const { id } of written.values()) {
     const part = index.chunkOf(id);
@@ -363,7 +374,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       if (old >= 0) {
         if (global !== original.globalId(old)) return undefined;
       } else {
-        if (layout.retainedRootGuids?.has(global) || layout.rootGuids.has(global) || newRoots.has(global)) return undefined;
+        if (layout.retainedRootGuids?.has(global) || liveRoots.has(global) || newRoots.has(global)) return undefined;
         newRoots.add(global);
       }
     }
@@ -482,7 +493,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       ...(cached.retainedScheduleMembers ? { retainedScheduleMembers: cached.retainedScheduleMembers } : {}),
       ...(cached.retainedAssignmentMembers ? { retainedAssignmentMembers: cached.retainedAssignmentMembers } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted, ...(nextSplit ? { splitAggregates: nextSplit } : {}),
-        rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
+        rootGuids: newRoots.size ? new Set([...liveRoots, ...newRoots]) : liveRoots } },
   };
 }
 

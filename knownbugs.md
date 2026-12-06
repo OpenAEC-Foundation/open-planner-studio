@@ -8017,3 +8017,9 @@ en noem het in je rapport of PR-tekst.
       controle ziet het. Gezien in de orakelaudit van #1619 (run 47681027963): een controle op de leesvolgorde weigerde
       56 gegenereerde gevallen `kalender-erbij` die de bewaakte merge op dezelfde manier schrijft. Richting: de lezer
       leest de bibliotheek in de volgorde van de IFCWORKCALENDAR-rijen. — S
+2911. **Een relatie die ongedaan maken midden in de lijst terugzet, gaat niet via het relatiebewijs.**
+      `relationIntent` in `mergeEditIntent.ts` neemt een nieuwe relatie alleen achteraan in `sequences` aan
+      (`i >= next.length`); ongedaan maken van een verwijderde relatie zet haar terug op haar oude plek, dus die opslag
+      valt terug naar de bewaakte merge (`job`). Nagespeeld in `check-ifc-foreign-wortelset.ts` met de eerste relatie in
+      plaats van de laatste. Richting: de relatiebewerking draagt de plek mee (`placed`, zoals bij resources en kalenders);
+      `sequencesInOrder` toetst de volgorde al los van de emitter. — B

@@ -230,6 +230,7 @@ check-ifc-foreign-toewijzingsplek.ts matrix
 check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix
+check-ifc-foreign-wortelset.ts matrix
 check-ifc-globalid.ts matrix
 check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix
