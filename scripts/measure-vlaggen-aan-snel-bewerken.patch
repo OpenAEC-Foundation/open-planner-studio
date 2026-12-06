@@ -1,0 +1,650 @@
+--- a/scripts/measure-large-plans-file.mjs
++++ b/scripts/measure-large-plans-file.mjs
+@@ -1,13 +1,265 @@
+-import { statSync } from 'node:fs';
++import { statSync, writeFileSync } from 'node:fs';
+ 
+-export function installPickers({ flags, file }) {
++async function heapSummary(page) {
++  const session = await page.context().newCDPSession(page);
++  const chunks = [];
++  session.on('HeapProfiler.addHeapSnapshotChunk', ({ chunk }) => { chunks.push(chunk); });
++  await session.send('HeapProfiler.enable');
++  await session.send('HeapProfiler.collectGarbage');
++  await session.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, captureNumericValue: false });
++  await session.send('HeapProfiler.disable');
++  await session.detach().catch(() => null);
++  const snap = JSON.parse(chunks.join(''));
++  const meta = snap.snapshot.meta;
++  const fields = meta.node_fields, types = meta.node_types[0];
++  const width = fields.length, iType = fields.indexOf('type'), iName = fields.indexOf('name'), iSize = fields.indexOf('self_size');
++  const iEdges = fields.indexOf('edge_count');
++  const edgeWidth = meta.edge_fields.length, eType = meta.edge_fields.indexOf('type'), eName = meta.edge_fields.indexOf('name_or_index'), eTo = meta.edge_fields.indexOf('to_node');
++  const edgeTypes = meta.edge_types[0];
++  const nodes = snap.nodes, edges = snap.edges, strings = snap.strings;
++  const groups = new Map();
++  let total = 0;
++  const label = n => {
++    const type = types[nodes[n + iType]];
++    let name = strings[nodes[n + iName]];
++    if (type === 'string' || type === 'concatenated string' || type === 'sliced string') name = name.length > 40 ? `len>${name.length >= 100000 ? '100k' : name.length >= 10000 ? '10k' : name.length >= 1000 ? '1k' : '40'}` : 'kort';
++    return `${type}|${name}`;
++  };
++  for (let n = 0; n < nodes.length; n += width) {
++    const size = nodes[n + iSize];
++    total += size;
++    const key = label(n);
++    const g = groups.get(key) ?? [0, 0];
++    g[0]++; g[1] += size;
++    groups.set(key, g);
++  }
++  const count = nodes.length / width;
++  const retainer = new Int32Array(count).fill(-1);
++  const retainerEdge = new Array(count);
++  let ei = 0;
++  for (let n = 0; n < nodes.length; n += width) {
++    const edgeCount = nodes[n + iEdges];
++    for (let k = 0; k < edgeCount; k++, ei += edgeWidth) {
++      const et = edgeTypes[edges[ei + eType]];
++      if (et === 'weak' || et === 'shortcut') continue;
++      const to = edges[ei + eTo] / width;
++      if (retainer[to] !== -1) continue;
++      const toType = types[nodes[n + iType]];
++      if (toType === 'hidden' && et === 'hidden') continue;
++      retainer[to] = n / width;
++      retainerEdge[to] = `${et}:${et === 'element' || et === 'hidden' ? edges[ei + eName] : strings[edges[ei + eName]]}`;
++    }
++  }
++  const big = [];
++  for (let n = 0; n < nodes.length; n += width) {
++    if (nodes[n + iSize] < 200000) continue;
++    const path = [];
++    for (let at = n / width, d = 0; d < 14 && retainer[at] !== -1; d++) {
++      path.push(`${retainerEdge[at]} <- ${label(retainer[at] * width)}`);
++      at = retainer[at];
++    }
++    big.push({ label: label(n), size: nodes[n + iSize], path });
++  }
++  return { total, groups: [...groups].sort((a, b) => b[1][1] - a[1][1]).slice(0, 400).map(([k, [c, s]]) => [k, c, s]), big: big.sort((a, b) => b.size - a.size).slice(0, 60) };
++}
++
++async function startSaveProfile(page) {
++  const session = await page.context().newCDPSession(page);
++  const workers = new Map();
++  const pending = new Map();
++  let id = 0;
++  session.on('Target.receivedMessageFromTarget', ({ sessionId, message }) => {
++    const reply = JSON.parse(message);
++    const waiting = pending.get(`${sessionId}:${reply.id}`);
++    if (!waiting) return;
++    pending.delete(`${sessionId}:${reply.id}`);
++    if (reply.error) waiting.reject(new Error(reply.error.message));
++    else waiting.resolve(reply.result);
++  });
++  const call = (sessionId, method, params = {}) => new Promise((resolve, reject) => {
++    const n = ++id;
++    pending.set(`${sessionId}:${n}`, { resolve, reject });
++    session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: n, method, params }) }).catch(reject);
++  });
++  session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
++    const target = { sessionId, url: targetInfo.url, error: null };
++    target.ready = call(sessionId, 'Profiler.enable')
++      .then(() => call(sessionId, 'Profiler.setSamplingInterval', { interval: 50 }))
++      .then(() => call(sessionId, 'Profiler.start'))
++      .catch(error => { target.error = String(error.message); });
++    workers.set(sessionId, target);
++  });
++  await session.send('Profiler.enable');
++  await session.send('Profiler.setSamplingInterval', { interval: 50 });
++  await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false });
++  await Promise.all([...workers.values()].map(target => target.ready));
++  const before = await page.evaluate(() => performance.now());
++  await session.send('Profiler.start');
++  const sources = new Map();
++  const snippet = async (sessionId, cf) => {
++    if (!cf.scriptId || cf.scriptId === '0' || !cf.url) return null;
++    const key = `${sessionId}:${cf.scriptId}`;
++    try {
++      if (!sources.has(key)) {
++        sources.set(key, (sessionId ? await call(sessionId, 'Debugger.getScriptSource', { scriptId: cf.scriptId })
++          : await session.send('Debugger.getScriptSource', { scriptId: cf.scriptId })).scriptSource);
++      }
++      const line = sources.get(key).split('\n')[cf.lineNumber] ?? '';
++      return line.slice(Math.max(0, cf.columnNumber - 20), cf.columnNumber + 220);
++    } catch { return null; }
++  };
++  const summarize = async (profile, origin, from, to, sessionId) => {
++    const nodes = new Map(profile.nodes.map(n => [n.id, n]));
++    const parent = new Map();
++    for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
++    const key = cf => `${cf.functionName || '(anon)'}|${(cf.url || '').split('/').pop()}|${cf.lineNumber}|${cf.columnNumber}`;
++    const self = new Map(), incl = new Map(), frames = new Map();
++    let t = profile.startTime, total = 0;
++    for (let i = 0; i < profile.samples.length; i++) {
++      t += profile.timeDeltas[i];
++      const dt = (profile.timeDeltas[i + 1] ?? 0) / 1000;
++      const at = before + (t - origin) / 1000;
++      if (at < from || at > to) continue;
++      total += dt;
++      const node = nodes.get(profile.samples[i]);
++      const k = key(node.callFrame);
++      frames.set(k, node.callFrame);
++      self.set(k, (self.get(k) ?? 0) + dt);
++      const seen = new Set();
++      for (let nid = node.id; nid !== undefined; nid = parent.get(nid)) {
++        const cf = nodes.get(nid).callFrame, kk = key(cf);
++        if (seen.has(kk)) continue;
++        seen.add(kk); frames.set(kk, cf);
++        incl.set(kk, (incl.get(kk) ?? 0) + dt);
++      }
++    }
++    const top = async map => {
++      const out = [];
++      for (const [k, ms] of [...map].sort((a, b) => b[1] - a[1]).slice(0, 120)) out.push([k, Math.round(ms * 100) / 100, await snippet(sessionId, frames.get(k))]);
++      return out;
++    };
++    return { windowMs: Math.round(total * 100) / 100, self: await top(self), incl: await top(incl) };
++  };
++  return {
++    async take(from, to) {
++      const { profile } = await session.send('Profiler.stop');
++      const stopped = [];
++      for (const target of workers.values()) {
++        if (target.error) { stopped.push({ target, error: target.error }); continue; }
++        try { stopped.push({ target, profile: (await call(target.sessionId, 'Profiler.stop')).profile }); }
++        catch (error) { stopped.push({ target, error: String(error.message) }); }
++      }
++      await session.send('Debugger.enable');
++      const result = await summarize(profile, profile.startTime, from, to, null);
++      result.workers = [];
++      for (const { target, profile: wp, error } of stopped) {
++        if (!wp) { result.workers.push({ url: target.url, error }); continue; }
++        await call(target.sessionId, 'Debugger.enable').catch(() => null);
++        result.workers.push({ url: target.url.split('/').pop(), ...(await summarize(wp, profile.startTime, from, to, target.sessionId)) });
++      }
++      await session.send('Debugger.disable').catch(() => null);
++      await session.send('Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false, flatten: false }).catch(() => null);
++      await session.detach().catch(() => null);
++      return result;
++    },
++    async stop() {
++      await session.send('Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false, flatten: false }).catch(() => null);
++      await session.detach().catch(() => null);
++    },
++  };
++}
++
++export async function startCoverage(page) {
++  const session = await page.context().newCDPSession(page);
++  const workers = new Map();
++  const pending = new Map();
++  let id = 0;
++  let resetIds = [];
++  session.on('Target.receivedMessageFromTarget', ({ sessionId, message }) => {
++    const reply = JSON.parse(message);
++    const waiting = pending.get(`${sessionId}:${reply.id}`);
++    if (!waiting) return;
++    pending.delete(`${sessionId}:${reply.id}`);
++    if (reply.error) waiting.reject(new Error(reply.error.message));
++    else waiting.resolve(reply.result);
++  });
++  const call = (sessionId, method, params = {}) => new Promise((resolve, reject) => {
++    const n = ++id;
++    pending.set(`${sessionId}:${n}`, { resolve, reject });
++    session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: n, method, params }) }).catch(reject);
++  });
++  session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
++    const target = { sessionId, type: targetInfo.type, url: targetInfo.url, error: null, detached: false, attachedAt: Date.now() };
++    target.ready = call(sessionId, 'Profiler.enable')
++      .then(() => call(sessionId, 'Profiler.startPreciseCoverage', { callCount: true, detailed: true }))
++      .catch(error => { target.error = String(error.message); });
++    workers.set(sessionId, target);
++  });
++  session.on('Target.detachedFromTarget', ({ sessionId }) => {
++    const target = workers.get(sessionId);
++    if (target) target.detached = true;
++  });
++  await session.send('Profiler.enable');
++  await session.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
++  await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false });
++  const settle = () => Promise.all([...workers.values()].map(target => target.ready));
++  const live = () => [...workers.values()].filter(target => !target.error && !target.detached);
++  const pick = result => result.map(script => ({ scriptId: script.scriptId, url: script.url, functions: script.functions.filter(f => f.ranges[0].count > 0) }))
++    .filter(script => script.functions.length);
++  return {
++    async reset() {
++      await settle();
++      await session.send('Profiler.takePreciseCoverage');
++      await Promise.all(live().map(target => call(target.sessionId, 'Profiler.takePreciseCoverage').catch(() => null)));
++      resetIds = live().map(target => target.sessionId);
++    },
++    async take() {
++      await settle();
++      const pageScripts = pick((await session.send('Profiler.takePreciseCoverage')).result);
++      const targets = [];
++      for (const target of workers.values()) {
++        const entry = { type: target.type, url: target.url, beforeReset: resetIds.includes(target.sessionId), error: target.error, detached: target.detached };
++        if (!target.error && !target.detached) {
++          try { entry.scripts = pick((await call(target.sessionId, 'Profiler.takePreciseCoverage')).result); }
++          catch (error) { entry.error = String(error.message); }
++        }
++        targets.push(entry);
++      }
++      return { page: pageScripts, targets };
++    },
++    async stop() {
++      await session.send('Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false, flatten: false }).catch(() => null);
++      await session.detach().catch(() => null);
++    },
++  };
++}
++
++export function installPickers({ flags, file, stages = false }) {
+   localStorage.setItem('ops-featureFlags', JSON.stringify(Object.fromEntries(flags.map(id => [id, true]))));
+   window.__nm ??= {};
+   const state = () => window.__nm;
++  const stage = stages ? name => performance.mark('ops-m:io:' + name) : () => {};
++  if (stages) {
++    const around = (proto, key, name) => {
++      const inner = proto[key];
++      proto[key] = function (...args) {
++        stage(name + '>');
++        const out = inner.apply(this, args);
++        return out && typeof out.then === 'function' ? out.finally(() => stage(name + '<')) : (stage(name + '<'), out);
++      };
++    };
++    around(FileSystemFileHandle.prototype, 'getFile', 'getFile');
++    around(Blob.prototype, 'arrayBuffer', 'lees');
++    around(Blob.prototype, 'text', 'lees');
++    around(SubtleCrypto.prototype, 'digest', 'digest');
++    around(FileSystemHandle.prototype, 'queryPermission', 'toestemming');
++    around(FileSystemHandle.prototype, 'isSameEntry', 'zelfde');
++  }
+   Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+   window.showOpenFilePicker = async () => {
+     const handle = await (await navigator.storage.getDirectory()).getFileHandle(state().nextFile ?? file);
+     state().pickedAt = performance.now();
++    performance.mark('ops-h:picked');
+     return [handle];
+   };
+   window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('kopie-' + file, { create: true });
+@@ -18,17 +270,45 @@
+   };
+   const original = FileSystemFileHandle.prototype.createWritable;
+   FileSystemFileHandle.prototype.createWritable = async function (...args) {
++    stage('open>');
+     const stream = await original.apply(this, args);
++    stage('open<');
+     const close = stream.close.bind(stream);
++    if (stages) {
++      const write = stream.write.bind(stream);
++      stream.write = async (...parts) => { stage('write>'); try { return await write(...parts); } finally { stage('write<'); } };
++    }
+     stream.close = async () => {
++      stage('close>');
+       await close();
++      stage('close<');
+       state().lastWrite = { end: performance.now(), file: this.name };
+     };
+     return stream;
+   };
++  state().seeds = [];
++  const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback.bind(window) : null;
++  if (idle) window.requestIdleCallback = (run, options) => {
++    const hold = state().holdSeed;
++    if (hold && options?.timeout === 1000) {
++      if (hold.pass > 0) hold.pass--;
++      else { hold.held.push(() => idle(run, options)); return 0; }
++    }
++    return idle(run, options);
++  };
+   const post = Worker.prototype.postMessage;
+   Worker.prototype.postMessage = function (message, ...args) {
++    if (typeof message?.seed === 'string') state().seeds.push({ document: message.seed, at: performance.now(), full: message.part ? message.part.index === 0 && message.part.base === null : message.delta?.base === null });
++    if (message?.snapshot !== undefined) (state().snapshotPosts ??= []).push(performance.now());
+     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
++    if (message?.job !== undefined) stage('opdracht-worker');
++    if (message?.scanOpen !== undefined) stage('scan-worker>');
++    if (message?.forgetOpening !== undefined) stage('vrijgeven-worker');
++    if (message?.bindOpening !== undefined) stage('bind-worker');
++    if (stages && !this.__stageListener) {
++      this.__stageListener = true;
++      this.addEventListener('message', event => { if (event.data && typeof event.data === 'object' && 'id' in event.data && ('result' in event.data || 'error' in event.data)) stage('antwoord-worker'); if (event.data && typeof event.data === 'object' && 'openScan' in event.data) stage('scan-worker<'); });
++    }
+     return post.call(this, message, ...args);
+   };
+ }
+@@ -44,6 +324,7 @@
+       const file = await root.getFileHandle(name, { create: true });
+       await response.body.pipeTo(await file.createWritable());
+     }
++    await new Promise(resolve => setTimeout(resolve, 2100));
+   }, { dataset, flags });
+ }
+ 
+@@ -123,16 +404,17 @@
+       modelHash = await source.jsonValue();
+       if (modelHash !== original.modelSource.sha256) throw new Error('De gekoppelde IFCX-modelbron is gewijzigd');
+     }
+-    await stageSnapshot(fresh, target, path);
+-    await fresh.evaluate(name => { window.__nm.nextFile = name; }, target);
++    const staged = 'controle-' + target;
++    await stageSnapshot(fresh, staged, path);
++    await fresh.evaluate(name => { window.__nm.nextFile = name; }, staged);
+     await open.click();
+     const opened = await fresh.waitForFunction(name => {
+       const s = window.__OPS__.store.getState();
+       return s.ui.notifications.find(n => n.severity === 'error')?.messageKey || s.fileHandle?.name === name;
+-    }, target);
++    }, staged);
+     const outcome = await opened.jsonValue();
+     if (outcome !== true) throw new Error('Opnieuw openen mislukt: ' + outcome);
+-    return await checkOpen(fresh, { ...dataset, file: target }, { marker, taskId, modelHash, expectedModel: original?.model });
++    return await checkOpen(fresh, { ...dataset, file: staged }, { marker, taskId, modelHash, expectedModel: original?.model });
+   } finally {
+     await fresh.close();
+   }
+@@ -183,21 +465,59 @@
+       fail(phase, String(err.message).split('\n')[0] + ' ' + notices.join(', '));
+     }
+   };
+-  const measureWrite = async (phase, marker, key, target) => {
++  const marksBetween = (from, to, origin) => page.evaluate(([from, to, origin]) => {
++    const marks = performance.getEntriesByType('mark').filter(m => m.name.startsWith('ops-m:'));
++    const source = marks.filter(m => m.name === 'ops-m:source' && m.startTime <= to).at(-1);
++    return { at: marks.filter(m => m.startTime >= from && m.startTime <= to).map(m => [m.name.slice(6), Math.round((m.startTime - origin) * 10) / 10]),
++      lastSourceMs: source ? Math.round((source.startTime - origin) * 10) / 10 : null };
++  }, [from, to, origin]);
++  const measureWrite = async (phase, marker, key, target, verify = true) => {
+     let download;
++    let tracing = null;
++    let cover = null;
++    let profiler = null;
+     const downloaded = event => { download = event; };
+     page.on('download', downloaded);
+     try {
+       await page.evaluate(({ phase, target }) => {
+         Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
+       }, { phase, target });
++      const traceOut = process.env.OPS_TRACE_OUT && ['saveRepeat', 'tabB1', 'tabC1', 'tabD1'].includes(phase) ? process.env.OPS_TRACE_OUT.replace(/\.trace\.json$/, `-${phase}.trace.json`) : null;
++      if (traceOut) {
++        await page.context().browser().startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'toplevel', 'v8', 'v8.execute', 'disabled-by-default-v8.gc', 'disabled-by-default-v8.cpu_profiler', 'blink', 'disabled-by-default-devtools.timeline.stack'] });
++        tracing = traceOut;
++      }
++      const coverOut = process.env.OPS_COVERAGE_OUT && ['save', 'tabD1'].includes(phase) ? process.env.OPS_COVERAGE_OUT.replace(/\.json$/, `-${phase}.json`) : null;
++      cover = coverOut ? await startCoverage(page) : null;
++      const heapAfterOpen = process.env.OPS_HEAP_SNAPSHOT === '1' && phase === 'save' ? await heapSummary(page) : null;
+       const { taskId, at: edit } = await rename(page, marker, timeout);
+       let start = edit;
++      if (cover) await cover.reset();
++      const heapBeforeSave = heapAfterOpen ? await heapSummary(page) : null;
++      profiler = process.env.OPS_PROFILE_SAVE === '1' && ['save', 'saveRepeat'].includes(phase) ? await startSaveProfile(page) : null;
+       if (key) {
+         await page.keyboard.press(key);
+         start = await page.evaluate(() => window.__nm.input.keydown);
+       }
++      const seed = await page.evaluate(at => {
++        const m = window.__nm;
++        const last = m.seeds.at(-1);
++        return { posts: m.seeds.length, msSinceLastPost: last ? Math.round(at - last.at) : null, held: m.holdSeed?.held.length ?? 0 };
++      }, start);
+       const completion = await completedWrite(page, timeout, target, phase === 'saveAs');
++      const profile = profiler ? await profiler.take(start, completion.end) : null;
++      profiler = null;
++      if (cover) {
++        writeFileSync(coverOut, JSON.stringify({ phase, edit, start, end: completion.end, ...(await cover.take()) }));
++        await cover.stop();
++        cover = null;
++      }
++      if (tracing) {
++        const trace = await page.context().browser().stopTracing();
++        writeFileSync(tracing, trace);
++        writeFileSync(tracing.replace(/\.trace\.json$/, '.tijden.json'), JSON.stringify({ edit, start, end: completion.end }));
++        tracing = null;
++      }
+       const route = completion.route;
+       let end = completion.end;
+       if (phase === 'fileAutoSave') {
+@@ -214,15 +534,39 @@
+       } else {
+         path = await snapshotHandle(page, target, timeout);
+       }
+-      const reopened = await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open });
+-      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
+-        longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
+-    } finally { page.off('download', downloaded); }
++      const stagesTail = process.env.OPS_STAGE_MARKS === '1' ? 800 : 0;
++      if (stagesTail) await page.waitForFunction(at => performance.now() >= at, end + stagesTail, { timeout });
++      const marks = await marksBetween(edit - 4000, end + stagesTail, start);
++      const recoveryPosts = await page.evaluate(([from, to, origin]) => (window.__nm.snapshotPosts ?? []).filter(t => t >= from && t <= to).map(t => Math.round((t - origin) * 10) / 10), [start - 2000, end + 2000, start]);
++      const reopened = verify ? await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open }) : null;
++      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, seed, marks, recoveryPosts, ms: end - start, editToFileMs: end - edit,
++        longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end), ...(profile ? { profile } : {}),
++        ...(heapAfterOpen ? { heap: { afterOpen: heapAfterOpen, beforeSave: heapBeforeSave } } : {}) };
++    } finally {
++      page.off('download', downloaded);
++      if (cover) await cover.stop();
++      if (profiler) await profiler.stop();
++      if (tracing) {
++        tracing = null;
++        await page.context().browser().stopTracing().catch(() => null);
++      }
++    }
+   };
++  if (!skip.has('edit')) await attempt('edit', async () => {
++    await setAutoSave(false);
++    const { at: edit } = await rename(page, 'Meting-Bewerken', timeout);
++    const windowMs = 2000;
++    await page.waitForFunction(([from, span]) => performance.now() >= from + span, [edit, windowMs], { timeout });
++    phases.edit = { ok: true, ms: await longest(edit, edit + windowMs), longestTaskMs: await longest(edit, edit + windowMs), windowMs };
++  });
+   if (!skip.has('save')) await attempt('save', async () => {
+     await setAutoSave(false);
+     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
+   });
++  if (!skip.has('save')) await attempt('saveRepeat', async () => {
++    await setAutoSave(false);
++    await measureWrite('saveRepeat', 'Meting-Opslaan-2', 'Control+s', dataset.file, false);
++  });
+   if (!skip.has('autosave')) await attempt('fileAutoSave', async () => {
+     await setAutoSave(true);
+     try {
+@@ -243,5 +587,93 @@
+     phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,
+       ifcChars: tx.bytes, longestTaskMs: await longest(start, tx.end) };
+   });
++  if (!skip.has('export')) for (const round of [1, 2]) await attempt(`export${round}`, async () => {
++    await setAutoSave(false);
++    const result = await page.evaluate(async ({ name }) => {
++      const picker = window.showSaveFilePicker;
++      window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle(name, { create: true });
++      try {
++        const start = performance.now();
++        const outcome = await window.__OPS__.store.getState().exportAs('ifc');
++        return { start, end: performance.now(), ok: outcome?.ok !== false };
++      } finally { window.showSaveFilePicker = picker; }
++    }, { name: `export-${round}-${dataset.file}` });
++    if (!result.ok) throw new Error('Exporteren naar IFC mislukte');
++    phases[`export${round}`] = { ok: true, ms: result.end - result.start, marks: await marksBetween(result.start, result.end, result.start), longestTaskMs: await longest(result.start, result.end) };
++  });
++  if (!skip.has('tabs')) await attempt('seedB', async () => {
++    await setAutoSave(false);
++    const first = await page.evaluate(() => {
++      const s = window.__OPS__.store.getState();
++      return { id: s.activeDocumentId, file: s.fileHandle?.name };
++    });
++    const openCopy = async (to, hold) => {
++      const before = await page.evaluate(async ({ from, to, hold }) => {
++        const root = await navigator.storage.getDirectory();
++        const source = await (await root.getFileHandle(from)).getFile();
++        await source.stream().pipeTo(await (await root.getFileHandle(to, { create: true })).createWritable());
++        await new Promise(resolve => setTimeout(resolve, 2100));
++        window.__nm.nextFile = to;
++        window.__nm.holdSeed = hold === null ? null : { pass: hold, held: [] };
++        return window.__nm.seeds.length;
++      }, { from: dataset.file, to, hold });
++      await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
++      await page.waitForFunction(({ name, tasks }) => {
++        const s = window.__OPS__.store.getState();
++        return s.fileHandle?.name === name && s.tasks.length === tasks;
++      }, { name: to, tasks: dataset.tasks }, { timeout });
++      const opened = await page.evaluate(() => ({ id: window.__OPS__.store.getState().activeDocumentId, at: performance.now() }));
++      if (opened.id === first.id) throw new Error('Het bestand opende niet in een eigen tabblad');
++      return { ...opened, before };
++    };
++    const settle = () => page.evaluate(() => performance.now()).then(from =>
++      page.waitForFunction(at => performance.now() >= at, from + 1500, { timeout }));
++    const activate = async id => {
++      await page.locator(`[data-ops-tab="${id}"]`).click();
++      await page.waitForFunction(id => window.__OPS__.store.getState().activeDocumentId === id, id, { timeout });
++      await settle();
++    };
++    const second = 'tweede-' + dataset.file;
++    const b = await openCopy(second, null);
++    const quietMs = 1000;
++    const last = await (await page.waitForFunction(({ from, quiet }) => {
++      const seeds = window.__nm.seeds;
++      const at = seeds.length ? Math.max(from, seeds.at(-1).at) : from;
++      return performance.now() >= at + quiet ? at : false;
++    }, { from: b.at, quiet: quietMs }, { timeout, polling: 50 })).jsonValue();
++    const posts = await page.evaluate(n => window.__nm.seeds.slice(n).length, b.before);
++    phases.seedB = { ok: true, ms: last - b.at, posts, windowMs: last + quietMs - b.at, longestTaskMs: await longest(b.at, last + quietMs) };
++    await attempt('tabB1', () => measureWrite('tabB1', 'Meting-Tab-B1', 'Control+s', second, false));
++    await activate(first.id);
++    await attempt('tabA', () => measureWrite('tabA', 'Meting-Tab-A', 'Control+s', first.file, false));
++    await activate(b.id);
++    await attempt('tabB2', () => measureWrite('tabB2', 'Meting-Tab-B2', 'Control+s', second, false));
++    const third = 'derde-' + dataset.file;
++    await attempt('tabC1', async () => {
++      await openCopy(third, 1);
++      try {
++        await measureWrite('tabC1', 'Meting-Tab-C1', 'Control+s', third, false);
++      } finally {
++        await page.evaluate(() => {
++          const hold = window.__nm.holdSeed;
++          window.__nm.holdSeed = null;
++          for (const run of hold?.held.splice(0) ?? []) run();
++        });
++      }
++    });
++    const fourth = 'vierde-' + dataset.file;
++    await attempt('tabD1', async () => {
++      await openCopy(fourth, 0);
++      try {
++        await measureWrite('tabD1', 'Meting-Tab-D1', 'Control+s', fourth, false);
++      } finally {
++        await page.evaluate(() => {
++          const hold = window.__nm.holdSeed;
++          window.__nm.holdSeed = null;
++          for (const run of hold?.held.splice(0) ?? []) run();
++        });
++      }
++    });
++  });
+   return recoveryTaskId;
+ }
+--- a/scripts/measure-large-plans.mjs
++++ b/scripts/measure-large-plans.mjs
+@@ -281,7 +281,7 @@
+   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'nl-NL', acceptDownloads: true });
+   await context.addInitScript(INIT_SCRIPT);
+   const route = fileRoute ? await import('./measure-large-plans-file.mjs') : null;
+-  if (route) await context.addInitScript(route.installPickers, { flags, file: dataset.file });
++  if (route) await context.addInitScript(route.installPickers, { flags, file: dataset.file, stages: process.env.OPS_STAGE_MARKS === '1' });
+   const page = await context.newPage();
+   page.setDefaultTimeout(STEP_TIMEOUT_MS);
+   const errors = [];
+@@ -342,12 +342,29 @@
+     // ── 1 openen: bestandskiezer → taken in de store én de Gantt opnieuw getekend ──
+     {
+       const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
++      let profiler = null;
++      let tracing = false;
++      let openCover = null;
+       async function timedOpen(file, condition) {
+         let t0;
+         const expected = { file, tasks: dataset.tasks };
+         if (route) {
+           await ev(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, file);
+           await arm(condition, expected);
++          if (process.env.OPS_PROFILE_OUT && condition === 'loaded') {
++            profiler = await page.context().newCDPSession(page);
++            await profiler.send('Profiler.enable');
++            await profiler.send('Profiler.setSamplingInterval', { interval: 100 });
++            await profiler.send('Profiler.start');
++          }
++          if (process.env.OPS_COVERAGE_OUT && condition === 'loaded') {
++            openCover = await route.startCoverage(page);
++            await openCover.reset();
++          }
++          if (process.env.OPS_TRACE_OUT && condition === 'loaded') {
++            await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'toplevel', 'loading', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'v8', 'blink', 'navigation', 'disabled-by-default-devtools.timeline.stack'] });
++            tracing = true;
++          }
+           await openButton.click();
+         } else {
+           const chooserP = page.waitForEvent('filechooser');
+@@ -357,11 +374,38 @@
+           await chooser.setFiles({ name: file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+         }
+         const hit = await until('store', { paint: true });
++        if (profiler) {
++          const { profile } = await profiler.send('Profiler.stop');
++          writeFileSync(process.env.OPS_PROFILE_OUT, JSON.stringify(profile));
++          await profiler.detach();
++          profiler = null;
++        }
++        if (tracing) {
++          tracing = false;
++          await ev(async () => { const s = window.__OPS__.store.getState(); if (typeof s.ifcSourceOf === 'function') await s.ifcSourceOf(s.activeDocumentId); });
++          await page.waitForTimeout(100);
++          const trace = await browser.stopTracing();
++          writeFileSync(process.env.OPS_TRACE_OUT, trace);
++          const times = await ev(() => ({ pickedAt: window.__nm.pickedAt }));
++          writeFileSync(process.env.OPS_TRACE_OUT.replace(/\.trace\.json$/, '.tijden.json'), JSON.stringify({ ...times, storeAt: hit?.storeAt ?? null, paintStart: hit?.paintStart ?? null, paintEnd: hit?.paintEnd ?? null }));
++        }
+         if (!hit) throw new Error(`Geen geladen bestand met Gantt-tekening: ${file}`);
+         if (route) t0 = await ev(() => window.__nm.pickedAt);
++        if (openCover) {
++          writeFileSync(process.env.OPS_COVERAGE_OUT.replace(/\.json$/, '-open.json'), JSON.stringify({ phase: 'open', start: t0, end: hit.paintEnd, ...(await openCover.take()) }));
++          await ev(async () => { const s = window.__OPS__.store.getState(); if (typeof s.ifcSourceOf === 'function') await s.ifcSourceOf(s.activeDocumentId); });
++          await page.waitForTimeout(200);
++          const settledAt = await ev(() => performance.now());
++          writeFileSync(process.env.OPS_COVERAGE_OUT.replace(/\.json$/, '-openNa.json'), JSON.stringify({ phase: 'openNa', start: hit.paintEnd, end: settledAt, ...(await openCover.take()) }));
++          await openCover.stop();
++          openCover = null;
++        }
+         if (t0 == null || t0 > hit.storeAt) throw new Error(`Geen geldige starttijd van de bestandskeuze: ${file}`);
++        const marks = await ev(([from, to]) => performance.getEntriesByType('mark')
++          .filter(m => m.name.startsWith('ops-m:') && m.startTime >= from && m.startTime <= to)
++          .map(m => [m.name.slice(6), Math.round((m.startTime - from) * 10) / 10]), [t0, hit.paintEnd]);
+         return { ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart),
+-          longestTaskMs: r1(await longest(t0, hit.paintEnd)) };
++          longestTaskMs: r1(await longest(t0, hit.paintEnd)), marks };
+       }
+       try {
+         if (route) await route.prepareFiles(page, dataset, flags);
+@@ -373,7 +417,22 @@
+         const timing = model ? { planMs: plan.ms, modelMs: model.ms, ms: r1(model.ms + plan.ms),
+           storeMs: r1(model.storeMs + plan.storeMs), paintMs: r1(model.paintMs + plan.paintMs),
+           longestTaskMs: Math.max(model.longestTaskMs, plan.longestTaskMs) } : plan;
+-        r.phases.open = { ok: true, ...timing, ...state, ...opened };
++        const source = await ev(async () => {
++          const s = window.__OPS__.store.getState();
++          if (typeof s.ifcSourceOf !== 'function') return null;
++          const settled = await s.ifcSourceOf(s.activeDocumentId);
++          return { foreign: !!settled?.foreign, bytes: settled?.bytes?.byteLength ?? null };
++        });
++        const dom = await ev(() => ({
++          elements: document.getElementsByTagName('*').length,
++          ribbonButtons: document.querySelectorAll('.ribbon-btn').length,
++          gridRows: document.querySelectorAll('[role="row"]').length,
++          gridCells: document.querySelectorAll('[role="gridcell"]').length,
++          columnHeaders: document.querySelectorAll('[role="columnheader"]').length,
++          canvasPixels: [...document.querySelectorAll('canvas')].reduce((sum, c) => sum + c.width * c.height, 0),
++          canvases: document.querySelectorAll('canvas').length,
++        }));
++        r.phases.open = { ok: true, ...timing, ...state, ...opened, source, dom };
+       } catch (error) {
+         fail('open', error.message);
+       }

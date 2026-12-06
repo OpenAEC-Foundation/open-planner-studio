@@ -588,6 +588,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   let saveAttemptSequence = 0;
   const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void, waitForOpening: boolean): Promise<boolean> => runProjectFileWrite(async () => {
     onTurn();
+    globalThis.performance?.mark('ops-m:z:beurt');
     const documentId = requested.id;
     const app = get();
     const source = saveSourceForDocument(app, documentId);
@@ -609,6 +610,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (refuseIfcxWithoutFlag(before)) return false;
     if (!(await settleIfcSchemaQuestion(before, !sleeping))) return false;
     if (!(await settleDependentAnchors(sleeping ? before : get(), !sleeping))) return false;
+    globalThis.performance?.mark('ops-m:z:vragen');
     const live = get();
     if ((!sleeping && live.activeDocumentId !== documentId) || !sameDocumentContent(live, requested)) {
       live.notify(SAVE_CHANGED_NOTICE);
@@ -645,6 +647,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           notifyWriteError(err);
         }
       }
+      globalThis.performance?.mark('ops-m:z:toestemming');
       if (hasForeignContent(state.ifcSource) && ref && ref.kind !== 'site') {
         if (await documentTargetCheck(state, undefined, true)(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
@@ -661,6 +664,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const speculation = ownBrowserTarget && new AbortController();
       const held: Parameters<AppState['notify']>[0][] = [];
       const hold = speculation ? (notice: Parameters<AppState['notify']>[0]) => { held.push(notice); } : undefined;
+      globalThis.performance?.mark('ops-m:z:voorbereiden');
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
         speculation?.signal, hold).then(write => ({ write }), (error: unknown) => ({ error }));
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
@@ -699,6 +703,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if ('error' in prepared) throw prepared.error;
       if (placed !== undefined) return placed;
       const write = prepared.write;
+      globalThis.performance?.mark('ops-m:z:voorbereid');
       const ownHandle = browserTarget?.ref ?? null;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
@@ -707,7 +712,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
       const bomHashing = bomData && write.bytes !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData)?.() ?? null : null;
-      if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion })(ref)) return false;
+      globalThis.performance?.mark('ops-m:z:doelcontrole');
+      const targetRefused = !!ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion })(ref);
+      globalThis.performance?.mark('ops-m:z:doelcontrole-klaar');
+      if (targetRefused) return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {
@@ -743,7 +751,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             const known = write.prepared ? null : guardedKnownTarget(start, ref);
             return !!known && await refuseChangedKnownTarget(ref, known, start);
           };
-          if (!settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget()) return false;
+          globalThis.performance?.mark('ops-m:z:versiecontrole');
+          const versionRefused = !settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget();
+          globalThis.performance?.mark('ops-m:z:versiecontrole-klaar');
+          if (versionRefused) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
           const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(state.ui.featureFlags, format, write, bomData))
             : writtenFingerprint(state.ui.featureFlags, format, write);
@@ -761,7 +772,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               if (pending) await pending;
             }
           };
+          globalThis.performance?.mark('ops-m:z:plaatsen');
           let round = await place(settling);
+          globalThis.performance?.mark('ops-m:z:geplaatst');
           if (round.unsettled) {
             if (await refusedTarget()) return false;
             if (refuseChangedDocumentWrite(state, write)) return false;
@@ -770,11 +783,16 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const { saved, placed } = round;
           if (round.refused()) return false;
           if (saved) {
+            globalThis.performance?.mark('ops-m:z:hash');
             const hashing = fingerprintLater?.() ?? null;
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+            globalThis.performance?.mark('ops-m:z:gehasht');
             fingerprintPlaced(fingerprint, placed);
-            return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
+            const committed = commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
+            globalThis.performance?.mark('ops-m:z:vastgelegd');
+            requestAnimationFrame(() => { globalThis.performance?.mark('ops-m:z:frame'); setTimeout(() => { globalThis.performance?.mark('ops-m:z:verf'); }, 0); });
+            return committed;
           }
         } catch (err) {
           if (ref.kind === 'path') get().forgetKnownTargetFingerprint(documentId);
@@ -937,6 +955,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const waitingSaves = new Map<string, Promise<boolean>>();
   const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> => {
+    globalThis.performance?.mark('ops-m:z:opdracht');
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);
     if (!requested) return Promise.resolve(false);
     return afterSourceSettled(get, requested.id, () => saveSettledDocument(requested, expectedDocumentId === undefined));
