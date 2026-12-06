@@ -93,7 +93,8 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { classifyVerifiedSuffix, proveWrittenPlanningTail, psetOwners, retainedAppendClaims, validateMergeOutput, type RetainedAppendClaims } from './mergeValidation';
-import { assignmentBindingProblems, departuresOf, sourceDepartures, type Departure, type OwnBetween } from './departures';
+import { assignmentBindingProblems, departuresOf, sourceDepartures, type Departure } from './departures';
+import { assignmentPlacementIds, placeAssignmentRows } from './retainedScheduleMembership';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -2317,61 +2318,12 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
   stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>,
   departures: (relation: number) => Departure): { block: OutLine[]; after: Map<number, OutLine[]> } {
   const roles = relationRoles(PROCESS)!;
-  const rank = new Map<string, number>();
-  for (const a of input.assignments ?? []) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
-  let insertAt = -1;
-  for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
-  if (insertAt < 0) insertAt = index.count - 1;
-  const kept: [number, number][] = [];
-  const between = new Map<number, OwnBetween>();
-  for (let c = 0; c < index.count; c++) {
-    if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
-    const relating = index.refAt(c, roles.relating);
-    const task = relating >= 0 ? bySource.get(Number(index.id(relating))) : undefined;
-    const g = task?.kind === 'task' ? rank.get(task.id) : undefined;
-    if (g === undefined) continue;
-    if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) kept.push([c, g]);
-    const departure = departures(c);
-    if ('leave' in departure && departure.ownBetween) between.set(g, departure.ownBetween);
-  }
-  const block: OutLine[] = [], after = new Map<number, OutLine[]>();
-  if (kept.length === 0 && between.size === 0) return { block: [...candidate], after };
-  const taskOf = new Map<number, string>();
-  for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
-  const first = new Map<number, number>();
-  for (const [c, g] of kept) if (c < (first.get(g) ?? Infinity)) first.set(g, c);
-  const groupOf = new Map<OutLine, number>(), linesOf = new Map<number, OutLine[]>();
-  for (const line of candidate) {
-    const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
-    const g = task === undefined ? undefined : rank.get(task);
-    if (g === undefined) continue;
-    groupOf.set(line, g);
-    const lines = linesOf.get(g);
-    if (lines) lines.push(line); else linesOf.set(g, [line]);
-  }
-  const at = new Map<OutLine, number>();
-  let earlier = -Infinity;
-  const groups = [...new Set([...first.keys(), ...linesOf.keys()])].sort((a, b) => a - b);
-  for (const g of groups) {
-    const bounds = between.get(g) ?? { after: -1, before: index.count };
-    const lower = Math.max(bounds.after, earlier);
-    for (const line of linesOf.get(g) ?? []) {
-      const place = insertAt - 0.5 > lower && insertAt < bounds.before ? insertAt - 0.5
-        : lower >= 0 && lower < bounds.before ? Math.floor(lower) + 0.5 : bounds.before - 0.5;
-      at.set(line, place);
-      if (place < (first.get(g) ?? Infinity)) first.set(g, place);
-    }
-    earlier = Math.max(earlier, first.get(g) ?? -Infinity);
-  }
-  for (const line of candidate) {
-    const place = at.get(line);
-    if (place === undefined || place === insertAt - 0.5) { block.push(line); continue; }
-    const target = Math.floor(place);
-    const list = after.get(target);
-    if (list) list.push(line); else after.set(target, [line]);
-  }
-  for (const list of after.values()) list.sort((a, b) => groupOf.get(a)! - groupOf.get(b)!);
-  return { block, after };
+  let ids: ReturnType<typeof assignmentPlacementIds> | undefined;
+  const taskOf = (line: OutLine) => {
+    const object = line.type === PROCESS ? (ids ??= assignmentPlacementIds(stepIds)).get(refOf(line.args[roles.relating])) : undefined;
+    return object?.kind === 'task' ? object.id : undefined;
+  };
+  return placeAssignmentRows(input, index, cls.classes, id => bySource.get(id), candidate, taskOf, departures, part => edits.get(part) === null);
 }
 
 function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly string[],

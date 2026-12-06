@@ -226,6 +226,7 @@ check-ifc-foreign-taaktijden.ts matrix
 check-ifc-foreign-target.ts matrix
 check-ifc-foreign-telling-verschil.ts los
 check-ifc-foreign-telling-vooraf.ts matrix
+check-ifc-foreign-toewijzingsplek.ts matrix
 check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix

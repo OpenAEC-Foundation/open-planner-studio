@@ -2,6 +2,7 @@ import { readIndexedIfcEntity } from '../ifcReader';
 import { relationRoles } from '../ifcSlotTables';
 import { ifcGuid128, type WriteIFCInput, type writeIfcProjection } from '../ifcWriter';
 import type { Classification } from './classify';
+import type { Departure, OwnBetween } from './departures';
 import type { IfcSource } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
 import type { StepIndex } from './stepScanner';
@@ -78,41 +79,59 @@ export function partitionScheduleAggregate(writer: Projection, proof: SplitSched
 
 export function placeAssignmentRows<Row>(input: WriteIFCInput, index: StepIndex, classes: Uint8Array,
   sourceObject: (stepId: number) => { kind: string; id: string } | undefined, rows: readonly Row[],
-  rowTask: (row: Row) => string | undefined, removed: (part: number) => boolean = () => false):
-  { block: readonly Row[]; after: Map<number, Row[]> } {
-  const after = new Map<number, Row[]>();
-  const first = classes.indexOf(1);
-  if (first < 0 || !input.assignments?.length) return { block: rows, after };
-  const rank = new Map<string, number>();
-  for (const assignment of input.assignments) if (!rank.has(assignment.taskId)) rank.set(assignment.taskId, rank.size);
-  const predecessors = new Int32Array(rank.size).fill(-1);
+  rowTask: (row: Row) => string | undefined, departures: (relation: number) => Departure,
+  removed: (part: number) => boolean = () => false): { block: Row[]; after: Map<number, Row[]> } {
   const roles = relationRoles(PROCESS)!;
+  const rank = new Map<string, number>();
+  for (const assignment of input.assignments ?? []) if (!rank.has(assignment.taskId)) rank.set(assignment.taskId, rank.size);
+  let insertAt = classes.indexOf(1);
+  if (insertAt < 0) insertAt = index.count - 1;
+  const kept: [number, number][] = [];
+  const between = new Map<number, OwnBetween>();
   for (let part = 0; part < index.count; part++) {
-    if (classes[part] === 1 || index.type(part) !== PROCESS || removed(part)) continue;
-    const task = sourceObject(Number(index.id(index.refAt(part, roles.relating))));
-    const position = task?.kind === 'task' ? rank.get(task.id) : undefined;
-    if (position === undefined) continue;
-    if (index.refsAt(part, roles.related).some(member => member >= 0 && sourceObject(Number(index.id(member)))?.kind === 'res')) {
-      predecessors[position] = part;
-    }
+    if (!index.isEntity(part) || classes[part] === 1 || index.type(part) !== PROCESS || removed(part)) continue;
+    const relating = index.refAt(part, roles.relating);
+    const task = relating >= 0 ? sourceObject(Number(index.id(relating))) : undefined;
+    const group = task?.kind === 'task' ? rank.get(task.id) : undefined;
+    if (group === undefined) continue;
+    if (index.refsAt(part, roles.related).some(member => member >= 0 && sourceObject(Number(index.id(member)))?.kind === 'res')) kept.push([part, group]);
+    const departure = departures(part);
+    if ('leave' in departure && departure.ownBetween) between.set(group, departure.ownBetween);
   }
-  let latest = -1;
-  for (let position = 0; position < predecessors.length; position++) {
-    const current = predecessors[position];
-    predecessors[position] = latest;
-    latest = Math.max(latest, current);
-  }
-  if (latest <= first) return { block: rows, after };
-  const block: Row[] = [];
+  const block: Row[] = [], after = new Map<number, Row[]>();
+  if (kept.length === 0 && between.size === 0) return { block: [...rows], after };
+  const first = new Map<number, number>();
+  for (const [part, group] of kept) if (part < (first.get(group) ?? Infinity)) first.set(group, part);
+  const groupOf = new Map<Row, number>(), rowsOf = new Map<number, Row[]>();
   for (const row of rows) {
     const task = rowTask(row);
-    const position = task === undefined ? undefined : rank.get(task);
-    const target = position === undefined ? -1 : predecessors[position];
-    if (target <= first) { block.push(row); continue; }
-    const list = after.get(target);
-    if (list) list.push(row);
-    else after.set(target, [row]);
+    const group = task === undefined ? undefined : rank.get(task);
+    if (group === undefined) continue;
+    groupOf.set(row, group);
+    const list = rowsOf.get(group);
+    if (list) list.push(row); else rowsOf.set(group, [row]);
   }
+  const at = new Map<Row, number>();
+  let earlier = -Infinity;
+  for (const group of [...new Set([...first.keys(), ...rowsOf.keys()])].sort((a, b) => a - b)) {
+    const bounds = between.get(group) ?? { after: -1, before: index.count };
+    const lower = Math.max(bounds.after, earlier);
+    for (const row of rowsOf.get(group) ?? []) {
+      const place = insertAt - 0.5 > lower && insertAt < bounds.before ? insertAt - 0.5
+        : lower >= 0 && lower < bounds.before ? Math.floor(lower) + 0.5 : bounds.before - 0.5;
+      at.set(row, place);
+      if (place < (first.get(group) ?? Infinity)) first.set(group, place);
+    }
+    earlier = Math.max(earlier, first.get(group) ?? -Infinity);
+  }
+  for (const row of rows) {
+    const place = at.get(row);
+    if (place === undefined || place === insertAt - 0.5) { block.push(row); continue; }
+    const target = Math.floor(place);
+    const list = after.get(target);
+    if (list) list.push(row); else after.set(target, [row]);
+  }
+  for (const list of after.values()) list.sort((a, b) => groupOf.get(a)! - groupOf.get(b)!);
   return { block, after };
 }
 

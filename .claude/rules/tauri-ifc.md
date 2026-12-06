@@ -762,8 +762,11 @@ komt daar niet: de merge geeft dan de bronbytes terug (`planningCanon` gelijk aa
 volgorde telt per geordend slot: de kinderen van een `IfcRelNests` blijven in hun volgorde, behalve bij de ouder waar de
 planner ze versleepte. Een nieuwe toewijzingsrelatie staat in de uitvoer in het eigen blok als dat kan, en anders zo vroeg
 mogelijk na het eerste voorkomen (een bewaarde of een eigen toewijzingsrelatie) van elke taak die in het domein vóór haar
-taak staat (`assignmentPlacement` in `mergeWriter.ts`), altijd binnen het interval dat `departuresOf` voor de eigen relatie
-van haar taak geeft (`ownBetween`, hieronder); zo geeft herlezen de toewijzingen in de volgorde van de planner; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
+taak staat (`placeAssignmentRows` in `retainedScheduleMembership.ts`), altijd binnen het interval dat `departuresOf` voor de eigen relatie
+van haar taak geeft (`ownBetween`, hieronder). Dezelfde functie plaatst de toewijzingen in de bewezen hernoem- en
+taakstructuurroutes bij een onderbroken eigen blok (`projectMatchingOwnedRows` en `placeInterruptedPlanningRows`), met
+dezelfde vertrekken; daar laat het eigen deel ook de resources weg die een bewaarde relatie houdt (`retainedAssignmentMembers`),
+zodat de stempel na een merge met een vreemde toewijzing bewijsbaar blijft (`check-ifc-foreign-toewijzingsplek.ts`); zo geeft herlezen de toewijzingen in de volgorde van de planner; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
 resource in MCP, `getAssignments` voor extensies, de UID's van MSPDI). Proef: `check-ifc-foreign-regel-c.ts` bouwt de verwijzingsgraaf
 van bron en uitvoer (`tests/planning/ifcRegelC.ts`) over twaalf bronnen en elke bewerking op elke plek waar ze kan; de
 pinproef gebruikt dezelfde toets.
@@ -806,7 +809,7 @@ van #1620): de eigen relatie van de taak na alle bewaarde relaties van die taak.
 bewaarde relaties van haar taak staat op de `Departure` als `ownBetween` (het stuk waarna en het stuk waarvóór ze komt;
 fixronde 3 van #1620). Alleen een bewaarde relatie die na opslaan nog een planningslid houdt, begrenst die plek; houdt
 geen enkele er een (de planner verving of verplaatste elke resource eruit), dan geeft `departuresOf` geen `ownBetween` en
-staat de eigen relatie alleen onder de regel tussen taken. Dat is de enige berekening van die plek: `assignmentPlacement` kiest daarbinnen alleen nog de plek
+staat de eigen relatie alleen onder de regel tussen taken. Dat is de enige berekening van die plek: `placeAssignmentRows` kiest daarbinnen alleen nog de plek
 tussen de relaties van andere taken, ook als een bewaarde relatie van een eerdere taak verderop staat. Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
 taak in bestandsvolgorde staat (`keptHead`), en de merge kiest die plek als die kop meer leden houdt dan de staarten. Zo
 blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing achteraan zet (een

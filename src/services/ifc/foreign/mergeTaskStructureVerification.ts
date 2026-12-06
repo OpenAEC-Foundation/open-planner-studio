@@ -20,6 +20,7 @@ import { mergeProjectedIdPlan, placedPlanningInOrder, sourceFormPlan, sourceSlot
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { omitRetainedCalendarProjection } from './retainedCalendarMetadata';
+import { departuresOf } from './departures';
 import { assignmentPlacementIds, partitionScheduleAggregate, placeAssignmentRows, projectedAssignmentTask, splitScheduleAggregates,
   withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { sourceFormWhereUnchanged } from './sourceForm';
@@ -184,14 +185,15 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   const copies = split && [...split.rows.keys()].map(id => original.chunkOf(id));
   if (copies?.some(part => part < layout.first || part >= layout.foreignAt || seen[part])) return undefined;
   const ordered = copies && partition ? [...rows.slice(0, partition.at), ...copies, ...rows.slice(partition.at)] : rows;
-  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, original, layout, input, stepIds, ordered) : ordered;
+  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, cached, original, layout, input, stepIds, ordered) : ordered;
   if (!placed) return undefined;
   return { rows: placed, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans, literalCalendarIds,
     ...(stored ? { storedProjectionInput: writerInput } : {}) };
 }
 
-function placeInterruptedPlanningRows(source: IfcSource, index: StepIndex, layout: NonNullable<RenameIndex['taskStructure']>,
+function placeInterruptedPlanningRows(source: IfcSource, cached: RenameIndex, index: StepIndex, layout: NonNullable<RenameIndex['taskStructure']>,
   input: WriteIFCInput, stepIds: IfcSource['stepIds'], rows: readonly OwnedRow[]): readonly OwnedRow[] | undefined {
+  if (!source.opened) return undefined;
   const sourceRoles = assignmentPlacementIds(source.stepIds);
   const writerRoles = assignmentPlacementIds(stepIds);
   const process = 'IFCRELASSIGNSTOPROCESS';
@@ -200,8 +202,8 @@ function placeInterruptedPlanningRows(source: IfcSource, index: StepIndex, layou
     if (typeof row !== 'number') return projectedAssignmentTask(row.line, writerRoles);
     if (index.type(row) !== process) return undefined;
     return sourceRoles.get(Number(index.id(index.refAt(row, roles.relating))))?.id;
-  });
-  if ([...split.after.keys()].some(anchor => anchor >= layout.foreignAt)) return undefined;
+  }, departuresOf(index, { classes: source.classes, selection: cached.selection }, { stepIds: source.stepIds, before: source.opened, after: input }));
+  if ([...split.after.keys()].some(anchor => anchor < layout.first || anchor >= layout.foreignAt || source.classes[anchor] === 1)) return undefined;
   const placed = [...split.block];
   for (let part = layout.first; part < layout.foreignAt; part++) {
     if (source.classes[part] === 1) continue;

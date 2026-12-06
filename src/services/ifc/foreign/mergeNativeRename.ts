@@ -24,6 +24,7 @@ import { hasUnstampedPlanningFooter, matchesOwnedPlanningStamp, matchesStampedMi
 import { copiedMixedRowIds, matchMixedPlanning } from './mixedPlanningProof';
 import { withRenamedPlanningIds } from './planningIdentity';
 import { omitRetainedCalendarProjection, retainedCalendarMetadata } from './retainedCalendarMetadata';
+import { sourceDepartures } from './departures';
 import { assignmentPlacementIds, partitionScheduleAggregate, placeAssignmentRows, projectedAssignmentTask, retainedAssignmentMembers, retainedScheduleMembers, splitScheduleAggregates,
   withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { assertSameSource, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds, type FirstPlanningProjection } from './mergeWriter';
@@ -540,7 +541,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     index, retainedMetadata, opened, source.stepIds);
   if (!projected) return undefined;
   const retainedMembers = retainedScheduleMembers(index, classification);
-  const retainedAssignments = mixed ? retainedAssignmentMembers(index, classification) : new Map();
+  const retainedAssignments = mixed || interrupted ? retainedAssignmentMembers(index, classification) : new Map();
   if (!retainedAssignments) return undefined;
   const complete = withRetainedPlanningMembership(projected, retainedMembers, retainedAssignments, foreign?.proof.copiedScheduleControls, source, opened);
   if (!complete) return undefined;
@@ -557,7 +558,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (interrupted) {
     const sourceRoles = assignmentPlacementIds(source.stepIds);
     const writerRoles = assignmentPlacementIds(writerStepIds(opened, writer.idMap));
-    const split = placeAssignmentRows(opened, index, classes, id => sourceRoles.get(id), lines, line => projectedAssignmentTask(line, writerRoles));
+    const split = placeAssignmentRows(opened, index, classes, id => sourceRoles.get(id), lines, line => projectedAssignmentTask(line, writerRoles),
+      sourceDepartures(index, classification, source.stepIds, opened));
     let position = split.block.length;
     const ordered = [...split.block];
     const anchors = [...split.after].sort(([a], [b]) => a - b);
