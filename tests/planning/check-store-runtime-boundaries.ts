@@ -734,8 +734,8 @@ const destructuredRuntimeRoot = fixture({
   'src/state/slices/alphaSlice.ts': [
     'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
     'interface FileSliceDeps { runtime: StoreRuntime; set: unknown; get: unknown }',
-    'function createFileSliceShared(deps: FileSliceDeps) {',
-    '  return { runtime: deps.runtime, set: deps.set, get: deps.get };',
+    'function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {',
+    '  return { runtime, set, get };',
     '}',
     'type FileSliceShared = ReturnType<typeof createFileSliceShared>;',
     'function work(shared: FileSliceShared, set: any): void {',
@@ -934,6 +934,233 @@ try {
     localCallback.status !== 0 && output.includes("'beta'"), output.trim());
 } finally {
   rmSync(localCallbackRoot, { recursive: true, force: true });
+}
+
+const shadowedFactoryRoot = fixture({
+  'src/state/slices/aaaSlice.ts': [
+    'export function make() { return { notRuntime: 1 }; }',
+  ].join('\n'),
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'interface Deps { runtime: StoreRuntime }',
+    'function make({ runtime }: Deps) { return { runtime }; }',
+    'type Shared = ReturnType<typeof make>;',
+    'function work(shared: Shared, set: any): void {',
+    '  const { runtime } = shared;',
+    '  runtime.mutate(set, (s: any) => { s.beta = 1; });',
+    '}',
+    'export interface AlphaSlice { alpha: number; work: (shared: Shared) => void; }',
+    'export const createAlphaSlice = () => ({ alpha: 0, work }),',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shadowedFactory = run(shadowedFactoryRoot);
+  const output = `${shadowedFactory.stdout}${shadowedFactory.stderr}`;
+  ok('43 ReturnType<typeof make> resolvet de make in het eigen bestand, niet de eerste in alfabetische volgorde',
+    shadowedFactory.status !== 0 && output.includes("'beta'"), output.trim());
+} finally {
+  rmSync(shadowedFactoryRoot, { recursive: true, force: true });
+}
+
+const inlineObjectAssignRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const rows = s.betas.slice();',
+    '    Object.assign(rows[0], { label: "x" });',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const inlineObjectAssign = run(inlineObjectAssignRoot);
+  const output = `${inlineObjectAssign.stdout}${inlineObjectAssign.stderr}`;
+  ok('44 Object.assign(rows[0], …) inline muteert het gedeelde item en wordt gemeld',
+    inlineObjectAssign.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(inlineObjectAssignRoot, { recursive: true, force: true });
+}
+
+const findOnCopyRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const rows = s.betas.slice();',
+    '    const first = rows.find((r: any) => !!r);',
+    '    first.label = "x";',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const findOnCopy = run(findOnCopyRoot);
+  const output = `${findOnCopy.stdout}${findOnCopy.stderr}`;
+  ok('45 find() op een kopie geeft een gedeeld item: first.label = … wordt gemeld',
+    findOnCopy.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(findOnCopyRoot, { recursive: true, force: true });
+}
+
+const nestedSliceCopyRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const children = s.betas[0].children.slice();',
+    '    children.sort((a: any, b: any) => a.x - b.x);',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { children: { x: number }[] }[]; }\n',
+});
+try {
+  const nestedSliceCopy = run(nestedSliceCopyRoot);
+  ok('46 de buitenste slice() bepaalt: s.betas[0].children.slice() is een kopie, sort() is geen store-write',
+    nestedSliceCopy.status === 0, `${nestedSliceCopy.stdout}${nestedSliceCopy.stderr}`.trim());
+} finally {
+  rmSync(nestedSliceCopyRoot, { recursive: true, force: true });
+}
+
+const mixedOriginCopyRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'function sortRows(rows: any): void { rows.sort(); }',
+    'export interface AlphaSlice { alphas: { x: number }[]; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alphas: [{ x: 1 }],',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    sortRows(s.betas.slice());',
+    '    sortRows(s.alphas);',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { x: number }[]; }\n',
+});
+try {
+  const mixedOriginCopy = run(mixedOriginCopyRoot);
+  ok('47 een direct argument op een eigen veld geeft de foreign kopie geen schrijftoegang (per-key tracking)',
+    mixedOriginCopy.status === 0, `${mixedOriginCopy.stdout}${mixedOriginCopy.stderr}`.trim());
+} finally {
+  rmSync(mixedOriginCopyRoot, { recursive: true, force: true });
+}
+
+const forOfMultiOriginRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'function applyAll(rows: any): void { for (const row of rows) { row.x = 2; } }',
+    'export interface AlphaSlice { alphas: { x: number }[]; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alphas: [{ x: 1 }],',
+    '  doIt: () => runtime.mutate(set, (s: any) => { applyAll(s.alphas); applyAll(s.betas); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { x: number }[]; }\n',
+});
+try {
+  const forOfMultiOrigin = run(forOfMultiOriginRoot);
+  const output = `${forOfMultiOrigin.stdout}${forOfMultiOrigin.stderr}`;
+  ok('48 een for-of binding krijgt álle field-origins van de helper-parameter',
+    forOfMultiOrigin.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(forOfMultiOriginRoot, { recursive: true, force: true });
+}
+
+const destructureViaAliasRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const item = s.betas[0];',
+    '    const { nested } = item;',
+    '    nested.x = 2;',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { nested: { x: number } }[]; }\n',
+});
+try {
+  const destructureViaAlias = run(destructureViaAliasRoot);
+  const output = `${destructureViaAlias.stdout}${destructureViaAlias.stderr}`;
+  ok('49 destructuring via een alias-identifier (const item = s.betas[0]; const { nested } = item) behoudt de origin',
+    destructureViaAlias.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(destructureViaAliasRoot, { recursive: true, force: true });
+}
+
+const restDestructureRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const { ...local } = s.betas[0];',
+    '    local.x = 2;',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { x: number; nested: { y: number } }[]; }\n',
+});
+try {
+  const restDestructure = run(restDestructureRoot);
+  ok('50 een rest-object (const { ...local } = s.betas[0]) is een fresh kopie: local.x = 2 is geen store-write',
+    restDestructure.status === 0, `${restDestructure.stdout}${restDestructure.stderr}`.trim());
+} finally {
+  rmSync(restDestructureRoot, { recursive: true, force: true });
+}
+
+const shadowedRelayRoot = fixture({
+  'src/state/calendarTasks.ts': 'export function applyCalendarLibraryChange(s: any, mutate: (s: any) => void): void { mutate(s); }\n',
+  'src/state/slices/alphaSlice.ts': [
+    "import { applyCalendarLibraryChange as relay } from '../calendarTasks';",
+    'function relay(_s: any, cb: (d: any) => void): void { cb({}); }',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { relay(s, (d: any) => { d.beta = 1; }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shadowedRelay = run(shadowedRelayRoot);
+  ok('51 een lokale functie die de import-alias shadowt is geen relaying-call',
+    shadowedRelay.status === 0, `${shadowedRelay.stdout}${shadowedRelay.stderr}`.trim());
+} finally {
+  rmSync(shadowedRelayRoot, { recursive: true, force: true });
+}
+
+const freshFirstArgRoot = fixture({
+  'src/state/calendarTasks.ts': 'export function applyCalendarLibraryChange(s: any, mutate: (s: any) => void): void { mutate(s); }\n',
+  'src/state/slices/alphaSlice.ts': [
+    "import { applyCalendarLibraryChange as relayCalendar } from '../calendarTasks';",
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { relayCalendar({ beta: 0 }, (d: any) => { d.beta = 1; }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const freshFirstArg = run(freshFirstArgRoot);
+  ok('52 de calendar-helper met een fresh object als eerste argument registreert de callback niet als draft',
+    freshFirstArg.status === 0, `${freshFirstArg.stdout}${freshFirstArg.stderr}`.trim());
+} finally {
+  rmSync(freshFirstArgRoot, { recursive: true, force: true });
 }
 
 if (diffs.length === 0) {
