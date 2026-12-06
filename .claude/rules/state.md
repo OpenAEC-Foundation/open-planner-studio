@@ -266,6 +266,15 @@ Shift kiest precies het bereik (`0803-shift-selectie-kiest-precies-het-bereik.md
 (`0804-extensies-in-de-store.md`) en geen automatische kolombreedtemeting na een afgewezen taakgridvoorkeur
 (`0805-taakgridvoorkeuren-na-een-afgewezen-voorkeur.md`).
 
+**De resources van een taak** (`task.resourceIds`): IFC draagt dit veld niet; de lezer bouwt het op uit de toewijzingen
+(`reconstructResourceIds`). Daarom volgt het in de store dezelfde regel: de resources van de toewijzingen van de taak, in de
+volgorde van `s.assignments`, elke resource één keer (`resourceIdsInOrder` in `types/resource.ts`). `assignmentMutations.ts`
+zet het na elke toewijzingswijziging zo opnieuw, de rastertransactie (`assignmentPlan.ts`) en de extensiegrens
+(`fromExtImportResult`) ook; die laat een toewijzing zonder bestaande taak of resource weg, want de writer schrijft haar niet. Een verplaatste toewijzing (`relocateAssignment`: de knop Verplaatsen, MCP en de fasevraag bij
+slepen of inspringen) sluit achteraan aan bij de toewijzingen van haar nieuwe taak, zoals een nieuwe toewijzing. Zet
+`resourceIds` nooit los van de toewijzingen; anders ziet de planner na opslaan en heropenen een andere volgorde.
+Proef: `check-resource-volgorde.ts` (elke route, gewone IFC en de merge-route).
+
 **Zoeken op de basis van de Immer-producer** (`taskIndexById`, `taskAssignmentDrafts` in `immerDraft.ts`):
 `docs/adr/0830-zoeken-op-de-basis-van-de-immer-producer.md`. **Datums zoals opgeslagen bij crashherstel**
 (`restoredMode`, `applyRestoredRecordedMode`): `docs/adr/0831-datums-zoals-opgeslagen-bij-crashherstel.md`. **De
