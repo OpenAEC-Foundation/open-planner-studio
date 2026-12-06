@@ -137,11 +137,11 @@ export type ChosenExternalSource =
 const SOURCE_FILE_FILTERS = [{ name: 'IFC', extensions: ['ifc'] }];
 /** De bestandskiezer van een IFC-projectbestand (Opslaan, Opslaan als, de bibliotheek). */
 
-export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, get) => {
+export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, get, api) => {
   const shared = createFileSliceShared({ runtime, set, get });
   const { formatReadOptions } = shared;
   const saveFlow = createFileSaveFlow(shared);
-  const exportImport = createFileExportImport(shared);
+  const exportImport = createFileExportImport(shared, api.subscribe);
   const { recentFiles, recentFilesLoaded, withIfcExportPriority, ...exportImportActions } = exportImport;
 
   const settledSourceVersions = new Map<string, string>();

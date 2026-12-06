@@ -4,6 +4,8 @@ import type { IfcSourceSettlement, ImportResult, PendingIfcSource } from '@/serv
 import type { AppState } from './appStoreFactory';
 import type { DocumentPayload } from './documentContract';
 import { documentContentOf, type DocumentContentRef } from './documentSaveState';
+import { createSnapshot, snapshotOfPayload, type Snapshot } from './snapshot';
+import { sameValue } from '@/utils/sameValue';
 
 export interface SourceScanTarget {
   readonly filePath: string | null;
@@ -41,6 +43,62 @@ export function setSourceScan(entry: { sourceScan?: SourceScan }, scan: SourceSc
 export function reopenedAsleep<P>(entry: { payload: P | null; sourceScan?: SourceScan }, payload: P): void {
   entry.payload = payload;
   delete entry.sourceScan;
+}
+
+export interface OpenedDocument {
+  readonly content: number;
+  readonly dirty: boolean;
+  readonly history: string;
+  readonly effective: Snapshot;
+}
+
+const dataHistoryOf = (state: Pick<AppState, 'historyEvents'>, documentId: string): string => state.historyEvents
+  .filter(event => event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === documentId))
+  .map(event => `${event.id}:${event.state}`).join(' ');
+
+type DocumentFields = Pick<DocumentPayload, 'isDirty' | 'filePath' | 'siteFileId' | 'fileHandle'>;
+
+function effectiveDocument(state: AppState, documentId: string): { fields: DocumentFields; effective: Snapshot } | null {
+  if (documentId === state.activeDocumentId) return { fields: state, effective: createSnapshot(state) };
+  const payload = state.documents.find(document => document.id === documentId)?.payload;
+  return payload ? { fields: payload, effective: snapshotOfPayload(payload) } : null;
+}
+
+export function openedDocument(state: AppState, documentId: string): OpenedDocument {
+  return {
+    content: documentContentOf(state, documentId)?.content ?? 0,
+    dirty: state.isDirty,
+    history: dataHistoryOf(state, documentId),
+    effective: createSnapshot(state),
+  };
+}
+
+export function untouchedSinceOpen(state: AppState, scan: SourceScan, documentId: string, opened: OpenedDocument | undefined): boolean {
+  const now = effectiveDocument(state, documentId);
+  if (!opened || !now || documentContentOf(state, documentId)?.content !== opened.content) return false;
+  const { fields, effective } = now;
+  return fields.isDirty === opened.dirty && dataHistoryOf(state, documentId) === opened.history
+    && fields.filePath === scan.target.filePath && fields.siteFileId === scan.target.siteFileId && fields.fileHandle === scan.target.fileHandle
+    && (Object.keys(effective) as (keyof Snapshot)[]).every(key => sameValue(effective[key], opened.effective[key]));
+}
+
+const KEPT_ON_REREAD = {
+  project: false, calendar: false, tasks: false, sequences: false, resources: false, assignments: false, calendars: false,
+  activityCodeTypes: false, customFieldDefs: false, customTaskTypes: false, cpmResult: false, resourceLoadResult: false,
+  scheduleStale: false, recordedDates: false, datesAsRecorded: false, minuteModelPending: false, baselines: false,
+  activeBaselineId: false, comparedBaselineIds: false, knownTargetFingerprint: false, fileFormat: false, isDirty: false,
+  xerImportMetadata: false, xerSourceArchive: false, xerSourceProjectId: false, ifcSource: false, ifcxReferences: false,
+  foreignSourceMark: false, importPristine: false, xerArchiveIssue: false, ifcGlobalIds: false, ifcLiteralCalendarIds: false,
+  selectedTaskIds: true, activeTaskId: true, view: true, collapsedTaskIds: true, filePath: true, fileHandle: true,
+  siteFileId: true, siteFileVersion: true, autoSaveToFile: true, taskTypesVisible: true,
+} as const satisfies Record<keyof DocumentPayload, boolean>;
+
+export function rereadKeepingLive(live: DocumentPayload, reread: DocumentPayload): DocumentPayload {
+  const out = { ...reread } as Record<keyof DocumentPayload, unknown>;
+  for (const key of Object.keys(KEPT_ON_REREAD) as (keyof DocumentPayload)[]) {
+    if (KEPT_ON_REREAD[key]) out[key] = live[key];
+  }
+  return out as unknown as DocumentPayload;
 }
 
 export function sourceScanOf(s: ScannedDocuments, documentId: string = s.activeDocumentId): SourceScan | undefined {

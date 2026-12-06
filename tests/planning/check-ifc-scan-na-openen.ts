@@ -562,6 +562,82 @@ END-ISO-10303-21;
 }
 
 {
+  const COUNCIL = new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc')));
+  const legacy = new TextEncoder().encode(text(COUNCIL).replace("IFCLABEL('MINUTES-1')", "IFCLABEL('MINUTES-0')")
+    .replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'"));
+  const stakeholder = (store: Store) => JSON.stringify(store.getState().tasks.find(task => task.name === 'Stakeholder management')?.time ?? null);
+  for (const steps of [['undo'], ['undo', 'redo']] as const) {
+    const { store } = await opened(legacy, `oud-${steps.join('-')}.ifc`);
+    const converted = stakeholder(store);
+    for (const step of steps) store.getState()[step]();
+    const before = stakeholder(store);
+    await releaseScans();
+    await untilAllSourcesSettled(store.getState);
+    const after = stakeholder(store);
+    const undone = steps.length === 1;
+    check(`oud bestand, ${steps.join(' en ')} van de omzetting naar minuten vóór de scan klaar is: na de scan staan de datums zoals de gebruiker ze zag`,
+      after === before && (undone ? before !== converted && before.includes('2027-03-12') : before === converted)
+        && (undone ? store.getState().ifcSource === null && notices(store).includes('notifications.ifcForeignOpenUnsafe')
+          : hasForeignContent(store.getState().ifcSource) && !notices(store).includes('notifications.ifcForeignOpenUnsafe')),
+      `vóór ${before}; na ${after}; omgezet ${converted}; bron ${!!store.getState().ifcSource}, ${notices(store).join(', ')}`);
+    store.getState()[undone ? 'redo' : 'undo']();
+    const stepped = stakeholder(store);
+    store.getState()[undone ? 'undo' : 'redo']();
+    check(`oud bestand, ${steps.join(' en ')} vóór de scan: daarna werken ongedaan maken en opnieuw nog op dezelfde datums`,
+      (undone ? stepped === converted : stepped !== converted && stepped.includes('2027-03-12')) && stakeholder(store) === before,
+      `stap ${stepped}; terug ${stakeholder(store)}`);
+  }
+
+  {
+    const { store } = await opened(legacy, 'bewerkt-en-terug.ifc');
+    const dirtyAtOpen = store.getState().isDirty;
+    const original = firstLeaf(store).name;
+    rename(store, 'Bewerkt en ongedaan vóór de scan');
+    store.getState().undo();
+    await releaseScans();
+    await untilAllSourcesSettled(store.getState);
+    const back = firstLeaf(store).name;
+    store.getState().redo();
+    check('een bewerking die vóór de scan ongedaan werd: na de scan zet Opnieuw haar terug',
+      dirtyAtOpen && back === original && firstLeaf(store).name === 'Bewerkt en ongedaan vóór de scan', `${back} → ${firstLeaf(store).name}`);
+  }
+
+  for (const asleep of [false, true]) {
+    const { store } = await opened(COUNCIL, `autosave-${asleep ? 'slaap' : 'actief'}.ifc`);
+    const id = store.getState().activeDocumentId;
+    store.getState().setAutoSaveToFile(true);
+    const chosen = store.getState().tasks.find(task => task.name === 'Stakeholder management')!.id;
+    store.getState().selectTask(chosen);
+    if (asleep) store.getState().newDocument();
+    await releaseScans();
+    await untilAllSourcesSettled(store.getState);
+    if (asleep) store.getState().switchDocument(id);
+    const s = store.getState();
+    check(`herlezen na de scan in het ${asleep ? 'slapende' : 'actieve'} tabblad: Automatisch opslaan naar bestand en de selectie blijven aan, de bron is er`,
+      s.activeDocumentId === id && s.autoSaveToFile && s.selectedTaskIds.includes(chosen) && hasForeignContent(s.ifcSource)
+        && s.foreignSourceMark?.sourceMissing !== true && !notices(store).includes('notifications.ifcForeignOpenUnsafe'),
+      `automatisch ${s.autoSaveToFile}, selectie ${s.selectedTaskIds.join(',')}, bron ${!!s.ifcSource}, ${notices(store).join(', ')}`);
+  }
+
+  {
+    const { store } = await opened(FOREIGN, 'wacht-voor-nieuw.ifc');
+    let done = false;
+    const waiting = untilAllSourcesSettled(store.getState).then(() => { done = true; });
+    for (let turn = 0; turn < 5 && held.length === 0; turn++) await tick();
+    const posted = held.length;
+    store.getState().newProject();
+    for (let turn = 0; turn < 5 && !done; turn++) await tick();
+    check('een herstelwacht die vóór Nieuw project begon, stopt zodra het tabblad zijn scan laat vallen, ook als de worker nog niet antwoordde',
+      posted === 1 && done && held.length === 1 && !sourceScanPending(store.getState()), `gepost ${posted}, klaar ${done}, wachtend ${held.length}`);
+    await releaseScans();
+    await waiting;
+    const s = store.getState();
+    check('het late antwoord van die scan landt niet in het nieuwe project', s.ifcSource === null && s.tasks.length === 0 && s.foreignSourceMark === null,
+      `${s.tasks.length} taken, bron ${!!s.ifcSource}`);
+  }
+}
+
+{
   const { store } = await opened(FOREIGN, 'herstel-a.ifc');
   await releaseScans();
   await untilAllSourcesSettled(store.getState);

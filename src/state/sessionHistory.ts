@@ -480,6 +480,24 @@ export function removeSessionHistoryForDocument(
     delta.kind !== 'grid-preference' && delta.documentId === documentId));
 }
 
+export function replaceDocumentDataHistory(
+  state: AppState,
+  documentId: string,
+  fresh: readonly { readonly label: string; readonly deltas: readonly SessionHistoryDelta[] }[],
+): void {
+  const isData = (event: SessionHistoryEvent) => event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === documentId);
+  const old = state.historyEvents.filter(isData);
+  if (old.length === fresh.length) {
+    state.historyEvents = state.historyEvents.map((event) => {
+      const at = old.indexOf(event);
+      return at < 0 ? event : { ...event, label: fresh[at].label, deltas: fresh[at].deltas as SessionHistoryEvent['deltas'] };
+    });
+    return;
+  }
+  state.historyEvents = state.historyEvents.filter(event => !isData(event));
+  for (const event of fresh) recordSessionHistoryDeltas(state, event.label, event.deltas);
+}
+
 export function removeSessionHistoryForDocumentFromState(
   state: AppState,
   documentId: string,

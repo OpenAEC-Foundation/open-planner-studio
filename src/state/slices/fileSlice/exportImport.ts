@@ -42,7 +42,10 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { plainStepRead, reopenedAsleep, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf } from '../../documentSource';
+import {
+  openedDocument, plainStepRead, reopenedAsleep, rereadKeepingLive, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf,
+  untouchedSinceOpen, type OpenedDocument,
+} from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
@@ -59,7 +62,7 @@ import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
-import { hydratePayload, isFreshImportOrigin, payloadFromImport, type TargetFingerprint } from '../../documentContract';
+import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type TargetFingerprint } from '../../documentContract';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
@@ -76,7 +79,7 @@ import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import i18next from 'i18next';
 import { exportFileSuffix } from '@/i18n/exportFileSuffix';
-import { invalidateDocumentRedo, recordSessionHistoryDeltas, removeSessionHistoryForDocumentFromState } from '../../sessionHistory';
+import { invalidateDocumentRedo, removeSessionHistoryForDocumentFromState, replaceDocumentDataHistory } from '../../sessionHistory';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
 import { ensureExtension } from '@/utils/filePath';
 import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
@@ -111,14 +114,8 @@ export function isActivePristine(s: AppState): boolean {
 
 export const OPEN_WAIT_POLL_MS = 200;
 
-const openedAt = new WeakMap<SourceScan, { readonly sequence: number; readonly dirty: boolean }>();
-
-function untouchedSinceOpen(state: AppState, scan: SourceScan, documentId: string): boolean {
-  const opened = openedAt.get(scan);
-  const fields = documentId === state.activeDocumentId ? state : state.documents.find(document => document.id === documentId)?.payload;
-  return !!opened && !!fields && fields.isDirty === opened.dirty && !state.historyEvents.some(event => event.sequence >= opened.sequence
-    && event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === documentId && !delta.nonEdit));
-}
+const openedAt = new WeakMap<SourceScan, OpenedDocument>();
+const settling = new WeakMap<SourceScan, Promise<void>>();
 
 export function saveErrorDetail(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -385,7 +382,7 @@ export type FileExportImport = Pick<FileSlice,
   readonly withIfcExportPriority: (run: () => Promise<ExportResult>) => Promise<ExportResult>;
 };
 
-export function createFileExportImport(shared: FileSliceShared): FileExportImport {
+export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
     foreignTargetCheck, pushRecent, downloadNotice, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
@@ -594,30 +591,6 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     return { sha256, byteLength: bytes.byteLength, ...bomMark(bytes), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
   };
 
-  const reopenAsleep = (scan: SourceScan, documentId: string, result: ImportResult): boolean => {
-    const app = get();
-    const asleep = app.documents.find(document => document.id === documentId)?.payload;
-    if (!asleep) return false;
-    const out = runInScratchDocument(asleep, into => scan.reopen(into, result), documentId, (s) => {
-      s.ui.featureFlags = app.ui.featureFlags;
-      s.companies = app.companies;
-      s.pools = app.pools;
-    });
-    if (!out.ok) return false;
-    set((s) => {
-      const entry = s.documents.find(document => document.id === documentId);
-      if (!entry || entry.sourceScan !== scan) return;
-      removeSessionHistoryForDocumentFromState(s, documentId);
-      for (const event of out.history) {
-        const deltas = event.deltas.filter(delta => delta.kind === 'document-data' && delta.documentId === documentId);
-        if (event.state === 'applied' && deltas.length > 0) recordSessionHistoryDeltas(s, event.label, deltas);
-      }
-      if (out.payload.project.id !== asleep.project.id) replaceDocumentContent(s, documentId);
-      reopenedAsleep(entry, castDraft(out.payload));
-    });
-    return true;
-  };
-
   const reactivated = (scan: SourceScan, result: ImportResult): boolean => {
     const carrierOf = (state: AppState) => {
       const carrying = state.documents.filter(document => document.sourceScan === scan);
@@ -626,13 +599,36 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     const documentId = carrierOf(get());
     if (documentId === null) return false;
     if (documentId === get().activeDocumentId) runtime.finishPendingTextEdits();
-    const state = get();
-    if (carrierOf(state) !== documentId || !untouchedSinceOpen(state, scan, documentId)) return false;
-    if (documentId === state.activeDocumentId) scan.reopen(state, result);
-    else if (!reopenAsleep(scan, documentId, result)) return false;
-    const now = get();
-    const large = largeForeignSourceNotice(documentId === now.activeDocumentId ? now.ifcSource
-      : now.documents.find(document => document.id === documentId)?.payload?.ifcSource ?? null);
+    const app = get();
+    if (carrierOf(app) !== documentId || !untouchedSinceOpen(app, scan, documentId, openedAt.get(scan))) return false;
+    const active = documentId === app.activeDocumentId;
+    const live = active ? capturePayload(app) : app.documents.find(document => document.id === documentId)?.payload;
+    if (!live) return false;
+    const out = runInScratchDocument(live, into => scan.reopen(into, result), documentId, (s) => {
+      s.ui.featureFlags = app.ui.featureFlags;
+      s.companies = app.companies;
+      s.pools = app.pools;
+    });
+    if (!out.ok) return false;
+    const payload = rereadKeepingLive(live, out.payload);
+    const history = out.history.filter(event => event.state === 'applied').map(event => ({
+      label: event.label, deltas: event.deltas.filter(delta => delta.kind === 'document-data' && delta.documentId === documentId),
+    })).filter(event => event.deltas.length > 0);
+    let applied = false;
+    set((s) => {
+      const entry = s.documents.find(document => document.id === documentId);
+      if (!entry || entry.sourceScan !== scan || (s.activeDocumentId === documentId) !== active) return;
+      replaceDocumentDataHistory(s, documentId, history);
+      if (payload.project.id !== live.project.id) replaceDocumentContent(s, documentId);
+      if (active) {
+        hydratePayload(s, payload);
+        setSourceScan(entry, null);
+      } else reopenedAsleep(entry, castDraft(payload));
+      applied = true;
+    });
+    if (!applied) return false;
+    if (active) get().recomputeViewRows();
+    const large = largeForeignSourceNotice(payload.ifcSource);
     if (large) get().notify(large);
     return true;
   };
@@ -667,6 +663,29 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     const large = largeForeignSourceNotice(fields.ifcSource);
     if (large) get().notify(large);
   };
+
+  const settledScan = (scan: SourceScan): Promise<void> => {
+    let done = settling.get(scan);
+    if (!done) {
+      done = (async () => {
+        const found = await scan.pending.settle();
+        applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
+        scan.pending.release();
+      })();
+      settling.set(scan, done);
+    }
+    return done;
+  };
+
+  const scanDropped = (scan: SourceScan, documentId: string): Promise<void> => new Promise((resolve) => {
+    const gone = () => sourceScanOf(get(), documentId) !== scan;
+    if (gone()) { resolve(); return; }
+    const stop = subscribe(() => {
+      if (!gone()) return;
+      stop();
+      resolve();
+    });
+  });
 
   const readLocalRef = async (
     ref: Exclude<FileRef, { kind: 'site' }>, name: string, readOptions: FormatReadOptions,
@@ -836,7 +855,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        openedAt.set(sourceScan, { sequence: get().nextHistorySequence, dirty: get().isDirty });
+        openedAt.set(sourceScan, openedDocument(get(), documentId));
         nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
@@ -997,11 +1016,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
     ifcSourceOf: async (documentId) => {
       const scan = sourceScanOf(get(), documentId);
-      if (scan) {
-        const found = await scan.pending.settle();
-        applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
-        scan.pending.release();
-      }
+      if (scan) await Promise.race([settledScan(scan), scanDropped(scan, documentId)]);
       const state = get();
       const fields = documentId === state.activeDocumentId ? state
         : state.documents.find(document => document.id === documentId)?.payload;
