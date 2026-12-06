@@ -294,16 +294,6 @@ await secondCarpenterWritten(`${SECOND}, en Plasterers in de eigen relatie na Ca
   second: 2,
 }, ['Carpenters 2', 'Plasterers 3', 'Carpenters 0.5']);
 
-{
-  const label = `${SECOND}, en Tilers in een tweede eigen relatie na #9001: alleen de omschrijving van Set up site gewijzigd`;
-  const { result } = await secondCarpenter(label, {
-    extra: ["#9004=IFCRELASSIGNSTOPROCESS('0Rv1620TrailingTilers01',#6,$,$,(#113),$,#65,$);"],
-    props: ["IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"],
-  }, ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4']);
-  eq(`${label}: de merge weigert, ook omdat één eigen relatie niet voor en na #9001 kan staan`,
-    result.ok ? 'geschreven' : result.error.cases.some(c => c.kind === 'gemengde-relatie' && c.sourceId === 9001), true);
-}
-
 await secondCarpenterWritten(`${SECOND}, en een gemengde relatie #9004 van Build masonry walls na #9001: alleen de omschrijving van Set up site gewijzigd`, {
   extra: ["#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);"],
   wallProps: ["IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"],
@@ -335,12 +325,16 @@ function boundEntries(bytes: Uint8Array, relations: readonly number[]): Record<s
     const entries = sets.flatMap(set => refs(set.slice(set.lastIndexOf('('))).map(id => line(id)))
       .map(prop => prop.match(/^IFCPROPERTYSINGLEVALUE\('([^'#]*)#(\d+)',\$,IFCTEXT\('([^']*)'\)/))
       .filter((m): m is RegExpMatchArray => m !== null);
+    const here = new Map<string, number>();
     for (const member of refs(own[1])) {
       const guid = line(member).match(/^IFC\w*RESOURCE\('([^']*)'/)?.[1];
       if (!guid) continue;
-      const rank = before.slice(0, at).reduce((n, m) => n + refs(m[2]).filter(r => r === member).length, 0);
+      const k = here.get(member) ?? 0;
+      here.set(member, k + 1);
+      const rank = before.slice(0, at).reduce((n, m) => n + refs(m[2]).filter(r => r === member).length, 0) + k;
       const mine = entries.filter(m => m[1] === guid).sort((a, b) => Number(a[2]) - Number(b[2]));
-      out[`#${relation} #${member}`] = mine[rank]?.[3] ?? 'geen';
+      const key = `#${relation} #${member}`, value = mine[rank]?.[3] ?? 'geen';
+      out[key] = k === 0 ? value : `${out[key]},${value}`;
     }
   }
   return out;
@@ -720,9 +714,105 @@ await writtenWith(`${VOLG}, punt 2, eigen-plus-model.ifc met #150 en #151 gemeng
   }
 }
 
+const ROOF_SET = "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));";
+const R9001 = "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);";
+const R9001_TWICE = "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354,#111),$,#65,#9002);";
+const TRAILING_TILERS = "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620TrailingTiler01',#6,$,$,(#113),$,#65,$);";
+const QUANTITY = '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);';
+const roofWith = (props: readonly number[], end: readonly string[]) =>
+  epmWith([[ROOF_SET, `#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(${props.map(p => `#${p}`).join(',')}));`]], [], end);
+const OWN_KEPT_OWN = roofWith([156, 9003, 9010], [R9001, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS,
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"]);
+const TWO_OWN = roofWith([156, 9010], [TRAILING_TILERS, "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);"]);
+const CARPENTERS_TWICE = roofWith([156, 9003, 9008], [R9001_TWICE, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
+  "#9008=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#2',$,IFCTEXT('0.25|UNIFORM'),$);"]);
+const ROOF = 'Install roof structure';
+
+function roofRelations(bytes: Uint8Array): string[] {
+  return [...new TextDecoder().decode(bytes).matchAll(/^#(\d+)=IFCRELASSIGNSTOPROCESS\('([^']*)',#\d+,\$,\$,\(([^)]*)\),\$,#65,([^,;]*)\);$/gm)]
+    .map(m => `#${m[1]} ${m[2]} (${m[3]}) ${m[4]}`);
+}
+
+{
+  const label = `${VOLG}, eigen-plus-model.ifc met het dak in drie relaties: eigen #146 (Carpenters), bewaard #9001 (Carpenters met wand en hoeveelheid), eigen #9004 (Tilers)`;
+  const session = await openInStore(OWN_KEPT_OWN);
+  const st = () => session.store.getState();
+  eq(`${label}: wat de planner bij openen op het dak ziet`, unitsOf(st() as unknown as Domain, ROOF), ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4']);
+  const relations = roofRelations(OWN_KEPT_OWN);
+  const save = async (step: string) => {
+    const { ifcSource, ...d } = session.snapshot(session.store);
+    const result = await tryMerge(d as Domain, ifcSource!);
+    eq(`${label}, ${step}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+    if (!result.ok) return;
+    eq(`${label}, ${step}: elke relatie van het dak blijft op haar plek, met haar GlobalId en haar leden`, roofRelations(result.bytes), relations);
+    eq(`${label}, ${step}: #9001 blijft bytegelijk`, lineIn(new TextDecoder().decode(result.bytes), 9001), R9001);
+    const reopened = await openForeign(result.bytes);
+    eq(`${label}, ${step}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(reopened, ROOF), unitsOf(d as Domain, ROOF));
+    eq(`${label}, ${step}: na heropenen draagt #9001 de tweede Carpenters`, boundEntries(result.bytes, [9001])['#9001 #111'], `${unitsOf(d as Domain, ROOF)[1].split(' ')[1]}|UNIFORM`);
+    const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+    session.store.setState((x) => { x.ifcSource = prepared.source as never; });
+  };
+  st().updateTask(taskId(st(), 'Set up site'), { description: 'Hekken en keet plaatsen' });
+  await save('alleen de omschrijving van Set up site gewijzigd');
+  for (const a of st().assignments.filter(x => x.taskId === taskId(st(), ROOF))) st().updateAssignment(a.id, { unitsPerDay: a.unitsPerDay * 2 });
+  await save('daarna op het dak elke hoeveelheid verdubbeld');
+}
+
+{
+  const label = `${VOLG}, eigen-plus-model.ifc met het dak in twee eigen relaties: #146 (Carpenters) en #9004 (Tilers)`;
+  const relations = roofRelations(TWO_OWN);
+  const roofEdits: { name: string; edit: (s: AppState) => void; want: string[]; relations: string[] }[] = [
+    { name: 'alleen de omschrijving van Set up site gewijzigd', edit: (s) => { s.updateTask(taskId(s, 'Set up site'), { description: 'Hekken' }); },
+      want: ['Carpenters 2', 'Tilers 4'], relations },
+    { name: 'op het dak Plasterers erbij', edit: (s) => { s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1); },
+      want: ['Carpenters 2', 'Tilers 4', 'Plasterers 1'], relations: [relations[0], '#9004 0Rv1620TrailingTiler01 (#113,#112) $'] },
+    { name: 'op het dak Carpenters gewist', edit: (s) => { s.unassignResource(assignmentOf(s, ROOF, 'Carpenters').id); },
+      want: ['Tilers 4'], relations: [relations[1]] },
+    { name: 'op het dak Tilers gewist', edit: (s) => { s.unassignResource(assignmentOf(s, ROOF, 'Tilers').id); },
+      want: ['Carpenters 2'], relations: [relations[0]] },
+  ];
+  for (const change of roofEdits) {
+    const at = `${label}, ${change.name}`;
+    const o = await openForeign(TWO_OWN);
+    const edited: Domain = await storeEdit(cloneDomain(o), change.edit);
+    const result = await tryMerge(edited, o.ifcSource!);
+    eq(`${at}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+    if (!result.ok) continue;
+    eq(`${at}: de eigen relaties houden hun GlobalId`, roofRelations(result.bytes), change.relations);
+    eq(`${at}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(await openForeign(result.bytes), ROOF), change.want);
+  }
+}
+
+{
+  const label = `${VOLG}, eigen-plus-model.ifc met Carpenters twee keer in de bewaarde #9001 (0.5 en 0.25 per dag)`;
+  const twice: { name: string; units: number; line: string; bound: string }[] = [
+    { name: 'de eerste Carpenters van #9001 gewist', units: 0.5, line: "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#354,#111),$,#65,#9002);", bound: '0.25|UNIFORM' },
+    { name: 'de tweede Carpenters van #9001 gewist', units: 0.25, line: R9001, bound: '0.5|UNIFORM' },
+  ];
+  const o = await openForeign(CARPENTERS_TWICE);
+  eq(`${label}: wat de planner bij openen op het dak ziet`, unitsOf(o, ROOF), ['Carpenters 2', 'Carpenters 0.5', 'Carpenters 0.25']);
+  for (const change of twice) {
+    const at = `${label}: ${change.name}`;
+    const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
+      s.unassignResource(s.assignments.find(a => a.taskId === taskId(s, ROOF) && a.unitsPerDay === change.units)!.id);
+    });
+    const result = await tryMerge(edited, o.ifcSource!);
+    eq(`${at}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+    if (!result.ok) continue;
+    eq(`${at}: precies dat voorkomen verlaat #9001, de wand en de hoeveelheid blijven`, lineIn(new TextDecoder().decode(result.bytes), 9001), change.line);
+    eq(`${at}: #9001 draagt na opslaan de Carpenters die bleef`, boundEntries(result.bytes, [9001])['#9001 #111'], change.bound);
+    eq(`${at}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(await openForeign(result.bytes), ROOF), unitsOf(edited, ROOF));
+  }
+  const edited: Domain = await storeEdit(cloneDomain(o), (s) => { s.updateTask(taskId(s, 'Set up site'), { description: 'Hekken' }); });
+  const result = await tryMerge(edited, o.ifcSource!);
+  eq(`${label}: alleen de omschrijving van Set up site gewijzigd: #9001 blijft bytegelijk`,
+    result.ok ? lineIn(new TextDecoder().decode(result.bytes), 9001) : result.error.cases.map(c => `${c.kind}: ${c.detail}`), R9001_TWICE);
+}
+
 const ALLOWED_REFUSALS = [
   'gemengde-relatie: één eigen relatie kan de volgorde van de toewijzingen uit de bron niet nadoen',
-  'gemengde-relatie: dezelfde resource staat meer dan eens in de relatie en niet elk voorkomen blijft',
 ];
 
 function seeded(seed: number): () => number {
@@ -738,6 +828,8 @@ function seeded(seed: number): () => number {
 
 const FUZZ_SEED = 804, FUZZ_PER_SOURCE = 12;
 const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly number[] }[] = [
+  { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en eigen #9004', kept: [9001], bytes: OWN_KEPT_OWN },
+  { name: 'eigen-plus-model.ifc met Carpenters twee keer in de bewaarde #9001', kept: [9001], bytes: CARPENTERS_TWICE },
   {
     name: 'eigen-plus-model.ifc met #9005, #150, #9001 en #9004 bewaard',
     kept: [9005, 150, 9001, 9004],
@@ -863,7 +955,8 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
           eq(`${label}: na heropenen dezelfde toewijzingen`, units(reopened), units(d as Domain));
           eq(`${label}: na heropenen dezelfde volgorde van de taken`, taskOrder(reopened), taskOrder(d as Domain));
           const after = boundEntries(prepared.bytes, fixture.kept);
-          const shifted = Object.entries(after).filter(([key, value]) => before[key] !== undefined && before[key] !== 'geen' && before[key] !== value)
+          const within = (part: readonly string[], whole: readonly string[]) => { let k = 0; return part.every(x => { while (k < whole.length && whole[k] !== x) k++; return k++ < whole.length; }); };
+          const shifted = Object.entries(after).filter(([key, value]) => before[key] !== undefined && before[key] !== 'geen' && !within(value.split(','), before[key].split(',')))
             .map(([key, value]) => `${key}: ${before[key]} wordt ${value}`);
           eq(`${label}: elk bewaard lid houdt zijn binding`, shifted, []);
         } catch (e) {

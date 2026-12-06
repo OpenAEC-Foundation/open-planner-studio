@@ -122,8 +122,15 @@ export function losesItsPlace(value: StepValue, removed: ReadonlySet<number>): b
   return value.items.some(item => losesItsPlace(item, removed));
 }
 
-export function withoutRemovedMembers(value: StepValue, removed: ReadonlySet<number>): StepValue {
+export function withoutRemovedMembers(value: StepValue, removed: ReadonlySet<number>, removedAt?: ReadonlyMap<number, ReadonlySet<number>>): StepValue {
   if (value.kind === 'atom') return value;
-  const kept = value.kind === 'list' ? value.items.filter(item => { const id = memberRef(item); return id === undefined || !removed.has(id); }) : value.items;
-  return { ...value, items: kept.map(item => withoutRemovedMembers(item, removed)) };
+  const seen = new Map<number, number>();
+  const kept = value.kind === 'list' ? value.items.filter((item) => {
+    const id = memberRef(item);
+    if (id === undefined) return true;
+    const rank = seen.get(id) ?? 0;
+    seen.set(id, rank + 1);
+    return !removed.has(id) && !(removedAt?.get(id)?.has(rank) ?? false);
+  }) : value.items;
+  return { ...value, items: kept.map(item => withoutRemovedMembers(item, removed, removedAt)) };
 }

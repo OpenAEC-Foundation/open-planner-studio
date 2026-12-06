@@ -743,15 +743,27 @@ als `ownSlot`, en `assignmentPlacement` zet de eigen relaties alleen daar neer: 
 berekening. Zo blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing
 achteraan zet. De eigen relatie laat precies de voorkomens weg die in bewaarde relaties blijven (`ownSkip`, per resource
 het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge met dezelfde regel (`sourceDepartures`).
+Heeft een taak in de bron meer dan één eigen toewijzingsrelatie, dan houdt elke eigen relatie haar GlobalId (`ownParts`
+op de `Departures`, `ownSplit`): de writer verdeelt de eigen toewijzingen van de taak in volgorde over de eigen
+bronrelaties (een toewijzing gaat naar de relatie waar ze in de bron stond, een nieuwe sluit aan bij de vorige), en een
+eigen relatie zonder toewijzingen vervalt. De verliescontrole paart relaties eerst op GlobalId (`pairRelations`); een
+toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een andere bronrelatie dragen, heeft geen tegenhanger meer.
 Is de lijst van een taak ongewijzigd en kan één eigen relatie de volgorde uit de bron niet nadoen (twee eigen relaties
-vóór en na een bewaarde), dan weigert de writer met `gemengde-relatie`; dat doet hij ook als dezelfde resource meer dan
-eens in één bewaarde relatie staat en niet elk voorkomen blijft, en bij een D-lid van een andere soort. Na het schrijven
+vóór en na een bewaarde), of heeft de taak meer eigen relaties, dan blijft elke eigen relatie op haar plek in de bron
+(`slot` per deel; in het eigen blok als ze daar stond) en blijven de bewaarde relaties van de taak heel: een bewerking
+elders, of van de hoeveelheden van de taak, schrijft altijd. Dat kan alleen niet bij een eigen relatie van een ander
+programma (`foreignRelations` zet die naast de eigen relatie) of als de eerste plek van de taak vóór die van een
+eerdere taak zou komen; dan weigert de writer met `gemengde-relatie`, net als bij een D-lid van een andere soort. Staat
+dezelfde resource meer dan eens in één bewaarde relatie, dan verlaat precies het voorkomen dat vertrekt de relatie
+(`leaveAt` op de `Departure`, per resource het rangnummer in de relatie; `trimmedAt` in de uitkomst van de regel, en
+`withoutReferences` en `withoutRemovedMembers` knippen alleen dat voorkomen). Na het schrijven
 controleert `assignmentBindingProblems` (in `checkedBytes`) per bewaarde relatie en per resource dat de toewijzingen die
 ze na herlezen draagt, dezelfde identiteiten zijn als in de bron (een deelreeks van wat ze hield, dus hetzelfde item van
 `OPS_Assignments`); anders weigert de merge met `toewijzing-verschoven` in plaats van te slagen met een verschoven
 `QuantityInProcess`. Geeft de merge de bronbytes terug (geen wijziging in de planning), dan toetst die controle tegen de
-planning bij openen. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over drie
-bronnen: elke opslag schrijft met elke binding behouden, of weigert met een van de twee redenen hierboven. Aggregates onder het werkplan en
+planning bij openen. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over vijf
+bronnen, ook een met twee eigen relaties rond een bewaarde en een met een resource twee keer in een bewaarde relatie:
+elke opslag schrijft met elke binding behouden, of weigert met de reden `gemengde-relatie` hierboven. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als
 eigen veld of code zou lezen, vervalt (`readAsOwnMembers`). `withLeaving` voegt dit bij de uitkomst van
 `applyForeignRule`: één wijzigingslijst, één telling (§4.7); een relatie zonder leden vervalt. Een vervallen vreemd lid

@@ -78,7 +78,7 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
-import { assignmentBindingProblems, departuresOf, sourceDepartures, type Departure, type Departures } from './departures';
+import { assignmentBindingProblems, departuresOf, sourceDepartures, type Departures } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -132,26 +132,30 @@ function editedPieces(index: StepIndex, changes: readonly ForeignChange[]): Read
   return edits;
 }
 
-function withLeaving(rule: ForeignRuleOutcome, leaving: ReadonlyMap<number, ReadonlySet<number>>, readAsOwn: ReadonlySet<number>,
-  index: StepIndex): ForeignRuleOutcome {
+function withLeaving(rule: ForeignRuleOutcome, leaving: ReadonlyMap<number, ReadonlySet<number>>,
+  leavingAt: ReadonlyMap<number, ReadonlyMap<number, ReadonlySet<number>>>, readAsOwn: ReadonlySet<number>, index: StepIndex): ForeignRuleOutcome {
   if (leaving.size === 0 && readAsOwn.size === 0) return rule;
-  const dropped = new Set([...rule.dropped, ...readAsOwn]), trimmed = new Map(rule.trimmed);
+  const dropped = new Set([...rule.dropped, ...readAsOwn]), trimmed = new Map(rule.trimmed), trimmedAt = new Map(rule.trimmedAt);
   for (const [id, away] of leaving) {
     if (dropped.has(id)) continue;
     const chunk = index.chunkOf(String(id));
     const type = index.type(chunk);
     const lost = new Set([...(rule.trimmed.get(id) ?? []), ...away]);
     const related = index.refsAt(chunk, type === DEFINES ? 4 : relationRoles(type)!.related);
-    if (related.every(m => lost.has(Number(index.id(m))))) {
+    const at = leavingAt.get(id);
+    if (!at && related.every(m => lost.has(Number(index.id(m))))) {
       dropped.add(id);
       trimmed.delete(id);
-    } else trimmed.set(id, lost);
+    } else {
+      trimmed.set(id, lost);
+      if (at) trimmedAt.set(id, at);
+    }
   }
-  return { ...rule, dropped, trimmed };
+  return { ...rule, dropped, trimmed, ...(trimmedAt.size > 0 ? { trimmedAt } : {}) };
 }
 
 function ruleChangesOnly(changes: readonly ForeignChange[], rule: ForeignRuleOutcome, leaving: ReadonlyMap<number, ReadonlySet<number>>,
-  readAsOwn: ReadonlySet<number>, index: StepIndex, bytes: Uint8Array): ForeignChange[] {
+  leavingAt: ReadonlyMap<number, ReadonlyMap<number, ReadonlySet<number>>>, readAsOwn: ReadonlySet<number>, index: StepIndex, bytes: Uint8Array): ForeignChange[] {
   return changes.flatMap((change): ForeignChange[] => {
     if (change.kind === 'teruggezet' || (change.kind === 'vervallen' && change.unusedKeyOfTask !== undefined)) return [change];
     if (readAsOwn.has(change.id)) return [];
@@ -161,9 +165,16 @@ function ruleChangesOnly(changes: readonly ForeignChange[], rule: ForeignRuleOut
     if (!dropped && !rule.trimmed.has(change.id)) return [];
     const chunk = index.chunkOf(String(change.id));
     let oldBytes: Uint8Array;
-    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away, index.entityLiteralQuotes(chunk)); } catch { return []; }
+    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away, index.entityLiteralQuotes(chunk), leavingAt.get(change.id)); } catch { return []; }
     return [dropped || change.kind === 'vervallen' ? { kind: 'vervallen', id: change.id, oldBytes } : { ...change, oldBytes }];
   });
+}
+
+function partArgs(args: readonly string[], related: number, guid: string, members: readonly number[]): string[] {
+  const out = [...args];
+  out[0] = guid;
+  out[related] = formatRefs(members);
+  return out;
 }
 
 /** Een multiset van ids. */
@@ -495,7 +506,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // doet dit voor het bewerkte domein (O1) en voor het domein zoals de lezer het las (O0, de verliesbewaking). ──
   const keptD = new Set(keep.values());
   function buildLines(input: WriteIFCInput, caseAt: (kind: MergePhase2Kind, chunk: number, detail: string) => void, rule: ForeignRuleOutcome,
-    departures: (relation: number) => Departure, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
+    departures: Departures, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
     // ── 2. Het domein ──
     const comparison = planningIdentityInput(input);
     const sourceIds = planningIdentities(source.opened ?? pristine);
@@ -577,9 +588,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     /** D-taken in een relatie van een ander werkschema (niet D). */
     const otherScheduleTasks = new Set<number>();
     const domainOf = (chunk: number) => bySource.get(sid(chunk));
-    const leaving = new Map<number, Set<number>>();
-    const leave = (r: number, away: readonly number[]) => {
-      if (away.length === 0) return;
+    const leaving = new Map<number, Set<number>>(), leavingAt = new Map<number, ReadonlyMap<number, ReadonlySet<number>>>();
+    const leave = (r: number, away: readonly number[], awayAt?: ReadonlyMap<number, ReadonlySet<number>>) => {
+      if (awayAt) leavingAt.set(sid(r), awayAt);
+      if (away.length === 0 && !awayAt) return;
       let set = leaving.get(sid(r));
       if (!set) leaving.set(sid(r), set = new Set());
       for (const m of away) set.add(sid(m));
@@ -621,7 +633,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const away = members.filter(m => departure.leave.has(sid(m)));
       for (const m of members) if (!away.includes(m)) bag.add(sid(m));
       if (type === PROCESS && departure.ownSkip) ownSkips.set(sid(relating), departure.ownSkip);
-      leave(r, away);
+      leave(r, away, departure.leaveAt);
     }
 
     // De taken die niet aan het D-schema mogen: zelf of via een voorouder in een relatie van een ander werkschema.
@@ -637,11 +649,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     }
 
+    const parted = new Map<OwnLine, OwnLine[]>();
     for (const line of lines) {
       const pos = relArgs(line.type);
       if (!pos) continue;
       const relating = refOf(line.args[pos.relating]);
       const before = refList(line.args[pos.related]);
+      const task = line.type === PROCESS ? bySource.get(relating) : undefined;
+      const parts = task?.kind === 'task' ? departures.ownParts(task.id) : undefined;
       const bag = mixedMembers.get(`${line.type}|${relating}`);
       const banned = noOwnRel.get(line.type);
       const scheduleRel = relating === scheduleOut && (line.type === NESTS || line.type === CONTROL);
@@ -654,6 +669,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         return skip.get(m)?.has(rank) ?? false;
       };
       const after = before.filter(m => !(banned?.has(m)) && !held(m) && !(scheduleRel && notInSchedule.has(m)));
+      if (parts && parts.reduce((n, part) => n + part.count, 0) === after.length) {
+        let from = 0;
+        const pieces = parts.map((part) => { const members = after.slice(from, from += part.count); return partArgs(line.args, pos.related, part.guid, members); });
+        parted.set(line, pieces.slice(1).map(args => ({ id: 0, type: line.type, args, text: '', drop: false })));
+        setArgs(line, pieces[0]);
+        continue;
+      }
       if (after.length === before.length) continue;
       if (after.length === 0) line.drop = true;
       else {
@@ -661,6 +683,24 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         args[pos.related] = formatRefs(after);
         setArgs(line, args);
       }
+    }
+
+    if (parted.size > 0) {
+      let next = plan.firstId;
+      for (const line of lines) if (line.id >= next) next = line.id + 1;
+      const ordered: OwnLine[] = [];
+      for (const line of lines) {
+        ordered.push(line);
+        for (const part of parted.get(line) ?? []) {
+          while (reserved.has(next)) next++;
+          const added: OwnLine = { ...part, id: next++ };
+          setArgs(added, added.args);
+          byId.set(added.id, added);
+          ordered.push(added);
+        }
+      }
+      lines.length = 0;
+      for (const line of ordered) lines.push(line);
     }
 
     const origin = assignmentOrigin(index, bySource, input, source.opened);
@@ -883,7 +923,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
-      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, readAsOwnMembers };
+      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers };
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
@@ -920,7 +960,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   }
   for (const a of pending) caseAt(...a);
-  const changes = foreignChangeList(withLeaving(rule, built.leaving, built.readAsOwnMembers, index), index, source.bytes);
+  const changes = foreignChangeList(withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index), index, source.bytes);
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
@@ -1115,7 +1155,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const detached = detachedAfterWrite({
       previous: source.detached, restorable: returning, placed: back.placed,
       literalQuotesOf: id => index.entityLiteralQuotes(index.chunkOf(String(id))),
-      changes: ruleChangesOnly(changes, rule, built.leaving, built.readAsOwnMembers, index, source.bytes),
+      changes: ruleChangesOnly(changes, rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes),
       objectOf: id => { const d = bySource.get(id); return d && isP(index.chunkOf(String(id))) ? `${d.kind}:${d.id}` : undefined; },
       gone: goneObjects(source, gone, bySource), present: seed => stepIds[seed] !== undefined,
       carried: carriedRelations, membersOf: (key, type) => {
@@ -1711,7 +1751,8 @@ function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Rea
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
-    const slot = task === undefined ? undefined : departures.ownSlot(task);
+    const part = task === undefined ? undefined : departures.ownParts(task)?.find(p => p.guid === line.args[0]?.trim());
+    const slot = part?.slot ?? (task === undefined ? undefined : departures.ownSlot(task));
     if (slot === undefined || slot === insertAt - 0.5) { block.push(line); continue; }
     const target = Math.floor(slot);
     const list = after.get(target);
