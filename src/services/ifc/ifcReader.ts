@@ -156,50 +156,10 @@ export function assertIfcIntegrity(content: string): void {
 
 export const DEFAULT_IMPORTED_PROJECT_NAME = 'Imported project';
 
-const buildingModelError = (labels: ImportLabels) => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
-  'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-
-interface StepReadEntities {
-  readonly entities: StepEntity[];
-  readonly source: string;
-  readonly textCoding: StepTextCoding;
-  readonly literal: boolean;
-  readonly boundaryRepaired: boolean;
-}
-
-function readStepEntities(content: string, labels: ImportLabels, options: IfcReadOptions): StepReadEntities {
-  const textCoding = options.stepTextCoding ?? stepTextCoding(content);
-  const literal = readsLiteralText(textCoding);
-  const given = options.stepGrammarForContent;
-  let source = content;
-  let grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
-  if ((grammar ?? stepFileGrammar(content)).model) throw buildingModelError(labels);
-  let boundaryRepaired = false;
-  if (grammar?.failed) {
-    const bounded = literalBoundaryText(content);
-    const checked = withoutOldOwnHeaderFields(bounded);
-    const checkedGrammar = checked === content ? undefined : readStepGrammar(checked);
-    if (checkedGrammar && !checkedGrammar.failed) {
-      if (checkedGrammar.model) throw buildingModelError(labels);
-      grammar.releaseInstances();
-      source = checked;
-      grammar = checkedGrammar;
-      boundaryRepaired = bounded !== content;
-    } else {
-      checkedGrammar?.releaseInstances();
-      if (bounded !== content) throw new IfcParseError('onduidelijke-tekstgrenzen', labels.ifcAmbiguousTextBoundaries ??
-        'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
-    }
-  }
-  if (literal) given?.releaseInstances();
-  const entities = grammar ? parseSTEP(source, grammar) : parseSTEPClassic(content, false, true);
-  return { entities, source, textCoding, literal, boundaryRepaired };
-}
-
 export function ifcBuildingModelVerdict(content: string): 'model' | 'no-model' | 'unreadable' {
   try {
-    assertIfcIntegrity(content);
-    return readStepEntities(content, {}, {}).entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type)) ? 'model' : 'no-model';
+    readIFC(content);
+    return 'no-model';
   } catch (error) {
     return isBuildingModelRefusal(error) ? 'model' : 'unreadable';
   }
@@ -212,14 +172,40 @@ export function readIFC(
   repairPlanning = options.repairPlanning ?? false,
 ): IfcStepReadResult {
   assertIfcIntegrity(content);
-  const { entities, source, textCoding, literal, boundaryRepaired } = readStepEntities(content, labels, options);
+  const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
+    'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
+  const textCoding = options.stepTextCoding ?? stepTextCoding(content);
+  const literal = readsLiteralText(textCoding);
+  const given = options.stepGrammarForContent;
+  let source = content;
+  let grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+  if ((grammar ?? stepFileGrammar(content)).model) throw buildingModel();
+  let boundaryRepaired = false;
+  if (grammar?.failed) {
+    const bounded = literalBoundaryText(content);
+    const checked = withoutOldOwnHeaderFields(bounded);
+    const checkedGrammar = checked === content ? undefined : readStepGrammar(checked);
+    if (checkedGrammar && !checkedGrammar.failed) {
+      if (checkedGrammar.model) throw buildingModel();
+      grammar.releaseInstances();
+      source = checked;
+      grammar = checkedGrammar;
+      boundaryRepaired = bounded !== content;
+    } else {
+      checkedGrammar?.releaseInstances();
+      if (bounded !== content) throw new IfcParseError('onduidelijke-tekstgrenzen', labels.ifcAmbiguousTextBoundaries ??
+        'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
+    }
+  }
+  if (literal) given?.releaseInstances();
+  const entities = grammar ? parseSTEP(source, grammar) : parseSTEPClassic(content, false, true);
   const entityMap = new Map<string, StepEntity>();
   const taskEntities: StepEntity[] = [];
   const nestEntities: StepEntity[] = [];
   const sequenceEntities: StepEntity[] = [];
   for (const entity of entities) {
     const type = entity.type;
-    if (IFC_BUILDING_MODEL_TYPES.has(type)) throw buildingModelError(labels);
+    if (IFC_BUILDING_MODEL_TYPES.has(type)) throw buildingModel();
     entityMap.set(entity.id, entity);
     if (type === 'IFCTASK') taskEntities.push(entity);
     else if (type === 'IFCRELNESTS') nestEntities.push(entity);

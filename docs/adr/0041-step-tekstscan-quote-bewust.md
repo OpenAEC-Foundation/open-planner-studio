@@ -28,6 +28,6 @@ haakdiepte), het einde van de datasectie en het splitsen van argumenten. Toets: 
   weigert zij als `unreadable`, terwijl `readIFC` alleen de eerste datasectie leest en het bestand opent.
   Een eigen bestand met de oude kop dat breekt of meer dan één datasectie heeft, beslist zij niet zelf (#1451): de
   stroomscan meldt `irregular`, en `targetModelVerdict.ts` leest het hele bestand en vraagt `ifcBuildingModelVerdict`
-  uit `ifcReader.ts`, dezelfde recordgrenzen en modelweigering als `readIFC` (`model`, `no-model`, of `unreadable`
-  bij een andere weigering). Zo kan een oude 0.1-planning met een letterlijk pad op `\S\` en een wand niet als
+  uit `ifcReader.ts` (lui geladen, zodat de lezer niet in de app-chunk of de opslagworker komt). Dat is `readIFC`
+  zelf: `model` bij de modelweigering, `no-model` als het bestand opent, `unreadable` bij een andere weigering. Zo kan een oude 0.1-planning met een letterlijk pad op `\S\` en een wand niet als
   `no-model` door de doelcontrole.

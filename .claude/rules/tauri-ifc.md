@@ -191,7 +191,8 @@ het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de no
 (`targetModelScan.ts`) voedt dezelfde grammatica byte voor byte met `step()`; `run()` heeft eigen snelle lussen
 die exact hetzelfde oordeel geven. Breekt de grammatica in een eigen bestand met de oude kop (of heeft het meer datasecties), dan
 meldt de scanner `irregular` en beslist de lezer: `targetModelVerdict.ts` leest het hele bestand en roept
-`ifcBuildingModelVerdict` (`ifcReader.ts`) aan, dezelfde grenzen en modelweigering als `readIFC` (#1451). Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
+`ifcBuildingModelVerdict` (`ifcReader.ts`, met een dynamische import) aan: `readIFC` zelf, met `model` bij de
+modelweigering, `no-model` als het opent en `unreadable` bij een andere weigering (#1451). Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
 het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
 
 Herstel bij openen (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Buiten twee conflictvormen
