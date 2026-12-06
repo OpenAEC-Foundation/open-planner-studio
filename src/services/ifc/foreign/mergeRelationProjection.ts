@@ -103,7 +103,7 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
   const reassign = new Map<number, number>();
   if (placeholder > highest) {
     const plan = mergeProjectedIdPlan(source, index, cached, after.project.calendarId);
-    if (plan.projectSourceId !== undefined || plan.appSourceId !== undefined) return undefined;
+    if (layout.lineOffset !== undefined && (plan.projectSourceId !== undefined || plan.appSourceId !== undefined)) return undefined;
     let kept = 0;
     for (const role of plan.keep.keys()) if (emitted.has(role) || changedRoles.has(role)) kept++;
     const count = layout.foreignAt - layout.first - (end - start) + group.length;

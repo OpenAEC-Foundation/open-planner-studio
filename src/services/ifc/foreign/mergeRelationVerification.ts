@@ -30,7 +30,7 @@ export function matchesWrittenRelationKinds(source: IfcSource, index: StepIndex,
 export async function writeVerifiedRelations(source: IfcSource, cached: RenameIndex, edit: RelationEdit, writtenAt = new Date()):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const before = source.opened;
-  if (!before || !cached.taskStructure || !cached.recoveryPlan || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
+  if (!before || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
     || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256) return undefined;
   const after = applyRelations(before, edit);
   if (!after) return undefined;
@@ -53,7 +53,8 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
         read => matchesWrittenRelationKinds(source, index, cached, edit, read, writtenAt));
     }
   }
-  if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+  const layout = cached.taskStructure;
+  if (!layout || !cached.recoveryPlan || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const projection = projectRelationRange(source, cached, index, before, after, edit);
   if (!projection || !cached.taskProperties) return undefined;
   const clockRows = new Map<number, OwnedRow>();
@@ -65,9 +66,9 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
       line: `#${index.id(piece.chunk)}=${index.type(piece.chunk)}(${args.join(',')});` });
   }
   const rows: OwnedRow[] = [];
-  for (let part = cached.taskStructure.first; part < projection.start; part++) rows.push(clockRows.get(part) ?? part);
+  for (let part = layout.first; part < projection.start; part++) rows.push(clockRows.get(part) ?? part);
   for (const row of projection.rows) rows.push(row);
-  for (let part = projection.end; part < cached.taskStructure.foreignAt; part++) rows.push(part);
+  for (let part = projection.end; part < layout.foreignAt; part++) rows.push(part);
   return placeVerifiedOwnedRows(source, cached, index, after, { ...projection, rows,
     taskProperties: cached.taskProperties, taskSpans: cached.taskSpans }, 'relations', false);
 }

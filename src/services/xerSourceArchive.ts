@@ -432,6 +432,11 @@ export function sha256Hex(input: Uint8Array): string {
 const knownDigests = new WeakMap<Uint8Array, { hex: string; byteLength: number }>();
 const pendingDigests = new WeakMap<Uint8Array, { digest: Promise<string>; byteLength: number }>();
 
+export function rememberVerifiedSha256(input: Uint8Array, hex: string): void {
+  knownDigests.set(input, { hex, byteLength: input.byteLength });
+  pendingDigests.delete(input);
+}
+
 export function knownSha256(input: Uint8Array): string | undefined {
   const known = knownDigests.get(input);
   return known && known.byteLength === input.byteLength ? known.hex : undefined;
@@ -459,8 +464,7 @@ async function computeSha256(input: Uint8Array): Promise<string> {
     }
   }
   hex ??= sha256HexPortable(input);
-  knownDigests.set(input, { hex, byteLength: input.byteLength });
-  pendingDigests.delete(input);
+  rememberVerifiedSha256(input, hex);
   return hex;
 }
 

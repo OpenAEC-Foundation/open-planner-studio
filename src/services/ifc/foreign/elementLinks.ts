@@ -28,9 +28,9 @@ function elementTarget(index: StepIndex, id: string | undefined, missingIsElemen
   return { target: index.globalId(chunk) || `#${id}`, found: true };
 }
 
-export function scanElementLinks(index: StepIndex): StepElementLink[] {
+export function scanElementLinks(index: StepIndex, from = 0): StepElementLink[] {
   const links: StepElementLink[] = [];
-  for (let i = 0; i < index.count; i++) {
+  for (let i = from; i < index.count; i++) {
     const type = index.type(i);
     if (type !== 'IFCRELASSIGNSTOPROCESS' && type !== 'IFCRELASSIGNSTOPRODUCT') continue;
     const args = index.argTokens(i);

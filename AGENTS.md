@@ -522,7 +522,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   before any I/O (one notice, `ifcSaveWorkerFailed`). The worker loads `appStoreFactory.ts`, never `appStore.ts`; worker
   bundles get the headless-core boundary (`vite.config.ts`: `zustand` without React, `STUBBED` modules as throwing
   stubs). Only a document open can retain one authenticated scan in the merge worker. The open attempt releases its receipt
-  on exit unless the activation subscription claims it for the exact document source. During a replacement, recovery can reuse
+  on exit unless the activation subscription claims it for the exact document source. A claimed scan stays with that document
+  for the guarded merge until its source is replaced, the document is forgotten or closed, or the worker stops. During a replacement, recovery can reuse
   a proven rename candidate for the same document, source version and snapshot input. If that candidate supplies the snapshot
   during serialization, recovery aborts the competing serializer and resets its worker for the next job.
   Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an

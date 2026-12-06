@@ -330,9 +330,11 @@ export function hydratePayload(s: AppState, p: DocumentPayload): void {
   if (import.meta.env?.DEV) assertMinuteModelTaskDates(s.tasks);
 }
 
-export function freshPayload(): DocumentPayload {
+export function freshPayload(documentIds?: Parameters<typeof createDefaultProject>[0]): DocumentPayload {
   const out: Record<string, unknown> = {};
-  for (const f of DOCUMENT_FIELDS) out[f.key] = f.fresh();
+  for (const f of DOCUMENT_FIELDS) {
+    out[f.key] = f.key === 'project' && documentIds ? createDefaultProject(documentIds) : f.fresh();
+  }
   return out as unknown as DocumentPayload;
 }
 
@@ -356,6 +358,6 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
 }
 
 
-export function payloadFromImport(parsed: ImportResult, filePath: string | null): DocumentPayload {
-  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: !!parsed.ifcPlanningRepairs?.length };
+export function payloadFromImport(parsed: ImportResult, filePath: string | null, documentIds?: Parameters<typeof createDefaultProject>[0]): DocumentPayload {
+  return { ...freshPayload(documentIds), ...documentDataFromImport(parsed), filePath, isDirty: !!parsed.ifcPlanningRepairs?.length };
 }

@@ -221,7 +221,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   const reassigned = new Map<number, number>();
   if (newRows.size) {
     const plan = mergeProjectedIdPlan(source, index, cached, after.project.calendarId);
-    if (plan.projectSourceId !== undefined || plan.appSourceId !== undefined) return undefined;
+    if (layout.lineOffset !== undefined && (plan.projectSourceId !== undefined || plan.appSourceId !== undefined)) return undefined;
     let kept = 0;
     for (const role of plan.keep.keys()) if (layout.emitted.has(role) && !removedRoles.has(role)) kept++;
     let allocation = plan.firstId - 1 + rows.length - kept;

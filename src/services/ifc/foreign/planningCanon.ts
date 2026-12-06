@@ -30,11 +30,10 @@ export function planningCanon(input: WriteIFCInput): string {
 }
 
 export function sameWrittenPlanning(a: WriteIFCInput, b: WriteIFCInput): boolean {
-  if (a.tasks.length === b.tasks.length) {
-    for (let i = 0; i < a.tasks.length; i++) {
-      const before = a.tasks[i].name, after = b.tasks[i].name;
-      if (before && after && before !== after && ifcStr(before) !== ifcStr(after)) return false;
-    }
+  if (a.tasks.length !== b.tasks.length || a.sequences.length !== b.sequences.length) return false;
+  for (let i = 0; i < a.tasks.length; i++) {
+    const before = a.tasks[i].name, after = b.tasks[i].name;
+    if (before && after && before !== after && ifcStr(before) !== ifcStr(after)) return false;
   }
   return planningCanon(a) === planningCanon(b);
 }

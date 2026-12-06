@@ -19,9 +19,9 @@ export function loadScratchDocumentContextFactory(): Promise<unknown> | undefine
   if (!contextFactory) return loadContextFactory?.();
 }
 
-export function createScratchDocumentContext(): AppStoreContext {
+export function createScratchDocumentContext(documentIds?: StoreRuntimeOptions['documentIds']): AppStoreContext {
   if (!contextFactory) throw new Error('De scratch-documentcontextfabriek is nog niet gekoppeld');
-  return contextFactory({ emitHostEvents: false });
+  return contextFactory({ emitHostEvents: false, documentIds });
 }
 
 interface ScratchRunResult<T> {

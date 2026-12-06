@@ -20,6 +20,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   /** De buffers die de worker teruggaf, zoals hij ze daarna nog ziet (overgedragen = leeg). */
   readonly sentBack: Uint8Array[] = [];
   terminated = false;
+  static bareCandidates = false;
   private startedSent = false;
   private applied = 0;
   private readonly mirrorsBefore: number[] = [];
@@ -70,7 +71,11 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     const input = document === undefined ? applyInputDelta(null, delta).input : this.mirrors.get(document)!.input;
     return { ...rest, input: { ...(input as IFCWriteInput) } };
   }
-  emit(data: IfcSaveResponse) {
+  emit(response: IfcSaveResponse) {
+    const data = InProcessWorker.bareCandidates && 'result' in response && 'candidate' in response.result && response.result.candidate
+      ? { ...response, result: { ...response.result, candidate: {
+        ...response.result.candidate, taskStructure: undefined, taskSpans: undefined, taskProperties: undefined } } }
+      : response;
     this.onmessage?.call(this as unknown as Worker, { data } as MessageEvent<IfcSaveResponse>);
   }
   fail(message: string) {

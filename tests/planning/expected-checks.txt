@@ -200,8 +200,10 @@ check-ifc-foreign-gemengde-relaties.ts matrix
 check-ifc-foreign-grens.ts los
 check-ifc-foreign-groot.ts los
 check-ifc-foreign-herleestoets.ts matrix
+check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-hulp-identiteit.ts matrix
 check-ifc-foreign-klok.ts matrix
+check-ifc-foreign-modelopslag.ts matrix
 check-ifc-foreign-merge-telling.ts los
 check-ifc-foreign-ongebruikte-sleutels.ts matrix
 check-ifc-foreign-open.ts matrix
@@ -209,8 +211,11 @@ check-ifc-foreign-opgeslagen-datums.ts matrix
 check-ifc-foreign-oude-eigen.ts matrix
 check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts matrix
+check-ifc-foreign-projectinstellingen.ts matrix
 check-ifc-foreign-regel-c.ts matrix
 check-ifc-foreign-relaties.ts matrix
+check-ifc-foreign-resources-emitter.ts los
+check-ifc-foreign-resources.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
 check-ifc-foreign-taaknaam.ts matrix

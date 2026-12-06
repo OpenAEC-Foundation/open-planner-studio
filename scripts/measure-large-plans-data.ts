@@ -30,8 +30,6 @@ const sizes = (arg('--sizes') ?? '1000,5000,10000').split(',').map(Number);
 const repeats = Math.max(1, Number(arg('--repeats') ?? 3));
 const format = arg('--format') ?? 'ifc';
 const model = arg('--model') ?? 'none';
-const compactTaskTimes = process.argv.includes('--compact-taaktijden');
-const measureIndent = process.argv.includes('--meet-inspringen');
 const megabytes = model === 'none' ? 0 : Number(model);
 if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(megabytes) && megabytes > 0))) throw new Error('ongeldige --format of --model');
 const clock = new Date('2026-01-05T00:00:01Z');
@@ -69,22 +67,7 @@ function depthOf(task: Task, byId: Map<string, Task>): number {
 
 const datasets = [];
 for (const size of sizes) {
-  const generated = generateBenchmarkProject(size, { seed: SEED });
-  if (measureIndent) {
-    const first = generated.tasks.find(task => task.id === 'bm-leaf-0');
-    const parent = generated.tasks.find(task => task.id === first?.parentId);
-    if (!parent || parent.childIds[0] !== first?.id || parent.childIds.length < 2) throw new Error('Zustertaken voor inspringen ontbreken');
-    const indentPair = new Set(parent.childIds.slice(0, 2));
-    generated.sequences = generated.sequences.filter(relation => !indentPair.has(relation.predecessorId) && !indentPair.has(relation.successorId));
-    generated.assignments = generated.assignments.filter(assignment => !indentPair.has(assignment.taskId));
-    for (const task of generated.tasks) if (indentPair.has(task.id)) task.resourceIds = [];
-  }
-  const data = compactTaskTimes ? {
-    ...generated,
-    sequences: generated.sequences.filter((_, position) => position % 4 === 0),
-    assignments: [],
-    tasks: generated.tasks.map(task => ({ ...task, resourceIds: [] })),
-  } : generated;
+  const data = generateBenchmarkProject(size, { seed: SEED });
   const byId = new Map(data.tasks.map(t => [t.id, t]));
   const leaves = data.tasks.filter(isLeafTask);
   const summaries = data.tasks.filter(t => !isLeafTask(t));
