@@ -728,12 +728,18 @@ gelijke waarden blijft de gedeelde relatie bytegelijk en vervalt de eigen pset, 
 ook als de volgorde het onmogelijk maakt: de lezer leest de eigen relatie vóór de gemengde, dus alleen de langste staart
 van de kinderen of toewijzingen van het domein die in dezelfde volgorde in de bronrelatie staat, kan blijven
 (`keptTail`; die kijkt per relatie, knownbug 2386). Process onder een taak kent daarnaast de omgekeerde plek (fixronde 1
-van #1620): de eigen relatie van de taak na haar laatste bewaarde relatie (`ownAfter` op de `Departure`, uitgevoerd door
-`assignmentPlacement`). Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
+van #1620): de eigen relatie van de taak na een bewaarde relatie van die taak (`ownAfter` op de `Departure`: het stuk
+waarna ze komt, uitgevoerd door `assignmentPlacement`). Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
 taak in bestandsvolgorde staat (`keptHead`), en de merge kiest die plek als die kop meer leden houdt dan de staarten. Zo
 blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing achteraan zet (een
-nieuwe of verplaatste toewijzing). Bij een ongewijzigde lijst kiest ze die plek als de bewaarde leden precies de kop zijn,
-zodat een tweede opslag de volgorde houdt. Is die lijst ongewijzigd, dan vertrekt niemand: de bron had die vorm al. Kan de functie het niet eenduidig
+nieuwe of verplaatste toewijzing). Is de lijst ongewijzigd, dan vertrekt niemand en houdt de eigen relatie haar plek
+tussen de bewaarde relaties van de taak uit de bron (fixronde 2 van #1620, `unchangedPlace`): de lezer koppelt de
+genummerde `OPS_Assignments` per resource in relatievolgorde, dus zo houdt elke bewaarde relatie dezelfde toewijzing, ook
+met twee toewijzingen van dezelfde resource. De eigen relatie laat dan precies de voorkomens weg die de bewaarde relaties
+in de bron hielden (`ownSkip`, per resource het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge
+met dezelfde regel (`sourceDepartures`). Past de bronplek niet, dan kiest ze een andere plek waar de herlezing dezelfde
+lijst en elke bewaarde relatie dezelfde toewijzing geeft, en anders weigert de writer met `gemengde-relatie` (zoals bij
+twee eigen relaties voor en na een bewaarde: één eigen relatie kan dat niet nadoen). Kan de functie het niet eenduidig
 zeggen (een D-lid van een andere soort, dezelfde resource twee keer in één relatie, of een gebleven resource met meer dan
 één toewijzing bij een gewijzigde lijst), dan weigert de writer met `gemengde-relatie`. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als

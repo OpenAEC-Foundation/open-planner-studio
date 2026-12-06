@@ -10,10 +10,18 @@ export interface PlanningChange {
   readonly after: WriteIFCInput;
 }
 
-export type Departure = { readonly leave: ReadonlySet<number>; readonly ownAfter?: true } | { readonly unknown: string };
+export type Departure = {
+  readonly leave: ReadonlySet<number>;
+  readonly ownAfter?: number;
+  readonly ownSkip?: ReadonlyMap<number, ReadonlySet<number>>;
+} | { readonly unknown: string };
 
 type DepartureClasses = Pick<Classification, 'classes'> & { readonly selection: Pick<Classification['selection'], 'inD'> };
-type ProcessPlan = { readonly away: ReadonlySet<number>; readonly ownAfter: boolean } | { readonly unknown: string };
+type ProcessPlan = {
+  readonly away: ReadonlySet<number>;
+  readonly ownAfter?: number;
+  readonly ownSkip?: ReadonlyMap<number, ReadonlySet<number>>;
+} | { readonly unknown: string };
 
 const NOTHING: Departure = { leave: new Set() };
 const NESTS = 'IFCRELNESTS', PROCESS = 'IFCRELASSIGNSTOPROCESS', CONTROL = 'IFCRELASSIGNSTOCONTROL';
@@ -86,18 +94,16 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     .filter(m => inD[m] === 1)
     .flatMap((m) => { const o = objectOf(m); return o !== undefined && now.has(o) ? [{ chunk: m, object: o }] : []; });
   function processPlan(relating: number, task: string): ProcessPlan {
-    const relations = new Set<number>();
+    const relations = new Set<number>(), own = new Set<number>();
     for (let k = index.inStart(relating); k < index.inEnd(relating); k++) {
       const r = index.inSource(k);
-      if (index.inArg(k) === processRoles.relating && cls.classes[r] !== 1 && index.type(r) === PROCESS) relations.add(r);
+      if (index.inArg(k) === processRoles.relating && index.type(r) === PROCESS) (cls.classes[r] === 1 ? own : relations).add(r);
     }
-    const groups = [...relations].sort((a, b) => a - b).map(processMembers).filter(g => g.length > 0);
+    const kept = [...relations].sort((a, b) => a - b).map(r => ({ relation: r, group: processMembers(r) })).filter(k => k.group.length > 0);
+    const groups = kept.map(k => k.group);
     if (groups.some(g => g.some(m => m.object.kind !== 'res'))) return { unknown: 'een D-lid is geen resource van de planning' };
     const before = was.assigned(task), after = now.assigned(task);
-    if (same(before, after)) {
-      const held = groups.flat().map(m => m.object.id);
-      return { away: new Set(), ownAfter: held.length > 0 && held.length < after.length && same(held, after.slice(0, held.length)) };
-    }
+    if (same(before, after)) return unchangedPlace(kept, [...own].sort((a, b) => a - b), after);
     const count = (list: readonly string[], id: string) => list.filter(x => x === id).length;
     const stays: (typeof groups)[number][] = [];
     const away = new Set<number>();
@@ -111,9 +117,47 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     }
     const tails = stays.map(stay => keptTail(after, stay.map(m => m.object.id)));
     const head = keptHead(after, stays.flat().map(m => m.object.id));
-    const ownAfter = head.size > tails.reduce((n, t) => n + t.size, 0);
-    stays.forEach((stay, k) => { for (const m of stay) if (!(ownAfter ? head : tails[k]).has(m.object.id)) away.add(m.chunk); });
-    return { away, ownAfter };
+    const last = head.size > tails.reduce((n, t) => n + t.size, 0);
+    stays.forEach((stay, k) => { for (const m of stay) if (!(last ? head : tails[k]).has(m.object.id)) away.add(m.chunk); });
+    return { away, ...(last ? { ownAfter: index.count } : {}) };
+  }
+  function unchangedPlace(kept: readonly { relation: number; group: readonly { chunk: number; object: DomainObject }[] }[], own: readonly number[],
+    after: readonly string[]): ProcessPlan {
+    const keptAt = new Set(kept.map(k => k.relation));
+    const read = (relations: readonly { relation: number; ids: readonly string[] }[]) => {
+      const seen = new Map<string, number>(), ids: string[] = [], ranks: number[] = [], held: [string, number][] = [];
+      for (const r of relations) for (const id of r.ids) {
+        const rank = seen.get(id) ?? 0;
+        seen.set(id, rank + 1);
+        ids.push(id);
+        if (keptAt.has(r.relation)) { ranks.push(rank); held.push([id, rank]); }
+      }
+      return { ids, ranks, held };
+    };
+    const asRead = kept.map(k => ({ relation: k.relation, ids: k.group.map(m => m.object.id) }));
+    const source = read([...asRead, ...own.map(r => ({ relation: r, ids: processMembers(r).map(m => m.object.id) }))]
+      .sort((a, b) => a.relation - b.relation));
+    const skip = new Map<string, Set<number>>();
+    for (const [id, rank] of source.held) {
+      const set = skip.get(id);
+      if (set) set.add(rank); else skip.set(id, new Set([rank]));
+    }
+    const seen = new Map<string, number>();
+    const ownIds = after.filter((id) => {
+      const rank = seen.get(id) ?? 0;
+      seen.set(id, rank + 1);
+      return !skip.get(id)?.has(rank);
+    });
+    const fits = (p: number) => {
+      const out = read([...asRead.slice(0, p), { relation: -1, ids: ownIds }, ...asRead.slice(p)]);
+      return same(out.ids, after) && out.ranks.every((rank, i) => rank === source.ranks[i]);
+    };
+    const at = own.length === 0 ? 0 : kept.filter(k => k.relation < own[0]).length;
+    const p = [at, ...kept.map((_, j) => j), kept.length].find(fits);
+    if (p === undefined) return { unknown: 'de volgorde van de toewijzingen na herlezen zou anders zijn' };
+    const stepOf = new Map(kept.flatMap(k => k.group.map(m => [m.object.id, Number(index.id(m.chunk))] as const)));
+    const ownSkip = new Map([...skip].map(([id, ranks]) => [stepOf.get(id)!, ranks] as const));
+    return { away: new Set(), ownSkip, ...(p > 0 ? { ownAfter: kept[p - 1].relation } : {}) };
   }
   return relation => {
     const type = index.type(relation);
@@ -146,8 +190,18 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
       if (!plan) processPlans.set(relating, plan = processPlan(relating, owner.id));
       if ('unknown' in plan) return plan;
       const away = members.filter(m => plan.away.has(m));
-      return { leave: new Set(away.map(c => Number(index.id(c)))), ...(plan.ownAfter ? { ownAfter: true as const } : {}) };
+      return { leave: new Set(away.map(c => Number(index.id(c)))),
+        ...(plan.ownAfter !== undefined ? { ownAfter: plan.ownAfter } : {}), ...(plan.ownSkip ? { ownSkip: plan.ownSkip } : {}) };
     }
     return { unknown: `deze vorm kan pas in fase 2 (relating ${relatingType})` };
+  };
+}
+
+export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepIds: PlanningChange['stepIds'], read: WriteIFCInput): (relation: number) => Departure {
+  const departure = departuresOf(index, cls, { stepIds, before: read, after: read });
+  return (relation) => {
+    if (index.type(relation) !== PROCESS) return NOTHING;
+    const d = departure(relation);
+    return 'unknown' in d ? NOTHING : d;
   };
 }

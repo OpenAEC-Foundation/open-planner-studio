@@ -76,7 +76,7 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
-import { departuresOf, type Departure } from './departures';
+import { departuresOf, sourceDepartures, type Departure } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -634,6 +634,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const noOwnRel = new Map<string, Set<number>>([[NESTS, new Set()], [AGGREGATES, new Set()], [DECLARES, new Set()]]);
     /** Per `type|relating`: leden die de writer weglaat omdat een ongewijzigde gemengde relatie ze al heeft. */
     const mixedMembers = new Map<string, Bag>();
+    const ownSkips = new Map<number, ReadonlyMap<number, ReadonlySet<number>>>();
     const bagFor = (type: string, relating: number) => {
       const key = `${type}|${relating}`;
       let bag = mixedMembers.get(key);
@@ -686,6 +687,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
       const away = members.filter(m => departure.leave.has(sid(m)));
       for (const m of members) if (!away.includes(m)) bag.add(sid(m));
+      if (type === PROCESS && departure.ownSkip) ownSkips.set(sid(relating), departure.ownSkip);
       leave(r, away);
     }
 
@@ -710,7 +712,15 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const bag = mixedMembers.get(`${line.type}|${relating}`);
       const banned = noOwnRel.get(line.type);
       const scheduleRel = relating === scheduleOut && (line.type === NESTS || line.type === CONTROL);
-      const after = before.filter(m => !(banned?.has(m)) && !(bag?.take(m)) && !(scheduleRel && notInSchedule.has(m)));
+      const skip = line.type === PROCESS ? ownSkips.get(relating) : undefined;
+      const seen = new Map<number, number>();
+      const held = (m: number) => {
+        if (!skip) return bag?.take(m) ?? false;
+        const rank = seen.get(m) ?? 0;
+        seen.set(m, rank + 1);
+        return skip.get(m)?.has(rank) ?? false;
+      };
+      const after = before.filter(m => !(banned?.has(m)) && !held(m) && !(scheduleRel && notInSchedule.has(m)));
       if (after.length === before.length) continue;
       if (after.length === 0) line.drop = true;
       else {
@@ -953,7 +963,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
-  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, cls, undefined));
+  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
   const departures = departuresOf(index, cls, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));
@@ -1761,7 +1771,7 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
   let insertAt = -1;
   for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
   const kept: [number, number][] = [];
-  const ownAfter = new Set<number>();
+  const ownAfter = new Map<number, number>();
   for (let c = 0; c < index.count; c++) {
     if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
     const relating = index.refAt(c, roles.relating);
@@ -1770,7 +1780,7 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
     if (g === undefined) continue;
     if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) kept.push([c, g]);
     const departure = departures(c);
-    if ('leave' in departure && departure.ownAfter) ownAfter.add(g);
+    if ('leave' in departure && departure.ownAfter !== undefined) ownAfter.set(g, departure.ownAfter);
   }
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
   if (kept.length === 0 || insertAt < 0) return { block: [...candidate], after };
@@ -1780,7 +1790,7 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const g = task === undefined ? undefined : rank.get(task);
     let target = -1;
-    if (g !== undefined) for (const [c, other] of kept) if ((other < g || (other === g && ownAfter.has(g))) && c > target) target = c;
+    if (g !== undefined) for (const [c, other] of kept) if ((other < g || (other === g && c <= (ownAfter.get(g) ?? -1))) && c > target) target = c;
     if (target <= insertAt) { block.push(line); continue; }
     const list = after.get(target);
     if (list) list.push(line); else after.set(target, [line]);

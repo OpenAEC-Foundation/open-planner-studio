@@ -218,6 +218,85 @@ async function twoTasks() {
   }
 }
 
+async function secondCarpenter(label: string, variant: { own146?: string; extra?: string[]; props?: string[]; propsFirst?: true; second?: number }, want: string[]) {
+  const MODEL = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  const OWN146 = "#146=IFCRELASSIGNSTOPROCESS('2jUD8BMK15MjbFnxgCIsLN',#6,$,$,(#111),$,#65,$);";
+  const ROOF_SET = "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));";
+  const KEPT9001 = "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);";
+  if (!MODEL.includes(ROOF_SET) || !MODEL.includes(OWN146)) throw new Error('eigen-plus-model.ifc: #146 of #157 is veranderd');
+  const props = variant.props ?? [];
+  const source = new TextEncoder().encode(MODEL
+    .replace(OWN146, variant.own146 ?? OWN146)
+    .replace(ROOF_SET, `#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(${(variant.propsFirst ? ['#156', ...props.map((_, i) => `#${9010 + i}`), '#9003'] : ['#156', '#9003', ...props.map((_, i) => `#${9010 + i}`)]).join(',')}));`)
+    .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [
+      KEPT9001,
+      '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);',
+      `#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#${variant.second ?? 1}',$,IFCTEXT('0.5|UNIFORM'),$);`,
+      ...(variant.extra ?? []),
+      ...props.map((prop, i) => `#${9010 + i}=${prop}`),
+      `ENDSEC;${tail}`,
+    ].join('\n')));
+  const units = (d: Domain) => {
+    const roof = d.tasks.find(t => t.name === 'Install roof structure')!;
+    return d.assignments.filter(a => a.taskId === roof.id).map(a => `${d.resources.find(r => r.id === a.resourceId)!.name} ${a.unitsPerDay}`);
+  };
+  const quantityUnits = (bytes: Uint8Array) => {
+    const text = new TextDecoder().decode(bytes);
+    const relations = [...text.matchAll(/^#(\d+)=IFCRELASSIGNSTOPROCESS\([^;]*,#65,[^,;]*\);$/gm)];
+    const at = relations.findIndex(m => m[1] === '9001');
+    const k = relations.slice(0, at).reduce((n, m) => n + (m[0].match(/[(,]#111[,)]/g)?.length ?? 0), 0);
+    const line = (id: string) => text.match(new RegExp(`^#${id}=(.*)$`, 'm'))?.[1] ?? '';
+    const sets = [...text.matchAll(/^#\d+=IFCRELDEFINESBYPROPERTIES\([^;]*,\(#65\),#(\d+)\);$/gm)].map(m => line(m[1]))
+      .filter(set => set.includes("'OPS_Assignments'"));
+    const carpenters = sets.flatMap(set => [...set.matchAll(/#(\d+)/g)].map(m => line(m[1])))
+      .map(prop => prop.match(/^IFCPROPERTYSINGLEVALUE\('1XVcwxvomwVx\$qDRoCxjQu#(\d+)',\$,IFCTEXT\('([^']*)'\)/))
+      .filter((m): m is RegExpMatchArray => m !== null)
+      .sort((a, b) => Number(a[1]) - Number(b[1]));
+    return carpenters[k]?.[2];
+  };
+  eq(`${label}: in de bron draagt #9001 de toewijzing van 0.5 per dag`, quantityUnits(source), '0.5|UNIFORM');
+  const o = await openForeign(source);
+  eq(`${label}: wat de planner bij openen ziet`, units(o), want);
+  const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
+    s.updateTask(s.tasks.find(t => t.name === 'Set up site')!.id, { description: 'Hekken en keet plaatsen' });
+  });
+  const result = await tryMerge(edited, o.ifcSource!);
+  return { result, KEPT9001, units, quantityUnits };
+}
+
+async function secondCarpenterWritten(label: string, variant: Parameters<typeof secondCarpenter>[1], want: string[]) {
+  const { result, KEPT9001, units, quantityUnits } = await secondCarpenter(label, variant, want);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.kinds, 'geschreven');
+  if (!result.ok) return;
+  const lineOf = (bytes: Uint8Array, id: number) => new TextDecoder().decode(bytes).match(new RegExp(`^#${id}=.*$`, 'm'))?.[0];
+  eq(`${label}: #9001 blijft bytegelijk, met Carpenters, de wand en de hoeveelheid`, lineOf(result.bytes, 9001), KEPT9001);
+  eq(`${label}: #9001 draagt na opslaan nog de toewijzing van 0.5 per dag`, quantityUnits(result.bytes), '0.5|UNIFORM');
+  const reopened = await openForeign(result.bytes);
+  eq(`${label}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, units(reopened), want);
+  eq(`${label}: na heropenen de nieuwe omschrijving`, reopened.tasks.find(t => t.name === 'Set up site')?.description, 'Hekken en keet plaatsen');
+}
+
+const SECOND = 'merge-route (flag aan, eigen-plus-model.ifc met een tweede Carpenters-toewijzing #9001 met wand en hoeveelheid)';
+
+await secondCarpenterWritten(`${SECOND}: alleen de omschrijving van Set up site gewijzigd`, {}, ['Carpenters 2', 'Carpenters 0.5']);
+
+await secondCarpenterWritten(`${SECOND}, en Plasterers in de eigen relatie na Carpenters: alleen de omschrijving van Set up site gewijzigd`, {
+  own146: "#146=IFCRELASSIGNSTOPROCESS('2jUD8BMK15MjbFnxgCIsLN',#6,$,$,(#111,#112),$,#65,$);",
+  props: ["IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#1',$,IFCTEXT('3|UNIFORM'),$);"],
+  propsFirst: true,
+  second: 2,
+}, ['Carpenters 2', 'Plasterers 3', 'Carpenters 0.5']);
+
+{
+  const label = `${SECOND}, en Tilers in een tweede eigen relatie na #9001: alleen de omschrijving van Set up site gewijzigd`;
+  const { result } = await secondCarpenter(label, {
+    extra: ["#9004=IFCRELASSIGNSTOPROCESS('0Rv1620TrailingTilers01',#6,$,$,(#113),$,#65,$);"],
+    props: ["IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"],
+  }, ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4']);
+  eq(`${label}: de merge weigert, ook omdat één eigen relatie niet voor en na #9001 kan staan`,
+    result.ok ? 'geschreven' : result.error.cases.some(c => c.kind === 'gemengde-relatie' && c.sourceId === 9001), true);
+}
+
 {
   const B4D = new TextEncoder().encode(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8'));
   const o = await openForeign(B4D);
