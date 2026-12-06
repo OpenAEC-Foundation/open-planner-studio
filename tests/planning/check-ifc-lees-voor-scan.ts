@@ -160,7 +160,6 @@ async function deferredAgainstWaiting(bytes: Uint8Array): Promise<string> {
   }
   if (comparable(shown) !== comparable(read)) return `andere lezing ${firstDifference(JSON.parse(comparable(shown)), JSON.parse(comparable(read)))}`;
   if (settled.kind !== 'ready') return `uitgesteld geweigerd: ${String(settled.error)}`;
-  if (pendingIfcSource.sha256 !== (ifcSource?.sha256 ?? pendingIfcSource.sha256)) return 'andere vingerafdruk';
   return isDeepStrictEqual(settled.source ?? undefined, ifcSource) ? '' : 'andere bron na de scan';
 }
 let rereads = 0;
@@ -268,8 +267,8 @@ check('de lezer leidt de planningstaken niet zelf af met projectgegevens in de i
   const deferred = await readIfcBytesDetailed(example.slice(), {}, { createWorker: () => null, deferScan: true });
   globalThis.TextDecoder = Decoder;
   Reflect.deleteProperty(subtle, 'digest');
-  check('uitgesteld openen start de hash vóór het lezen, zodat hij naast het lezen loopt',
-    order[0] === 'hash' && order.includes('decodeert') && !!deferred.result.pendingIfcSource, order.slice(0, 3).join(', '));
+  check('uitgesteld openen hasht de bytes niet vóór de eerste paint', !order.includes('hash') && order.includes('decodeert')
+    && !!deferred.result.pendingIfcSource, order.join(', '));
 }
 const budget = readAhead(example);
 budget.grammar.releaseInstances();

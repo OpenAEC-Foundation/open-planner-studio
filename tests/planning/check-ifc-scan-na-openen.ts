@@ -127,8 +127,7 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   const s = store.getState();
   check('openen toont de planning voordat de scan klaar is', s.tasks.length > 0 && sourceScanPending(s) && s.ifcSource === null,
     `${s.tasks.length} taken, wachtend ${sourceScanPending(s)}`);
-  check('de vingerafdruk van het geopende bestand staat er al tijdens de scan',
-    s.knownTargetFingerprint?.byteLength === FOREIGN.byteLength && s.knownTargetFingerprint.origin === 'opened');
+  check('openen hasht het bestand niet vóór de eerste paint: nog geen vingerafdruk', s.knownTargetFingerprint === null);
   check('het wachten zit niet in de undo-snapshot en niet in het document', !('sourceScan' in createSnapshot(s)) && !('sourceScan' in capturePayload(s)));
   const postedAtOpen = held.length;
   await tick();
@@ -140,6 +139,8 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   check('na de scan heeft het document zijn bron met vreemd deel, merkteken en openingsbasis',
     hasForeignContent(source) && after.ifcSource === source && !!after.ifcSource?.opened && after.foreignSourceMark?.sha256 === source!.sha256
       && !sourceScanPending(after) && !after.isDirty);
+  check('na de scan staat de vingerafdruk van het geopende bestand er', after.knownTargetFingerprint?.sha256 === source!.sha256
+    && after.knownTargetFingerprint.byteLength === FOREIGN.byteLength && after.knownTargetFingerprint.origin === 'opened');
 }
 
 {
@@ -534,13 +535,13 @@ END-ISO-10303-21;
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     const handle = new Handle('hash.ifc', { bytes: PLAIN.slice() });
     await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
-    const known = store.getState().knownTargetFingerprint;
     const atOpen = hereDigests;
-    await precomputeSha256(handle.box.bytes!);
-    check('openen: de vingerafdruk is de SHA-256 van het bestand, één keer gehasht, ook niet opnieuw daarna',
-      known?.sha256 === expected && atOpen === 1 && hereDigests === 1, `${known?.sha256 === expected} ${atOpen} ${hereDigests}`);
     await releaseScans();
     await store.getState().ifcSourceOf(store.getState().activeDocumentId);
+    await precomputeSha256(handle.box.bytes!);
+    const known = store.getState().knownTargetFingerprint;
+    check('openen hasht niet; na de scan is de vingerafdruk de SHA-256 van het bestand, één keer gehasht, ook niet opnieuw daarna',
+      known?.sha256 === expected && atOpen === 0 && hereDigests === 1, `${known?.sha256 === expected} ${atOpen} ${hereDigests}`);
   } finally { subtle.digest = digest; }
 }
 

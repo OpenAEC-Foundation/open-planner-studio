@@ -69,7 +69,7 @@ import {
   exportTargetPermission, ifcFullWriteBlocked, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
-import { openTabFor, readsOwnIfcx, readVersionOf, switchToOpenDocument } from '@/state/openDocumentFor';
+import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { namesFollowFormat } from '@/state/ifcxGuard';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
@@ -768,10 +768,12 @@ export const fileTools: McpToolDef[] = [
       // (`format`, voor de respons en de notices).
       // Lezen en parsen kunnen seconden duren: controleer pauze/alleen-lezen/dialoog opnieuw vlak
       // vóór het openen, anders opent de AI alsnog een document nadat de gebruiker hem stopte.
+      const ref: FileRef = { kind: 'path', path };
+      const oneTab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget;
+      if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
-      const ref: FileRef = { kind: 'path', path };
-      const tab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget
+      const tab = oneTab
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
       const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });

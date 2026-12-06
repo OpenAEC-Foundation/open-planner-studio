@@ -242,12 +242,11 @@ export async function readIfcBytesDetailed(
   const scanning = () => (started ??= scanOnce());
   const release = () => receipt?.release();
   if (!opts.deferScan) await untilWorkerRuns(running, scanning());
-  const hashing = opts.deferScan ? precomputeSha256(bytes) : null;
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
-  if (hashing && early) {
+  if (opts.deferScan && early) {
     const reread = (scan: OpenedForeignScan) => readScannedIfc(bytes, scan, labels, opts, ahead, undefined, () => receipt?.sha256);
-    const pendingIfcSource = pendingSource(bytes, await hashing, () => settleAfterOpen(bytes, ahead, early, scanning(), reread).then(settlement => {
+    const pendingIfcSource = pendingSource(bytes, () => settleAfterOpen(bytes, ahead, early, scanning(), reread).then(settlement => {
       if (settlement.kind !== 'ready' || !settlement.source?.foreign) release();
       return settlement;
     }), release);
@@ -314,10 +313,10 @@ async function readScannedIfc(
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
 
 function pendingSource(
-  bytes: Uint8Array, sha256: string, settleOnce: () => Promise<IfcSourceSettlement>, release: () => void,
+  bytes: Uint8Array, settleOnce: () => Promise<IfcSourceSettlement>, release: () => void,
 ): PendingIfcSource {
   let settling: Promise<IfcSourceSettlement> | undefined;
-  return { bytes, sha256, settle: () => (settling ??= settleOnce()), release };
+  return { bytes, settle: () => (settling ??= settleOnce()), release };
 }
 
 async function settleAfterOpen(

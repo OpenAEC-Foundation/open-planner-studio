@@ -18,6 +18,7 @@ export class SourceScan {
     readonly pending: PendingIfcSource,
     readonly opened: DocumentPayload,
     readonly target: SourceScanTarget,
+    readonly fingerprinted: boolean,
     readonly reopen: (result: ImportResult) => void,
   ) {
     this.started = new Promise<void>(resolve => { scanStarts.set(this, resolve); });
@@ -27,13 +28,9 @@ export class SourceScan {
     scanStarts.get(this)?.();
   }
 
-  get sha256(): string {
-    return this.pending.sha256;
-  }
-
-  refusedMark(): ForeignSourceMark {
+  refusedMark(sha256: string): ForeignSourceMark {
     return {
-      sha256: this.pending.sha256, byteLength: this.pending.bytes.byteLength,
+      sha256, byteLength: this.pending.bytes.byteLength,
       filePath: this.target.filePath, siteFileId: this.target.siteFileId, handle: this.target.fileHandle, sourceMissing: true,
     };
   }
@@ -54,8 +51,10 @@ export function sourceScanPending(s: ScannedDocuments, documentId: string = s.ac
 
 type SettledSourceFields = Pick<DocumentPayload, 'ifcSource' | 'foreignSourceMark'>;
 
-export function settledSourceFields(scan: SourceScan, settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }>, opened: (source: IfcSource) => IfcSource): SettledSourceFields {
-  if (settlement.kind === 'refused') return { ifcSource: null, foreignSourceMark: scan.refusedMark() };
+export function settledSourceFields(
+  scan: SourceScan, settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }>, sha256: string, opened: (source: IfcSource) => IfcSource,
+): SettledSourceFields {
+  if (settlement.kind === 'refused') return { ifcSource: null, foreignSourceMark: scan.refusedMark(sha256) };
   const source = settlement.source?.foreign ? opened(settlement.source) : null;
   return { ifcSource: source, foreignSourceMark: foreignSourceMarkFor(source, scan.target) };
 }

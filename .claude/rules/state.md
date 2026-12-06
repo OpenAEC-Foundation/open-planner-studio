@@ -99,7 +99,10 @@ een latere bewaking een ander bestand zonder lezen herkennen. `origin` zegt waar
 openen ze van het doel las, `'written'` als de app ze zelf schreef (elke `commitSavedDocument`, ook de merge, en
 `settleFingerprintAfterExport`); de bewaking hieronder beslist er de doelscan op (knownbug 2203). Alleen met de flag
 `ifcForeignContent`. Openen neemt hash en
-grootte van `ifcSource` (geen extra hashwerk), alleen als de flag bij het activeren aan staat; IFC toepassen houdt het veld; laden in hetzelfde tabblad (`loadState`),
+grootte van `ifcSource` (geen extra hashwerk), alleen als de flag bij het activeren aan staat. Opent het document vóór
+de scan (`pendingIfcSource`), dan hasht openen niets: de vingerafdruk komt pas als de scan landt (`applySourceSettlement`,
+na de eerste paint), en tot dan geldt voor de tabkeuze de hash van de wachtende bytes (`hashedForTabs` wacht alleen op die
+hash, en alleen als een tabblad hetzelfde bestand heeft); IFC toepassen houdt het veld; laden in hetzelfde tabblad (`loadState`),
 een kopie, herstel, `setFilePath`, de site en een document zonder eigen pad of handle geven `null`. Elke
 `commitSavedDocument` zet het opnieuw: met `prepared` uit de merge, anders uit `written` (de opslagworker rekent de hash
 als de job `hashBytes` draagt, zie `tauri-ifc.md`; zonder worker start `precomputeSha256` vóór het schrijven en wacht de

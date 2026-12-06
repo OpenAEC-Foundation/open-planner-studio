@@ -38,6 +38,7 @@ import { exportReplaceFailedNotice, exportReplaceNotices, remnantNotices } from 
 import {
   IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE, exportNewTargetWriteNotice, exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice,
 } from '../../ifcForeignGuard';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -67,7 +68,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  launchTabFor, looksUpOpenTab, oneTabPerFile, openTabFor, readVersionOf, startOpenLookup, switchToOpenDocument, type OpenLookup,
+  launchTabFor, looksUpOpenTab, oneTabPerFile, openTabFor, readVersionOf, startOpenLookup, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -581,9 +582,11 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     if (ifcForeignContentEnabled(get().ui.featureFlags)) plainTargetRead(bytes);
   };
 
-  const plainKnown = (known: TargetFingerprint | null, scan: SourceScan): TargetFingerprint | null =>
-    known?.origin === 'opened' && known.sha256 === scan.sha256 && known.byteLength === scan.pending.bytes.byteLength
-      ? { ...known, plainStep: true } : null;
+  const openedFingerprint = (scan: SourceScan, sha256: string, plain: boolean): TargetFingerprint | null => {
+    if (!scan.fingerprinted || !ifcForeignContentEnabled(get().ui.featureFlags)) return null;
+    const bytes = scan.pending.bytes;
+    return { sha256, byteLength: bytes.byteLength, ...bomMark(bytes), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
+  };
 
   const reactivated = (scan: SourceScan, result: ImportResult): boolean => {
     const state = get();
@@ -596,24 +599,16 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     return true;
   };
 
-  const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement) => {
+  const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement, sha256: string) => {
     const before = get();
     if (!before.documents.some(document => document.sourceScan === scan)) return;
     if (found.kind === 'reread' && reactivated(scan, found.result)) return;
     const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
       ? { kind: 'refused', error: found.error } : found;
-    const fields = settledSourceFields(scan, settlement,
+    const fields = settledSourceFields(scan, settlement, sha256,
       source => ({ ...source, opened: buildWriteIFCInput(scan.opened, 'merge') }));
     const plain = settlement.kind === 'ready' && plainStepRead(settlement.source);
-    const proven = new Map<string, TargetFingerprint>();
-    if (plain) {
-      for (const document of before.documents) {
-        if (document.sourceScan !== scan) continue;
-        const known = plainKnown(document.id === before.activeDocumentId ? before.knownTargetFingerprint
-          : document.payload?.knownTargetFingerprint ?? null, scan);
-        if (known) proven.set(document.id, known);
-      }
-    }
+    const fingerprint = openedFingerprint(scan, sha256, plain);
     set((s) => {
       for (const document of s.documents) {
         if (document.sourceScan !== scan) continue;
@@ -622,14 +617,11 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         if (!target) continue;
         target.ifcSource = castDraft(fields.ifcSource);
         target.foreignSourceMark = fields.foreignSourceMark ?? target.foreignSourceMark;
-        const known = proven.get(document.id);
-        if (known) target.knownTargetFingerprint = known;
+        if (fingerprint) target.knownTargetFingerprint = fingerprint;
       }
     });
-    if (plain) {
-      for (const known of proven.values()) fingerprintOfRead(known, scan.pending.bytes);
-      notePlainRead(scan.pending.bytes);
-    }
+    if (fingerprint) fingerprintOfRead(fingerprint, scan.pending.bytes);
+    if (plain) notePlainRead(scan.pending.bytes);
     if (settlement.kind === 'refused') {
       const refused = importFailureNotice(settlement.error, saveErrorDetail(settlement.error));
       get().notify({ ...refused, detailLines: [...(refused.detailLines ?? []), { messageKey: 'notifications.ifcForeignScanAfterOpen' }] });
@@ -753,13 +745,15 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }
       if (editing && parsed.pendingIfcSource) throw new Error('Een bewerking kan geen bron met een lopende scan meenemen.');
       const pendingSource = parsed.pendingIfcSource;
-      const readSource = ownSource ?? pendingSource;
-      const read = parsed.ifcxRead ?? (readSource && ifcForeignContentEnabled(current.ui.featureFlags)
-        ? { sha256: readSource.sha256, byteLength: readSource.bytes.byteLength, ...bomMark(readSource.bytes),
+      const pendingTarget = pendingSource && saveTargetRef(payload);
+      const fingerprinted = !editing && !inheritsTarget && !parsed.ifcxRead && ifcForeignContentEnabled(current.ui.featureFlags)
+        && !!pendingTarget && pendingTarget.kind !== 'site';
+      const read = parsed.ifcxRead ?? (ownSource && ifcForeignContentEnabled(current.ui.featureFlags)
+        ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes),
           ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
-      if (!editing && readSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, readSource.bytes);
+      if (!editing && ownSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, ownSource.bytes);
       if (!editing && !parsed.ifcxRead && plainStepRead(ownSource)) notePlainRead(ownSource.bytes);
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
@@ -785,7 +779,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
-        { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle },
+        { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
         result => { get().applyLoadedProject(result, parsed.ifcPlanningRepairs?.length ? { ...opts, ifcRepairNotice: false } : opts); });
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
@@ -974,7 +968,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const scan = sourceScanOf(get(), documentId);
       if (scan) {
         scan.start();
-        applySourceSettlement(scan, await scan.pending.settle());
+        const found = await scan.pending.settle();
+        applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
         scan.pending.release();
       }
       const state = get();
@@ -1053,8 +1048,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         if (options?.waitWhile) {
           while (options.waitWhile()) await new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_POLL_MS));
         }
-        // In dezelfde synchrone stap: staat dit bestand nu al in een tabblad, dan dat tabblad (een startbestand, #1091).
         const oneTab = oneTabPerFile(get().ui.featureFlags, parsed);
+        if (oneTab && opened.ref) await hashedForTabs(get, opened.ref, options?.lookup ?? null, parsed, !!options?.existingDocument);
+        // In dezelfde synchrone stap: staat dit bestand nu al in een tabblad, dan dat tabblad (een startbestand, #1091).
         const read = oneTab && opened.ref ? readVersionOf(opened.ref, parsed) : null;
         if (options?.existingDocument) {
           const launched = options.existingDocument();

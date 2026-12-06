@@ -2,6 +2,7 @@ import type { FileRef } from '@/services/fileAccess';
 import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile, type FormatReadOptions } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
+import { knownSha256, precomputeSha256 } from '@/services/xerSourceArchive';
 import type { AppState } from './appStoreFactory';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import { hasChangedOnDisk } from './documentSaveState';
@@ -48,8 +49,39 @@ export function readVersionOf(ref: FileRef, parsed: OpenedImport, siteVersion?: 
   if (ref.kind === 'site') return siteVersion ? { kind: 'site', version: siteVersion } : null;
   if (isMultiDocumentImport(parsed)) return null;
   if (parsed.ifcxRead) return { kind: 'bytes', fingerprint: parsed.ifcxRead };
-  const source = parsed.ifcSource ?? parsed.pendingIfcSource;
-  return source ? { kind: 'bytes', fingerprint: { sha256: source.sha256, byteLength: source.bytes.byteLength } } : null;
+  const source = parsed.ifcSource;
+  if (source) return { kind: 'bytes', fingerprint: { sha256: source.sha256, byteLength: source.bytes.byteLength } };
+  const pending = parsed.pendingIfcSource;
+  const sha256 = pending && knownSha256(pending.bytes);
+  return pending && sha256 ? { kind: 'bytes', fingerprint: { sha256, byteLength: pending.bytes.byteLength } } : null;
+}
+
+type ScanningTabs = Tabs & Pick<AppState, 'documents'>;
+
+const scanningBytes = (s: ScanningTabs, id: string): Uint8Array | undefined => {
+  const scan = s.documents.find(document => document.id === id)?.sourceScan;
+  return scan?.fingerprinted ? scan.pending.bytes : undefined;
+};
+
+function knownVersion(s: ScanningTabs, id: string, tab: TabFile): Pick<TargetFingerprint, 'sha256' | 'byteLength'> | null {
+  if (tab.knownTargetFingerprint) return tab.knownTargetFingerprint;
+  const bytes = scanningBytes(s, id);
+  const sha256 = bytes && knownSha256(bytes);
+  return bytes && sha256 ? { sha256, byteLength: bytes.byteLength } : null;
+}
+
+export async function hashedForTabs(
+  state: () => ScanningTabs, ref: FileRef, lookup: OpenLookup | null, parsed: OpenedImport, always = false,
+): Promise<void> {
+  const pending = isMultiDocumentImport(parsed) ? undefined : parsed.pendingIfcSource?.bytes;
+  for (;;) {
+    const s = state();
+    const held = s.getOpenDocumentPayloads().filter(({ id, payload }) => holds(ref, id, payload, lookup));
+    const unhashed = [pending && (always || held.length > 0) ? pending : undefined, ...held.map(({ id }) => scanningBytes(s, id))]
+      .find((bytes): bytes is Uint8Array => !!bytes && knownSha256(bytes) === undefined);
+    if (!unhashed) return;
+    await precomputeSha256(unhashed);
+  }
 }
 
 function holds(ref: FileRef, id: string, payload: TabFile, lookup: OpenLookup | null): boolean {
@@ -62,10 +94,10 @@ function holds(ref: FileRef, id: string, payload: TabFile, lookup: OpenLookup | 
   return !payload.fileHandle && payload.filePath === ref.path;
 }
 
-function versionMatches(tab: TabFile, read: ReadVersion | null): boolean | null {
+function versionMatches(s: ScanningTabs, id: string, tab: TabFile, read: ReadVersion | null): boolean | null {
   if (read === null) return null;
   if (read.kind === 'site') return tab.siteFileVersion ? tab.siteFileVersion === read.version : null;
-  const known = tab.knownTargetFingerprint;
+  const known = knownVersion(s, id, tab);
   if (!known) return null;
   return known.sha256 === read.fingerprint.sha256 && known.byteLength === read.fingerprint.byteLength;
 }
@@ -76,20 +108,20 @@ interface OpenTab {
   readonly provenSame: boolean;
 }
 
-export function openTabFor(s: Tabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null): OpenTab | null {
+export function openTabFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null): OpenTab | null {
   let changed: string | null = null;
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
     if (!holds(ref, id, payload, lookup)) continue;
-    const same = versionMatches(payload, read);
+    const same = versionMatches(s, id, payload, read);
     if (same) return { id, changedOnDisk: false, provenSame: true };
     if (same === false) changed ??= id;
   }
   return changed === null ? null : { id: changed, changedOnDisk: true, provenSame: false };
 }
 
-export function launchTabFor(s: Tabs, id: string, read: ReadVersion | null): OpenTab {
+export function launchTabFor(s: ScanningTabs, id: string, read: ReadVersion | null): OpenTab {
   const payload = s.getOpenDocumentPayloads().find(document => document.id === id)?.payload;
-  const same = payload ? versionMatches(payload, read) : null;
+  const same = payload ? versionMatches(s, id, payload, read) : null;
   return { id, changedOnDisk: same === false, provenSame: same === true };
 }
 
