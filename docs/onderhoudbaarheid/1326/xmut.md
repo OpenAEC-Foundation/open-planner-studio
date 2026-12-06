@@ -191,6 +191,23 @@ cross-slice veld, 20 push op item-alias, 21 delete via cast, 22 string-literal k
 23 Object.assign op alias — alle gemeld; 24 detached copy via `map` toegestaan,
 25 draft-callback naar geimporteerde helper niet gevolgd, 26 push op eigen veld toegestaan).
 
+## Findings round 1 (review 2026-12-05)
+
+- **argument-limit bij bulk-paste**: `appendTasks`/`appendAssignments`/`appendSequences`/`appendChildLinks`
+  spreadden de hele collectie in één `push(...items)`; bij ~150k items geeft dat `RangeError`.
+  Nu appenden ze per element in een lus.
+- **drie resterende calendar-writes in librarySlice** (579, 854, 902) gaan nu via
+  `replaceCalendarsAtFromLibrary` (`calendarTasks.ts`); de gate volgt callbacks die de draft
+  relayeren via `applyCalendarLibraryChange` (fixture 33).
+- **gate**: `??=`/`&&=`/`||=` herkend (fixture 27); string-literal keys in `set({ "veld": … })`
+  (fixture 28); destructuring `const { veld } = s` trackt het veld (fixture 29);
+  `slice()`/`filter()` produceren een items-only alias — mutators op de kopie zijn geen
+  store-write (fixture 30), element-writes erdoorheen wel (fixture 31); lokale helper-params
+  tracken álle field-origins (fixture 32); `StoreRuntime` via destructuring uit een host-type
+  zoals `FileSliceShared` wordt herkend (fixture 34).
+
+`tests/planning/check-store-runtime-boundaries.ts` telt nu 34 checks.
+
 ## Verificatie (lokaal, deze worktree, na round 4)
 
 - `flock /tmp/ops-zwaar.lock npm run typecheck` — EXIT=0
@@ -198,7 +215,7 @@ cross-slice veld, 20 push op item-alias, 21 delete via cast, 22 string-literal k
 - `flock /tmp/ops-zwaar.lock npm run verify:comments` — OK, geen nieuw commentaar
 - `flock /tmp/ops-zwaar.lock npm run verify:cycles` — OK, geen circulaire imports
 - `flock /tmp/ops-zwaar.lock npm run verify:conventions` — OK
-- `bash tests/planning/run.sh check-store-runtime-boundaries.ts` — GROEN, 26 checks (round 2: 12-14; round 3: 15-18; round 4: 19 push op veld, 20 push op alias, 21 delete via cast, 22 literal key, 23 Object.assign op alias, 24 detached map-copy, 25 helper-callback, 26 push op eigen veld)
+- `bash tests/planning/run.sh check-store-runtime-boundaries.ts` — GROEN, 34 checks (round 4: 19-26; findings round 1: 27 ??=, 28 quoted set-key, 29 destructuring, 30 slice-kopie sort ok, 31 slice-kopie element-write, 32 multi-origin helper, 33 relaying callback, 34 destructured runtime)
 - `bash tests/planning/run.sh check-custom-task-types.ts` — GROEN (nieuw: identity-invariant renameUnusedProjectTaskType; oude code faalt hierop)
 - `bash tests/planning/run.sh check-store-factory.ts` — GROEN
 - `bash tests/planning/run.sh check-store-runtime-isolation.ts` — GROEN

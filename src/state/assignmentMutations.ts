@@ -138,7 +138,7 @@ export function appendAssignments(
   s: Pick<AssignmentState, 'assignments'>,
   assignments: readonly ResourceAssignment[],
 ): void {
-  s.assignments.push(...assignments);
+  for (const assignment of assignments) s.assignments.push(assignment);
 }
 
 export function purgeResource(s: AssignmentState, id: string, crewKey: 'unset' | 'delete'): AssignmentChangeOutcome {

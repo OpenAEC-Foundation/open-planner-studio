@@ -10,7 +10,7 @@ import {
 import type { NotifyInput } from './slices/types';
 import { notifyWorkRuleDurationsChanged } from './taskTypesNotice';
 import { notifyTimephasedLoss } from './timephasedLossNotice';
-import { refreshProjectCalendarCache } from './syncProjectCalendar';
+import { refreshProjectCalendarCache, syncProjectCalendar } from './syncProjectCalendar';
 
 type CalendarState = { tasks: Task[]; calendars: WorkCalendar[]; calendar: WorkCalendar; project: { calendarId: string } };
 
@@ -81,6 +81,18 @@ export function replaceCalendarsFromLibrary<T extends LibraryState & CalendarCac
   return applyCalendarLibraryChange(s, (d) => {
     d.calendars = calendars;
     refreshProjectCalendarCache(d);
+  });
+}
+
+export function replaceCalendarsAtFromLibrary<T extends LibraryState & CalendarCacheFields>(
+  s: T,
+  updates: readonly (readonly [index: number, calendar: WorkCalendar])[],
+  options?: { syncCache?: boolean },
+): CalendarLibrarySettle {
+  return applyCalendarLibraryChange(s, (d) => {
+    for (const [index, calendar] of updates) d.calendars[index] = calendar;
+    if (options?.syncCache) syncProjectCalendar(d);
+    else refreshProjectCalendarCache(d);
   });
 }
 

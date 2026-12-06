@@ -7,7 +7,7 @@ import type { Resource } from '@/types/resource';
 import type { Task } from '@/types/task';
 
 export function appendTasks(s: { tasks: Task[] }, tasks: readonly Task[]): void {
-  s.tasks.push(...tasks);
+  for (const task of tasks) s.tasks.push(task);
 }
 
 export function replaceTasks(s: { tasks: Task[] }, tasks: Task[]): void {

@@ -43,8 +43,8 @@ import { bindProjectCompany, clearProjectCompany, renameBoundProjectCompany } fr
 import { applyActivationResults } from '../documentActivation';
 import { applyDerivedResults } from '../viewRows';
 import {
-  applyCalendarLibraryChange, mergeDocumentPendingWorkRuleSettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE,
-  replaceCalendarsFromLibrary,
+  mergeDocumentPendingWorkRuleSettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE,
+  replaceCalendarsAtFromLibrary, replaceCalendarsFromLibrary,
 } from '../calendarTasks';
 
 const DISTRIBUTION_HISTORY_LABEL = 'Verdeling toepassen';
@@ -575,10 +575,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       if (diffCalendarVsPool(snapCal, pool).status !== 'changed') return false;
       const updated = applyCalendarUpdate(snapCal, pool);
       if (updated === snapCal) { refusedClockLayout = snapCal.name; return false; }
-      settled = applyCalendarLibraryChange(s, (d) => {
-        d.calendars[idx] = updated;
-        syncProjectCalendar(d);
-      });
+      settled = replaceCalendarsAtFromLibrary(s, [[idx, updated]], { syncCache: true });
     }, { stale: true });
     if (refusedClockLayout !== undefined) get().notify({ severity: 'error', messageKey: 'notifications.saveFailed', detail: refusedClockLayout });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, settled);
@@ -844,18 +841,17 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       const calendarLinks = links.filter((link) => link.kind === 'calendar'
         && pool.calendars.some((c) => c.id === link.poolId));
       if (calendarLinks.length > 0) {
-        settled = applyCalendarLibraryChange(s, (d) => {
-          for (const link of calendarLinks) {
-            const idx = d.calendars.findIndex((c) => c.id === link.projectId);
-            if (idx < 0) continue;
-            const stamped = { ...current(d.calendars[idx]), libraryOrigin: makeOrigin(pool, link.poolId) };
-            const updated = applyCalendarUpdate(stamped, pool);
-            if (updated === stamped) continue;
-            d.calendars[idx] = updated;
-            calendarLinked = true;
-          }
-          refreshProjectCalendarCache(d);
-        });
+        const updates: [number, import('@/types/calendar').WorkCalendar][] = [];
+        for (const link of calendarLinks) {
+          const idx = s.calendars.findIndex((c) => c.id === link.projectId);
+          if (idx < 0) continue;
+          const stamped = { ...current(s.calendars[idx]), libraryOrigin: makeOrigin(pool, link.poolId) };
+          const updated = applyCalendarUpdate(stamped, pool);
+          if (updated === stamped) continue;
+          updates.push([idx, updated]);
+          calendarLinked = true;
+        }
+        if (updates.length > 0) settled = replaceCalendarsAtFromLibrary(s, updates);
       }
       refreshProjectCalendarCache(s);
       return { stale: calendarLinked };
@@ -898,10 +894,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
           const cal = current(s.calendars[idx]);
           const updated = applyCalendarUpdate(cal, pool);
           if (updated === cal) return;
-          settled = applyCalendarLibraryChange(s, (d) => {
-            d.calendars[idx] = updated;
-            refreshProjectCalendarCache(d);
-          });
+          settled = replaceCalendarsAtFromLibrary(s, [[idx, updated]]);
           markScheduleStale(s);
           calendarRefreshed = true;
         }
