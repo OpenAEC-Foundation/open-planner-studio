@@ -102,8 +102,6 @@ interface Lexed {
   readonly model: boolean;
 }
 
-const LEX_MARKS = /['#/]/g;
-
 function literalStringEnd(text: string, at: number): number {
   for (let q = text.indexOf("'", at + 1); q >= 0; q = text.indexOf("'", q + 2)) if (text.charCodeAt(q + 1) !== QUOTE) return q;
   return -1;
@@ -113,11 +111,15 @@ function lex(text: string, from: number, literal: boolean, shared: boolean): Lex
   const applications = new Set<number>();
   let model = false;
   let backslash = shared ? text.indexOf('\\', from) : -1;
+  let quote = text.indexOf("'", from), hash = text.indexOf('#', from), slash = text.indexOf('/', from);
   for (let i = from; i < text.length;) {
-    LEX_MARKS.lastIndex = i;
-    const mark = LEX_MARKS.exec(text);
-    if (!mark) break;
-    const at = mark.index;
+    if (quote >= 0 && quote < i) quote = text.indexOf("'", i);
+    if (hash >= 0 && hash < i) hash = text.indexOf('#', i);
+    if (slash >= 0 && slash < i) slash = text.indexOf('/', i);
+    let at = quote;
+    if (hash >= 0 && (at < 0 || hash < at)) at = hash;
+    if (slash >= 0 && (at < 0 || slash < at)) at = slash;
+    if (at < 0) break;
     const c = text.charCodeAt(at);
     if (c === QUOTE) {
       const close = literal ? literalStringEnd(text, at) : stepStringEnd(text, at);
