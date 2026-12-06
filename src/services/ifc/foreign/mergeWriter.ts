@@ -1616,7 +1616,26 @@ function planningChunks(index: StepIndex, input: WriteIFCInput, stepIds: Readonl
 
 export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
   const chunks = planningChunks(index, input, stepIds);
-  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks);
+  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks)
+    && calendarsInOrder(index, input, chunks);
+}
+
+function calendarsInOrder(index: StepIndex, input: WriteIFCInput, { chunk }: PlanningChunks): boolean {
+  const calendars: number[] = [];
+  for (let part = 0; part < index.count; part++) if (index.isEntity(part) && index.type(part) === 'IFCWORKCALENDAR') calendars.push(part);
+  if (!calendars.length || calendars[0] !== chunk(`cal:${input.calendar.id}`)) return false;
+  const relating = relationRoles(CONTROL)!.relating;
+  const firstControl = (part: number) => {
+    let at = Infinity;
+    for (let r = index.inStart(part); r < index.inEnd(part); r++) {
+      if (index.inArg(r) === relating && index.type(index.inSource(r)) === CONTROL) at = Math.min(at, index.inSource(r));
+    }
+    return at;
+  };
+  const shown = calendars.slice(1).map(part => ({ part, at: firstControl(part) }))
+    .sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1) || a.part - b.part);
+  const wanted = (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.calendar.id);
+  return shown.length === wanted.length && shown.every(({ part }, i) => part === chunk(`cal:${wanted[i].id}`));
 }
 
 function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {

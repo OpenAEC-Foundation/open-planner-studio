@@ -58,7 +58,7 @@ const literalTask = /^#(\d+)=IFCTASK\(/m.exec(literalNative)![1], literalResourc
 const literalRelation = relation.replace(`#${stepTask})`, `#${literalTask})`).replace(`#${stepResource});`, `#${literalResource});`);
 const literalBytes = encode.encode(literalNative.replace(/ENDSEC;\nEND-ISO/, literalRelation + 'ENDSEC;\nEND-ISO'));
 
-for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakkalender', 'resourcekalender', 'taakkalender-bewaakte-weigering'] as const) {
+for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakkalender', 'resourcekalender', 'bibliotheek-midden', 'taakkalender-bewaakte-weigering'] as const) {
   reseed(804);
   const port = new InProcessWorker();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
@@ -85,6 +85,13 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     else if (scenario === 'uitzondering') before.updateCalendar(calendar.id, {
       workingExceptions: [{ name: 'Extra werk', startDate: '2026-03-07', endDate: '2026-03-07', bands: [{ start: 540, end: 660 }] }],
     });
+    else if (scenario === 'bibliotheek-midden') {
+      const added = { ...calendar, id: 'midden-kalender', name: 'Middenkalender', workStartHour: calendar.workStartHour + 1 };
+      const modified = before.calendars.flatMap(value => value === calendar ? [added, value] : [value]);
+      assert.equal(before.commitCalendarLibrary(modified, before.project.calendarId), true);
+      const library = buildWriteIFCInput(store.getState(), 'merge').resourceCalendars!.map(value => value.id);
+      assert.ok(library.indexOf(added.id) < library.indexOf(calendar.id), `${scenario}: de nieuwe kalender staat vóór een bestaande`);
+    }
     else if (scenario === 'taakkalender') before.setTaskCalendar('bm-leaf-0', calendar.id);
     else if (scenario === 'taakkalender-bewaakte-weigering') before.setTaskCalendar('bm-leaf-1', calendar.id);
     else before.updateResource(before.resources[0].id, { calendarId: calendar.id });
@@ -142,7 +149,8 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       normalized.slice(difference - 25, difference + 110), oracle.slice(difference - 25, difference + 110),
     ])}`);
     assert.ok(decode.decode(actual).includes((scenario === 'taakkalender' ? literalRelation : relation).trim()));
-    assert.deepEqual(fast.prepared.source.stepIds, guarded.source.stepIds, scenario);
+    assert.deepEqual(Object.fromEntries(Object.entries(fast.prepared.source.stepIds)
+      .map(([key, id]) => [key, Number(remap.get(id)?.slice(1) ?? id)])), guarded.source.stepIds, scenario);
     const reopened = await readIfcBytes(actual), guardedReopened = await readIfcBytes(expected);
     assert.deepEqual(reopened.calendar, guardedReopened.calendar, scenario);
     assert.deepEqual(reopened.resourceCalendars, guardedReopened.resourceCalendars, scenario);

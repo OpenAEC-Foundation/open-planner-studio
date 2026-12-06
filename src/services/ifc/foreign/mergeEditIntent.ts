@@ -289,10 +289,7 @@ function calendarIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIn
   if (after.calendar.id !== after.project.calendarId) return undefined;
   const library = collectionEdit(before.resourceCalendars ?? [], after.resourceCalendars ?? []);
   const assignments = collectionEdit(before.assignments, after.assignments);
-  const libraryAfter = after.resourceCalendars ?? [];
-  const appended = !library || library.placed.length === library.added.length && library.placed.every((place, i) =>
-    place.id === library.added[i].id && place.id === libraryAfter[libraryAfter.length - library.placed.length + i].id);
-  if (library === null || assignments === null || !appended || assignments?.placed.length || assignments?.removed.length) return undefined;
+  if (library === null || assignments === null || assignments?.placed.length || assignments?.removed.length) return undefined;
   const tasks: CalendarEdit['tasks'][number][] = [], resources: CalendarEdit['resources'][number][] = [];
   for (let position = 0; position < after.tasks.length; position++) {
     const old = before.tasks[position], task = after.tasks[position];
