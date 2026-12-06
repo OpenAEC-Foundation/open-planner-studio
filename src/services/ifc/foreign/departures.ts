@@ -23,6 +23,7 @@ export interface Departures {
   (relation: number): Departure;
   readonly ownSlot: (taskId: string) => number | undefined;
   readonly ownParts: (taskId: string) => readonly OwnPart[] | undefined;
+  readonly ownGone: (relation: number) => boolean;
 }
 
 type DepartureClasses = Pick<Classification, 'classes'> & { readonly selection: Pick<Classification['selection'], 'inD'> };
@@ -115,7 +116,10 @@ function buildPlanningContext(planning: PlanningChange) {
     let byResource = beforeIds.get(task);
     if (!byResource) {
       beforeIds.set(task, byResource = new Map());
-      for (const r of was.rows(task)) byResource.set(r.resource, [...(byResource.get(r.resource) ?? []), r.id]);
+      for (const r of was.rows(task)) {
+        const ids = byResource.get(r.resource);
+        if (ids) ids.push(r.id); else byResource.set(r.resource, [r.id]);
+      }
     }
     return byResource;
   };
@@ -138,7 +142,7 @@ function planningContext(planning: PlanningChange): Context {
   return context;
 }
 
-interface HeldMember { readonly chunk: number; readonly after: string | undefined }
+interface HeldMember { readonly chunk: number; readonly step: number; readonly after: string | undefined }
 interface HeldRelation { readonly relation: number; readonly members: readonly HeldMember[] }
 interface OwnRelation { readonly relation: number; readonly guid: string; readonly rows: (string | undefined)[] }
 interface TaskSource { readonly task: string; readonly kept: readonly HeldRelation[]; readonly own: readonly OwnRelation[]; readonly carried: boolean; readonly unknown?: string }
@@ -171,7 +175,7 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
     }
     for (const m of index.refsAt(r, roles.related)) {
       if (m < 0 || inD[m] !== 1) continue;
-      const o = ctx.objects.get(Number(index.id(m)));
+      const step = Number(index.id(m)), o = ctx.objects.get(step);
       if (!o) continue;
       if (o.kind !== 'res') {
         if (held && ctx.now.has(o)) unknown = 'een D-lid is geen resource van de planning';
@@ -182,7 +186,7 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
       const before = byResource.get(o.id)?.[rank];
       const after = before === undefined || !ctx.now.has(o) ? undefined : match.get(before);
       if (!held) ownRows.push(after);
-      else if (ctx.now.has(o)) members.push({ chunk: m, after });
+      else if (ctx.now.has(o)) members.push({ chunk: m, step, after });
     }
     if (members.length > 0) kept.push({ relation: r, members });
   }
@@ -193,23 +197,20 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
 interface Owner { readonly j: number; readonly k: number }
 const lexLess = (x: Owner, y: Owner) => x.j < y.j || (x.j === y.j && x.k < y.k);
 
-function bestSplit(owners: readonly (Owner | undefined)[], at: (j: number) => number): { a: number; b: number; first: number | undefined } {
+export function bestSplit(owners: readonly (Owner | undefined)[], at: (j: number) => number): { a: number; b: number; first: number | undefined } {
   const n = owners.length;
   let p = 0;
   while (p < n && owners[p] && (p === 0 || lexLess(owners[p - 1]!, owners[p]!))) p++;
+  if (p === n) return n === 0 ? { a: 0, b: 0, first: undefined } : { a: n, b: n, first: at(owners[0]!.j) };
   let q = n;
   while (q > 0 && owners[q - 1] && (q === n || lexLess(owners[q - 1]!, owners[q]!))) q--;
-  let best = { a: 0, b: n, first: undefined as number | undefined, score: 0 };
+  let best = { a: 0, b: n }, after = q;
   for (let a = 0; a <= p; a++) {
-    for (let b = Math.max(a, q); b <= n; b++) {
-      if (a === b ? a > 0 && a < n && !lexLess(owners[a - 1]!, owners[a]!) : a > 0 && b < n && owners[a - 1]!.j >= owners[b]!.j) continue;
-      const score = n - (b - a);
-      const first = a > 0 || (a === b && n > 0) ? at(owners[0]!.j) : undefined;
-      const lower = (x: number | undefined, y: number | undefined) => (x ?? -Infinity) < (y ?? -Infinity);
-      if (score > best.score || (score === best.score && (lower(first, best.first) || (first === best.first && a > best.a)))) best = { a, b, first, score };
-    }
+    if (a > 0) while (after < n && owners[after]!.j <= owners[a - 1]!.j) after++;
+    const b = Math.max(a + 1, q, a > 0 ? after : 0);
+    if (b - a < best.b - best.a || (b - a === best.b - best.a && best.a > 0 && a > best.a)) best = { a, b };
   }
-  return best;
+  return { ...best, first: best.a > 0 ? at(owners[0]!.j) : undefined };
 }
 
 interface TaskPlan {
@@ -225,6 +226,7 @@ interface AssignmentPlan {
   readonly plans: ReadonlyMap<string, TaskPlan>;
   readonly slots: ReadonlyMap<string, number> | undefined;
   readonly parts: ReadonlyMap<string, readonly OwnPart[]>;
+  readonly gone: ReadonlySet<number>;
 }
 
 function assignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context): AssignmentPlan {
@@ -253,6 +255,62 @@ function ownSplit(own: readonly OwnRelation[], rows: readonly Row[]): OwnPart[] 
   return out.map(({ k, count }) => ({ guid: own[k].guid, count, slot: undefined }));
 }
 
+interface Container { readonly pos: number; readonly order: number; readonly held?: number; readonly own?: { readonly guid: string; readonly slot: number } }
+
+const SPREAD_LIMIT = 1 << 22;
+
+function spreadOverContainers(owners: readonly (Owner | undefined)[], containers: readonly Container[]): { stay: ReadonlySet<number>; parts: OwnPart[]; first: number } | undefined {
+  const n = owners.length;
+  const groups: number[] = [], heldAt = new Map<number, number>();
+  containers.forEach((c, x) => {
+    if (c.held !== undefined) heldAt.set(c.held, x);
+    else if (x === 0 || containers[x - 1].held !== undefined) groups.push(x);
+  });
+  const G = groups.length, width = G + 1;
+  if (n === 0 || G === 0 || n * width > SPREAD_LIMIT) return undefined;
+  const heldC = owners.map(o => (o === undefined ? -1 : heldAt.get(o.j) ?? -1));
+  const val = new Int32Array(n * width).fill(-1), from = new Int32Array(n * width).fill(-1);
+  for (let g = 0; g < G; g++) val[g] = 0;
+  if (heldC[0] >= 0) val[G] = 1;
+  for (let i = 1; i < n; i++) {
+    const row = i * width, prev = row - width, h = heldC[i], prevHeld = heldC[i - 1], prevHeldVal = val[prev + G];
+    let best = -1, code = -1, heldIn = prevHeldVal < 0;
+    for (let g = 0; g < G; g++) {
+      if (!heldIn && prevHeld < groups[g]) {
+        heldIn = true;
+        if (prevHeldVal > best) { best = prevHeldVal; code = G; }
+      }
+      const own = val[prev + g];
+      if (own >= 0 && own >= best) { val[row + g] = own; from[row + g] = g; }
+      else if (best >= 0) { val[row + g] = best; from[row + g] = code; }
+      if (own > best) { best = own; code = g; }
+    }
+    if (h < 0) continue;
+    best = -1; code = -1;
+    for (let g = 0; g < G && groups[g] < h; g++) if (val[prev + g] > best) { best = val[prev + g]; code = g; }
+    if (prevHeld < h && prevHeldVal > best) { best = prevHeldVal; code = G; }
+    const stays = prevHeld === h && prevHeldVal >= 0 && lexLess(owners[i - 1]!, owners[i]!) ? prevHeldVal : -1;
+    if (stays >= 0 && stays >= best) { val[row + G] = stays + 1; from[row + G] = G; }
+    else if (best >= 0) { val[row + G] = best + 1; from[row + G] = code; }
+  }
+  let state = -1, score = -1;
+  for (let x = 0; x < width; x++) if (val[(n - 1) * width + x] > score) { score = val[(n - 1) * width + x]; state = x; }
+  if (state < 0) return undefined;
+  const at = new Array<number>(n);
+  for (let i = n - 1; i >= 0; i--) {
+    at[i] = state === G ? heldC[i] : groups[state];
+    state = from[i * width + state];
+  }
+  const stay = new Set<number>(), parts: OwnPart[] = [];
+  for (let i = 0; i < n; i++) {
+    const c = containers[at[i]];
+    if (c.own === undefined) stay.add(i);
+    else if (i > 0 && at[i - 1] === at[i]) parts[parts.length - 1] = { ...parts[parts.length - 1], count: parts[parts.length - 1].count + 1 };
+    else parts.push({ guid: c.own.guid, count: 1, slot: c.own.slot });
+  }
+  return { stay, parts, first: containers[at[0]].pos };
+}
+
 function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context): AssignmentPlan {
   const sources = new Map<string, TaskSource>();
   for (const [step, o] of ctx.objects) {
@@ -263,7 +321,11 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
     if (found) sources.set(found.task, found);
   }
   const plans = new Map<string, TaskPlan>(), slots = new Map<string, number>(), parts = new Map<string, OwnPart[]>();
-  if (sources.size === 0) return { sources, plans, slots: undefined, parts };
+  const gone = new Set<number>();
+  for (const source of sources.values()) {
+    if (source.own.length > 1) for (const o of source.own) if (o.rows.every(id => id === undefined)) gone.add(o.relation);
+  }
+  if (sources.size === 0) return { sources, plans, slots: undefined, parts, gone };
   let insertAt = -1;
   for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
   if (insertAt < 0) insertAt = index.count - 1;
@@ -297,7 +359,7 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
     };
     const skipOf = (stay: ReadonlySet<string>) => {
       const resourceStep = new Map<string, number>();
-      for (const held of source.kept) for (const m of held.members) if (m.after !== undefined) resourceStep.set(m.after, Number(index.id(m.chunk)));
+      for (const held of source.kept) for (const m of held.members) if (m.after !== undefined) resourceStep.set(m.after, m.step);
       const ownSkip = new Map<number, Set<number>>(), seen = new Map<string, number>();
       for (const r of rows) {
         const rank = seen.get(r.resource) ?? 0;
@@ -309,9 +371,12 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
       }
       return ownSkip;
     };
+    let whole: { owners: (Owner | undefined)[]; split: ReturnType<typeof bestSplit> } | undefined;
     if (unchanged(task)) {
-      const all = ownersFrom(-Infinity), whole = bestSplit(all, at);
-      const fits = whole.a + rows.length - whole.b >= all.filter(o => o !== undefined).length;
+      const all = ownersFrom(-Infinity);
+      whole = { owners: all, split: bestSplit(all, at) };
+      const { a: wa, b: wb } = whole.split;
+      const fits = wa + rows.length - wb >= all.filter(o => o !== undefined).length;
       if (!fits || source.own.length > 1) {
         const first = Math.min(...source.own.filter(o => o.rows.length > 0).map(o => (inBlock(o.relation) ? block : o.relation)), ...source.kept.map(k => k.relation));
         if ((!source.carried || !fits) && (first > reached || (first === block && reached === block))) {
@@ -329,8 +394,26 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
         continue;
       }
     }
-    const list = ownersFrom(reached);
-    const { a, b, first } = bestSplit(list, at);
+    const reuse = reached === -Infinity ? whole : undefined;
+    const list = reuse?.owners ?? ownersFrom(reached);
+    const { a, b, first } = reuse?.split ?? bestSplit(list, at);
+    if (source.own.length > 1 && !source.carried) {
+      const containers: Container[] = [];
+      source.kept.forEach((held, j) => { if (held.relation > reached) containers.push({ pos: held.relation, order: held.relation, held: j }); });
+      for (const o of source.own) {
+        const pos = inBlock(o.relation) ? block : o.relation;
+        if (pos > reached || (pos === block && reached === block)) containers.push({ pos, order: o.relation, own: { guid: o.guid, slot: pos === block ? block : o.relation - 0.5 } });
+      }
+      const spread = spreadOverContainers(list, containers.sort((x, y) => x.pos - y.pos || x.order - y.order));
+      if (spread && spread.stay.size > a + rows.length - b) {
+        const stay = new Set(rows.flatMap((r, i) => (spread.stay.has(i) ? [r.id] : [])));
+        plans.set(task, { stay, ownSkip: skipOf(stay) });
+        parts.set(task, spread.parts);
+        placements.push({ task, own: false, first: spread.first, after: -Infinity, before: Infinity });
+        reached = spread.first;
+        continue;
+      }
+    }
     const stay = new Set([...rows.slice(0, a), ...rows.slice(b)].map(r => r.id));
     plans.set(task, { stay, ownSkip: skipOf(stay) });
     if (source.own.length > 1 && !source.carried) {
@@ -360,11 +443,11 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
     slots.set(p.task, slot);
     previous = slot;
   });
-  return { sources, plans, slots, parts };
+  return { sources, plans, slots, parts, gone };
 }
 
 export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: PlanningChange | undefined): Departures {
-  if (!planning) return Object.assign(() => NOTHING, { ownSlot: () => undefined, ownParts: () => undefined });
+  if (!planning) return Object.assign(() => NOTHING, { ownSlot: () => undefined, ownParts: () => undefined, ownGone: () => false });
   const inD = cls.selection.inD;
   const ctx = planningContext(planning);
   const { objects, was, now } = ctx;
@@ -419,7 +502,8 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     }
     return { unknown: `deze vorm kan pas in fase 2 (relating ${relatingType})` };
   };
-  return Object.assign(departure, { ownSlot: (taskId: string) => planned().slots?.get(taskId), ownParts: (taskId: string) => planned().parts.get(taskId) });
+  return Object.assign(departure, { ownSlot: (taskId: string) => planned().slots?.get(taskId), ownParts: (taskId: string) => planned().parts.get(taskId),
+    ownGone: (relation: number) => planned().gone.has(relation) });
 }
 
 export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepIds: PlanningChange['stepIds'], read: WriteIFCInput): Departures {
@@ -428,7 +512,31 @@ export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepId
     if (index.type(relation) !== PROCESS) return NOTHING;
     const d = departure(relation);
     return 'unknown' in d ? NOTHING : d;
-  }, { ownSlot: departure.ownSlot, ownParts: departure.ownParts });
+  }, { ownSlot: departure.ownSlot, ownParts: departure.ownParts, ownGone: departure.ownGone });
+}
+
+export function boundRowsChanged(index: StepIndex, cls: Pick<Classification, 'classes'>, stepIds: PlanningChange['stepIds'],
+  before: WriteIFCInput, after: WriteIFCInput): boolean {
+  const idsByTask = (input: WriteIFCInput) => {
+    const out = new Map<string, string[]>();
+    for (const a of input.assignments) {
+      const ids = out.get(a.taskId);
+      if (ids) ids.push(a.id); else out.set(a.taskId, [a.id]);
+    }
+    return out;
+  };
+  const was = idsByTask(before), now = idsByTask(after);
+  const planned = (task: string) => {
+    const step = stepIds[`task:${task}`];
+    const chunk = step === undefined ? -1 : index.chunkOf(step);
+    if (chunk < 0) return false;
+    const relations = processRelationsOf(index, chunk);
+    return relations.length > 1 || relations.some(r => cls.classes[r] !== 1);
+  };
+  for (const task of new Set([...was.keys(), ...now.keys()])) {
+    if (!same(was.get(task) ?? [], now.get(task) ?? []) && planned(task)) return true;
+  }
+  return false;
 }
 
 export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick<Classification, 'classes'>, output: StepIndex,
@@ -453,13 +561,18 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
         const rank = seen.get(res.id) ?? 0;
         seen.set(res.id, rank + 1);
         if (!held) continue;
-        const id = byResource.get(res.id)?.[rank];
-        held.set(res.id, [...(held.get(res.id) ?? []), id === undefined ? undefined : match.get(id)]);
+        const id = byResource.get(res.id)?.[rank], bound = id === undefined ? undefined : match.get(id);
+        const list = held.get(res.id);
+        if (list) list.push(bound); else held.set(res.id, [bound]);
       }
       if (held?.size) expected.set(Number(source.id(r)), held);
     }
     if (expected.size === 0) continue;
-    const rows = ctx.now.rows(o.id);
+    const nowIds = new Map<string, string[]>();
+    for (const row of ctx.now.rows(o.id)) {
+      const ids = nowIds.get(row.resource);
+      if (ids) ids.push(row.id); else nowIds.set(row.resource, [row.id]);
+    }
     const nowSeen = new Map<string, number>();
     for (const r of processRelationsOf(output, after)) {
       const relation = Number(output.id(r));
@@ -469,7 +582,9 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
         if (res?.kind !== 'res') continue;
         const rank = nowSeen.get(res.id) ?? 0;
         nowSeen.set(res.id, rank + 1);
-        if (held) found.set(res.id, [...(found.get(res.id) ?? []), rows.filter(x => x.resource === res.id)[rank]?.id]);
+        if (!held) continue;
+        const id = nowIds.get(res.id)?.[rank], list = found.get(res.id);
+        if (list) list.push(id); else found.set(res.id, [id]);
       }
       if (!held) continue;
       for (const [resource, list] of found) {

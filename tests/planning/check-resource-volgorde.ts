@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { classify } from '@/services/ifc/foreign/classify';
-import { assignmentBindingProblems } from '@/services/ifc/foreign/departures';
+import { assignmentBindingProblems, bestSplit, departuresOf } from '@/services/ifc/foreign/departures';
 import { checkMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import type { AppState } from '@/state/appStoreFactory';
@@ -738,6 +738,10 @@ const FOREIGN_NEXT_TO_OWN = epmWith([
   "#9007=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('3|UNIFORM'),$);",
   "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#2',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS,
   "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#3',$,IFCTEXT('4|UNIFORM'),$);"]);
+const TWO_OWN_OTHER_GUID = epmWith([
+  [ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9010));"],
+  [ROOF_146, ROOF_146.replace('2jUD8BMK15MjbFnxgCIsLN', '1ppppppppppppppppppppp')],
+], [], [TRAILING_TILERS, "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);"]);
 const TWO_OWN = roofWith([156, 9010], [TRAILING_TILERS, "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);"]);
 const CARPENTERS_TWICE = roofWith([156, 9003, 9008], [R9001_TWICE, QUANTITY,
   "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
@@ -832,6 +836,143 @@ for (const [layout, source, opened, held] of [
     result.ok ? lineIn(new TextDecoder().decode(result.bytes), 9001) : result.error.cases.map(c => `${c.kind}: ${c.detail}`), R9001_TWICE);
 }
 
+const R1 = `${VOLG}, ronde 1 van de bevindingen`;
+
+{
+  const label = `${R1}, punt 1, bonsai-4d.ifc: omschrijving van Wand A, opslaan; Metselploeg gewist en weer toegewezen met 1 per dag, opslaan; alleen de omschrijving, opslaan`;
+  const B4D = new TextEncoder().encode(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8'));
+  const session = await openInStore(B4D);
+  const st = () => session.store.getState();
+  const save = async (step: string) => {
+    const { ifcSource, ...d } = session.snapshot(session.store);
+    try {
+      const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+      session.store.setState((x) => { x.ifcSource = prepared.source as never; });
+      eq(`${label}, ${step}: na heropenen Wand A met dezelfde toewijzingen`, unitsOf(await openForeign(prepared.bytes), 'Wand A bouwen'), unitsOf(d as Domain, 'Wand A bouwen'));
+      return { reused: prepared.bytes === ifcSource!.bytes, text: new TextDecoder().decode(prepared.bytes) };
+    } catch (e) {
+      eq(`${label}, ${step}: geschreven`, e instanceof MergeNeedsPhase2Error ? e.cases.map(c => `${c.kind}: ${c.detail}`) : String(e), 'geschreven');
+      return undefined;
+    }
+  };
+  const KEPT120 = "#120=IFCRELASSIGNSTOPROCESS('3rmDhv9f7mdZ0AEONco1oi',#119,$,$,(#118,#30),$,#104,#121);";
+  st().updateTask(taskId(st(), 'Wand A bouwen'), { description: 'eerste' });
+  const first = await save('eerste opslag');
+  eq(`${label}, eerste opslag: #120 bindt Metselploeg`, first && lineIn(first.text, 120), KEPT120);
+  const again = await save('nogmaals opslaan zonder wijziging');
+  eq(`${label}, nogmaals opslaan zonder wijziging: de bron letterlijk terug`, again?.reused, true);
+  st().unassignResource(assignmentOf(st(), 'Wand A bouwen', 'Metselploeg').id);
+  st().assignResource(taskId(st(), 'Wand A bouwen'), resourceId(st(), 'Metselploeg'), 1);
+  const second = await save('tweede opslag');
+  eq(`${label}, tweede opslag: de nieuwe toewijzing neemt #120 niet over, de bron komt niet letterlijk terug`,
+    second && { reused: second.reused, line: lineIn(second.text, 120) },
+    { reused: false, line: "#120=IFCRELASSIGNSTOPROCESS('3rmDhv9f7mdZ0AEONco1oi',#119,$,$,(#30),$,#104,#121);" });
+  st().updateTask(taskId(st(), 'Wand A bouwen'), { description: 'derde' });
+  const third = await save('derde opslag');
+  eq(`${label}, derde opslag: #120 blijft zoals de tweede opslag het schreef`, third && lineIn(third.text, 120), second && lineIn(second.text, 120));
+}
+
+{
+  const label = `${R1}, punt 2, eigen-plus-model.ifc met op het dak eigen #146 (Carpenters), bewaard #9001 (Carpenters met wand en hoeveelheid) en eigen #9004 (Tilers): Plasterers erbij`;
+  const o = await openForeign(OWN_KEPT_OWN);
+  const edited: Domain = await storeEdit(cloneDomain(o), (s) => { s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1); });
+  eq(`${label}: wat de planner ziet`, unitsOf(edited, ROOF), ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4', 'Plasterers 1']);
+  const result = await tryMerge(edited, o.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+  if (result.ok) {
+    const relations = roofRelations(OWN_KEPT_OWN);
+    eq(`${label}: #146 en #9001 blijven, Plasterers komt in #9004 na Tilers`, roofRelations(result.bytes),
+      [relations[0], relations[1], relations[2].replace('(#113)', '(#113,#112)')]);
+    eq(`${label}: #9001 blijft bytegelijk en draagt de Carpenters van 0.5 per dag`,
+      [lineIn(new TextDecoder().decode(result.bytes), 9001), boundEntries(result.bytes, [9001])['#9001 #111']], [R9001, '0.5|UNIFORM']);
+    eq(`${label}: geen vreemd stuk gewijzigd of vervallen`, result.changes.map(c => `${c.kind} #${c.id}`), []);
+    eq(`${label}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(await openForeign(result.bytes), ROOF), unitsOf(edited, ROOF));
+  }
+}
+
+{
+  const label = `${R1}, punt 3, eigen-plus-model.ifc met het dak in twee eigen relaties en #146 met een ander geldig GlobalId: Carpenters en Tilers gewist, Plasterers erbij`;
+  const o = await openForeign(TWO_OWN_OTHER_GUID);
+  const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
+    s.unassignResource(assignmentOf(s, ROOF, 'Carpenters').id);
+    s.unassignResource(assignmentOf(s, ROOF, 'Tilers').id);
+    s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1);
+  });
+  const result = await tryMerge(edited, o.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+  if (result.ok) {
+    const written = roofRelations(result.bytes);
+    eq(`${label}: één relatie op het dak, met Plasterers en een GlobalId van geen van beide oude`,
+      written.length === 1 && written[0].includes(' (#112) ') && !written[0].includes('1ppppppppppppppppppppp') && !written[0].includes('0Rv1620TrailingTiler01'), true);
+    eq(`${label}: na heropenen dezelfde toewijzingen`, unitsOf(await openForeign(result.bytes), ROOF), ['Plasterers 1']);
+  }
+}
+
+function scansOfLargeLists<T>(run: () => T): { result: T; scans: number } {
+  const methods = ['filter', 'find', 'findIndex', 'indexOf', 'includes', 'some', 'every', 'map', 'forEach', 'reduce', 'slice', 'flatMap'] as const;
+  const originals = methods.map(m => Array.prototype[m]);
+  let scans = 0;
+  methods.forEach((m, i) => {
+    const original = originals[i] as (...args: unknown[]) => unknown;
+    Object.defineProperty(Array.prototype, m, {
+      configurable: true, writable: true,
+      value(this: unknown[], ...args: unknown[]) { if (this.length >= 1000) scans++; return original.apply(this, args); },
+    });
+  });
+  try {
+    return { result: run(), scans };
+  } finally {
+    methods.forEach((m, i) => Object.defineProperty(Array.prototype, m, { configurable: true, writable: true, value: originals[i] }));
+  }
+}
+
+{
+  const label = `${R1}, punten 4 en 5, één taak met 8000 verschillende resources in één gemengde relatie met een wand`;
+  const N = 8000;
+  const context = await freshStore();
+  const s = () => context.store.getState();
+  const task = s().addTask({ name: 'T' });
+  const first = s().addResource({ name: 'R0', ...LABOR });
+  s().assignResource(task, first, 1);
+  const template = s().resources.find(r => r.id === first)!;
+  context.store.setState((st) => {
+    const t = st.tasks.find(x => x.id === task)!;
+    for (let i = 1; i < N; i++) {
+      st.resources.push({ ...structuredClone(template), id: `res-breed-${i}`, name: `R${i}` });
+      st.assignments.push({ id: `asgn-breed-${i}`, taskId: task, resourceId: `res-breed-${i}`, unitsPerDay: 1 });
+      t.resourceIds.push(`res-breed-${i}`);
+    }
+  });
+  const { buildWriteIFCInput } = await loadStore();
+  let text = writeIFC(buildWriteIFCInput(s(), 'merge'));
+  const relation = text.match(/^#(\d+)=IFCRELASSIGNSTOPROCESS\('[^']*',(#\d+),\$,\$,\(([^)]*)\)/m)!;
+  text = text.replace(relation[0], relation[0].replace(`(${relation[3]})`, `(${relation[3]},#999001)`))
+    .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => `#999001=IFCWALL('2BreedWandBreedWand0001',${relation[2]},'Wand',$,$,$,$,$,$);\nENDSEC;${tail}`);
+  const o = await openForeign(new TextEncoder().encode(text));
+  const source = o.ifcSource!, index = scanForeignStep(source.bytes), cls = classify(index);
+  const chunk = index.chunkOf(Number(relation[1]));
+  eq(`${label}: de relatie is gemengd en blijft bewaard`, [o.assignments.length, cls.classes[chunk] !== 1], [N, true]);
+  const planning = { stepIds: source.stepIds, before: source.opened!, after: { ...source.opened! } };
+  const departure = departuresOf(index, cls, planning)(chunk);
+  eq(`${label}: bij een ongewijzigde lijst blijft elke resource in de relatie`, 'leave' in departure ? departure.leave.size : departure.unknown, 0);
+  const owners = Array.from({ length: N }, (_, k) => ({ j: 0, k }));
+  const counted = (list: readonly ({ j: number; k: number } | undefined)[]) => {
+    let reads = 0;
+    const proxy = new Proxy(list, { get(target, key, receiver) { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key, receiver); } });
+    const split = bestSplit(proxy, j => j);
+    return { split, reads };
+  };
+  const ordered = counted(owners);
+  eq(`${label}, punt 4: de plaatsing van een lijst die past leest elke rij hoogstens een paar keer`,
+    { a: ordered.split.a, b: ordered.split.b, binnen: ordered.reads <= 4 * N }, { a: N, b: N, binnen: true });
+  const broken = counted([...owners.slice(0, N / 2), undefined, ...owners.slice(N / 2).map(o => ({ j: 1, k: o.k }))]);
+  eq(`${label}, punt 4: met één nieuwe rij in het midden ook, en alleen die rij gaat naar de eigen relatie`,
+    { a: broken.split.a, b: broken.split.b, binnen: broken.reads <= 8 * N }, { a: N / 2, b: N / 2 + 1, binnen: true });
+  const bindings = scansOfLargeLists(() => assignmentBindingProblems(index, cls, index, planning));
+  eq(`${label}, punt 5: de bindingscontrole vindt niets en doorloopt de lijst van de taak niet per lid opnieuw`,
+    { problems: bindings.result, scans: bindings.scans <= 10 }, { problems: [], scans: true });
+}
+
 const ALLOWED_REFUSALS = [
   'gemengde-relatie: één eigen relatie kan de volgorde van de toewijzingen uit de bron niet nadoen',
 ];
@@ -898,6 +1039,8 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
       "#9021=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#0',$,IFCTEXT('3|UNIFORM'),$);",
     ]),
   },
+  { name: 'eigen-plus-model.ifc met het dak in twee eigen relaties, #146 met een ander geldig GlobalId', kept: [], bytes: TWO_OWN_OTHER_GUID },
+  { name: 'bonsai-4d.ifc', kept: [120, 151], bytes: new TextEncoder().encode(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')) },
 ];
 
 {
@@ -959,6 +1102,7 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
         return step;
       };
       const rounds = random() < 0.5 ? 1 : 2;
+      let refused = false;
       for (let round = 0; round < rounds; round++) {
         const count = 1 + Math.floor(random() * 3);
         for (let j = 0; j < count; j++) steps.push(edit());
@@ -985,8 +1129,24 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
           const reasons = e instanceof MergeNeedsPhase2Error
             ? [...new Set(e.cases.map(c => `${c.kind}: ${c.detail.slice(c.detail.indexOf(': ') + 2)}`))] : [String(e)];
           eq(`${label}: geweigerd met een toegestane reden`, reasons.filter(r => !ALLOWED_REFUSALS.includes(r)), []);
+          refused = true;
           break;
         }
+      }
+      if (refused) continue;
+      const label = `merge-route (flag aan), vaste fuzz seed ${FUZZ_SEED}, ${fixture.name}, reeks ${run}, daarna alleen een omschrijving: ${steps.join('; ')}`;
+      const previous = new TextDecoder().decode(st().ifcSource!.bytes);
+      st().updateTask(st().tasks[0].id, { description: `Omschrijving na reeks ${run}` });
+      const { ifcSource, ...d } = session.snapshot(session.store);
+      try {
+        const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+        tally.geschreven++;
+        const written = new TextDecoder().decode(prepared.bytes);
+        eq(`${label}: elke bewaarde relatie blijft zoals de vorige opslag haar schreef`, fixture.kept.map(id => lineIn(written, id)), fixture.kept.map(id => lineIn(previous, id)));
+        eq(`${label}: na heropenen dezelfde toewijzingen`, units(await openForeign(prepared.bytes)), units(d as Domain));
+      } catch (e) {
+        tally.geweigerd++;
+        eq(`${label}: geschreven`, e instanceof MergeNeedsPhase2Error ? e.cases.map(c => `${c.kind}: ${c.detail}`) : String(e), 'geschreven');
       }
     }
   }

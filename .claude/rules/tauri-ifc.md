@@ -763,8 +763,15 @@ het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge met
 Heeft een taak in de bron meer dan één eigen toewijzingsrelatie, dan houdt elke eigen relatie haar GlobalId (`ownParts`
 op de `Departures`, `ownSplit`): de writer verdeelt de eigen toewijzingen van de taak in volgorde over de eigen
 bronrelaties (een toewijzing gaat naar de relatie waar ze in de bron stond, een nieuwe sluit aan bij de vorige), en een
-eigen relatie zonder toewijzingen vervalt. De verliescontrole paart relaties eerst op GlobalId (`pairRelations`); een
-toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een andere bronrelatie dragen, heeft geen tegenhanger meer.
+eigen relatie zonder toewijzingen vervalt. Is de lijst gewijzigd en houdt een verdeling over de eigen relaties op hun
+plek in de bron, met de bewaarde relaties ertussen, meer toewijzingen in een bewaarde relatie dan één eigen deel tussen
+een begin en een eind, dan kiest het plan die verdeling (`spreadOverContainers`: per rij de beste container, eigen
+relaties zonder bewaarde ertussen tellen als één; `slot` per deel zoals bij een ongewijzigde lijst). `bestSplit` loopt
+lineair: past de hele lijst, dan stopt het direct, anders schuiven begin en eind samen op. De verliescontrole paart
+relaties eerst op GlobalId (`pairRelations`); een toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een
+andere bronrelatie dragen, heeft geen tegenhanger meer, en een eigen relatie waarvan in de bewerkte planning geen
+toewijzing meer bestaat (`ownGone` op de `Departures`, alleen bij meer eigen relaties) paart in O1 niet op de eerste vrije
+kandidaat: ze is verwijderd, en de nieuwe relatie staat los.
 Is de lijst van een taak ongewijzigd en kan één eigen relatie de volgorde uit de bron niet nadoen (twee eigen relaties
 vóór en na een bewaarde), of heeft de taak meer eigen relaties, dan blijft elke eigen relatie op haar plek in de bron
 (`slot` per deel; in het eigen blok als ze daar stond) en blijven de bewaarde relaties van de taak heel: een bewerking
@@ -779,9 +786,14 @@ controleert `assignmentBindingProblems` (in `checkedBytes`) per bewaarde relatie
 ze na herlezen draagt, dezelfde identiteiten zijn als in de bron (een deelreeks van wat ze hield, dus hetzelfde item van
 `OPS_Assignments`); anders weigert de merge met `toewijzing-verschoven` in plaats van te slagen met een verschoven
 `QuantityInProcess`. Geeft de merge de bronbytes terug (geen wijziging in de planning), dan toetst die controle tegen de
-planning bij openen. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over vijf
-bronnen, ook een met twee eigen relaties rond een bewaarde en een met een resource twee keer in een bewaarde relatie:
-elke opslag schrijft met elke binding behouden, of weigert met de reden `gemengde-relatie` hierboven. Aggregates onder het werkplan en
+planning bij openen. Dat mag alleen als ook de ids van de toewijzingen gelijk zijn bij elke taak met een bewaarde of meer
+dan één toewijzingsrelatie (`boundRowsChanged`): een gewiste en opnieuw gegeven toewijzing is een nieuwe en gaat door de
+volle merge, zodat een latere opslag niets anders schrijft. De bindingscontrole zoekt de ids per resource één keer per
+taak op. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over zeven
+bronnen, ook een met twee eigen relaties rond een bewaarde, een met een resource twee keer in een bewaarde relatie, een
+met twee eigen relaties waarvan één een ander GlobalId heeft en `bonsai-4d.ifc`; na elke reeks volgt een opslag met
+alleen een omschrijving, waarin elke bewaarde relatie blijft zoals de vorige opslag haar schreef. Elke opslag schrijft
+met elke binding behouden, of weigert met de reden `gemengde-relatie` hierboven. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als
 eigen veld of code zou lezen, vervalt (`readAsOwnMembers`). `withLeaving` voegt dit bij de uitkomst van
 `applyForeignRule`: één wijzigingslijst, één telling (§4.7); een relatie zonder leden vervalt. Een vervallen vreemd lid

@@ -230,6 +230,7 @@ export interface LossCheckInput {
   readonly literalCalendarIds?: ReadonlySet<string>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
+  readonly ownGone?: (chunk: number) => boolean;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -536,7 +537,8 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * schrijft de writer dezelfde properties in dezelfde volgorde. Anders paren ze op de resource (`GUID`), en is een resource
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
-function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true): Pairing {
+function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
+  gone?: (chunk: number) => boolean): Pairing {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -649,7 +651,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
     for (const [r, key] of rest) {
       const candidates = outRels.get(key)!;
-      if (guidIsIdentity(r, index.globalId(r))) continue;
+      if (guidIsIdentity(r, index.globalId(r)) || gone?.(r)) continue;
       let candidate = firstFreeByKey.get(key) ?? 0;
       while (candidate < candidates.length && usedOut.has(candidates[candidate])) candidate++;
       firstFreeByKey.set(key, candidate);
@@ -809,7 +811,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact);
+  const paired = pairOutput(input, lines, exact, input.ownGone);
   unstableLists(input, p0, paired);
   return paired;
 }
