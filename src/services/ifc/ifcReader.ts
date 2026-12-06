@@ -34,6 +34,7 @@ import { decodeStepText } from './stepText';
 import { listsTextReadings, literalBoundaryText, readsLiteralText, stepTextCoding, type StepTextCoding } from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
+import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -169,14 +170,21 @@ export function readIFC(
   let source = content;
   let grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if ((grammar ?? stepFileGrammar(content)).model) throw buildingModel();
-  if (grammar?.failed && listsTextReadings(textCoding)) {
+  let boundaryRepaired = false;
+  if (grammar?.failed) {
     const bounded = literalBoundaryText(content);
-    const boundedGrammar = bounded === content ? undefined : readStepGrammar(bounded);
-    if (boundedGrammar && !boundedGrammar.failed) {
-      if (boundedGrammar.model) throw buildingModel();
+    const checked = withoutOldOwnHeaderFields(bounded);
+    const checkedGrammar = checked === content ? undefined : readStepGrammar(checked);
+    if (checkedGrammar && !checkedGrammar.failed) {
+      if (checkedGrammar.model) throw buildingModel();
       grammar.releaseInstances();
-      source = bounded;
-      grammar = boundedGrammar;
+      source = checked;
+      grammar = checkedGrammar;
+      boundaryRepaired = bounded !== content;
+    } else {
+      checkedGrammar?.releaseInstances();
+      if (bounded !== content) throw new IfcParseError('onduidelijke-tekstgrenzen', labels.ifcAmbiguousTextBoundaries ??
+        'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
     }
   }
   if (literal) given?.releaseInstances();
@@ -194,7 +202,7 @@ export function readIFC(
     else if (type === 'IFCRELSEQUENCE') sequenceEntities.push(entity);
   }
   const decoded = !literal && source.includes('\\') ? decodeEntityStrings(entities) : new Map<StepEntity, readonly string[]>();
-  const ifcTextReadings = listsTextReadings(textCoding) && options.textReadings !== false ? stepTextReadings(source, content) : [];
+  const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false ? stepTextReadings(source, content) : [];
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 

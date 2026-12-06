@@ -6,6 +6,7 @@ export type IfcParseErrorReason =
   | 'truncated'
   | 'no-data-section'
   | 'working-time'
+  | 'onduidelijke-tekstgrenzen'
   | 'task-parent-cycle'
   | 'xer-source-archive';
 

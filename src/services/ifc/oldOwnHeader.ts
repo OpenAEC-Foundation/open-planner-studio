@@ -70,3 +70,15 @@ export function recognizeOldOwnHeader(content: string | Uint8Array, complete = t
   const end = endLine + AFTER_LINE.length;
   return { dataStart: end - 'DATA;\n'.length, fields: fields.map(([a, b]) => [PREFIX.length + a, PREFIX.length + b]) };
 }
+
+export function withoutOldOwnHeaderFields(content: string): string {
+  const header = recognizeOldOwnHeader(content);
+  if (!header || header === 'main') return content;
+  let out = '';
+  let from = 0;
+  for (const [start, end] of header.fields) {
+    out += content.slice(from, start) + 'x'.repeat(end - start);
+    from = end;
+  }
+  return out + content.slice(from);
+}
