@@ -1,6 +1,7 @@
 import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -62,6 +63,7 @@ for (const [kind, edit] of kinds) {
     const { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'profiel.ifc', content: '', bytes, ref: null });
+    await settledAfterOpen(store);
     let source = store.getState().ifcSource!;
     let cached = nativeRenameIndex(source)!;
     let proven = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as typeof source;
