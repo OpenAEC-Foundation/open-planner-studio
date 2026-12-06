@@ -21,7 +21,8 @@ const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { reorderNativeTaskRows } = await import('@/services/ifc/foreign/mergeTaskReorder');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { placedPlanningInOrder, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedTaskStructure } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { projectSparseTaskStructure } = await import('@/services/ifc/foreign/mergeTaskSparseProjection');
@@ -39,16 +40,27 @@ const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 const encode = new TextEncoder(), decode = new TextDecoder();
 let workerFixture: { bytes: Uint8Array; taskId: string } | undefined;
 
-for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen', 'verplaatsen', 'hoofdniveau'] as const) {
+for (const [scenario, ownCalendar] of [
+  ...(['toevoegen', 'verwijderen', 'inspringen', 'uitspringen', 'verplaatsen', 'hoofdniveau'] as const).map(name => [name, false] as const),
+  ...(['toevoegen', 'verwijderen', 'verplaatsen', 'andere ouder', 'hoofdniveau'] as const).map(name => [name, true] as const),
+]) {
   const data = generateBenchmarkProject(100, { seed: 0x5eed });
+  const own = { ...data.calendar, id: 'eigen-kalender', name: 'Eigen kalender' };
+  if (ownCalendar) {
+    data.resourceCalendars = [own];
+    const parent = data.tasks.find(t => t.childIds.length >= 3)!;
+    for (const id of parent.childIds) data.tasks.find(t => t.id === id)!.calendarId = own.id;
+    data.tasks.filter(t => !t.childIds.length && !parent.childIds.includes(t.id)).at(-1)!.calendarId = own.id;
+  }
+  const calendars = ownCalendar ? [data.calendar, own] : [data.calendar];
   if (scenario === 'inspringen') {
     data.sequences = [];
     data.assignments = [];
     for (const task of data.tasks) task.resourceIds = [];
   }
   const solved = new CPMSolver(data.tasks.filter(t => t.childIds.length === 0),
-    expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+    expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, calendars, solveOptionsFor(data.project)).solve();
+  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars });
   const native = writeIFCWithChoices(data, new Date('2026-01-05T00:00:01Z')).content;
   const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];
   const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
@@ -65,12 +77,16 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   const summary = before.tasks.find(t => t.childIds.length >= 3)!;
   const siblings = summary.childIds.flatMap(id => before.tasks.filter(t => t.id === id));
   const leaf = siblings[1];
-  if (scenario === 'verplaatsen') workerFixture = { bytes, taskId: leaf.id };
-  if (scenario === 'toevoegen') before.addTask({ name: 'Nieuwe taak', position: { anchorId: leaf.id, where: 'below' } });
+  if (scenario === 'verplaatsen' && !ownCalendar) workerFixture = { bytes, taskId: leaf.id };
+  if (scenario === 'toevoegen') {
+    const calendarId = ownCalendar ? before.calendars.find(calendar => calendar.name === own.name)!.id : undefined;
+    before.addTask({ name: 'Nieuwe taak', ...(calendarId ? { calendarId } : {}), position: { anchorId: leaf.id, where: 'below' } });
+  }
   else if (scenario === 'verwijderen') before.deleteTask(leaf.id);
   else if (scenario === 'inspringen') before.indentTasks([leaf.id]);
   else if (scenario === 'uitspringen') before.outdentTasks([leaf.id]);
   else if (scenario === 'verplaatsen') before.moveTask(leaf.id, leaf.parentId, 0);
+  else if (scenario === 'andere ouder') before.moveTask(leaf.id, before.tasks.find(t => t.childIds.length && t.id !== leaf.parentId && t.id !== summary.parentId)!.id, 0);
   else before.moveTask(before.tasks.filter(t => !t.parentId).at(-1)!.id, null, 0);
   const input = buildWriteIFCInput(store.getState(), 'merge'), opened = source.opened!;
   assert.notDeepEqual(input.tasks, opened.tasks, scenario);
@@ -115,6 +131,13 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   }
   const placedIndex = new StepIndex({ ...placed, bytes: actual });
   for (let i = 0; i < publicIndex.count; i++) assert.equal(placedIndex.type(i), publicIndex.type(i));
+  if (ownCalendar) {
+    const ownId = opened.resourceCalendars?.find(calendar => calendar.name === own.name)?.id;
+    const id = cached.taskStructure!.emitted.get(`taskctrl_${ownId}`);
+    const control = (content: Uint8Array) => decode.decode(content).split('\n').find(line => line.startsWith(`#${id}=IFCRELASSIGNSTOCONTROL(`));
+    assert.ok(typeof id === 'number' && control(bytes), `${scenario}: het bestand heeft een kalenderkoppeling met taken`);
+    if (scenario === 'toevoegen' || scenario === 'verwijderen') assert.notEqual(control(actual), control(bytes), `${scenario}: de kalenderkoppeling verandert mee`);
+  }
   if (scenario === 'verplaatsen' || scenario === 'hoofdniveau') {
     const oldIndex = new StepIndex({ ...cached.data, bytes });
     const parent = oldIndex.chunkOf(String(source.stepIds[scenario === 'verplaatsen' ? `task:${summary.id}` : `ws:${opened.project.id}`]));
@@ -129,9 +152,11 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
     assert.notEqual(previous, moved);
     const omitted = encode.encode(decode.decode(actual).replace(moved, previous));
     const stepIds = fast!.prepared.source.stepIds;
-    assert.equal(await matchesPlacedPlanning(placedIndex, actual, opened, input, fast!.prepared.literalCalendarIds, stepIds), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds, stepIds), false,
+    assert.equal(placedPlanningInOrder(placedIndex, input, stepIds), true);
+    assert.equal(placedPlanningInOrder(scanForeignStep(omitted), input, stepIds), false,
       `De oude nesten-volgorde (${scenario}) mag niet onder het nieuwe structuur-bewijs staan.`);
+    assert.equal(await provenOracleRefusal(proven, fast!.prepared), undefined);
+    assert.ok(await provenOracleRefusal(proven, fast!.prepared, omitted));
   }
   if (scenario === 'verwijderen') {
     const linked = Object.entries(source.stepIds).find(([id, step]) => id.startsWith('task:') && String(step) === stepTask)![0].slice(5);
@@ -141,7 +166,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
     assert.ok((await writeVerifiedTaskStructure(proven, cached, conflict.edit)) === undefined,
       'Een verwijderde taak met een behouden vreemde verwijzing blijft voor de bewaakte route.');
   }
-  console.log(`OK structuur ${scenario}: bytes, taakvolgorde en bronidentiteiten gelijk`);
+  console.log(`OK structuur ${scenario}${ownCalendar ? ' met eigen taakkalender' : ''}: bytes, taakvolgorde en bronidentiteiten gelijk`);
 }
 
 {
@@ -162,7 +187,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   const members = Array.from({ length: index.outEnd(index.inSource(nest)) - index.outStart(index.inSource(nest)) },
     (_, i) => index.outStart(index.inSource(nest)) + i).filter(ref => index.outArg(ref) === 5);
   assert.ok(roots.length > members.length, 'Een taak in een tweede werkschema staat niet in de nest van het eigen werkschema.');
-  assert.equal(await matchesPlacedPlanning(index, written.bytes, opened, input, written.literalCalendarIds, written.source.stepIds), true,
+  assert.equal(placedPlanningInOrder(index, input, written.source.stepIds), true,
     'Een hoofdtaak in een ander werkschema maakt de geplaatste nesten-volgorde niet ongeldig.');
   console.log('OK structuur: hoofdtaak in een tweede werkschema buiten de eigen nest');
 }

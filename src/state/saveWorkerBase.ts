@@ -10,7 +10,7 @@ import { sourceScanPending } from './documentSource';
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename' | 'bindOpeningSource'>, idle: Idle = whenIdle,
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename' | 'bindOpeningSource' | 'activate'>, idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number }>();
   let scheduled = false;
@@ -72,6 +72,7 @@ export function giveSaveWorkerDocumentBases(
         cacheIfcModelBlob(source.bytes);
       }
     }
+    if (state.activeDocumentId !== previous.activeDocumentId) worker.activate?.(state.activeDocumentId);
     if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
     if (unbased(state)) schedule();
   });

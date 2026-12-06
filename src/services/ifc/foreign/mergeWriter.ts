@@ -40,6 +40,8 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
+import { LAG_SLOT, lagValueSlot } from '../ifcLagTimeSlots';
+import { lagTimeSlots, SEQUENCE_SLOT } from '../ifcSequenceSlots';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, writeIfcMergeLines, writeIfcProjection, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PROP, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
@@ -77,7 +79,8 @@ import { equalByteSpan } from '@/utils/equalByteSpan';
 import { scanForeignStep } from './oldOwnHeader';
 import { createWrittenStepRows, MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
 import { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail, packWrittenStepTail } from './mergeStepLayout';
-import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
+import { DAY_MEASURE_DURATION_KEYS, roundDays, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
+import { dayMeasuresOfTask } from './openedDayMeasures';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -1529,34 +1532,176 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
 export async function checkProvenMergeOutput(source: IfcSource, written: PreparedIfcWrite): Promise<void> {
   const input = written.source.opened;
   if (!input) throw new Error('Geen planning om te heropenen voor de opslagproef');
+  const before = source.opened ?? input;
   const index = scanForeignStep(written.bytes);
-  const parsed = await pristineFromScan(foreignScanFrom(index, classify(index), written.bytes), written.bytes, input.project);
+  if (!placedPlanningInOrder(index, input, written.source.stepIds)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'nesting of relaties niet in de bedoelde volgorde' }]);
+  }
+  const parsed = await pristineFromScan(foreignScanFrom(index, classify(index), written.bytes), written.bytes, before.project);
   await loadScratchDocumentContextFactory();
   const shown = openMergePlanningForVerification(parsed);
   const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...written.literalCalendarIds] }, 'domein');
-  checkReopenedCanon(wanted, shown);
-  checkReopenedNumbers(input, source.opened ?? input, wanted, shown);
-}
-
-export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
-  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>, checked?: 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings' | 'planning'): Promise<boolean> {
-  if (!nestedInOrder(index, input, stepIds)) return false;
-  try {
-    const scan = foreignScanFrom(index, classify(index), bytes);
-    const parsed = await pristineFromScan(scan, bytes, before.project);
-    await loadScratchDocumentContextFactory();
-    const shown = openMergePlanningForVerification(parsed);
-    const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
-    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && (checked !== 'resources' || sameResources(wanted, shown))
-      && planningCanon(wanted) === planningCanon(shown)
-      && !unchangedPlanningNumberProblem(input, before, wanted, shown);
-  } catch {
-    return false;
+  if (!sameTaskStructure(wanted, shown)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'taakvolgorde, ouder, kinderen of WBS-code na heropenen anders' }]);
   }
+  if (!sameRelations(wanted, shown)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: 'relaties na heropenen anders of in een andere volgorde' }]);
+  }
+  const difference = directValueDifference(wanted, shown);
+  if (difference) throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: `${difference} na heropenen anders` }]);
+  checkReopenedCanon(wanted, shown);
+  checkReopenedNumbers(input, before, wanted, shown);
 }
 
-function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
-  const chunk = (key: string) => stepIds[key] === undefined ? -1 : index.chunkOf(String(stepIds[key]));
+function directValueDifference(wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
+  const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
+  const libraryOf = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId)
+    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const byTask = (input: WriteIFCInput) => {
+    const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
+    for (const { id: _id, ...value } of input.assignments) {
+      const assignment = { ...value, curve: value.curve ?? 'UNIFORM' };
+      const group = groups.get(assignment.taskId);
+      if (group) group.push(assignment);
+      else groups.set(assignment.taskId, [assignment]);
+    }
+    return Object.fromEntries(groups);
+  };
+  const resources = (input: WriteIFCInput) => input.resources.map(resource => resource.availabilitySteps
+    ? { ...resource, availabilitySteps: [...resource.availabilitySteps].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0) }
+    : resource);
+  return valueDifference(resources(left), resources(right), 'resources')
+    ?? valueDifference(byTask(left), byTask(right), 'toewijzingen')
+    ?? valueDifference(left.calendar, right.calendar, 'projectkalender')
+    ?? valueDifference(libraryOf(left), libraryOf(right), 'resourcekalenders')
+    ?? valueDifference(left.project, right.project, 'project')
+    ?? valueDifference(left.tasks.map(comparableTask), right.tasks.map(comparableTask), 'taken');
+}
+
+function comparableTask(task: WriteIFCInput['tasks'][number]): WriteIFCInput['tasks'][number] {
+  const time = task.time, round = (days: number | undefined) => typeof days === 'number' ? roundDays(days) : days;
+  return { ...task, ...(task.resourceIds ? { resourceIds: [...task.resourceIds].sort() } : {}), time: { ...time, scheduleDuration: roundDays(time.scheduleDuration),
+    remainingTime: round(time.remainingTime), actualDuration: round(time.actualDuration) } };
+}
+
+function valueDifference(a: unknown, b: unknown, path: string): string | undefined {
+  if (sameValue(a, b)) return undefined;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null
+    || Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && Array.isArray(b) && a.length !== b.length)) {
+    return `${path}: ${JSON.stringify(a)?.slice(0, 80)} → ${JSON.stringify(b)?.slice(0, 80)}`;
+  }
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+    const found = valueDifference(left[key], right[key], `${path}.${key}`);
+    if (found) return found;
+  }
+  return path;
+}
+
+interface PlanningChunks {
+  readonly chunk: (key: string) => number;
+  readonly task: (id: string) => number;
+}
+
+function planningChunks(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): PlanningChunks {
+  const chunk = (key: string) => {
+    const id = stepIds[key];
+    return id === undefined ? -1 : index.chunkOf(id);
+  };
+  const tasks = new Map<string, number>();
+  for (const { id } of input.tasks) tasks.set(id, chunk(`task:${id}`));
+  return { chunk, task: id => tasks.get(id) ?? chunk(`task:${id}`) };
+}
+
+export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+  const chunks = planningChunks(index, input, stepIds);
+  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks);
+}
+
+function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {
+  const roles = relationRoles(PROCESS)!;
+  const resources = new Set(input.resources.map(resource => chunk(`res:${resource.id}`)));
+  if (resources.has(-1)) return false;
+  const wanted = new Map<number, number[]>(), shown = new Map<number, number[]>();
+  const group = (groups: Map<number, number[]>, task: number, resource: number) => {
+    const list = groups.get(task);
+    if (list) list.push(resource);
+    else groups.set(task, [resource]);
+  };
+  for (const { taskId, resourceId } of input.assignments) {
+    const task = taskChunk(taskId), resource = chunk(`res:${resourceId}`);
+    if (task < 0 || resource < 0) return false;
+    group(wanted, task, resource);
+  }
+  const relations: number[] = [];
+  for (const { id } of input.tasks) {
+    const task = taskChunk(id);
+    if (task < 0) return false;
+    for (let r = index.inStart(task); r < index.inEnd(task); r++) {
+      if (index.inArg(r) === roles.relating && index.type(index.inSource(r)) === PROCESS) relations.push(index.inSource(r));
+    }
+  }
+  relations.sort((a, b) => a - b);
+  for (let i = 0; i < relations.length; i++) {
+    if (relations[i] === relations[i - 1]) continue;
+    const task = index.refAt(relations[i], roles.relating);
+    for (const target of index.refsAt(relations[i], roles.related)) {
+      if (resources.has(target)) group(shown, task, target);
+      else if (index.type(target).endsWith('RESOURCE')) return false;
+    }
+  }
+  if (wanted.size !== shown.size) return false;
+  const shownGroups = [...shown];
+  let at = 0;
+  for (const [task, list] of wanted) {
+    const [other, found] = shownGroups[at++];
+    if (other !== task || found.length !== list.length || found.some((resource, k) => resource !== list[k])) return false;
+  }
+  return true;
+}
+
+function sequencesInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {
+  const tasks = new Set<number>();
+  for (const { id } of input.tasks) {
+    const part = taskChunk(id);
+    if (part < 0) return false;
+    tasks.add(part);
+  }
+  let last = -1;
+  for (const sequence of input.sequences) {
+    const seed = ifcObjectSeed('seq', sequence.id);
+    const part = chunk(seed);
+    if (part <= last || index.type(part) !== 'IFCRELSEQUENCE') return false;
+    last = part;
+    const args = index.argTokens(part);
+    const guid = input.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
+    if (!args || (/['\\]/.test(guid) ? index.globalId(part) !== guid : args[0] !== `'${guid}'`)
+      || index.refAt(part, SEQUENCE_SLOT.relatingProcess) !== taskChunk(sequence.predecessorId)
+      || index.refAt(part, SEQUENCE_SLOT.relatedProcess) !== taskChunk(sequence.successorId)
+      || args[SEQUENCE_SLOT.sequenceType] !== `.${sequence.type}.`) return false;
+    const percent = typeof sequence.lagPercent === 'number' && Number.isFinite(sequence.lagPercent);
+    const minutes = typeof sequence.lagMinutes === 'number' && Number.isFinite(sequence.lagMinutes) && sequence.lagMinutes !== 0;
+    if (sequence.lagDays === 0 && !percent && !minutes) {
+      if (args[SEQUENCE_SLOT.timeLag] !== '$') return false;
+      continue;
+    }
+    const lag = index.refAt(part, SEQUENCE_SLOT.timeLag);
+    const lagArgs = lag < 0 || index.type(lag) !== 'IFCLAGTIME' ? undefined : index.argTokens(lag);
+    if (!lagArgs || lagArgs[lagTimeSlots(lagArgs).durationType] !== `.${sequence.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : 'WORKTIME'}.`
+      || (lagValueSlot(lagArgs).kind === LAG_SLOT.ratio) !== percent) return false;
+  }
+  let count = 0;
+  for (const task of tasks) {
+    for (let r = index.inStart(task); r < index.inEnd(task); r++) {
+      const relation = index.inSource(r);
+      if (index.inArg(r) === SEQUENCE_SLOT.relatingProcess && index.type(relation) === 'IFCRELSEQUENCE'
+        && tasks.has(index.refAt(relation, SEQUENCE_SLOT.relatedProcess))) count++;
+    }
+  }
+  return count === input.sequences.length;
+}
+
+function nestedInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {
   const nestsIn = (parent: number, children: readonly string[]) => {
     if (parent < 0) return false;
     const nests: number[] = [];
@@ -1565,7 +1710,7 @@ function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly
     }
     if (!children.length) return nests.length === 0;
     if (nests.length !== 1) return false;
-    const order = new Map(children.map((id, i) => [chunk(`task:${id}`), i]));
+    const order = new Map(children.map((id, i) => [taskChunk(id), i]));
     let last = -1;
     for (let r = index.outStart(nests[0]); r < index.outEnd(nests[0]); r++) {
       if (index.outArg(r) !== 5) continue;
@@ -1576,7 +1721,7 @@ function nestedInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly
     return last >= 0;
   };
   return nestsIn(chunk(`ws:${input.project.id}`), input.tasks.filter(task => !task.parentId).map(task => task.id))
-    && input.tasks.every(task => nestsIn(chunk(`task:${task.id}`), task.childIds));
+    && input.tasks.every(task => nestsIn(taskChunk(task.id), task.childIds));
 }
 
 function sameTaskStructure(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
@@ -1600,26 +1745,6 @@ function sameRelations(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
       && (sequence.lagUnit ?? 'WORKTIME') === (other.lagUnit ?? 'WORKTIME')
       && !!sequence.p6StartAtPredecessorFinishBoundary === !!other.p6StartAtPredecessorFinishBoundary;
   });
-}
-
-function sameResources(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
-  const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
-  const byTask = (input: WriteIFCInput) => {
-    const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
-    for (const { id: _id, ...value } of input.assignments) {
-      const assignment = { ...value, curve: value.curve ?? 'UNIFORM' };
-      const group = groups.get(assignment.taskId);
-      if (group) group.push(assignment);
-      else groups.set(assignment.taskId, [assignment]);
-    }
-    return groups;
-  };
-  const resources = (input: WriteIFCInput) => input.resources.map(resource => resource.availabilitySteps
-    ? { ...resource, availabilitySteps: [...resource.availabilitySteps].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0) }
-    : resource);
-  const wantedAssignments = byTask(left), shownAssignments = byTask(right);
-  return sameValue(resources(left), resources(right)) && wantedAssignments.size === shownAssignments.size
-    && [...wantedAssignments].every(([task, group]) => sameValue(group, shownAssignments.get(task)));
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
@@ -2386,21 +2511,6 @@ function derivesRemainingOnImport(task: WriteIFCInput['tasks'][number], statusDa
     && withoutRemaining.time.remainingMinutes === task.time.remainingMinutes;
 }
 
-function dayMeasuresOfTask(index: StepIndex, task: number): ReturnType<typeof parseDayMeasureDurations> {
-  let token: string | undefined;
-  for (let ref = index.inStart(task); ref < index.inEnd(task); ref++) {
-    const relation = index.inSource(ref);
-    if (index.inArg(ref) !== 4 || index.type(relation) !== DEFINES || index.refsAt(relation, 4).length !== 1) continue;
-    const pset = index.refAt(relation, 5);
-    if (index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.WorkRule) continue;
-    for (const property of index.refsAt(pset, 4)) {
-      if (index.type(property) !== 'IFCPROPERTYSINGLEVALUE' || index.name(property) !== DAY_MEASURE_DURATIONS_PROP) continue;
-      if (token !== undefined) return undefined;
-      token = index.propertyText(property);
-    }
-  }
-  return parseDayMeasureDurations(token);
-}
 
 /** De relaties van `domain` met een lag die de planner niet wijzigde, en die de bron als gebroken dag in de oude vorm had
  *  (`WriterMergeIds.sourceDayLagIds`; fixronde 7 van #867, BLOKKEERT 4). */

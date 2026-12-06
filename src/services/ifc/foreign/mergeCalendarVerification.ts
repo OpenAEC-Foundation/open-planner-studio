@@ -8,7 +8,7 @@ import { applyCalendars, type CalendarEdit } from './mergeEditIntent';
 import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
 import { placeVerifiedOwnedRows, projectOwnedInput, type OwnedProjection, type OwnedRow } from './mergeTaskStructureVerification';
-import { matchesPlacedPlanning } from './mergeWriter';
+import { placedPlanningInOrder } from './mergeWriter';
 import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
 import { isKnownRootType, StepIndex } from './stepScanner';
 
@@ -147,9 +147,8 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
     const written = await writeCheckedStepRewrites(source, index, cached, after, sparse, 'calendars',
       read => matchesWrittenClock(index, cached, read, writtenAt));
     if (!written) return undefined;
-    const bytes = written.prepared.bytes;
-    const placed = new StepIndex({ ...written.index.data, bytes });
-    return await matchesPlacedPlanning(placed, bytes, before, after, written.prepared.literalCalendarIds, written.prepared.source.stepIds) ? written : undefined;
+    const placed = new StepIndex({ ...written.index.data, bytes: written.prepared.bytes });
+    return placedPlanningInOrder(placed, after, written.prepared.source.stepIds) ? written : undefined;
   }
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);

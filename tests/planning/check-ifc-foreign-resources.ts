@@ -15,7 +15,8 @@ import { settledAfterOpen } from './scanNaOpenen';
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { placedPlanningInOrder, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 const { applyResources, taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedResources } = await import('@/services/ifc/foreign/mergeResourceVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -138,15 +139,18 @@ for (const scenario of ['resource-tarief', 'resource-eerste-tarief', 'resource-s
   }
   const fast = await writeVerifiedResources(proven, cached, intent.edit, date);
   assert.equal(fast?.prepared.source.renameProof?.checked, 'resources', scenario);
+  const refusal = await provenOracleRefusal(proven, fast!.prepared);
+  assert.equal(refusal, undefined, `${scenario}: de opslagproef met de directe vergelijking: ${refusal}`);
   const actual = fast!.prepared.bytes, expected = guarded.bytes;
   const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
   if (scenario === 'toewijzing-tarief') {
     const written = decode.decode(actual);
     assert.equal(written.split('49.75').length, 2);
     const omitted = encode.encode(written.replace('49.75', '25'));
-    assert.equal(await matchesPlacedPlanning(actualIndex, actual, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds, 'resources'), true);
-    assert.equal(await matchesPlacedPlanning(scanForeignStep(omitted), omitted, opened, input, fast!.prepared.literalCalendarIds, fast!.prepared.source.stepIds, 'resources'), false,
-      'Het oude toewijzingstarief mag niet onder het nieuwe resource-bewijs staan.');
+    assert.equal(placedPlanningInOrder(actualIndex, input, fast!.prepared.source.stepIds), true);
+    assert.equal(await provenOracleRefusal(proven, fast!.prepared), undefined);
+    assert.ok(await provenOracleRefusal(proven, fast!.prepared, omitted),
+      'Het oude toewijzingstarief gaat niet door de opslagproef van het resource-bewijs.');
   }
   if (scenario === 'resource-eerste-tarief') {
     const sourceIndex = scanForeignStep(bytes);

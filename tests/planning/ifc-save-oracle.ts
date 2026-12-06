@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
-import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
-import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { proofCanWrite, proofCanWritePlanning, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
+import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { handleIfcSaveRequest, outputFromResult, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { MINUTE_MODEL_TIME_MODEL } from '@/services/ifc/ifcConstants';
 import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
 import { withWall } from './ifcEigenKern';
-import { applyEdit, cloneDomain, openForeign, ordinaryEdits, plannerEdits, type Domain, type EditKind } from './ifcMergeKern';
+import { applyEdit, cloneDomain, EditNotAppliedError, openForeign, ordinaryEdits, plannerEdits, type Domain, type EditKind } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 
 const reseed = installDeterminism();
@@ -70,20 +73,81 @@ async function prepareSource(source: IfcSource) {
   return { mirrors, opened };
 }
 
-async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>) {
+type SavedFirst = PreparedIfcWrite & { readonly candidate?: RenameIndex };
+
+async function save(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>,
+  proof: 'full' | 'any' = 'full'): Promise<SavedFirst> {
   const { mirrors, opened } = prepared;
   mirrors.sourceScans.set(document, opened);
-  const { response } = await handleIfcSaveRequest({
-    id: 3, job: { kind: 'merge', document, source, input: { ...input, writeMode: 'merge' }, checkRename: true, keepRenameCandidate: true },
-  }, mirrors);
+  const job = { kind: 'merge', document, source, input: { ...input, writeMode: 'merge' }, checkRename: true, keepRenameCandidate: true } as const;
+  const { response } = await handleIfcSaveRequest({ id: 3, job }, mirrors);
   if ('error' in response) {
     const cases = (response.error.data as { cases?: MergeNeedsPhase2Error['cases'] } | undefined)?.cases;
     if (response.error.type === 'MergeNeedsPhase2Error' && cases) throw new MergeNeedsPhase2Error(cases);
     throw new Error(`${response.error.type}: ${response.error.message}`);
   }
   assert('result' in response && response.result.kind === 'merge');
-  assert.equal(response.result.prepared.source.renameProof?.checked, 'full');
-  return response.result.prepared;
+  if (proof === 'full') assert.equal(response.result.prepared.source.renameProof?.checked, 'full');
+  const output = outputFromResult(job, response.result);
+  assert('prepared' in output && output.prepared);
+  return { ...output.prepared, candidate: response.result.candidate };
+}
+
+let secondRequest = 100;
+const secondOutcomes = new Map<string, number>();
+
+async function provenSecondSave(label: string, first: SavedFirst, next: Domain, mirrors: WorkerMirrors): Promise<string> {
+  const { candidate, source } = first;
+  const opened = source.opened;
+  console.log(`TWEEDE-START ${label}`);
+  const outcome = await (async () => {
+    if (!candidate || !opened) return 'geen-bewijs';
+    const input = { ...next, writeMode: 'merge' as const };
+    const intent = taskSaveIntent(opened, input);
+    const identity = { document, source, index: candidate, keepRenameCandidate: true as const };
+    const ask = async (body: Record<string, unknown>) =>
+      (await handleIfcSaveRequest({ id: ++secondRequest, ...body } as Parameters<typeof handleIfcSaveRequest>[0], mirrors)).response;
+    let response = intent && proofCanWrite(intent, candidate) ? await ask(intent.kind === 'rename' ? { rename: { ...identity, edit: intent.edit } }
+      : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+        : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
+          : intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
+            : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
+              : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
+                : { projectSettings: { ...identity, edit: intent.edit } }) : undefined;
+    let kind: string | undefined = intent?.kind;
+    if ((!response || !('result' in response)) && carriesPlanningStamp(source.bytes) && proofCanWritePlanning(candidate)) {
+      response = await ask({ planning: { ...identity, input } });
+      kind = 'planning';
+    }
+    if (response && 'error' in response) {
+      throw new Error(`Bewezen tweede opslag (${label}, ${kind}) geweigerd door de opslagproef: ${response.error.type}: ${response.error.message} ${JSON.stringify(response.error.data)}`);
+    }
+    if (response && 'result' in response) return `bewezen:${kind}`;
+    return intent ? `afgewezen:${intent.kind}` : 'geen-intentie';
+  })();
+  secondOutcomes.set(outcome, (secondOutcomes.get(outcome) ?? 0) + 1);
+  console.log(`TWEEDE ${label} ${outcome}`);
+  return outcome;
+}
+
+function secondEdits(d: Domain, seed: number, count: number) {
+  const candidates = [...plannerEdits(d, 2), ...ordinaryEdits(d)].filter(edit => edit.kind !== 'niets' && !edit.notApplicable);
+  const kinds = [...new Set(candidates.map(edit => edit.kind))];
+  return Array.from({ length: Math.min(count, kinds.length) }, (_, i) => {
+    const kind = kinds[(seed + i) % kinds.length];
+    const same = candidates.filter(edit => edit.kind === kind);
+    return same[(seed + i) % same.length];
+  });
+}
+
+async function secondSaves(label: string, first: SavedFirst, written: Domain, seed: number, count: number,
+  prepared: Awaited<ReturnType<typeof prepareSource>>) {
+  for (const edit of secondEdits(written, seed, count)) {
+    let next: Domain;
+    try { next = await applyEdit(edit, cloneDomain(written)); }
+    catch (error) { if (error instanceof EditNotAppliedError) continue; throw error; }
+    await provenSecondSave(`${label}:${edit.kind}:${edit.label}`, first, next, prepared.mirrors);
+  }
 }
 
 async function saveDeferred(input: Domain, source: IfcSource, prepared: Awaited<ReturnType<typeof prepareSource>>) {
@@ -154,7 +218,10 @@ async function generated({ seed, model: name, tasks, resources, forms, edits }: 
   }
   const prepared = await prepareSource(source);
   if (deferred) await saveDeferred(edited, source, prepared);
-  else await save(edited, source, prepared);
+  else {
+    const first = await save(edited, source, prepared);
+    await secondSaves(`zaad:${seed}`, first, edited, seed, Number(process.env.OPS_IFC_ORACLE_SECOND ?? 1), prepared);
+  }
 }
 
 const fingerprint = (error: unknown) => error instanceof MergeNeedsPhase2Error
@@ -207,7 +274,9 @@ async function regressions(deadline: number) {
       if (process.env.OPS_IFC_ORACLE_LEGACY_SEED && process.env.OPS_IFC_ORACLE_LEGACY_SEED !== `${file}:${index}`) continue;
       reseed(804);
       try {
-        await save(await applyEdit(edit, cloneDomain(opened)), opened.ifcSource, prepared);
+        const edited = await applyEdit(edit, cloneDomain(opened));
+        const first = await save(edited, opened.ifcSource, prepared);
+        if (process.env.OPS_IFC_ORACLE_SECOND_LEGACY === '1') await secondSaves(`bekend:${file}:${index}`, first, edited, index, 2, prepared);
         inspected++;
       } catch (error) {
         rejected++;
@@ -218,6 +287,52 @@ async function regressions(deadline: number) {
   assert(inspected + rejected > 0, 'Geen bekend IFC-opslaggeval uitgevoerd');
   assert.equal(rejected, 0, `${rejected} bekende IFC-opslaggevallen geweigerd, ${inspected} geslaagd`);
   console.log(`OK bekende IFC-opslaggevallen: ${inspected}`);
+}
+
+async function corpus(deadline: number) {
+  const root = new URL('../fixtures/ifc-foreign/', import.meta.url);
+  const files = [
+    ...readdirSync(root).filter(name => name.endsWith('.ifc')).map(name => new URL(name, root)),
+    ...readdirSync(new URL('council/', root)).filter(name => name.endsWith('.ifc')).map(name => new URL(`council/${name}`, root)),
+    ...readdirSync(new URL('./fixtures/oude-tags/', import.meta.url)).filter(name => name.endsWith('.ifc'))
+      .map(name => new URL(`./fixtures/oude-tags/${name}`, import.meta.url)),
+    ...readdirSync(new URL('./fixtures/', import.meta.url)).filter(name => name.endsWith('.ifc')).map(name => new URL(`./fixtures/${name}`, import.meta.url)),
+    ...readdirSync(new URL('../../public/examples/', import.meta.url)).filter(name => name.endsWith('.ifc'))
+      .map(name => new URL(`../../public/examples/${name}`, import.meta.url)),
+  ];
+  let firsts = 0, skipped = 0;
+  for (const url of files) {
+    const name = url.pathname.split('/').slice(-2).join('/');
+    let bytes = new Uint8Array(readFileSync(url));
+    let opened;
+    try {
+      opened = await openForeign(bytes);
+      if (!opened.ifcSource?.foreign) {
+        bytes = withWall(bytes);
+        opened = await openForeign(bytes);
+      }
+    } catch { skipped++; continue; }
+    if (!opened.ifcSource?.foreign) { skipped++; continue; }
+    const prepared = await prepareSource(opened.ifcSource);
+    const seen = new Set<EditKind>();
+    for (const edit of [...plannerEdits(opened, 3), ...ordinaryEdits(opened)]) {
+      if (edit.kind === 'niets' || edit.notApplicable || seen.has(edit.kind)) continue;
+      assert(performance.now() < deadline, 'Tijd voor de tweede opslag over het corpus verstreken');
+      seen.add(edit.kind);
+      reseed(804);
+      let edited: Domain, first: SavedFirst;
+      try {
+        edited = await applyEdit(edit, cloneDomain(opened));
+        first = await save(edited, opened.ifcSource, prepared, 'any');
+      } catch (error) {
+        if (error instanceof EditNotAppliedError || error instanceof MergeNeedsPhase2Error) continue;
+        throw new Error(`Corpus ${name} ${edit.kind}: ${String(error)}`);
+      }
+      firsts++;
+      await secondSaves(`corpus:${name}:${edit.kind}`, first, edited, firsts, Number(process.env.OPS_IFC_ORACLE_CORPUS_SECOND ?? 4), prepared);
+    }
+  }
+  console.log(`OK tweede opslag over het corpus: ${firsts} eerste opslagen, ${skipped} bestanden zonder vreemd deel of onleesbaar`);
 }
 
 assert(globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__, 'De IFC-opslagproef moet aanstaan');
@@ -232,6 +347,7 @@ if (replay) {
     await generated({ seed: 804, model: models[0], tasks: 8, resources: 0, forms: [], edits: 1 }, true);
   }
   if (process.env.OPS_IFC_ORACLE_SKIP_LEGACY !== '1') await regressions(deadline);
+  if (process.env.OPS_IFC_ORACLE_CORPUS === '1') await corpus(deadline);
   const count = process.env.OPS_IFC_ORACLE_LEGACY_SEED ? 0 : Number(process.env.OPS_IFC_ORACLE_CASES ?? 6);
   for (let n = 0; n < count; n++) {
     assert(performance.now() < deadline, `Tijd voor de IFC-opslagproef verstreken na ${n} van ${count} zaden`);
@@ -244,5 +360,6 @@ if (replay) {
     }
   }
   console.log(`OK gegenereerde IFC-opslaggevallen: ${count}`);
+  console.log(`OK bewezen tweede opslagen: ${JSON.stringify(Object.fromEntries([...secondOutcomes].sort()))}`);
 }
 checkVoltooid();

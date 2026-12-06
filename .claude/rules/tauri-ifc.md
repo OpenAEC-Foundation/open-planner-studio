@@ -367,13 +367,9 @@ verdeling) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStruct
 mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of structuurindeling,
 eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
 uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
-schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
-planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNESTS onder werkschema en taak staan in de bedoelde
-volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
-planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code en van de relaties op volgorde
-(GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om; bij `resources` ook de resources op
-volgorde en per taak de toewijzingen op volgorde, alle velden, zonder het toewijzings-id dat de lezer opnieuw afleidt; op hun
-werkelijke waarde: een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum). Bij `resources` houden
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking. De taakstructuur projecteert alleen de geraakte
+rijen (`projectSparseTaskStructure`), ook de kalenderrij (`taskctrl_<kalender>`, IFCRELASSIGNSTOCONTROL) van een
+resourcekalender waarvan de taken of hun volgorde veranderden; kan dat niet, dan de volledige projectie. Bij `resources` houden
 de herschreven eigen property sets, hun relaties, ploegnesten en toewijzingsrijen de GlobalId van hun bronrij (de rolkaart
 van het bewijs). De bewerking `resources` draagt de volgorde van resources en toewijzingen mee: een nieuwe of verplaatste rij
 reist met de id van haar voorganger in de lijst van de planner (`placed`; de rest blijft op zijn plek, de langste stijgende
@@ -382,7 +378,54 @@ Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCREL
 (`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
 bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
-dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
+dan weigert het bewijs vóór het herstel de kandidaat krijgt. **Wat de bewezen routes in productie toetsen en
+wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen routes; #804 `perf/804-bewijs-snel`). In
+productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
+`placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,
+de verwijzingen van bewaarde stukken, werkplan, werkschema en klok, gemengde en gesplitste indelingen), de slotcontroles van
+de slotroutes (`writeCheckedStepRewrites`) en de drie volgordegaranties van `placedPlanningInOrder`: de nesting
+(`nestedInOrder`: de leden van de enige IFCRELNESTS onder werkschema en elke taak staan in de volgorde van het domein; een
+hoofdtaak in een tweede werkschema hoort niet in de eigen nest) en de relaties (`sequencesInOrder`: de IFCRELSEQUENCE-rijen
+staan in de volgorde van `sequences`, elk met de GlobalId van het domein, voorganger- en opvolgertaak, het type, en een
+vertraging als en alleen als het domein er een schrijft, met de soort duur en ratio of duur zoals de writer kiest; het aantal
+relaties tussen planningstaken is precies dat van het domein) en de toewijzingen (`assignmentsInOrder`: per taak, in de
+volgorde waarin de taken voor het eerst in `assignments` staan, dezelfde resources in dezelfde volgorde als het domein, zoals
+de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert). Vóór elke bewezen soort zet de
+worker het geopende domein van de bron op de precisie die het bestand vastlegt (`openedAtFileDayPrecision` in
+`verifiedEditSource`): een duur van meer dan 6 decimalen (bijvoorbeeld 2.3333333333333335 plus een dag) staat na een opslag
+als dagmaat van 6 decimalen in het bestand, zoals de gewone writer hem schrijft en leest; de bewezen soort rekent dan met
+die waarde. Een taak waarvan elke dagmaat al op die precisie staat, blijft hetzelfde object (geen kopie van het domein). Alleen een dagmaat die ook afgerond niet gelijk is, weigert de bron; dan gaat de bewaakte merge. Alleen in het orakel (`__OPS_IFC_FIRST_SAVE_ORACLE__`:
+`tests/planning` en `vite serve`, niet in de productiebouw): `checkProvenMergeOutput` in `ifcSaveProtocol.ts`, na elke
+bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
+`planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
+kinderen en WBS-code en van de relaties, een directe vergelijking van de waarden buiten de writer om (`directValueDifference`:
+de resources op volgorde, per taak de toewijzingen op volgorde zonder het toewijzings-id dat de lezer opnieuw afleidt, beide op hun werkelijke waarde (een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum), de projectkalender, de resourcekalenders op id (hun volgorde na heropenen is die van de writer, zoals de canon), het project en de taken, de drie dagmaten van een taak op de precisie van hun record),
+de planningcanon en de ongewijzigde getallen. De canon schrijft beide kanten met dezelfde emitter en ziet daarom een
+emitter die een waarde verkeerd schrijft (een tarief van 91.25 als 90) niet; de directe vergelijking wel. Een fout daar is een fout van de
+opslag, geen terugval. Wat productie daardoor niet ziet: een emitter die de juiste structuur in de juiste volgorde schrijft,
+maar een andere waarde (een naam, een duur, een tarief, een werktijd); dat bewaken het orakel in `tests/planning` en de
+CI-job `ifc-save-oracle` (gegenereerde plannen, de bekende gevallen en het corpus, elk met een bewezen tweede opslag).
+Elke bewezen soort verwijst eerst naar de openingsscan die de mergeworker al vasthoudt (`opening`, `openingSha256`,
+`openingSchemaName`, alleen als de client dezelfde worker (`generation`) verwacht), zodat bron en index niet opnieuw
+gekopieerd worden. Kent de worker die scan niet (ander id, andere SHA-256 of ander schema), dan antwoordt hij
+`identityMissing` en stuurt de client dezelfde soort één keer met de volledige bron en index; een weigering van de soort zelf gaat zonder tweede poging naar de volgende route. Na een bewezen soort met kandidaat
+(`keepRenameCandidate`) voor het actieve document houdt de mergeworker die kandidaat vast onder een nieuw id (`retain`,
+`provenCandidates` in `WorkerMirrors`, hooguit één per document; de openingsscan van dat document vervalt dan) en stopt hij
+niet na zijn antwoord. Hij stuurt dan geen kandidaat terug maar alleen welke soorten zij kan schrijven (`held`), zodat de
+kopie van de index buiten de gemeten opslag valt: na het bevestigen (`finishRename` met bron) vraagt de client haar op een
+rustig moment op (`copyCandidate`, in de wachtrij van de worker). Een inactief document krijgt de volledige kandidaat zoals
+voorheen. De volgende opslag verwijst naar het id, alleen als document, SHA-256, schema en `generation` gelijk zijn; anders
+`identityMissing` en de volledige aanvraag met de gekopieerde index, zodat een andere of oudere kandidaat nooit de basis is.
+Stopt de worker vóór de kopie, dan rekent de volgende opslag de bewaakte merge, met dezelfde bytes. De client geeft de
+kandidaat vrij (`forgetSourceScan`, en stopt de worker als niets anders hem nodig heeft en de rij leeg is) bij annuleren
+(`finishRename` zonder bron), vergeten, sluiten, vervangen, uitzetten van de vlag, een tabbladwissel (`activate` vanuit
+`saveWorkerBase.ts`: eerst de kopie, dan de vrijgave) en het stoppen van de worker; de worker stopt verder alleen na een
+bewaakte merge, en kopieert vóór dat stoppen elke vastgehouden kandidaat. De transport kent één openstaand verzoek: de kopie
+wacht op een lopende openingsbinding, een binding wacht op een lopende kopie, en een wachtende kopie houdt de openingsscan niet
+tegen. Met de flag uit draait geen merge en verandert de levensduur niet. Proeven: `heldCandidateSaves` in
+`check-ifc-foreign-modelopslag.ts` en de AutoSave-gevallen in `check-ifc-foreign-taaknaam.ts`. Proeven: `check-ifc-bewijs-productie.ts` (gebundeld zonder orakel via `tests/planning/ifc-production-checks.txt`: elke
+volgordemutatie weigert in `placeVerifiedOwnedRows`) en `provenOracleRefusal` in de checks per soort. Lukt het niet, dan
+rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
