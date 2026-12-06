@@ -178,6 +178,36 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
   } finally { stopActivation(); worker.dispose(); }
 }
 
+for (const scenario of ['gebruikte achter ongebruikte', 'ongebruikte vooraan'] as const) {
+  reseed(804);
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
+  const before = store.getState(), source = before.ifcSource!;
+  const calendar = before.calendars.find(candidate => candidate.name === extra.name)!;
+  const added = { ...calendar, id: 'volgorde-kalender', name: 'Volgordekalender', workStartHour: calendar.workStartHour + 1 };
+  const modified = scenario === 'gebruikte achter ongebruikte' ? [...before.calendars, added]
+    : before.calendars.flatMap(value => value === calendar ? [added, value] : [value]);
+  assert.equal(before.commitCalendarLibrary(modified, before.project.calendarId), true);
+  store.getState().updateResource(before.resources[0].id, { calendarId: scenario === 'gebruikte achter ongebruikte' ? added.id : calendar.id });
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const library = (value: { project: { calendarId: string }; resourceCalendars?: { id: string; name: string }[] }) =>
+    (value.resourceCalendars ?? []).filter(cal => cal.id !== value.project.calendarId).map(cal => cal.name);
+  const wanted = library(input);
+  assert.deepEqual(wanted.slice(-2), scenario === 'gebruikte achter ongebruikte' ? [extra.name, added.name] : [added.name, extra.name], scenario);
+  const guarded = await prepareIfcWrite(input, source);
+  assert.deepEqual(library(await readIfcBytes(guarded.bytes)), wanted, `${scenario}: bewaakte samenvoeging houdt de bibliotheekvolgorde`);
+  const intent = taskSaveIntent(source.opened!, input);
+  assert.ok(intent?.kind === 'calendars', `${scenario}: kalenderbewerking`);
+  const provedSource = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
+  const fast = await writeVerifiedCalendars(provedSource, nativeRenameIndex(source)!, intent.edit, date);
+  assert.equal(fast?.prepared.source.renameProof?.checked, 'calendars', `${scenario}: kalenderbewijs`);
+  assert.deepEqual(library(await readIfcBytes(fast.prepared.bytes)), wanted, `${scenario}: kalenderbewijs houdt de bibliotheekvolgorde`);
+  assert.equal(await provenOracleRefusal(provedSource, fast.prepared), undefined, `${scenario}: opslagproef`);
+  console.log(`OK kalender volgorde ${scenario}: bewaakte samenvoeging en kalenderbewijs heropenen de bibliotheek in de volgorde van de planner`);
+}
+
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-kalenders-'));
 const filepath = join(directory, 'kalender.ifc');
 const ipc = installNodeFileIpc({ appDataDir: directory });

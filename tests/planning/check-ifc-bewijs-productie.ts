@@ -22,10 +22,10 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { ifcObjectSeed, writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { applyRelations, taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { applyCalendars, applyRelations, taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { projectRelationRange } = await import('@/services/ifc/foreign/mergeRelationProjection');
 const { clockRewrites } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
-const { placeVerifiedOwnedRows } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
+const { placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { placedPlanningInOrder, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
@@ -123,6 +123,42 @@ for (const [name, input] of mutations) {
   assert.equal(placedPlanningInOrder(written, input, placed.prepared.source.stepIds), false, `${name}: de indexcontrole ziet het verschil`);
   assert.equal(await place(input), undefined, `${name}: de productieroute weigert de geplaatste rijen`);
   console.log(`OK productie: ${name} geweigerd zonder orakel`);
+}
+
+{
+  const library = [{ ...data.calendar, id: 'eerste-kalender', name: 'Eerste kalender' }, { ...data.calendar, id: 'tweede-kalender', name: 'Tweede kalender' }];
+  const libraryNative = writeIFCWithChoices({ ...data, resourceCalendars: library }, new Date(date.getTime() - 3_600_000)).content;
+  const libraryRelation = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${/^#(\d+)=IFCTASK\(/m.exec(libraryNative)![1]}),$,#${/^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(libraryNative)![1]});\n`;
+  const libraryBytes = encode.encode(libraryNative.replace(/ENDSEC;\nEND-ISO/, libraryRelation + 'ENDSEC;\nEND-ISO'));
+  reseed(804);
+  const { store: calendarStore } = createAppStoreContext();
+  calendarStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  await calendarStore.getState().openOpenedFile({ name: 'kalendervolgorde.ifc', content: '', bytes: libraryBytes, ref: null });
+  await settledAfterOpen(calendarStore);
+  const calendarSource = calendarStore.getState().ifcSource!, calendarOpened = calendarSource.opened!;
+  const calendarCached = nativeRenameIndex(calendarSource)!;
+  const first = calendarStore.getState().calendars.find(calendar => calendar.name === library[0].name)!;
+  calendarStore.getState().updateCalendar(first.id, { workStartHour: first.workStartHour + 1 });
+  const calendarIntent = taskSaveIntent(calendarOpened, buildWriteIFCInput(calendarStore.getState(), 'merge'));
+  assert.ok(calendarIntent?.kind === 'calendars');
+  const calendarAfter = applyCalendars(calendarOpened, calendarIntent.edit)!;
+  assert.deepEqual((calendarAfter.resourceCalendars ?? []).filter(calendar => calendar.id !== calendarAfter.project.calendarId)
+    .map(calendar => calendar.name), library.map(calendar => calendar.name));
+  const calendarProven = { ...calendarSource, renameProof: { version: 1, sha256: calendarSource.sha256, checked: 'full' } } as const;
+  const calendarIndex = new StepIndex({ ...calendarCached.data, bytes: calendarSource.bytes });
+  const ownedProjection = projectOwnedInput(calendarProven, calendarCached, calendarCached.taskStructure!, calendarIndex, calendarAfter,
+    { properties: new Map(), taskIds: new Set() }, date)!;
+  assert.ok(ownedProjection);
+  const placeCalendars = (input: WriteIFCInput) => placeVerifiedOwnedRows(calendarProven, calendarCached, calendarIndex, input, ownedProjection, 'calendars', false);
+  const calendarPlaced = await placeCalendars(calendarAfter);
+  assert.equal(calendarPlaced?.prepared.source.renameProof?.checked, 'calendars', 'De juiste uitvoer houdt het kalenderbewijs.');
+  const calendarWritten = scanForeignStep(calendarPlaced.prepared.bytes);
+  const swapped = { ...calendarAfter, resourceCalendars: [...(calendarAfter.resourceCalendars ?? [])].reverse() };
+  assert.equal(placedPlanningInOrder(calendarWritten, calendarAfter, calendarPlaced.prepared.source.stepIds), true);
+  assert.equal(placedPlanningInOrder(calendarWritten, swapped, calendarPlaced.prepared.source.stepIds), false,
+    'kalendervolgorde: de indexcontrole ziet het verschil');
+  assert.equal(await placeCalendars(swapped), undefined, 'kalendervolgorde: de productieroute weigert de geplaatste rijen');
+  console.log('OK productie: kalendervolgorde geweigerd zonder orakel');
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-bewijs-productie-'));

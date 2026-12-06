@@ -339,8 +339,7 @@ function canon(r: ImportResult): Any {
   return {
     project: canonize(PROJECT_CANON, r.project, k),
     calendar: canonize(CALENDAR_CANON, r.calendar, k),
-    resourceCalendars: (r.resourceCalendars ?? []).map(c => canonize(CALENDAR_CANON, c, k))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    resourceCalendars: (r.resourceCalendars ?? []).map(c => canonize(CALENDAR_CANON, c, k)),
     tasks: [...r.tasks].sort((a, b) => a.wbsCode.localeCompare(b.wbsCode)).map(t => canonize(TASK_CANON, t, k)),
     sequences: [...r.sequences].map(s => canonize(SEQUENCE_CANON, s, k))
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
@@ -1766,6 +1765,20 @@ for (const schema of IFC_SCHEMAS) {
     const written = writeIFC(input);
     assert(JSON.stringify(calendarValues(readIFC(renumber(written)))) === JSON.stringify(calendarValues(readIFC(written))),
       `112: Unicode/quotes/reftekst en banden ${JSON.stringify(bands)} blijven behouden`);
+  }
+}
+
+{
+  const library = (fixture.resourceCalendars ?? []).filter(c => c.id !== fixture.project.calendarId);
+  const unused = { ...library[0], id: 'ongebruikte-kalender', name: 'Ongebruikte kalender', workStartHour: 6 };
+  const orders: Record<string, WorkCalendar[]> = {
+    vooraan: [unused, ...library], midden: [library[0], unused, ...library.slice(1)], achteraan: [...library, unused],
+    omgekeerd: [...library].reverse(),
+  };
+  for (const [label, order] of Object.entries(orders)) {
+    const read = readIFC(writeIFC({ ...fixture, resourceCalendars: [fixture.calendar, ...order] }));
+    const names = (read.resourceCalendars ?? []).map(c => c.name).join(' | ');
+    assert(names === order.map(c => c.name).join(' | '), `(2910) bibliotheekvolgorde ${label} blijft na opslaan en heropenen: ${names}`);
   }
 }
 

@@ -3115,7 +3115,6 @@ function extractCalendarLibrary(
   const projectCalendarEntity = entities.find(e => e.type === 'IFCWORKCALENDAR');
   const usedIdsWithoutGuid = new Set<string>([DEFAULT_CALENDAR_ID]);
   const resourceById = new Map(resources.map(r => [r.id, r]));
-  const calendars: WorkCalendar[] = [];
   const calByStepId = new Map<string, WorkCalendar>();
   const idByGuid = new Map<string, string>();
 
@@ -3132,7 +3131,6 @@ function extractCalendarLibrary(
       cal = buildCalendarFromEntity(controlEntity, entityMap, entities);
       cal.id = stableIdFromGuid('cal', 'rescal', controlEntity.id, ifcSlotText(controlEntity.args[0]), usedIdsWithoutGuid, guidLog, stepLog);
       calByStepId.set(controlRef, cal);
-      calendars.push(cal);
       idByGuid.set(stripQuotes(controlEntity.args[CALENDAR_SLOT.globalId] || ''), cal.id);
     }
 
@@ -3152,10 +3150,17 @@ function extractCalendarLibrary(
     }
   }
 
+  const calendars: WorkCalendar[] = [], listed = new Set<string>();
   for (const ce of entities) {
     if (ce.type !== 'IFCWORKCALENDAR') continue;
     if (projectCalendarEntity && ce.id === projectCalendarEntity.id) continue;
-    if (calByStepId.has(ce.id)) continue;
+    if (listed.has(ce.id)) continue;
+    listed.add(ce.id);
+    const used = calByStepId.get(ce.id);
+    if (used) {
+      calendars.push(used);
+      continue;
+    }
     const cal = buildCalendarFromEntity(ce, entityMap, entities);
     cal.id = stableIdFromGuid('cal', 'rescal', ce.id, ifcSlotText(ce.args[0]), usedIdsWithoutGuid, guidLog, stepLog);
     calByStepId.set(ce.id, cal);
