@@ -121,8 +121,9 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     const head = keptHead(after, stays.flat().map(m => m.object.id));
     const last = head.size > tails.reduce((n, t) => n + t.size, 0);
     stays.forEach((stay, k) => { for (const m of stay) if (!(last ? head : tails[k]).has(m.object.id)) away.add(m.chunk); });
-    if (kept.length === 0) return { away };
-    return { away, ownBetween: last ? { after: kept[kept.length - 1].relation, before: index.count } : { after: -1, before: kept[0].relation } };
+    const holding = kept.filter((_, k) => stays[k].some(m => (last ? head : tails[k]).has(m.object.id)));
+    if (holding.length === 0) return { away };
+    return { away, ownBetween: last ? { after: holding[holding.length - 1].relation, before: index.count } : { after: -1, before: holding[0].relation } };
   }
   function unchangedPlace(kept: readonly { relation: number; group: readonly { chunk: number; object: DomainObject }[] }[], own: readonly number[],
     after: readonly string[]): ProcessPlan {

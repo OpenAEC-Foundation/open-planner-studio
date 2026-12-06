@@ -1724,20 +1724,22 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
   for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
   const first = new Map<number, number>();
   for (const [c, g] of kept) if (c < (first.get(g) ?? Infinity)) first.set(g, c);
-  const groupOf = new Map<OutLine, number>();
+  const groupOf = new Map<OutLine, number>(), linesOf = new Map<number, OutLine[]>();
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const g = task === undefined ? undefined : rank.get(task);
-    if (g !== undefined) groupOf.set(line, g);
+    if (g === undefined) continue;
+    groupOf.set(line, g);
+    const lines = linesOf.get(g);
+    if (lines) lines.push(line); else linesOf.set(g, [line]);
   }
   const at = new Map<OutLine, number>();
   let earlier = -Infinity;
-  const groups = [...new Set([...first.keys(), ...groupOf.values()])].sort((a, b) => a - b);
+  const groups = [...new Set([...first.keys(), ...linesOf.keys()])].sort((a, b) => a - b);
   for (const g of groups) {
     const bounds = between.get(g) ?? { after: -1, before: index.count };
     const lower = Math.max(bounds.after, earlier);
-    for (const [line, h] of groupOf) {
-      if (h !== g) continue;
+    for (const line of linesOf.get(g) ?? []) {
       const place = insertAt - 0.5 > lower && insertAt < bounds.before ? insertAt - 0.5
         : lower >= 0 && lower < bounds.before ? Math.floor(lower) + 0.5 : bounds.before - 0.5;
       at.set(line, place);

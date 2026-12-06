@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { classify } from '@/services/ifc/foreign/classify';
+import { assignmentBindingProblems } from '@/services/ifc/foreign/departures';
+import { checkMergeOutput, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import type { AppState } from '@/state/appStoreFactory';
 import type { ResourceAssignment } from '@/types/resource';
 import { loadStore, openInStore, storeEdit } from './ifcAppRoute';
@@ -264,7 +268,7 @@ async function secondCarpenter(label: string, variant: { own146?: string; extra?
     s.updateTask(s.tasks.find(t => t.name === 'Set up site')!.id, { description: 'Hekken en keet plaatsen' });
   });
   const result = await tryMerge(edited, o.ifcSource!);
-  return { result, KEPT9001, units, quantityUnits };
+  return { result, KEPT9001, units, quantityUnits, opened: o, edited };
 }
 
 async function secondCarpenterWritten(label: string, variant: Parameters<typeof secondCarpenter>[1], want: string[]) {
@@ -304,6 +308,16 @@ await secondCarpenterWritten(`${SECOND}, en een gemengde relatie #9004 van Build
   extra: ["#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);"],
   wallProps: ["IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"],
 }, ['Carpenters 2', 'Carpenters 0.5']);
+
+const taskId = (s: AppState, name: string) => s.tasks.find(t => t.name === name)!.id;
+const resourceId = (s: AppState, name: string) => s.resources.find(r => r.name === name)!.id;
+const assignmentOf = (s: AppState, task: string, resource: string) =>
+  s.assignments.find(a => a.taskId === taskId(s, task) && a.resourceId === resourceId(s, resource))!;
+const unitsOf = (d: Domain, name: string) => {
+  const task = d.tasks.find(t => t.name === name)!;
+  return d.assignments.filter(a => a.taskId === task.id).map(a => `${d.resources.find(r => r.id === a.resourceId)!.name} ${a.unitsPerDay}`);
+};
+const lineIn = (text: string, id: number) => text.match(new RegExp(`^#${id}=.*$`, 'm'))?.[0];
 
 function boundEntries(bytes: Uint8Array, relations: readonly number[]): Record<string, string> {
   const text = new TextDecoder().decode(bytes);
@@ -348,10 +362,10 @@ function boundEntries(bytes: Uint8Array, relations: readonly number[]): Record<s
     return text.replace(found[0], `#${prop}=IFCPROPERTYSINGLEVALUE('${found[1]}#${n}'`);
   };
   const others = {
-    eerder: { line: "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9004Masonry',#6,$,$,(#113,#354),$,#63,$);", task: 'Build masonry walls',
+    eerder: { line: "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9004Masonry',#6,$,$,(#113,#354),$,#63,$);", task: 'Build masonry walls', resource: 'Tilers',
       set: sets.wall, prop: (front: boolean) => `#9014=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#${front ? 0 : 2}',$,IFCTEXT('4|UNIFORM'),$);`,
       shift: [[152, 1], [153, 2]] as const },
-    later: { line: "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9004Tiling0',#6,$,$,(#112,#354),$,#75,$);", task: 'Tiling',
+    later: { line: "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9004Tiling0',#6,$,$,(#112,#354),$,#75,$);", task: 'Tiling', resource: 'Plasterers',
       set: sets.tiling, prop: (front: boolean) => `#9014=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#${front ? 0 : 1}',$,IFCTEXT('3|UNIFORM'),$);`,
       shift: [[168, 1]] as const },
   };
@@ -392,20 +406,154 @@ function boundEntries(bytes: Uint8Array, relations: readonly number[]): Record<s
     const o = await openForeign(source);
     eq(`${label}: wat de planner bij openen op het dak ziet`, units(o, 'Install roof structure'),
       layout.plaster ? ['Plasterers 3', 'Carpenters 2', 'Carpenters 0.5'] : ['Carpenters 2', 'Carpenters 0.5']);
+    const roof = 'Install roof structure';
+    const replaced = (task: string, from: string, to?: string) => (s: AppState) => {
+      s.unassignResource(assignmentOf(s, task, from).id);
+      if (to) s.assignResource(taskId(s, task), resourceId(s, to), 1);
+    };
+    const changes: { name: string; edit: (s: AppState) => void; refused?: string[] }[] = [
+      { name: 'alleen de omschrijving van Set up site gewijzigd', edit: (s) => { s.updateTask(taskId(s, 'Set up site'), { description: 'Hekken en keet plaatsen' }); } },
+      { name: 'op het dak de eerste Carpenters vervangen door Bricklayers', edit: replaced(roof, 'Carpenters', 'Bricklayers') },
+      { name: 'op het dak de eerste Carpenters gewist', edit: replaced(roof, 'Carpenters') },
+      { name: 'op het dak Bricklayers erbij', edit: (s) => { s.assignResource(taskId(s, roof), resourceId(s, 'Bricklayers'), 1); }, refused: ['gemengde-relatie'] },
+      { name: `op ${other.task} ${other.resource} vervangen door Painters`, edit: replaced(other.task, other.resource, 'Painters') },
+      { name: `op ${other.task} ${other.resource} gewist`, edit: replaced(other.task, other.resource) },
+      { name: `op ${other.task} Painters erbij`, edit: (s) => { s.assignResource(taskId(s, other.task), resourceId(s, 'Painters'), 1); } },
+    ];
+    for (const [k, change] of changes.entries()) {
+      const at = `${label}, ${change.name}`;
+      const edited: Domain = await storeEdit(cloneDomain(o), change.edit);
+      if (k > 0) consistent(at, edited);
+      const result = await tryMerge(edited, o.ifcSource!);
+      if (change.refused) {
+        eq(`${at}: de merge weigert met een genoemde reden`, result.ok ? 'geschreven' : result.kinds, change.refused);
+        continue;
+      }
+      eq(`${at}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+      if (!result.ok) continue;
+      const written = new TextDecoder().decode(result.bytes);
+      const after = boundEntries(result.bytes, kept);
+      if (k === 0) {
+        eq(`${at}: de bewaarde relaties blijven bytegelijk`, kept.map(id => lineIn(written, id)), kept.map(id => lineIn(text, id)));
+        eq(`${at}: elke bewaarde relatie draagt na opslaan dezelfde toewijzing`, after, bound);
+      } else {
+        eq(`${at}: elk lid dat in een bewaarde relatie blijft, draagt na opslaan dezelfde toewijzing`,
+          after, Object.fromEntries(Object.keys(after).map(key => [key, bound[key] ?? 'nieuw in de relatie'])));
+      }
+      const reopened = await openForeign(result.bytes);
+      for (const name of [roof, other.task]) {
+        eq(`${at}: na heropenen ${name} met dezelfde toewijzingen in dezelfde volgorde`, unitsOf(reopened, name), unitsOf(edited, name));
+      }
+    }
+  }
+  {
+    const other = others.eerder;
+    const label = `merge-route (flag aan, eigen-plus-model.ifc, ${other.task} met #9004 bewaard vóór het eigen blok): ${other.resource} naar Painting en terug, dus achteraan`;
+    let text = extend(MODEL, other.set, [9014, ...other.shift.map(([prop]) => prop)]);
+    for (const [prop, n] of other.shift) text = renumber(text, prop, n);
+    text = text.replace(/^DATA;$/m, `DATA;\n${other.line}`);
+    text = text.replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => `${other.prop(true)}\nENDSEC;${tail}`);
+    const source = new TextEncoder().encode(text);
+    const o = await openForeign(source);
+    eq(`${label}: wat de planner bij openen ziet`, unitsOf(o, other.task), ['Tilers 4', 'Masonry crew 1', 'Bricklayers 2']);
     const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
-      s.updateTask(s.tasks.find(t => t.name === 'Set up site')!.id, { description: 'Hekken en keet plaatsen' });
+      const tilers = assignmentOf(s, other.task, other.resource).id;
+      s.moveAssignment(tilers, taskId(s, 'Painting'));
+      s.moveAssignment(tilers, taskId(s, other.task));
     });
+    consistent(label, edited);
+    eq(`${label}: wat de planner ziet`, unitsOf(edited, other.task), ['Masonry crew 1', 'Bricklayers 2', 'Tilers 4']);
     const result = await tryMerge(edited, o.ifcSource!);
     eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
-    if (!result.ok) continue;
-    const written = new TextDecoder().decode(result.bytes);
-    eq(`${label}: de bewaarde relaties blijven bytegelijk`, kept.map(id => written.match(new RegExp(`^#${id}=.*$`, 'm'))?.[0]),
-      kept.map(id => text.match(new RegExp(`^#${id}=.*$`, 'm'))?.[0]));
-    eq(`${label}: elke bewaarde relatie draagt na opslaan dezelfde toewijzing`, boundEntries(result.bytes, kept), bound);
-    const reopened = await openForeign(result.bytes);
-    for (const name of ['Install roof structure', other.task]) {
-      eq(`${label}: na heropenen ${name} met dezelfde toewijzingen in dezelfde volgorde`, units(reopened, name), units(o, name));
+    if (result.ok) {
+      const written = new TextDecoder().decode(result.bytes);
+      eq(`${label}: #9004 blijft bytegelijk`, lineIn(written, 9004), other.line);
+      eq(`${label}: #9004 draagt na opslaan dezelfde toewijzing`, boundEntries(result.bytes, [9004]), boundEntries(source, [9004]));
+      const relations = [...written.matchAll(/^#(\d+)=IFCRELASSIGNSTOPROCESS\([^;]*,#63,[^,;]*\);$/gm)].map(m => Number(m[1]));
+      eq(`${label}: de eigen relatie van ${other.task} staat vóór #9004`, relations.indexOf(9004), relations.length - 1);
+      const reopened = await openForeign(result.bytes);
+      eq(`${label}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(reopened, other.task), unitsOf(edited, other.task));
     }
+  }
+}
+
+async function writtenWith(label: string, source: Uint8Array, edit: (s: AppState) => void, unchanged: readonly number[], tasks: readonly string[]) {
+  const o = await openForeign(source);
+  const edited: Domain = await storeEdit(cloneDomain(o), edit);
+  consistent(label, edited);
+  const result = await tryMerge(edited, o.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+  if (!result.ok) return;
+  const before = new TextDecoder().decode(source), written = new TextDecoder().decode(result.bytes);
+  eq(`${label}: ${unchanged.map(id => `#${id}`).join(' en ')} blijven bytegelijk`, unchanged.map(id => lineIn(written, id)), unchanged.map(id => lineIn(before, id)));
+  const held = Object.entries(boundEntries(source, unchanged)).filter(([, entry]) => entry !== 'geen');
+  const now = boundEntries(result.bytes, unchanged);
+  eq(`${label}: die relaties dragen na opslaan dezelfde toewijzing`, held.map(([key]) => [key, now[key]]), held);
+  const reopened = await openForeign(result.bytes);
+  for (const name of tasks) eq(`${label}: na heropenen ${name} met dezelfde toewijzingen in dezelfde volgorde`, unitsOf(reopened, name), unitsOf(edited, name));
+}
+
+{
+  const MODEL = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  const mixed: [string, string][] = [
+    ["#150=IFCRELASSIGNSTOPROCESS('0w6XCAzuS7w$xlYl_2Jydq',#6,$,$,(#113),$,#75,$);", "#150=IFCRELASSIGNSTOPROCESS('0Rv1620MixedTiling0001',#6,$,$,(#113,#354),$,#75,$);"],
+    ["#151=IFCRELASSIGNSTOPROCESS('2WL3GjdWAW4CZCtpKa7gjC',#6,$,$,(#114),$,#77,$);", "#151=IFCRELASSIGNSTOPROCESS('0Rv1620MixedPainting01',#6,$,$,(#114,#354),$,#77,$);"],
+  ];
+  let text = MODEL;
+  for (const [from, to] of mixed) {
+    if (!text.includes(from)) throw new Error(`eigen-plus-model.ifc: ${from.slice(0, 5)} is veranderd`);
+    text = text.replace(from, to);
+  }
+  const source = new TextEncoder().encode(text);
+  const at = 'merge-route (flag aan, eigen-plus-model.ifc met #150 van Tiling en #151 van Painting gemengd)';
+  await writtenWith(`${at}: op Tiling Tilers vervangen door Bricklayers`, source, (s) => {
+    s.unassignResource(assignmentOf(s, 'Tiling', 'Tilers').id);
+    s.assignResource(taskId(s, 'Tiling'), resourceId(s, 'Bricklayers'), 1);
+  }, [151], ['Tiling', 'Painting']);
+  await writtenWith(`${at}: Tilers van Tiling naar Set up site, en op Tiling Bricklayers erbij`, source, (s) => {
+    s.moveAssignment(assignmentOf(s, 'Tiling', 'Tilers').id, taskId(s, 'Set up site'));
+    s.assignResource(taskId(s, 'Tiling'), resourceId(s, 'Bricklayers'), 1);
+  }, [151], ['Set up site', 'Tiling', 'Painting']);
+}
+
+{
+  const B4D = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8');
+  const source = new TextEncoder().encode(B4D.replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) =>
+    `#9100=IFCRELASSIGNSTOPROCESS('0Rv1620BonsaiWandB0001',#119,$,$,(#118,#61),$,#108,$);\nENDSEC;${tail}`));
+  await writtenWith('merge-route (flag aan, bonsai-4d.ifc met een tweede Bonsai-relatie #9100 van Wand B): op Wand A Metselploeg vervangen door een nieuwe ploeg', source, (s) => {
+    s.unassignResource(assignmentOf(s, 'Wand A bouwen', 'Metselploeg').id);
+    s.assignResource(taskId(s, 'Wand A bouwen'), s.addResource({ name: 'Nieuwe ploeg', ...LABOR }), 1);
+  }, [9100], ['Wand A bouwen', 'Wand B bouwen']);
+}
+
+{
+  const label = `${SECOND}, en een gemengde relatie #9004 van Build masonry walls na #9001, de eigen relatie van het dak in de uitvoer naar achter #9004 geschoven`;
+  const { result, opened, edited } = await secondCarpenter(label, {
+    extra: ["#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);"],
+    wallProps: ["IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"],
+  }, ['Carpenters 2', 'Carpenters 0.5']);
+  eq(`${label}: de merge zelf schrijft`, result.ok ? 'geschreven' : result.kinds, 'geschreven');
+  if (result.ok) {
+    const written = new TextDecoder().decode(result.bytes);
+    const lines = written.split('\n');
+    const process = (line: string) => /^#\d+=IFCRELASSIGNSTOPROCESS\(/.test(line) && !/^#900[14]=/.test(line);
+    const from = lines.findIndex(line => process(line) && /,#65,[^,;]*\);$/.test(line));
+    const tail = lines.filter((line, i) => i >= from && process(line));
+    const rest = lines.filter((line, i) => i < from || !process(line));
+    const shifted = rest.flatMap(line => (line === lineIn(written, 9004) ? [line, ...tail] : [line])).join('\n');
+    eq(`${label}: de proef zet de eigen relatie van het dak en die van de latere taken achter #9004, zoals de writer van c16bfce0`,
+      from >= 0 && tail.length > 1 && shifted.indexOf(tail[0]) > shifted.indexOf(lineIn(shifted, 9004)!), true);
+    const source = opened.ifcSource!;
+    const index = scanForeignStep(source.bytes);
+    const problems = (bytes: string) => assignmentBindingProblems(index, classify(index), scanForeignStep(new TextEncoder().encode(bytes)), source.stepIds);
+    eq(`${label}: de bindingscontrole aanvaardt de uitvoer van de merge`, problems(written), []);
+    const found = problems(shifted);
+    eq(`${label}: de bindingscontrole noemt #9001 in de verschoven uitvoer`, found.length > 0 && found.every(p => p.startsWith('#9001 ')), true);
+    let kinds: string[] = ['aanvaard'];
+    try { await checkMergeOutput(new TextEncoder().encode(shifted), edited, source, undefined, result.changes); } catch (e) {
+      kinds = e instanceof MergeNeedsPhase2Error ? [...new Set(e.cases.map(c => c.kind))] : [String(e)];
+    }
+    eq(`${label}: de volledige uitvoercontrole weigert met toewijzing-verschoven`, kinds, ['toewijzing-verschoven']);
   }
 }
 
