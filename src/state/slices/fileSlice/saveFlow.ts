@@ -518,7 +518,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;
     const carriedStamp = beforeDocument && beforeDocument.ifcUnreadableJson === savedSource.ifcUnreadableJson
       && (destination?.fileFormat ?? beforeDocument.fileFormat) === 'ifc'
-      ? carriedJsonStamp(buildWriteIFCInput(savedSource, 'merge'), !!beforeDocument.ifcSource && preparedSourceStampKeepsSource(sourceStamp))
+      ? carriedJsonStamp(savedSource.ifcUnreadableJson, () => buildWriteIFCInput(savedSource, 'merge'),
+        () => !!beforeDocument.ifcSource && preparedSourceStampKeepsSource(sourceStamp))
       : undefined;
     const applyCarried = (target: SavedWriteTarget) => {
       applyCarriedJsonStamp(target, carriedStamp);

@@ -80,11 +80,12 @@ export interface CarriedJsonStamp {
   readonly to: readonly UnreadableOpsJson[] | null;
 }
 
-export function carriedJsonStamp(input: WriteIFCInput, keepsBaseline: boolean): CarriedJsonStamp | undefined {
-  const from = input.ifcUnreadableJson ?? null;
+export function carriedJsonStamp(
+  from: readonly UnreadableOpsJson[] | null, inputFor: () => WriteIFCInput, keepsBaseline: () => boolean,
+): CarriedJsonStamp | undefined {
   if (!from?.length) return undefined;
-  const marked = survivingUnreadableJson(input, true) ?? null;
-  const to = keepsBaseline || !marked?.some(entry => entry.values.some(value => value.superseded)) ? marked : withoutSupersededJson(marked);
+  const marked = survivingUnreadableJson(inputFor(), true) ?? null;
+  const to = keepsBaseline() || !marked?.some(entry => entry.values.some(value => value.superseded)) ? marked : withoutSupersededJson(marked);
   return to === from ? undefined : { from, to };
 }
 
