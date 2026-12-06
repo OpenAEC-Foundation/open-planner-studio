@@ -76,14 +76,14 @@ is gedurende de hele batch een DAG gebleven (`verify:cycles` groen, zie verifica
 
 ## Resultaat (gecorrigeerde scanner, na de fix incl. round 1)
 
-| Meting | historisch: `a070898ce` | voor (merge-base `a89e4e192`) | na (HEAD, incl. round-4 fix) |
+| Meting | historisch: `a070898ce` | base `86328cf3d` (merge-base met main) | head `51e633569` |
 |---|---|---|---|
-| modules (src+headless+integrations) | 1050 | 1076 | 1093 (17 nieuwe leaves) |
-| value-edges / type-only edges | 4627 / 1537 | 4710 / 1567 | 4711 / 1599 |
-| **value-graaf SCCs** (`verify:cycles`) | **0** | **0** | **0** (1174 modules, OK) |
-| **volledige-graaf SCCs > 1** | **8** (200 + 7×2) | **9** (200 + 8×2) | **2** (190 + 1×2) |
-| grootste SCC | 200 modules | 200 modules | 190 modules |
-| **2-cycli in de volledige graaf** | **32** | **33** | **7** |
+| modules (src+headless+integrations) | 1050 | 1091 | 1108 (17 nieuwe leaves) |
+| value-edges / type-only edges | 4627 / 1537 | 4805 / 1615 | 4806 / 1647 |
+| **value-graaf SCCs** (`verify:cycles`) | **0** | **0** | **0** (1189 modules, OK) |
+| **volledige-graaf SCCs > 1** | **8** (200 + 7×2) | **9** (208 + 8×2) | **2** (194 + 1×2) |
+| grootste SCC | 200 modules | 208 modules | 194 modules |
+| **2-cycli in de volledige graaf** | **32** | **35** | **9** |
 | fileAccess-modules in de mega-SCC | 11 | 10 (+ `siteHost`/`superCloudHost` als losse 2-SCC) | 7 (via value-edges naar de barrel — zie round 1) |
 
 Alle zeven losse 2-SCCs (`CPMSolver⇄scheduleAnalysis`, `ResourceLeveler⇄taskDefaults`,
@@ -91,7 +91,7 @@ Alle zeven losse 2-SCCs (`CPMSolver⇄scheduleAnalysis`, `ResourceLeveler⇄task
 `ribbonConfig⇄useCommandBinding`, `extensionApi⇄helpApi`) zijn opgelost. De directe type-only
 barrel-cycli van fileAccess zijn wél doorbroken (round 1), maar de barrel zelf zit nog in de
 mega-SCC. Op de merge-base `a89e4e192` vormden `siteHost` en `superCloudHost` dáárnaast een
-eigen 2-component (vandaar 10 en niet 12 in de merge-base-kolom). De achtste 2-SCC,
+eigen 2-component (vandaar 10 en niet 12 in de base-kolom). De achtste 2-SCC,
 `reportCommon⇄reportTaskScope` (beide type-only), bestaat op **beide** commits en is
 pre-existent op main — samen met de mega-SCC geeft dat 9 → 2 SCCs > 1.
 
@@ -160,6 +160,34 @@ scan (`/tmp/t10b-scc3.mjs`, TS-module-resolutie + inline import types) van de me
   `importTypes⇄xerSourceArchive`, `appStore⇄gridTransaction`, `documentContract⇄minuteModel`,
   `fileSlice⇄exportImport`, `fileSlice⇄saveFlow` — precies de clusters onder "Resterend".
 
+### Findings round 1 (review 2026-12-05): exacte base/head + RecordedSourceFormat uit de SCC
+
+De reviewer mat de tabel op de toenmalige merge-base `a89e4e192`/`f322780` als stale.
+Opnieuw gescand met `/tmp/t10b-scc3.mjs` (TS-module-resolutie: `index`-alias canoniek,
+statische imports, re-exports, dynamische imports met string-literal, inline
+`import('…').T`; type-only = `import type`/`export type` óf value-import die alléén in
+type-positie wordt gebruikt) op de exacte commits:
+
+- **base `86328cf3d`** (merge-base met `origin/main`): 1091 modules, 4805 value-edges,
+  1615 type-only edges; value-graaf 0 SCCs; volledige graaf **9 SCCs > 1** (208 + 8×2)
+  en **35 2-cycli**.
+- **head `51e633569`**: 1108 modules, 4806 value-edges, 1647 type-only edges; value-graaf
+  0 SCCs; volledige graaf **2 SCCs > 1** (194 + `reportCommon`/`reportTaskScope`) en
+  **9 2-cycli**.
+
+Finding 1 (documentTargets bleef in de mega-SCC): `RecordedSourceFormat` is nu gedefinieerd
+naast `RecordedDatesState` in `src/engine/scheduler/recordedDates.ts`;
+`src/services/importTypes.ts` exporteert het alleen nog door (`export type { … }`) en
+`documentTargets.ts` importeert het van de engine-leaf. Na de fix staat
+`documentTargets` niet meer in de SCC; de mega-SCC kromp 208 → 194 (de reviewer mat 198
+vóór deze fix).
+
+De 9 overlevende 2-cycli op head: `reportCommon⇄reportTaskScope`, `documentData⇄documentContract`,
+`mergeErrors⇄mergeWriter`, `ifcSaveProtocol⇄mergeRenameWorker`, `importTypes⇄xerSourceArchive`,
+`appStore⇄gridTransaction`, `documentContract⇄minuteModel`, `fileSlice⇄exportImport`,
+`fileSlice⇄saveFlow` — de twee saveWorker/merge-paren zijn nieuw ten opzichte van main
+(eerder), de rest mapt op de clusters onder "Resterend".
+
 ## Resterend (gedocumenteerd, expres niet gebroken)
 
 De zes resterende 2-cycli en de 189-mega-SCC delen één inhibitiefactor: **recursieve type-clusters
@@ -188,12 +216,10 @@ is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap
 
 ## Verificatie (lokaal, deze worktree)
 
-- SCC-scanner (gecorrigeerd, `/tmp/t10b-scc3.mjs`): tabel hierboven. Round 1: op HEAD
-  (`d388531be`) 1 SCC van 189 met 7 fileAccess-modules. Round 4: merge-base `a89e4e192` →
-  9 SCCs > 1 (200 + 8×2), 33 2-cycli; HEAD na de round-4 fix → 2 SCCs > 1 (190 + 1×2),
-  7 2-cycli, value-SCCs 0 → 0; type-only barrel-imports in scope: 0 (de `recoveryIfcSource.ts:1`
-  import is naar de `fileRef.ts`-leaf geherpoint).
-- `flock npm run verify:cycles` — OK, geen circulaire imports in **1174** modules (round 4, HEAD).
+- SCC-scanner (gecorrigeerd, `/tmp/t10b-scc3.mjs`): tabel hierboven. Findings round 1:
+  base `86328cf3d` → 9 SCCs > 1 (208 + 8×2), 35 2-cycli; head `51e633569` → 2 SCCs > 1
+  (194 + 1×2), 9 2-cycli, value-SCCs 0 → 0; type-only barrel-imports in scope: 0.
+- `flock npm run verify:cycles` — OK, geen circulaire imports in **1189** modules (head `51e633569`).
 - `flock npm run typecheck` — groen (app + tests, round 4, HEAD).
 - Round 1: targeted typecheck van de 15 geraakte bestanden onder flock (tijdelijke tsconfig met
   `include` = de geraakte bestanden + de ambient `.d.ts` van `src/`, achtereenvolgens voor `src/`
