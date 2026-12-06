@@ -27,7 +27,9 @@ import { createDefaultProject } from './defaults';
 import { projectForIfcx } from './ifcSchemaChoice';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultView } from './defaults';
-import { syncProjectCalendar, promoteProjectCalendarToLibrary } from './syncProjectCalendar';
+import { syncProjectCalendar, promoteProjectCalendarToLibrary, refreshProjectCalendarCache } from './syncProjectCalendar';
+import { stripLibraryOrigins } from '@/services/library/libraryOps';
+import { castDraft } from 'immer';
 import { normalizeTaskDurationUnits } from '@/utils/taskDefaults';
 
 export interface DocumentPayload {
@@ -261,6 +263,59 @@ export function capturePayload(s: AppState): DocumentPayload {
   const out: Record<string, unknown> = {};
   for (const f of DOCUMENT_FIELDS) out[f.key] = readField(f, s);
   return out as unknown as DocumentPayload;
+}
+
+type DocumentsState = Pick<AppState, 'documents'>;
+
+export function replaceDocumentPayload(s: DocumentsState, docId: string, payload: DocumentPayload): boolean {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry || entry.payload === null) return false;
+  entry.payload = castDraft(payload);
+  return true;
+}
+
+export function mergeDocumentPayload(s: DocumentsState, docId: string, patch: Partial<DocumentPayload>): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry || entry.payload === null) return;
+  entry.payload = { ...entry.payload, ...patch };
+}
+
+export function assignDocumentRecordedDates(s: DocumentsState, docId: string, recorded: RecordedDatesState | null): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.recordedDates = castDraft(recorded);
+}
+
+export function clearDocumentKnownTargetFingerprint(s: DocumentsState, docId: string): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+}
+
+export function clearDocumentPayloadDirty(s: DocumentsState, docId: string): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.isDirty = false;
+}
+
+export function replaceDocumentResources(s: DocumentsState, docId: string, resources: Resource[]): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.resources = resources;
+}
+
+export function renameBoundCompanyInDocuments(s: DocumentsState, companyId: string, companyName: string): void {
+  for (const d of s.documents) {
+    if (d.payload?.project.companyId !== companyId) continue;
+    d.payload.project = { ...d.payload.project, companyName };
+  }
+}
+
+export function clearBoundCompanyInDocuments(s: DocumentsState, companyId: string): void {
+  for (const d of s.documents) {
+    if (!d.payload) continue;
+    const payload = d.payload;
+    if (payload.project.companyId !== companyId) continue;
+    payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
+    stripLibraryOrigins(payload, companyId);
+    refreshProjectCalendarCache(payload);
+  }
 }
 
 export function hydratePayload(s: AppState, p: DocumentPayload): void {
