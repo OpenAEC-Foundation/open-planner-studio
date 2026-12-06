@@ -10,11 +10,13 @@ on:
       taaktijdmeting:
         description: Aantal taken en taaktijdbewerking
         type: choice
-        options: ['1000 alles', '1000 duration', '1000 f5', '1000 move', '1000 add', '1000 delete', '1000 indent',
-          '1000 outdent', '1000 relation', '10000 alles', '10000 duration', '10000 all-f5', '10000 move', '10000 add',
-          '10000 delete', '10000 indent', '10000 outdent', '10000 relation', '30000 alles', '30000 duration',
-          '30000 f5', '30000 all-f5', '30000 move', '30000 add', '30000 delete', '30000 indent', '30000 outdent',
-          '30000 relation']
+        options: ['1000 alles', '1000 f5', '1000 duration', '1000 move', '1000 add', '1000 delete', '1000 indent',
+          '1000 outdent', '1000 relation', '1000 resource', '1000 assignment', '1000 calendar', '10000 alles',
+          '10000 all-f5', '10000 duration', '10000 move', '10000 add', '10000 delete', '10000 indent',
+          '10000 outdent', '10000 relation', '10000 resource', '10000 assignment', '10000 calendar',
+          '30000 alles', '30000 f5', '30000 duration', '30000 all-f5', '30000 move', '30000 add',
+          '30000 delete', '30000 indent', '30000 outdent', '30000 relation', '30000 resource',
+          '30000 assignment', '30000 calendar']
         default: '1000 alles'
 
 permissions:
