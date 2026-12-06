@@ -844,8 +844,11 @@ waarde niet, maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een
 oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in de merge) zet het terug in de pset van
 dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
 `structure` gaat per JSON-lid (`memberwiseCarriedArgs`, lezer `structureMembers`): een nieuw eigen veld laat de
-onleesbare codes staan. De writer deelt de leden zoals de lezer, op de STEP-gedecodeerde tekst (`stepJsonMembers`),
-nooit door de ruwe STEP-tekst als letterlijke JSON te lezen. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
+onleesbare codes staan. Lezer en writer delen de leden met `stepJsonMembers`: verankerd op de bekende sleutels, elk lid
+met de lezing die het begrenst (letterlijk of norm); alleen een norm-begrensd lid is leesbaar. Zonder eenduidige
+ledengrens blijft het origineel byte-gelijk en volgt de structuur van de planner als tweede `structure`-property (de
+lezer neemt de laatste leesbare); de writer laat een gedragen onleesbaar lid nooit stil vallen. `ifcUnreadableJson` heeft
+snapshotrol `data`: de gedragen waarde en de markering volgen ongedaan maken en opnieuw. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
 markering `superseded` in het document: niet geschreven, en de verliescontrole verklaart er het ontbreken van haar
 bronrecords mee (`replacedCarriedRecord`), bij een ledenlijst alleen voor de leden die echt verdwenen.
 IFCX weigert zolang er zo'n waarde is. Een nieuwe JSON-property hoort in dat register; `check-ifc-ops-json.ts` eist dat

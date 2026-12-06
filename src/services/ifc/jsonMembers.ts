@@ -19,7 +19,7 @@ function stringEnd(text: string, i: number): number {
   return -1;
 }
 
-function valueEnd(text: string, i: number): number {
+export function jsonValueEnd(text: string, i: number): number {
   let depth = 0;
   for (let k = i; k < text.length; k++) {
     const c = text[k];
@@ -55,7 +55,7 @@ export function jsonMembers(text: string): JsonMember[] | undefined {
     i = skipSpace(text, keyEnd);
     if (text[i] !== ':') return undefined;
     const valueStart = skipSpace(text, i + 1);
-    const end = valueEnd(text, valueStart);
+    const end = jsonValueEnd(text, valueStart);
     if (end < 0 || end === valueStart) return undefined;
     let valueStop = end;
     while (valueStop > valueStart && isSpace(text[valueStop - 1])) valueStop--;

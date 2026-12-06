@@ -727,13 +727,21 @@ dat, dan staat het origineel op die plek: een losse bewerking verandert het niet
 wijzigde het gegeven), dan geldt zijn waarde en vervalt het record. Uitzondering: de property `structure` van
 `OPS_StructureMeta` draagt de activiteitscodes en de eigen velden samen. Daar vergelijkt de writer per lid van het
 JSON-object (`memberwiseCarriedArgs`): een lid dat de planner niet veranderde, blijft byte-gelijk uit het origineel, een
-veranderd lid komt van de writer. De leden zijn die van de lezer: `stepJsonMembers` deelt de STEP-gedecodeerde tekst
-in leden en vindt per lid de ruwe bytes terug. Zo blijft een record dat al gedragen 0.1-bytes naast een STEP-gecodeerd
-lid heeft (een veld `Quote "field"`, een backslash, een apostrof of niet-ASCII) per lid te splitsen. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en
+veranderd lid komt van de writer. Lezer en writer delen de leden op dezelfde manier (`stepJsonMembers`): verankerd op
+de bekende sleutels van `structure` (`activityCodeTypes`, `customFieldDefs`), elk lid met de lezing die het begrenst,
+letterlijk (0.1) of volgens de norm. Zo blijft een record met een 0.1-lid dat op een backslash eindigt, naast een
+STEP-gecodeerd lid (een veld `Quote "field"`, een backslash, een apostrof of niet-ASCII), per lid te splitsen. Alleen
+een lid dat de normlezing begrenst, is voor de lezer leesbaar. Begrenst geen lezing de leden eenduidig (bijv. een
+onbekend lid), dan blijft het origineel byte-gelijk staan en schrijft de writer de structuur van de planner als tweede
+property `structure` erna in dezelfde pset: alleen als die van het origineel afwijkt, of als het bestand er al een had.
+De lezer neemt de laatste leesbare; de verliescontrole van de merge staat die toevoeging toe als codes of velden
+veranderden en elk bronlid er nog staat. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en
 gemeld); de lezer leest de leesbare leden ervan apart (`structureMembers`) en haalt alleen een onleesbaar lid uit het
 IFC-sjabloon. Een nieuw eigen veld laat zo de codes, hun omschrijving en kleur staan. Na een geslaagde opslag naar IFC laat het document
 de vervallen records los (`survivingUnreadableJson`, in `commitSavedDocument`; geen undo-stap), zodat het wissen van
-de vervanging het oude record niet terugbrengt. Blijft de bron van de merge na die opslag dezelfde (Opslaan als via
+de vervanging het oude record niet terugbrengt. `ifcUnreadableJson` heeft snapshotrol `data`: maakt de planner de
+vervanging daarna ongedaan, dan komt ook de gedragen waarde terug, en opnieuw brengt de markering terug. Elke opslag
+schrijft zo het origineel of de vervanging, nooit geen van beide. Blijft de bron van de merge na die opslag dezelfde (Opslaan als via
 een download in de browser: het document houdt zijn eigen bestand en `ifcSource`), dan houdt het document de vervangen
 waarde als markering (`superseded`): de writer schrijft haar niet, en de verliescontrole van de merge verklaart het
 ontbreken van haar records in de bron daarmee (`replacedCarriedRecord`). Bij een gewijzigde ledenlijst van een pset

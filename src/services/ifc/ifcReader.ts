@@ -36,6 +36,7 @@ import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
+import { STRUCTURE_KEYS, stepJsonMembers } from './stepJsonMembers';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -273,7 +274,7 @@ export function readIFC(
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    settings.data,
+    settings.data, decoded,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -1983,10 +1984,21 @@ interface IfcSchemaMarkers {
   unconfirmed?: string;
 }
 
-function structureMembers(raw: string, unreadable: Set<string>): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
+const QUOTED_TYPED_VALUE = /^\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*$/;
+
+function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
   const whole = parsedJson(raw);
   if (whole.ok) return whole.value !== null && typeof whole.value === 'object' ? whole.value as Record<string, unknown> : {};
   const meta: Record<string, unknown> = {};
+  const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
+  const split = body === undefined ? undefined : stepJsonMembers(body, STRUCTURE_KEYS);
+  if (split) {
+    for (const member of split) {
+      if (member.readable) meta[member.key] = member.value;
+      else unreadable.add(member.key);
+    }
+    return meta;
+  }
   for (const member of jsonMembers(raw) ?? []) {
     const value = parsedJson(member.value);
     if (value.ok) meta[member.key] = value.value;
@@ -2005,6 +2017,7 @@ function extractStructure(
   projectStartRecorded: { value: boolean },
   ifcSchemaMarkers: IfcSchemaMarkers,
   projectDataSets: ReadonlySet<string>,
+  rawArgs: ReadonlyMap<StepEntity, readonly string[]>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
@@ -2016,7 +2029,7 @@ function extractStructure(
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      const meta = structureMembers(raw, unreadableMembers);
+      const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }

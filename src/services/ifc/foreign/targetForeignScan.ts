@@ -26,11 +26,17 @@ function targetOf(scan: ForeignScanOutcome): TargetForeignScan {
   return C + A + V > 0 ? 'foreign' : 'no-model';
 }
 
+function planningBytes(source: Uint8Array | null, ownBom = false): Uint8Array | 'unreadable' {
+  if (!source || source.length > IFC_FOREIGN_SCAN_MAX_BYTES || (utf8BomLength(source) > 0 && !ownBom)) return 'unreadable';
+  const bytes = standardStepBytes(source);
+  return bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES ? 'unreadable' : bytes;
+}
+
 async function planningOnly(source: Uint8Array): Promise<Exclude<TargetForeignScan, 'no-model'> | StepIndex> {
   const model = await scanTargetBytes(source);
   if (model !== 'no-model') return model;
-  const bytes = standardStepBytes(source);
-  if (bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES || utf8BomLength(bytes) > 0) return 'unreadable';
+  const bytes = planningBytes(source);
+  if (bytes === 'unreadable') return bytes;
   let index: StepIndex;
   try {
     index = scanForeignStep(bytes);
@@ -162,9 +168,9 @@ async function scanSource(
   const read = () => (whole ??= readWholeTarget(tracked));
   const model = await settleTargetScan(await driveTargetScan(tracked, push), read);
   if (model !== 'no-model') return model;
-  const bytes = await read();
-  if (!bytes || (utf8BomLength(bytes) > 0 && !(await isOwnBomVersion(bytes, ownBomVersion)))) return 'unreadable';
-  return targetOf(await classify(standardStepBytes(bytes)));
+  const all = await read();
+  const bytes = planningBytes(all, !!all && utf8BomLength(all) > 0 && await isOwnBomVersion(all, ownBomVersion));
+  return bytes === 'unreadable' ? bytes : targetOf(await classify(bytes));
 }
 
 export async function scanForeignTargetSource(source: TargetSource, opts: TargetScanOptions = {}): Promise<TargetForeignScan> {

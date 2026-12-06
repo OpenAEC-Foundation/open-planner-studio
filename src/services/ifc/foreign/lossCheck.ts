@@ -2670,6 +2670,8 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   // met de naam van die code).
   if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && psetNameOf(index, s) === PSET.StructureMeta
     && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))) return 'velden en codes';
+  if (type === 'IFCPROPERTYSET' && arg === 4 && name === PSET.StructureMeta
+    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs')) && keepsEveryMember(ctx, s)) return 'velden en codes naast een onleesbare structuur';
   if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(stepText(index.argTokens(s)?.[0]))) {
     return 'de waarden van een code';
   }
@@ -2684,6 +2686,13 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
   return undefined;
+}
+
+function keepsEveryMember(ctx: O1Context, pset: number): boolean {
+  const line = ctx.p.out.get(ctx.p.pairedOut.get(pset)?.[0] ?? -1);
+  if (!line) return false;
+  const kept = new Set(refList(line.args[4]).map(id => sourceChunkOf(ctx.input, id, ctx.p)));
+  return ctx.input.index.refsAt(pset, 4).every(c => c >= 0 && kept.has(c));
 }
 
 /** De namen (oud en nieuw) van de codes (`activityCodeTypes`) die veranderden. */

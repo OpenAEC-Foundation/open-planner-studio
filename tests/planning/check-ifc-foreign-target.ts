@@ -1877,6 +1877,7 @@ async function main(): Promise<void> {
         ['geen Worker', () => null],
       ] as const;
       const csv = enc.encode('Naam;Duur\nFundering;5\n');
+      const ops01 = fileBytes('tests/planning/fixtures/tekstcodering/v2026.9.0-voorbeeld-10-villa-wassenaar.ifc');
       const startsWithBom = (bytes: Uint8Array) => bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
       const cases: Array<{ name: string; bytes: Uint8Array; want?: Scan }> = [
         { name: 'eigen planning', bytes: showcase, want: 'no-model' },
@@ -1888,6 +1889,8 @@ async function main(): Promise<void> {
         { name: 'eigen planning met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...showcase]), want: 'unreadable' },
         { name: 'UTF-8-BOM, witruimte en commentaar vóór de kop, onleesbaar zoals main',
           bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...enc.encode(`\n  /* kop */ ${dec(showcase)}`)]), want: 'unreadable' },
+        { name: 'puur OPS 0.1-voorbeeld', bytes: ops01, want: 'no-model' },
+        { name: 'puur OPS 0.1-voorbeeld met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...ops01]), want: 'unreadable' },
         { name: 'CSV', bytes: csv, want: 'not-ifc' },
         // De STEP-scanner van de indeling weigert, de modelscan niet: 'unreadable' uit de indeling zelf.
         ...dataKopBestanden(dec(showcase), 'scannerWeigert').slice(0, 2)

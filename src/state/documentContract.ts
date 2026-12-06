@@ -204,7 +204,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'xerArchiveIssue', get: (s) => s.xerArchiveIssue, set: (s, v) => { s.xerArchiveIssue = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerArchiveIssue ?? null }),
   field({ key: 'ifcGlobalIds', get: (s) => s.ifcGlobalIds, set: (s, v) => { s.ifcGlobalIds = v; }, fresh: () => null, snapshot: 'data', fromPayload: (p) => p.ifcGlobalIds ?? null }),
   field({ key: 'ifcLiteralCalendarIds', get: (s) => s.ifcLiteralCalendarIds, set: (s, v) => { s.ifcLiteralCalendarIds = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcLiteralCalendarIds ?? null }),
-  field({ key: 'ifcUnreadableJson', get: (s) => s.ifcUnreadableJson, set: (s, v) => { s.ifcUnreadableJson = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcUnreadableJson ?? null }),
+  field({ key: 'ifcUnreadableJson', get: (s) => s.ifcUnreadableJson, set: (s, v) => { s.ifcUnreadableJson = v; }, fresh: () => null, snapshot: 'data', fromPayload: (p) => p.ifcUnreadableJson ?? null }),
 ];
 
 type CoveredKey = typeof DOCUMENT_FIELDS[number]['key'];
