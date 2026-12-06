@@ -13,7 +13,8 @@ export interface StepJsonMember {
 export const STRUCTURE_KEYS: ReadonlySet<string> = new Set(['activityCodeTypes', 'customFieldDefs']);
 
 const ESCAPE = /\\(?:\\|X2\\(?:[0-9A-Fa-f]{4})*\\X0\\|X4\\(?:[0-9A-Fa-f]{8})*\\X0\\|X\\[0-9A-Fa-f]{2}|S\\[\s\S]|P[A-I]\\)/y;
-const KEY = /[ \t\r\n]*"([^"\\\x00-\x1f]*)"[ \t\r\n]*:[ \t\r\n]*/y;
+const KEY = /[ \t\r\n]*"([^"\\]*)"[ \t\r\n]*:[ \t\r\n]*/y;
+const jsonKey = (key: string): boolean => [...key].every(c => c >= ' ');
 const isSpace = (c: string | undefined): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
 
 function unquoted(body: string): { text: string; bodyAt: number[] } | undefined {
@@ -121,7 +122,7 @@ function spans(u: string, standard: StandardText | undefined, keys: ReadonlySet<
     const state = states.get(pending.pop()!)!;
     KEY.lastIndex = state.at;
     const match = KEY.exec(u);
-    if (!match || (keys && (!keys.has(match[1]) || state.seen.includes(match[1])))) continue;
+    if (!match || !jsonKey(match[1]) || (keys && (!keys.has(match[1]) || state.seen.includes(match[1])))) continue;
     const key = match[1];
     const start = state.at + match[0].indexOf('"');
     const seen = keys ? [...state.seen, key] : state.seen;
