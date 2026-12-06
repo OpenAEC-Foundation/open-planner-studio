@@ -527,12 +527,13 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         type Part = Delta & { index: number };
         type Proven = { [kind in (typeof provenSaveRequests)[number]]?: { document: string } };
         const request = message as Proven & { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
-          scanOpen?: Uint8Array; bindOpening?: { document: string } };
+          scanOpen?: Uint8Array; bindOpening?: { document: string }; forgetSourceScan?: { document: string } };
         const entry = entries.get(this);
         const proven = provenKinds.find((kind): kind is keyof Proven => kind in request);
         const at = performance.now();
         if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen', at });
         if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document, at });
+        if (entry && request.forgetSourceScan) entry.requests.push({ kind: 'forgetSourceScan', document: request.forgetSourceScan.document, at });
         if (entry && proven) entry.requests.push({ kind: proven, document: request[proven]!.document, at });
         if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document, at });
         if (entry && request.seed !== undefined && request.part) {
@@ -1040,9 +1041,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await (await savedChooser).setFiles({ name: saved.name, mimeType: 'application/octet-stream', buffer: Buffer.from(saved.text) });
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(savedDocument);
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ifcSource?.foreign)).toBe(true);
-      await expect.poll(async () => (await saveWorkerLog()).filter(worker => !worker.terminated
-        && worker.messages.some(message => message.startsWith('result:merge'))).length,
-        { message: 'de tabbladwissel geeft de vastgehouden kandidaat vrij en stopt de merge-worker', timeout: 20_000 }).toBe(0);
+      await expect.poll(async () => (await saveWorkerLog()).some(worker => worker.messages.some(message => message.startsWith('result:merge'))
+        && worker.requests.some(request => request.kind === 'forgetSourceScan' && request.document === savedDocument)),
+        { message: 'de tabbladwissel geeft de vastgehouden kandidaat van het vorige document vrij', timeout: 20_000 }).toBe(true);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       expect(await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
