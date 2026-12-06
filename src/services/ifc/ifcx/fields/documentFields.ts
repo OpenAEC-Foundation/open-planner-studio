@@ -4,37 +4,12 @@ import {
   type IfcxField, type SharedField,
 } from '../fieldTable';
 import { existingDatePart } from '../dateProjection';
-import type { RecordedSourceFormat } from '@/services/importTypes';
 import { PROJECT_SETTINGS_FIELDS, PROJECT_SETTINGS_KEYS_CARRIED } from './projectSettingsFields';
 import { SCHEDULING_FIELDS, SCHEDULING_KEYS_CARRIED } from './schedulingFields';
-import { STRUCTURE_DOCUMENT_FIELDS, type PlanningStructure } from './structureFields';
-import { BASELINE_SET_FIELDS, type BaselineSetReadTarget, type BaselineSetWriteSource } from './baselineFields';
-
-export interface DocumentWriteSource extends BaselineSetWriteSource {
-  readonly formatVersion: string;
-  readonly project: Project;
-  readonly projectPath: string;
-  readonly projectCalendarPath: string;
-  readonly workplanPath: string;
-  readonly timeModel?: string;
-  readonly minuteModelPending: boolean;
-  readonly importPristine: boolean;
-  readonly literalCalendarPaths: readonly string[];
-  readonly structure: Readonly<PlanningStructure>;
-  readonly recordedSourceFormat?: RecordedSourceFormat;
-}
-
-export interface DocumentReadTarget extends BaselineSetReadTarget {
-  readonly project: Project;
-  readonly projectPath: string;
-  calendarPath: string;
-  timeModel?: string;
-  minuteModelPending: boolean;
-  importPristine: boolean;
-  literalCalendarPaths: string[];
-  structure: PlanningStructure;
-  recordedSourceFormat?: RecordedSourceFormat;
-}
+import { STRUCTURE_DOCUMENT_FIELDS } from './structureFields';
+import type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
+export type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
+import { BASELINE_SET_FIELDS } from './baselineFields';
 
 type DocumentField = IfcxField<DocumentWriteSource, DocumentReadTarget>;
 

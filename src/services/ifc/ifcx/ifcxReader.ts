@@ -17,7 +17,7 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument } from './projection';
 import type { IfcxModelReferences } from './modelReferences';
-import type { ElementLink } from '../foreign/elementLinks';
+import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
 import { NODE_SHAPES, type NodeKind } from './nodes';

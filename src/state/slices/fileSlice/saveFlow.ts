@@ -58,7 +58,7 @@ import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveD
 import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
-import type { TargetFingerprint } from '../../documentContract';
+import type { TargetFingerprint } from '../../documentContractTypes';
 import { afterSourceSettled } from '../../documentSource';
 
 type IfcxDroppedKey = 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId';

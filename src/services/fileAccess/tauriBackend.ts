@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, PickedSaveTarget, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
+import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, PickedSaveTarget, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './fileAccessTypes';
 import { basename, extensionOf, withOneOfExtensions } from '@/utils/filePath';
 import {
   isForbiddenPathError, writeUserFileTauri, writeNewUserBytesTauri,
@@ -9,8 +9,8 @@ import { scanForeignTargetSource, type OwnBomVersion, type TargetForeignScan } f
 import { IFC_FOREIGN_SCAN_MAX_BYTES } from '@/services/ifc/foreign/foreignScan';
 import { compareTargetChunks, TARGET_CHUNK_BYTES, type SourceTargetContent } from './sourceTargetContent';
 import { compareKnownTarget } from './knownTargetContent';
-import type { TargetFingerprint } from '@/state/documentContract';
-import type { RemnantEvent } from './ownFileReplace';
+import type { TargetFingerprint } from '@/state/documentContractTypes';
+import type { RemnantEvent } from './fileAccessTypes';
 import { whenProjectFileWritesIdle } from './writeCoordinator';
 import { fingerprintSeenOn, fingerprintStillOn, openStarted, pathReadStarted, pathStamp, type FileStamp, type StampOut } from './fileStamps';
 

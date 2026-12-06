@@ -3,12 +3,12 @@ import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/serv
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import type { DocumentFileFormat } from './documentContract';
+import type { DocumentFileFormat } from './documentContractTypes';
 import { versionGuarded } from './versionGuard';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import type { FileData } from '@/services/fileAccess';
-import type { TargetFingerprint } from './documentContract';
+import type { FileData } from '@/services/fileAccess/fileAccessTypes';
+import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
 

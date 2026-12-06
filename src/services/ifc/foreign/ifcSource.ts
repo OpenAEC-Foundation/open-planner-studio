@@ -14,9 +14,9 @@
  */
 import type { WriteIFCInput } from '../ifcWriter';
 import type { ForeignChange, ForeignReferences } from './changeList';
-import type { Detached } from './detached';
-import type { TaskElementLinks } from './elementLinks';
-import type { SourceSlots } from './sourceSlots';
+import type { Detached } from './detachedTypes';
+import type { TaskElementLinks } from './elementLinkTypes';
+import type { SourceSlots } from './sourceSlotsTypes';
 import type { StepIndex } from './stepScanner';
 import type { UnusedKeysOfTask } from './unusedKeysOfTask';
 

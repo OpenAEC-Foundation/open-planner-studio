@@ -2,7 +2,7 @@ import { knownTargetContent, type FileRef } from '@/services/fileAccess';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import type { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from './versionGuard';
-import type { DocumentFileFormat, TargetFingerprint } from './documentContract';
+import type { DocumentFileFormat, TargetFingerprint } from './documentContractTypes';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 

@@ -11,6 +11,9 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { normalizeComparedBaselines, noComparedBaselines, type Baseline, type ComparedBaselineIds } from '@/types/baseline';
+import type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
+export type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
 export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
 import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
@@ -72,21 +75,11 @@ export interface DocumentPayload {
   ifcLiteralCalendarIds: string[] | null;
 }
 
-export interface TargetFingerprint {
-  readonly sha256: string;
-  readonly byteLength: number;
-  readonly origin: 'opened' | 'written';
-  readonly utf8Bom?: true;
-  readonly plainStep?: true;
-}
-
-export type DocumentFileFormat = 'ifc' | 'ifcx';
-
 export interface RecoveryIfcxMark {
   readonly known: TargetFingerprint | null;
   readonly references?: string;
   readonly format?: 'ifc';
-  readonly modelLocation?: Exclude<import('@/services/fileAccess').FileRef, { kind: 'handle' }>;
+  readonly modelLocation?: Exclude<FileRef, { kind: 'handle' }>;
   readonly targetRecentId?: string;
 }
 

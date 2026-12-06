@@ -2,20 +2,8 @@ import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { ifcObjectSeed } from '../ifcWriter';
 import { splitStepArgs, type StepIndex } from './stepScanner';
 
-type ElementLinkDirection = 'input' | 'output';
-
-export interface ElementLink {
-  readonly direction: ElementLinkDirection;
-  readonly target: string;
-  readonly found: boolean;
-}
-
-export interface StepElementLink extends ElementLink {
-  readonly taskStepId: number;
-}
-
-export type TaskElementLinks = ReadonlyMap<string, readonly ElementLink[]>;
-
+import type { ElementLink, StepElementLink, TaskElementLinks } from './elementLinkTypes';
+export type { ElementLink, StepElementLink, TaskElementLinks } from './elementLinkTypes';
 const RELATED_OBJECTS_ARG = 4;
 const RELATING_ARG = 6;
 const TASK_SEED_PREFIX = ifcObjectSeed('task', '');

@@ -1,4 +1,4 @@
-import type { TargetFingerprint } from '@/state/documentContract';
+import type { TargetFingerprint } from '@/state/documentContractTypes';
 
 export interface FileStamp {
   readonly size: number | null;

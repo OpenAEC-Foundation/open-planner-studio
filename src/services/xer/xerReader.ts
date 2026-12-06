@@ -1,7 +1,9 @@
+import type { XerReadResult } from './xerReadResultTypes';
+export type { XerReadResult } from './xerReadResultTypes';
 // Bron: MPXJ Primavera-reader als referentie, geen code overgenomen (LGPL-2.1, github.com/joniles/mpxj).
 
 import type {
-  ImportResult, XerEnumFallback, XerExternalRelation, XerImportMetadata,
+  XerEnumFallback, XerExternalRelation, XerImportMetadata,
 } from '@/services/importTypes';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import {
@@ -71,10 +73,6 @@ import {
   type XerRow,
   type XerTables,
 } from './xerTables';
-
-export interface XerReadResult extends ImportResult {
-  xer: XerImportMetadata;
-}
 
 type XerOpenResult = XerReadResult | XerMultiProjectImport;
 

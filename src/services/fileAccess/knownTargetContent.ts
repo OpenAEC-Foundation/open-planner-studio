@@ -1,5 +1,5 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import type { TargetFingerprint } from '@/state/documentContract';
+import type { TargetFingerprint } from '@/state/documentContractTypes';
 import type { SourceTargetContent } from './sourceTargetContent';
 import { fingerprintSeenOn, fingerprintStillOn, handleStamp, sameBytes, writtenBytesOf } from './fileStamps';
 

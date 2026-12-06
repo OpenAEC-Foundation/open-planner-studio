@@ -189,7 +189,7 @@ async function main(): Promise<void> {
   await clearRecovery();
   writeFileSync(join(dir, 'proef2-groen.txt'), 'Geen idExceptions nodig.\n');
 
-  async function openAt(data: Uint8Array, ref: import('@/services/fileAccess').FileRef | null) {
+  async function openAt(data: Uint8Array, ref: import('@/services/fileAccess/fileAccessTypes').FileRef | null) {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref });

@@ -1,4 +1,4 @@
-import type { FileData, OpenDialogOpts, OpenedFile } from './index';
+import type { FileData, OpenDialogOpts, OpenedFile } from './fileAccessTypes';
 import { getSiteStorage, type SiteFileInfo, type SiteStorage, type SiteVersionInfo } from './siteHost';
 import { isConflictCopyAnswer } from './superCloudHost';
 import { extensionOf } from '@/utils/filePath';
