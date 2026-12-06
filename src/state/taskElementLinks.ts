@@ -1,4 +1,4 @@
-import type { ElementLink } from '@/services/ifc/foreign/elementLinks';
+import type { ElementLink } from '@/services/ifc/foreign/elementLinkTypes';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';

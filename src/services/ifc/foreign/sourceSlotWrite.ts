@@ -1,6 +1,6 @@
 import type { SlotSoort } from '../ifcSlotSoort';
 import { sameDomainEntity, type IfcSlotTable } from '../ifcSlotTables';
-import type { SourcePieceSlots } from './sourceSlots';
+import type { SourcePieceSlots } from './sourceSlotsTypes';
 
 const soortVreemd = (table: IfcSlotTable, k: number): SlotSoort => table.slots[k].soortVreemd ?? table.slots[k].soort;
 
