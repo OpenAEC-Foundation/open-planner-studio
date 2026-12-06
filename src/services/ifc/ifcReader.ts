@@ -29,7 +29,7 @@ import { ifcGuid, ifcGuid128, ifcObjectSeed, replacementTaskGlobalId } from './i
 import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair } from './planningRepairs';
 import { resolveAcyclicParents } from './acyclicParents';
 import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
-import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
+import { IfcAssignmentWindowsError, IfcParseError, isBuildingModelRefusal } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { listsTextReadings, literalBoundaryText, readsLiteralText, stepTextCoding, type StepTextCoding } from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
@@ -201,7 +201,7 @@ export function ifcBuildingModelVerdict(content: string): 'model' | 'no-model' |
     assertIfcIntegrity(content);
     return readStepEntities(content, {}, {}).entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type)) ? 'model' : 'no-model';
   } catch (error) {
-    return error instanceof IfcParseError && error.reason === 'building-model' ? 'model' : 'unreadable';
+    return isBuildingModelRefusal(error) ? 'model' : 'unreadable';
   }
 }
 
