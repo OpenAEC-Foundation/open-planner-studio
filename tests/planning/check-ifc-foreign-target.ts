@@ -1894,9 +1894,9 @@ async function main(): Promise<void> {
           .map(([name, text]) => ({ name: `indeling weigert ${name}`, bytes: enc.encode(text), want: 'unreadable' as const })),
       ];
       for (const c of cases) {
-        const sync = scanForeignTargetBytes(c.bytes);
+        const sync = await scanForeignTargetBytes(c.bytes);
         eq(`9c ${c.name}: synchrone uitkomst`, sync, c.want);
-        const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
+        const classifies = await scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
         for (const [mode, createWorker] of modes) {
           // Korte grenzen alleen waar de modus erop wacht; 9d toetst de productiewaarde van de starttimer.
           const opts: RunOptions = { createWorker, startTimeoutMs: mode === 'stil' || mode === 'laat' ? 20 : 2_000,
@@ -1941,8 +1941,8 @@ async function main(): Promise<void> {
       try {
         for (const c of cases) {
           const refusal = (scan: Scan) => (scan === 'model' || scan === 'foreign' || scan === 'unreadable' ? scan : null);
-          const want = refusal(scanForeignTargetBytes(c.bytes));
-          const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
+          const want = refusal(await scanForeignTargetBytes(c.bytes));
+          const classifies = await scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
           globalThis.Worker = class { constructor() { return fakeScanWorker('ok', stats); } } as unknown as typeof Worker;
           const workers = stats.workers;
           const classify = stats.classify;
@@ -2023,7 +2023,7 @@ async function main(): Promise<void> {
         const refusal = await save;
         await queued;
         eq('9d stille Worker: dezelfde weigering als zonder Worker, Worker gestopt, slot vrij',
-          [refusal, refusal === scanForeignTargetBytes(externalPset), stats.terminated - before, isProjectFileWriteBusy()], ['foreign', true, 1, false]);
+          [refusal, refusal === await scanForeignTargetBytes(externalPset), stats.terminated - before, isProjectFileWriteBusy()], ['foreign', true, 1, false]);
         ok(`9d stille Worker: weigering na de starttijd en ruim binnen een seconde erna (${Math.round(refusedAt)} ms)`,
           refusedAt >= FOREIGN_SCAN_START_TIMEOUT_MS - 5 && refusedAt < FOREIGN_SCAN_START_TIMEOUT_MS + 1000);
         console.log(`..  9d stille Worker: weigering na ${Math.round(refusedAt)} ms, volgende opslag na ${Math.round(queuedAt)} ms (starttijd ${FOREIGN_SCAN_START_TIMEOUT_MS} ms); gestart en stil: ${Math.round(afterStart)} ms`);

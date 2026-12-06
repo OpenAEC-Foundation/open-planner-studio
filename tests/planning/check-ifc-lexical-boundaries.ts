@@ -53,7 +53,7 @@ await check('doelcontrole zoekt lineair door veel korte strings zonder backslash
     searched += (found < 0 ? bytes.length : found + 1) - from;
     return found;
   };
-  assert.equal(scanTargetBytes(bytes), 'no-model');
+  assert.equal(await scanTargetBytes(bytes), 'no-model');
   // Meet doorzochte bytes, geen wandkloklimiet die van de runner afhangt.
   assert.ok(searched <= bytes.length * 50, `${searched} doorzochte bytes bij ${bytes.length} bronbytes`);
 });
@@ -83,7 +83,7 @@ for (const [raw, expected] of [
     assert.equal(stepText(index.argTokens(chunk)?.[2]), expected);
     assert.equal(index.chunkOf('99999'), -1);
   });
-  await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(scanTargetBytes(enc.encode(input)), 'no-model'));
+  await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(await scanTargetBytes(enc.encode(input)), 'no-model'));
 }
 const mixedLegacy = readFileSync('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc', 'utf8');
 const competing = "'Path C:\\S\\''/* title suffix' /* trailing comment */";
@@ -121,7 +121,7 @@ await check('een OPS 0.1-applicatie zonder bezit verandert de quotegrenzen niet'
   assert.equal(index.chunkOf('99999') >= 0, true);
   assert.deepEqual(readIFC(text).tasks.map(t => t.name), want);
   assert.deepEqual((await readIfcBytes(bytes, {}, { createWorker: () => null })).tasks.map(t => t.name), want);
-  assert.equal(scanForeignTargetBytes(bytes), 'foreign');
+  assert.equal(await scanForeignTargetBytes(bytes), 'foreign');
 });
 await check('shiftapostrof en komma blijven in één argument', () => {
   assert.deepEqual(splitStepArgs("'a\\S\\',b',42"), ["'a\\S\\',b'", '42']);
@@ -191,10 +191,10 @@ for (const [label, text, want] of [
       const reopened = bytesRoute ? await readIfcBytes(enc.encode(saved), {}, { createWorker: () => null }) : readIFC(saved);
       assert.deepEqual(reopened.tasks.map(t => t.name), want);
       // #916: de huidige kop met gebroken DATA valt buiten het oude sjabloon; geen doelvrijbrief meer.
-      assert.equal(scanTargetBytes(enc.encode(text)), label === 'CRLF na backslash' ? 'no-model' : 'unreadable');
+      assert.equal(await scanTargetBytes(enc.encode(text)), label === 'CRLF na backslash' ? 'no-model' : 'unreadable');
       const old = withOldHeader(text);
       assert.deepEqual(readIFC(old).tasks.map(t => t.name), want);
-      assert.equal(scanTargetBytes(enc.encode(old)), 'no-model');
+      assert.equal(await scanTargetBytes(enc.encode(old)), 'no-model');
     });
   }
 }
@@ -218,7 +218,7 @@ for (const oldHeader of [false, true]) for (const size of [1, 2, 7]) {
       const outcome = (() => { try { return readIFC(text).tasks.map(t => t.name); } catch (e) { return (e as { reason?: string }).reason; } })();
       assert.deepEqual(outcome, want);
       assert.equal(await streamScan(enc.encode(text), size), oldHeader ? target : 'unreadable');
-      assert.equal(scanTargetBytes(enc.encode(text)), oldHeader ? target : 'unreadable');
+      assert.equal(await scanTargetBytes(enc.encode(text)), oldHeader ? target : 'unreadable');
     }
   });
 }
@@ -231,13 +231,13 @@ for (const control of ['\n', '\r', '\t', '\0', '\x1f', '\x7f']) {
     + fragment + '\nENDSEC;\nEND-ISO-10303-21;';
   await check(`commentaarstart ${JSON.stringify(control)}: geen model`, async () => {
     assert.deepEqual(readIFC(commented).tasks.map(t => t.name), baseline);
-    assert.equal(scanTargetBytes(enc.encode(commented)), 'no-model');
+    assert.equal(await scanTargetBytes(enc.encode(commented)), 'no-model');
     await scannerRefuses(commented, 'onbekend-statement');
   });
   const exposed = insert(`/* tekst *${control}/ ${wall} /* tekst */`);
   await check(`commentaareinde ${JSON.stringify(control)}: model geweigerd`, () => {
     assert.throws(() => readIFC(exposed), (e: unknown) => (e as { reason?: string }).reason === 'building-model');
-    assert.equal(scanTargetBytes(enc.encode(exposed)), 'model');
+    assert.equal(await scanTargetBytes(enc.encode(exposed)), 'model');
   });
   for (const size of [1, 2, 7]) {
     await check(`stroom ${size}, ${JSON.stringify(control)}: dezelfde grens`, async () => {
@@ -306,13 +306,13 @@ for (const [label, plan] of pariteit) for (const [kop, text] of [['oude kop', wi
     const bytes = enc.encode(text);
     const read = (() => { try { readIFC(text); return 'no-model'; } catch (e) { return (e as { reason?: string }).reason === 'building-model' ? 'model' : 'unreadable'; } })();
     const want = kop === 'huidige kop' && readStepGrammar(text).failed ? 'unreadable' : read;
-    assert.equal(scanTargetBytes(bytes), want);
+    assert.equal(await scanTargetBytes(bytes), want);
     for (const size of [1, 7]) assert.equal(await streamScan(bytes, size), want);
-    for (const route of [scanForeignTargetBytes(bytes), await scanForeignTargetBytesAsync(bytes, { createWorker: () => fakeScanWorker('ok') })]) {
+    for (const route of [await scanForeignTargetBytes(bytes), await scanForeignTargetBytesAsync(bytes, { createWorker: () => fakeScanWorker('ok') })]) {
       if (want === 'no-model') assert.ok(route === 'no-model' || route === 'foreign', route);
       else assert.equal(route, want);
     }
-    const write = textWriteCheck(text);
+    const write = await textWriteCheck(text);
     if (want === 'no-model') assert.ok(typeof write === 'function' || write === 'foreign', String(write));
     else assert.equal(write, want);
     if (kop !== 'huidige kop') {

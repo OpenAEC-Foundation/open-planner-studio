@@ -1266,7 +1266,7 @@ test('export_ifc: weigert een document met een vreemd deel, en import_schedule l
   fakeFs.scanTarget = async (p) => {
     scanned.push(p);
     const bytes = binFiles.get(p) ?? (files.has(p) ? new TextEncoder().encode(files.get(p)!) : undefined);
-    return bytes ? scanForeignTargetBytes(bytes) : null;
+    return bytes ? await scanForeignTargetBytes(bytes) : null;
   };
   resetToSingleEmptyDocument();
   loadSmallProject('Met model');
@@ -1621,7 +1621,7 @@ test('export_ifc: volledige bytes, exclusief nieuw doel, bron en document intact
   };
   fs.scanTarget = async p => {
     const data = binFiles.get(p) ?? (files.has(p) ? new TextEncoder().encode(files.get(p)!) : null);
-    return data ? scanForeignTargetBytes(data) : null;
+    return data ? await scanForeignTargetBytes(data) : null;
   };
   const hash = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
   useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
@@ -1726,7 +1726,7 @@ test('export_ifc: na het wissen van een taak met een koppeling van een ander pro
   };
   fs.scanTarget = async p => {
     const data = binFiles.get(p) ?? (files.has(p) ? new TextEncoder().encode(files.get(p)!) : null);
-    return data ? scanForeignTargetBytes(data) : null;
+    return data ? await scanForeignTargetBytes(data) : null;
   };
   useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   try {

@@ -26,8 +26,8 @@ function targetOf(scan: ForeignScanOutcome): TargetForeignScan {
   return C + A + V > 0 ? 'foreign' : 'no-model';
 }
 
-function planningOnly(source: Uint8Array): Exclude<TargetForeignScan, 'no-model'> | StepIndex {
-  const model = scanTargetBytes(source);
+async function planningOnly(source: Uint8Array): Promise<Exclude<TargetForeignScan, 'no-model'> | StepIndex> {
+  const model = await scanTargetBytes(source);
   if (model !== 'no-model') return model;
   const bytes = standardStepBytes(source);
   if (bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES || utf8BomLength(bytes) > 0) return 'unreadable';
@@ -42,8 +42,8 @@ function planningOnly(source: Uint8Array): Exclude<TargetForeignScan, 'no-model'
   return C + A + V > 0 ? 'foreign' : index;
 }
 
-export function scanForeignTargetBytes(bytes: Uint8Array): TargetForeignScan {
-  const scan = planningOnly(bytes);
+export async function scanForeignTargetBytes(bytes: Uint8Array): Promise<TargetForeignScan> {
+  const scan = await planningOnly(bytes);
   return typeof scan === 'string' ? scan : 'no-model';
 }
 
@@ -51,8 +51,8 @@ export type TextWriteRefusal = Exclude<TargetForeignScan, 'no-model' | 'not-ifc'
 
 type TextWriteCheck = TextWriteRefusal | ((written: string) => TextWriteRefusal | null);
 
-export function textWriteCheck(text: string): TextWriteCheck {
-  const scan = planningOnly(new TextEncoder().encode(text.replace(/^\uFEFF/, '').trimStart()));
+export async function textWriteCheck(text: string): Promise<TextWriteCheck> {
+  const scan = await planningOnly(new TextEncoder().encode(text.replace(/^\uFEFF/, '').trimStart()));
   if (scan === 'not-ifc') return () => null;
   if (typeof scan === 'string') return scan;
   return (written) => (writerKeepsEverySlot(scan, scanForeignStep(new TextEncoder().encode(written))) ? null : 'foreign');
@@ -160,7 +160,7 @@ async function scanSource(
   const tracked = trackTargetSource(source);
   const scan = await driveTargetScan(tracked, push);
   let bytes = scan === 'irregular' ? await readWholeTarget(tracked) : undefined;
-  const model = scan === 'irregular' ? readerModelVerdict(bytes ?? null) : scan;
+  const model = scan === 'irregular' ? await readerModelVerdict(bytes ?? null) : scan;
   if (model !== 'no-model') return model;
   bytes ??= await readWholeTarget(tracked);
   if (!bytes || (utf8BomLength(bytes) > 0 && !(await isOwnBomVersion(bytes, ownBomVersion)))) return 'unreadable';

@@ -816,7 +816,7 @@ if (WITH_PYTHON) {
       let step: TargetScanStep;
       if (at < bytes.length) { const end = Math.min(at + size, bytes.length); step = scanner.push(bytes.subarray(at, end)); at = end; }
       else step = scanner.end();
-      if (step && 'result' in step) return step.result === 'irregular' ? readerModelVerdict(bytes) : step.result;
+      if (step && 'result' in step) return step.result === 'irregular' ? await readerModelVerdict(bytes) : step.result;
       if (step && 'seek' in step) at = step.seek;
     }
     throw new Error('doelcontrole komt niet tot een uitkomst');
@@ -831,7 +831,7 @@ if (WITH_PYTHON) {
     eq(`${label}: tekstgrens`, indexOfStepDataSection(text), withinLimit ? h.length - 6 : mainDataStart(text));
     eq(`${label}: bytegrens`, recognized && recognized !== 'main' ? recognized.dataStart : undefined, withinLimit ? enc.encode(h).length - 6 : undefined);
     eq(`${label}: scan`, scanForeign(bytes).ok, withinLimit);
-    eq(`${label}: doel zonder model`, scanTargetBytes(bytes), withinLimit ? 'no-model' : 'unreadable');
+    eq(`${label}: doel zonder model`, await scanTargetBytes(bytes), withinLimit ? 'no-model' : 'unreadable');
     const withWall = enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
     for (const size of [1, 7, 65536, withWall.length]) eq(`${label}: wand bij ${size} B`, targetInChunks(withWall, size), withinLimit ? 'model' : 'unreadable');
   }
@@ -891,7 +891,7 @@ if (WITH_PYTHON) {
     const mutatedText = mutate(badHeader) + body;
     eq(`oude kop vast deel ${label}: geen herkenning`, recognizeOldOwnHeader(mutatedText), null);
     eq(`oude kop vast deel ${label}: lezer precies main`, indexOfStepDataSection(mutatedText), mainDataStart(mutatedText));
-    eq(`oude kop vast deel ${label}: doel weigert`, scanTargetBytes(enc.encode(mutatedText)), label === 'ISO' ? 'not-ifc' : 'unreadable');
+    eq(`oude kop vast deel ${label}: doel weigert`, await scanTargetBytes(enc.encode(mutatedText)), label === 'ISO' ? 'not-ifc' : 'unreadable');
     // Bij een goed leesbare kop blijft uitsluitend de gewone strenge uitkomst gelden.
     const good = enc.encode(mutate(header('Naam', 'Auteur', 'Bedrijf')) + body);
     const strict = scanOrError(good);
@@ -907,7 +907,7 @@ if (WITH_PYTHON) {
     const text = '\ufeff' + badHeader + body;
     eq('oude kop met BOM: de tekstherkenning zelf is ongewijzigd', recognizeOldOwnHeader(text), null);
     eq('oude kop met BOM: lezer precies main', indexOfStepDataSection(text), mainDataStart(text));
-    eq('oude kop met BOM: het doel blijft onleesbaar', scanTargetBytes(enc.encode(text)), 'unreadable');
+    eq('oude kop met BOM: het doel blijft onleesbaar', await scanTargetBytes(enc.encode(text)), 'unreadable');
   }
   // Elk vast teken afzonderlijk: ook interpunctie/whitespace is deel van het gemeten sjabloon.
   const variableParts = ["O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf', '2026-01-15T12:00:00'];
@@ -918,7 +918,7 @@ if (WITH_PYTHON) {
     const text = new TextDecoder().decode(mutated);
     eq(`oude kop vast teken ${i}: geen herkenning`, recognizeOldOwnHeader(mutated), null);
     eq(`oude kop vast teken ${i}: lezer precies main`, indexOfStepDataSection(text), mainDataStart(text));
-    const target = scanTargetBytes(mutated);
+    const target = await scanTargetBytes(mutated);
     ok(`oude kop vast teken ${i}: doel geeft geen vrijbrief`, target === 'unreadable' || target === 'not-ifc');
     const strict = scanOrError(mutated);
     const actual = scanForeign(mutated);
@@ -939,7 +939,7 @@ if (WITH_PYTHON) {
     const strict = scanOrError(bytes);
     if (strict instanceof StepScanError) ok(`onveilig veld ${field}/${JSON.stringify(bad)}: scan weigert`, !scanForeign(bytes).ok);
     else eq('onveilig veld: gewone strenge uitkomst blijft', scanForeign(bytes), foreignScanFrom(strict, classify(strict), bytes));
-    eq('onveilig veld: doel volgt main bij geweigerde vrije tekst', scanTargetBytes(enc.encode(text)), rejected === 'main' ? 'no-model' : 'unreadable');
+    eq('onveilig veld: doel volgt main bij geweigerde vrije tekst', await scanTargetBytes(enc.encode(text)), rejected === 'main' ? 'no-model' : 'unreadable');
   }
   for (const badBody of [body.replace('IFCPERSON(', 'IFCPERSON(' + "'"), body.replace('END-ISO-10303-21;', ''),
     body + "#99003=IFCWALL('x');", body.replace('ENDSEC;', "#99004=IFCWALL('zonder einde\nENDSEC;")]) {

@@ -1954,7 +1954,7 @@ await check('vreemde inhoud zonder gebouwmodel: export zonder zin, download telt
     "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\nENDSEC;\nEND-ISO-10303-21;");
   assert.notEqual(source, original);
   const input = new TextEncoder().encode(source);
-  assert.equal(scanTargetBytes(input), 'no-model', 'geen gebouwmodel');
+  assert.equal(await scanTargetBytes(input), 'no-model', 'geen gebouwmodel');
   const { store } = await openInStore(input);
   assert(hasForeignContent(store.getState().ifcSource), 'wel vreemde inhoud');
   for (const format of ['csv', 'mspdi'] as const) {
@@ -1982,7 +1982,7 @@ for (const [variant, edit] of [
   const model = new TextDecoder().decode(bytes), content = edit(model);
   assert.notEqual(content, model);
   const input = new TextEncoder().encode(content);
-  assert.equal(scanTargetBytes(input), 'unreadable', 'de doelscan beslist hier niet');
+  assert.equal(await scanTargetBytes(input), 'unreadable', 'de doelscan beslist hier niet');
   const { store, name } = await openHandle(input), unregister = recoveryRounds(store), browser = browserDownload();
   try {
     assert(store.getState().ifcSource?.foreign, 'geopend met vreemde inhoud');

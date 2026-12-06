@@ -73,7 +73,7 @@ const inChunks = (bytes: Uint8Array, size: number, stats?: { seeks: number; push
     if ('result' in step) {
       if (step.result !== 'irregular') return step.result;
       if (stats) { stats.seeks++; stats.pushed += bytes.length; }
-      return readerModelVerdict(bytes);
+      return await readerModelVerdict(bytes);
     }
     if (stats) stats.seeks++;
     at = step.seek;
@@ -126,7 +126,7 @@ const parity: Array<{ label: string; bytes: Uint8Array; deviation?: Deviation }>
 /** Elke vorm van lezen geeft dezelfde uitkomst: alles in één keer, per byte, per 7 bytes. */
 const allWays = (label: string, bytes: Uint8Array, want: TargetModelScan, deviation?: Deviation) => {
   parity.push({ label, bytes, deviation });
-  eq(`${label} (één stuk)`, scanTargetBytes(bytes), want);
+  eq(`${label} (één stuk)`, await scanTargetBytes(bytes), want);
   eq(`${label} (stukken van 1 byte)`, inChunks(bytes, 1), want);
   eq(`${label} (stukken van 7 bytes)`, inChunks(bytes, 7), want);
 };
@@ -136,7 +136,7 @@ const every = (label: string, bytes: Uint8Array, want: TargetModelScan, deviatio
   parity.push({ label, bytes, deviation });
   for (const size of SIZES) {
     eq(`${label} (stukken van ${size === Number.POSITIVE_INFINITY ? 'alles' : size})`,
-      size === Number.POSITIVE_INFINITY ? scanTargetBytes(bytes) : inChunks(bytes, size), want);
+      size === Number.POSITIVE_INFINITY ? await scanTargetBytes(bytes) : inChunks(bytes, size), want);
   }
 };
 
@@ -310,7 +310,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   const hugeRead = await measure(huge);
   eq('stroom: een geldig bestand van 17 MiB zonder model: de bron opnieuw gelezen, no-model', [hugeRead.result, hugeRead.cancelled,
     hugeRead.pulled > Math.ceil(huge.length / CHUNK), hugeRead.pulled <= 2 * Math.ceil(huge.length / CHUNK)], ['no-model', 1, true, true]);
-  eq('stroom: een geldig bestand van 17 MiB met een wand achteraan: model', scanTargetBytes(ifc(filler + extra
+  eq('stroom: een geldig bestand van 17 MiB met een wand achteraan: model', await scanTargetBytes(ifc(filler + extra
     + "#9=IFCWALL('x',$);\n")), 'model');
   // Een leesfout gaat door naar de aanroeper (die telt hem als niet leesbaar), en de bron gaat toch dicht.
   let closed = 0;
@@ -419,7 +419,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     every(`kop: ${label}`, bytes, outcome === 'building-model' ? wantOf(bytes) : 'not-ifc');
   }
   eq('kop: twee BOMs en ı/ſ: readIFC weigert als model', [readOutcome(heads[0][1]), readOutcome(heads[2][1])], ['building-model', 'building-model']);
-  eq('kop: twee BOMs, ı/ſ en \\v\\f: de scanner', [heads[0], heads[2], heads[3]].map(h => scanTargetBytes(h[1])), ['model', 'unreadable', 'model']);
+  eq('kop: twee BOMs, ı/ſ en \\v\\f: de scanner', [heads[0], heads[2], heads[3]].map(h => await scanTargetBytes(h[1])), ['model', 'unreadable', 'model']);
   // Sol (VERVOLG 2b): commentaar met een modelregel na DATA;, met een geldige en met een kapotte kop.
   const comment = enc.encode(commentFile(OWN));
   refusedAsModel('commentaar met #900000=IFCWALL(, geldige kop', comment, false);
@@ -481,7 +481,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   eq('rand: een wand na ENDSEC; buiten een sectie: kapot, readIFC opent zoals main', readOutcome(ifc(edges[4][1])), 'ok');
   for (const name of ['een wand in een tweede DATA-sectie', 'een wand in een tweede DATA-sectie met sectiekop']) {
     const data = edges.find(e => e[0] === name)![1];
-    eq(`rand: ${name} is een model`, [readOutcome(ifc(data)), scanTargetBytes(ifc(data))], ['building-model', 'model']);
+    eq(`rand: ${name} is een model`, [readOutcome(ifc(data)), await scanTargetBytes(ifc(data))], ['building-model', 'model']);
   }
   eq('rand: na commentaar zonder einde telt niets meer',
     readOutcome(ifc(edges.find(e => e[0] === 'een wand na commentaar zonder einde')![1])) === 'building-model', false);
@@ -502,7 +502,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     eq(`terugspoelen voorbij het geheugen, stukken van ${size}: model, en de bron opnieuw gelezen`,
       [inChunks(bytes, size, stats), stats.seeks >= 1], ['model', true]);
   }
-  eq('terugspoelen in het geheugen (één stuk)', scanTargetBytes(largeRewind), 'model');
+  eq('terugspoelen in het geheugen (één stuk)', await scanTargetBytes(largeRewind), 'model');
   parity.push({ label: 'terugspoelen (17 MiB)', bytes: largeRewind });
   // Een kapotte kop met 3 MiB erachter: de lezer beslist in de kop. Hij spoelt niet terug en leest de rest niet.
   const brokenLong = ifc(`${"#2=IFCTASK('x',$);\n".repeat(Math.ceil((3 << 20) / 19))}#9=IFCWALL('x',$);\n`, BROKEN);
@@ -789,7 +789,7 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
     scans.set(want, (scans.get(want) ?? 0) + 1);
     if (want === 'model') models++;
     const label = `verschiltest ${k}: ${JSON.stringify(text).slice(0, 160)}`;
-    eq(`${label} (één stuk)`, scanTargetBytes(bytes), want);
+    eq(`${label} (één stuk)`, await scanTargetBytes(bytes), want);
     for (const size of [1, 2, 3, 7]) eq(`${label} (stukken van ${size})`, inChunks(bytes, size), want);
     sameDataSection(`verschiltest ${k}`, bytes);
     if (kind === 2) {
@@ -1048,14 +1048,14 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   const metWand = vreemdeShowcase.slice(0, e) + `#999990=${lang}($);\n#999999=IFCWALL('x',$);\n` + vreemdeShowcase.slice(e);
   eq('ronde 11: lang woord zonder wand: readIFC opent (zoals main)', readOutcome(enc.encode(zonderWand)), 'ok');
   eq('ronde 11: lang woord met wand: readIFC weigert als model', readOutcome(enc.encode(metWand)), 'building-model');
-  eq('ronde 11: lang woord met wand: de scanner zegt model', scanTargetBytes(enc.encode(metWand)), 'model');
+  eq('ronde 11: lang woord met wand: de scanner zegt model', await scanTargetBytes(enc.encode(metWand)), 'model');
 }
 
 // ── 10. De pariteitstabel ──────────────────────────────────────────────────────────────────────────────────────────
 {
   const table = new Map<string, number>();
   for (const c of parity) {
-    const scan = scanTargetBytes(c.bytes);
+    const scan = await scanTargetBytes(c.bytes);
     const outcome = readOutcome(c.bytes);
     const key = `${scan} | ${outcome}${c.deviation ? ` | besloten: ${c.deviation}` : ''}`;
     table.set(key, (table.get(key) ?? 0) + 1);

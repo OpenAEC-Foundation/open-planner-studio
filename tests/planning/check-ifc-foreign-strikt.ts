@@ -200,12 +200,12 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
     try { readIFC(text(bytes)); return 'opent'; } catch (e) { return e instanceof IfcParseError ? e.reason : String(e); }
   };
   const raw = read('tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc');
-  ok(`fix3 als doel: de doelcontrole zegt ${scanTargetBytes(raw)}, verwacht model`, scanTargetBytes(raw) === 'model');
+  ok(`fix3 als doel: de doelcontrole zegt ${await scanTargetBytes(raw)}, verwacht model`, await scanTargetBytes(raw) === 'model');
   ok(`fix3: openen zonder de flag geeft ${openRefusal(raw)}, verwacht building-model`, openRefusal(raw) === 'building-model');
   for (const [label, edit] of [['zonder bewerking', undefined], ['projectnaam', (x: Domain) => { x.project.name = 'Andere naam'; }]] as const) {
     await proof('doel', `fix3: merge ${label}, de uitvoer als doel`, fix3, 'schrijft', edit, (out) => {
       if (!text(out).includes("=IFCWALL('0wall00000000000000000',")) return 'de wand is weg';
-      if (scanTargetBytes(out) !== 'model') return `de doelcontrole zegt ${scanTargetBytes(out)}, verwacht model`;
+      if (await scanTargetBytes(out) !== 'model') return `de doelcontrole zegt ${await scanTargetBytes(out)}, verwacht model`;
       if (openRefusal(out) !== 'building-model') return `openen zonder de flag geeft ${openRefusal(out)}, verwacht building-model`;
       return undefined;
     });

@@ -59,7 +59,7 @@ export async function openIfc(text: string): Promise<PlannerDocument> {
     throw new PlannerCoreError('IFC_READ_FAILED', `Could not read IFC: ${errorText(err)}`);
   }
   const opened = openParsed(parsed);
-  const check = textWriteCheck(body);
+  const check = await textWriteCheck(body);
   const atOpen = opened.state();
   let refusal: TextWriteRefusal | null | undefined = typeof check === 'function' ? undefined : check;
   const toIfc = (): string => {

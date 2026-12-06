@@ -70,8 +70,8 @@ const foreignOpsPsetBack = readIFC(foreignOpsPset);
 eq('ander pakket met OPS_-psets: taaknaam gedecodeerd', foreignOpsPsetBack.tasks.some((t) => t.name === taskName), true);
 eq('ander pakket met OPS_-psets: projectnaam gedecodeerd', foreignOpsPsetBack.project.name, 'Café Zuidas €');
 {
-  eq('ander pakket met OPS_-psets: de tekstcontrole van de kern weigert het bestand vóór elke tekstvergelijking', textWriteCheck(foreignOpsPset), 'foreign');
-  const ownCheck = textWriteCheck(text);
+  eq('ander pakket met OPS_-psets: de tekstcontrole van de kern weigert het bestand vóór elke tekstvergelijking', await textWriteCheck(foreignOpsPset), 'foreign');
+  const ownCheck = await textWriteCheck(text);
   eq('eigen bestand: de tekstcontrole van de kern leest bron en uitvoer met de codering van de scanner',
     typeof ownCheck === 'function' ? ownCheck(text) : ownCheck, null);
   const zonderApplicatie = legacy.split('\n').filter((l) => !/=IFCAPPLICATION\(/.test(l)).join('\n');

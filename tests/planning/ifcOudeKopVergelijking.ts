@@ -174,7 +174,7 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
       win.showOpenFilePicker = async () => [];
       win.showSaveFilePicker = async () => target.handle;
       try { await safe.getState().saveFileAs(); } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
-      routes.push({ flag, ...before, target: scanTargetBytes(enc.encode(c.text)), writes: saveWrites, intact, saveAsWrites: saveAs.writes.map(sha), saveAsSourceIntact,
+      routes.push({ flag, ...before, target: await scanTargetBytes(enc.encode(c.text)), writes: saveWrites, intact, saveAsWrites: saveAs.writes.map(sha), saveAsSourceIntact,
         foreign, sourceBytesEqual, hasForeignBytes: foreignParts.length > 0, foreignRetained, reopen, targetWrites: target.writes.map(sha), targetIntact: target.text() === c.text, saveTargetRefusal, asTargetRefusal: targetRefused(safe) });
     }
     rows.push({ name: c.name, input: sha(c.text), routes });

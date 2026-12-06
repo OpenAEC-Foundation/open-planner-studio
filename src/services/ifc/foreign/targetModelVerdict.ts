@@ -1,11 +1,11 @@
-import { ifcBuildingModelVerdict } from '../ifcReader';
 import { IFC_FOREIGN_SCAN_MAX_BYTES } from './stepScanner';
 import {
   driveTargetScan, streamScanBytes, targetScanPush, type TargetModelScan, type TargetSource, type TargetStreamScan,
 } from './targetModelScan';
 
-export function readerModelVerdict(bytes: Uint8Array | null): TargetModelScan {
+export async function readerModelVerdict(bytes: Uint8Array | null): Promise<TargetModelScan> {
   if (!bytes || bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES) return 'unreadable';
+  const { ifcBuildingModelVerdict } = await import('../ifcReader');
   return ifcBuildingModelVerdict(new TextDecoder().decode(bytes));
 }
 
@@ -47,7 +47,7 @@ export async function readWholeTarget(source: TrackedTargetSource): Promise<Uint
   return bytes;
 }
 
-export function scanTargetBytes(bytes: Uint8Array): TargetModelScan {
+export async function scanTargetBytes(bytes: Uint8Array): Promise<TargetModelScan> {
   const scan: TargetStreamScan = streamScanBytes(bytes);
   return scan === 'irregular' ? readerModelVerdict(bytes) : scan;
 }
@@ -56,7 +56,7 @@ export async function scanTargetSource(source: TargetSource): Promise<TargetMode
   try {
     const tracked = trackTargetSource(source);
     const scan = await driveTargetScan(tracked, targetScanPush());
-    return scan === 'irregular' ? readerModelVerdict(await readWholeTarget(tracked)) : scan;
+    return scan === 'irregular' ? await readerModelVerdict(await readWholeTarget(tracked)) : scan;
   } finally {
     await source.close?.();
   }

@@ -273,7 +273,7 @@ interface HeadlessIfcRead {
 
 async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): Promise<HeadlessIfcRead> {
   const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
-  const check = textWriteCheck(text);
+  const check = await textWriteCheck(text);
   if (typeof check !== 'function') {
     const kept = await keptForeignContent({ name, bytes });
     if (kept) return { parsed: kept, unkept: () => null };
