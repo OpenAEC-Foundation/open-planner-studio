@@ -5646,6 +5646,20 @@ en noem het in je rapport of PR-tekst.
 
 ## Tests
 
+2909. **`check-ifc-scan-na-openen.ts` kan in CI blijven hangen op het geval "Opslaan op A, tijdens de scan naar B gewisseld".**
+     In run 47685714713, job 146196651458 (#1603 op b2b36a6f4) gaf alleen `TZ Pacific/Auckland` na 60 s
+     "de check hangt"; de andere zones deden dezelfde check in 5,5 tot 6,1 s. De herhaalde job (146206618306) was
+     groen, en lokaal 15 keer met `TZ=Pacific/Auckland` ook. Test en scancode zijn gelijk aan main 16d87002d.
+     Vermoedelijk wacht `releaseScans` op een drukke runner te kort (hoogstens vijf `setTimeout(0)`-tikken) op de
+     vastgehouden scan, zodat een later gestuurde scan nooit wordt vrijgegeven. Niet bevestigd. — S
+
+2908. **`check-tabblad-schijfversie.ts` kan in één tijdzone rood worden op de tik na Ctrl+S.**
+     Het geval "vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na
+     Ctrl+S leest de volgende Ctrl+S het doel niet" telde in CI één doellezing (`1 !== 0`), alleen in
+     `TZ Pacific/Midway`; de andere vier zones en de run zonder zone waren groen. Run 47679520417, job
+     146177062590 (#1561 op 9f7cdc205, die dit pad niet raakt); de herhaalde job in dezelfde run was groen.
+     Vermoedelijk haalt een trage runner de tik-grens niet. Oorzaak niet vastgesteld. — S
+
 720. **Ook een wijziging aan een ander scenario in `table-editor.spec.ts` start de taakselectiemeting.**
      De workflow filtert op het hele testbestand en meet vervolgens één toetsenroute. Vervolg: beperk
      de trigger tot wijzigingen die de gemeten route raken. Bevestigd in de review van #1011 (Sol 6.2 xhigh). — B
@@ -7995,7 +8009,7 @@ en noem het in je rapport of PR-tekst.
       hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
-2905. **De volgorde van de kalenderbibliotheek kan na opslaan en heropenen verschuiven.** De lezer zet een
+2910. **De volgorde van de kalenderbibliotheek kan na opslaan en heropenen verschuiven.** De lezer zet een
       bibliotheekkalender op de plek van haar eerste IFCRELASSIGNSTOCONTROL en een kalender zonder zo'n relatie (geen
       taak of resource gebruikt haar) achteraan (`extractCalendarLibrary` in `ifcReader.ts`); de writer schrijft de
       bibliotheek in de volgorde van de planner. Een nieuwe kalender op een resource achter een ongebruikte kalender komt
