@@ -4,6 +4,7 @@ import { indexOfStepDataSection } from './stepDataSection';
 import { encodeStepText } from './ifcPsets';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
+import type { StepFileGrammar } from './stepFileGrammar';
 
 export type StepTextCoding = 'standaard' | 'ops-0.1' | 'gemengd';
 
@@ -143,7 +144,10 @@ function lex(text: string, from: number, literal: boolean, shared: boolean): Lex
   return { applications, model };
 }
 
+export const textCodingLexPasses = { count: 0 };
+
 function lexBoth(src: StepSource, from: number): { readonly standard: Lexed; readonly literal: Lexed } {
+  textCodingLexPasses.count++;
   const text = typeof src === 'string' ? src : new TextDecoder('latin1').decode(src);
   const shared = lex(text, from, true, true);
   if (shared) return { standard: shared, literal: shared };
@@ -153,10 +157,10 @@ function lexBoth(src: StepSource, from: number): { readonly standard: Lexed; rea
 const codedBytes = new WeakMap<Uint8Array, StepTextCoding>();
 let codedText: { readonly text: string; readonly coding: StepTextCoding } | undefined;
 
-export function stepTextCoding(src: StepSource): StepTextCoding {
+export function stepTextCoding(src: StepSource, grammarFor?: () => StepFileGrammar): StepTextCoding {
   if (typeof src === 'string') {
     if (codedText?.text === src) return codedText.coding;
-    const coding = textCoding(src);
+    const coding = textCoding(src, grammarFor);
     codedText = { text: src, coding };
     return coding;
   }
@@ -165,20 +169,78 @@ export function stepTextCoding(src: StepSource): StepTextCoding {
   return coding;
 }
 
-function textCoding(src: StepSource): StepTextCoding {
+const stringsAgree = (text: string, at: number): boolean => stepStringEnd(text, at) === stepStringEnd(text, at, true);
+
+function factsRead(text: string, grammar: StepFileGrammar, from: number): Lexed | undefined {
+  const facts = grammar.source === text ? grammar.textFacts : undefined;
+  if (!facts || facts.oddAt >= from || (from > 0 && !facts.headerEnds.includes(from - 1))
+    || !facts.marked.every(at => at < from || stringsAgree(text, at))) return undefined;
+  return { applications: new Set(facts.applications), model: facts.recordModel };
+}
+
+export function readsLiterallyAsStandard(text: string, grammar: StepFileGrammar): boolean {
+  const facts = grammar.source === text ? grammar.textFacts : undefined;
+  return facts !== undefined && facts.oddAt < 0 && facts.marked.every(at => stringsAgree(text, at));
+}
+
+export function mayReadLiterally(src: StepSource): boolean {
+  return applicationRecords(src).some(record => record.ops01);
+}
+
+function applicationRecords(src: StepSource): ApplicationRecord[] {
   const records: ApplicationRecord[] = [];
   for (let at = find(src, APPLICATION, 0); at >= 0; at = find(src, APPLICATION, at + APPLICATION.length)) {
     const record = applicationAt(src, at);
     if (record) records.push(record);
   }
-  if (!records.some(record => record.ops01)) return 'standaard';
+  return records;
+}
+
+interface CodingStart {
+  readonly records: readonly ApplicationRecord[];
+  readonly opsHeader: boolean;
+  readonly from: number;
+}
+
+function codingStart(src: StepSource): CodingStart | undefined {
+  const records = applicationRecords(src);
+  if (!records.some(record => record.ops01)) return undefined;
   const tail = find(src, OPS_01_HEADER_TAIL, 0);
   const opsHeader = tail >= 0 && tail < records[0].at;
-  const from = opsHeader ? tail + OPS_01_HEADER_TAIL.length : 0;
-  const { standard, literal } = lexBoth(src, from);
-  const applications = records.filter(record => standard.applications.has(record.at) || literal.applications.has(record.at));
+  return { records, opsHeader, from: opsHeader ? tail + OPS_01_HEADER_TAIL.length : 0 };
+}
+
+function codingOf(start: CodingStart, standard: Lexed, literal: Lexed): StepTextCoding {
+  const applications = start.records.filter(record => standard.applications.has(record.at) || literal.applications.has(record.at));
   if (!applications.some(record => record.ops01)) return 'standaard';
-  return opsHeader && applications.length === 1 && !literal.model ? 'ops-0.1' : 'gemengd';
+  return start.opsHeader && applications.length === 1 && !literal.model ? 'ops-0.1' : 'gemengd';
+}
+
+function textCoding(src: StepSource, grammarFor?: () => StepFileGrammar): StepTextCoding {
+  const start = codingStart(src);
+  if (!start) return 'standaard';
+  const grammar = typeof src === 'string' ? grammarFor?.() : undefined;
+  const read = grammar && factsRead(src as string, grammar, start.from);
+  const { standard, literal } = read ? { standard: read, literal: read } : lexBoth(src, start.from);
+  return codingOf(start, standard, literal);
+}
+
+export function likelyStepTextCoding(src: StepSource): StepTextCoding {
+  const start = codingStart(src);
+  if (!start) return 'standaard';
+  const records: Lexed = { applications: new Set(start.records.map(record => record.at)), model: false };
+  return codingOf(start, records, records);
+}
+
+export function lexedStepTextCoding(src: StepSource): StepTextCoding {
+  return textCoding(src);
+}
+
+export function grammarStepTextCoding(text: string, grammar: StepFileGrammar): StepTextCoding | undefined {
+  const start = codingStart(text);
+  if (!start) return 'standaard';
+  const read = factsRead(text, grammar, start.from);
+  return read && codingOf(start, read, read);
 }
 
 export function standardStepText(text: string): string {
@@ -201,6 +263,67 @@ export function standardStepText(text: string): string {
   }
   parts.push(text.slice(from));
   return parts.join('');
+}
+
+export interface StandardStepBytes {
+  readonly bytes: Uint8Array;
+  readonly rawOffsets: (offsets: Uint32Array) => Uint32Array;
+}
+
+const plainStepByte = (c: number): boolean => c >= 0x20 && c <= 0x7e && c !== BACKSLASH;
+
+export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
+  const dataAt = indexOfStepDataSection(new TextDecoder('latin1').decode(raw), true);
+  const pieces: Uint8Array[] = [];
+  const stdEnds: number[] = [];
+  const shifts: number[] = [];
+  const utf8 = new TextDecoder('utf-8');
+  let from = 0, size = 0, shift = 0;
+  for (let i = Math.max(dataAt, 0); dataAt >= 0 && i < raw.length;) {
+    const quote = raw.indexOf(QUOTE, i), slash = raw.indexOf(SLASH, i);
+    const at = quote < 0 ? slash : slash < 0 ? quote : Math.min(quote, slash);
+    if (at < 0) break;
+    if (raw[at] === SLASH) {
+      i = raw[at + 1] === STAR ? commentEnd(raw, at) : at + 1;
+      continue;
+    }
+    const close = stepStringEnd(raw, at, true);
+    if (close < 0) break;
+    let plain = true;
+    for (let k = at + 1; k < close && plain; k++) plain = plainStepByte(raw[k]);
+    if (!plain) {
+      const text = encodeStepText(utf8.decode(raw.subarray(at + 1, close)).replace(/''/g, "'"));
+      const encoded = new Uint8Array(text.length);
+      for (let k = 0; k < text.length; k++) encoded[k] = text.charCodeAt(k);
+      pieces.push(raw.subarray(from, at + 1), encoded);
+      size += at + 1 - from + encoded.length;
+      shift += encoded.length - (close - at - 1);
+      from = close;
+      stdEnds.push(size);
+      shifts.push(shift);
+    }
+    i = close + 1;
+  }
+  if (pieces.length === 0) return { bytes: raw, rawOffsets: offsets => offsets };
+  pieces.push(raw.subarray(from));
+  const bytes = new Uint8Array(size + raw.length - from);
+  let at = 0;
+  for (const piece of pieces) {
+    bytes.set(piece, at);
+    at += piece.length;
+  }
+  return {
+    bytes,
+    rawOffsets: offsets => {
+      const out = new Uint32Array(offsets.length);
+      let k = -1;
+      for (let j = 0; j < offsets.length; j++) {
+        while (k + 1 < stdEnds.length && stdEnds[k + 1] <= offsets[j]) k++;
+        out[j] = offsets[j] - (k < 0 ? 0 : shifts[k]);
+      }
+      return out;
+    },
+  };
 }
 
 export function literalBoundaryText(text: string): string {

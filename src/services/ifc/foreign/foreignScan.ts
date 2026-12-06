@@ -15,6 +15,7 @@ import { scanElementLinks, type StepElementLink } from './elementLinks';
 import { scanSourceSlots, type SourceSlots } from './sourceSlots';
 import type { ForeignReferences } from './changeList';
 import { foreignReferences } from './foreignReferences';
+import { standardStepBytesMapped } from '../stepTextCoding';
 
 export { IFC_FOREIGN_SCAN_MAX_BYTES } from './stepScanner';
 
@@ -116,6 +117,12 @@ export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
     return { ...opened, mergeIndex: { data: stepIndexDataForComparison(index), classification: cls } };
   }
   return opened;
+}
+
+export function scanForeignToOpenLiterally(bytes: Uint8Array): OpenedForeignScanOutcome {
+  const standard = standardStepBytesMapped(bytes);
+  const scan = scanForeignToOpen(standard.bytes);
+  return scan.ok ? { ...scan, chunkStarts: standard.rawOffsets(scan.chunkStarts) } : scan;
 }
 
 /** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */

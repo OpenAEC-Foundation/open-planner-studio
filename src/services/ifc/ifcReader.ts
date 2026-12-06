@@ -31,7 +31,9 @@ import { resolveAcyclicParents } from './acyclicParents';
 import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
 import { IfcAssignmentWindowsError, IfcParseError, isBuildingModelRefusal } from './ifcErrors';
 import { decodeStepText } from './stepText';
-import { listsTextReadings, literalBoundaryText, readsLiteralText, stepTextCoding, type StepTextCoding } from './stepTextCoding';
+import {
+  listsTextReadings, literalBoundaryText, readsLiteralText, readsLiterallyAsStandard, stepTextCoding, type StepTextCoding,
+} from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
@@ -193,12 +195,17 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const textCoding = options.stepTextCoding ?? stepTextCoding(content);
-  const literal = readsLiteralText(textCoding);
   const given = options.stepGrammarForContent;
+  const givenGrammar = given?.readsInstances && given.source === content ? given : undefined;
+  let coded: StepFileGrammar | undefined;
+  const textCoding = options.stepTextCoding ?? stepTextCoding(content,
+    () => (coded = givenGrammar?.textFacts ? givenGrammar : readStepGrammar(content, undefined, false, true)));
+  const literal = readsLiteralText(textCoding);
   let source = content;
-  let grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
-  if ((grammar ?? stepFileGrammar(content)).model) throw buildingModel();
+  const read = coded ?? givenGrammar;
+  const recordsReadLiterally = literal && read !== undefined && readsLiterallyAsStandard(content, read);
+  let grammar = !literal || recordsReadLiterally ? read ?? readStepGrammar(content) : undefined;
+  if ((grammar ?? read ?? stepFileGrammar(content)).model) throw buildingModel();
   let boundaryRepaired = false;
   if (grammar?.failed) {
     const bounded = literalBoundaryText(content);
@@ -216,8 +223,11 @@ export function readIFC(
         'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
     }
   }
-  if (literal) given?.releaseInstances();
-  const entities = grammar ? parseSTEP(source, grammar) : parseSTEPClassic(content, false, true);
+  if (literal && !recordsReadLiterally) {
+    given?.releaseInstances();
+    coded?.releaseInstances();
+  }
+  const entities = grammar ? parseSTEP(source, grammar, literal) : parseSTEPClassic(content, false, true);
   const entityMap = new Map<string, StepEntity>();
   const taskEntities: StepEntity[] = [];
   const nestEntities: StepEntity[] = [];
@@ -234,7 +244,7 @@ export function readIFC(
   const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false
     ? stepTextReadings(source, content, !boundaryRepaired && holdsOneValidDataSection(grammar)) : [];
   const scanFactsOut = options.scanFactsOut;
-  if (scanFactsOut && (literal || settingsCarryProjectData(entities, entityMap))) throw new ReaderScanFactsUnknown();
+  if (scanFactsOut && settingsCarryProjectData(entities, entityMap)) throw new ReaderScanFactsUnknown();
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
@@ -1080,14 +1090,14 @@ function indexOfDataSection(content: string, literal = false): number {
   return indexOfStepDataSection(content, literal);
 }
 
-export function readStepGrammar(content: string, mode?: StepGrammarRunMode, stopAtModel = false): StepFileGrammar {
+export function readStepGrammar(content: string, mode?: StepGrammarRunMode, stopAtModel = false, textFacts = false): StepFileGrammar {
   const budget = stepInstanceBudget(content.length);
   return stepFileGrammar(content, {
     dataAt: budget > 0 ? indexOfDataSection(content) : -1,
     budget,
     read: readInstanceLikeClassicLoop,
     endsReading: (keywordAt, semicolonAt) => classicDataEnd(content, keywordAt) === semicolonAt + 1,
-  }, mode, stopAtModel);
+  }, mode, stopAtModel, textFacts);
 }
 
 function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEntity | undefined {
@@ -1124,11 +1134,11 @@ export function stepEntitiesFromClassicLoop(content: string, includeRaw = true):
   return parseSTEPClassic(content, includeRaw);
 }
 
-function parseSTEP(content: string, grammar: StepFileGrammar): StepEntity[] {
+function parseSTEP(content: string, grammar: StepFileGrammar, literal = false): StepEntity[] {
   const entities = stepEntitiesFromGrammar(content, grammar, false);
   if (entities) return entities;
   grammar.releaseInstances();
-  return parseSTEPClassic(content, false);
+  return parseSTEPClassic(content, false, literal);
 }
 
 function noDataSection(): IfcParseError {

@@ -68,6 +68,24 @@ type StepGrammarState = 'running' | 'valid' | 'failed' | 'stopped';
 export type StepGrammarRunMode = 'fast' | 'step';
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 
+export interface StepTextFacts {
+  readonly applications: readonly number[];
+  readonly recordModel: boolean;
+  readonly oddAt: number;
+  readonly marked: readonly number[];
+  readonly headerEnds: readonly number[];
+}
+
+interface CollectedTextFacts {
+  applications: number[];
+  recordModel: boolean;
+  oddAt: number;
+  marked: number[];
+  headerEnds: number[];
+}
+
+const APPLICATION_TYPE = 'IFCAPPLICATION';
+
 interface StepInstanceRecording {
   dataAt: number;
   budget: number;
@@ -129,6 +147,9 @@ export class StepFileGrammar {
   private instExotic = false;
   private wordGap = false;
   private uriInData = false;
+  private strAt = -1;
+  private stmtAt = -1;
+  private readonly facts: CollectedTextFacts | undefined;
 
   private result: StepGrammarState = 'running';
   private lex = Lex.Code;
@@ -154,13 +175,18 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording, private readonly stopAtModel = false) {}
+  constructor(
+    private readonly utf8: boolean, private readonly recording?: StepInstanceRecording, private readonly stopAtModel = false, textFacts = false,
+  ) {
+    this.facts = textFacts ? { applications: [], recordModel: false, oddAt: -1, marked: [], headerEnds: [] } : undefined;
+  }
 
   get state(): StepGrammarState { return this.result; }
   get readsInstances(): boolean { return this.recording !== undefined; }
   get holdsInstances(): boolean { return this.instanceRecords !== undefined; }
   get source(): string { return this.text; }
   get failed(): boolean { return this.result === 'failed'; }
+  get textFacts(): StepTextFacts | undefined { return this.result === 'valid' ? this.facts : undefined; }
 
   step(c: number, at: number): void {
     if (this.result !== 'running') return;
@@ -171,6 +197,7 @@ export class StepFileGrammar {
       this.bom = -1;
     }
     if (isStepControl(c)) {
+      if (this.facts) this.noteControl(at);
       if (this.lex === Lex.Word) this.wordGap = true;
       else if (this.instStart >= 0 && this.lex !== Lex.Str) this.instExotic = true;
       return;
@@ -266,10 +293,10 @@ export class StepFileGrammar {
           continue;
         }
         switch (c) {
-          case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.atom(i); continue;
+          case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.strAt = i; this.atom(i); continue;
           case DQUOTE: this.lex = Lex.BinFirst; this.atom(i); continue;
           case LT:
-            this.noteUri();
+            this.noteUri(i);
             this.lex = Lex.Uri;
             this.atom(i);
             continue;
@@ -318,6 +345,7 @@ export class StepFileGrammar {
   private lexStep(c: number, at: number): void {
     switch (this.lex) {
       case Lex.Str:
+        if (c === BACKSLASH && this.facts) this.markString();
         this.stringState = stepString(this.stringState, c);
         if (this.stringState !== StepStringState.End) return;
         this.lex = Lex.Code;
@@ -389,10 +417,10 @@ export class StepFileGrammar {
         this.lexBack = Lex.Code;
         this.lex = Lex.Back;
         return;
-      case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.atom(at); return;
+      case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.strAt = at; this.atom(at); return;
       case DQUOTE: this.lex = Lex.BinFirst; this.atom(at); return;
       case LT:
-        this.noteUri();
+        this.noteUri(at);
         this.lex = Lex.Uri;
         this.atom(at);
         return;
@@ -549,8 +577,11 @@ export class StepFileGrammar {
     if (text.charCodeAt(open) !== OPEN || typeLength > WORD_MAX) return -1;
 
     this.beginInstance(at, idEnd, false);
-    if (!this.model && typeLength <= MODEL_TYPE_MAX_LENGTH && isModelTypeHash(typeHash)
+    const facts = this.facts;
+    if (facts && typeLength === APPLICATION_TYPE.length && text.startsWith(APPLICATION_TYPE, typeAt)) facts.applications.push(at);
+    if ((!this.model || (facts && !facts.recordModel)) && typeLength <= MODEL_TYPE_MAX_LENGTH && isModelTypeHash(typeHash)
       && IFC_BUILDING_MODEL_TYPES.has(text.slice(typeAt, typeEnd))) {
+      if (facts) facts.recordModel = true;
       this.model = true;
       this.stopCollecting();
       if (this.stopAtModel) this.result = 'stopped';
@@ -565,11 +596,13 @@ export class StepFileGrammar {
     const at = this.wordAt;
     const kind = this.wordKind();
     if (kind === W.Bad) { this.fail(at); return; }
+    if (this.wordGap && this.facts && this.gapInsideWord(at)) this.facts.oddAt = at;
     if (this.wordGap && this.instStart >= 0) this.instExotic = true;
     switch (this.p) {
       case P.Stmt:
         if (kind === W.Keyword) { this.statementKeyword(at); return; }
         if (kind === W.Name && this.word[0] === HASH && this.sec === Sec.Data) {
+          this.stmtAt = at;
           this.beginInstance(at, at + this.wordLength, this.wordGap);
           this.p = P.InstEq;
           return;
@@ -590,6 +623,7 @@ export class StepFileGrammar {
             if (!(w >= 0x30 && w <= 0x39) && !(w >= 0x41 && w <= 0x5a) && w !== 0x5f) { this.instExotic = true; break; }
           }
         }
+        if (this.facts && (this.p === P.InstVal || this.complexParts === 0)) this.noteRecordType();
         if (!this.model && this.isModelWord()) {
           this.model = true;
           this.stopCollecting();
@@ -753,6 +787,7 @@ export class StepFileGrammar {
         return;
       case P.HeadSemi:
         if (c !== SEMI) break;
+        if (this.facts && this.sec === Sec.Header) this.facts.headerEnds.push(at);
         this.p = P.Stmt;
         return;
       case P.DataHead:
@@ -898,7 +933,33 @@ export class StepFileGrammar {
     this.instanceRecords = undefined;
   }
 
-  private noteUri(): void {
+  private noteControl(at: number): void {
+    const lex = this.lex;
+    if (lex === Lex.Str) {
+      if (this.stringState === StepStringState.Quote) this.markString();
+    } else if (lex === Lex.Slash || lex === Lex.CommentStar) {
+      this.facts!.oddAt = at;
+    }
+  }
+
+  private gapInsideWord(at: number): boolean {
+    for (let k = at; k < at + this.wordLength; k++) if (isStepControl(this.text.charCodeAt(k))) return true;
+    return false;
+  }
+
+  private markString(): void {
+    const marked = this.facts!.marked;
+    if (marked[marked.length - 1] !== this.strAt) marked.push(this.strAt);
+  }
+
+  private noteRecordType(): void {
+    const facts = this.facts!;
+    if (this.wordIs(APPLICATION_TYPE)) facts.applications.push(this.stmtAt);
+    else if (!facts.recordModel && this.isModelWord()) facts.recordModel = true;
+  }
+
+  private noteUri(at: number): void {
+    if (this.facts) this.facts.oddAt = at;
     if (this.sec !== Sec.Data || this.uriInData) return;
     this.uriInData = true;
     this.stopCollecting();
@@ -920,9 +981,9 @@ export const holdsOneValidDataSection = (grammar: StepFileGrammar | undefined): 
   grammar?.state === 'valid' && grammar.dataSections === 1;
 
 export function stepFileGrammar(
-  content: string, recording?: StepInstanceRecording, mode?: StepGrammarRunMode, stopAtModel = false,
+  content: string, recording?: StepInstanceRecording, mode?: StepGrammarRunMode, stopAtModel = false, textFacts = false,
 ): StepFileGrammar {
-  const grammar = new StepFileGrammar(false, recording, stopAtModel);
+  const grammar = new StepFileGrammar(false, recording, stopAtModel, textFacts);
   grammar.run(content, mode);
   grammar.end(content.length);
   return grammar;
