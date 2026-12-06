@@ -728,7 +728,8 @@ function libraryOriginArgs(name: string, origin: WorkCalendar['libraryOrigin']):
 }
 
 export type CarriedJsonSource = Pick<WriteIFCInput,
-  'project' | 'calendar' | 'tasks' | 'resources' | 'activityCodeTypes' | 'customFieldDefs' | 'resourceCalendars' | 'libraryPool'>;
+  'project' | 'calendar' | 'tasks' | 'resources' | 'activityCodeTypes' | 'customFieldDefs' | 'resourceCalendars' | 'libraryPool'>
+  & { readonly taskAt?: (index: number) => Task | undefined };
 
 type CarriedOwnerKind = 'project-structure' | 'project-library-pool' | 'task' | 'cal' | 'res';
 
@@ -754,15 +755,20 @@ function uniqueOwner<T extends { readonly id: string }>(list: readonly T[], id: 
   return found;
 }
 
-function taskOwner(value: CarriedOpsJson, at: number, tasks: readonly Task[], id: string): Task | undefined {
+function taskOwner(value: CarriedOpsJson, at: number, source: CarriedJsonSource, id: string): Task | undefined {
   let hints = ownerHints.get(value);
   if (!hints) ownerHints.set(value, hints = []);
+  const taskAt = source.taskAt ?? ((index: number) => source.tasks[index]);
   const hint = hints[at];
-  if (hint !== undefined && tasks[hint]?.id === id) return tasks[hint];
-  const found = tasks.findIndex(task => task.id === id);
-  if (found < 0) return undefined;
-  hints[at] = found;
-  return tasks[found];
+  const hinted = hint === undefined ? undefined : taskAt(hint);
+  if (hinted?.id === id) return hinted;
+  for (let index = 0, count = source.tasks.length; index < count; index++) {
+    const task = taskAt(index);
+    if (task?.id !== id) continue;
+    hints[at] = index;
+    return task;
+  }
+  return undefined;
 }
 
 function carriedOwners(value: CarriedOpsJson, source: CarriedJsonSource): readonly unknown[] | null {
@@ -780,7 +786,7 @@ function carriedOwners(value: CarriedOpsJson, source: CarriedJsonSource): readon
       continue;
     }
     if (ownerKind !== kind) return null;
-    const owner = kind === 'task' ? taskOwner(value, at, source.tasks, id)
+    const owner = kind === 'task' ? taskOwner(value, at, source, id)
       : uniqueOwner<{ readonly id: string }>(kind === 'res' ? source.resources
         : [source.calendar, ...(source.resourceCalendars ?? []).filter(cal => cal.id !== source.project.calendarId)], id);
     if (owner === null) return null;

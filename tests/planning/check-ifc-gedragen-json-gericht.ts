@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
+import { isDraft, produce } from 'immer';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { readIFC, stepTextReadings } from '@/services/ifc/ifcReader';
 import {
@@ -15,6 +16,8 @@ import { unescapeStepQuotes } from '@/services/ifc/stepLexical';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { stepTextCoding } from '@/services/ifc/stepTextCoding';
 import type { CarriedOpsJson, UnreadableOpsJson } from '@/services/importTypes';
+import type { AppState } from '@/state/appStore';
+import { markSupersededJson } from '@/state/supersededJson';
 import type { Task } from '@/types/task';
 import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
@@ -149,6 +152,30 @@ const stringifyCalls = async (size: number) => {
 const small = await stringifyCalls(300), large = await stringifyCalls(3000);
 eq(`een bewerking zonder gedragen eigenaar schrijft niet het hele document (300 taken: ${small}, 3000 taken: ${large} JSON-regels)`,
   large <= small + 20, true);
+
+const draftsAfterMarking = async () => {
+  const { content, other } = documentWith(300);
+  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const own = (parent: object, key: PropertyKey): unknown => Object.getOwnPropertyDescriptor(parent, key)?.value;
+  const drafts = (draft: AppState) => {
+    const fields = Reflect.ownKeys(draft).filter(key => isDraft(own(draft, key))).map(String).sort();
+    const tasks = own(draft, 'tasks') as object;
+    let taskDrafts = 0;
+    for (let at = 0, count = Number(own(tasks, 'length')); at < count; at++) if (isDraft(own(tasks, at))) taskDrafts++;
+    return { fields, taskDrafts };
+  };
+  let before: unknown, after: unknown;
+  const at = store.getState().tasks.findIndex(task => task.id === other[0]);
+  produce(store.getState(), draft => {
+    draft.tasks[at].name = 'Bewerkt';
+    before = drafts(draft as AppState);
+    markSupersededJson(draft as AppState);
+    after = drafts(draft as AppState);
+  });
+  return { before, after };
+};
+const marking = await draftsAfterMarking();
+eq('de markering maakt geen nieuwe drafts van taken of velden', marking.after, marking.before);
 
 for (let t = 0; t < 3000; t++) {
   const alphabet = ['"', '\\', '{', '}', '[', ']', ',', ':', 'a', ' '];
