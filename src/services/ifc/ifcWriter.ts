@@ -730,12 +730,12 @@ function libraryOriginArgs(name: string, origin: WorkCalendar['libraryOrigin']):
 export type CarriedJsonSource = Pick<WriteIFCInput,
   'project' | 'calendar' | 'tasks' | 'resources' | 'activityCodeTypes' | 'customFieldDefs' | 'resourceCalendars' | 'libraryPool'>;
 
-type CarriedOwnerKind = 'structure' | 'pool' | 'task' | 'cal' | 'res';
+type CarriedOwnerKind = 'project-structure' | 'project-library-pool' | 'task' | 'cal' | 'res';
 
 const carriedKey = (pset: string, name: string): string => `${pset}\u0000${name}`;
 const CARRIED_OWNER_KIND = new Map<string, CarriedOwnerKind>([
-  [carriedKey(PSET.StructureMeta, PROP.StructureMeta.structure), 'structure'],
-  [carriedKey(PSET.Library, PROP.Library.pool), 'pool'],
+  [carriedKey(PSET.StructureMeta, PROP.StructureMeta.structure), 'project-structure'],
+  [carriedKey(PSET.Library, PROP.Library.pool), 'project-library-pool'],
   [carriedKey(PSET.TaskNotes, PROP.TaskNotes.Notes), 'task'],
   [carriedKey(PSET.ExternalLink, PROP.ExternalLink.Links), 'task'],
   [carriedKey(PSET.Calendar, PROP.Calendar.LibraryOrigin), 'cal'],
@@ -773,9 +773,9 @@ function carriedOwners(value: CarriedOpsJson, source: CarriedJsonSource): readon
     const seed = value.owners[at];
     const colon = seed.indexOf(':');
     const ownerKind = seed.slice(0, colon), id = seed.slice(colon + 1);
-    if (kind === 'structure' || kind === 'pool') {
+    if (kind === 'project-structure' || kind === 'project-library-pool') {
       if (ownerKind !== 'proj') return null;
-      if (kind === 'structure') owners.push(source.activityCodeTypes ?? [], source.customFieldDefs ?? []);
+      if (kind === 'project-structure') owners.push(source.activityCodeTypes ?? [], source.customFieldDefs ?? []);
       else owners.push(source.libraryPool, undefined);
       continue;
     }
@@ -793,8 +793,8 @@ function ownedJsonArgs(value: CarriedOpsJson, owners: readonly unknown[]): (stri
   const kind = CARRIED_OWNER_KIND.get(carriedKey(value.pset, value.name));
   return value.owners.map((_, at) => {
     const owner = owners[2 * at];
-    if (kind === 'structure') return structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]);
-    if (kind === 'pool') return libraryPoolArgs(owner as WriteIFCInput['libraryPool']);
+    if (kind === 'project-structure') return structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]);
+    if (kind === 'project-library-pool') return libraryPoolArgs(owner as WriteIFCInput['libraryPool']);
     if (owner === undefined) return null;
     if (kind === 'cal' || kind === 'res') return libraryOriginArgs(value.name, (owner as WorkCalendar | Resource).libraryOrigin);
     const spec = TASK_JSON_PSETS.get(value.pset)?.write(owner as Task)?.find(candidate => candidate.name === value.name);

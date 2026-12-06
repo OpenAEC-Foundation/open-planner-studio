@@ -21,7 +21,6 @@ function once<T>(read: () => T): () => T {
 function carriedSource(state: AppState): CarriedJsonSource {
   const project = once(() => settled(state.project));
   const calendar = once(() => settled(state.calendar));
-  const tasks = once(() => settled(state.tasks));
   const resources = once(() => settled(state.resources));
   const activityCodeTypes = once(() => settled(state.activityCodeTypes));
   const customFieldDefs = once(() => settled(state.customFieldDefs));
@@ -29,7 +28,7 @@ function carriedSource(state: AppState): CarriedJsonSource {
   return {
     get project() { return project(); },
     get calendar() { return calendar(); },
-    get tasks() { return tasks(); },
+    get tasks() { return state.tasks; },
     get resources() { return resources(); },
     get activityCodeTypes() { return activityCodeTypes(); },
     get customFieldDefs() { return customFieldDefs(); },
@@ -54,7 +53,7 @@ export function markSupersededJson(state: AppState): void {
     for (const value of entry.values) {
       if (value.superseded) continue;
       const owned = carriedJsonDependencies(value, source);
-      if (owned) dependencies.push(...owned);
+      if (owned) for (const owner of owned) dependencies.push(settled(owner));
       else whole = true;
     }
   }

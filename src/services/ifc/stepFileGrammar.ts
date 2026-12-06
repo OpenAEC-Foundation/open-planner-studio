@@ -916,6 +916,9 @@ export class StepFileGrammar {
   }
 }
 
+export const holdsOneValidDataSection = (grammar: StepFileGrammar | undefined): boolean =>
+  grammar?.state === 'valid' && grammar.dataSections === 1;
+
 export function stepFileGrammar(
   content: string, recording?: StepInstanceRecording, mode?: StepGrammarRunMode, stopAtModel = false,
 ): StepFileGrammar {

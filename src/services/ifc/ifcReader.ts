@@ -37,7 +37,7 @@ import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './ste
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading } from './stepJsonMembers';
-import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
+import { holdsOneValidDataSection, stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
@@ -232,7 +232,7 @@ export function readIFC(
   }
   const decoded = !literal && source.includes('\\') ? decodeEntityStrings(entities) : new Map<StepEntity, readonly string[]>();
   const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false
-    ? stepTextReadings(source, content, !boundaryRepaired && grammar?.state === 'valid' && grammar.dataSections === 1) : [];
+    ? stepTextReadings(source, content, !boundaryRepaired && holdsOneValidDataSection(grammar)) : [];
   const scanFactsOut = options.scanFactsOut;
   if (scanFactsOut && (literal || settingsCarryProjectData(entities, entityMap))) throw new ReaderScanFactsUnknown();
 
