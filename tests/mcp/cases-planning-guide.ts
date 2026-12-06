@@ -283,7 +283,7 @@ test('de echte bestanden in public/ bestaan, en de tool levert precies die', asy
   assert(!/(docs|examples):\/\//.test(data.guide), 'agentgids bevat een helpviewer-link');
   for (const s of data.skills as { name: string; text: string }[]) {
     const file = readFileSync(join(PUBLIC, 'skills', s.name, 'SKILL.md'), 'utf8');
-    assert(file.startsWith(`---\nname: ${s.name}\n`), `skill ${s.name}: het bestand heeft de frontmatter (om te installeren)`);
+    assertEq(checkSkillFrontmatter(file, s.name, `bestand van ${s.name}`), [], `skill ${s.name}: geldige frontmatter`);
     assertEq(file, readFileSync(join(ROOT, '.claude', 'skills', s.name, 'SKILL.md'), 'utf8'), `skill ${s.name}: public = .claude-kopie`);
     assertEq(s.text, file, `skill ${s.name} = public-bestand, het volle bestand (installatiepart)`);
     const installUrl = SKILL_INSTALL_HINT.split(' ')[1].replace('<name>', s.name);
@@ -336,18 +336,29 @@ test('poort 11: de agentgids is groen, en een docs://- of examples://-link wordt
 // --- (d) poort 9: frontmatter en skill-verzamelingen -------------------------------------------------
 
 test('poort 9: frontmatter-name alleen binnen de frontmatter, leeg of anders = fout', () => {
-  const ok = '---\nname: progress-update\ndescription: "Use when …"\n---\n\n# X\n';
+  const ok = '---\nname: "progress-update"\ndescription: "Use when …"\n---\n\n# X\n';
   assertEq(checkSkillFrontmatter(ok, 'progress-update', 'x'), [], 'een correcte frontmatter is groen');
   assert(checkSkillFrontmatter('---\nname:\ndescription: "d"\n---\n', 'a', 'x').some((d) => d.includes('leeg')), 'lege name niet gemeld');
-  assert(checkSkillFrontmatter('---\nname: b\ndescription: "d"\n---\n', 'a', 'x').some((d) => d.includes('"b"')), 'verkeerde name niet gemeld');
-  assert(checkSkillFrontmatter('---\ndescription: "d"\n---\n\nname: a\n', 'a', 'x').some((d) => d.includes('ontbreekt')),
+  assert(checkSkillFrontmatter('---\nname: "b"\ndescription: "d"\n---\n', 'a', 'x').some((d) => d.includes('"b"')), 'verkeerde name niet gemeld');
+  assert(checkSkillFrontmatter('---\ndescription: "d"\n---\n\nname: "a"\n', 'a', 'x').some((d) => d.includes('ontbreekt')),
     'een name-regel BUITEN de frontmatter telt niet');
-  assert(checkSkillFrontmatter('# geen frontmatter\nname: a\n', 'a', 'x').some((d) => d.includes('geen frontmatter')), 'ontbrekende frontmatter niet gemeld');
-  assert(checkSkillFrontmatter('---\nname: a\ndescription:\n---\n', 'a', 'x').some((d) => d.includes('description')), 'lege description niet gemeld');
+  assert(checkSkillFrontmatter('# geen frontmatter\nname: "a"\n', 'a', 'x').some((d) => d.includes('geen frontmatter')), 'ontbrekende frontmatter niet gemeld');
+  assert(checkSkillFrontmatter('---\nname: "a"\ndescription:\n---\n', 'a', 'x').some((d) => d.includes('description')), 'lege description niet gemeld');
+});
+
+test('poort 9: ook de naam is expliciet YAML-tekst', () => {
+  for (const scalar of ['null', 'true', '123', '2026-11-12']) {
+    assert(checkSkillFrontmatter(`---\nname: ${scalar}\ndescription: "d"\n---\n`, scalar, 'x')
+      .some(d => d.includes('name moet tekst tussen aanhalingstekens')), `ongequote name geweigerd: ${scalar}`);
+    for (const quote of ["'", '"']) {
+      assertEq(checkSkillFrontmatter(`---\nname: ${quote}${scalar}${quote}\ndescription: "d"\n---\n`, scalar, 'x'), [],
+        `gequote name blijft tekst: ${quote}${scalar}${quote}`);
+    }
+  }
 });
 
 test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit council-ronde 3)', () => {
-  const fm = (desc: string) => `---\nname: a\ndescription: ${desc}\n---\n\nBody.\n`;
+  const fm = (desc: string) => `---\nname: "a"\ndescription: ${desc}\n---\n\nBody.\n`;
   // Knownbug 1003: YAML kan deze ongequote waarden als null, boolean of getal lezen.
   // Quotes maken er wél geldige tekst van; geen eigen, onvolledige YAML-typetabel nodig.
   for (const scalar of ['null', '~', 'true', 'false', '123', '-1.5', '0x10', '.inf', '2026-11-12', 'gewone tekst']) {
@@ -366,7 +377,7 @@ test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit cou
   for (const desc of ['"Build schedules via planner_*; for progress use b."', '"Een → pijl"', "'Progress: b.'", '"Progress: b."', "'it''s: ok'"]) {
     assertEq(checkSkillFrontmatter(fm(desc), 'a', 'x'), [], `geldige YAML afgekeurd: ${desc}`);
   }
-  assertEq(parseSkillFrontmatter("name: a\ndescription: 'it''s: ok'").values.description, "it's: ok", 'enkel-gequote waarde gelezen');
+  assertEq(parseSkillFrontmatter("description: 'it''s: ok'").values.description, "it's: ok", 'enkel-gequote waarde gelezen');
   assertEq(parseSkillFrontmatter('description: "x: \\"y\\""').values.description, 'x: "y"', 'dubbel-gequote waarde gelezen');
   // Rood: precies de waarden die PyYAML weigert of anders leest dan bedoeld.
   const bad: [string, string][] = [
@@ -383,9 +394,9 @@ test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit cou
     const diffs = checkSkillFrontmatter(fm(desc), 'a', 'x');
     assert(diffs.some((d) => d.includes(word)), `niet gemeld als YAML-fout (${word}): ${desc} → ${JSON.stringify(diffs)}`);
   }
-  const multi = checkSkillFrontmatter('---\nname: a\ndescription: "one"\n  two\n---\n', 'a', 'x');
+  const multi = checkSkillFrontmatter('---\nname: "a"\ndescription: "one"\n  two\n---\n', 'a', 'x');
   assert(multi.some((d) => d.includes('op één regel')), `vervolgregel niet gemeld: ${JSON.stringify(multi)}`);
-  const twice = checkSkillFrontmatter('---\nname: a\nname: a\ndescription: "d"\n---\n', 'a', 'x');
+  const twice = checkSkillFrontmatter('---\nname: "a"\nname: "a"\ndescription: "d"\n---\n', 'a', 'x');
   assert(twice.some((d) => d.includes('twee keer')), `dubbele sleutel niet gemeld: ${JSON.stringify(twice)}`);
   // De echte skills: bron en kopie.
   for (const s of AGENT_SKILLS) {

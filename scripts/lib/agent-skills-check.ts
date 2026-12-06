@@ -22,7 +22,7 @@ export function skillFrontmatter(text: string): string | null {
 const PLAIN_SCALAR_BAD_START = /^[[\]{},#&*!|>'"%@`]|^[-?:](\s|$)/;
 
 /** Eén waarde na `sleutel: `: gequote (`'…'` of `"…"`) of gewoon; een fout als tekst. */
-function yamlScalar(raw: string, requireQuoted: boolean): { value: string } | { error: string } {
+function yamlScalar(raw: string, quotedKey?: 'name' | 'description'): { value: string } | { error: string } {
   if (raw === '') return { value: '' };
   if (raw.startsWith("'")) {
     const m = /^'((?:[^']|'')*)'(?:[ \t]+#.*)?$/.exec(raw);
@@ -41,7 +41,7 @@ function yamlScalar(raw: string, requireQuoted: boolean): { value: string } | { 
   if (/:(\s|$)/.test(raw)) return { error: '": " in een gewone waarde is ongeldige YAML; gebruik een puntkomma of aanhalingstekens' };
   if (/\s#/.test(raw)) return { error: '" #" begint in YAML een commentaar en kort de waarde in; gebruik aanhalingstekens' };
   // Geen eigen YAML-typeherkenning: null, true en getallen zijn zonder quotes geen tekst.
-  if (requireQuoted) return { error: 'description moet tekst tussen aanhalingstekens zijn' };
+  if (quotedKey) return { error: `${quotedKey} moet tekst tussen aanhalingstekens zijn` };
   return { value: raw };
 }
 
@@ -65,7 +65,7 @@ export function parseSkillFrontmatter(block: string): { values: Record<string, s
     }
     const key = m[1];
     if (Object.prototype.hasOwnProperty.call(values, key)) errors.push(`${at}: de sleutel ${key} staat er twee keer`);
-    const parsed = yamlScalar((m[2] ?? '').replace(/[ \t]+$/, ''), key === 'description');
+    const parsed = yamlScalar((m[2] ?? '').replace(/[ \t]+$/, ''), key === 'name' || key === 'description' ? key : undefined);
     if ('error' in parsed) errors.push(`${at} (${key}): ${parsed.error}`);
     else values[key] = parsed.value;
   });
