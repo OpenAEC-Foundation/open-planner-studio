@@ -2,22 +2,30 @@ import type { IfcReadOptions } from '../ifcReader';
 import type { IfcNestConflict } from '../planningRepairs';
 import { hasRemainingNestMembers, nestCarriesText } from './foreignReferences';
 import { scanForeignStep } from './oldOwnHeader';
-import type { StepIndex } from './stepScanner';
+import { StepScanError, type StepIndex } from './stepScanner';
 
-export function planningRepairChoices(source: () => Uint8Array): Pick<IfcReadOptions, 'reserveSourceGlobalIds' | 'chooseIfcNests'> {
-  let scanned: { bytes: Uint8Array; index: StepIndex } | undefined;
+export function planningRepairChoices(source: () => Uint8Array, strict = true): Pick<IfcReadOptions, 'reserveSourceGlobalIds' | 'chooseIfcNests'> {
+  let scanned: { bytes: Uint8Array; index: StepIndex } | null | undefined;
   const scan = () => {
-    if (!scanned) {
+    if (scanned === undefined) {
       const bytes = source();
-      scanned = { bytes, index: scanForeignStep(bytes) };
+      try {
+        scanned = { bytes, index: scanForeignStep(bytes) };
+      } catch (error) {
+        if (strict || !(error instanceof StepScanError)) throw error;
+        scanned = null;
+      }
     }
     return scanned;
   };
   return {
-    reserveSourceGlobalIds: () => sourceGlobalIds(scan().index),
+    reserveSourceGlobalIds: () => {
+      const scannedSource = scan();
+      return scannedSource ? sourceGlobalIds(scannedSource.index) : [];
+    },
     chooseIfcNests: conflicts => {
-      const { bytes, index } = scan();
-      return chooseIfcNests(bytes, index, conflicts);
+      const scannedSource = scan();
+      return scannedSource ? chooseIfcNests(scannedSource.bytes, scannedSource.index, conflicts) : undefined;
     },
   };
 }

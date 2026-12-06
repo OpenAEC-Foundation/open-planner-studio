@@ -611,7 +611,7 @@ export type NotificationAction =
   | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey }
-  | { kind: 'savePlanningSeparately'; labelKey: NotificationActionLabelKey };
+  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */

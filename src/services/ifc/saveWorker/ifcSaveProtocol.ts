@@ -325,6 +325,8 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && source.bytes === bytes && source.sha256 === sha256 && typeof source.schemaName === 'string'
     && source.chunkStarts instanceof Uint32Array && source.chunkIds instanceof Int32Array && source.classes instanceof Uint8Array
     && isRecord(source.stepIds) && Array.isArray(source.foreignMembers) && isElementLinkMap(source.elementLinks)
+    && (source.planningRepairRecords === undefined || (Array.isArray(source.planningRepairRecords)
+      && source.planningRepairRecords.every(record => Number.isSafeInteger(record))))
     && (source.foreign === true ? isSourceSlots(source.sourceSlots) : source.sourceSlots === undefined)
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1

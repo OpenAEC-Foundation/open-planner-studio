@@ -102,8 +102,8 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     catch (error) {
       if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
       else if (error instanceof MergeNeedsPhase2Error) {
-        const records = state.ifcSource?.planningRepairRecords;
-        notify(records?.length ? repairedMergeRefusedNotice(records) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
+        const source = state.ifcSource, records = source?.planningRepairRecords;
+        notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
       }
       else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
       else if (error instanceof IfcSaveWorkerError) {

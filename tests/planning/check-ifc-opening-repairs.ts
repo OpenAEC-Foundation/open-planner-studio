@@ -302,6 +302,19 @@ await check('de melding over een gesplitst IFCX-pad noemt het GlobalId dat de le
   }
 });
 
+await check('zonder flags opent een gedeelde GlobalId ook met een #id boven de grens van de scanner (bevinding 6)', async () => {
+  const high = '2147483648';
+  const shared = cleanStep.replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`)
+    .replace(new RegExp(`#${taskStepId(b.id)}(?!\\d)`, 'g'), `#${high}`);
+  assert.equal(readIFC(shared).tasks.length, 4);
+  const { store } = await openInStore(encode(shared), 'hoog-id.ifc', { ifcx: true });
+  assert.deepEqual(store.getState().tasks.map(task => task.name).sort(), input.tasks.map(task => task.name).sort());
+  assert.equal(notices(store).length, 1);
+  const rows = stateOf(store);
+  assert.equal(rows.find(row => row.name === a.name)?.guid, firstGuid);
+  assert.notEqual(rows.find(row => row.name === b.name)?.guid, firstGuid);
+});
+
 const refusals = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcRepairedMergeRefused');
 const planningOf = (store: Store) => {
   const state = store.getState();
@@ -370,7 +383,8 @@ async function assertPlanningApart(store: Store, name: string, records: string) 
   assert.equal((await saveAs(store)).length, 0);
   const refusal = refusals(store).at(-1);
   assert.deepEqual(refusal?.params, { records });
-  assert.deepEqual(refusal?.action, { kind: 'savePlanningSeparately', labelKey: 'notifications.actions.savePlanningSeparately' });
+  assert.deepEqual(refusal?.action, { kind: 'savePlanningSeparately', documentId: store.getState().activeDocumentId,
+    sourceSha256: source.sha256, labelKey: 'notifications.actions.savePlanningSeparately' });
   const cancelled = await downloadsDuring(() => store.getState().exportAs('ifc', { withoutBuildingModel: true }));
   assert.equal(cancelled.length, 0, 'zonder bevestiging schrijft de app niets');
   setPlanOnlyAsker(async () => true);
@@ -484,6 +498,49 @@ await check('twee taken met dezelfde GlobalId: na een andere volgorde en na het 
     const reopened = await openInStore(second, 'tweeling-opnieuw.ifc', both);
     assert.deepEqual(planningOf(reopened.store), planningOf(store));
     assert.equal(notices(reopened.store).length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await check('twee taken met dezelfde GlobalId, één in STEP-escape: na het wissen van de eerste houdt de tweede die GlobalId (bevinding 1)', async () => {
+  const shared = '22icVZXFsEZ1Ius5rjnii6';
+  const spelled = `\\X2\\0032\\X0\\${shared.slice(1)}`;
+  const source = encode(duplicate.replace(`#108=IFCTASK('${shared}'`, `#108=IFCTASK('${spelled}'`));
+  const dir = mkdtempSync(join(tmpdir(), 'ops-tweeling-escape-'));
+  try {
+    const store = await openAt(source, join(dir, 'tweeling.ifc'));
+    store.getState().setUI({ foreignChangesQuestion: false });
+    const byName = (name: string) => store.getState().tasks.find(task => task.name === name)!;
+    const survivor = ifcObjectSeed('task', byName('Wand B bouwen').id);
+    assert.notEqual(store.getState().ifcGlobalIds?.[survivor], shared);
+    store.getState().deleteTask(byName('Wand A bouwen').id);
+    const saved = await saveFileAs(store, join(dir, 'tweeling-opgeslagen.ifc'));
+    assert.equal(refusals(store).length, 0, JSON.stringify(store.getState().ui.notifications.map(n => [n.messageKey, n.params])));
+    const index = scanForeignStep(saved);
+    assert.equal(index.globalId(index.chunkOf('108')), spelled);
+    assert.equal(store.getState().ifcGlobalIds?.[survivor], shared);
+    const reopened = await openInStore(saved, 'tweeling-opgeslagen.ifc', both);
+    assert.deepEqual(planningOf(reopened.store), planningOf(store));
+    assert.equal(notices(reopened.store).length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await check('na een geslaagde opslag noemt een latere weigering nog de records van het conflict (bevinding 3)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-herstelrecords-'));
+  try {
+    const store = await openAt(encode(duplicate), join(dir, 'tweeling.ifc'));
+    store.getState().setUI({ foreignChangesQuestion: false });
+    editTask(store, 'Stucwerk');
+    const saved = new TextDecoder().decode(await saveFileAs(store, join(dir, 'tweeling-opgeslagen.ifc')));
+    assert.equal(taskRecords(saved, '22icVZXFsEZ1Ius5rjnii6'), '#104, #108');
+    assert.deepEqual(store.getState().ifcSource?.planningRepairRecords, [104, 108]);
+    const state = store.getState();
+    state.ensureProjectTaskType({ id: 'type-2257', name: 'Werftype' });
+    state.updateTask(state.tasks.find(task => task.name === 'Wand B bouwen')!.id, { taskType: 'USERDEFINED', customTaskTypeId: 'type-2257' });
+    await assertPlanningApart(store, 'na geslaagde opslag', '#104, #108');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

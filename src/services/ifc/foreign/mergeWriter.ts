@@ -403,7 +403,7 @@ function sharedSourceTaskGlobalIds(index: StepIndex, stepIds: Readonly<Record<st
   for (const [seed, stepId] of Object.entries(stepIds)) {
     if (!seed.startsWith('task:')) continue;
     const chunk = index.chunkOf(String(stepId));
-    const guid = chunk >= 0 && index.type(chunk) === 'IFCTASK' ? index.globalId(chunk) : undefined;
+    const guid = chunk >= 0 && index.type(chunk) === 'IFCTASK' ? index.decodedGlobalId(chunk) : undefined;
     if (!guid) continue;
     taskGlobalIds.set(seed, guid);
     tasksPerGlobalId.set(guid, (tasksPerGlobalId.get(guid) ?? 0) + 1);
@@ -1180,7 +1180,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       },
     });
     const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached);
+      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
@@ -1264,7 +1264,7 @@ export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, n
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached): Promise<IfcSource> {
+  detached?: Detached, planningRepairRecords?: readonly number[]): Promise<IfcSource> {
   const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
   const foreignObjectCount = classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
@@ -1276,6 +1276,7 @@ async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: Ste
     ...(foreignObjectCount > 0 ? { sourceSlots: scanSourceSlots(index, foreignOriginAmong(index, writtenChunks)) } : {}),
     ...(references && references.stepIds.length > 0 && foreignObjectCount > 0 ? { foreignReferences: references } : {}),
     ...(detached && foreignObjectCount > 0 ? { detached } : {}),
+    ...(planningRepairRecords && foreignObjectCount > 0 ? { planningRepairRecords } : {}),
     foreign: foreignObjectCount > 0, foreignObjectCount, buildingModel: scan.buildingModel, lineEnding: scan.lineEnding, opened: input,
   };
 }
@@ -1383,6 +1384,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   let parsed: ImportResult;
   let outputScan: ForeignScanResult;
   let adopted: Readonly<Record<string, string>> | undefined;
+  let repairRecords: readonly number[] | undefined;
   const writtenUnusedKeys = new Map<string, string[]>();
   const slotInput = own && input.recordedSourceFormat ? input : undefined;
   const readings = new Map<string, TaskTimeReading>();
@@ -1390,7 +1392,9 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
-    parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
+    const { ifcPlanningRepairRecords, ...reread } = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings, true);
+    parsed = reread;
+    repairRecords = ifcPlanningRepairRecords;
     const loadingPlanning = loadScratchDocumentContextFactory();
     if (loadingPlanning) await loadingPlanning;
     // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
@@ -1436,6 +1440,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
   return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys,
+    ...(repairRecords ? { repairRecords } : {}),
     ...(adopted ? { adopted: { input, globalIds: adopted } } : {}) };
 }
 

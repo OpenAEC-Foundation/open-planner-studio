@@ -344,4 +344,40 @@ test('Herstelde planning met gebouwmodel: Ctrl+S na een bewerking weigert, Plann
   expect(await tree()).toEqual(opened);
   expect(await repairNotices()).toBe(noticesBefore);
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ifcSource?.buildingModel ?? false)).toBe(false);
+
+  const documents = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { separate: s.activeDocumentId, repaired: s.documents.find(d => d.id !== s.activeDocumentId)!.id };
+  });
+  const activeDocument = () => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+  await page.locator(`[data-testid="document-tab"][data-ops-tab="${documents.repaired}"]`).click();
+  await expect.poll(activeDocument).toBe(documents.repaired);
+  await page.evaluate(() => {
+    const native = Worker.prototype.postMessage;
+    const held: (() => void)[] = [];
+    const hold = window as unknown as { __heldWorkerPosts: (() => void)[]; __releaseWorkerPosts: () => void };
+    hold.__heldWorkerPosts = held;
+    Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<Worker['postMessage']>) {
+      held.push(() => native.apply(this, args as [unknown, StructuredSerializeOptions]));
+    } as Worker['postMessage'];
+    hold.__releaseWorkerPosts = () => {
+      Worker.prototype.postMessage = native;
+      for (const post of held.splice(0)) post();
+    };
+  });
+  downloads = 0;
+  page.on('download', count);
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __heldWorkerPosts: unknown[] }).__heldWorkerPosts.length))
+    .toBeGreaterThan(0);
+  await page.locator(`[data-testid="document-tab"][data-ops-tab="${documents.separate}"]`).click();
+  await expect.poll(activeDocument).toBe(documents.separate);
+  await page.evaluate(() => (window as unknown as { __releaseWorkerPosts: () => void }).__releaseWorkerPosts());
+  await expect.poll(() => page.evaluate(() => {
+    const refused = window.__OPS__!.store.getState().ui.notifications.find(n => n.messageKey === 'notifications.ifcRepairedMergeRefused');
+    return refused?.action?.kind === 'savePlanningSeparately' ? refused.action.documentId : null;
+  }), { timeout: 30_000 }).toBe(documents.repaired);
+  await expect(page.locator('[data-ops-notification-action="savePlanningSeparately"]')).toHaveCount(0);
+  page.off('download', count);
+  expect(downloads).toBe(0);
 });

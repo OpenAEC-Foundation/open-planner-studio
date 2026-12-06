@@ -201,12 +201,16 @@ met naam of beschrijving of een nest waarnaar een ander record verwijst (`planni
 `src/services/ifc/foreign/planningRepairChoices.ts`); daarna `resolveAcyclicParents`, dat eerst een ander kind
 verplaatst voordat het een beschermd nest leeg zou maken. Elke STEP-leesroute gebruikt dezelfde keuzes uit de volledige
 bronbytes: openen (`ifcBytesRoute.ts`), de herleestoets van de merge (`pristineFromScan`) en de tekstroutes via
-`readIFCWithXerReconstruction`. Het bronbestand blijft de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes
+`readIFCWithXerReconstruction`. Kan een tekstroute de bron niet scannen (een scannergrens zoals `id-te-groot`), dan kiest de
+lezer uit de records die hij zelf al las, zoals op main; de bytesroute en de merge houden de strikte scan. Het bronbestand blijft de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes
 terug, en de merge keurt een wijziging alleen goed met de gewone controles van main, zonder uitzondering voor herstel.
 Weigert de merge een document met herstel, dan noemt `notifications.ifcRepairedMergeRefused` de STEP-records van het
 conflict (`IfcSource.planningRepairRecords`) met de actie *Planning apart opslaan*: `exportAs('ifc', { withoutBuildingModel: true })`,
-dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. Toets: `check-ifc-opening-repairs.ts`.
-Taken die in de bron een GlobalId delen, houden in het model die GlobalId: de merge geeft ze aan de writer mee
+dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. De actie draagt het document-id en de sha256
+van de bron die weigerde (`savePlanningSeparatelyFits`): bij een ander actief document of een andere bronversie toont
+`NotificationHost` de knop niet en voert hij niets uit. Na een geslaagde merge neemt de nieuwe bron de records over uit de
+herlezing van de uitvoer, dus alleen van conflicten die nog in het geschreven bestand staan. Toets: `check-ifc-opening-repairs.ts`.
+Taken die in de bron een GlobalId delen (vergeleken na STEP-decodering, zoals de lezer), houden in het model die GlobalId: de merge geeft ze aan de writer mee
 (`WriterMergeIds.sourceTaskGlobalIds`), zodat het herstel nooit in de modelbytes komt. Verdwijnt het conflict (een van de
 twee taken gewist), dan geeft de herlezing van de uitvoer een andere GlobalId in de getoonde planning; de merge neemt die
 over (`PreparedIfcWrite.adoptedTaskGlobalIds`) en de store na een geslaagde opslag ook; zo ook een sessie die bij

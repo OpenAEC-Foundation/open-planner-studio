@@ -14,7 +14,7 @@ export async function readIFCWithXerReconstruction(
 ): Promise<IfcStepReadResult> {
   const repairPlanning = given.repairPlanning ?? true;
   const options = repairPlanning && !given.chooseIfcNests
-    ? { ...given, ...planningRepairChoices(() => new TextEncoder().encode(content)) } : given;
+    ? { ...given, ...planningRepairChoices(() => new TextEncoder().encode(content), false) } : given;
   if (content.includes(XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT)
     || content.includes(XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT)) {
     const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');
