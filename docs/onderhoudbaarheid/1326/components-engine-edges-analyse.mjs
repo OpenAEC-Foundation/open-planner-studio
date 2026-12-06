@@ -82,7 +82,7 @@ const MUT_VERB = /^(set|add|remove|delete|insert|update|apply|mutate|commit|star
 const TIMER_GLOBALS = new Set(['setTimeout', 'setInterval', 'requestAnimationFrame', 'requestIdleCallback', 'queueMicrotask']);
 const CANCEL_GLOBALS = new Set(['clearTimeout', 'clearInterval', 'cancelAnimationFrame', 'cancelIdleCallback']);
 const IO_GLOBALS = new Set(['console']);
-const BENIGN_GLOBALS = new Set(['Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Map', 'Set', 'WeakMap', 'Promise', 'RegExp', 'Error', 'Intl', 'encodeURIComponent', 'decodeURIComponent', 'parseInt', 'parseFloat', 'isNaN', 'structuredClone', 'URL', 'URLSearchParams', 'getComputedStyle', 'btoa', 'atob', 'performance', 'crypto', 'matchMedia', 'escape', 'unescape', 'queueMicrotask']);
+const BENIGN_GLOBALS = new Set(['Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Map', 'Set', 'WeakMap', 'Promise', 'RegExp', 'Error', 'Intl', 'encodeURIComponent', 'decodeURIComponent', 'parseInt', 'parseFloat', 'isNaN', 'structuredClone', 'URL', 'URLSearchParams', 'getComputedStyle', 'btoa', 'atob', 'performance', 'crypto', 'matchMedia', 'escape', 'unescape', 'Float64Array', 'Float32Array', 'Int32Array', 'Int16Array', 'Int8Array', 'Uint32Array', 'Uint16Array', 'Uint8Array', 'Uint8ClampedArray', 'BigInt64Array', 'BigUint64Array', 'DataView', 'ArrayBuffer', 'SharedArrayBuffer', 'Symbol', 'WeakRef', 'FinalizationRegistry']);
 
 function rootIdentifier(expr) {
   let cur = expr;
@@ -278,7 +278,41 @@ function analyzeFnLike(entry, fnNode, closure) {
   const effects = [];
   const reads = [];
   const benign = [];
+  const deferred = [];
   const notArg = (e) => !ARG_KINDS.has(e.split(':')[0]);
+  function isKnownLocalArg(arg) {
+    if (!arg) return false;
+    if (ts.isObjectLiteralExpression(arg) || ts.isArrayLiteralExpression(arg) || ts.isNewExpression(arg)) return true;
+    if (ts.isIdentifier(arg)) return locals.has(arg.text);
+    return false;
+  }
+  function mergeCalleeEffects(a, calleeFn, callNode, prefix) {
+    for (const e of a.effects ?? []) {
+      const kind = e.split(':')[0];
+      const rest = e.slice(kind.length + 1);
+      if ((kind === 'mutates-arg' || kind === 'incdec-arg') && calleeFn) {
+        const params = calleeFn.parameters ?? [];
+        let idx = -1;
+        for (let i = 0; i < params.length; i++) {
+          let found = false;
+          const walk = (n) => {
+            if (ts.isIdentifier(n)) { if (n.text === rest) found = true; }
+            else if (ts.isObjectBindingPattern(n) || ts.isArrayBindingPattern(n)) n.elements.forEach(el => ts.isBindingElement(el) && walk(el.name));
+          };
+          walk(params[i].name);
+          if (found) { idx = i; break; }
+        }
+        const arg = idx >= 0 && callNode?.arguments ? callNode.arguments[idx] : undefined;
+        if (arg === undefined || isKnownLocalArg(arg)) continue;
+        const argRoot = ts.isIdentifier(arg) ? arg.text : (rootIdentifier(arg) ?? 'expr');
+        effects.push(`${prefix}propagated-${kind}:${rest}<-${argRoot}`);
+        continue;
+      }
+      if (ARG_KINDS.has(kind)) continue;
+      effects.push(`${prefix}${e}`);
+    }
+    for (const x of a.reads ?? []) reads.push(`${prefix}${x}`);
+  }
   function initAliasEffects(init, seen, fromModule) {
     if (!init) return [];
     let node = init;
@@ -393,15 +427,14 @@ function analyzeFnLike(entry, fnNode, closure) {
       if (imp.ns) {
         if (ts.isPropertyAccessExpression(callee)) {
           const r = resolveExport(imp.module, callee.name.text);
-          if (r) { const a = analyzeResolved(r); effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via ${callee.name.text}: ${e}`)); for (const x of a.reads ?? []) reads.push(`via ${callee.name.text}: ${x}`); }
+          if (r) { const a = analyzeResolved(r); mergeCalleeEffects(a, r.kind === 'function' ? r.node : null, node, `via ${callee.name.text}: `); }
         }
         return;
       }
       const r = resolveExport(imp.module, imp.imported);
       if (r) {
         const a = analyzeResolved(r);
-        effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via ${imp.imported}: ${e}`));
-        for (const x of a.reads ?? []) reads.push(`via ${imp.imported}: ${x}`);
+        mergeCalleeEffects(a, r.kind === 'function' ? r.node : null, node, `via ${imp.imported}: `);
         return;
       }
       effects.push(`call-unresolved:${imp.module.slice(srcPrefix.length + 1)}#${imp.imported}`);
@@ -410,8 +443,7 @@ function analyzeFnLike(entry, fnNode, closure) {
     const local = resolveLocal(entry, rootName);
     if (local && local.kind !== 'namespace') {
       const a = analyzeResolved(local);
-      effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via-local ${rootName}: ${e}`));
-      for (const x of a.reads ?? []) reads.push(`via-local ${rootName}: ${x}`);
+      mergeCalleeEffects(a, local.kind === 'function' ? local.node : null, node, `via-local ${rootName}: `);
       return;
     }
     if (!ts.isPropertyAccessExpression(callee)) {
@@ -419,6 +451,11 @@ function analyzeFnLike(entry, fnNode, closure) {
     }
   }
   function visit(node) {
+    if (node !== fnNode && (ts.isFunctionExpression(node) || ts.isArrowFunction(node))
+        && node.parent && ts.isReturnStatement(node.parent)) {
+      deferred.push(`returned-callback@${location(entry.sf, node)}`);
+      return;
+    }
     if (ts.isBinaryExpression(node) && ASSIGN_TOKENS.has(node.operatorToken.kind)) {
       const lhs = node.left;
       const rootName = rootIdentifier(lhs);
@@ -463,8 +500,8 @@ function analyzeFnLike(entry, fnNode, closure) {
   if (fnNode.body) ts.forEachChild(fnNode.body, visit);
   inProgress.delete(key);
   const result = effects.length
-    ? { purity: 'effect', effects: [...new Set(effects)], reads: [...new Set(reads)], benign: [...new Set(benign)] }
-    : { purity: 'pure', effects: [], reads: [...new Set(reads)], benign: [...new Set(benign)] };
+    ? { purity: 'effect', effects: [...new Set(effects)], reads: [...new Set(reads)], benign: [...new Set(benign)], deferred: [...new Set(deferred)] }
+    : { purity: 'pure', effects: [], reads: [...new Set(reads)], benign: [...new Set(benign)], deferred: [...new Set(deferred)] };
   purityCache.set(key, result);
   return result;
 }
@@ -475,6 +512,10 @@ function analyzeResolved(res) {
     const init = res.init;
     if (!init) return { purity: 'unknown', effects: ['let-no-init'], reads: [] };
     if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return analyzeFnLike(res.entry, init);
+    if (ts.isIdentifier(init)) {
+      const local = resolveLocal(res.entry, init.text);
+      if (local && local.kind === 'function') return analyzeFnLike(local.entry, local.node);
+    }
     return { purity: 'const', effects: [], reads: [] };
   }
   if (res.kind === 'class') {
@@ -499,7 +540,8 @@ function symbolNature(module, name) {
   if (!res) return { kind: 'unresolved', callable: false, purity: 'unknown', effects: ['unresolved-export'], reads: [] };
   const a = analyzeResolved(res);
   const callable = res.kind === 'var' && !!res.init
-    && (ts.isArrowFunction(res.init) || ts.isFunctionExpression(res.init));
+    && (ts.isArrowFunction(res.init) || ts.isFunctionExpression(res.init)
+      || (ts.isIdentifier(res.init) && resolveLocal(res.entry, res.init.text)?.kind === 'function'));
   return { kind: res.kind, callable, purity: a.purity, effects: a.effects ?? [], reads: a.reads ?? [], benign: a.benign ?? [] };
 }
 
@@ -525,7 +567,10 @@ function usageInFile(sf, local, isNamespace) {
         || (ts.isParameter(parent) && parent.name === node)
         || ((ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent)) && parent.name === node)
         || (ts.isBindingElement(parent) && parent.name === node));
-      if (isImport || isPropName || isDecl) return;
+      const isJsxAttrName = parent && ts.isJsxAttribute(parent) && parent.name === node;
+      const isObjKey = parent && ts.isPropertyAssignment(parent) && parent.name === node
+        && !ts.isShorthandPropertyAssignment(parent);
+      if (isImport || isPropName || isDecl || isJsxAttrName || isObjKey) return;
       if (parent && ts.isCallExpression(parent) && parent.expression === node) {
         calls.push(site(location(sf, parent)));
         return;
@@ -570,6 +615,33 @@ function usageInFile(sf, local, isNamespace) {
   return { calls, news, callbacks, refs, refLines, typeRefs, typeRefLines };
 }
 
+const moduleEvalCache = new Map();
+function moduleEvaluateEffects(module) {
+  if (moduleEvalCache.has(module)) return moduleEvalCache.get(module);
+  const entry = moduleAst(module);
+  const effects = [];
+  if (entry) {
+    const localNames = moduleLocals(entry);
+    const importNames = moduleImportsOf(entry);
+    function visitTop(node) {
+      if (node !== entry.sf && (ts.isFunctionLike(node) || ts.isClassDeclaration(node))) return;
+      if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+        const rootName = rootIdentifier(node.expression);
+        if (rootName && rootName !== 'this' && !localNames.has(rootName) && !importNames.has(rootName)) {
+          if (TIMER_GLOBALS.has(rootName) || CANCEL_GLOBALS.has(rootName)) effects.push(`timer:${rootName}`);
+          else if (!BENIGN_GLOBALS.has(rootName) && !IO_GLOBALS.has(rootName)) {
+            effects.push(`${ts.isCallExpression(node) ? 'module-eval-call' : 'module-eval-new'}:${rootName}`);
+          }
+        }
+      }
+      ts.forEachChild(node, visitTop);
+    }
+    for (const st of entry.sf.statements) visitTop(st);
+  }
+  moduleEvalCache.set(module, effects);
+  return effects;
+}
+
 const results = [];
 for (const file of sourceFiles(componentsRoot)) {
   const sf = parse(file);
@@ -580,15 +652,47 @@ for (const file of sourceFiles(componentsRoot)) {
     const module = normalizedModule(file, st.moduleSpecifier.text);
     if (!module.startsWith(enginePrefix)) continue;
     const line = location(sf, st);
-    for (const b of valueBindings(st.importClause)) {
+    const bindings = valueBindings(st.importClause);
+    if (bindings.length === 0) {
+      const evalFx = moduleEvaluateEffects(module);
+      results.push({
+        file: rel, hook: isHook, line, module: module.slice(srcPrefix.length + 1),
+        imported: '*', local: null,
+        usage: { calls: [], news: [], callbacks: [], refs: 0, refLines: [], typeRefs: 0, typeRefLines: [] },
+        nature: evalFx.length
+          ? { kind: 'module-eval', purity: 'effect', effects: evalFx, reads: [] }
+          : { kind: 'module-eval', purity: 'pure', effects: [], reads: [] },
+        typeOnly: false,
+      });
+      continue;
+    }
+    for (const b of bindings) {
       const isNs = b.imported === '*';
       const usage = usageInFile(sf, b.local, isNs);
       let nature;
-      if (isNs) nature = { kind: 'namespace', purity: 'ns', effects: [] };
-      else {
-        const single = usage.calls.length === 1 && typeof usage.calls[0] === 'string' && usage.calls[0].includes(':')
-          ? usage.calls[0].split(':')[1] : null;
-        nature = symbolNature(module, single ?? b.imported);
+      if (isNs) {
+        const members = new Set();
+        for (const c of [...usage.calls, ...usage.news, ...usage.callbacks]) {
+          if (typeof c === 'string' && c.includes(':')) members.add(c.split(':')[1]);
+        }
+        if (members.size === 0) {
+          nature = { kind: 'namespace', purity: 'ns', effects: [], reads: [] };
+        } else {
+          const effects = [];
+          const reads = [];
+          let purity = 'pure';
+          let kind = 'namespace';
+          for (const m of members) {
+            const n = symbolNature(module, m);
+            if (n.purity === 'effect') purity = 'effect';
+            if (n.kind === 'class') kind = 'class';
+            for (const e of n.effects ?? []) effects.push(`ns:${m}: ${e}`);
+            for (const x of n.reads ?? []) reads.push(`ns:${m}: ${x}`);
+          }
+          nature = { kind, purity, effects, reads };
+        }
+      } else {
+        nature = symbolNature(module, b.imported);
         if (nature.kind === 'var' && !nature.callable) {
           for (const c of usage.callbacks) { usage.refs += 1; usage.refLines.push(String(c).replace(/:.*$/, '')); }
           usage.callbacks = [];
@@ -636,7 +740,21 @@ for (const r of readPool) {
 
 const RENDERER_CLASSES = new Set(['GanttRenderer', 'HistogramRenderer', 'MiniMapRenderer']);
 const violations = [];
+const r1Seen = new Set();
 for (const r of results) {
+  if (r.usage.news.length > 0 && r.nature.kind === 'class' && r.module.startsWith('engine/renderer/') && RENDERER_CLASSES.has(r.imported)) {
+    for (const n of r.usage.news) {
+      violations.push(`R3|${r.file}:${r.line}|${r.module}#${r.imported}|new@${n} :: renderer-constructor buiten ctorAllowlist (geldt vóór de /hooks/-exemptie)`);
+    }
+  }
+  const r1Key = `${r.file}|${r.module}`;
+  if (!r1Seen.has(r1Key)) {
+    r1Seen.add(r1Key);
+    const evalFx = moduleEvaluateEffects(`${srcPrefix}/${r.module}`);
+    if (evalFx.length > 0) {
+      violations.push(`R1|${r.file}:${r.line}|${r.module}#*|evaluate :: ${evalFx.join('; ')}`);
+    }
+  }
   if (r.hook) continue;
   const sites = invokeSites(r);
   if (sites.length > 0 && r.nature.purity === 'effect') {
@@ -646,11 +764,6 @@ for (const r of results) {
   }
   if (r.usage.refs > 0 && r.nature.purity === 'effect') {
     violations.push(`R2-ref|${r.file}:${r.line}|${r.module}#${r.imported}|ref@${r.usage.refLines.join(',')} :: conservatief: effectful callable als waarde gerefereerd, ontsnapt aan directe call-analyse`);
-  }
-  if (r.usage.news.length > 0 && r.nature.kind === 'class' && r.module.startsWith('engine/renderer/') && RENDERER_CLASSES.has(r.imported)) {
-    for (const n of r.usage.news) {
-      violations.push(`R3|${r.file}:${r.line}|${r.module}#${r.imported}|new@${n} :: renderer-constructor buiten ctorAllowlist`);
-    }
   }
 }
 console.log(`\n=== VIOLATIONS (gate-input, ${violations.length}) — baseline-sleutels rule|file:line|module#symbol|site, toe te passen NADAT alle rules violations hebben verzameld ===`);
