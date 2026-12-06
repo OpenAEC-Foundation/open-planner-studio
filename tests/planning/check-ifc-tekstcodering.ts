@@ -15,6 +15,8 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { scanForeignTargetBlob, scanForeignTargetBytes, scanForeignTargetBytesAsync, textWriteCheck } from '@/services/ifc/foreign/targetForeignScan';
 import { scanTargetBlob, scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { stepTextCoding, type StepTextCoding } from '@/services/ifc/stepTextCoding';
+import { unescapeStepQuotes } from '@/services/ifc/stepLexical';
+import { decodeStepText } from '@/services/ifc/stepText';
 import { cloneDomain } from './ifcMergeKern';
 import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
@@ -594,11 +596,15 @@ const ifcxRefuses = (o: Opened): readonly string[] => {
   }
 };
 const ONBEKEND = swap(STRUCTUUR, '"customFieldDefs":', '"toekomst":1,"customFieldDefs":');
+const TOE_KOMST = swap(STRUCTUUR, '"customFieldDefs":', '"toe-komst":1,"customFieldDefs":');
 const LEDENROUTES = [
   ['een onbekend lid', ONBEKEND, STRUCTUUR_CODES],
   ['een dubbel lid', swap(STRUCTUUR, '"customFieldDefs":', '"activityCodeTypes":[],"customFieldDefs":'), STRUCTUUR_CODES],
   ['een onbekend lid en een tekst die op een backslash eindigt', swap(ONBEKEND, '"C:\\\\Site"', '"C:\\\\Site\\\\"'), swap(STRUCTUUR_CODES, '"C:\\\\Site"', '"C:\\\\Site\\\\"')],
+  ['de sleutel toe-komst', TOE_KOMST, STRUCTUUR_CODES],
+  ['de sleutel toe-komst en een tekst die op een backslash eindigt', swap(TOE_KOMST, '"C:\\\\Site"', '"C:\\\\Site\\\\"'), swap(STRUCTUUR_CODES, '"C:\\\\Site"', '"C:\\\\Site\\\\"')],
 ] as const;
+const ruwOf = (o: Opened) => o.store.getState().activityCodeTypes.flatMap(t => t.values).find(v => v.code === 'RUW');
 for (const [omschrijving, content, codes] of LEDENROUTES) {
   for (const foreign of FLAGS) {
     await check(`ronde 3, derde pas, punt 2: structuur met ${omschrijving}, flag ${flagName(foreign)}: per lid gedeeld; twee velden over twee opslagen, de onleesbare codes byte-gelijk in één record, de melding blijft`, async () => {
@@ -642,10 +648,12 @@ for (const [omschrijving, content, codes] of LEDENROUTES) {
         const all = await downloads();
         assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(back.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
         assert.equal(structureRecords(all[1]).length, 1);
-        assert(!structureRecords(all[1])[0].includes('C:\\\\Site'), 'de oude codes staan niet meer in het bestand');
+        assert(!structureRecords(all[1]).map(recordBody).includes(recordBody(`=${/^#\d+=(IFCPROPERTYSINGLEVALUE\('structure',.*)$/m.exec(content)![1]}`)), 'het origineel staat niet meer in het bestand');
         for (const flag of FLAGS) {
           const again = await open(encode(all[1]), flag);
           assert.deepEqual(again.store.getState().activityCodeTypes.map(t => t.name), ['Fase R'], `heropend met de flag ${flagName(flag)}`);
+          assert.deepEqual(ruwOf(again), ruwOf(back), `heropend met de flag ${flagName(flag)}: RUW houdt omschrijving, kleur en id`);
+          if (!omschrijving.includes('dubbel')) assert.equal(ruwOf(again)?.color, '#aabbcc');
           assert(again.store.getState().customFieldDefs.some(d => d.name === 'Quote "field"'));
           assert.deepEqual(unreadable(again), [], `heropend met de flag ${flagName(flag)}: geen melding`);
           assert(!ifcxRefuses(again).includes('ifcUnreadableJson'), `heropend met de flag ${flagName(flag)}: IFCX-export toegestaan`);
@@ -663,34 +671,60 @@ for (const foreign of FLAGS) {
   });
 }
 
-const ONDEELBAAR = swap(STRUCTUUR, '"customFieldDefs":', '"toe-komst":1,"customFieldDefs":');
+const ONDEELBAAR = swap(swap(STRUCTUUR, '"customFieldDefs":', '"to\\u0065":"\\X2\\00FC\\X0\\","customFieldDefs":'), '"name":"Opmerking"', '"name":"C:\\\\map"');
 const ONDEELBAAR_RECORD = /^#\d+=(IFCPROPERTYSINGLEVALUE\('structure',.*\));$/m.exec(ONDEELBAAR)![1];
+const companionOf = (content: string) => structureRecords(content).slice(1).map(line => JSON.parse(decodeStepText(unescapeStepQuotes(/IFCTEXT\('(.*)'\),\$\)/.exec(line)![1]))) as Record<string, unknown>);
+const ONDEELBARE_STAPPEN = [
+  ['eerst een veld, dan de code', (o: Opened) => o.store.getState().addCustomField('Quote "field"', 'text'), (o: Opened) => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R'), ['customFieldDefs']],
+  ['eerst de code, dan een veld', (o: Opened) => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R'), (o: Opened) => o.store.getState().addCustomField('Quote "field"', 'text'), ['activityCodeTypes']],
+] as const;
+for (const [volgorde, eerste, tweede, eersteLeden] of ONDEELBARE_STAPPEN) {
+  for (const foreign of FLAGS) {
+    await check(`ronde 3, vierde pas, punt 4: structuur zonder ledengrens en zonder letterlijke lezing (sleutel to\\u0065), ${volgorde}, flag ${flagName(foreign)}: de eerste sessie houdt het origineel met alleen het gezette lid erna; de tweede laat het origineel los`, async () => {
+      await browserDownloads(async downloads => {
+        const opened = await open(encode(ONDEELBAAR), foreign);
+        assert.equal(unreadable(opened).length, 1);
+        eerste(opened);
+        assert(ifcxRefuses(opened).includes('ifcUnreadableJson'), 'na één lid wordt het origineel nog gedragen');
+        await opened.store.getState().saveFileAs();
+        const [first] = await downloads();
+        assert.equal(structureRecords(first).length, 2, 'het origineel en de structuur van de planner');
+        assert.equal(recordBody(structureRecords(first)[0]), ONDEELBAAR_RECORD, 'het origineel byte-gelijk');
+        assert.deepEqual(companionOf(first).map(Object.keys), [eersteLeden], 'alleen het lid dat de planner zette');
+        const back = await open(encode(first), foreign);
+        assert.equal(unreadable(back).length, 1);
+        assert.deepEqual(back.store.getState().ifcUnreadableJson?.[0].values[0].companionKeys, eersteLeden);
+        back.store.getState().setProject({ description: 'losse bewerking' });
+        assert(ifcxRefuses(back).includes('ifcUnreadableJson'), 'een losse bewerking laat niet los');
+        tweede(back);
+        assert(!ifcxRefuses(back).includes('ifcUnreadableJson'), 'nu zette de planner elk lid dat de lezer niet kon lezen');
+        await back.store.getState().saveFileAs();
+        const all = await downloads();
+        assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(back.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
+        assert.equal(structureRecords(all[1]).length, 1, 'alleen de structuur van de planner');
+        assert(!all[1].includes(ONDEELBAAR_RECORD));
+        for (const flag of FLAGS) {
+          const again = await open(encode(all[1]), flag);
+          assert.deepEqual(again.store.getState().activityCodeTypes.map(t => t.name), ['Fase R'], `heropend met de flag ${flagName(flag)}`);
+          assert(again.store.getState().customFieldDefs.some(d => d.name === 'Quote "field"'));
+          assert.deepEqual(unreadable(again), [], `heropend met de flag ${flagName(flag)}: geen melding`);
+        }
+      });
+    });
+  }
+}
 for (const foreign of FLAGS) {
-  await check(`ronde 3, derde pas, punt 2: structuur zonder ledengrens (sleutel toe-komst), flag ${flagName(foreign)}: een veld houdt het origineel byte-gelijk met de structuur van de planner erna; de code hernoemen in een volgende sessie laat het origineel los`, async () => {
+  await check(`ronde 3, vierde pas, punt 4: dezelfde structuur, flag ${flagName(foreign)}: een losse bewerking na de eerste sessie houdt het origineel en het gezette lid, byte-gelijk`, async () => {
     await browserDownloads(async downloads => {
       const opened = await open(encode(ONDEELBAAR), foreign);
-      assert.equal(unreadable(opened).length, 1);
       opened.store.getState().addCustomField('Quote "field"', 'text');
       await opened.store.getState().saveFileAs();
       const [first] = await downloads();
-      assert.equal(structureRecords(first).length, 2, 'het origineel en de structuur van de planner');
-      assert.equal(recordBody(structureRecords(first)[0]), ONDEELBAAR_RECORD, 'het origineel byte-gelijk');
       const back = await open(encode(first), foreign);
-      assert(back.store.getState().customFieldDefs.some(d => d.name === 'Quote "field"'));
-      assert.equal(unreadable(back).length, 1);
-      back.store.getState().renameActivityCodeType(back.store.getState().activityCodeTypes[0].id, 'Fase R');
-      assert(!ifcxRefuses(back).includes('ifcUnreadableJson'));
+      back.store.getState().setProject({ description: 'losse bewerking' });
       await back.store.getState().saveFileAs();
       const all = await downloads();
-      assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(back.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
-      assert.equal(structureRecords(all[1]).length, 1, 'alleen de structuur van de planner');
-      assert(!all[1].includes(ONDEELBAAR_RECORD));
-      for (const flag of FLAGS) {
-        const again = await open(encode(all[1]), flag);
-        assert.deepEqual(again.store.getState().activityCodeTypes.map(t => t.name), ['Fase R'], `heropend met de flag ${flagName(flag)}`);
-        assert(again.store.getState().customFieldDefs.some(d => d.name === 'Quote "field"'));
-        assert.deepEqual(unreadable(again), [], `heropend met de flag ${flagName(flag)}: geen melding`);
-      }
+      assert.deepEqual(structureRecords(all[1]).map(recordBody), structureRecords(first).map(recordBody));
     });
   });
 }
@@ -702,7 +736,7 @@ await check('ronde 3, derde pas, punt 1: structuur zonder ledengrens, alle velde
   const tasks = base.tasks.map(task => ({ ...task, activityCodes: undefined, customFields: undefined }));
   const written = writeIFC({ ...base, tasks, activityCodeTypes: [], customFieldDefs: [], ifcUnreadableJson: atOpen });
   assert.deepEqual(structureRecords(written).map(recordBody), [ONDEELBAAR_RECORD,
-    `IFCPROPERTYSINGLEVALUE('structure',$,IFCTEXT('{"activityCodeTypes":[],"customFieldDefs":[]}'),$)`]);
+    `IFCPROPERTYSINGLEVALUE('structure',$,IFCTEXT('{"customFieldDefs":[]}'),$)`]);
   const back = readIFC(written);
   assert.deepEqual(back.customFieldDefs, [], 'de gewiste velden komen niet terug');
   assert.equal(back.ifcUnreadableJson?.length, 1, 'de onleesbare codes blijven gemeld');
@@ -918,6 +952,141 @@ for (const [eol, content] of [['CRLF', crlf(ONEIL)], ['gemengde regeleinden', ha
       const back = await open(await saveAs(opened), foreign);
       assert.equal(descriptionOf(back, 'Bomen beschermen'), PAD_GRENS, `flag ${flagName(foreign)}`);
     }
+  });
+}
+
+const TWEE_CODES = (() => {
+  const bron = readIFC(STRUCTUUR_BRON);
+  const written = writeIFC({ ...bron, activityCodeTypes: [
+    { id: 'ac-rich-fase', name: 'Fase', values: [{ id: 'ac-rich-ruw', code: 'RUW', description: 'C:\\Site', color: '#aabbcc' }, { id: 'ac-rich-afb', code: 'AFB' }] },
+    { id: 'ac-zone', name: 'Zone', values: [{ id: 'ac-zone-n', code: 'N', description: 'Noord', color: '#00ff00' }, { id: 'ac-zone-z', code: 'Z', description: 'Zuid\\West', color: '#0000ff' }] },
+  ] });
+  const structure = /(IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\(')((?:[^']|'')*)('\),\$\))/.exec(written)!;
+  const literal = decodeStepText(unescapeStepQuotes(structure[2])).replace(/'/g, "''");
+  return withLines(written.replace(structure[0], () => structure[1] + literal + structure[3])
+    .replace(/IFCAPPLICATION\((#\d+),'[^']*','Open Planner Studio','OPS'\)/, (_, org: string) => `IFCAPPLICATION(${org},'0.1','Open Planner Studio','OPS')`),
+  ["#99001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]);
+})();
+type CodeRow = [string, string, [string, string, string | null, string | null][]];
+const codeRows = (o: Opened): CodeRow[] => o.store.getState().activityCodeTypes.map(t => [t.id, t.name, t.values.map(v => [v.id, v.code, v.description ?? null, v.color ?? null])]);
+const ORIGINELE_CODES: CodeRow[] = [
+  ['ac-rich-fase', 'Fase', [['ac-rich-ruw', 'RUW', 'C:\\Site', '#aabbcc'], ['ac-rich-afb', 'AFB', null, null]]],
+  ['ac-zone', 'Zone', [['ac-zone-n', 'N', 'Noord', '#00ff00'], ['ac-zone-z', 'Z', 'Zuid\\West', '#0000ff']]],
+];
+const typeId = (o: Opened, name: string) => o.store.getState().activityCodeTypes.find(t => t.name === name)!.id;
+const CODESTAPPEN: Array<[string, (o: Opened) => void, (rows: CodeRow[]) => CodeRow[]]> = [
+  ['het codetype Fase hernoemen', o => o.store.getState().renameActivityCodeType(typeId(o, 'Fase'), 'Fase R'),
+    rows => rows.map(([id, name, values]) => [id, name === 'Fase' ? 'Fase R' : name, values])],
+  ['een codewaarde toevoegen aan het type met de onleesbare waarde', o => o.store.getState().addActivityCodeValue(typeId(o, 'Fase'), { code: 'NIEUW' } as never),
+    rows => rows.map(([id, name, values]) => [id, name, name === 'Fase' ? [...values, ['?', 'NIEUW', null, null]] : values])],
+  ['het codetype Zone verwijderen', o => o.store.getState().removeActivityCodeType(typeId(o, 'Zone')),
+    rows => rows.filter(([, name]) => name !== 'Zone')],
+  ['het codetype Fase verwijderen', o => o.store.getState().removeActivityCodeType(typeId(o, 'Fase')),
+    rows => rows.filter(([, name]) => name !== 'Fase')],
+  ['de volgorde van de waarden wijzigen', o => o.store.getState().moveActivityCodeValue(typeId(o, 'Fase'), 'ac-rich-afb', -1),
+    rows => rows.map(([id, name, values]) => [id, name, name === 'Fase' ? [values[1], values[0]] : values])],
+  ['een omschrijving van Zone wijzigen', o => o.store.getState().updateActivityCodeValue(typeId(o, 'Zone'), 'ac-zone-n', { description: 'Noordoost' }),
+    rows => rows.map(([id, name, values]) => [id, name, values.map(([vid, code, description, color]) => [vid, code, vid === 'ac-zone-n' ? 'Noordoost' : description, color])])],
+];
+const withoutNewIds = (rows: CodeRow[]): CodeRow[] => rows.map(([id, name, values]) => [id, name, values.map(([vid, ...rest]) => [vid.startsWith('ac-') ? vid : '?', ...rest])]);
+for (const [stap, run, expected] of CODESTAPPEN) {
+  for (const foreign of FLAGS) {
+    await check(`ronde 3, vierde pas, punt 1: onleesbare activiteitscodes in gemengd 0.1, flag ${flagName(foreign)}: ${stap}, opslaan, heropenen en nog eens opslaan houdt elke andere code met omschrijving, kleur en id`, async () => {
+      assert.equal(stepTextCoding(TWEE_CODES), 'gemengd');
+      await browserDownloads(async downloads => {
+        const opened = await open(encode(TWEE_CODES), foreign);
+        assert.equal(unreadable(opened).length, 1, 'de codes zijn volgens de norm onleesbaar en worden gedragen');
+        assert.deepEqual(codeRows(opened), ORIGINELE_CODES, 'de planning leest de codes zoals main: letterlijk');
+        const assigned = opened.store.getState().tasks.map(t => t.activityCodes ?? {});
+        run(opened);
+        const want = expected(ORIGINELE_CODES);
+        assert.deepEqual(withoutNewIds(codeRows(opened)), want);
+        await opened.store.getState().saveFileAs();
+        const [first] = await downloads();
+        assert(first, `de eerste download: ${JSON.stringify(opened.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
+        for (const flag of FLAGS) {
+          const back = await open(encode(first), flag);
+          assert.deepEqual(withoutNewIds(codeRows(back)), want, `heropend met de flag ${flagName(flag)}`);
+          assert.deepEqual(unreadable(back), [], `heropend met de flag ${flagName(flag)}: de planner zette de codes, dus geen onleesbare waarde meer`);
+          if (stap.includes('hernoemen') || stap.includes('volgorde') || stap.includes('omschrijving')) {
+            assert.deepEqual(back.store.getState().tasks.map(t => t.activityCodes ?? {}), assigned, `heropend met de flag ${flagName(flag)}: de toewijzingen`);
+          }
+        }
+        const back = await open(encode(first), foreign);
+        back.store.getState().addCustomField('Tweede veld', 'text');
+        await back.store.getState().saveFileAs();
+        const all = await downloads();
+        assert.equal(all.length, 2, 'de tweede download');
+        for (const flag of FLAGS) {
+          const again = await open(encode(all[1]), flag);
+          assert.deepEqual(withoutNewIds(codeRows(again)), want, `tweede opslag, heropend met de flag ${flagName(flag)}`);
+          assert(again.store.getState().customFieldDefs.some(d => d.name === 'Tweede veld'));
+        }
+      });
+    });
+  }
+}
+
+await check('ronde 3, vierde pas, punt 1: codes die de planning letterlijk leest, staan niet in de melding over onleesbare OPS-gegevens; de tekst met twee lezingen wel; een ondeelbare structuur blijft gemeld', async () => {
+  for (const foreign of FLAGS) {
+    const opened = await open(encode(TWEE_CODES), foreign);
+    assert.deepEqual(opened.store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson'), [], `flag ${flagName(foreign)}`);
+    const ondeelbaar = await open(encode(ONDEELBAAR), foreign);
+    assert.equal(ondeelbaar.store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson').length, 1, `ondeelbaar, flag ${flagName(foreign)}`);
+  }
+  for (const doc of [await openIfc(TWEE_CODES), await openIfcBytes(encode(TWEE_CODES))]) {
+    assert(!doc.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE'), JSON.stringify(doc.openWarnings));
+    assert(doc.openWarnings.some(w => w.code === 'OPS_01_TEXT_AMBIGUOUS' && w.detail?.includes('C:\\\\Site')), JSON.stringify(doc.openWarnings));
+  }
+  for (const doc of [await openIfc(ONDEELBAAR), await openIfcBytes(encode(ONDEELBAAR))]) {
+    assert(doc.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE'), JSON.stringify(doc.openWarnings));
+  }
+});
+
+const DIEP_BRON = text('tests/planning/fixtures/ifc-arity-oude-writer.ifc');
+const DIEP_STRUCTUUR = /(IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\(')((?:[^']|'')*)('\),\$\))/.exec(DIEP_BRON)!;
+const diep = (members: number, mixed: boolean) => {
+  const extra = Array(members).fill('"k":"a\\\\"').join(',');
+  const content = DIEP_BRON.replace(DIEP_STRUCTUUR[0], () => DIEP_STRUCTUUR[1] + DIEP_STRUCTUUR[2].replace(/^\{/, `{${extra},`) + DIEP_STRUCTUUR[3]);
+  return mixed ? withLines(swap(content, "#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');"), ["#9001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]) : content;
+};
+for (const mixed of [false, true]) {
+  for (const foreign of FLAGS) {
+    await check(`ronde 3, vierde pas, punt 2: een structuur met 20000 leden, ${mixed ? 'gemengd 0.1' : 'standaard'}, flag ${flagName(foreign)}: openen loopt niet vast en leest de velden en codes`, async () => {
+      const opened = await open(encode(diep(20000, mixed)), foreign);
+      assert.equal(opened.store.getState().customFieldDefs.length, 6);
+      assert.equal(opened.store.getState().activityCodeTypes.length, 1);
+      assert.equal(unreadable(opened).length, 1, 'de structuur wordt gedragen');
+    });
+  }
+}
+
+const H7_NIEUW = { companyId: 'company-nieuw', libraryItemId: 'cal-nieuw', poolVersion: 2, syncedHash: 'nieuw' };
+for (const foreign of FLAGS) {
+  await check(`ronde 3, vierde pas, punt 3: onleesbare LibraryOrigin, flag ${flagName(foreign)}: vervangen en wissen in één sessie zonder opslaan ertussen houdt de oude waarde weg; ongedaan maken brengt eerst de vervanging en dan het origineel terug`, async () => {
+    const opened = await open(encode(H7_GEMENGD), foreign);
+    const id = opened.store.getState().calendar.id;
+    await browserDownloads(async downloads => {
+      opened.store.getState().updateCalendar(id, { libraryOrigin: H7_NIEUW });
+      opened.store.getState().updateCalendar(id, { libraryOrigin: undefined });
+      await opened.store.getState().saveFileAs();
+      opened.store.getState().undo();
+      assert.equal(opened.store.getState().calendar.libraryOrigin?.companyId, 'company-nieuw', 'ongedaan maken van het wissen geeft de vervanging');
+      await opened.store.getState().saveFileAs();
+      opened.store.getState().undo();
+      assert.equal(opened.store.getState().calendar.libraryOrigin, undefined);
+      await opened.store.getState().saveFileAs();
+      const [cleared, replaced, original] = await downloads();
+      assert(cleared && replaced && original, `drie downloads: ${JSON.stringify(opened.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
+      assert(!cleared.includes(H7_ORIGIN) && !cleared.includes('company-nieuw'), 'gewist: geen oude en geen nieuwe waarde');
+      assert(!replaced.includes(H7_ORIGIN) && replaced.includes('company-nieuw'), 'de vervanging');
+      assert(original.split('\n').some(line => line.endsWith(`=${H7_ORIGIN};`)), 'het origineel byte-gelijk');
+      for (const flag of FLAGS) {
+        assert.deepEqual(unreadable(await open(encode(cleared), flag)), [], `gewist, heropend met de flag ${flagName(flag)}`);
+        assert.equal((await open(encode(replaced), flag)).store.getState().calendar.libraryOrigin?.companyId, 'company-nieuw');
+        assert.equal(unreadable(await open(encode(original), flag)).length, 1, `origineel, heropend met de flag ${flagName(flag)}`);
+      }
+    });
   });
 }
 

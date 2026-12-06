@@ -5,7 +5,7 @@ import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcOutput, type IfcOutput } from '@/state/prepareIfcOutput';
@@ -137,7 +137,7 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   const importWarnings: ScheduleWarning[] = parsed.xerArchiveIssue
     ? [{ code: 'XER_ARCHIVE_DROPPED', ids: [], detail: parsed.xerArchiveIssue.code }]
     : [];
-  const unreadableJson = parsed.ifcUnreadableJson ?? [];
+  const unreadableJson = noticedUnreadableJson(parsed.ifcUnreadableJson);
   if (unreadableJson.length > 0) {
     importWarnings.push({ code: 'OPS_JSON_UNREADABLE', ids: [...new Set(unreadableJson.flatMap(entry => entry.ids))],
       detail: unreadableJson.map(entry => entry.label).join('; ') });

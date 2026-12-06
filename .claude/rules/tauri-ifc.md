@@ -840,15 +840,22 @@ alleen waarden waarvan de ruwe tekst een backslash had, de rest leest in beide l
 onleesbare als `ifcUnreadableJson` (`label` `<objectnaam> (<property>)` en de app-id's van de objecten) terug, en het
 openen meldt ze blijvend (`notifications.ifcUnreadableJson`; in MCP `planner_import_schedule` als `notice`; in de
 headless kern en de HTTP-API als waarschuwing `OPS_JSON_UNREADABLE` in `openWarnings`). De planning gebruikt zo'n
-waarde niet, maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een documentveld met per waarde het
+waarde niet (behalve een `structure`-lid dat letterlijk leest, hieronder), maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een documentveld met per waarde het
 oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in de merge) zet het terug in de pset van
 dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
-`structure` gaat per JSON-lid (`memberwiseCarriedArgs`, lezer `structureMembers`): een nieuw eigen veld laat de
-onleesbare codes staan. Lezer en writer delen de leden met `stepJsonMembers`: verankerd op de bekende sleutels, elk lid
-met de lezing die het begrenst (letterlijk of norm); alleen een norm-begrensd lid is leesbaar. Zonder eenduidige
-ledengrens blijft het origineel byte-gelijk en volgt de structuur van de planner als tweede `structure`-property (de
-lezer neemt de laatste leesbare); de writer laat een gedragen onleesbaar lid nooit stil vallen. `ifcUnreadableJson` heeft
-snapshotrol `data`: de gedragen waarde en de markering volgen ongedaan maken en opnieuw. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
+`structure` gaat per JSON-lid (`memberwiseCarried`, lezer `structureMembers`): een nieuw eigen veld laat de
+onleesbare codes staan. Lezer, writer en de classificatie van de merge (`structureNames`) delen één lezing,
+`stepJsonReading` (`stepJsonMembers.ts`): leden verankerd op de bekende sleutels, anders op elke sleutel zonder backslash
+(iteratief, lineair in het aantal leden), elk lid met de lezing die het begrenst. Een lid dat alleen letterlijk leest,
+krijgt de planning letterlijk, zoals main (omschrijving, kleur en id van codes blijven zichtbaar en gaan bij een wijziging
+volledig mee); het origineel blijft byte-gelijk zolang de planner dat lid niet zet, en zo'n structuur staat niet in de
+melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige ledengrens leest de lezer het hele record
+letterlijk als dat kan; een sleutel zonder enige lezing (`unseen`) houdt het origineel byte-gelijk, met erna een tweede
+`structure`-property met alleen de leden die de planner zette (de lezer neemt de laatste leesbare en onthoudt die sleutels
+als `companionKeys`). Het origineel laat los zodra de planner elke sleutel zonder lezing zette, ook over sessies heen.
+`ifcUnreadableJson` heeft snapshotrol `data`: de gedragen waarde en de markering volgen ongedaan maken en opnieuw.
+`markSupersededJson` (`state/supersededJson.ts`, vanuit `finishMutation`) zet de markering `superseded` al in de stap die
+de waarde vervangt; vervangen en daarna wissen houdt de oude waarde dus weg, met en zonder herstel na een crash. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
 markering `superseded` in het document: niet geschreven, en de verliescontrole verklaart er het ontbreken van haar
 bronrecords mee (`replacedCarriedRecord`), bij een ledenlijst alleen voor de leden die echt verdwenen.
 IFCX weigert zolang er zo'n waarde is. Een nieuwe JSON-property hoort in dat register; `check-ifc-ops-json.ts` eist dat

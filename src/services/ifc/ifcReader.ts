@@ -36,7 +36,7 @@ import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, stepJsonMembers } from './stepJsonMembers';
+import { STRUCTURE_KEYS, stepJsonReading } from './stepJsonMembers';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -407,7 +407,7 @@ function unreadableOpsJson(
   decoded: ReadonlyMap<StepEntity, readonly string[]>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
-  const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[] }[] = [];
+  const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
   if (decoded.size === 0) return [];
   for (const pset of entities) {
     if (pset.type !== 'IFCPROPERTYSET') continue;
@@ -426,8 +426,14 @@ function unreadableOpsJson(
       try {
         JSON.parse(value);
       } catch {
-        const followedBy = refs.slice(at + 1).map(next => stripQuotes(entityMap.get(next)?.args[0] || '')).filter(Boolean);
-        broken.push({ pset, psetName, name, args, followedBy });
+        const following = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next);
+        const followedBy = following.map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
+        const companionKeys = [...new Set(following.filter(next => stripQuotes(next.args[0] || '') === name).flatMap(next => {
+          const text = parseTypedValue(next.args[2] || '');
+          const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
+          return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
+        }))];
+        broken.push({ pset, psetName, name, args, followedBy, companionKeys });
       }
     });
   }
@@ -444,14 +450,14 @@ function unreadableOpsJson(
   }
   const appSeedOf = appSeeds();
   const unreadable = new Map<string, { ids: Set<string>; values: CarriedOpsJson[] }>();
-  for (const { pset, psetName, name, args, followedBy } of broken) {
+  for (const { pset, psetName, name, args, followedBy, companionKeys } of broken) {
     const objects = owners.get(pset.id) ?? [];
     const names = [...new Set(objects.map(object => stripQuotes(object.args[2] || '') || `#${object.id}`))];
     const label = names.length > 0 ? `${names.join(', ')} (${name})` : name;
     const entry = unreadable.get(label) ?? { ids: new Set<string>(), values: [] };
     const seeds = objects.map(appSeedOf).filter((seed): seed is string => !!seed);
     for (const seed of seeds) entry.ids.add(seed.slice(seed.indexOf(':') + 1));
-    entry.values.push({ owners: seeds, pset: psetName, name, args, followedBy });
+    entry.values.push({ owners: seeds, pset: psetName, name, args, followedBy, ...(companionKeys.length > 0 ? { companionKeys } : {}) });
     unreadable.set(label, entry);
   }
   return [...unreadable].map(([label, { ids, values }]) => ({ label, ids: [...ids], values }));
@@ -1989,23 +1995,19 @@ const QUOTED_TYPED_VALUE = /^\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*$/;
 function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
   const whole = parsedJson(raw);
   if (whole.ok) return whole.value !== null && typeof whole.value === 'object' ? whole.value as Record<string, unknown> : {};
-  const meta: Record<string, unknown> = {};
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
-  const split = body === undefined ? undefined : stepJsonMembers(body, STRUCTURE_KEYS) ?? stepJsonMembers(body);
-  if (split) {
-    for (const member of split) {
-      if (!STRUCTURE_KEYS.has(member.key)) continue;
-      if (member.readable) meta[member.key] = member.value;
+  if (body === undefined) {
+    const meta: Record<string, unknown> = {};
+    for (const member of jsonMembers(raw) ?? []) {
+      const value = parsedJson(member.value);
+      if (value.ok) meta[member.key] = value.value;
       else unreadable.add(member.key);
     }
     return meta;
   }
-  for (const member of jsonMembers(raw) ?? []) {
-    const value = parsedJson(member.value);
-    if (value.ok) meta[member.key] = value.value;
-    else unreadable.add(member.key);
-  }
-  return meta;
+  const reading = stepJsonReading(body, STRUCTURE_KEYS);
+  for (const key of reading.unreadable) unreadable.add(key);
+  return reading.values;
 }
 
 function extractStructure(

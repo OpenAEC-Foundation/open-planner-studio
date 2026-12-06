@@ -7,12 +7,13 @@ export interface StepJsonMember {
   readonly raw: string;
   readonly readable: boolean;
   readonly value?: unknown;
+  readonly literal?: unknown;
 }
 
 export const STRUCTURE_KEYS: ReadonlySet<string> = new Set(['activityCodeTypes', 'customFieldDefs']);
 
 const ESCAPE = /\\(?:\\|X2\\(?:[0-9A-Fa-f]{4})*\\X0\\|X4\\(?:[0-9A-Fa-f]{8})*\\X0\\|X\\[0-9A-Fa-f]{2}|S\\[\s\S]|P[A-I]\\)/y;
-const KEY = /[ \t\r\n]*"([A-Za-z][A-Za-z0-9]*)"[ \t\r\n]*:[ \t\r\n]*/y;
+const KEY = /[ \t\r\n]*"([^"\\\x00-\x1f]*)"[ \t\r\n]*:[ \t\r\n]*/y;
 const isSpace = (c: string | undefined): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
 
 function unquoted(body: string): { text: string; bodyAt: number[] } | undefined {
@@ -74,7 +75,8 @@ function bounds(u: string, standard: StandardText | undefined, at: number): Boun
   const literalEnd = jsonValueEnd(u, at);
   if (literalEnd > at) {
     const stop = trimmed(u, at, literalEnd);
-    if (parsedJson(u.slice(at, stop)).ok) out.push({ end: literalEnd, stop, readable: false });
+    const parsed = parsedJson(u.slice(at, stop));
+    if (parsed.ok) out.push({ end: literalEnd, stop, readable: false, value: parsed.value });
   }
   const from = standard?.textOf.get(at);
   if (standard && from !== undefined) {
@@ -97,24 +99,61 @@ interface Span {
   readonly bound: Bound;
 }
 
-function spans(u: string, standard: StandardText | undefined, keys: ReadonlySet<string> | undefined, at: number, seen: ReadonlySet<string>): Span[][] {
-  KEY.lastIndex = at;
-  const match = KEY.exec(u);
-  if (!match || (keys && (!keys.has(match[1]) || seen.has(match[1])))) return [];
-  const key = match[1];
-  const start = at + match[0].indexOf('"');
-  const next = new Set([...seen, key]);
-  const out: Span[][] = [];
-  for (const bound of bounds(u, standard, KEY.lastIndex)) {
-    const span = { key, start, bound };
-    if (u[bound.end] === '}') {
-      let rest = bound.end + 1;
-      while (isSpace(u[rest])) rest++;
-      if (rest === u.length) out.push([span]);
-    } else if (u[bound.end] === ',') {
-      for (const tail of spans(u, standard, keys, bound.end + 1, next)) out.push([span, ...tail]);
+interface Step {
+  readonly span: Span;
+  readonly next: string | undefined;
+}
+
+interface State {
+  readonly at: number;
+  readonly seen: readonly string[];
+  steps: Step[];
+}
+
+const stateKey = (at: number, seen: readonly string[]): string => `${at}\u0000${seen.join('\u0000')}`;
+
+function spans(u: string, standard: StandardText | undefined, keys: ReadonlySet<string> | undefined, open: number): Span[] | undefined {
+  const states = new Map<string, State>();
+  const first = stateKey(open, []);
+  states.set(first, { at: open, seen: [], steps: [] });
+  const pending = [first];
+  while (pending.length > 0) {
+    const state = states.get(pending.pop()!)!;
+    KEY.lastIndex = state.at;
+    const match = KEY.exec(u);
+    if (!match || (keys && (!keys.has(match[1]) || state.seen.includes(match[1])))) continue;
+    const key = match[1];
+    const start = state.at + match[0].indexOf('"');
+    const seen = keys ? [...state.seen, key] : state.seen;
+    for (const bound of bounds(u, standard, KEY.lastIndex)) {
+      const span = { key, start, bound };
+      if (u[bound.end] === '}') {
+        let rest = bound.end + 1;
+        while (isSpace(u[rest])) rest++;
+        if (rest === u.length) state.steps.push({ span, next: undefined });
+      } else if (u[bound.end] === ',') {
+        const next = stateKey(bound.end + 1, seen);
+        if (!states.has(next)) {
+          states.set(next, { at: bound.end + 1, seen, steps: [] });
+          pending.push(next);
+        }
+        state.steps.push({ span, next });
+      }
     }
-    if (out.length > 1) break;
+  }
+  const ways = new Map<string, number>();
+  const order = [...states].sort(([, a], [, b]) => b.at - a.at);
+  for (const [id, state] of order) {
+    let count = 0;
+    for (const step of state.steps) count += step.next === undefined ? 1 : ways.get(step.next) ?? 0;
+    ways.set(id, Math.min(count, 2));
+  }
+  if (ways.get(first) !== 1) return undefined;
+  const out: Span[] = [];
+  for (let id: string | undefined = first; id !== undefined;) {
+    const step: Step = states.get(id)!.steps.find(candidate => (candidate.next === undefined ? 1 : ways.get(candidate.next) ?? 0) > 0)!;
+    out.push(step.span);
+    id = step.next;
   }
   return out;
 }
@@ -126,19 +165,53 @@ export function stepJsonMembers(body: string, keys?: ReadonlySet<string>): StepJ
   let open = 0;
   while (isSpace(u[open])) open++;
   if (u[open] !== '{') return undefined;
-  const found = spans(u, standardText(u), keys, open + 1, new Set());
-  if (found.length !== 1) return undefined;
-  return found[0].map(({ key, start, bound }) => ({
+  const found = spans(u, standardText(u), keys, open + 1);
+  if (!found) return undefined;
+  return found.map(({ key, start, bound }) => ({
     key,
     raw: body.slice(quotes.bodyAt[start], quotes.bodyAt[bound.stop]),
     readable: bound.readable,
-    ...(bound.readable ? { value: bound.value } : {}),
+    ...(bound.readable ? { value: bound.value } : { literal: bound.value }),
   }));
 }
 
-export function unreadableStepJsonKeys(body: string, keys: ReadonlySet<string>): ReadonlySet<string> {
-  const split = stepJsonMembers(body, keys) ?? stepJsonMembers(body);
-  if (split) return new Set(split.filter(member => keys.has(member.key) && !member.readable).map(member => member.key));
-  const members = jsonMembers(decodeStepText(body.replace(/''/g, "'")));
-  return members ? new Set(members.filter(member => keys.has(member.key) && !parsedJson(member.value).ok).map(member => member.key)) : keys;
+export interface StepJsonReading {
+  readonly members: readonly StepJsonMember[] | undefined;
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly unreadable: ReadonlySet<string>;
+  readonly unseen: ReadonlySet<string>;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCTURE_KEYS): StepJsonReading {
+  const values: Record<string, unknown> = {};
+  const unreadable = new Set<string>();
+  const members = stepJsonMembers(body, keys) ?? stepJsonMembers(body);
+  if (members) {
+    for (const member of members) {
+      if (!keys.has(member.key)) continue;
+      values[member.key] = member.readable ? member.value : member.literal;
+      if (!member.readable) unreadable.add(member.key);
+    }
+    return { members, values, unreadable, unseen: new Set() };
+  }
+  const standard = jsonMembers(decodeStepText(unescapeStepQuotes(body)));
+  for (const member of standard ?? []) {
+    if (!keys.has(member.key)) continue;
+    const parsed = parsedJson(member.value);
+    if (parsed.ok) values[member.key] = parsed.value;
+    else unreadable.add(member.key);
+  }
+  const literal = parsedJson(unescapeStepQuotes(body));
+  const whole = literal.ok && isObject(literal.value) ? literal.value : undefined;
+  const unseen = new Set<string>();
+  for (const key of standard ? [...unreadable] : keys) {
+    if (key in values) continue;
+    if (whole && !(key in whole)) continue;
+    unreadable.add(key);
+    if (whole) values[key] = whole[key];
+    else unseen.add(key);
+  }
+  return { members: undefined, values, unreadable, unseen };
 }

@@ -24,6 +24,7 @@ export interface CarriedOpsJson {
   readonly name: string;
   readonly args: readonly string[];
   readonly followedBy: readonly string[];
+  readonly companionKeys?: readonly string[];
   readonly regenerated?: readonly (string | null)[];
   readonly superseded?: true;
 }

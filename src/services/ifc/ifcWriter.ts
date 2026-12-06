@@ -30,7 +30,7 @@ import {
 } from './ifcConstants';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, stepJsonMembers, unreadableStepJsonKeys } from './stepJsonMembers';
+import { STRUCTURE_KEYS, stepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -744,7 +744,7 @@ function writtenJson(args: string): Record<string, unknown> | undefined {
 type Memberwise =
   | { readonly kind: 'kept'; readonly args: string }
   | { readonly kind: 'replaced' }
-  | { readonly kind: 'unbounded'; readonly released: boolean };
+  | { readonly kind: 'unbounded'; readonly released: boolean; readonly companion: string | undefined };
 
 const NO_STRUCTURE: Record<string, unknown> = Object.fromEntries([...STRUCTURE_KEYS].map(key => [key, []]));
 
@@ -753,11 +753,20 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
   const record = value.args.join(',');
   const span = textSpan(record);
   const before = regenerated ? writtenJson(regenerated) : NO_STRUCTURE, after = now === null ? NO_STRUCTURE : writtenJson(now);
-  if (!span || !before || !after) return { kind: 'unbounded', released: false };
+  if (!span || !before || !after) {
+    const companion = regenerated === now ? undefined : now ?? `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(NO_STRUCTURE)))}),$`;
+    return { kind: 'unbounded', released: false, companion };
+  }
   const same = (key: string) => JSON.stringify(before[key]) === JSON.stringify(after[key]);
   const body = record.slice(span.start, span.end);
-  const members = stepJsonMembers(body, STRUCTURE_KEYS) ?? stepJsonMembers(body);
-  if (!members) return { kind: 'unbounded', released: ![...unreadableStepJsonKeys(body, STRUCTURE_KEYS)].some(same) };
+  const reading = stepJsonReading(body, STRUCTURE_KEYS);
+  const members = reading.members;
+  if (!members) {
+    const set = new Set([...STRUCTURE_KEYS].filter(key => !same(key) || value.companionKeys?.includes(key)));
+    const companion = set.size === 0 ? undefined
+      : `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(Object.fromEntries([...set].map(key => [key, after[key] ?? []])))))}),$`;
+    return { kind: 'unbounded', released: [...reading.unseen].every(key => set.has(key)), companion };
+  }
   const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
   const out: string[] = [];
   const replaced = new Set<string>();
@@ -778,23 +787,30 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
   return { kind: 'kept', args: `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}` };
 }
 
+function readByPlanning(value: CarriedOpsJson): boolean {
+  if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return false;
+  const record = value.args.join(',');
+  const span = textSpan(record);
+  return !!span && stepJsonReading(record.slice(span.start, span.end), STRUCTURE_KEYS).unseen.size === 0;
+}
+
+export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | null | undefined): readonly UnreadableOpsJson[] {
+  return (entries ?? []).filter(entry => entry.values.some(value => !readByPlanning(value)));
+}
+
 interface CarriedArgs {
   readonly args: string;
   readonly companion: string | undefined;
 }
 
-const emptyJsonArgs = (value: CarriedOpsJson): string =>
-  `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(NO_STRUCTURE)))}),$`;
-
 function carriedArgsFor(value: CarriedOpsJson, at: number, now: string | null): CarriedArgs | undefined {
   const regenerated = value.regenerated?.[at] ?? null;
   const original = value.args.join(',');
   const memberwise = memberwiseCarried(value, regenerated, now);
-  if (regenerated === now) {
-    const companion = now !== null && memberwise?.kind === 'unbounded' && value.followedBy.includes(value.name);
-    return { args: original, companion: companion ? now : undefined };
+  if (memberwise?.kind === 'unbounded') {
+    return regenerated !== now && memberwise.released ? undefined : { args: original, companion: memberwise.companion };
   }
-  if (memberwise?.kind === 'unbounded') return memberwise.released ? undefined : { args: original, companion: now ?? emptyJsonArgs(value) };
+  if (regenerated === now) return { args: original, companion: undefined };
   return memberwise?.kind === 'kept' ? { args: memberwise.args, companion: undefined } : undefined;
 }
 

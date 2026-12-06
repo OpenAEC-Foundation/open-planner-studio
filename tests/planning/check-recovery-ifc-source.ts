@@ -1100,6 +1100,24 @@ async function main(): Promise<void> {
     }
     await clearRecovery();
   }
+  {
+    const before = await openAt(h7Mixed, null);
+    const calendarId = before.getState().calendar.id;
+    before.getState().updateCalendar(calendarId, { libraryOrigin: { companyId: 'company-nieuw', libraryItemId: 'cal-nieuw', poolVersion: 2, syncedHash: 'nieuw' } });
+    before.getState().updateCalendar(calendarId, { libraryOrigin: undefined });
+    const after = await restore(await tick(before));
+    assert.equal(after.getState().calendar.libraryOrigin, undefined);
+    const saved = await browserSaveAs(after);
+    assert(saved, `Opslaan als na herstel schrijft: ${JSON.stringify(after.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
+    assert(!saved.includes(h7Origin) && !saved.includes('company-nieuw'), 'vervangen en gewist vóór de herstelronde: geen oude en geen gewiste waarde, net als zonder crash');
+    await clearRecovery();
+    const untouched = await openAt(h7Mixed, null);
+    untouched.getState().setProject({ description: 'losse bewerking' });
+    const kept = await browserSaveAs(await restore(await tick(untouched)));
+    assert(kept && kept.split('\n').some(line => line.endsWith(`=${h7Origin};`)), 'zonder vervanging blijft het origineel na herstel byte-gelijk');
+    await clearRecovery();
+  }
+  console.log('PROEF 1451-4 GROEN (ronde 3, vierde pas, punt 3): vervangen en wissen vóór de herstelronde geeft na herstel dezelfde uitkomst als zonder crash; zonder vervanging blijft het origineel.');
   console.log('PROEF 1451-3 GROEN (ronde 3, derde pas, punt 3): de vervangen onleesbare waarde blijft na herstel vervangen; vervangen, (download,) crash, herstel, wissen en Opslaan als schrijft zonder de oude waarde.');
   checkVoltooid();
 }

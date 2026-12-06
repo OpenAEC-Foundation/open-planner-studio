@@ -44,7 +44,7 @@ import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, 
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedClaimed, TASK_TYPES_DETAIL_LINE } from '../../taskTypesNotice';
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
-import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
+import { ifcObjectSeed, noticedUnreadableJson } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
 import { setPendingFormatNotice } from '../../uiFields';
 import { applyActivationResults } from '../../documentActivation';
@@ -229,7 +229,7 @@ export function importFailureNotice(err: unknown, detail: string): NotifyInput {
 }
 
 export function unreadableJsonNotice(results: readonly ImportResult[]): NotifyInput | undefined {
-  const items = results.flatMap(result => result.ifcUnreadableJson ?? []).map(entry => entry.label);
+  const items = results.flatMap(result => noticedUnreadableJson(result.ifcUnreadableJson)).map(entry => entry.label);
   if (items.length === 0) return undefined;
   return { severity: 'info', sticky: true, messageKey: 'notifications.ifcUnreadableJson', params: { count: items.length, items: items.join('; ') } };
 }
