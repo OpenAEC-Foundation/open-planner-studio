@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-06T16:01:26.054Z",
-  "downloads": 6184,
+  "generatedAt": "2026-12-06T18:01:18.401Z",
+  "downloads": 6189,
   "releases": [
     {
       "tag": "v2026.48.0",
@@ -11,11 +11,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 539,
+          "install": 543,
           "update": 487,
           "both": 0,
           "byKind": {
-            "exe": 539,
+            "exe": 543,
             "nsis.zip": 487
           }
         },
@@ -31,16 +31,16 @@
         "linux": {
           "install": 10,
           "update": 0,
-          "both": 331,
+          "both": 332,
           "byKind": {
             "snap": 10,
             "rpm": 27,
-            "AppImage": 201,
+            "AppImage": 202,
             "deb": 103
           }
         }
       },
-      "polls": 6939
+      "polls": 6970
     },
     {
       "tag": "v2026.47.0",
@@ -1002,11 +1002,11 @@
   ],
   "totals": {
     "windows": {
-      "install": 3596,
+      "install": 3600,
       "update": 1636,
       "both": 0,
       "byKind": {
-        "exe": 3596,
+        "exe": 3600,
         "nsis.zip": 1636
       }
     },
@@ -1022,16 +1022,16 @@
     "linux": {
       "install": 134,
       "update": 0,
-      "both": 1795,
+      "both": 1796,
       "byKind": {
         "snap": 134,
         "rpm": 242,
-        "AppImage": 986,
+        "AppImage": 987,
         "deb": 567
       }
     }
   },
-  "polls": 21096,
+  "polls": 21127,
   "unknown": [
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
     "v2026.47.0: open-planner-studio-2026.47.0.mcpb",
