@@ -165,10 +165,11 @@ export class StepIndex {
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
+  #nameCache: (string | null)[] | undefined;
+  readonly #applicationCache = new Map<number, Readonly<ApplicationFields> | undefined>();
+  readonly #literalOwnerHistoryCache = new Map<number, boolean>();
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
   #legacyApplication?: boolean;
-  #names?: Map<number, string>;
-  #applications?: Map<number, ApplicationFields>;
 
   readonly count: number;
   readonly entityCount: number;
@@ -509,14 +510,13 @@ export class StepIndex {
   name(i: number): string | undefined {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
-    const names = this.#prefix ? this.#names ??= new Map<number, string>() : undefined;
-    const prior = names?.get(i);
-    if (prior !== undefined) return prior;
+    this.#nameCache ??= new Array<string | null>(this.count);
+    const cached = this.#nameCache[i];
+    if (cached !== undefined) return cached ?? undefined;
     const args = this.#rawArgs(i);
-    if (!args) return undefined;
-    const name = this.#text(i, args[pos]);
-    names?.set(i, name);
-    return name;
+    const value = args ? this.#text(i, args[pos]) : undefined;
+    this.#nameCache[i] = value ?? null;
+    return value;
   }
 
   templateType(i: number): string {
@@ -560,14 +560,11 @@ export class StepIndex {
 
   application(i: number): ApplicationFields | undefined {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
-    const applications = this.#applications ??= new Map<number, ApplicationFields>();
-    const prior = applications.get(i);
-    if (prior) return prior;
+    if (this.#applicationCache.has(i)) return this.#applicationCache.get(i);
     const args = this.#rawArgs(i);
-    if (!args) return undefined;
-    const found = { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
-    applications.set(i, found);
-    return found;
+    const value = args ? Object.freeze({ identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) }) : undefined;
+    this.#applicationCache.set(i, value);
+    return value;
   }
 
   literalText(i: number): boolean { return this.#literal(i); }
@@ -699,7 +696,11 @@ export class StepIndex {
   }
 
   #isLiteralOwnerHistory(oh: number): boolean {
-    return this.#applicationDialect(this.refAt(oh, 1)) === true;
+    const known = this.#literalOwnerHistoryCache.get(oh);
+    if (known !== undefined) return known;
+    const value = this.#applicationDialect(this.refAt(oh, 1)) === true;
+    this.#literalOwnerHistoryCache.set(oh, value);
+    return value;
   }
 
   #hasLegacyApplication(): boolean {

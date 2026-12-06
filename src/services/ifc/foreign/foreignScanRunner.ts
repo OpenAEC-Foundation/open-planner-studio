@@ -31,6 +31,7 @@ export interface ForeignScanRunOptions {
   /** Na de startbevestiging, zonder antwoord op een verzoek binnen deze tijd: synchrone terugval. Standaard 120 s (300 MB
    *  kost in de meting ongeveer 6 s). */
   timeoutMs?: number;
+  onStarted?: () => void;
 }
 
 /**
@@ -87,6 +88,7 @@ export async function withScanWorker<T>(
     port: worker,
     startTimeoutMs: opts.startTimeoutMs ?? FOREIGN_SCAN_START_TIMEOUT_MS,
     listenWhileIdle: true,
+    ...(opts.onStarted ? { onStarted: opts.onStarted } : {}),
     hooks: {
       startTimeout: () => new ScanWorkerUnavailable('De scanner-Worker startte niet op tijd.'),
       requestTimeout: () => new ScanWorkerUnavailable('De scanner-Worker antwoordde niet op tijd.'),

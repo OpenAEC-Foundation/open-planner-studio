@@ -11,19 +11,18 @@ import { askSiteSave } from '@/services/fileAccess/siteDialogs';
 import { refusalNotice } from '@/state/refusalNotice';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from '../../versionGuard';
+import { fingerprintPlaced, plainTargetAt, siteStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
   downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
-import { foreignSourceMarkFor } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, ifcSourceByteLength, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { ifcWriteRange } from '@/services/ifc/foreign/ifcAppendBytes';
 import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
-import { castDraft } from 'immer';
 import {
   bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
@@ -42,9 +41,11 @@ import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, namesFollowFormat, nameWithFormat,
   outputFormat, saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
-import { literalCalendarIdsWritten, mergeLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { clearKnownTargetFingerprint, clearProjectDirty, setKnownTargetFingerprint } from '../../projectPatch';
+import { applyPreparedSourceStamp, applySaveDestination, type SavedWriteTarget } from '../../savedWriteStamp';
 import {
-  changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState,
+  changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
 import { buildWriteIFCInput, sameIFCSource, unchangedSaveFields, type IFCSaveSource, type IFCWriteInput } from '../../ifcSaveInput';
 import { flushRecoveryNow, prepareRecoveryForReplacement } from '@/services/recovery/recoveryFlush';
@@ -58,9 +59,9 @@ import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveD
 import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
-import type { TargetFingerprint } from '../../documentContract';
+import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
+import { afterSourceSettled } from '../../documentSource';
 
-type IfcxDroppedKey = 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId';
 
 export type FileSaveFlow = Pick<FileSlice,
   'saveFile' | 'saveFileForDocument' | 'saveFileAs' | 'confirmForeignChangesWrite' | 'commitSavedDocument'
@@ -130,6 +131,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     return write;
   };
+
+  const plainPlanWrite = (state: AppState, format: DocumentFileFormat): boolean => format === 'ifc'
+    && !hasForeignContent(state.ifcSource) && ifcForeignContentEnabled(state.ui.featureFlags);
 
   /** Na voorbereiding én na iedere wachtende doelcontrole opnieuw toetsen, vlak vóór I/O. #804 stap 3: dit kijkt naar
    *  het document van de momentopname (`snapshot.activeDocumentId` is het document dat opgeslagen wordt), nooit naar het
@@ -276,6 +280,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return false;
     const siteName = namesFollowFormat(state, state.ui.featureFlags) ? ensureExtension(newTargetName(state, name), attemptFormat(state)) : name;
     const info = write.prepared ? await saveNewSiteFileBytes(siteName, write.prepared.bytes) : await saveNewSiteFile(siteName, writerData(write));
+    if (!write.prepared && plainPlanWrite(state, attemptFormat(state))) plainTargetAt({ kind: 'site', id: info.id }, siteStamp(info.id, info.version));
     const saved = commitSavedDocument(snapshotContent(state), state, {
       filePath: info.name, fileHandle: null, siteFileId: info.id, siteFileVersion: info.version, fileFormat: attemptFormat(state),
     }, write.prepared, missingSourceSaveAs);
@@ -446,8 +451,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         },
       },
       create: async (place, created, bytes) => {
-        const hashing = writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, bytes);
+        const fingerprintLater = writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, bytes);
         if (!(await place())) return false;
+        const hashing = fingerprintLater?.() ?? null;
         const fingerprint = hashing instanceof Promise ? await hashing : hashing;
         committed = commitSavedDocument(snapshotContent(state), state, localDestination(created, attempt.format),
           attempt.write.prepared ?? undefined, attempt.missingSourceSaveAs, fingerprint);
@@ -497,41 +503,26 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const currentSource = saveSourceForDocument(get(), documentId);
     if (!currentSource) return false;
     const unchanged = sameIFCSource(savedSource, currentSource);
-    const applyDestination = (target: Pick<AppState, keyof SaveDestination | 'autoSaveToFile'>) => {
+    const applyDestination = (target: SavedWriteTarget) => {
       if (!destination) return;
-      target.filePath = destination.filePath;
-      target.fileHandle = destination.fileHandle;
-      target.siteFileId = destination.siteFileId;
-      target.siteFileVersion = destination.siteFileId ? destination.siteFileVersion : null;
-      target.fileFormat = destination.fileFormat;
-      if (destination.siteFileId) target.autoSaveToFile = false;
+      applySaveDestination(target, destination);
     };
-    const applyPrepared = (target: Pick<AppState, 'project' | 'ifcSource' | 'ifcxReferences' | 'foreignSourceMark' | IfcxDroppedKey | keyof SaveDestination>) => {
-      if (destination?.fileFormat === 'ifc' && savedSource.ifcxReferences && savedSource.ifcxReferences === currentSource.ifcxReferences) {
-        target.ifcxReferences = null;
-      }
-      if (destination?.fileFormat === 'ifcx') {
-        delete target.project.ifcSchemaUnconfirmed;
-        target.ifcSource = null;
-        target.xerImportMetadata = null;
-        target.xerSourceArchive = null;
-        target.xerSourceProjectId = null;
-      }
-      if ((missingSourceSaveAs || destination?.fileFormat === 'ifcx') && savedSource.foreignSourceMark) {
-        target.ifcSource = null;
-        target.foreignSourceMark = { ...savedSource.foreignSourceMark, sourceMissing: false };
-        return;
-      }
-      if (!prepared) return;
-      target.ifcSource = castDraft(prepared.source);
-      target.foreignSourceMark = foreignSourceMarkFor(prepared.source, target);
+    const applyPrepared = (target: SavedWriteTarget) => {
+      applyPreparedSourceStamp(target, {
+        clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences
+          && savedSource.ifcxReferences === currentSource.ifcxReferences,
+        dropXerSource: destination?.fileFormat === 'ifcx',
+        clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
+        foreignSourceMark: savedSource.foreignSourceMark,
+        prepared,
+      });
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
       : !versionGuarded(get().ui.featureFlags, destination?.fileFormat ?? currentSource.fileFormat) ? null
       : { sha256: prepared.sha256, byteLength: ifcSourceByteLength(prepared.source), origin: 'written', ...bomMark(ifcWriteRange(prepared, 0, 3)) };
-    const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint'>) => {
-      target.knownTargetFingerprint = onOwnFile(target, fingerprint);
+    const applyKnownTarget = (target: SavedWriteTarget) => {
+      setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
     };
     const savedAt = Date.now();
     set((state) => {
@@ -541,8 +532,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         applyDestination(state);
         applyPrepared(state);
         applyKnownTarget(state);
-        state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, literalIds);
-        if (unchanged) state.isDirty = false;
+        mergeProjectLiteralCalendarIds(state, literalIds);
+        if (unchanged) clearProjectDirty(state);
         return;
       }
       const entry = state.documents.find(document => document.id === documentId);
@@ -550,8 +541,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       applyDestination(entry.payload);
       applyPrepared(entry.payload);
       applyKnownTarget(entry.payload);
-      entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, literalIds);
-      if (unchanged) entry.payload.isDirty = false;
+      mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
+      if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
       runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
@@ -737,10 +728,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
       if (!(await confirmForeignChanges(state, write, questionFile, !sleeping))) return false;
-      const ownWritten = ref && !handleRefused && !write.prepared ? writtenKnownTarget(start, ref) : null;
+      const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
-      const bomHashing = bomData && write.sha256 !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : null;
-      if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownWritten, ownKnown: ownVersion })(ref)) return false;
+      const bomHashing = bomData && write.bytes !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData)?.() ?? null : null;
+      if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion })(ref)) return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (write.prepared?.finishAfterPlacement) {
@@ -764,6 +755,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           });
           return committed;
         }
+        if (!write.prepared && !saved.conflictCopy && plainPlanWrite(state, format)) plainTargetAt(ref, siteStamp(ref.id, saved.version));
         return commitSavedDocument(snapshotContent(state), state, {
           filePath: state.filePath ?? saved.name, fileHandle: null, siteFileId: ref.id, siteFileVersion: saved.version, fileFormat: format,
         }, write.prepared, false, null, saved.name);
@@ -771,19 +763,44 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (sleeping) return notifyUnperformedSave(state);
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
-          const stable = !!ownWritten && await stillWrittenKnownTarget(ownWritten, ref);
-          if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
-          const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
-          if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
+          let stable = false;
+          const settling = ownVerified && ref.kind !== 'site'
+            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined) : null;
+          const refusedTarget = async (): Promise<boolean> => {
+            if (ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return true;
+            const known = write.prepared ? null : guardedKnownTarget(start, ref);
+            return !!known && await refuseChangedKnownTarget(ref, known, start);
+          };
+          if (!settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget()) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const last = lastWriteCheck(state, write);
-          const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
-          const saved = write.prepared
-            ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
-            : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle');
-          if (last.refused()) return false;
+          const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(state.ui.featureFlags, format, write, bomData))
+            : writtenFingerprint(state.ui.featureFlags, format, write);
+          const place = async (pending: Promise<void> | null) => {
+            const last = lastWriteCheck(state, write);
+            let unsettled = false;
+            const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
+            const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
+            try {
+              const saved = write.prepared
+                ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
+                : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
+              return { saved, placed, refused: last.refused, unsettled };
+            } finally {
+              if (pending) await pending;
+            }
+          };
+          let round = await place(settling);
+          if (round.unsettled) {
+            if (await refusedTarget()) return false;
+            if (refuseChangedDocumentWrite(state, write)) return false;
+            round = await place(null);
+          }
+          const { saved, placed } = round;
+          if (round.refused()) return false;
           if (saved) {
+            const hashing = fingerprintLater?.() ?? null;
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+            fingerprintPlaced(fingerprint, placed);
             return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }
@@ -813,7 +830,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         await pushRecent(saved.outcome.ref, saved.outcome.name);
         return saved.committed;
       }
-      const hashing = writtenFingerprint(state.ui.featureFlags, format, write);
+      const hashing = writtenFingerprint(state.ui.featureFlags, format, write)?.() ?? null;
       const outcome = await documentSaveDialog(state, write, proposedPlanName(state, format));
       if (!outcome) return false;
       if (write.prepared && outcome.viaDownload && ref?.kind === 'handle' && hasBuildingModel(state.ifcSource)) {
@@ -847,7 +864,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const saveActiveDocumentAs = (): Promise<void> => {
     const requested = documentContentOf(get(), get().activeDocumentId)!;
-    return trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined));
+    return afterSourceSettled(get, requested.id,
+      () => trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined)));
   };
   const saveDocumentAsOnTurn = async (requested: DocumentContentRef): Promise<void> => {
     const before = get();
@@ -911,12 +929,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         return;
       }
       const own: SaveAsAttempt = { write, format: attemptFormat(state), missingSourceSaveAs };
-      const ownHashing = writtenFingerprint(state.ui.featureFlags, own.format, write);
+      const ownHashing = writtenFingerprint(state.ui.featureFlags, own.format, write)?.() ?? null;
       const path = typeChoice ? await pickSavePath(defaultName, saveAsFileFilters(own.format)) : null;
       if (typeChoice && !path) return;
       const attempt = path ? await saveAsInFormat(state, own, path) : own;
       if (!attempt) return;
-      const hashing = attempt === own ? ownHashing : writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write);
+      const hashing = attempt === own ? ownHashing : writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write)?.() ?? null;
       const outcome = await documentSaveDialog(state, attempt.write, defaultName, attempt.missingSourceSaveAs,
         path ? { path, format: attempt.format } : undefined);
       if (!outcome) return;
@@ -947,14 +965,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const waitingSaves = new Map<string, Promise<boolean>>();
   const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> => {
-    if (saveQuestionOpen(get().ui, expectedDocumentId ?? get().activeDocumentId)) return Promise.resolve(false);
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);
     if (!requested) return Promise.resolve(false);
+    return afterSourceSettled(get, requested.id, () => saveSettledDocument(requested, expectedDocumentId === undefined));
+  };
+  const saveSettledDocument = (requested: DocumentContentRef, waitForOpening: boolean): Promise<boolean> => {
+    if (saveQuestionOpen(get().ui, requested.id)) return Promise.resolve(false);
     const key = `${requested.id}\\u0000${requested.content}`;
     const waiting = waitingSaves.get(key);
     if (waiting) return waiting;
     const forget = () => { if (waitingSaves.get(key) === save) waitingSaves.delete(key); };
-    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget, expectedDocumentId === undefined));
+    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget, waitForOpening));
     waitingSaves.set(key, save);
     void save.then(forget, forget);
     return save;
@@ -994,21 +1015,19 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     forgetKnownTargetFingerprint: (documentId) => {
       set((state) => {
         if (state.activeDocumentId === documentId) {
-          state.knownTargetFingerprint = null;
+          clearKnownTargetFingerprint(state);
           return;
         }
-        const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+        clearDocumentKnownTargetFingerprint(state, documentId);
       });
     },
     recordLiteralCalendarsWritten: (documentId, ids) => {
       set((state) => {
         if (state.activeDocumentId === documentId) {
-          state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, ids);
+          mergeProjectLiteralCalendarIds(state, ids);
           return;
         }
-        const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, ids);
+        mergeDocumentLiteralCalendarIds(state, documentId, ids);
       });
     },
   };

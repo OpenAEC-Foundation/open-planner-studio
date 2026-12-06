@@ -8,6 +8,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -58,6 +59,7 @@ for (const edit of edits) {
   const { store } = createAppStoreContext();
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
   const start = store.getState(), source = start.ifcSource!;
   const cached = nativeRenameIndex(source);
   assert.ok(cached, 'bronindex');
@@ -187,6 +189,7 @@ try {
   writeFileSync(filepath, bytes);
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
+  await settledAfterOpen(store);
   const start = store.getState(), document = start.activeDocumentId;
   assert.ok(await activation.proof());
   start.setProject({ name: 'Herstelbare projectnaam' });

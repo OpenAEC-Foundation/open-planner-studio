@@ -16,9 +16,9 @@ import type { WriteIFCInput } from '../ifcWriter';
 import type { IfcAppendBytes } from './ifcAppendBytes';
 import type { Classification } from './classify';
 import type { ForeignChange, ForeignReferences } from './changeList';
-import type { Detached } from './detached';
-import type { TaskElementLinks } from './elementLinks';
-import type { SourceSlots } from './sourceSlots';
+import type { Detached } from './detachedTypes';
+import type { TaskElementLinks } from './elementLinkTypes';
+import type { SourceSlots } from './sourceSlotsTypes';
 import type { StepIndex } from './stepScanner';
 import type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
@@ -39,6 +39,7 @@ export interface PreparedIfcWrite {
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly appended?: IfcAppendBytes;
   readonly finishAfterPlacement?: () => Promise<PreparedIfcWrite>;
+  readonly adoptedTaskGlobalIds?: Readonly<Record<string, string>>;
 }
 
 export interface RecoveryPlanRanges {
@@ -71,6 +72,7 @@ export interface IfcSource {
   /** Kaart domein-id → bron-`#id` (§4.3), gesleuteld op `ifcObjectSeed(soort, id)`: `task`, `res`, `seq`, `cal`
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
+  readonly planningRepairRecords?: readonly number[];
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;
@@ -89,6 +91,7 @@ export interface IfcSource {
   readonly buildingModel: boolean;
   /** Regeleinde van de bron. */
   readonly lineEnding: '\r\n' | '\n';
+  readonly singleValidStep?: true;
   /**
    * Het domein zoals de app het na het openen liet zien, in de vorm van de writer (`buildWriteIFCInput`): na de lezer,
    * de omzetting naar het minutenmodel en de herberekening bij openen (#886). De store zet het bij het openen

@@ -1,3 +1,5 @@
+import type { OutLine } from './outLine';
+export type { OutLine } from './outLine';
 /**
  * De verliesbewaking van de merge-writer: de leesverliestoets (#804 fase 1b; fixronde 2 tot en met 4 van #867).
  *
@@ -96,7 +98,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { ifcGuid, type WriteIFCInput } from '../ifcWriter';
-import type { TaskTimeReading } from '../ifcReader';
+import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
@@ -116,18 +118,11 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
-import type { MergePhase2Kind } from './mergeWriter';
+import type { MergePhase2Kind } from './mergePhase2Kind';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
-
-/** Een regel van de writer, ontleed. */
-export interface OutLine {
-  readonly id: number;
-  readonly type: string;
-  readonly args: readonly string[];
-  readonly literalQuoteArgs?: ReadonlySet<number>;
-}
+import { planningRepairChoices } from './planningRepairChoices';
 
 export function stepIdsInWriterText(line: OutLine): number[] | undefined {
   if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
@@ -287,9 +282,13 @@ export function pristineDomain(index: StepIndex, cls: Classification, source: If
 /** Idem, met een scan die er al is. */
 export function pristineFromScan(scan: ForeignScanResult, bytes: Uint8Array,
   projectTimestampFallback?: Pick<WriteIFCInput['project'], 'createdAt' | 'modifiedAt'>,
-  unusedAssignmentKeysOut?: Map<string, string[]>, taskTimeReadingsOut?: Map<string, TaskTimeReading>): Promise<ImportResult> {
+  unusedAssignmentKeysOut?: Map<string, string[]>, taskTimeReadingsOut?: Map<string, TaskTimeReading>,
+  planningRepairRecords = false): Promise<IfcStepReadResult> {
   const text = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  return readIFCWithXerReconstruction(text, {}, { ...readerOptions(scan), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut });
+  return readIFCWithXerReconstruction(text, {}, {
+    ...readerOptions(scan), ...planningRepairChoices(() => bytes), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut,
+    planningRepairRecords,
+  });
 }
 
 /**

@@ -192,6 +192,31 @@ het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de no
 die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
 het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
 
+Herstel bij openen (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Buiten twee conflictvormen
+(twee taken met dezelfde GlobalId, en een kind in de kinderlijsten van twee `IFCRELNESTS`) leest en schrijft de app
+zoals op main. Binnen die vormen herstelt de lezer alleen de planning die de app toont; interne taak-id's blijven.
+De taak met het laagste STEP-nummer houdt de gedeelde GlobalId, een volgende krijgt `replacementTaskGlobalId`; de merge
+houdt de STEP-nummers van de bron, dus een andere volgorde in de planning ruilt de GlobalIds niet. Bij twee ouders wint een nest
+met naam of beschrijving of een nest waarnaar een ander record verwijst (`planningRepairChoices` in
+`src/services/ifc/foreign/planningRepairChoices.ts`); daarna `resolveAcyclicParents`, dat eerst een ander kind
+verplaatst voordat het een beschermd nest leeg zou maken. Elke STEP-leesroute gebruikt dezelfde keuzes uit de volledige
+bronbytes: openen (`ifcBytesRoute.ts`), de herleestoets van de merge (`pristineFromScan`) en de tekstroutes via
+`readIFCWithXerReconstruction`. Kan een tekstroute de bron niet scannen (een scannergrens zoals `id-te-groot`), dan kiest de
+lezer uit de records die hij zelf al las, zoals op main; de bytesroute en de merge houden de strikte scan. Het bronbestand blijft de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes
+terug, en de merge keurt een wijziging alleen goed met de gewone controles van main, zonder uitzondering voor herstel.
+Weigert de merge een document met herstel, dan noemt `notifications.ifcRepairedMergeRefused` de STEP-records van het
+conflict (`IfcSource.planningRepairRecords`) met de actie *Planning apart opslaan*: `exportAs('ifc', { withoutBuildingModel: true })`,
+dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. De actie draagt het document-id en de sha256
+van de bron die weigerde (`savePlanningSeparatelyFits`): bij een ander actief document of een andere bronversie toont
+`NotificationHost` de knop niet en voert hij niets uit. Na een geslaagde merge neemt de nieuwe bron de records over uit de
+herlezing van de uitvoer, dus alleen van conflicten die nog in het geschreven bestand staan. Toets: `check-ifc-opening-repairs.ts`.
+Taken die in de bron een GlobalId delen (vergeleken na STEP-decodering, zoals de lezer), houden in het model die GlobalId: de merge geeft ze aan de writer mee
+(`WriterMergeIds.sourceTaskGlobalIds`), zodat het herstel nooit in de modelbytes komt. Verdwijnt het conflict (een van de
+twee taken gewist), dan geeft de herlezing van de uitvoer een andere GlobalId in de getoonde planning; de merge neemt die
+over (`PreparedIfcWrite.adoptedTaskGlobalIds`) en de store na een geslaagde opslag ook; zo ook een sessie die bij
+crashherstel de gedeelde GlobalIds bewaarde.
+Toetsen: `check-ifc-foreign-preserve.ts`, `check-testmachine-804.ts` (R12.1) en `check-recovery-gedeelde-globalids.ts`.
+
 ### De IFC-writer (`ifcWriter.ts`)
 
 Besluiten van de writer: `docs/adr/0140-ifc-schrijven-globalids-uniek-per-bestand.md`,
@@ -350,12 +375,31 @@ planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en
 volgorde en per taak de toewijzingen op volgorde, alle velden, zonder het toewijzings-id dat de lezer opnieuw afleidt; op hun
 werkelijke waarde: een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum). Bij `resources` houden
 de herschreven eigen property sets, hun relaties, ploegnesten en toewijzingsrijen de GlobalId van hun bronrij (de rolkaart
-van het bewijs). Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
+van het bewijs). De bewerking `resources` draagt de volgorde van resources en toewijzingen mee: een nieuwe of verplaatste rij
+reist met de id van haar voorganger in de lijst van de planner (`placed`; de rest blijft op zijn plek, de langste stijgende
+reeks), zodat een toewijzing die `moveAssignment` achter de toewijzingen van haar nieuwe taak zet (#1620) via het bewijs gaat.
+Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCRELASSIGNSTORESOURCE-rijen
+(`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
+bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
 dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
-(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
+herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
+pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht
+(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint; Opslaan, Opslaan als,
+Exporteren, de MCP-export (`planner_export_ifc`) en een expliciete herstelronde (`flushRecoveryNow`, via
+`untilAllSourcesSettled`) starten hem meteen. Opslaan en exporteren wachten alleen op
+de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
+(MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
+vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
+`replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
+(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
+(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
+lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
+volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
@@ -410,7 +454,9 @@ volgende gewone verzoek een verse worker starten, zolang de gewone route nog bes
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
-rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
+rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. Een start- of rekentijd telt alleen als verlopen
+wanneer de timer hoogstens 250 ms te laat afging (`MAIN_THREAD_BUSY_MS` in `workerTransport.ts`); was de hoofdthread
+langer bezet, bijvoorbeeld met een lange lezing bij openen, dan begint de wachttijd één keer opnieuw; gaat ook die timer te laat af, dan geldt de tijd als verlopen. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`
@@ -426,7 +472,8 @@ bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging,
 (ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
 een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving (ook als het planningstabblad
 al weer actief is), Exporteren → IFC via de spiegel, een gesloten tabblad, een export die wacht terwijl zijn tabblad
-sluit, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+sluit, een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten, en een basis die op de scan na het openen
+volgt; `settings-tabs.spec.ts` legt elk
 uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.
@@ -670,9 +717,10 @@ een verwijzingsslot van een stuk uit de kaart dat twee verwijzers deelt, weigert
 (`sharedHelpers` in `prepareIfcWrite`; knownbug 2369); een opslag zonder wijziging in de planning (ook na ongedaan maken)
 komt daar niet: de merge geeft dan de bronbytes terug (`planningCanon` gelijk aan wat de app na openen liet zien). De
 volgorde telt per geordend slot: de kinderen van een `IfcRelNests` blijven in hun volgorde, behalve bij de ouder waar de
-planner ze versleepte. Een nieuwe toewijzingsrelatie staat in de uitvoer na de bewaarde toewijzingsrelaties van de taken
-die in het domein vóór haar taak staan (`assignmentPlacement` in `mergeWriter.ts`), zodat herlezen de toewijzingen in de
-volgorde van de planner geeft; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
+planner ze versleepte. Een nieuwe toewijzingsrelatie staat in de uitvoer in het eigen blok als dat kan, en anders zo vroeg
+mogelijk na het eerste voorkomen (een bewaarde of een eigen toewijzingsrelatie) van elke taak die in het domein vóór haar
+taak staat (`assignmentPlacement` in `mergeWriter.ts`), altijd binnen het interval dat `departuresOf` voor de eigen relatie
+van haar taak geeft (`ownBetween`, hieronder); zo geeft herlezen de toewijzingen in de volgorde van de planner; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
 resource in MCP, `getAssignments` voor extensies, de UID's van MSPDI). Proef: `check-ifc-foreign-regel-c.ts` bouwt de verwijzingsgraaf
 van bron en uitvoer (`tests/planning/ifcRegelC.ts`) over twaalf bronnen en elke bewerking op elke plek waar ze kan; de
 pinproef gebruikt dezelfde toets.
@@ -710,7 +758,26 @@ gelijke waarden blijft de gedeelde relatie bytegelijk en vervalt de eigen pset, 
 `gemengde-relatie` (knownbug 2385; besluit van Trias na review ronde 3). Bij Nests en Process onder een taak vertrekt een gebleven lid
 ook als de volgorde het onmogelijk maakt: de lezer leest de eigen relatie vóór de gemengde, dus alleen de langste staart
 van de kinderen of toewijzingen van het domein die in dezelfde volgorde in de bronrelatie staat, kan blijven
-(`keptTail`; die kijkt per relatie, knownbug 2386). Is die lijst ongewijzigd, dan vertrekt niemand: de bron had die vorm al. Kan de functie het niet eenduidig
+(`keptTail`; die kijkt per relatie, knownbug 2386). Process onder een taak kent daarnaast de omgekeerde plek (fixronde 1
+van #1620): de eigen relatie van de taak na alle bewaarde relaties van die taak. De plek van de eigen relatie tussen de
+bewaarde relaties van haar taak staat op de `Departure` als `ownBetween` (het stuk waarna en het stuk waarvóór ze komt;
+fixronde 3 van #1620). Alleen een bewaarde relatie die na opslaan nog een planningslid houdt, begrenst die plek; houdt
+geen enkele er een (de planner verving of verplaatste elke resource eruit), dan geeft `departuresOf` geen `ownBetween` en
+staat de eigen relatie alleen onder de regel tussen taken. Dat is de enige berekening van die plek: `assignmentPlacement` kiest daarbinnen alleen nog de plek
+tussen de relaties van andere taken, ook als een bewaarde relatie van een eerdere taak verderop staat. Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
+taak in bestandsvolgorde staat (`keptHead`), en de merge kiest die plek als die kop meer leden houdt dan de staarten. Zo
+blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing achteraan zet (een
+nieuwe of verplaatste toewijzing). Is de lijst ongewijzigd, dan vertrekt niemand en houdt de eigen relatie haar plek
+tussen de bewaarde relaties van de taak uit de bron (fixronde 2 van #1620, `unchangedPlace`): de lezer koppelt de
+genummerde `OPS_Assignments` per resource in relatievolgorde, dus zo houdt elke bewaarde relatie dezelfde toewijzing, ook
+met twee toewijzingen van dezelfde resource. De eigen relatie laat dan precies de voorkomens weg die de bewaarde relaties
+in de bron hielden (`ownSkip`, per resource het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge
+met dezelfde regel (`sourceDepartures`). Past de bronplek niet, dan kiest ze een andere plek waar de herlezing dezelfde
+lijst en elke bewaarde relatie dezelfde toewijzing geeft, en anders weigert de writer met `gemengde-relatie` (zoals bij
+twee eigen relaties voor en na een bewaarde: één eigen relatie kan dat niet nadoen). Na het schrijven controleert
+`assignmentBindingProblems` (in `checkedBytes`) dat elke bewaarde toewijzingsrelatie per resource hetzelfde rangnummer bij
+haar taak heeft als in de bron, dus hetzelfde item van `OPS_Assignments`; anders weigert de merge met
+`toewijzing-verschoven` in plaats van te slagen met een verschoven `QuantityInProcess`. Kan de functie het niet eenduidig
 zeggen (een D-lid van een andere soort, dezelfde resource twee keer in één relatie, of een gebleven resource met meer dan
 één toewijzing bij een gewijzigde lijst), dan weigert de writer met `gemengde-relatie`. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als

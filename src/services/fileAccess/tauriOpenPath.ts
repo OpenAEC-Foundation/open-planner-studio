@@ -1,4 +1,4 @@
-import type { FileFilter, OpenDialogOpts, OpenedFile } from './index';
+import type { FileFilter, OpenDialogOpts, OpenedFile } from './fileAccessTypes';
 import { pickOpenPathTauri, readOpenedTauriPath, readsPathAsBytes, type TauriOpenIO } from './tauriBackend';
 import { settlePendingReplaces } from './replaceRecords';
 

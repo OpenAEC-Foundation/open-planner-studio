@@ -187,6 +187,16 @@ export function foreignReferences(index: StepIndex, classes: ArrayLike<number>, 
   return builder.done();
 }
 
+export function hasRemainingNestMembers(bytes: Uint8Array, index: StepIndex, chunk: number, removed: ReadonlySet<number>): boolean {
+  const lists = entityReferences(bytes, index.entityStart(chunk), index.end(chunk), index.entityLiteralQuotes(chunk)).lists;
+  return lists.length !== 1 || lists[0].some(member => !removed.has(member.ref));
+}
+
+export function nestCarriesText(index: StepIndex, chunk: number): boolean {
+  const args = index.argTokens(chunk);
+  return !args || [2, 3].some(arg => args[arg] !== '$' && index.tokenText(chunk, args[arg]) !== '');
+}
+
 export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>, literalQuotes = false): Uint8Array {
   const { single, lists } = entityReferences(bytes, entityStart, end, literalQuotes);
   if (single.some(id => lost.has(id))) throw new Error('wijzigingslijst: een enkele verwijzing kan niet uit een stuk weg');

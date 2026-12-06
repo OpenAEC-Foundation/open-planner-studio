@@ -13,7 +13,7 @@ import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { FileRef, PickedSaveTarget } from '@/services/fileAccess';
+import type { FileRef, PickedSaveTarget } from '@/services/fileAccess/fileAccessTypes';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';
@@ -76,6 +76,18 @@ export const IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE: NotifyInput = refusalNotic
 export const IFC_FOREIGN_MERGE_REFUSED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignMergeRefused', dedupeKey: 'ifc-foreign-merge-refused',
 });
+export function repairedMergeRefusedNotice(records: readonly number[], documentId: string, sourceSha256: string): NotifyInput {
+  return refusalNotice({
+    messageKey: 'notifications.ifcRepairedMergeRefused', params: { records: records.map(id => `#${id}`).join(', ') },
+    dedupeKey: 'ifc-foreign-merge-refused',
+    action: { kind: 'savePlanningSeparately', documentId, sourceSha256, labelKey: 'notifications.actions.savePlanningSeparately' },
+  });
+}
+
+export function savePlanningSeparatelyFits(activeDocumentId: string, activeSourceSha256: string | undefined,
+  action: { readonly documentId: string; readonly sourceSha256: string }): boolean {
+  return activeDocumentId === action.documentId && activeSourceSha256 === action.sourceSha256;
+}
 /** #804 stap 5: de opslagworker stierf, antwoordde niet op tijd of onleesbaar, of de worker van een merge startte niet
  *  terwijl er in de sessie al eens een startte (`IfcSaveWorkerError`, knownbug 1936). Een mislukte opslag of export, geen weigering: er is niets geschreven en de
  *  hoofdthread rekent niet opnieuw; de volgende poging start een nieuwe worker. */

@@ -39,6 +39,8 @@ export interface WorkerTransport<TRequest extends { readonly id: number }, TResp
   close(reason: Error): void;
 }
 
+const MAIN_THREAD_BUSY_MS = 250;
+
 export function createWorkerTransport<TRequest extends { readonly id: number }, TResponse extends WorkerWireResponse>(
   options: WorkerTransportOptions<TResponse>,
 ): WorkerTransport<TRequest, TResponse> {
@@ -62,11 +64,17 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
     current?.reject(broken);
     if (first) options.onFail?.(broken);
   };
-  const arm = (limitMs: number) => {
+  const arm = (limitMs: number, rearmed = false) => {
     clearTimeout(timer);
-    timer = started
-      ? setTimeout(() => fail(hooks.requestTimeout(limitMs)), limitMs)
-      : setTimeout(() => fail(hooks.startTimeout()), startTimeoutMs);
+    const wait = started ? limitMs : startTimeoutMs;
+    const armedAt = Date.now();
+    timer = setTimeout(() => {
+      if (!rearmed && Date.now() - armedAt > wait + MAIN_THREAD_BUSY_MS) {
+        arm(limitMs, true);
+        return;
+      }
+      fail(started ? hooks.requestTimeout(limitMs) : hooks.startTimeout());
+    }, wait);
   };
   const onMessage = ({ data }: MessageEvent<TResponse>) => {
     if ('started' in data) {
