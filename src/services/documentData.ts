@@ -79,6 +79,16 @@ export type IFCSaveSource = Pick<
     | 'recordedDates' | 'datesAsRecorded'
     | 'foreignSourceMark' | 'ifcxReferences'>>;
 
+const IFC_SAVE_SOURCE_KEYS = {
+  project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, activityCodeTypes: true,
+  customFieldDefs: true, customTaskTypes: true, calendars: true, baselines: true, activeBaselineId: true, comparedBaselineIds: true,
+  ifcGlobalIds: true, ifcLiteralCalendarIds: true, ifcUnreadableJson: true, ifcSource: true, minuteModelPending: true,
+  xerImportMetadata: true, xerSourceArchive: true, xerSourceProjectId: true, importPristine: true, recordedDates: true,
+  datesAsRecorded: true, foreignSourceMark: true, ifcxReferences: true,
+} as const satisfies Record<keyof IFCSaveSource, true>;
+
+export const IFC_SAVE_SOURCE_FIELDS = Object.keys(IFC_SAVE_SOURCE_KEYS) as readonly (keyof IFCSaveSource)[];
+
 export type IFCWriteMode = 'merge' | 'planOnly';
 
 export type IFCWriteInput = WriteIFCInput & { readonly writeMode: IFCWriteMode };

@@ -102,31 +102,68 @@ interface Lexed {
   readonly model: boolean;
 }
 
-function lex(src: StepSource, from: number, literal: boolean): Lexed {
+const LEX_MARKS = /['#/]/g;
+
+function literalStringEnd(text: string, at: number): number {
+  for (let q = text.indexOf("'", at + 1); q >= 0; q = text.indexOf("'", q + 2)) if (text.charCodeAt(q + 1) !== QUOTE) return q;
+  return -1;
+}
+
+function lex(text: string, from: number, literal: boolean, shared: boolean): Lexed | undefined {
   const applications = new Set<number>();
   let model = false;
-  for (let i = from; i < src.length;) {
-    const c = codeAt(src, i);
+  let backslash = shared ? text.indexOf('\\', from) : -1;
+  for (let i = from; i < text.length;) {
+    LEX_MARKS.lastIndex = i;
+    const mark = LEX_MARKS.exec(text);
+    if (!mark) break;
+    const at = mark.index;
+    const c = text.charCodeAt(at);
     if (c === QUOTE) {
-      const close = stepStringEnd(src, i, literal);
-      i = close < 0 ? src.length : close + 1;
+      const close = literal ? literalStringEnd(text, at) : stepStringEnd(text, at);
+      if (shared) {
+        while (backslash >= 0 && backslash < at) backslash = text.indexOf('\\', backslash + 1);
+        const escaped = backslash >= 0 && (close < 0 || backslash < close);
+        if ((escaped || close < 0 || isStepControl(text.charCodeAt(close + 1))) && stepStringEnd(text, at) !== close) return undefined;
+      }
+      i = close < 0 ? text.length : close + 1;
       continue;
     }
-    if (c === SLASH && codeAt(src, i + 1) === STAR) {
-      i = commentEnd(src, i);
+    if (c === SLASH) {
+      i = text.charCodeAt(at + 1) === STAR ? commentEnd(text, at) : at + 1;
       continue;
     }
-    if (c === HASH) {
-      const type = recordType(src, i);
-      if (type === APPLICATION) applications.add(i);
-      else if (type !== undefined && IFC_BUILDING_MODEL_TYPES.has(type)) model = true;
-    }
-    i++;
+    const type = recordType(text, at);
+    if (type === APPLICATION) applications.add(at);
+    else if (type !== undefined && IFC_BUILDING_MODEL_TYPES.has(type)) model = true;
+    i = at + 1;
   }
   return { applications, model };
 }
 
+function lexBoth(src: StepSource, from: number): { readonly standard: Lexed; readonly literal: Lexed } {
+  const text = typeof src === 'string' ? src : new TextDecoder('latin1').decode(src);
+  const shared = lex(text, from, true, true);
+  if (shared) return { standard: shared, literal: shared };
+  return { standard: lex(text, from, false, false)!, literal: lex(text, from, true, false)! };
+}
+
+const codedBytes = new WeakMap<Uint8Array, StepTextCoding>();
+let codedText: { readonly text: string; readonly coding: StepTextCoding } | undefined;
+
 export function stepTextCoding(src: StepSource): StepTextCoding {
+  if (typeof src === 'string') {
+    if (codedText?.text === src) return codedText.coding;
+    const coding = textCoding(src);
+    codedText = { text: src, coding };
+    return coding;
+  }
+  let coding = codedBytes.get(src);
+  if (coding === undefined) codedBytes.set(src, coding = textCoding(src));
+  return coding;
+}
+
+function textCoding(src: StepSource): StepTextCoding {
   const records: ApplicationRecord[] = [];
   for (let at = find(src, APPLICATION, 0); at >= 0; at = find(src, APPLICATION, at + APPLICATION.length)) {
     const record = applicationAt(src, at);
@@ -136,7 +173,7 @@ export function stepTextCoding(src: StepSource): StepTextCoding {
   const tail = find(src, OPS_01_HEADER_TAIL, 0);
   const opsHeader = tail >= 0 && tail < records[0].at;
   const from = opsHeader ? tail + OPS_01_HEADER_TAIL.length : 0;
-  const standard = lex(src, from, false), literal = lex(src, from, true);
+  const { standard, literal } = lexBoth(src, from);
   const applications = records.filter(record => standard.applications.has(record.at) || literal.applications.has(record.at));
   if (!applications.some(record => record.ops01)) return 'standaard';
   return opsHeader && applications.length === 1 && !literal.model ? 'ops-0.1' : 'gemengd';

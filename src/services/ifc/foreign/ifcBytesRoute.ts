@@ -148,7 +148,7 @@ export async function readBeforeScan(
   ahead: TextAhead, labels: ImportLabels, opts: IfcBytesRouteOptions, textCoding = stepTextCoding(ahead.text),
 ): Promise<ReadBeforeScan | undefined> {
   const grammar = ahead.grammar;
-  if (readsLiteralText(textCoding) || grammar.state !== 'valid' || !grammar.holdsInstances) return undefined;
+  if (textCoding !== 'standaard' || grammar.state !== 'valid' || !grammar.holdsInstances) return undefined;
   const schemaName = readFileSchemaName(ahead.text);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) return undefined;
   const stepIdsOut: StepIdsOut = {};

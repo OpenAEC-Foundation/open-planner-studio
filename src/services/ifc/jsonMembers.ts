@@ -39,6 +39,35 @@ export function jsonValueEnd(text: string, i: number): number {
   return -1;
 }
 
+const QUOTE = 0x22, BACKSLASH = 0x5c, COMMA = 0x2c, OPEN_BRACE = 0x7b, OPEN_BRACKET = 0x5b, CLOSE_BRACE = 0x7d, CLOSE_BRACKET = 0x5d;
+
+export function jsonValueEnds(text: string): Int32Array {
+  const n = text.length;
+  const close = new Int32Array(n + 2).fill(-1);
+  const nested = new Int32Array(n + 2).fill(-1);
+  const end = new Int32Array(n + 2).fill(-1);
+  for (let p = n - 1; p >= 0; p--) {
+    const c = text.charCodeAt(p);
+    close[p] = c === BACKSLASH ? close[p + 2] : c === QUOTE ? p : close[p + 1];
+    if (c === QUOTE) {
+      const quoted = close[p + 1];
+      nested[p] = quoted < 0 ? -1 : nested[quoted + 1];
+      end[p] = quoted < 0 ? -1 : end[quoted + 1];
+    } else if (c === OPEN_BRACE || c === OPEN_BRACKET) {
+      const inner = nested[p + 1];
+      nested[p] = inner < 0 ? -1 : nested[inner + 1];
+      end[p] = inner < 0 ? -1 : end[inner + 1];
+    } else if (c === CLOSE_BRACE || c === CLOSE_BRACKET) {
+      nested[p] = p;
+      end[p] = p;
+    } else {
+      nested[p] = nested[p + 1];
+      end[p] = c === COMMA ? p : end[p + 1];
+    }
+  }
+  return end;
+}
+
 export function jsonMembers(text: string): JsonMember[] | undefined {
   let i = skipSpace(text, 0);
   if (text[i] !== '{') return undefined;

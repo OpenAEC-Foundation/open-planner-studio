@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { performance } from 'node:perf_hooks';
+import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
+import { readIFC, stepTextReadings } from '@/services/ifc/ifcReader';
+import {
+  carriedJsonArgs, carriedJsonDependencies, generatedJsonArgs, survivingUnreadableJsonWith, writeIFC, type WriteIFCInput,
+} from '@/services/ifc/ifcWriter';
+import { PROP, PSET } from '@/services/ifc/ifcPsets';
+import { jsonValueEnd, jsonValueEnds } from '@/services/ifc/jsonMembers';
+import { STRUCTURE_KEYS, stepJsonReading } from '@/services/ifc/stepJsonMembers';
+import { unescapeStepQuotes } from '@/services/ifc/stepLexical';
+import { decodeStepText } from '@/services/ifc/stepText';
+import { stepTextCoding } from '@/services/ifc/stepTextCoding';
+import type { CarriedOpsJson, UnreadableOpsJson } from '@/services/importTypes';
+import type { Task } from '@/types/task';
+import { openInStore } from './ifcAppRoute';
+import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+installDeterminism();
+let seed = 4242;
+const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
+const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+const TEXTS = ['C:\\map\\', 'Pad C:\\S\\', 'a"b', "O'Neil", 'caf\u00e9', '\\X\\E9', 'gewoon', '', 'x\\'];
+const text = () => Array.from({ length: 1 + Math.floor(random() * 3) }, () => pick(TEXTS)).join(' ');
+let checks = 0;
+const failures: string[] = [];
+const eq = (label: string, got: unknown, want: unknown) => {
+  checks++;
+  try { assert.deepEqual(got, want); } catch { failures.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`); }
+};
+
+const value = (pset: string, name: string, owners: string[]): CarriedOpsJson => ({ owners, pset, name, args: [], followedBy: [] });
+
+const BASES = ['tests/planning/fixtures/h7-kalender-oude-writer.ifc', 'tests/planning/fixtures/werkdag-einde-main-bibliotheek.ifc',
+  'tests/planning/fixtures/ifc-arity-oude-writer.ifc', 'public/examples/showcase-verbouwing-eengezinswoning.ifc'];
+let targeted = 0;
+for (const file of BASES) {
+  const base = readIFC(readFileSync(join(root, file), 'utf8')) as unknown as WriteIFCInput;
+  for (let round = 0; round < 12; round++) {
+    const origin = () => (random() < 0.6 ? { companyId: text(), libraryItemId: text(), poolVersion: Math.floor(random() * 9), ...(random() < 0.5 ? { syncedHash: text() } : {}) } : undefined);
+    const tasks: Task[] = base.tasks.map(task => ({
+      ...task,
+      notes: random() < 0.4 ? Array.from({ length: Math.floor(random() * 3) }, (_, k) => ({ id: `n${k}`, text: text(), done: random() < 0.5 })) : undefined,
+      externalLinks: random() < 0.3 ? [{
+        id: 'l1', direction: 'predecessor', relType: 'FS', anchorDate: '2026-01-05T08:00:00', sourceMissing: random() < 0.5,
+        sourceRef: { projectId: text(), taskId: text(), taskName: text(), filePath: text() },
+      }] : undefined,
+    }));
+    const resources = base.resources.map(resource => ({ ...resource, libraryOrigin: origin() }));
+    const calendar = { ...base.calendar, libraryOrigin: origin() };
+    const resourceCalendars = (base.resourceCalendars ?? []).map(cal => ({ ...cal, libraryOrigin: origin() }));
+    if (round % 4 === 3 && resources.length > 1) resources.push({ ...resources[0] });
+    if (round % 4 === 2 && resourceCalendars.length > 0) resourceCalendars.push({ ...resourceCalendars[0], libraryOrigin: origin() });
+    if (round % 3 === 1) resourceCalendars.unshift({ ...calendar, libraryOrigin: origin() });
+    const activityCodeTypes = random() < 0.7 ? [{ id: 'act-0', name: text(), values: [{ id: 'v0', code: text(), description: text(), color: '#aabbcc' }] }] : [];
+    const customFieldDefs = random() < 0.7 ? [{ id: 'cfd-0', name: text(), type: 'text' as const }] : [];
+    const input: WriteIFCInput = { ...base, tasks, resources, calendar, resourceCalendars, activityCodeTypes, customFieldDefs };
+    const full = generatedJsonArgs(input);
+    const fast = carriedJsonArgs(input, () => input);
+    const missing = 'ontbreekt';
+    const values = [
+      value(PSET.StructureMeta, PROP.StructureMeta.structure, [`proj:${input.project.id}`]),
+      value(PSET.Library, PROP.Library.pool, [`proj:${input.project.id}`]),
+      value(PSET.TaskNotes, PROP.TaskNotes.Notes, [...tasks.map(task => `task:${task.id}`), `task:${missing}`]),
+      value(PSET.ExternalLink, PROP.ExternalLink.Links, tasks.filter(() => random() < 0.5).map(task => `task:${task.id}`)),
+      value(PSET.Calendar, PROP.Calendar.LibraryOrigin, [`cal:${calendar.id}`, ...resourceCalendars.map(cal => `cal:${cal.id}`), `cal:${missing}`]),
+      value(PSET.Resource, PROP.Resource.LibraryOrigin, [...resources.map(resource => `res:${resource.id}`), `res:${missing}`]),
+    ];
+    for (const carried of values) {
+      if (carriedJsonDependencies(carried, input)) targeted++;
+      eq(`${file} ronde ${round}: ${carried.pset}.${carried.name} gericht gelijk aan de volledige writer`, fast(carried), full(carried));
+    }
+  }
+}
+eq('de gerichte weg draait voor de meeste waarden', targeted > BASES.length * 12 * 4, true);
+
+const withLines = (content: string, lines: readonly string[]) => {
+  const end = content.lastIndexOf('ENDSEC;');
+  return content.slice(0, end) + lines.join('\n') + '\n' + content.slice(end);
+};
+const OPS_APP = /IFCAPPLICATION\((#\d+),'[^']*','Open Planner Studio','OPS'\)/;
+const JSON_PROPS = /(IFCPROPERTYSINGLEVALUE\('(?:structure|Notes|Links|LibraryOrigin)',\$,IFCTEXT\(')((?:[^']|'')*)('\),\$\))/g;
+const mixed01 = (content: string) => withLines(content
+  .replace(JSON_PROPS, (_, open: string, body: string, close: string) => open + decodeStepText(unescapeStepQuotes(body)).replace(/'/g, "''") + close)
+  .replace(OPS_APP, (_, org: string) => `IFCAPPLICATION(${org},'0.1','Open Planner Studio','OPS')`),
+["#99001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]);
+
+type Opened = Awaited<ReturnType<typeof openInStore>>;
+const marks = (entries: readonly UnreadableOpsJson[] | null | undefined) =>
+  entries?.flatMap(entry => entry.values.map(v => `${v.pset}.${v.name}:${v.owners.join('|')}:${v.superseded ? 'vervangen' : 'gedragen'}`)) ?? [];
+
+function documentWith(size: number) {
+  const g = generateBenchmarkProject(size, { seed: 0x5eed }) as unknown as WriteIFCInput;
+  const leaves = g.tasks.filter(task => task.childIds.length === 0);
+  const noted = new Set(leaves.slice(0, 3).map(task => task.id));
+  const tasks = g.tasks.map(task => (noted.has(task.id) ? { ...task, notes: [{ id: 'n0', text: 'C:\\map\\', done: false }] } : task));
+  const activityCodeTypes = [{ id: 'act-0', name: 'Fase', values: [{ id: 'v0', code: 'RUW', description: 'C:\\Site\\', color: '#aabbcc' }] }];
+  const customFieldDefs = [{ id: 'cfd-0', name: 'Opmerking', type: 'text' as const }];
+  const content = mixed01(writeIFC({ ...g, tasks, activityCodeTypes, customFieldDefs }));
+  assert.equal(stepTextCoding(content), 'gemengd');
+  return { content, noted: [...noted], other: leaves.slice(3, 40).map(task => task.id) };
+}
+
+for (const foreign of [false, true]) {
+  const { content, noted, other } = documentWith(120);
+  const opened: Opened = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: foreign });
+  const store = opened.store;
+  const carried = marks(store.getState().ifcUnreadableJson);
+  eq(`flag ${foreign}: structuur en drie notities worden gedragen`, carried.filter(m => m.endsWith(':gedragen')).length, 4);
+  const steps: [string, () => void][] = [
+    ['naam van een andere taak', () => store.getState().updateTask(pick(other), { name: `Nieuw ${text()}` })],
+    ['notitie van een gedragen taak', () => store.getState().updateTask(noted[0], { notes: [{ id: 'n0', text: text(), done: true }] })],
+    ['zelfde notitie terug', () => store.getState().updateTask(noted[1], { notes: [{ id: 'n0', text: 'C:\\map\\', done: false }] })],
+    ['nieuw veld', () => store.getState().addCustomField(`Veld ${text()}`, 'text')],
+    ['ongedaan maken', () => store.getState().undo()],
+    ['opnieuw', () => store.getState().redo()],
+    ['notitie van de derde taak', () => store.getState().updateTask(noted[2], { notes: [] })],
+    ['ongedaan maken', () => store.getState().undo()],
+  ];
+  for (const [label, step] of steps) {
+    const before = store.getState().ifcUnreadableJson;
+    step();
+    const after = store.getState();
+    const input = opened.snapshot(store) as unknown as WriteIFCInput;
+    const reference = before ? survivingUnreadableJsonWith(before, true, generatedJsonArgs(input)) : before;
+    if (label === 'ongedaan maken' || label === 'opnieuw') continue;
+    eq(`flag ${foreign}, ${label}: de markering is die van de volledige writer`, marks(after.ifcUnreadableJson), marks(reference));
+  }
+}
+
+const stringifyCalls = async (size: number) => {
+  const { content, other } = documentWith(size);
+  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const stringify = JSON.stringify;
+  let calls = 0;
+  JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => { calls++; return stringify(...args); }) as typeof JSON.stringify;
+  try {
+    for (const id of other.slice(0, 10)) store.getState().updateTask(id, { name: `Bewerkt ${id}` });
+  } finally {
+    JSON.stringify = stringify;
+  }
+  return calls;
+};
+const small = await stringifyCalls(300), large = await stringifyCalls(3000);
+eq(`een bewerking zonder gedragen eigenaar schrijft niet het hele document (300 taken: ${small}, 3000 taken: ${large} JSON-regels)`,
+  large <= small + 20, true);
+
+for (let t = 0; t < 3000; t++) {
+  const alphabet = ['"', '\\', '{', '}', '[', ']', ',', ':', 'a', ' '];
+  let s = '';
+  for (let i = Math.floor(random() * 40); i > 0; i--) s += pick(alphabet);
+  const ends = jsonValueEnds(s);
+  const scanned = Array.from({ length: s.length + 1 }, (_, i) => jsonValueEnd(s, i));
+  if (!scanned.every((end, i) => ends[i] === end)) eq(`jsonValueEnds gelijk aan jsonValueEnd voor ${JSON.stringify(s)}`, [...ends.slice(0, s.length + 1)], scanned);
+}
+checks++;
+const split = (members: number) => {
+  const body = '{' + Array.from({ length: members }, () => '"k":"a\\\\"').join(',') + '}';
+  const started = performance.now();
+  const reading = stepJsonReading(body, STRUCTURE_KEYS);
+  return { ms: performance.now() - started, reading };
+};
+split(2000);
+const quarter = split(15000), whole = quarter.ms < 1500 ? split(60000) : { ms: Infinity };
+eq(`60000 leden splitsen in ${whole.ms.toFixed(0)} ms (15000 in ${quarter.ms.toFixed(0)} ms) blijft lineair`,
+  whole.ms < 3000 && whole.ms < 8 * Math.max(quarter.ms, 20), true);
+
+const ifcFiles = (dir: string): string[] => readdirSync(dir).flatMap(name => {
+  const path = join(dir, name);
+  if (statSync(path).isDirectory()) return ifcFiles(path);
+  return name.endsWith('.ifc') ? [path] : [];
+});
+const RECORDS = ["#99100=IFCPROPERTYSINGLEVALUE('Notes',$,IFCTEXT('[{\"text\":\"C:\\\\map\\\\\"}]'),$);",
+  "#99101=IFCPROPERTYSINGLEVALUE('a',$,IFCTEXT('Pad C:\\S\\''/* x */'),$);", "#99102=IFCLABEL('x\\');",
+  "#99103=IFCPROPERTYSINGLEVALUE('b',$,IFCTEXT('\\X2\\00E9\\X0\\'),$);", "#99104=IFCLABEL('a\\S\\');\n#99105=IFCLABEL('b');"];
+let readings = 0;
+for (const file of ['public/examples', 'tests/fixtures/ifc-foreign', 'tests/planning/fixtures'].flatMap(dir => ifcFiles(join(root, dir)))) {
+  const content = readFileSync(file, 'utf8');
+  for (const variant of [content, withLines(content, RECORDS.filter(() => random() < 0.6))]) {
+    readings++;
+    eq(`${file}: de korte lezing is gelijk aan de volledige`, stepTextReadings(variant, variant, true), stepTextReadings(variant, variant, false));
+  }
+}
+
+for (const failure of failures.slice(0, 20)) console.error(`XX ${failure}`);
+if (failures.length > 0) {
+  console.error(`XX ifc-gedragen-json-gericht: ${failures.length} van ${checks} checks rood`);
+  process.exit(1);
+}
+console.log(`OK ifc-gedragen-json-gericht: ${checks} checks groen (${targeted} gerichte waarden, ${readings} lezingen)`);
+checkVoltooid();

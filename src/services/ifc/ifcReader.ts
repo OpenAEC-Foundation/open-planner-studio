@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
@@ -231,7 +231,8 @@ export function readIFC(
     else if (type === 'IFCRELSEQUENCE') sequenceEntities.push(entity);
   }
   const decoded = !literal && source.includes('\\') ? decodeEntityStrings(entities) : new Map<StepEntity, readonly string[]>();
-  const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false ? stepTextReadings(source, content) : [];
+  const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false
+    ? stepTextReadings(source, content, !boundaryRepaired && grammar?.state === 'valid' && grammar.dataSections === 1) : [];
   const scanFactsOut = options.scanFactsOut;
   if (scanFactsOut && (literal || settingsCarryProjectData(entities, entityMap))) throw new ReaderScanFactsUnknown();
 
@@ -1271,7 +1272,53 @@ function decodeQuotedSegments(arg: string): string {
   return out;
 }
 
-export function stepTextReadings(standardText: string, literalText = standardText): IfcTextReading[] {
+const RECORD_MARKS = /['\/;]/g;
+
+function textWithBackslashRecords(text: string): string | undefined {
+  const dataAt = indexOfDataSection(text);
+  if (dataAt < 0 || indexOfDataSection(text, true) !== dataAt) return undefined;
+  const records: string[] = [];
+  let recordStart = dataAt + 'DATA;'.length;
+  let pending = -1;
+  let backslash = text.indexOf('\\', recordStart);
+  let end = text.indexOf(CLASSIC_DATA_END, recordStart);
+  for (let i = recordStart; ;) {
+    RECORD_MARKS.lastIndex = i;
+    const mark = RECORD_MARKS.exec(text);
+    if (end >= 0 && (!mark || end < mark.index)) break;
+    if (!mark) return undefined;
+    const at = mark.index;
+    const c = text.charCodeAt(at);
+    if (c === CH_SEMI) {
+      if (pending >= 0) records.push(text.slice(pending, at + 1));
+      pending = -1;
+      recordStart = i = at + 1;
+      continue;
+    }
+    if (c === CH_SLASH) {
+      const comment = skipStepComment(text, at);
+      i = comment < 0 ? at + 1 : comment;
+      if (end >= 0 && end < i) end = text.indexOf(CLASSIC_DATA_END, i);
+      continue;
+    }
+    const close = stepStringEnd(text, at, true);
+    if (close < 0) return undefined;
+    while (backslash >= 0 && backslash < at) backslash = text.indexOf('\\', backslash + 1);
+    const escaped = backslash >= 0 && backslash < close;
+    if ((escaped || isStepControl(text.charCodeAt(close + 1))) && stepStringEnd(text, at) !== close) return undefined;
+    if (escaped && pending < 0) pending = recordStart;
+    i = close + 1;
+    if (end >= 0 && end < i) end = text.indexOf(CLASSIC_DATA_END, i);
+  }
+  return `${text.slice(0, dataAt + 'DATA;'.length)}\n${records.join('\n')}\n${CLASSIC_DATA_END}\nEND-ISO-10303-21;\n`;
+}
+
+export function stepTextReadings(standardText: string, literalText = standardText, wellFormed = false): IfcTextReading[] {
+  const reduced = wellFormed && standardText === literalText ? textWithBackslashRecords(standardText) : undefined;
+  return comparedTextReadings(reduced ?? standardText, reduced ?? literalText);
+}
+
+function comparedTextReadings(standardText: string, literalText: string): IfcTextReading[] {
   const standard = parseSTEPClassic(standardText, true);
   const tokens = standardText === literalText ? undefined : new Map(standard.map(entity => [entity.id, entity.args.map(arg => quotedTokens(arg))]));
   decodeEntityStrings(standard);
