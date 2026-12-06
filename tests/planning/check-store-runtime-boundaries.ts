@@ -710,7 +710,9 @@ try {
 }
 
 const relayingCallbackRoot = fixture({
+  'src/state/calendarTasks.ts': 'export function applyCalendarLibraryChange(s: any, mutate: (s: any) => void): void { mutate(s); }\n',
   'src/state/slices/alphaSlice.ts': [
+    "import { applyCalendarLibraryChange } from '../calendarTasks';",
     'export interface AlphaSlice { alpha: number; doIt: () => void; }',
     'export const createAlphaSlice = (set: any) => ({',
     '  alpha: 0,',
@@ -731,7 +733,11 @@ try {
 const destructuredRuntimeRoot = fixture({
   'src/state/slices/alphaSlice.ts': [
     'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
-    'interface FileSliceShared { runtime: StoreRuntime }',
+    'interface FileSliceDeps { runtime: StoreRuntime; set: unknown; get: unknown }',
+    'function createFileSliceShared(deps: FileSliceDeps) {',
+    '  return { runtime: deps.runtime, set: deps.set, get: deps.get };',
+    '}',
+    'type FileSliceShared = ReturnType<typeof createFileSliceShared>;',
     'function work(shared: FileSliceShared, set: any): void {',
     '  const { runtime } = shared;',
     '  runtime.mutate(set, (s: any) => { s.beta = 1; });',
@@ -744,10 +750,190 @@ const destructuredRuntimeRoot = fixture({
 try {
   const destructuredRuntime = run(destructuredRuntimeRoot);
   const output = `${destructuredRuntime.stdout}${destructuredRuntime.stderr}`;
-  ok('34 een StoreRuntime gedestructureerd uit een host-type (FileSliceShared) telt als runtime',
+  ok('34 een StoreRuntime gedestructureerd uit een inferred host-type (ReturnType<typeof …>) telt als runtime',
     destructuredRuntime.status !== 0 && output.includes("'beta'"), output.trim());
 } finally {
   rmSync(destructuredRuntimeRoot, { recursive: true, force: true });
+}
+
+const laterDirectCallRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'function sortRows(rows: any): void { rows.sort(); }',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    sortRows(s.betas.slice());',
+    '    sortRows(s.betas);',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const laterDirectCall = run(laterDirectCallRoot);
+  const output = `${laterDirectCall.stdout}${laterDirectCall.stderr}`;
+  ok('35 een latere directe aanroep (s.betas) upgrade een items-only origin naar volledige toegang',
+    laterDirectCall.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(laterDirectCallRoot, { recursive: true, force: true });
+}
+
+const forwardedParamRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'function inner(rows: any): void { rows[0].x = 2; }',
+    'function outer(rows: any): void { const forwarded = rows; inner(forwarded); }',
+    'export interface AlphaSlice { alphas: { x: number }[]; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alphas: [{ x: 1 }],',
+    '  doIt: () => runtime.mutate(set, (s: any) => { outer(s.alphas); outer(s.betas); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { x: number }[]; }\n',
+});
+try {
+  const forwardedParam = run(forwardedParamRoot);
+  const output = `${forwardedParam.stdout}${forwardedParam.stderr}`;
+  ok('36 een via een lokale variabele doorgestuurde parameter behoudt álle field-origins',
+    forwardedParam.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(forwardedParamRoot, { recursive: true, force: true });
+}
+
+const copySlotWriteRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const rows = s.betas.slice();',
+    '    rows[0] = { label: "y" };',
+    '    rows.length = 0;',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const copySlotWrite = run(copySlotWriteRoot);
+  ok('37 schrijven naar eigen slots van een slice()-kopie (rows[0] = …, rows.length = 0) is geen store-write',
+    copySlotWrite.status === 0, `${copySlotWrite.stdout}${copySlotWrite.stderr}`.trim());
+} finally {
+  rmSync(copySlotWriteRoot, { recursive: true, force: true });
+}
+
+const copyItemAssignRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const rows = s.betas.slice();',
+    '    const first = rows[0];',
+    '    Object.assign(first, { label: "x" });',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const copyItemAssign = run(copyItemAssignRoot);
+  const output = `${copyItemAssign.stdout}${copyItemAssign.stderr}`;
+  ok('38 indexeren in een slice()-kopie geeft een origineel draft-item: Object.assign(first, …) wordt gemeld',
+    copyItemAssign.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(copyItemAssignRoot, { recursive: true, force: true });
+}
+
+const destructureItemRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const { nested } = s.betas[0];',
+    '    nested.x = 2;',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { nested: { x: number } }[]; }\n',
+});
+try {
+  const destructureItem = run(destructureItemRoot);
+  const output = `${destructureItem.stdout}${destructureItem.stderr}`;
+  ok('39 destructuring van een draft-item (const { nested } = s.betas[0]) behoudt zijn field-origin',
+    destructureItem.status !== 0 && output.includes("'betas'"), output.trim());
+} finally {
+  rmSync(destructureItemRoot, { recursive: true, force: true });
+}
+
+const unrelatedMethodRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'const unrelated = { applyCalendarLibraryChange(_s: any, cb: (d: any) => void): void { cb({}); } };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { unrelated.applyCalendarLibraryChange(s, (d: any) => { d.beta = 1; }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const unrelatedMethod = run(unrelatedMethodRoot);
+  ok('40 een losstaande methode met de naam applyCalendarLibraryChange is geen relaying-call',
+    unrelatedMethod.status === 0, `${unrelatedMethod.stdout}${unrelatedMethod.stderr}`.trim());
+} finally {
+  rmSync(unrelatedMethodRoot, { recursive: true, force: true });
+}
+
+const aliasedRelayRoot = fixture({
+  'src/state/calendarTasks.ts': 'export function applyCalendarLibraryChange(s: any, mutate: (s: any) => void): void { mutate(s); }\n',
+  'src/state/slices/alphaSlice.ts': [
+    "import { applyCalendarLibraryChange as relayCalendar } from '../calendarTasks';",
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { relayCalendar(s, (d: any) => { d.beta = 1; }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const aliasedRelay = run(aliasedRelayRoot);
+  const output = `${aliasedRelay.stdout}${aliasedRelay.stderr}`;
+  ok('41 de echte calendar-helper onder een import-alias (relayCalendar) wordt als relaying-call herkend',
+    aliasedRelay.status !== 0 && output.includes("'beta'"), output.trim());
+} finally {
+  rmSync(aliasedRelayRoot, { recursive: true, force: true });
+}
+
+const localCallbackRoot = fixture({
+  'src/state/calendarTasks.ts': 'export function applyCalendarLibraryChange(s: any, mutate: (s: any) => void): void { mutate(s); }\n',
+  'src/state/slices/alphaSlice.ts': [
+    "import { applyCalendarLibraryChange } from '../calendarTasks';",
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => {',
+    '    const update = (d: any) => { d.beta = 1; };',
+    '    applyCalendarLibraryChange(s, update);',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const localCallback = run(localCallbackRoot);
+  const output = `${localCallback.stdout}${localCallback.stderr}`;
+  ok('42 een in een lokale variabele bewaarde callback wordt opgelost tot zijn functie en gevolgd',
+    localCallback.status !== 0 && output.includes("'beta'"), output.trim());
+} finally {
+  rmSync(localCallbackRoot, { recursive: true, force: true });
 }
 
 if (diffs.length === 0) {

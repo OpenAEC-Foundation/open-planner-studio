@@ -335,19 +335,110 @@ function bindingNameIds(name) {
 }
 
 const sliceSourceFiles = new Map(sliceUnitFiles.map(file => [file, parse(file)]));
+function findTypeDeclByName(name) {
+  for (const sf of sliceSourceFiles.values()) {
+    let found = null;
+    (function visit(node) {
+      if ((ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) && node.name?.text === name) found = node;
+      ts.forEachChild(node, visit);
+    })(sf);
+    if (found) return found;
+  }
+  return null;
+}
+function findFunctionDeclByName(name) {
+  for (const sf of sliceSourceFiles.values()) {
+    let found = null;
+    (function visit(node) {
+      if (ts.isFunctionDeclaration(node) && node.name?.text === name) found = node;
+      ts.forEachChild(node, visit);
+    })(sf);
+    if (found) return found;
+  }
+  return null;
+}
+function paramTypeOf(fn, localName) {
+  for (const p of fn.parameters ?? []) {
+    for (const id of bindingNameIds(p.name)) {
+      if (id.text === localName) return p.type ?? null;
+    }
+  }
+  return null;
+}
+function storeRuntimePropsOfType(typeNode, seen = new Set()) {
+  const props = new Set();
+  if (!typeNode || seen.has(typeNode)) return props;
+  seen.add(typeNode);
+  if (ts.isTypeLiteralNode(typeNode)) {
+    for (const m of typeNode.members) {
+      if (ts.isPropertySignature(m) && m.name && ts.isIdentifier(m.name) && isStoreRuntimeType(m.type)) props.add(m.name.text);
+    }
+    return props;
+  }
+  if (ts.isTypeReferenceNode(typeNode) && ts.isIdentifier(typeNode.typeName)) {
+    const name = typeNode.typeName.text;
+    if ((name === 'ReturnType' || name === 'Partial') && typeNode.typeArguments?.length === 1) {
+      return storeRuntimePropsOfType(typeNode.typeArguments[0], seen);
+    }
+    const decl = findTypeDeclByName(name);
+    if (!decl) return props;
+    if (ts.isInterfaceDeclaration(decl)) {
+      for (const m of decl.members) {
+        if (ts.isPropertySignature(m) && m.name && ts.isIdentifier(m.name) && isStoreRuntimeType(m.type)) props.add(m.name.text);
+      }
+      return props;
+    }
+    return storeRuntimePropsOfType(decl.type, seen);
+  }
+  if (ts.isTypeQueryNode(typeNode) && ts.isIdentifier(typeNode.exprName)) {
+    const fn = findFunctionDeclByName(typeNode.exprName.text);
+    if (!fn) return props;
+    if (fn.type) return storeRuntimePropsOfType(fn.type, seen);
+    let retObj = null;
+    (function visit(node) {
+      if (retObj) return;
+      if (ts.isReturnStatement(node) && node.expression && ts.isObjectLiteralExpression(node.expression)) retObj = node.expression;
+      ts.forEachChild(node, visit);
+    })(fn.body ?? fn);
+    if (!retObj) return props;
+    for (const prop of retObj.properties) {
+      const name = prop.name && ts.isIdentifier(prop.name) ? prop.name.text : null;
+      if (!name) continue;
+      const init = prop.initializer ?? null;
+      let type = null;
+      if (ts.isShorthandPropertyAssignment(prop)) type = paramTypeOf(fn, name);
+      else if (init && ts.isIdentifier(init)) type = paramTypeOf(fn, init.text);
+      else if (init && ts.isPropertyAccessExpression(init) && ts.isIdentifier(init.expression)) {
+        const hostName = typeRefName(paramTypeOf(fn, init.expression.text));
+        const hostDecl = hostName ? findTypeDeclByName(hostName) : null;
+        const member = hostDecl && ts.isInterfaceDeclaration(hostDecl)
+          ? hostDecl.members.find(m => ts.isPropertySignature(m) && m.name && ts.isIdentifier(m.name) && m.name.text === init.name.text)
+          : null;
+        type = member && ts.isPropertySignature(member) ? member.type : null;
+      }
+      if (isStoreRuntimeType(type)) props.add(name);
+    }
+  }
+  return props;
+}
 const runtimeHostProps = new Map();
 for (const file of sliceUnitFiles) {
   const sourceFile = sliceSourceFiles.get(file);
   function scanHostTypes(node) {
-    const name = ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) ? node.name?.text : null;
-    if (name) {
-      for (const member of node.members ?? []) {
-        if (ts.isPropertySignature(member) && member.name && ts.isIdentifier(member.name)
-            && isStoreRuntimeType(member.type)) {
-          if (!runtimeHostProps.has(name)) runtimeHostProps.set(name, new Set());
-          runtimeHostProps.get(name).add(member.name.text);
-        }
-      }
+    if (!ts.isInterfaceDeclaration(node) && !ts.isTypeAliasDeclaration(node)) {
+      ts.forEachChild(node, scanHostTypes);
+      return;
+    }
+    const name = node.name?.text;
+    if (!name) return;
+    const props = ts.isInterfaceDeclaration(node)
+      ? node.members
+        .filter(m => ts.isPropertySignature(m) && m.name && ts.isIdentifier(m.name) && isStoreRuntimeType(m.type))
+        .map(m => m.name.text)
+      : [...storeRuntimePropsOfType(node.type)];
+    if (props.length) {
+      if (!runtimeHostProps.has(name)) runtimeHostProps.set(name, new Set());
+      for (const p of props) runtimeHostProps.get(name).add(p);
     }
     ts.forEachChild(node, scanHostTypes);
   }
@@ -457,20 +548,49 @@ for (const file of sliceUnitFiles) {
     const binding = resolveNameBinding(id);
     return !!binding && runtimeBoundIds.has(binding);
   }
+  const importBindings = new Map();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const module = normalizedModule(file, statement.moduleSpecifier.text);
+    for (const binding of valueBindings(statement.importClause)) importBindings.set(binding.local, { module, imported: binding.imported });
+  }
+  const calendarTasksModule = slash(resolve(root, 'src/state/calendarTasks'));
+  const localFunctionByNameId = new Map();
+  function collectLocalFunctions(node) {
+    if (ts.isFunctionDeclaration(node) && node.name) localFunctionByNameId.set(node.name, node);
+    else if (ts.isVariableDeclaration(node) && node.initializer
+        && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
+      for (const nameId of bindingNameIds(node.name)) localFunctionByNameId.set(nameId, node.initializer);
+    }
+    ts.forEachChild(node, collectLocalFunctions);
+  }
+  collectLocalFunctions(sourceFile);
   const draftRootIds = new Set();
   const draftAliases = new Map();
   function registerDraftCallback(argument) {
-    if ((ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) && argument.parameters.length > 0) {
-      for (const nameId of bindingNameIds(argument.parameters[0].name)) draftRootIds.add(nameId);
+    let fn = (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) ? argument : null;
+    if (!fn && ts.isIdentifier(argument)) {
+      const binding = resolveNameBinding(argument);
+      const target = binding ? localFunctionByNameId.get(binding) : null;
+      if (target) fn = target;
+    }
+    if (fn && fn.parameters.length > 0) {
+      for (const nameId of bindingNameIds(fn.parameters[0].name)) draftRootIds.add(nameId);
     }
   }
-  const draftRelayingCalls = new Set(['applyCalendarLibraryChange']);
   function isDraftRelayingCall(node) {
     if (!ts.isCallExpression(node)) return false;
     const expression = node.expression;
-    const name = ts.isIdentifier(expression) ? expression.text
-      : ts.isPropertyAccessExpression(expression) ? expression.name.text : null;
-    return name !== null && draftRelayingCalls.has(name);
+    if (ts.isIdentifier(expression)) {
+      const imp = importBindings.get(expression.text);
+      return !!imp && imp.imported === 'applyCalendarLibraryChange' && imp.module === calendarTasksModule;
+    }
+    if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
+      const imp = importBindings.get(expression.expression.text);
+      return !!imp && imp.imported === '*' && imp.module === calendarTasksModule
+        && expression.name.text === 'applyCalendarLibraryChange';
+    }
+    return false;
   }
   function isDraftCall(node) {
     if (!ts.isCallExpression(node)) return false;
@@ -515,6 +635,7 @@ for (const file of sliceUnitFiles) {
     let base = unwrapExpr(expression);
     let key = null;
     let itemsOnly = null;
+    let traversedItem = false;
     while (ts.isCallExpression(base) || ts.isPropertyAccessExpression(base) || ts.isElementAccessExpression(base)) {
       if (ts.isCallExpression(base)) {
         const callee = unwrapExpr(base.expression);
@@ -522,6 +643,7 @@ for (const file of sliceUnitFiles) {
         if (itemsOnly === null) itemsOnly = draftPreservingCalls.get(callee.name.text);
         base = callee;
       } else if (ts.isElementAccessExpression(base)) {
+        if (!ts.isStringLiteral(unwrapExpr(base.argumentExpression))) { itemsOnly = false; traversedItem = true; }
         base = unwrapExpr(base.expression);
       } else {
         key = base.name.text;
@@ -532,27 +654,21 @@ for (const file of sliceUnitFiles) {
     if (!ts.isIdentifier(base)) return null;
     const binding = resolveNameBinding(base);
     if (!binding) return null;
-    if (draftRootIds.has(binding)) return key ? { key, itemsOnly } : null;
+    if (draftRootIds.has(binding)) return key ? { key, itemsOnly, keys: new Set([key]) } : null;
     const alias = draftAliases.get(binding);
     if (!alias) return null;
-    return { key: [...alias.keys][0], itemsOnly: alias.itemsOnly, keys: alias.keys };
+    return { key: [...alias.keys][0], itemsOnly: traversedItem ? false : alias.itemsOnly, keys: alias.keys };
   }
-  const localFunctionByNameId = new Map();
-  function collectLocalFunctions(node) {
-    if (ts.isFunctionDeclaration(node) && node.name) localFunctionByNameId.set(node.name, node);
-    else if (ts.isVariableDeclaration(node) && node.initializer
-        && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
-      for (const nameId of bindingNameIds(node.name)) localFunctionByNameId.set(nameId, node.initializer);
-    }
-    ts.forEachChild(node, collectLocalFunctions);
-  }
-  collectLocalFunctions(sourceFile);
   function registerAlias(nameId, key, itemsOnly) {
     const existing = draftAliases.get(nameId);
     if (existing) {
       if (!existing.keys.has(key)) {
         existing.keys.add(key);
         existing.itemsOnly = existing.itemsOnly && itemsOnly;
+        return true;
+      }
+      if (existing.itemsOnly && !itemsOnly) {
+        existing.itemsOnly = false;
         return true;
       }
       return false;
@@ -574,12 +690,20 @@ for (const file of sliceUnitFiles) {
               if (ts.isIdentifier(prop)) changed = registerAlias(element.name, prop.text, false) || changed;
             }
           }
+        } else {
+          const resolved = draftFieldKeyOfExpr(initializer);
+          if (resolved) {
+            for (const element of node.name.elements) {
+              if (!ts.isBindingElement(element) || !ts.isIdentifier(element.name)) continue;
+              for (const key of resolved.keys) changed = registerAlias(element.name, key, resolved.itemsOnly) || changed;
+            }
+          }
         }
       } else {
         const resolved = draftFieldKeyOfExpr(node.initializer);
         if (resolved) {
           for (const nameId of bindingNameIds(node.name)) {
-            changed = registerAlias(nameId, resolved.key, resolved.itemsOnly) || changed;
+            for (const key of resolved.keys) changed = registerAlias(nameId, key, resolved.itemsOnly) || changed;
           }
         }
       }
@@ -621,7 +745,9 @@ for (const file of sliceUnitFiles) {
               }
               const resolved = draftFieldKeyOfExpr(unwrapped);
               if (resolved) {
-                for (const nameId of paramIds) changed = registerAlias(nameId, resolved.key, resolved.itemsOnly) || changed;
+                for (const nameId of paramIds) {
+                  for (const key of resolved.keys) changed = registerAlias(nameId, key, resolved.itemsOnly) || changed;
+                }
               }
             });
           }
@@ -643,7 +769,9 @@ for (const file of sliceUnitFiles) {
       return alias && !alias.itemsOnly ? alias.keys : null;
     }
     if (!ts.isPropertyAccessExpression(access) && !ts.isElementAccessExpression(access)) return null;
+    let depth = 0;
     for (;;) {
+      depth++;
       const base = unwrapExpr(access.expression);
       if (ts.isIdentifier(base)) break;
       if (ts.isPropertyAccessExpression(base) || ts.isElementAccessExpression(base)) {
@@ -664,7 +792,9 @@ for (const file of sliceUnitFiles) {
       return null;
     }
     const alias = draftAliases.get(binding);
-    return alias ? alias.keys : null;
+    if (!alias) return null;
+    if (alias.itemsOnly && depth === 1) return null;
+    return alias.keys;
   }
   function visitWrites(node) {
     let target = null;
