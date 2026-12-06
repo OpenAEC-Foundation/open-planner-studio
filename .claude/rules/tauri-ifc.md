@@ -384,10 +384,27 @@ de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUncha
 (MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
 vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
 `replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
-(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
-(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
-lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
-volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
+(`reread`), dan rondt de app eerst open veldinvoer af en leest het bestand gefilterd opnieuw (`runInScratchDocument`,
+ook als het document in een ander tabblad slaapt), alleen zolang het document nog op het doel van de scan staat
+(`onScanTarget`). Bij openen legt de app vast wat ze las (`openedDocument` in `documentSource.ts`): de ruwe lezing, de
+stand na de openingsstappen (de minutenomzetting), de plek van die openingsstap in de geschiedenis en de meldingen van het
+openen; daarvoor reserveert elke opening met een scan één volgnummer, ook zonder omzetting. Kreeg het document sinds openen
+niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
+lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
+van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
+waarde van de gebruiker; waar ze verschillen en de gebruiker nog de oude lezing heeft, komt de nieuwe; heeft de gebruiker
+zo'n veld zelf veranderd, dan is dat een conflict, behalve `project` en `calendar`, die per eigenschap samengaan.
+Toewijzingen tellen gelijk zonder hun gegenereerde id's. Een gemengde uitkomst zet `scheduleStale`. Is de openingsstap uit
+de geschiedenis verdwenen, dan is onbekend van welke lezing een waarde komt en wordt dubbelzinnigheid een conflict.
+`reconcileOpeningHistory` (`sessionHistory.ts`) zet de openingsstap van de nieuwe lezing op de oorspronkelijke plek
+(vervangt de oude stap, of voegt hem in op het gereserveerde volgnummer), met dezelfde toegepaste of ongedaan gemaakte
+stand, en houdt de latere stappen van de gebruiker in hun volgorde; ongedaan maken, opnieuw en F5 vóór de scan blijven zo
+werken. De meldingen van de nieuwe lezing die het openen nog niet gaf en, voor het actieve document, haar hostgebeurtenissen
+(`projectLoaded`, `scheduleCalculated`) gaan één keer uit. Een conflict laat de bewerking staan, zet de bron op ontbrekend
+en meldt `notifications.ifcForeignRereadConflict` (Opslaan als kan). De vastlegging hoort bij de scan: vervangt iemand de
+inhoud of laat hij de scan los, dan verdwijnt ze met hem. Elke wachter op een scan (`ifcSourceOf`, en daarmee
+`untilSourceSettled` en `untilAllSourcesSettled`) houdt op zodra het document die scan loslaat (`scanDropped`: sluiten,
+Nieuw project, `replaceDocumentContent`) en kijkt dan opnieuw in het register. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het

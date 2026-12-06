@@ -255,6 +255,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignOpenUnsafe'
   | 'notifications.ifcForeignOpenLarge'
   | 'notifications.ifcForeignScanAfterOpen'
+  | 'notifications.ifcForeignRereadConflict'
   | 'notifications.ifc2x3PlanningOnly'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
