@@ -13,7 +13,7 @@ import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { FileRef, PickedSaveTarget } from '@/services/fileAccess';
+import type { FileRef, PickedSaveTarget } from '@/services/fileAccess/fileAccessTypes';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';

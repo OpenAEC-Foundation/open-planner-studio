@@ -4,18 +4,8 @@ import {
   arrayOf, CALENDAR_DATE, enumOf, integer, membersOf, NON_EMPTY_TEXT, objectOf, REAL, TEXT, type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { CALENDAR_SOURCE_FIELDS, CALENDAR_SOURCE_KEYS_CARRIED } from './calendarSourceFields';
-
-export interface CalendarWriteSource {
-  readonly calendar: WorkCalendar;
-  readonly isProjectCalendar: boolean;
-  readonly path: string;
-}
-
-export interface CalendarReadTarget {
-  readonly calendar: WorkCalendar;
-  readonly isProjectCalendar: boolean;
-  readonly path: string;
-}
+import type { CalendarReadTarget, CalendarWriteSource } from './calendarTargets';
+export type { CalendarReadTarget, CalendarWriteSource } from './calendarTargets';
 
 type CalendarField = IfcxField<CalendarWriteSource, CalendarReadTarget>;
 

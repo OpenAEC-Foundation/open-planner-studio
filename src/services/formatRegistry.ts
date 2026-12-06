@@ -5,7 +5,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readCSV } from '@/services/csv/csvReader';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
-import type { FileFilter, FileRef } from '@/services/fileAccess';
+import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
 import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 

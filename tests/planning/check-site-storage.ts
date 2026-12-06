@@ -154,7 +154,7 @@ const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
 const { readIFC } = await import('@/services/ifc/ifcReader');
 const { recoveryInputFromParsed } = await import('@/state/documentContract');
-type FileRef = import('@/services/fileAccess').FileRef;
+type FileRef = import('@/services/fileAccess/fileAccessTypes').FileRef;
 type SiteStorage = import('@/services/fileAccess/siteHost').SiteStorage;
 type SiteFileInfo = import('@/services/fileAccess/siteHost').SiteFileInfo;
 
