@@ -657,11 +657,13 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await window.__OPS__!.store.getState().openOpenedFile({
         name, content: '', bytes: new TextEncoder().encode(text), ref: { kind: 'handle', handle },
       });
+      const opened = window.__OPS__!.store.getState();
+      const source = await opened.ifcSourceOf(opened.activeDocumentId);
       const state = window.__OPS__!.store.getState();
       const guardPath = '/src/state/ifcForeignGuard.ts';
       const { ifcSaveBlocked } = await import(/* @vite-ignore */ guardPath);
       return {
-        foreign: state.ifcSource?.foreign, blocked: ifcSaveBlocked(state), dirty: state.isDirty,
+        foreign: source?.foreign ?? false, blocked: ifcSaveBlocked(state), dirty: state.isDirty,
         tasks: JSON.stringify(state.tasks), modified: (await handle.getFile()).lastModified,
       };
     }, { text, name: fixture.path.split('/').pop()! });
@@ -1133,10 +1135,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     await writer.close();
     const opening = performance.now();
     await window.__OPS__!.store.getState().openOpenedFile({ name: handle.name, content: '', bytes, ref: { kind: 'handle', handle } });
-    const activated = performance.now();
+    const activated = window.__OPS__!.store.getState();
+    const source = await activated.ifcSourceOf(activated.activeDocumentId);
+    const settled = performance.now();
     const state = window.__OPS__!.store.getState();
-    return { document: state.activeDocumentId, name: state.filePath, foreign: state.ifcSource?.foreign,
-      saveProof: Boolean(state.ifcSource?.renameProof), task: state.tasks[0].id, opening, activated };
+    return { document: state.activeDocumentId, name: state.filePath, foreign: source?.foreign,
+      saveProof: Boolean(source?.renameProof), task: state.tasks[0].id, opening, settled };
   });
   expect(proofFile).toMatchObject({ name: 'openingsbewijs.ifc', foreign: true, saveProof: false });
   const proofName = 'Hernoemd via het openingsbewijs';
@@ -1175,9 +1179,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     .some(request => request.document === proofFile.document && (request.kind === 'rename' || request.kind === 'merge')))!;
   const openingScan = firstSaveWorker.requests.map(request => request.kind).lastIndexOf('scanOpen');
   const proofBinding = firstSaveWorker.requests.find(request => request.kind === 'bindOpening' && request.document === proofFile.document)!;
-  expect(proofBinding.at, 'de app bindt het openingsbewijs bij de activatie').toBeGreaterThanOrEqual(proofFile.opening);
-  expect(proofBinding.at, 'de app bindt het openingsbewijs bij de activatie').toBeLessThanOrEqual(proofFile.activated);
-  expect(proofSaveKey, 'de Ctrl+S-toetsaanslag is gemeten').toBeGreaterThan(proofFile.activated);
+  expect(proofBinding.at, 'de app bindt het openingsbewijs zodra de scan na openen klaar is').toBeGreaterThanOrEqual(proofFile.opening);
+  expect(proofBinding.at, 'de app bindt het openingsbewijs zodra de scan na openen klaar is').toBeLessThanOrEqual(proofFile.settled);
+  expect(proofSaveKey, 'de Ctrl+S-toetsaanslag is gemeten').toBeGreaterThan(proofFile.settled);
   expect(firstSaveWorker.requests.slice(openingScan).map(({ kind, document }) => ({ kind, document })),
     'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
     { kind: 'scanOpen' }, { kind: 'bindOpening', document: proofFile.document }, { kind: 'rename', document: proofFile.document },

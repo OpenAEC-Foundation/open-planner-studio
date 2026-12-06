@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     const state = (docs: Array<[string, Partial<Payload>]>): Tab[] => docs.map(([id, p]) => ({
       id, payload: { filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null, knownTargetFingerprint: V1, ...p },
     }));
-    const asTabs = (tabs: Tab[]) => ({ getOpenDocumentPayloads: () => tabs }) as unknown as Parameters<typeof openTabFor>[0];
+    const asTabs = (tabs: Tab[]) => ({ getOpenDocumentPayloads: () => tabs, documents: [] }) as unknown as Parameters<typeof openTabFor>[0];
     type Ref = Parameters<typeof openTabFor>[1];
     const choose = (tabs: Tab[], ref: Ref, version: Parameters<typeof openTabFor>[3] = read(), lookup: Parameters<typeof openTabFor>[2] = null) =>
       openTabFor(asTabs(tabs), ref, lookup, version);

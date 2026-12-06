@@ -4,6 +4,8 @@ import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './fileAccessTypes';
+import { pathStamp, placedOn, type FileStamp, type PathReadCheck, type StampOut } from './fileStamps';
+import { compareTargetChunks, readChunks } from './sourceTargetContent';
 
 export interface AtomicWriteFs {
   writeTextFile(path: string, text: string): Promise<void>;
@@ -66,6 +68,8 @@ export interface UserFileFs<D> {
   write(path: string, data: D, mode?: number): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
+  stamp?(path: string): Promise<FileStamp | null>;
+  holds?(path: string, expected: Uint8Array): Promise<boolean>;
 }
 
 export class OwnFileWriteError extends Error {
@@ -79,17 +83,21 @@ export function isForbiddenPathError(err: unknown): boolean {
   return String(err instanceof Error ? err.message : err).includes('forbidden path');
 }
 
-export async function replaceUserFile<D>(
-  fs: UserFileFs<D>, path: string, data: D, refuseBeforePlace?: RefuseBeforePlace | null,
+export async function replaceUserFile<D extends FileData>(
+  fs: UserFileFs<D>, path: string, data: D, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
 ): Promise<boolean> {
   const refused = () => refuseBeforePlace?.() === true;
+  const refusedWhenReady = async () => {
+    if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
+    return refused();
+  };
   let info: Awaited<ReturnType<UserFileFs<D>['lstat']>> | null = null;
   try {
     info = await fs.lstat(path);
   } catch {
   }
   if (info && (info.isSymlink || (info.nlink ?? 1) > 1)) {
-    if (refused()) return false;
+    if (await refusedWhenReady()) return false;
     await fs.write(path, data);
     return true;
   }
@@ -106,13 +114,13 @@ export async function replaceUserFile<D>(
       throw err.cause;
     }
     if (isForbiddenPathError(err)) {
-      if (refused()) return false;
+      if (await refusedWhenReady()) return false;
       await fs.write(path, data);
       return true;
     }
     throw err;
   }
-  if (refused()) {
+  if (await refusedWhenReady()) {
     await removeOwnTemp();
     return false;
   }
@@ -122,7 +130,10 @@ export async function replaceUserFile<D>(
     await removeOwnTemp();
     if (refused()) return false;
     await fs.write(path, data);
+    return true;
   }
+  const { stamp, holds } = fs;
+  if (stampOut && stamp && holds) placedOn(stampOut, { stamp: () => stamp(path), holds: expected => holds(path, expected) }, data);
   return true;
 }
 
@@ -144,6 +155,21 @@ export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, o
     write: (p, data, mode) => write(p, data, mode === undefined ? undefined : { mode }),
     rename: (a, b) => fs.rename(a, b),
     remove: p => fs.remove(p),
+    ...tauriPathReadCheck(fs),
+  };
+}
+
+export function tauriPathReadCheck(fs: TauriFs): PathReadCheck {
+  return {
+    stamp: async p => pathStamp(await fs.stat(p)),
+    holds: async (p, expected) => {
+      const file = await fs.open(p, { read: true });
+      try {
+        return await compareTargetChunks(readChunks(buffer => file.read(buffer)), expected) === 'same';
+      } finally {
+        await file.close().catch(() => { });
+      }
+    },
   };
 }
 
@@ -151,11 +177,13 @@ export async function writeUserTextFileTauri(path: string, text: string): Promis
   await writeUserFileTauri(path, text);
 }
 
-export async function writeUserFileTauri(path: string, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export async function writeUserFileTauri(
+  path: string, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
+): Promise<boolean> {
   const fs = await import('@tauri-apps/plugin-fs');
   return typeof data === 'string'
-    ? replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o)), path, data, refuseBeforePlace)
-    : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace);
+    ? replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o)), path, data, refuseBeforePlace, stampOut)
+    : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace, stampOut);
 }
 
 type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {

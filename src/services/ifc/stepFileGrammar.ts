@@ -64,7 +64,7 @@ const enum X { ValueOrClose, Value, AfterKeyword, Sep }
 const enum Ctx { Record, List, Typed }
 const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 
-type StepGrammarState = 'running' | 'valid' | 'failed';
+type StepGrammarState = 'running' | 'valid' | 'failed' | 'stopped';
 export type StepGrammarRunMode = 'fast' | 'step';
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 type StepMetadataField = 'version' | 'identifier' | 'pset';
@@ -166,15 +166,16 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording) {}
+  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording, private readonly stopAtModel = false) {}
 
   get state(): StepGrammarState { return this.result; }
   get readsInstances(): boolean { return this.recording !== undefined; }
+  get holdsInstances(): boolean { return this.instanceRecords !== undefined; }
   get source(): string { return this.text; }
   get failed(): boolean { return this.result === 'failed'; }
 
   step(c: number, at: number): void {
-    if (this.result === 'failed') return;
+    if (this.result !== 'running') return;
     if (this.bom >= 0) {
       if (!this.utf8 && at === 0 && c === 0xfeff) { this.bom = -1; return; }
       if (this.utf8 && at === this.bom && c === BOM_BYTES[this.bom % 3]) { if (++this.bom === 6) this.bom = -1; return; }
@@ -195,12 +196,12 @@ export class StepFileGrammar {
   run(content: string, mode: StepGrammarRunMode = 'fast'): void {
     this.text = content;
     if (mode === 'step') {
-      for (let i = 0; i < content.length && !this.failed; i++) this.step(content.charCodeAt(i), i);
+      for (let i = 0; i < content.length && this.result === 'running'; i++) this.step(content.charCodeAt(i), i);
       return;
     }
     const n = content.length;
     for (let i = 0; i < n; i++) {
-      if (this.result === 'failed') return;
+      if (this.result !== 'running') return;
       const lex = this.lex;
       if (lex === Lex.Str) {
         if (this.stringState === StepStringState.Text && !this.capture) {
@@ -314,7 +315,7 @@ export class StepFileGrammar {
   }
 
   end(at: number): StepGrammarState {
-    if (this.result === 'failed') return this.result;
+    if (this.result !== 'running') return this.result;
     if (this.lex === Lex.Word) this.wordDone();
     if (this.failed) return 'failed';
     if (this.sec !== Sec.End || this.p !== P.Stmt || this.lex !== Lex.Code) return this.fail(at);
@@ -379,7 +380,7 @@ export class StepFileGrammar {
         if (isStepTokenChar(u)) { this.wordChar(u, at); return; }
         this.lex = Lex.Code;
         this.wordDone();
-        if (this.result === 'failed') return;
+        if (this.result !== 'running') return;
         break;
       }
       case Lex.Code:
@@ -577,6 +578,7 @@ export class StepFileGrammar {
       && IFC_BUILDING_MODEL_TYPES.has(text.slice(typeAt, typeEnd))) {
       this.model = true;
       this.stopCollecting();
+      if (this.stopAtModel) this.result = 'stopped';
     }
     this.instTypeAt = typeAt;
     this.meta = this.dataSections !== 1 || typeLength !== META_TYPE_LENGTH ? undefined
@@ -625,6 +627,7 @@ export class StepFileGrammar {
         if (!this.model && this.isModelWord()) {
           this.model = true;
           this.stopCollecting();
+          if (this.stopAtModel) { this.result = 'stopped'; return; }
         }
         if (this.p === P.ComplexNext) this.complexParts++;
         else this.complexParts = -1;
@@ -960,8 +963,10 @@ export class StepFileGrammar {
   }
 }
 
-export function stepFileGrammar(content: string, recording?: StepInstanceRecording, mode?: StepGrammarRunMode): StepFileGrammar {
-  const grammar = new StepFileGrammar(false, recording);
+export function stepFileGrammar(
+  content: string, recording?: StepInstanceRecording, mode?: StepGrammarRunMode, stopAtModel = false,
+): StepFileGrammar {
+  const grammar = new StepFileGrammar(false, recording, stopAtModel);
   grammar.run(content, mode);
   grammar.end(content.length);
   return grammar;

@@ -9,6 +9,7 @@ import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
 import { capturePayload } from '@/state/documentContract';
 import { createAppStoreContext } from '@/state/appStoreFactory';
+import { settledAfterOpen } from './scanNaOpenen';
 
 type Fields = [string, string, string];
 export interface OldHeaderCase { name: string; text: string; }
@@ -135,6 +136,7 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
     store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     const error = console.error; console.error = () => {};
     try { await store.getState().openOpenedFile({ name: 'proef.ifc', content: flag ? '' : text, ...(flag ? { bytes: enc.encode(text) } : {}), ref: { kind: 'handle', handle: file.handle } }); } finally { console.error = error; }
+    await settledAfterOpen(store);
     return store;
   };
   const targetRefused = (store: ReturnType<typeof createAppStoreContext>['store']) => store.getState().ui.notifications
