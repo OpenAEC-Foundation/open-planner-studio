@@ -42,7 +42,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { plainStepRead, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf } from '../../documentSource';
+import { plainStepRead, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
@@ -52,6 +52,8 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
+import { setPendingFormatNotice } from '../../uiFields';
+import { applyActivationResults } from '../../documentActivation';
 import { bomMark, computeForDocument, encodedOnce, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
@@ -608,7 +610,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     set((s) => {
       for (const document of s.documents) {
         if (document.sourceScan !== scan) continue;
-        delete document.sourceScan;
+        setSourceScan(document, null);
         const target = document.id === s.activeDocumentId ? s : document.payload;
         if (!target) continue;
         target.ifcSource = castDraft(fields.ifcSource);
@@ -660,7 +662,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
   const offerFormatNotice = (name: string, text: string | undefined) => {
     const kind = formatNoticeToShow(name, text, get().ui.formatNoticeHidden);
-    if (kind) set((s) => { s.ui.pendingFormatNotice = kind; });
+    if (kind) set((s) => { setPendingFormatNotice(s, kind); });
   };
 
   return {
@@ -788,13 +790,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         }
         hydratePayload(s, activation.payload);
         const entry = editing ? undefined : s.documents.find(document => document.id === s.activeDocumentId);
-        if (entry && sourceScan) entry.sourceScan = sourceScan;
-        else if (entry) delete entry.sourceScan;
+        if (entry) setSourceScan(entry, sourceScan || null);
         if (conversion) recordMinuteModelTransition(s, conversion);
-        s.viewRows = [...activation.viewRows];
-        s.resourceLoadResult = activation.resourceLoadResult;
-        s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
-        s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
+        applyActivationResults(s, activation);
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;

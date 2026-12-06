@@ -5,6 +5,7 @@ import type { Project } from '@/types/project';
 import type { Sequence } from '@/types/sequence';
 import { clampProjectStartAnchors } from '@/engine/scheduler/projectStartAnchorClamp';
 import { settleDefaultWorkRuleSwitch, type DefaultWorkRuleSwitchState } from './defaultWorkRuleSwitch';
+import type { TargetFingerprint } from './documentContract';
 
 export type ClearableProjectKey = 'statusDate' | 'progressMode' | 'defaultWorkRule';
 
@@ -31,4 +32,29 @@ export function applyProjectPatch(
     prevStartDate, nextStartDate: updates.startDate,
   });
   return { clampedAnchors, measureChangedTaskIds };
+}
+
+export function touchProjectStatusDate(s: { project: Pick<Project, 'statusDate' | 'modifiedAt'> }, date: string): void {
+  s.project.statusDate = date;
+  s.project.modifiedAt = new Date().toISOString();
+}
+
+export function setTaskTypesVisible(s: { taskTypesVisible: boolean }, visible: boolean): void {
+  s.taskTypesVisible = visible;
+}
+
+export function clearKnownTargetFingerprint(s: { knownTargetFingerprint: TargetFingerprint | null }): void {
+  s.knownTargetFingerprint = null;
+}
+
+export function setKnownTargetFingerprint(s: { knownTargetFingerprint: TargetFingerprint | null }, fingerprint: TargetFingerprint | null): void {
+  s.knownTargetFingerprint = fingerprint;
+}
+
+export function clearProjectDirty(s: { isDirty: boolean }): void {
+  s.isDirty = false;
+}
+
+export function setProjectAutoSave(s: { autoSaveToFile: boolean }, enabled: boolean): void {
+  s.autoSaveToFile = enabled;
 }

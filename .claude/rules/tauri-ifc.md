@@ -376,7 +376,10 @@ voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustm
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
 volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk en de herstelronde
 starten de scan zelf niet (`sourceSettledOnceStarted`, `untilAllSourcesSettled`): ze wachten tot het openen hem na de eerste
-paint start; Opslaan, Opslaan als en Exporteren starten hem meteen. Een basis geldt alleen voor de worker die
+paint start; Opslaan, Opslaan als, Exporteren en de MCP-export (`planner_export_ifc`) starten hem meteen. Ze wachten alleen op
+de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
+(MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
+vervangen. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het

@@ -1,4 +1,5 @@
 import { normalizeTaskDates } from '../../migrations/minuteModel';
+import { replaceTasks } from '../../collectionFields';
 import { fileFromHandleWeb, pickFilesWeb } from '@/services/fileAccess/webBackend';
 import { beginExternalSourceHandleChoice, loadExternalSourceHandles, rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
@@ -159,7 +160,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     let applied = false;
     runtime.mutate(set, (s) => {
       if (s.activeDocumentId !== targetDocumentId) return false;
-      s.tasks = tasks.map(task => normalizeTaskDates(task, s));
+      replaceTasks(s, tasks.map(task => normalizeTaskDates(task, s)));
       applied = true;
     }, { stale: true });
     if (applied) {

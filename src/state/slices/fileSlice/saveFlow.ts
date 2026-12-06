@@ -18,12 +18,10 @@ import {
   downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
-import { foreignSourceMarkFor } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
-import { castDraft } from 'immer';
 import {
   bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
@@ -42,7 +40,9 @@ import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, namesFollowFormat, nameWithFormat,
   outputFormat, saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
-import { literalCalendarIdsWritten, mergeLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { clearKnownTargetFingerprint, clearProjectDirty, setKnownTargetFingerprint } from '../../projectPatch';
+import { applyPreparedSourceStamp, applySaveDestination, type SavedWriteTarget } from '../../savedWriteStamp';
 import {
   changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
@@ -58,10 +58,9 @@ import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveD
 import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
-import type { TargetFingerprint } from '../../documentContractTypes';
+import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
 import { afterSourceSettled } from '../../documentSource';
 
-type IfcxDroppedKey = 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId';
 
 export type FileSaveFlow = Pick<FileSlice,
   'saveFile' | 'saveFileForDocument' | 'saveFileAs' | 'confirmForeignChangesWrite' | 'commitSavedDocument'
@@ -498,42 +497,26 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const currentSource = saveSourceForDocument(get(), documentId);
     if (!currentSource) return false;
     const unchanged = sameIFCSource(savedSource, currentSource);
-    const applyDestination = (target: Pick<AppState, keyof SaveDestination | 'autoSaveToFile'>) => {
+    const applyDestination = (target: SavedWriteTarget) => {
       if (!destination) return;
-      target.filePath = destination.filePath;
-      target.fileHandle = destination.fileHandle;
-      target.siteFileId = destination.siteFileId;
-      target.siteFileVersion = destination.siteFileId ? destination.siteFileVersion : null;
-      target.fileFormat = destination.fileFormat;
-      if (destination.siteFileId) target.autoSaveToFile = false;
+      applySaveDestination(target, destination);
     };
-    const applyPrepared = (target: Pick<AppState, 'project' | 'ifcSource' | 'ifcGlobalIds' | 'ifcxReferences' | 'foreignSourceMark' | IfcxDroppedKey | keyof SaveDestination>) => {
-      if (destination?.fileFormat === 'ifc' && savedSource.ifcxReferences && savedSource.ifcxReferences === currentSource.ifcxReferences) {
-        target.ifcxReferences = null;
-      }
-      if (destination?.fileFormat === 'ifcx') {
-        delete target.project.ifcSchemaUnconfirmed;
-        target.ifcSource = null;
-        target.xerImportMetadata = null;
-        target.xerSourceArchive = null;
-        target.xerSourceProjectId = null;
-      }
-      if ((missingSourceSaveAs || destination?.fileFormat === 'ifcx') && savedSource.foreignSourceMark) {
-        target.ifcSource = null;
-        target.foreignSourceMark = { ...savedSource.foreignSourceMark, sourceMissing: false };
-        return;
-      }
-      if (!prepared) return;
-      target.ifcSource = castDraft(prepared.source);
-      if (prepared.adoptedTaskGlobalIds) target.ifcGlobalIds = { ...target.ifcGlobalIds, ...prepared.adoptedTaskGlobalIds };
-      target.foreignSourceMark = foreignSourceMarkFor(prepared.source, target);
+    const applyPrepared = (target: SavedWriteTarget) => {
+      applyPreparedSourceStamp(target, {
+        clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences
+          && savedSource.ifcxReferences === currentSource.ifcxReferences,
+        dropXerSource: destination?.fileFormat === 'ifcx',
+        clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
+        foreignSourceMark: savedSource.foreignSourceMark,
+        prepared,
+      });
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
       : !versionGuarded(get().ui.featureFlags, destination?.fileFormat ?? currentSource.fileFormat) ? null
       : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
-    const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint'>) => {
-      target.knownTargetFingerprint = onOwnFile(target, fingerprint);
+    const applyKnownTarget = (target: SavedWriteTarget) => {
+      setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
     };
     const savedAt = Date.now();
     set((state) => {
@@ -543,8 +526,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         applyDestination(state);
         applyPrepared(state);
         applyKnownTarget(state);
-        state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, literalIds);
-        if (unchanged) state.isDirty = false;
+        mergeProjectLiteralCalendarIds(state, literalIds);
+        if (unchanged) clearProjectDirty(state);
         return;
       }
       const entry = state.documents.find(document => document.id === documentId);
@@ -552,8 +535,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       applyDestination(entry.payload);
       applyPrepared(entry.payload);
       applyKnownTarget(entry.payload);
-      entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, literalIds);
-      if (unchanged) entry.payload.isDirty = false;
+      mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
+      if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
       runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
@@ -1004,21 +987,19 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     forgetKnownTargetFingerprint: (documentId) => {
       set((state) => {
         if (state.activeDocumentId === documentId) {
-          state.knownTargetFingerprint = null;
+          clearKnownTargetFingerprint(state);
           return;
         }
-        const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+        clearDocumentKnownTargetFingerprint(state, documentId);
       });
     },
     recordLiteralCalendarsWritten: (documentId, ids) => {
       set((state) => {
         if (state.activeDocumentId === documentId) {
-          state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, ids);
+          mergeProjectLiteralCalendarIds(state, ids);
           return;
         }
-        const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, ids);
+        mergeDocumentLiteralCalendarIds(state, documentId, ids);
       });
     },
   };

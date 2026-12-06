@@ -42,6 +42,11 @@ export interface ScannedDocuments {
   readonly documents: readonly { readonly id: string; readonly sourceScan?: SourceScan }[];
 }
 
+export function setSourceScan(entry: { sourceScan?: SourceScan }, scan: SourceScan | null): void {
+  if (scan) entry.sourceScan = scan;
+  else delete entry.sourceScan;
+}
+
 export function sourceScanOf(s: ScannedDocuments, documentId: string = s.activeDocumentId): SourceScan | undefined {
   return s.documents.find(entry => entry.id === documentId)?.sourceScan;
 }
