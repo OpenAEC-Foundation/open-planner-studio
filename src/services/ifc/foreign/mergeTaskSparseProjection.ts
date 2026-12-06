@@ -169,7 +169,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   }
   const removed = new Set(edit.removed);
   const relations = before.sequences.length === after.sequences.length ? undefined
-    : projectRelationRange(source, cached, index, before, after, { added: [], changed: [],
+    : projectRelationRange(source, cached, index, before, after, { added: [], changed: [], placed: [],
       removed: before.sequences.filter(sequence => removed.has(sequence.predecessorId) || removed.has(sequence.successorId)).map(sequence => sequence.id) });
   if (before.sequences.length !== after.sequences.length && !relations) return undefined;
   if (relations) groups.push(relations);
