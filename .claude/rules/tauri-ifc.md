@@ -373,7 +373,21 @@ planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en
 (GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
-(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
+herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
+pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht
+(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint; Opslaan, Opslaan als,
+Exporteren, de MCP-export (`planner_export_ifc`) en een expliciete herstelronde (`flushRecoveryNow`, via
+`untilAllSourcesSettled`) starten hem meteen. Opslaan en exporteren wachten alleen op
+de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
+(MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
+vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
+`replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
+(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
+(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
+lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
+volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
@@ -427,7 +441,9 @@ volgende gewone verzoek een verse worker starten, zolang de gewone route nog bes
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
-rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
+rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. Een start- of rekentijd telt alleen als verlopen
+wanneer de timer hoogstens 250 ms te laat afging (`MAIN_THREAD_BUSY_MS` in `workerTransport.ts`); was de hoofdthread
+langer bezet, bijvoorbeeld met een lange lezing bij openen, dan begint de wachttijd één keer opnieuw; gaat ook die timer te laat af, dan geldt de tijd als verlopen. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`
@@ -443,7 +459,8 @@ bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging,
 (ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
 een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving (ook als het planningstabblad
 al weer actief is), Exporteren → IFC via de spiegel, een gesloten tabblad, een export die wacht terwijl zijn tabblad
-sluit, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+sluit, een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten, en een basis die op de scan na het openen
+volgt; `settings-tabs.spec.ts` legt elk
 uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.

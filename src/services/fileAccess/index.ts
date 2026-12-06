@@ -2,12 +2,14 @@ import { isTauri } from '@/utils/platform';
 import {
   saveDataDialogTauri, saveToRefTauri, readFromRefTauri, readBytesFromRefTauri,
   fileIdentityFsTauri, scanTargetPathTauri, readTargetPathTauri, sourceTargetContentOfPathTauri, knownTargetContentOfPathTauri,
-  saveNewBytesDialogTauri, saveNewBytesToRefTauri, pickSaveTargetTauri, pickSavePathTauri, saveDataToPathTauri,
+  saveNewBytesDialogTauri, saveNewBytesToRefTauri, pickSaveTargetTauri, pickSavePathTauri, saveDataToPathTauri, pathStampTauri,
 } from './tauriBackend';
 import { openFileDialogTauri, readOpenedPathTauri } from './tauriOpenPath';
+import { tauriPathReadCheck } from './atomicWrite';
 import type { FileIdentityFs } from './fileIdentity';
 import type { TargetReaders } from './foreignSourceTarget';
-import { readSiteSourceFile } from './siteBackend';
+import { latestSiteVersion, readSiteSourceFile } from './siteBackend';
+import { siteStamp, stampPathReadLater, type StampOut } from './fileStamps';
 import {
   openFileDialogWeb, saveDataDialogWeb, saveToRefWeb, saveToRefWithoutPromptWeb, canWriteToRefWithoutPromptWeb, readFromRefWeb, readBytesFromRefWeb,
   saveNewBytesDialogWeb, saveNewBytesToRefWeb, handleWritePermissionWeb, replaceHandleWithBytesWeb,
@@ -56,8 +58,14 @@ export function fileIdentityFs(): Promise<FileIdentityFs | undefined> {
 
 export function writeTargetReaders(): TargetReaders {
   return {
-    ...(isTauri() ? { scanPath: scanTargetPathTauri, readPath: readTargetPathTauri } : {}),
-    ...(siteStorageAvailable() ? { readSite: async (id: string) => (await readSiteSourceFile(id)).bytes() } : {}),
+    ...(isTauri() ? { scanPath: scanTargetPathTauri, readPath: readTargetPathTauri, stampPath: pathStampTauri } : {}),
+    ...(siteStorageAvailable() ? {
+      readSite: async (id: string) => (await readSiteSourceFile(id)).bytes(),
+      stampSite: async (id: string) => {
+        const latest = await latestSiteVersion(id);
+        return latest ? siteStamp(id, latest.version) : null;
+      },
+    } : {}),
   };
 }
 
@@ -136,10 +144,10 @@ export function saveNewBytesToRef(ref: FileRef, bytes: Uint8Array, refuseBeforeP
 }
 
 export function saveToRef(
-  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false, stampOut?: StampOut | null,
 ): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
+  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace, stampOut) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted, stampOut);
 }
 
 export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {
@@ -147,9 +155,11 @@ export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {
   return isTauri() ? Promise.resolve(ref.kind === 'path') : canWriteToRefWithoutPromptWeb(ref);
 }
 
-export function saveToRefWithoutPrompt(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export function saveToRefWithoutPrompt(
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
+): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWithoutPromptWeb(ref, data, refuseBeforePlace);
+  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace, stampOut) : saveToRefWithoutPromptWeb(ref, data, refuseBeforePlace, stampOut);
 }
 
 export function readFromRef(ref: FileRef): Promise<string | null> {
@@ -159,6 +169,11 @@ export function readFromRef(ref: FileRef): Promise<string | null> {
 
 export function readOpenedPath(path: string, asBytes: boolean): Promise<OpenedFile> {
   return readOpenedPathTauri(path, asBytes);
+}
+
+export function stampOpenedReadLater(bytes: Uint8Array): void {
+  if (!isTauri()) return;
+  void import('@tauri-apps/plugin-fs').then(fs => stampPathReadLater(bytes, tauriPathReadCheck(fs))).catch(() => {});
 }
 
 export function readBytesFromRef(ref: FileRef): Promise<Uint8Array | null> {

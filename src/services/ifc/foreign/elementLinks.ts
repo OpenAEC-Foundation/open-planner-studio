@@ -57,11 +57,12 @@ export function scanElementLinks(index: StepIndex): StepElementLink[] {
 }
 
 export function elementLinksByTask(links: readonly StepElementLink[], stepIds: Readonly<Record<string, number>>): TaskElementLinks {
-  const taskIdByStepId = new Map<number, string>();
-  for (const [seed, stepId] of Object.entries(stepIds)) {
-    if (seed.startsWith(TASK_SEED_PREFIX)) taskIdByStepId.set(stepId, seed.slice(TASK_SEED_PREFIX.length));
-  }
   const byTask = new Map<string, ElementLink[]>();
+  if (!links.length) return byTask;
+  const taskIdByStepId = new Map<number, string>();
+  for (const seed in stepIds) {
+    if (seed.startsWith(TASK_SEED_PREFIX)) taskIdByStepId.set(stepIds[seed], seed.slice(TASK_SEED_PREFIX.length));
+  }
   const seen = new Set<string>();
   for (const { taskStepId: stepId, direction, target, found } of links) {
     const taskId = taskIdByStepId.get(stepId);

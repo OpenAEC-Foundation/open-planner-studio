@@ -4,6 +4,7 @@ import type { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from './versionGuard';
 import type { DocumentFileFormat, TargetFingerprint } from './documentContractTypes';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
+import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 type KnownTargetChange = Extract<SourceTargetContent, 'changed' | 'unreadable'>;
@@ -17,9 +18,12 @@ export function guardedKnownTarget(state: KnownTargetState, ref: FileRef): Targe
   return versionGuarded(state.featureFlags, state.format) && state.known !== null && ref.kind !== 'site' ? state.known : null;
 }
 
-export function writtenKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {
+const isOpenedPlainSource = (known: TargetFingerprint, source: IfcSource | null): boolean => known.origin === 'opened'
+  && known.plainStep === true && !hasForeignContent(source);
+
+export function verifiedKnownTarget(state: KnownTargetState, ref: FileRef, source: IfcSource | null): TargetFingerprint | null {
   const known = guardedKnownTarget(state, ref);
-  return known?.origin === 'written' ? known : null;
+  return known && (known.origin === 'written' || isOpenedPlainSource(known, source)) ? known : null;
 }
 
 export function contentLeftToKnownTarget(identity: WriteTargetRefusal | null | 'check-content'): WriteTargetRefusal | null {
