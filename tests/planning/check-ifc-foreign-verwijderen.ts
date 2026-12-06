@@ -1065,6 +1065,7 @@ await check('ronde 7, punt 3: een 0.1-naam die op \\S\\ eindigt: openen met de f
   const count = opened.store.getState().tasks.length;
   opened.store.getState().setProject({ description: 'na de grens' });
   const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert(new TextDecoder().decode(prepared.bytes).includes("'Cable \\S\\'"), 'de ongewijzigde naam staat byte-gelijk in het bestand');
   const reopened = await openForeign(prepared.bytes);
   assert.equal(reopened.tasks.length, count, 'alle taken na heropenen');
   assert(names(reopened.tasks).includes('Cable \\S\\'), 'de naam na opslaan en heropenen');

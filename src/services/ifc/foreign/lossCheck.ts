@@ -1103,7 +1103,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
     if (a.startsWith("'")) {
       if (!b.startsWith("'")) return false;
-      if (!stepTextIsValid(stepBody(a))) return a === b || (stepStringEnd(a, 0) !== a.length - 1 && stepTextIsValid(stepBody(b)) && stepText(a) === stepText(b));
+      if (!stepTextIsValid(stepBody(a))) return a === b;
       const x = stepText(a);
       const y = stepText(b);
       return x === y || (duration && sameDuration(x, y));
