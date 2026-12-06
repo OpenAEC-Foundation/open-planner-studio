@@ -141,7 +141,7 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
 
 
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
-  project: createDefaultProject(),
+  project: createDefaultProject(runtime.documentIds),
   calendar: createDefaultCalendar(),
   isDirty: false,
   filePath: null,

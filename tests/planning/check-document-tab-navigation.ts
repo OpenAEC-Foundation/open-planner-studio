@@ -214,6 +214,7 @@ async function main(): Promise<void> {
     gate?: CloseDocumentActionGate;
     effects?: string[];
     save?: () => Promise<boolean>;
+    switchWhen?: Promise<void>;
   }) {
     const effects = options?.effects ?? [];
     const pendingId = options?.pendingId ?? 'doc-2';
@@ -222,7 +223,12 @@ async function main(): Promise<void> {
       gate: options?.gate,
       pendingId,
       getActiveDocumentId: () => activeId,
-      switchDocument: (id) => { activeId = id; effects.push(`switch:${id}`); },
+      switchDocument: (id) => {
+        const activate = () => { activeId = id; effects.push(`switch:${id}`); };
+        if (!options?.switchWhen) return activate();
+        effects.push(`wait-for-source:${id}`);
+        return options.switchWhen.then(activate);
+      },
       closeDocument: (id) => { effects.push(`close:${id}`); },
       saveFile: async () => {
         effects.push('save');
@@ -253,6 +259,19 @@ async function main(): Promise<void> {
     await actions.save();
     eq('dirty Save wisselt, bewaart en sluit pas na schone commit', effects, [
       'switch:doc-2', 'pending:true', 'save', 'close:doc-2', 'clear', 'pending:false',
+    ]);
+  }
+  {
+    let prepared!: () => void;
+    const switchWhen = new Promise<void>(resolve => { prepared = resolve; });
+    const { actions, effects } = closeActionHarness({ activeId: 'doc-1', save: async () => true, switchWhen });
+    const saving = actions.save();
+    await Promise.resolve();
+    eq('bewaakte Save toont wachten zonder al te wisselen of te bewaren', effects, ['wait-for-source:doc-2', 'pending:true']);
+    prepared();
+    await saving;
+    eq('bewaakte Save wisselt na de bronvoorbereiding en bewaart dan het doel', effects, [
+      'wait-for-source:doc-2', 'pending:true', 'switch:doc-2', 'save', 'close:doc-2', 'clear', 'pending:false',
     ]);
   }
   {

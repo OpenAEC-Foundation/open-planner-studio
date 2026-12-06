@@ -85,7 +85,7 @@ export function useDocumentActions() {
   const startQuestionOpen = useAppStore(s => s.ui.pendingActualStartQuestion !== null);
 
   const switchTo = useCallback((id: string) => {
-    if (!startQuestionOpen) switchDocument(id);
+    if (!startQuestionOpen) void switchDocument(id);
   }, [startQuestionOpen, switchDocument]);
 
   const closeWithGuard = useCallback(

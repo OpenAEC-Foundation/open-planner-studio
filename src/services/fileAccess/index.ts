@@ -91,7 +91,7 @@ export function handleWritePermission(ref: Extract<FileRef, { kind: 'handle' }>)
   return handleWritePermissionWeb(ref.handle);
 }
 export function replaceHandleWithBytes(
-  ref: Extract<FileRef, { kind: 'handle' }>, bytes: Uint8Array, stillSource: () => Promise<boolean>,
+  ref: Extract<FileRef, { kind: 'handle' }>, bytes: Uint8Array | Blob, stillSource: () => Promise<boolean>,
   refuseBeforePlace: RefuseBeforePlace,
 ): Promise<boolean> {
   return replaceHandleWithBytesWeb(ref.handle, bytes, stillSource, refuseBeforePlace);

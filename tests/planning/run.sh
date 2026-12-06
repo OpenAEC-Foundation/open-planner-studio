@@ -65,7 +65,7 @@ ESBUILD_ARGS=(
 )
 ops_esbuild_base_args "$ROOT"
 ESBUILD_ARGS+=(--external:react-dom/server)
-ops_esbuild_defines test
+ops_esbuild_defines test true
 ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
@@ -324,7 +324,7 @@ if [ "$#" -gt 0 ]; then
           SEEN_CASE_FILES[$f]=1
         fi
         ;;
-      check-*.ts)
+      check-*.ts|ifc-save-oracle.ts)
         if [ ! -f "$DIR/$f" ]; then
           UNKNOWN_ARGS+=("$f")
         elif [ -z "${SEEN_CHECK_NAMES[$f]:-}" ]; then
@@ -846,6 +846,14 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"
   if bundle_check "$DIR/check-ifc-foreign-grens.ts" "$IFCFOREIGNGRENSCHECK"; then
     node "$IFCFOREIGNGRENSCHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #1560: het resource-bewijs vergelijkt de resources zelf, niet alleen via de writer. Bouwt zelf een esbuild-bundel met
+  # een fout in de gedeelde resource-emitter en hangt niet van de tijdzone af: één keer, buiten de tijdzonematrix.
+  IFCFOREIGNRESOURCESEMITTERCHECK="$DIR/.ifc-foreign-resources-emitter.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-resources-emitter.ts" "$IFCFOREIGNRESOURCESEMITTERCHECK"; then
+    node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 

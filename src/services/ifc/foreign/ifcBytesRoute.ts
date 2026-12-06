@@ -16,9 +16,12 @@
  * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
  */
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
+import { nextMessageTurn } from '@/services/asyncUtil';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName, readStepGrammar, type IfcStepReadResult, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
+import {
+  readFileSchemaName, readIFCInChunks, readStepGrammar, readStepGrammarInChunks, type IfcStepReadResult, type ReaderScanFacts, type StepIdsOut,
+} from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
 import {
@@ -30,6 +33,7 @@ import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
 import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
+import { matchesAppendedPlanning, selectAppendedPlanning } from './independentPlanning';
 import { planningRepairChoices } from './planningRepairChoices';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -252,9 +256,12 @@ export async function readIfcBytesDetailed(
     }), release);
     return { result: { ...early.result, pendingIfcSource } };
   }
+  const reading = !early && scanForSave ? readPlanningIndependently(bytes, ahead.text, labels, opts).catch(() => undefined) : undefined;
   let retained = false;
   try {
-    const read = await readScannedIfc(bytes, await scanning(), labels, opts, ahead, early, () => receipt?.sha256);
+    const scan = await scanning();
+    const independent = receipt ? await reading : undefined;
+    const read = await readScannedIfc(bytes, scan, labels, opts, ahead, early, () => receipt?.sha256, independent);
     retained = read.result.ifcSource?.foreign === true;
     return read;
   } finally {
@@ -262,38 +269,68 @@ export async function readIfcBytesDetailed(
   }
 }
 
+interface IndependentRead {
+  readonly text: string;
+  readonly result: IfcStepReadResult;
+  readonly stepIds: () => Readonly<Record<string, string>>;
+  readonly unusedAssignmentKeysOut: Map<string, string[]>;
+}
+
+async function readPlanningIndependently(bytes: Uint8Array, text: string, labels: ImportLabels,
+  opts: IfcBytesRouteOptions): Promise<IndependentRead | undefined> {
+  await Promise.resolve();
+  const planning = selectAppendedPlanning(bytes, text);
+  if (planning === undefined) return undefined;
+  const grammar = await readStepGrammarInChunks(planning, nextMessageTurn);
+  const schemaName = readFileSchemaName(planning, false);
+  if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
+    grammar.releaseInstances();
+    return undefined;
+  }
+  const stepIdsOut: StepIdsOut = {};
+  const unusedAssignmentKeysOut = new Map<string, string[]>();
+  const result = await readIFCWithXerReconstruction(planning, labels, {
+    ...xerOptions(opts), literalStepQuotes: false, literalStepIds: new Set<string>(), projectDataInSettings: true,
+    stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, planningRepairRecords: true, ...planningRepairChoices(() => bytes),
+  }, (readerText, names, flags, repair) => readIFCInChunks(readerText, names, flags, nextMessageTurn, repair));
+  return { text: planning, result, stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut };
+}
+
 async function readScannedIfc(
   bytes: Uint8Array, scan: OpenedForeignScanOutcome, labels: ImportLabels, opts: IfcBytesRouteOptions,
-  ahead: TextAhead, early: ReadBeforeScan | undefined, scannedSha256: () => string | undefined,
+  ahead: TextAhead, early: ReadBeforeScan | undefined, scannedSha256: () => string | undefined, independent?: IndependentRead,
 ): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, ahead);
 
   const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const reused = usableGrammar(ahead, readerText);
   if (!reused) ahead.grammar.releaseInstances();
-  const grammar = reused ?? readStepGrammar(readerText);
-  const singleValidStep = ahead.utf8 && reused !== undefined && grammar.state === 'valid' && grammar.dataSections === 1;
+  const singleValidStep = ahead.utf8 && reused !== undefined && reused.state === 'valid' && reused.dataSections === 1;
   const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
-    if (!reused) grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, ahead);
   }
 
   const foreignObjectCount = foreignCount(scan);
   const fits = early !== undefined && readFitsScan(early, scan, readerText);
+  const alone = !fits && independent && matchesAppendedPlanning(independent.text, bytes, scan, readerText) ? independent : undefined;
+  const grammar = fits || alone ? undefined : reused ?? readStepGrammar(readerText);
   const stepIdsOut: StepIdsOut = {};
-  const unusedAssignmentKeysOut = foreignObjectCount === 0 ? undefined : fits ? early.unusedAssignmentKeysOut : new Map<string, string[]>();
+  const unusedAssignmentKeysOut = foreignObjectCount === 0 ? undefined : fits ? early.unusedAssignmentKeysOut
+    : alone ? alone.unusedAssignmentKeysOut : new Map<string, string[]>();
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const { ifcPlanningRepairRecords: planningRepairRecords, ...result }: IfcStepReadResult = fits
     ? { ...early.result, ifcPlanningRepairRecords: early.planningRepairRecords }
+    : alone ? alone.result
     : await readIFCWithXerReconstruction(readerText, labels, {
       ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
       planningRepairRecords: foreignObjectCount > 0, ...planningRepairChoices(() => bytes),
     });
-  const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);
+  const stepIds = fits ? early.stepIds() : alone ? alone.stepIds() : stepIdsOf(stepIdsOut);
   const mismatch = selectionMismatch(scan, stepIds, result.project.id);
+  if (mismatch && alone) return readScannedIfc(bytes, scan, labels, opts, ahead, early, scannedSha256);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const ifcSource = sourceFromScan({

@@ -15,6 +15,7 @@ import type { RecomputedRemainingWork } from '@/engine/work/workRuleApply';
 import { createPendingTextEdits, type PendingTextEdits } from '../pendingTextEdits';
 import type { IfcOutputCompute } from '../prepareIfcOutput';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
+import { generateId } from '@/utils/id';
 
 export const MAX_UNDO = MAX_SESSION_HISTORY_EVENTS_PER_SCOPE;
 
@@ -24,6 +25,7 @@ export interface McpTransactionLease {
 
 export interface StoreRuntimeOptions {
   emitHostEvents?: boolean;
+  documentIds?: typeof generateId;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
@@ -78,6 +80,7 @@ export interface StoreRuntime {
   ): SessionHistoryEvent | null;
   resetUndoCoalescing(): void;
   finishPendingTextEdits(): void;
+  readonly documentIds: typeof generateId;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
   readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
@@ -271,6 +274,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
     finishPendingTextEdits() {
       pendingTextEdits.finish();
     },
+    documentIds: opts?.documentIds ?? generateId,
     ifcSaveCompute: opts?.ifcSaveCompute,
     scanIfcForSave: opts?.scanIfcForSave,
     ifcxClassify: opts?.ifcxClassify,

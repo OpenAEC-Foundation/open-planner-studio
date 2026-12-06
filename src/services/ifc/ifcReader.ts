@@ -185,18 +185,45 @@ export function readIFC(
   options: IfcReadOptions = {},
   repairPlanning = options.repairPlanning ?? false,
 ): IfcStepReadResult {
+  const stages = readIfcStages(content, labels, options, repairPlanning);
+  let stage = stages.next();
+  while (!stage.done) stage = stages.next();
+  return stage.value;
+}
+
+export async function readIFCInChunks(content: string, labels: ImportLabels, options: IfcReadOptions,
+  yieldTurn: () => Promise<void>, repairPlanning = options.repairPlanning ?? false): Promise<IfcStepReadResult> {
+  const grammar = grammarForRead(content, options);
+  const entities = !grammar.model && options.literalStepQuotes === false && !options.literalStepQuoteOverrides?.size
+    ? await grammar.takeInstancesInChunks(false, yieldTurn) : undefined;
+  const stages = readIfcStages(content, labels, { ...options, stepGrammarForContent: grammar }, repairPlanning, entities);
+  let stage = stages.next();
+  while (!stage.done) {
+    await yieldTurn();
+    stage = stages.next();
+  }
+  return stage.value;
+}
+
+function grammarForRead(content: string, options: IfcReadOptions): StepFileGrammar {
+  const given = options.stepGrammarForContent;
+  return given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+}
+
+function* readIfcStages(content: string, labels: ImportLabels, options: IfcReadOptions, repairPlanning: boolean,
+  materialized?: StepEntity[]): Generator<void, IfcStepReadResult> {
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const given = options.stepGrammarForContent;
-  const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
+  const grammar = grammarForRead(content, options);
   if (grammar.model) throw buildingModel();
   const stepQuotes = options.literalStepQuotes === undefined && hasStepShiftApostrophe(content)
     ? scanEntityQuoteOverrides(content, Math.min(options.stepQuoteScanMaxBytes ?? IFC_FOREIGN_SCAN_MAX_BYTES, IFC_FOREIGN_SCAN_MAX_BYTES))
     : undefined;
   const literalStrings = options.literalStepQuotes ?? stepQuotes?.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
   const quoteOverrides = options.literalStepQuoteOverrides ?? stepQuotes?.literalStepQuoteOverrides;
-  const entities = parseSTEP(content, grammar, literalStrings, quoteOverrides);
+  const entities = materialized ?? parseSTEP(content, grammar, literalStrings, quoteOverrides);
+  yield;
   const entityMap = new Map<string, StepEntity>();
   const taskEntities: StepEntity[] = [];
   const nestEntities: StepEntity[] = [];
@@ -227,6 +254,7 @@ export function readIFC(
     }
   }
   if (scanFactsOut && settingsCarryProjectData(entities, entityMap)) throw new ReaderScanFactsUnknown();
+  yield;
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
@@ -247,6 +275,7 @@ export function readIFC(
   const recordedSourceFormat = ownAuthored ? extractRecordedSourceFormat(entities, entityMap) : undefined;
   const recoveryForeignSource = ownAuthored ? extractRecoveryForeignSource(entities, entityMap) : undefined;
   const calendar = extractCalendar(entities, entityMap);
+  yield;
   const baselineTaskStepIds = options.planningTaskStepIds
     ? tasksOutsideSelection(taskEntities, options.planningTaskStepIds)
     : collectBaselineTaskStepIds(entities, scanFactsOut ? entityMap : undefined);
@@ -264,6 +293,7 @@ export function readIFC(
     entities, entityMap, taskStepIdMap,
   );
   const stepLog: StepLog | undefined = options.stepIdsOut ? {} : undefined;
+  yield;
 
   const nesting = extractNesting(nestEntities, taskById, taskStepIdMap, options, repairPlanning);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
@@ -286,6 +316,7 @@ export function readIFC(
   const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap, options.unusedAssignmentKeysOut);
   normalizeCostResources(resources, assignments);
   reconstructResourceIds(tasks, assignments);
+  yield;
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
@@ -313,6 +344,7 @@ export function readIFC(
   const customTaskTypes = extractTaskTypeMeta(entities, entityMap, taskById, taskStepIdMap);
   extractTimephasedDurationWalksMeta(entities, entityMap, taskById, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
+  yield;
 
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } =
     extractBaselines(entities, entityMap, taskStepIdMap, taskGuidConflicts, guidLog);
@@ -336,6 +368,7 @@ export function readIFC(
     remapLevelingResourceIds(projectOptions, resourceGuidMap, new Set(resources.map(r => r.id)));
     project.schedulingOptions = projectOptions;
   }
+  yield;
 
   if (project.startDate && !projectStartRecorded.value) {
     const earliestTaskStart = tasks
@@ -1011,13 +1044,24 @@ function indexOfDataSection(content: string, literalStrings = false): number {
 }
 
 export function readStepGrammar(content: string, mode?: StepGrammarRunMode, stopAtModel = false): StepFileGrammar {
+  return stepFileGrammar(content, readRecording(content), mode, stopAtModel);
+}
+
+export async function readStepGrammarInChunks(content: string, yieldTurn: () => Promise<void>): Promise<StepFileGrammar> {
+  const grammar = new StepFileGrammar(false, readRecording(content));
+  await grammar.runInChunks(content, yieldTurn);
+  grammar.end(content.length);
+  return grammar;
+}
+
+function readRecording(content: string): NonNullable<Parameters<typeof stepFileGrammar>[1]> {
   const budget = stepInstanceBudget(content.length);
-  return stepFileGrammar(content, {
+  return {
     dataAt: budget > 0 ? indexOfDataSection(content) : -1,
     budget,
     read: readInstanceLikeClassicLoop,
     endsReading: (keywordAt, semicolonAt) => classicDataEnd(content, keywordAt) === semicolonAt + 1,
-  }, mode, stopAtModel);
+  };
 }
 
 function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEntity | undefined {
@@ -3225,7 +3269,11 @@ function extractAssignments(
   const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
-  for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
+  const assignmentRelations = [
+    ...propertySetRelations(entities, entityMap, PSET.Timephased),
+    ...propertySetRelations(entities, entityMap, PSET.Assignments),
+  ];
+  for (const { pset, name: psetName, objectRefs } of assignmentRelations) {
 
     if (psetName === PSET.Timephased) {
       const windowProp = parseRefs(pset.args[4] || '')
@@ -3280,8 +3328,6 @@ function extractAssignments(
       continue;
     }
 
-    if (psetName !== PSET.Assignments) continue;
-
     const props = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))
       .filter((p): p is StepEntity => !!p && p.type === 'IFCPROPERTYSINGLEVALUE');
@@ -3326,11 +3372,11 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
   const placements: AssignmentPlacement[] = [];
   const groupsByTask = new Map<string, { count: number; resources: Map<string, AssignmentPlacement[]> }>();
 
-  for (const ae of assignEntities) {
+  for (const ae of entities) {
+    if (ae.type !== 'IFCRELASSIGNSTOPROCESS') continue;
     const taskRef = parseRef(ae.args[6] || '');
     if (!taskRef) continue;
     const taskId = taskStepIdMap.get(taskRef);

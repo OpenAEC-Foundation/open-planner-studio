@@ -22,7 +22,7 @@
  * verwijderen (daartussen sluit de app alleen nog de leeshandle), en de grens van het commando zelf (knownbugs
  * 1795 en 1799).
  */
-import { createOwnTemp, isForbiddenPathError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
+import { createOwnTemp, isForbiddenPathError, OwnFileWriteError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
 import { errorText } from '@/utils/errors';
 import { missingTarget } from './fileIdentity';
 import type { RefuseBeforePlace } from './fileAccessTypes';
@@ -37,6 +37,7 @@ export interface OwnFileReplaceFs {
   lstat(path: string): Promise<{ isSymlink: boolean; nlink: number | null; mode: number | null }>;
   /** Zie `UserFileFs.createNew`: alleen een `OwnFileWriteError` geeft eigendom van een onvolledig bestand. */
   createNew(path: string, data: Uint8Array, mode?: number): Promise<void>;
+  createNewParts?(path: string, parts: readonly [Uint8Array, Uint8Array], mode?: number): Promise<void>;
   remove(path: string): Promise<void>;
   place(from: string, to: string): Promise<PlaceFileOutcome>;
   /** Staat op `path` precies `expected`? (`sourceTargetContent`) */
@@ -130,6 +131,7 @@ interface OwnFileReplaceInput {
   id: string;
   /** De voorbereide uitvoer (`PreparedIfcWrite.bytes`); de aanroeper wijzigt die niet tot de vervanging klaar is. */
   bytes: Uint8Array;
+  parts?: readonly [Uint8Array, Uint8Array];
   /** Wat er op het doel hoort te staan: de bron in het geheugen (`ifcSource.bytes`), of bij Opslaan als over een
    *  bestaande naam wat de bestandskiezer op dat doel vond (`pickSaveTarget`). */
   source: Uint8Array;
@@ -158,14 +160,16 @@ export async function linkedOwnFile(fs: Pick<OwnFileReplaceFs, 'lstat'>, path: s
 /** Stap 1 tot en met 5 van §4.10. Gooit alleen bij een onverwachte fout van een bestandsbewerking; dan ruimt de
  *  functie niets op. */
 export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileReplaceInput): Promise<OwnFileReplaceOutcome> {
-  const { path, id, bytes, source } = input;
+  const { path, id, source } = input;
   const temp = userFileTempPath(path, id), previous = previousVersionPath(path, id);
   const removeOwnTemp = async () => {
     try { await fs.remove(temp); } catch { /* blijft achter; het herstelrecord blijft dan ook, herstel handelt het af */ }
   };
 
   // Stap 1. Geen terugval naar een directe aanmaak: dit is geen nieuwe naam.
-  const created = await createOwnTemp(fs, temp, bytes, input.mode);
+  const created = input.parts && fs.createNewParts
+    ? await createOwnTemp({ createNew: fs.createNewParts, remove: fs.remove }, temp, input.parts, input.mode)
+    : await createOwnTemp(fs, temp, input.bytes, input.mode);
   if (created.failed === 'forbidden') return { code: 'save-as-only', why: 'forbidden path', nothingWritten: true };
   if (created.failed) return { code: 'failed', detail: errorText(created.cause) };
 
@@ -331,7 +335,26 @@ export async function tauriOwnFileReplaceFs(): Promise<OwnFileReplaceFs> {
   const fs = await import('@tauri-apps/plugin-fs');
   const { invoke } = await import('@tauri-apps/api/core');
   const { lstat, createNew, remove } = tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o));
-  return { lstat, createNew, remove, place: (from, to) => placeFileExclusiveWith(invoke, from, to), content: sourceTargetContentOfPathTauri };
+  const createNewParts: NonNullable<OwnFileReplaceFs['createNewParts']> = async (path, [prefix, tail], mode) => {
+    await createNew(path, prefix, mode);
+    const staged = await fs.lstat(path);
+    if (!staged.isFile || staged.isSymlink || (staged.nlink ?? 1) !== 1 || staged.size !== prefix.length) {
+      throw new Error('Het tijdelijke bestand is tijdens het klaarzetten gewijzigd.');
+    }
+    const stillStage = async (size?: number) => {
+      const current = await fs.lstat(path).catch(() => undefined);
+      return !!current && current.isFile && !current.isSymlink && (current.nlink ?? 1) === 1
+        && (size === undefined || current.size === size) && staged.dev === current.dev && staged.ino === current.ino;
+    };
+    try { await fs.writeFile(path, tail, { create: false, append: true }); }
+    catch (error) {
+      if (staged.ino !== null && await stillStage()) throw new OwnFileWriteError(error);
+      throw error;
+    }
+    if (!await stillStage(prefix.length + tail.length)) throw new Error('Het tijdelijke bestand is tijdens het schrijven gewijzigd.');
+  };
+  return { lstat, createNew, createNewParts, remove,
+    place: (from, to) => placeFileExclusiveWith(invoke, from, to), content: sourceTargetContentOfPathTauri };
 }
 
 /** Het opruimen op plugin-fs: een ontbrekend bestand is `null`, een link wordt niet gelezen. */

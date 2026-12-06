@@ -197,8 +197,8 @@ async function removeQuietly(fs: Pick<UserFileFs<Uint8Array>, 'remove'>, path: s
   try { await fs.remove(path); } catch { }
 }
 
-export async function createOwnTemp(
-  fs: Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'>, tmp: string, bytes: Uint8Array, mode?: number,
+export async function createOwnTemp<D>(
+  fs: Pick<UserFileFs<D>, 'createNew' | 'remove'>, tmp: string, bytes: D, mode?: number,
 ): Promise<{ failed: null } | { failed: 'forbidden' | 'write'; cause: unknown }> {
   try {
     await fs.createNew(tmp, bytes, mode);

@@ -62,6 +62,7 @@ export function unusedKeysProblem(
   source: IfcSource, sourceIndex: StepIndex, taskIds: readonly string[],
   written: readonly UnusedKeysOfTask[] | undefined, outputIndex: StepIndex, outputStepIds: Readonly<Record<string, number>>,
 ): string | undefined {
+  if (!source.unusedKeys?.length && !written?.length) return undefined;
   const before = byTaskStepId(source.unusedKeys), after = byTaskStepId(written);
   for (const id of taskIds) {
     const seed = ifcObjectSeed('task', id);

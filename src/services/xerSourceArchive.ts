@@ -432,6 +432,11 @@ export function sha256Hex(input: Uint8Array): string {
 const knownDigests = new WeakMap<Uint8Array, { hex: string; byteLength: number }>();
 const pendingDigests = new WeakMap<Uint8Array, { digest: Promise<string>; byteLength: number }>();
 
+export function rememberVerifiedSha256(input: Uint8Array, hex: string): void {
+  knownDigests.set(input, { hex, byteLength: input.byteLength });
+  pendingDigests.delete(input);
+}
+
 export function knownSha256(input: Uint8Array): string | undefined {
   const known = knownDigests.get(input);
   return known && known.byteLength === input.byteLength ? known.hex : undefined;
@@ -459,13 +464,21 @@ async function computeSha256(input: Uint8Array): Promise<string> {
     }
   }
   hex ??= sha256HexPortable(input);
-  knownDigests.set(input, { hex, byteLength: input.byteLength });
-  pendingDigests.delete(input);
+  rememberVerifiedSha256(input, hex);
   return hex;
 }
 
 export function sha256HexPortable(input: Uint8Array): string {
-  const hash = [
+  return sha256Prefix(input).digest(new Uint8Array());
+}
+
+interface Sha256Checkpoint {
+  extend(suffix: Uint8Array): Sha256Checkpoint;
+  digest(suffix: Uint8Array): string;
+}
+
+export function sha256Prefix(prefix: Uint8Array): Sha256Checkpoint {
+  const initial = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
   ];
@@ -480,11 +493,10 @@ export function sha256HexPortable(input: Uint8Array): string {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
   ];
   const rotateRight = (value: number, bits: number) => (value >>> bits) | (value << (32 - bits));
-  const processBlock = (block: Uint8Array) => {
-    const schedule = new Uint32Array(64);
+  const schedule = new Uint32Array(64);
+  const processBlock = (hash: number[], block: DataView, start: number) => {
     for (let index = 0; index < 16; index += 1) {
-      const offset = index * 4;
-      schedule[index] = ((block[offset] << 24) | (block[offset + 1] << 16) | (block[offset + 2] << 8) | block[offset + 3]) >>> 0;
+      schedule[index] = block.getUint32(start + index * 4);
     }
     for (let index = 16; index < 64; index += 1) {
       const a = schedule[index - 15];
@@ -492,7 +504,8 @@ export function sha256HexPortable(input: Uint8Array): string {
       schedule[index] = (((rotateRight(a, 7) ^ rotateRight(a, 18) ^ (a >>> 3)) + schedule[index - 7]
         + (rotateRight(b, 17) ^ rotateRight(b, 19) ^ (b >>> 10)) + schedule[index - 16]) | 0);
     }
-    let [a, b, c, d, e, f, g, h] = hash;
+    let a = hash[0], b = hash[1], c = hash[2], d = hash[3];
+    let e = hash[4], f = hash[5], g = hash[6], h = hash[7];
     for (let index = 0; index < 64; index += 1) {
       const sum1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
       const choose = (e & f) ^ (~e & g);
@@ -508,22 +521,43 @@ export function sha256HexPortable(input: Uint8Array): string {
     hash[4] = (hash[4] + e) | 0; hash[5] = (hash[5] + f) | 0;
     hash[6] = (hash[6] + g) | 0; hash[7] = (hash[7] + h) | 0;
   };
-  let offset = 0;
-  while (offset + 64 <= input.byteLength) {
-    processBlock(input.subarray(offset, offset + 64));
-    offset += 64;
-  }
-  const tail = new Uint8Array(input.byteLength - offset + 128);
-  tail.set(input.subarray(offset));
-  tail[input.byteLength - offset] = 0x80;
-  const bitLength = BigInt(input.byteLength) * 8n;
-  const lengthOffset = input.byteLength - offset < 56 ? 56 : 120;
-  for (let index = 0; index < 8; index += 1) {
-    tail[lengthOffset + 7 - index] = Number((bitLength >> BigInt(index * 8)) & 0xffn);
-  }
-  processBlock(tail.subarray(0, 64));
-  if (lengthOffset === 120) processBlock(tail.subarray(64, 128));
-  return hash.map((value) => (value >>> 0).toString(16).padStart(8, '0')).join('');
+  const checkpoint = (base: number[], pending: Uint8Array, length: number): Sha256Checkpoint => {
+    const absorb = (suffix: Uint8Array) => {
+      const hash = base.slice();
+      const view = new DataView(suffix.buffer, suffix.byteOffset, suffix.byteLength);
+      let at = 0;
+      if (pending.length) {
+        const head = new Uint8Array(Math.min(64, pending.length + suffix.length));
+        at = head.length - pending.length;
+        head.set(pending);
+        head.set(suffix.subarray(0, at), pending.length);
+        if (head.length < 64) return { hash, pending: head };
+        processBlock(hash, new DataView(head.buffer), 0);
+      }
+      const aligned = suffix.length - (suffix.length - at) % 64;
+      for (; at < aligned; at += 64) processBlock(hash, view, at);
+      return { hash, pending: suffix.slice(aligned) };
+    };
+    return {
+      extend(suffix) {
+        const next = absorb(suffix);
+        return checkpoint(next.hash, next.pending, length + suffix.length);
+      },
+      digest(suffix) {
+        const next = absorb(suffix);
+        const tail = new Uint8Array(128);
+        tail.set(next.pending);
+        tail[next.pending.length] = 0x80;
+        const lengthOffset = next.pending.length < 56 ? 56 : 120;
+        const view = new DataView(tail.buffer);
+        view.setBigUint64(lengthOffset, BigInt(length + suffix.length) * 8n);
+        processBlock(next.hash, view, 0);
+        if (lengthOffset === 120) processBlock(next.hash, view, 64);
+        return next.hash.map(value => (value >>> 0).toString(16).padStart(8, '0')).join('');
+      },
+    };
+  };
+  return checkpoint(initial, new Uint8Array(), 0).extend(prefix);
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

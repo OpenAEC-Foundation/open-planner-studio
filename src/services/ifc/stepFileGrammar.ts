@@ -199,15 +199,29 @@ export class StepFileGrammar {
       for (let i = 0; i < content.length && this.result === 'running'; i++) this.step(content.charCodeAt(i), i);
       return;
     }
+    this.runRange(content, 0, content.length);
+  }
+
+  async runInChunks(content: string, yieldTurn: () => Promise<void>): Promise<void> {
+    this.text = content;
+    const batch = 2 * 1024 * 1024;
+    for (let at = 0; at < content.length && this.result === 'running';) {
+      at = this.runRange(content, at, Math.min(at + batch, content.length));
+      if (at < content.length && this.result === 'running') await yieldTurn();
+    }
+  }
+
+  private runRange(content: string, start: number, before: number): number {
     const n = content.length;
-    for (let i = 0; i < n; i++) {
-      if (this.result !== 'running') return;
+    let i = start;
+    for (; i < before; i++) {
+      if (this.result !== 'running') return n;
       const lex = this.lex;
       if (lex === Lex.Str) {
         if (this.stringState === StepStringState.Text && !this.capture) {
           let c = content.charCodeAt(i);
           while (c !== QUOTE && c !== BACKSLASH && ++i < n) c = content.charCodeAt(i);
-          if (i === n) return;
+          if (i === n) return n;
           if (c === QUOTE && i + 1 < n) {
             const d = content.charCodeAt(i + 1);
             if (d === QUOTE) { i++; continue; }
@@ -217,7 +231,7 @@ export class StepFileGrammar {
         this.step(content.charCodeAt(i), i);
       } else if (lex === Lex.Comment) {
         const j = content.indexOf('*', i);
-        if (j < 0) return;
+        if (j < 0) return n;
         i = j;
         this.step(content.charCodeAt(i), i);
       } else if (lex === Lex.Word) {
@@ -236,7 +250,7 @@ export class StepFileGrammar {
               this.wordLength = length;
               this.wordHash = hash;
               this.wordChar(u, i);
-              if (this.failed) return;
+              if (this.failed) return n;
               word = this.word;
               length = this.wordLength;
               hash = this.wordHash;
@@ -248,20 +262,20 @@ export class StepFileGrammar {
           if (++i >= n) {
             this.wordLength = length;
             this.wordHash = hash;
-            return;
+            return n;
           }
         }
         this.wordLength = length;
         this.wordHash = hash;
         this.lex = Lex.Code;
         this.wordDone();
-        if (this.failed) return;
+        if (this.failed) return n;
         this.step(c, i);
       } else if (lex === Lex.Code) {
         const c = content.charCodeAt(i);
         if (this.bom >= 0 || c < 0x20 || c === 0x7f) { this.step(c, i); continue; }
         if (c === 0x20) continue;
-        if (this.sec === Sec.End && this.p === P.Stmt && c !== SLASH && c !== BACKSLASH) { this.fail(i); return; }
+        if (this.sec === Sec.End && this.p === P.Stmt && c !== SLASH && c !== BACKSLASH) { this.fail(i); return n; }
         if (this.p === P.Params && (this.x === X.Value || this.x === X.ValueOrClose)) {
           const next = this.plainParameters(content, i);
           if (next !== i) { i = next - 1; continue; }
@@ -277,7 +291,7 @@ export class StepFileGrammar {
           this.wordHash = MODEL_TYPE_FNV_OFFSET;
           this.wordGap = false;
           this.wordChar(u, i);
-          if (this.failed) return;
+          if (this.failed) return n;
           continue;
         }
         switch (c) {
@@ -312,6 +326,7 @@ export class StepFileGrammar {
         this.step(content.charCodeAt(i), i);
       }
     }
+    return i;
   }
 
   end(at: number): StepGrammarState {
@@ -932,6 +947,13 @@ export class StepFileGrammar {
     const records = this.instanceRecords;
     this.stopCollecting();
     return this.recording === undefined ? undefined : records?.take(this.text, this.recording.read, includeRaw);
+  }
+
+  takeInstancesInChunks(includeRaw: boolean, yieldTurn: () => Promise<void>): Promise<StepEntity[]> | undefined {
+    if (this.result !== 'valid') return undefined;
+    const records = this.instanceRecords;
+    this.stopCollecting();
+    return this.recording === undefined ? undefined : records?.takeInChunks(this.text, this.recording.read, includeRaw, yieldTurn);
   }
 
   releaseInstances(): void {

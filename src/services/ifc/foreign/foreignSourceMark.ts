@@ -1,4 +1,4 @@
-import type { IfcSource } from './ifcSource';
+import { ifcSourceByteLength, type IfcSource } from './ifcSource';
 
 export interface ForeignSourceFingerprint {
   readonly sha256: string;
@@ -27,7 +27,7 @@ export function foreignSourceMarkFor(
   if (!source?.foreign) return null;
   return {
     sha256: source.sha256,
-    byteLength: source.bytes.length,
+    byteLength: ifcSourceByteLength(source),
     filePath: target.filePath,
     siteFileId: target.siteFileId,
     handle: target.fileHandle,

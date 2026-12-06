@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 import { assertNoIfcComparison } from './lib/ifc-comparison-bundle.mjs';
-import { forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
+import { assertNoIfcSaveOracle, forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
 import { thirdPartyNotices } from './lib/third-party-notices.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,12 +68,14 @@ const result = await esbuild.build({
 });
 
 const inputs = metafileInputs(result.metafile);
+const serverCode = readFileSync(join(outDir, 'server.mjs'), 'utf8');
+assertNoIfcSaveOracle('server.mjs', serverCode);
 const leaks = forbiddenInputs(inputs, ['src/hooks/']);
 if (leaks.length > 0) {
   console.error(`XX de MCP-serverbundel bevat ${leaks.length} verboden input(s):\n  ${leaks.join('\n  ')}`);
   process.exit(1);
 }
-assertNoIfcComparison(readFileSync(join(outDir, 'server.mjs'), 'utf8'), 'de MCP-serverbundel');
+assertNoIfcComparison(serverCode, 'de MCP-serverbundel');
 const toolModules = readdirSync(join(root, 'src/services/mcp/tools')).filter((f) => f.endsWith('.ts'));
 const missingTools = toolModules.filter((f) => !inputs.some((p) => p.endsWith(`src/services/mcp/tools/${f}`)));
 if (missingTools.length > 0) {

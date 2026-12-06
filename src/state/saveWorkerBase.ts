@@ -1,4 +1,5 @@
 import { whenIdle, type Idle, type IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { cacheIfcModelBlob } from '@/services/ifc/foreign/ifcAppendBytes';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { AppState, AppStore } from './appStoreFactory';
@@ -65,7 +66,11 @@ export function giveSaveWorkerDocumentBases(
     }
     if (worker.bindOpeningSource && state.ifcSource?.foreign && state.ifcSource.opened && state.ifcSource !== previous.ifcSource
       && ifcForeignContentEnabled(state.ui.featureFlags)) {
-      void worker.bindOpeningSource(state.activeDocumentId, state.ifcSource);
+      const source = state.ifcSource;
+      void worker.bindOpeningSource(state.activeDocumentId, source);
+      if (state.fileHandle && source.buildingModel && !source.opened!.tasks.length && !source.classes.includes(1)) {
+        cacheIfcModelBlob(source.bytes);
+      }
     }
     if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
     if (unbased(state)) schedule();

@@ -82,33 +82,52 @@ export class StepInstanceRecords {
   }
 
   take(text: string, read: StepInstanceReader, includeRaw: boolean): StepEntity[] {
+    const finished = this.materialize(text, read, includeRaw, this.count).next();
+    return finished.value as StepEntity[];
+  }
+
+  async takeInChunks(text: string, read: StepInstanceReader, includeRaw: boolean, yieldTurn: () => Promise<void>): Promise<StepEntity[]> {
+    const parts = this.materialize(text, read, includeRaw, 4 * BLOCK_SIZE);
+    let part = parts.next();
+    while (!part.done) {
+      await yieldTurn();
+      part = parts.next();
+    }
+    return part.value;
+  }
+
+  private *materialize(text: string, read: StepInstanceReader, includeRaw: boolean, batch: number): Generator<void, StepEntity[]> {
     const entities = new Array<StepEntity>(this.count);
     const types = new Map<string, string>();
     let used = 0;
-    for (let i = 0; i < this.count; i++) {
-      const blockIndex = i >>> BLOCK_SHIFT;
-      const block = this.records[blockIndex];
-      const offset = (i & BLOCK_MASK) * RECORD_WIDTH;
-      const start = block[offset];
-      const firstArg = block[offset + 4];
-      if (firstArg === 0) {
-        const entity = read(text.slice(start, block[offset + 1]), includeRaw);
-        if (entity !== undefined) entities[used++] = entity;
-        continue;
+    for (let i = 0; i < this.count;) {
+      const end = Math.min(i + batch, this.count);
+      for (; i < end; i++) {
+        const blockIndex = i >>> BLOCK_SHIFT;
+        const block = this.records[blockIndex];
+        const offset = (i & BLOCK_MASK) * RECORD_WIDTH;
+        const start = block[offset];
+        const firstArg = block[offset + 4];
+        if (firstArg === 0) {
+          const entity = read(text.slice(start, block[offset + 1]), includeRaw);
+          if (entity !== undefined) entities[used++] = entity;
+          continue;
+        }
+        const rawType = text.slice(block[offset + 3], firstArg - 1).trimEnd();
+        let type = types.get(rawType);
+        if (type === undefined) {
+          type = rawType.toUpperCase();
+          types.set(rawType, type);
+        }
+        const entity: StepEntity = {
+          id: text.slice(start + 1, block[offset + 2]),
+          type,
+          args: this.argumentsFor(text, firstArg, block[offset + 5], block[offset + 6]),
+        };
+        if (includeRaw) entity.raw = text.slice(start, block[offset + 1]);
+        entities[used++] = entity;
       }
-      const rawType = text.slice(block[offset + 3], firstArg - 1).trimEnd();
-      let type = types.get(rawType);
-      if (type === undefined) {
-        type = rawType.toUpperCase();
-        types.set(rawType, type);
-      }
-      const entity: StepEntity = {
-        id: text.slice(start + 1, block[offset + 2]),
-        type,
-        args: this.argumentsFor(text, firstArg, block[offset + 5], block[offset + 6]),
-      };
-      if (includeRaw) entity.raw = text.slice(start, block[offset + 1]);
-      entities[used++] = entity;
+      if (i < this.count) yield;
     }
     entities.length = used;
     return entities;

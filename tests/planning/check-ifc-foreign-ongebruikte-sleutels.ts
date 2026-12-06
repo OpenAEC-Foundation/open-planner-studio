@@ -162,8 +162,9 @@ await scenario('alle toewijzingen van #63 weg: de pset houdt alleen de ongebruik
   const input = { ...cloneDomain(opened), writeMode: 'merge' as const };
   input.project.description = `${input.project.description} (proef opslagworker)`;
   const job = structuredClone<IfcSaveJob>({ kind: 'merge', input, source: opened.ifcSource! });
-  ok(`opslagworker: de bron gaat heen met haar ongebruikte sleutels (${show(job.kind === 'merge' && job.source.unusedKeys)})`,
-    job.kind === 'merge' && show(job.source.unusedKeys) === show(opened.ifcSource!.unusedKeys));
+  const keys = 'source' in job && job.source.unusedKeys;
+  ok(`opslagworker: de bron gaat heen met haar ongebruikte sleutels (${show(keys)})`,
+    show(keys) === show(opened.ifcSource!.unusedKeys));
   const result: unknown = structuredClone(await runIfcSaveJob(job));
   ok('opslagworker: het antwoord past (resultFits)', resultFits(job, result));
   if (resultFits(job, result)) {

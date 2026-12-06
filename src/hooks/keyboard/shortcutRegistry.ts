@@ -164,7 +164,7 @@ const documentSwitchShortcuts: ShortcutDef[] = Array.from({ length: 9 }, (_, i) 
     // document?"-guard zit in de actie zelf, niet ervóór.
     run: (store) => {
       const doc = store.documents[n - 1];
-      if (doc) store.switchDocument(doc.id);
+      if (doc) void store.switchDocument(doc.id);
     },
   };
 });
