@@ -458,6 +458,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     const { path, bytes, plan } = foreignFile('gevel');
     const store = await openAt(path, IFCX_ON);
     assert.deepEqual(errors(store), []);
+    assert.ok(!store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifcPlanningRepaired'));
     const wall = store.getState().tasks[0];
     const notice = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.import.opened');
     assert.deepEqual(notice?.detailLines?.find(l => l.messageKey === 'ifcx.import.workplans')?.params, { total: 1, paths: '/ander' });

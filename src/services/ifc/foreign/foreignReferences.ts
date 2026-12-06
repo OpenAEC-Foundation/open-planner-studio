@@ -1,3 +1,4 @@
+import { stepText } from '../stepLexical';
 import { skipBlank, skipQuotedOrComment, type StepIndex } from './stepScanner';
 import { SINGLE_REFERENCES, type ForeignChange, type ForeignReferences, type ForeignRuleOutcome } from './changeList';
 
@@ -185,6 +186,16 @@ export function foreignReferences(index: StepIndex, classes: ArrayLike<number>, 
     builder.add(Number(index.id(piece)), entityReferences(bytes, index.entityStart(piece), index.end(piece)), ref => (matters(ref) ? ref : undefined));
   }
   return builder.done();
+}
+
+export function hasRemainingNestMembers(bytes: Uint8Array, index: StepIndex, chunk: number, removed: ReadonlySet<number>): boolean {
+  const lists = entityReferences(bytes, index.entityStart(chunk), index.end(chunk)).lists;
+  return lists.length !== 1 || lists[0].some(member => !removed.has(member.ref));
+}
+
+export function nestCarriesText(index: StepIndex, chunk: number): boolean {
+  const args = index.argTokens(chunk);
+  return !args || [2, 3].some(arg => args[arg] !== '$' && stepText(args[arg]) !== '');
 }
 
 export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>): Uint8Array {

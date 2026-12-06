@@ -27,6 +27,7 @@ import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
 import type { StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
+import { planningRepairChoices } from './planningRepairChoices';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -67,7 +68,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds'> & {
   scanIfcForSave?: ScanIfcForSave;
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
@@ -101,6 +102,10 @@ async function currentRoute(
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
 function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
+  if (opts.preserveTaskGlobalIds || opts.repairPlanning === false) {
+    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds,
+      repairPlanning: opts.repairPlanning };
+  }
   return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
 }
 
@@ -156,6 +161,7 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
     ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
+    planningRepairRecords: foreignObjectCount > 0, ...planningRepairChoices(() => bytes),
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, textCoding);
@@ -163,6 +169,7 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);
   const unusedKeys = unusedAssignmentKeysOut && unusedKeysFromRead(unusedAssignmentKeysOut);
+  const { ifcPlanningRepairRecords: planningRepairRecords, ...read } = result;
   const ifcSource: IfcSource = {
     bytes,
     sha256: sha256 ?? await precomputeSha256(bytes),
@@ -171,6 +178,7 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
     chunkIds: scan.chunkIds,
     classes: scan.classes,
     stepIds,
+    ...(planningRepairRecords ? { planningRepairRecords } : {}),
     foreignMembers: Array.from(scan.foreignMembers),
     elementLinks: elementLinksByTask(scan.stepElementLinks, stepIds),
     ...(unusedKeys ? { unusedKeys } : {}),
@@ -184,11 +192,11 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
     const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
     return {
-      result: { ...result, ifcSource },
+      result: { ...read, ifcSource },
       openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
     };
   }
-  return { result: { ...result, ifcSource } };
+  return { result: { ...read, ifcSource } };
 }
 
 /**

@@ -244,6 +244,7 @@ export type RecordedTimesOrigin = 'xer' | 'xer-archive' | 'p6xml' | 'mspdi' | 'm
 export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
 
 export interface ImportResult {
+  ifcPlanningRepairs?: readonly import('@/services/ifc/planningRepairs').IfcPlanningRepair[];
   /** Markering van de opgeslagen rekenuitvoer; stuurt alleen de schemaovergang. */
   timeModel?: string;
   /** Tijdelijke leeshint D7, geen kalender- of taakdata in de store. */

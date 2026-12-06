@@ -206,6 +206,10 @@ export type NotificationMessageKey =
   | 'notifications.minuteModelConverted'
   | 'notifications.minuteModelCalendarRepaired'
   | 'notifications.openFailed'
+  | 'notifications.ifcPlanningRepaired'
+  | 'notifications.ifcRepairedTaskGlobalId'
+  | 'notifications.ifcRepairedTaskParent'
+  | 'notifications.ifcRepairedMergeRefused'
   | 'ifcx.open.foreign'
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
@@ -591,7 +595,8 @@ type NotificationActionLabelKey =
   | 'view.filter.clear'
   | 'scheduleShift.why'
   | 'scheduleShift.undo'
-  | 'notifications.actions.undo';
+  | 'notifications.actions.undo'
+  | 'notifications.actions.savePlanningSeparately';
 
 /** Een SERIALISEERBARE vervolgactie op een melding (geen functies in de store). `NotificationHost`
  *  voert hem uit en sluit daarna de melding; nieuwe soorten krijgen een eigen `kind`.
@@ -608,7 +613,8 @@ export type NotificationAction =
   | { kind: 'clearViewArrangement'; labelKey: NotificationActionLabelKey }
   | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
-  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey };
+  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey }
+  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */

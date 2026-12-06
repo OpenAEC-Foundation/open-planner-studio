@@ -6,6 +6,7 @@ export type IfcParseErrorReason =
   | 'truncated'
   | 'no-data-section'
   | 'working-time'
+  | 'task-parent-cycle'
   | 'xer-source-archive';
 
 export class IfcParseError extends Error {
