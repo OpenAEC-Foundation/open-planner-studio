@@ -268,6 +268,7 @@ export function standardStepText(text: string): string {
 export interface StandardStepBytes {
   readonly bytes: Uint8Array;
   readonly rawOffsets: (offsets: Uint32Array) => Uint32Array;
+  readonly sameBoundaries: boolean;
 }
 
 const plainStepByte = (c: number): boolean => c >= 0x20 && c <= 0x7e && c !== BACKSLASH;
@@ -278,7 +279,7 @@ export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
   const stdEnds: number[] = [];
   const shifts: number[] = [];
   const utf8 = new TextDecoder('utf-8');
-  let from = 0, size = 0, shift = 0;
+  let from = 0, size = 0, shift = 0, sameBoundaries = true;
   for (let i = Math.max(dataAt, 0); dataAt >= 0 && i < raw.length;) {
     const quote = raw.indexOf(QUOTE, i), slash = raw.indexOf(SLASH, i);
     const at = quote < 0 ? slash : slash < 0 ? quote : Math.min(quote, slash);
@@ -291,6 +292,7 @@ export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
     if (close < 0) break;
     let plain = true;
     for (let k = at + 1; k < close && plain; k++) plain = plainStepByte(raw[k]);
+    if (sameBoundaries && (!plain || isStepControl(raw[close + 1]))) sameBoundaries = stepStringEnd(raw, at) === close;
     if (!plain) {
       const text = encodeStepText(utf8.decode(raw.subarray(at + 1, close)).replace(/''/g, "'"));
       const encoded = new Uint8Array(text.length);
@@ -304,7 +306,7 @@ export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
     }
     i = close + 1;
   }
-  if (pieces.length === 0) return { bytes: raw, rawOffsets: offsets => offsets };
+  if (pieces.length === 0) return { bytes: raw, rawOffsets: offsets => offsets, sameBoundaries };
   pieces.push(raw.subarray(from));
   const bytes = new Uint8Array(size + raw.length - from);
   let at = 0;
@@ -323,6 +325,7 @@ export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
       }
       return out;
     },
+    sameBoundaries,
   };
 }
 

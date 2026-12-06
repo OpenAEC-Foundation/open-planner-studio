@@ -66,6 +66,7 @@ export interface OpenedForeignScan extends ForeignScanResult {
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
   readonly mergeIndex?: OpenMergeIndex;
+  readonly standardBoundariesDiffer?: true;
 }
 
 export interface OpenMergeIndex {
@@ -122,7 +123,8 @@ export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
 export function scanForeignToOpenLiterally(bytes: Uint8Array): OpenedForeignScanOutcome {
   const standard = standardStepBytesMapped(bytes);
   const scan = scanForeignToOpen(standard.bytes);
-  return scan.ok ? { ...scan, chunkStarts: standard.rawOffsets(scan.chunkStarts) } : scan;
+  if (!scan.ok) return scan;
+  return { ...scan, chunkStarts: standard.rawOffsets(scan.chunkStarts), ...(standard.sameBoundaries ? {} : { standardBoundariesDiffer: true as const }) };
 }
 
 /** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */

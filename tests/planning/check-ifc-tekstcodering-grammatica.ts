@@ -8,6 +8,8 @@ import {
   textCodingLexPasses, type StepTextCoding,
 } from '@/services/ifc/stepTextCoding';
 import { scanForeignToOpen, scanForeignToOpenLiterally } from '@/services/ifc/foreign/foreignScan';
+import { stepStringEnd } from '@/services/ifc/stepLexical';
+import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 
@@ -159,9 +161,29 @@ check('willekeurige combinaties van varianten: de grammatica en de lex geven dez
   assert(viaGrammar > 50, `een flink deel van de combinaties gaat via de grammatica (${viaGrammar})`);
 });
 
-function literalScanAgrees(label: string, text: string): 'gelijk' | 'eigen' | 'geweigerd' {
+function literalEndsAreStandard(raw: Uint8Array): boolean {
+  const data = indexOfStepDataSection(new TextDecoder('latin1').decode(raw), true);
+  for (let i = Math.max(data, 0); data >= 0 && i < raw.length; i++) {
+    if (raw[i] === 0x2f && raw[i + 1] === 0x2a) {
+      let end = i + 2;
+      while (end + 1 < raw.length && !(raw[end] === 0x2a && raw[end + 1] === 0x2f)) end++;
+      i = end + 1;
+    } else if (raw[i] === 0x27) {
+      const close = stepStringEnd(raw, i, true);
+      if (close < 0) return true;
+      if (stepStringEnd(raw, i) !== close) return false;
+      i = close;
+    }
+  }
+  return true;
+}
+
+function literalScanAgrees(label: string, text: string, boundaries: { same: number; differ: number }): 'gelijk' | 'eigen' | 'geweigerd' {
   const raw = new TextEncoder().encode(text);
   const standard = standardStepBytesMapped(raw);
+  const same = literalEndsAreStandard(raw);
+  boundaries[same ? 'same' : 'differ']++;
+  assert.equal(standard.sameBoundaries, same, `${label}: de standaardlezing heeft ${same ? 'dezelfde' : 'andere'} tekstgrenzen`);
   assert.deepEqual(Buffer.from(standard.bytes), Buffer.from(new TextEncoder().encode(standardStepText(text))), `${label}: dezelfde standaardtekst als de tekstweg`);
   const scanned = scanForeignToOpen(standard.bytes), literal = scanForeignToOpenLiterally(raw);
   if (!scanned.ok || !literal.ok) {
@@ -170,6 +192,7 @@ function literalScanAgrees(label: string, text: string): 'gelijk' | 'eigen' | 'g
   }
   assert.deepEqual(literal.chunkIds, scanned.chunkIds, `${label}: dezelfde stukken`);
   assert.deepEqual(literal.classes, scanned.classes, `${label}: dezelfde klassen`);
+  assert.equal(literal.standardBoundariesDiffer, same ? undefined : true, `${label}: de scan meldt andere tekstgrenzen`);
   assert.equal(literal.chunkStarts[literal.chunkStarts.length - 1], raw.length, `${label}: het laatste stuk eindigt aan het einde van de bron`);
   for (let i = 0; i + 1 < literal.chunkStarts.length; i++) {
     const from = scanned.chunkStarts[i], to = Math.min(scanned.chunkStarts[i + 1], from + 24);
@@ -186,8 +209,12 @@ function literalScanAgrees(label: string, text: string): 'gelijk' | 'eigen' | 'g
 
 check('de letterlijke scan: dezelfde standaardtekst als de tekstweg en stukgrenzen in de bron, voor het corpus, elke variant en willekeurige combinaties', () => {
   const seen = { gelijk: 0, eigen: 0, geweigerd: 0 };
-  for (const [path, text] of CORPUS) seen[literalScanAgrees(path, text)]++;
-  for (const [name, apply] of PIECES) seen[literalScanAgrees(name, apply(VILLA))]++;
+  const boundaries = { same: 0, differ: 0 };
+  for (const [path, text] of CORPUS) seen[literalScanAgrees(path, text, boundaries)]++;
+  for (const [name, apply] of PIECES) seen[literalScanAgrees(name, apply(VILLA), boundaries)]++;
+  for (const [name, value] of [['stuurteken na een aanhalingsteken', "Bomen'\r\n'beschermen"], ['backslash voor het aanhalingsteken', 'Pad C:\\S\\']] as const) {
+    seen[literalScanAgrees(name, swap(VILLA, "'Bomen beschermen'", `'${value}'`), boundaries)]++;
+  }
   let seed = 1451;
   const next = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
   for (let round = 0; round < 60; round++) {
@@ -195,9 +222,10 @@ check('de letterlijke scan: dezelfde standaardtekst als de tekstweg en stukgrenz
     for (let k = 1 + Math.floor(next() * 4); k > 0; k--) {
       try { text = PIECES[Math.floor(next() * PIECES.length)][1](text); } catch { continue; }
     }
-    seen[literalScanAgrees(`ronde ${round}`, text)]++;
+    seen[literalScanAgrees(`ronde ${round}`, text, boundaries)]++;
   }
   assert(seen.gelijk >= 60, JSON.stringify(seen));
+  assert(boundaries.differ >= 2 && boundaries.same >= 60, JSON.stringify(boundaries));
 });
 
 check('readIFC leest een puur en een gemengd 0.1-bestand zonder lex vooraf, met de codering uit de grammatica', () => {

@@ -48,7 +48,8 @@ type IfcBytesFallback =
   | { kind: 'te-groot'; size: number }
   | { kind: 'scanner'; reason: StepScanReason; message: string }
   | { kind: 'schema'; schemaName: string | undefined }
-  | { kind: 'selectie'; field: string };
+  | { kind: 'selectie'; field: string }
+  | { kind: 'ops-0.1' };
 
 interface IfcBytesRead {
   result: ImportResult;
@@ -269,6 +270,7 @@ export async function readIfcBytesDetailed(
       early = undefined;
       scan = await scanning(false);
     }
+    if (literal && scan.ok && scan.standardBoundariesDiffer) return await currentRoute(bytes, labels, opts, { kind: 'ops-0.1' }, scan, textCoding, ahead);
     const read = await readScannedIfc(bytes, scan, labels, opts, textCoding, ahead, early, () => receipt?.sha256);
     retained = read.result.ifcSource?.foreign === true;
     return read;
