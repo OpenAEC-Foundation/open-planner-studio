@@ -26,6 +26,7 @@ export function createScratchDocumentContext(): AppStoreContext {
 
 interface ScratchRunResult<T> {
   payload: DocumentPayload;
+  history: AppState['historyEvents'];
   result: T | undefined;
   notifications: NotifyInput[];
   ok: boolean;
@@ -75,6 +76,7 @@ export function runInScratchDocument<T>(
   const notifications = harvestNotifications(ctx.store);
   return {
     payload: ok ? capturePayload(ctx.store.getState()) : payload,
+    history: ok ? ctx.store.getState().historyEvents : [],
     result,
     notifications,
     ok,

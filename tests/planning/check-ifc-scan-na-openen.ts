@@ -8,6 +8,7 @@ import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignSc
 import type { FileRef } from '@/services/fileAccess';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { capturePayload } from '@/state/documentContract';
+import type { AppState } from '@/state/appStore';
 import { createSnapshot } from '@/state/snapshot';
 import { sourceScanPending, untilAllSourcesSettled } from '@/state/documentSource';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
@@ -541,6 +542,23 @@ END-ISO-10303-21;
   check('terug naar dat document en Opslaan: geen weigering om een ontbrekende bron, hetzelfde als zonder tabwissel',
     !slept.includes('notifications.ifcForeignSourceMissing') && slept === stayed && text(handle.box.bytes) === text(awakeHandle.box.bytes),
     `na de tabwissel ${slept}; zonder tabwissel ${stayed}`);
+  const legacy = new TextEncoder().encode(text(COUNCIL).replace("IFCLABEL('MINUTES-1')", "IFCLABEL('MINUTES-0')")
+    .replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'"));
+  const historyOf = (state: AppState, id: string) => state.historyEvents
+    .filter(event => event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === id)).map(event => `${event.state}:${event.label}`);
+  const { store: sleeper } = await opened(legacy, 'r7sol-oud.ifc');
+  const sleeperId = sleeper.getState().activeDocumentId;
+  sleeper.getState().newDocument();
+  await releaseScans();
+  await untilAllSourcesSettled(sleeper.getState);
+  const { store: waker } = await opened(legacy, 'r7sol-oud-wakker.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(waker.getState);
+  const sleptHistory = historyOf(sleeper.getState(), sleeperId);
+  const awakeHistory = historyOf(waker.getState(), waker.getState().activeDocumentId);
+  check('een oud bestand herlezen in de slaap houdt de omzetting naar minuten in de geschiedenis, net als in het actieve tabblad',
+    sleptHistory.length > 0 && JSON.stringify(sleptHistory) === JSON.stringify(awakeHistory),
+    `in de slaap ${sleptHistory.join(', ')}; actief ${awakeHistory.join(', ')}`);
 }
 
 {

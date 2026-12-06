@@ -76,7 +76,7 @@ import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import i18next from 'i18next';
 import { exportFileSuffix } from '@/i18n/exportFileSuffix';
-import { invalidateDocumentRedo, removeSessionHistoryForDocumentFromState } from '../../sessionHistory';
+import { invalidateDocumentRedo, recordSessionHistoryDeltas, removeSessionHistoryForDocumentFromState } from '../../sessionHistory';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
 import { ensureExtension } from '@/utils/filePath';
 import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
@@ -608,6 +608,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const entry = s.documents.find(document => document.id === documentId);
       if (!entry || entry.sourceScan !== scan) return;
       removeSessionHistoryForDocumentFromState(s, documentId);
+      for (const event of out.history) {
+        const deltas = event.deltas.filter(delta => delta.kind === 'document-data' && delta.documentId === documentId);
+        if (event.state === 'applied' && deltas.length > 0) recordSessionHistoryDeltas(s, event.label, deltas);
+      }
       if (out.payload.project.id !== asleep.project.id) replaceDocumentContent(s, documentId);
       reopenedAsleep(entry, castDraft(out.payload));
     });
