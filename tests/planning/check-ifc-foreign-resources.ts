@@ -9,6 +9,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
+import type { ResourceAssignment } from '@/types/resource';
 import { costResource, resourceFixture, unusedResource } from './ifcResourceFixture';
 import { settledAfterOpen } from './scanNaOpenen';
 
@@ -16,7 +17,7 @@ const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
-const { applyResources, taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedResources } = await import('@/services/ifc/foreign/mergeResourceVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
@@ -39,65 +40,6 @@ const ownedHigh = (index: ReturnType<typeof scanForeignStep>, ownedEnd: number) 
   }
   return high;
 };
-
-{
-  reseed(804);
-  const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-  await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: null });
-  await settledAfterOpen(store);
-  const opened = store.getState().ifcSource!.opened!;
-  const taskIds = opened.tasks.filter(task => !task.childIds.length).map(task => task.id);
-  let state = 0x1560;
-  const pick = (n: number) => {
-    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
-    return state % n;
-  };
-  let rounds = 0, singleMoves = 0;
-  for (let round = 0; round < 400; round++) {
-    const list = opened.assignments.slice();
-    const kind = round % 4;
-    let added = 0;
-    if (kind === 0) {
-      const from = pick(list.length), [moved] = list.splice(from, 1);
-      const to = (from + 1 + pick(list.length)) % (list.length + 1);
-      list.splice(to, 0, { ...moved, taskId: taskIds[pick(taskIds.length)] });
-    } else {
-      for (let step = 1 + pick(6); step > 0; step--) {
-        const op = pick(4);
-        if (op === 0 && list.length > 1) list.splice(pick(list.length), 1);
-        else if (op === 1) {
-          const [moved] = list.splice(pick(list.length), 1);
-          list.splice(pick(list.length + 1), 0, moved);
-        } else if (op === 2) {
-          list.splice(pick(list.length + 1), 0, { ...list[pick(list.length)], id: `toets-erbij-${round}-${step}`, taskId: taskIds[pick(taskIds.length)] });
-          added++;
-        } else {
-          const at = pick(list.length);
-          list[at] = { ...list[at], unitsPerDay: 0.25 + pick(8) / 4 };
-        }
-      }
-    }
-    const after = { ...opened, assignments: list };
-    const intent = taskSaveIntent(opened, after);
-    if (JSON.stringify(list) === JSON.stringify(opened.assignments)) {
-      assert.equal(intent, undefined, `ronde ${round}: dezelfde lijst is geen bewerking`);
-      continue;
-    }
-    assert.equal(intent?.kind, 'resources', `ronde ${round}`);
-    if (intent?.kind !== 'resources') throw new Error(`ronde ${round}`);
-    assert.deepEqual(applyResources(opened, intent.edit)?.assignments, list, `ronde ${round}: de volgorde na toepassen is die van de planner`);
-    assert.ok(intent.edit.assignments!.placed.length <= list.length, `ronde ${round}`);
-    if (kind === 0) {
-      assert.equal(intent.edit.assignments!.placed.length, 1, `ronde ${round}: één verplaatste toewijzing geeft één plaatsing`);
-      singleMoves++;
-    }
-    assert.ok(intent.edit.assignments!.added.length === added);
-    rounds++;
-  }
-  assert.ok(rounds > 300 && singleMoves > 50);
-  console.log(`OK resources volgorde: ${rounds} willekeurige bewerkingen van de toewijzingslijst komen in dezelfde volgorde terug, ${singleMoves} keer met één plaatsing`);
-}
 
 for (const scenario of ['resource-tarief', 'resource-eerste-tarief', 'resource-stappen', 'resource-nieuw', 'resource-wissen',
   'toewijzing-tarief', 'toewijzing-nieuw', 'toewijzing-wissen', 'toewijzing-verplaatsen', 'toewijzing-contour', 'toewijzing-uniform'] as const) {
@@ -197,7 +139,7 @@ for (const scenario of ['resource-tarief', 'resource-eerste-tarief', 'resource-s
   console.log(`OK resources ${scenario}: STEP-uitvoer, inhoud, identiteiten en topologie gelijk; ${remap.size} hernummerde hulprijen`);
 }
 
-async function saveWithRecovery(content: Uint8Array, foreign: string, further: boolean) {
+async function saveWithRecovery(content: Uint8Array, foreign: string, stepResource: string, further: boolean, edit: 'toewijzing' | 'tarief') {
   const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-resources-'));
   const filepath = join(directory, 'resources.ifc');
   const ipc = installNodeFileIpc({ appDataDir: directory });
@@ -229,7 +171,13 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, further: b
     assert.ok(await activation.proof());
     const cost = start.resources.find(resource => resource.name === costResource.name)!;
     const assignment = start.assignments.find(item => item.resourceId === cost.id)!;
-    start.setAssignmentCost(assignment.id, 72.25);
+    const linked = start.resources.find(resource => source.stepIds['res:' + resource.id] === Number(stepResource))!;
+    assert.ok(linked.costPerHour !== undefined && linked.costPerHour !== 91.25);
+    const edited = (value: { assignments: readonly { resourceId: string; costAmount?: number }[]; resources: readonly { id: string; costPerHour?: number }[] }) =>
+      edit === 'toewijzing' ? value.assignments.find(item => item.resourceId === cost.id)?.costAmount : value.resources.find(item => item.id === linked.id)?.costPerHour;
+    const wanted = edit === 'toewijzing' ? 72.25 : 91.25;
+    if (edit === 'toewijzing') start.setAssignmentCost(assignment.id, 72.25);
+    else start.updateResource(linked.id, { costPerHour: 91.25 });
     const guarded = further ? await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), source) : undefined;
     let recovered = false, failure: unknown, pending: string | undefined;
     internals.invoke = async (...args) => {
@@ -242,7 +190,7 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, further: b
         writeFileSync(filepath, content.subarray(0, 511));
         try {
           const restored = await readRecoveryDocument(doc, saved.archives, true);
-          assert.equal(restored.assignments.find(item => item.resourceId === cost.id)?.costAmount, 72.25);
+          assert.equal(edited(restored), wanted);
           assert.equal(restored.filePath, null);
         } finally { writeFileSync(filepath, content); }
         recovered = true;
@@ -259,7 +207,7 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, further: b
     assert.equal(createHash('sha256').update(written).digest('hex'), pending);
     if (guarded) assert.equal(written.length === guarded.bytes.length && !written.some((byte, i) => byte !== guarded.bytes[i]), true);
     assert.ok(decode.decode(written).includes(foreign.trim()));
-    assert.equal((await readIfcBytes(written)).assignments.find(item => item.resourceId === cost.id)?.costAmount, 72.25);
+    assert.equal(edited(await readIfcBytes(written)), wanted);
     if (!further) return;
     store.getState().updateResource(cost.id, { name: 'Bewaarde kosten' });
     await store.getState().saveFile();
@@ -287,10 +235,150 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, further: b
   }
 }
 
-await saveWithRecovery(bytes, relation, true);
+async function provenStore(content: Uint8Array, run: (route: {
+  store: ReturnType<typeof createAppStoreContext>['store'];
+  save: () => Promise<{ requests: (string | undefined)[]; reopened: Awaited<ReturnType<typeof readIfcBytes>> }>;
+}) => Promise<void>) {
+  const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-resources-'));
+  const filepath = join(directory, 'resources.ifc');
+  const ipc = installNodeFileIpc({ appDataDir: directory });
+  const ports: InProcessWorker[] = [];
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+    const instance = new InProcessWorker();
+    ports.push(instance);
+    return instance;
+  } });
+  const requestKinds = () => ports.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
+  const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+  const activation = await followActivation(store, worker);
+  const tracker = new RecoveryDeltaTracker();
+  const unregister = registerRecoveryFlush(async () => {
+    const state = store.getState();
+    await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
+      recoverySourceDocument(id, payload, true)), async source => serializeRecoverySnapshot(source));
+  });
+  try {
+    writeFileSync(filepath, content);
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes: content, ref: { kind: 'path', path: filepath } });
+    await settledAfterOpen(store);
+    assert.ok(await activation.proof());
+    await run({ store, save: async () => {
+      const asked = requestKinds().length;
+      await store.getState().saveFile();
+      assert.equal(store.getState().isDirty, false);
+      return { requests: requestKinds().slice(asked),
+        reopened: await readIfcBytes(new Uint8Array(readFileSync(filepath))) };
+    } });
+  } finally {
+    unregister();
+    activation.stop();
+    worker.dispose();
+    ipc.dispose();
+    rmSync(directory, { force: true, recursive: true });
+  }
+}
+
+const persisted = (value: { assignments: readonly ResourceAssignment[] }) =>
+  value.assignments.map(({ taskId, resourceId, unitsPerDay, costAmount, curve }) => ({ taskId, resourceId, unitsPerDay, costAmount, curve: curve ?? 'UNIFORM' }));
+const grouped = (assignments: readonly ResourceAssignment[]) => {
+  const byTask = new Map<string, ResourceAssignment[]>();
+  for (const item of assignments) {
+    const group = byTask.get(item.taskId);
+    if (group) group.push(item);
+    else byTask.set(item.taskId, [item]);
+  }
+  return [...byTask.values()].flat();
+};
+const resourceOrder = (value: { tasks: readonly { id: string; resourceIds: readonly string[] }[] }) =>
+  Object.fromEntries(value.tasks.filter(task => task.resourceIds.length).map(task => [task.id, task.resourceIds]));
+
+reseed(804);
+await provenStore(bytes, async ({ store, save }) => {
+  const start = store.getState();
+  const counts = new Map<string, number>();
+  for (const item of start.assignments) counts.set(item.taskId, (counts.get(item.taskId) ?? 0) + 1);
+  const only = start.assignments.find(item => counts.get(item.taskId) === 1)!;
+  store.getState().unassignResource(only.id);
+  const removed = await save();
+  assert.deepEqual(removed.requests, ['resources']);
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'resources');
+  assert.equal(removed.reopened.assignments.some(item => item.taskId === only.taskId), false);
+  store.getState().assignResource(only.taskId, only.resourceId, only.unitsPerDay, only.curve, only.costAmount);
+  const restored = await save();
+  assert.deepEqual(restored.requests, ['resources'], 'Dezelfde resource opnieuw toewijzen na een bewezen verwijdering blijft op het resource-bewijs.');
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'resources');
+  assert.deepEqual(persisted(restored.reopened), persisted({ assignments: grouped(store.getState().assignments) }));
+});
+console.log('OK resources opnieuw toewijzen: de enige toewijzing van een taak bewezen gewist en daarna bewezen teruggezet');
+
+reseed(804);
+await provenStore(bytes, async ({ store, save }) => {
+  const leaves = store.getState().tasks.filter(task => !task.childIds.length && !task.isMilestone).map(task => task.id);
+  const labour = store.getState().resources.filter(resource => resource.type !== 'COST');
+  let state = 0x1560;
+  const pick = (n: number) => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return state % n;
+  };
+  let rounds = 0, moves = 0, middle = 0, undone = 0, inside = 0;
+  const move = () => {
+    const { assignments } = store.getState();
+    const item = assignments[pick(assignments.length)];
+    const free = leaves.filter(id => !assignments.some(value => value.taskId === id && value.resourceId === item.resourceId));
+    const from = assignments.indexOf(item);
+    assert.ok(store.getState().moveAssignment(item.id, free[pick(free.length)]));
+    const to = store.getState().assignments.findIndex(value => value.id === item.id);
+    if (to !== from && to < assignments.length - 1) middle++;
+    moves++;
+  };
+  const undo = () => {
+    const known = new Set(store.getState().assignments.map(value => value.id));
+    store.getState().undo();
+    const now = store.getState().assignments;
+    if (now.some((value, i) => !known.has(value.id) && now.slice(i + 1).some(next => next.taskId === value.taskId))) inside++;
+    undone++;
+  };
+  const edit = () => {
+    const { assignments } = store.getState();
+    const item = assignments[pick(assignments.length)], op = pick(5);
+    if (op === 0) move();
+    else if (op === 1 && assignments.length > 4) store.getState().unassignResource(item.id);
+    else if (op === 2) store.getState().assignResource(pick(2) ? item.taskId : leaves[pick(leaves.length)], labour[pick(labour.length)].id, 0.5 + pick(4) / 2);
+    else if (op === 3) store.getState().updateAssignment(item.id, { unitsPerDay: 0.25 + pick(8) / 4 });
+    else undo();
+  };
+  for (let round = 0; round < 100; round++) {
+    const before = JSON.stringify(store.getState().assignments);
+    const phase = round % 4;
+    if (phase === 0) move();
+    else if (phase === 1) {
+      const { assignments } = store.getState();
+      const inner = assignments.filter((value, i) => assignments.slice(i + 1).some(next => next.taskId === value.taskId));
+      if (inner.length) store.getState().unassignResource(inner[pick(inner.length)].id);
+    } else {
+      if (phase === 2) undo();
+      for (let step = phase === 2 ? pick(3) : 1 + pick(4); step > 0; step--) edit();
+    }
+    if (JSON.stringify(store.getState().assignments) === before) continue;
+    const { requests, reopened } = await save();
+    assert.deepEqual(requests, ['resources'], `ronde ${round}: de opslag gaat over het resource-bewijs`);
+    assert.equal(store.getState().ifcSource?.renameProof?.checked, 'resources', `ronde ${round}`);
+    const now = store.getState();
+    assert.deepEqual(persisted(reopened), persisted({ assignments: grouped(now.assignments) }), `ronde ${round}: de toewijzingen komen in de volgorde van de planner terug`);
+    assert.deepEqual(resourceOrder(reopened), resourceOrder(now), `ronde ${round}: de resourcevolgorde per taak komt terug`);
+    rounds++;
+  }
+  assert.ok(rounds > 85 && moves > 30 && middle > 10 && undone > 25 && inside > 15, `${rounds} ${moves} ${middle} ${undone} ${inside}`);
+  console.log(`OK resources volgorde: ${rounds} willekeurige bewerkingen bewezen opgeslagen en heropend in de volgorde van de planner, ${moves} verplaatsingen waarvan ${middle} midden in de lijst, ${undone} keer ongedaan gemaakt waarvan ${inside} keer een toewijzing terug vóór een andere van dezelfde taak`);
+});
+
+await saveWithRecovery(bytes, relation, stepResource, true, 'toewijzing');
 console.log('OK resources worker: twee bewezen opslagacties en herstel met een afgeknot doel, daarna direct bewaakt zonder structuurindeling');
-const highest = await resourceFixture(MAX_STEP_ID - 1);
-await saveWithRecovery(highest.bytes, highest.relation, false);
-console.log(`OK resources worker: herstel na een bewezen opslag met een vreemd STEP-nummer #${MAX_STEP_ID - 1}`);
+const highest = await resourceFixture(MAX_STEP_ID);
+for (const edit of ['toewijzing', 'tarief'] as const) {
+  await saveWithRecovery(highest.bytes, highest.relation, highest.stepResource, false, edit);
+  console.log(`OK resources worker: ${edit} bewezen opgeslagen en hersteld met een vreemd STEP-nummer #${MAX_STEP_ID}, de vreemde rij bytegelijk`);
+}
 
 checkVoltooid();
