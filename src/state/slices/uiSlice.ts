@@ -3,7 +3,9 @@ import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
 import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
-import { versionGuarded } from '../versionGuard';
+import { clearUnguardedDocumentMarkers, versionGuarded } from '../versionGuard';
+import { clearKnownTargetFingerprint } from '../projectPatch';
+import { clampViewZoom } from '../viewArrangement';
 import { detectSystemPrefersDark } from '@/utils/theme';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
 import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
@@ -351,13 +353,8 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat)) s.knownTargetFingerprint = null;
-        for (const document of s.documents) {
-          const format = document.id === s.activeDocumentId ? s.fileFormat : document.payload?.fileFormat ?? 'ifc';
-          if (versionGuarded(flags, format)) continue;
-          if (document.payload) document.payload.knownTargetFingerprint = null;
-          delete document.changedOnDisk;
-        }
+        if (!versionGuarded(flags, s.fileFormat)) clearKnownTargetFingerprint(s);
+        clearUnguardedDocumentMarkers(s, flags);
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';
       Object.assign(s.ui, updates);
@@ -367,7 +364,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
         s.ui.pendingHelpSection = null;
       }
       const max = maxGanttZoom(s.ui.enableQuarterHourZoom);
-      if (s.view.zoom > max) s.view.zoom = max;
+      clampViewZoom(s, max);
     }),
 
   // Presentation mode: ui-flag + echte Fullscreen-API. De fullscreenchange-listener

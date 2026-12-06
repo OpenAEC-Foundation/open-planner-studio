@@ -46,6 +46,8 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
+import { setPendingFormatNotice } from '../../uiFields';
+import { applyActivationResults } from '../../documentActivation';
 import { bomMark, computeForDocument, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
@@ -588,7 +590,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
   const offerFormatNotice = (name: string, text: string | undefined) => {
     const kind = formatNoticeToShow(name, text, get().ui.formatNoticeHidden);
-    if (kind) set((s) => { s.ui.pendingFormatNotice = kind; });
+    if (kind) set((s) => { setPendingFormatNotice(s, kind); });
   };
 
   return {
@@ -704,10 +706,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         }
         hydratePayload(s, activation.payload);
         if (conversion) recordMinuteModelTransition(s, conversion);
-        s.viewRows = [...activation.viewRows];
-        s.resourceLoadResult = activation.resourceLoadResult;
-        s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
-        s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
+        applyActivationResults(s, activation);
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
