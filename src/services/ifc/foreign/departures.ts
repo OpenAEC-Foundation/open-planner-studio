@@ -8,61 +8,51 @@ export interface PlanningChange {
   readonly stepIds: Readonly<Record<string, number>>;
   readonly before: WriteIFCInput;
   readonly after: WriteIFCInput;
+  readonly byRank?: true;
 }
-
-export interface OwnBetween { readonly after: number; readonly before: number }
 
 export type Departure = {
   readonly leave: ReadonlySet<number>;
-  readonly ownBetween?: OwnBetween;
   readonly ownSkip?: ReadonlyMap<number, ReadonlySet<number>>;
 } | { readonly unknown: string };
 
+export interface Departures {
+  (relation: number): Departure;
+  readonly ownSlot: (taskId: string) => number | undefined;
+}
+
 type DepartureClasses = Pick<Classification, 'classes'> & { readonly selection: Pick<Classification['selection'], 'inD'> };
-type ProcessPlan = {
-  readonly away: ReadonlySet<number>;
-  readonly ownBetween?: OwnBetween;
-  readonly ownSkip?: ReadonlyMap<number, ReadonlySet<number>>;
-} | { readonly unknown: string };
 
 const NOTHING: Departure = { leave: new Set() };
 const NESTS = 'IFCRELNESTS', PROCESS = 'IFCRELASSIGNSTOPROCESS', CONTROL = 'IFCRELASSIGNSTOCONTROL';
 const STRUCTURAL: ReadonlySet<string> = new Set([NESTS, 'IFCRELAGGREGATES', CONTROL, PROCESS, 'IFCRELDECLARES']);
 
 interface DomainObject { readonly kind: string; readonly id: string }
+interface Row { readonly id: string; readonly resource: string }
 
 function planningView(input: WriteIFCInput) {
   const d = planningIdentityInput(input);
   const tasks = new Map(d.tasks.map(t => [t.id, t])), resources = new Map(d.resources.map(r => [r.id, r]));
-  const assigned = new Map<string, string[]>();
+  const rows = new Map<string, Row[]>();
   for (const a of d.assignments) {
-    const list = assigned.get(a.taskId);
-    if (list) list.push(a.resourceId); else assigned.set(a.taskId, [a.resourceId]);
+    if (!tasks.has(a.taskId) || !resources.has(a.resourceId)) continue;
+    const list = rows.get(a.taskId), row = { id: a.id, resource: a.resourceId };
+    if (list) list.push(row); else rows.set(a.taskId, [row]);
   }
   const has = (o: DomainObject) => (o.kind === 'task' ? tasks.has(o.id) : o.kind === 'res' ? resources.has(o.id) : true);
   return {
     has,
     parent: (o: DomainObject) => (o.kind === 'task' ? tasks.get(o.id)?.parentId : resources.get(o.id)?.parentId) ?? null,
     children: (id: string) => tasks.get(id)?.childIds ?? [],
-    assigned: (id: string) => assigned.get(id) ?? [],
+    rows: (id: string): readonly Row[] => rows.get(id) ?? [],
+    order: [...rows.keys()],
     calendar: (o: DomainObject) => (o.kind === 'task' ? tasks.get(o.id)?.calendarId : resources.get(o.id)?.calendarId) ?? d.calendar.id,
   };
 }
 
-const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+type View = ReturnType<typeof planningView>;
 
-function keptHead(order: readonly string[], stay: readonly string[]): ReadonlySet<string> {
-  const at = new Map(stay.map((id, k) => [id, k]));
-  const kept = new Set<string>();
-  let last = -1;
-  for (const id of order) {
-    const k = at.get(id);
-    if (k === undefined || k <= last) break;
-    kept.add(id);
-    last = k;
-  }
-  return kept;
-}
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 function keptTail(order: readonly string[], stay: readonly string[]): ReadonlySet<string> {
   const at = new Map(stay.map((id, k) => [id, k]));
@@ -77,9 +67,36 @@ function keptTail(order: readonly string[], stay: readonly string[]): ReadonlySe
   return kept;
 }
 
-export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: PlanningChange | undefined): (relation: number) => Departure {
-  if (!planning) return () => NOTHING;
-  const inD = cls.selection.inD;
+function rowMatcher(was: View, now: View, byRank: boolean): (task: string) => ReadonlyMap<string, string> {
+  const cache = new Map<string, Map<string, string>>();
+  return (task) => {
+    let match = cache.get(task);
+    if (match) return match;
+    match = new Map();
+    const before = was.rows(task), after = now.rows(task);
+    if (!byRank) {
+      const kept = new Map(after.map(r => [r.id, r.resource]));
+      for (const r of before) if (kept.get(r.id) === r.resource) match.set(r.id, r.id);
+    } else if (same(before.map(r => r.resource), after.map(r => r.resource))) {
+      before.forEach((r, i) => match!.set(r.id, after[i].id));
+    } else {
+      const only = (rows: readonly Row[]) => {
+        const count = new Map<string, Row[]>();
+        for (const r of rows) count.set(r.resource, [...(count.get(r.resource) ?? []), r]);
+        return count;
+      };
+      const was1 = only(before), now1 = only(after);
+      for (const [resource, list] of was1) {
+        const other = now1.get(resource);
+        if (list.length === 1 && other?.length === 1) match.set(list[0].id, other[0].id);
+      }
+    }
+    cache.set(task, match);
+    return match;
+  };
+}
+
+function planningContext(planning: PlanningChange) {
   const ids = planningIdentities(planning.before);
   const objects = new Map<number, DomainObject>();
   for (const [seed, stepId] of Object.entries(planning.stepIds)) {
@@ -88,83 +105,187 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     objects.set(stepId, { kind, id: kind === 'res' ? ids.resource.get(raw) ?? raw : kind === 'cal' ? ids.calendar.get(raw) ?? raw : raw });
   }
   const was = planningView(planning.before), now = planningView(planning.after);
+  const matched = rowMatcher(was, now, planning.byRank === true);
+  const beforeIds = new Map<string, Map<string, string[]>>();
+  const beforeIdsOf = (task: string) => {
+    let byResource = beforeIds.get(task);
+    if (!byResource) {
+      beforeIds.set(task, byResource = new Map());
+      for (const r of was.rows(task)) byResource.set(r.resource, [...(byResource.get(r.resource) ?? []), r.id]);
+    }
+    return byResource;
+  };
+  return { objects, was, now, matched, beforeIdsOf };
+}
+
+type Context = ReturnType<typeof planningContext>;
+
+interface HeldMember { readonly chunk: number; readonly after: string | undefined }
+interface HeldRelation { readonly relation: number; readonly members: readonly HeldMember[] }
+interface TaskSource { readonly task: string; readonly kept: readonly HeldRelation[]; readonly unknown?: string }
+
+function processRelationsOf(index: StepIndex, task: number): number[] {
+  const roles = relationRoles(PROCESS)!;
+  const out: number[] = [];
+  for (let k = index.inStart(task); k < index.inEnd(task); k++) {
+    const r = index.inSource(k);
+    if (index.inArg(k) === roles.relating && index.type(r) === PROCESS) out.push(r);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk: number, task: string): TaskSource | undefined {
+  const roles = relationRoles(PROCESS)!;
+  const relations = processRelationsOf(index, chunk);
+  if (relations.every(r => cls.classes[r] === 1)) return undefined;
+  const inD = cls.selection.inD, byResource = ctx.beforeIdsOf(task), match = ctx.matched(task);
+  const seen = new Map<string, number>(), kept: HeldRelation[] = [];
+  let unknown: string | undefined;
+  for (const r of relations) {
+    const held = cls.classes[r] !== 1, members: HeldMember[] = [];
+    for (const m of index.refsAt(r, roles.related)) {
+      if (m < 0 || inD[m] !== 1) continue;
+      const o = ctx.objects.get(Number(index.id(m)));
+      if (!o) continue;
+      if (o.kind !== 'res') {
+        if (held && ctx.now.has(o)) unknown = 'een D-lid is geen resource van de planning';
+        continue;
+      }
+      const rank = seen.get(o.id) ?? 0;
+      seen.set(o.id, rank + 1);
+      if (!held || !ctx.now.has(o)) continue;
+      const before = byResource.get(o.id)?.[rank];
+      members.push({ chunk: m, after: before === undefined ? undefined : match.get(before) });
+    }
+    if (members.length > 0) kept.push({ relation: r, members });
+  }
+  if (kept.length === 0) return undefined;
+  return { task, kept, ...(unknown ? { unknown } : {}) };
+}
+
+interface Owner { readonly j: number; readonly k: number }
+const lexLess = (x: Owner, y: Owner) => x.j < y.j || (x.j === y.j && x.k < y.k);
+
+function bestSplit(owners: readonly (Owner | undefined)[], at: (j: number) => number): { a: number; b: number; first: number | undefined } {
+  const n = owners.length;
+  let p = 0;
+  while (p < n && owners[p] && (p === 0 || lexLess(owners[p - 1]!, owners[p]!))) p++;
+  let q = n;
+  while (q > 0 && owners[q - 1] && (q === n || lexLess(owners[q - 1]!, owners[q]!))) q--;
+  let best = { a: 0, b: n, first: undefined as number | undefined, score: 0 };
+  for (let a = 0; a <= p; a++) {
+    for (let b = Math.max(a, q); b <= n; b++) {
+      if (a === b ? a > 0 && a < n && !lexLess(owners[a - 1]!, owners[a]!) : a > 0 && b < n && owners[a - 1]!.j >= owners[b]!.j) continue;
+      const score = n - (b - a);
+      const first = a > 0 || (a === b && n > 0) ? at(owners[0]!.j) : undefined;
+      const lower = (x: number | undefined, y: number | undefined) => (x ?? -Infinity) < (y ?? -Infinity);
+      if (score > best.score || (score === best.score && (lower(first, best.first) || (first === best.first && a > best.a)))) best = { a, b, first, score };
+    }
+  }
+  return best;
+}
+
+interface TaskPlan {
+  readonly stay: ReadonlySet<string>;
+  readonly ownSkip: ReadonlyMap<number, ReadonlySet<number>>;
+  readonly unknown?: string;
+}
+
+interface Placement { readonly task: string; readonly own: boolean; readonly first: number | undefined; readonly after: number; readonly before: number }
+
+function assignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context) {
+  const sources = new Map<string, TaskSource>();
+  for (const [step, o] of ctx.objects) {
+    if (o.kind !== 'task') continue;
+    const chunk = index.chunkOf(step);
+    if (chunk < 0 || cls.selection.inD[chunk] !== 1) continue;
+    const found = taskSource(index, cls, ctx, chunk, o.id);
+    if (found) sources.set(found.task, found);
+  }
+  const plans = new Map<string, TaskPlan>(), slots = new Map<string, number>();
+  if (sources.size === 0) return { sources, plans, slots: undefined };
+  const placements: Placement[] = [];
+  const unchanged = (task: string) => ctx.matched(task).size === ctx.was.rows(task).length
+    && same(ctx.was.rows(task).map(r => ctx.matched(task).get(r.id)!), ctx.now.rows(task).map(r => r.id));
+  let reached = -Infinity;
+  for (const task of ctx.now.order) {
+    const rows = ctx.now.rows(task), source = sources.get(task);
+    if (!source || source.unknown) {
+      placements.push({ task, own: true, first: undefined, after: -Infinity, before: Infinity });
+      continue;
+    }
+    const at = (j: number) => source.kept[j].relation;
+    const ownersFrom = (from: number) => {
+      const owners = new Map<string, Owner>();
+      source.kept.forEach((held, j) => {
+        if (held.relation <= from) return;
+        held.members.forEach((m, k) => { if (m.after !== undefined) owners.set(m.after, { j, k }); });
+      });
+      return rows.map(r => owners.get(r.id));
+    };
+    if (unchanged(task)) {
+      const all = ownersFrom(-Infinity), whole = bestSplit(all, at);
+      if (whole.a + rows.length - whole.b < all.filter(o => o !== undefined).length) {
+        plans.set(task, { stay: new Set(), ownSkip: new Map(), unknown: 'één eigen relatie kan de volgorde van de toewijzingen uit de bron niet nadoen' });
+        placements.push({ task, own: true, first: undefined, after: -Infinity, before: Infinity });
+        continue;
+      }
+    }
+    const list = ownersFrom(reached);
+    const { a, b, first } = bestSplit(list, at);
+    const stay = new Set([...rows.slice(0, a), ...rows.slice(b)].map(r => r.id));
+    const resourceStep = new Map<string, number>();
+    for (const held of source.kept) for (const m of held.members) if (m.after !== undefined) resourceStep.set(m.after, Number(index.id(m.chunk)));
+    const ownSkip = new Map<number, Set<number>>(), seen = new Map<string, number>();
+    for (const r of rows) {
+      const rank = seen.get(r.resource) ?? 0;
+      seen.set(r.resource, rank + 1);
+      if (!stay.has(r.id)) continue;
+      const step = resourceStep.get(r.id)!;
+      const set = ownSkip.get(step);
+      if (set) set.add(rank); else ownSkip.set(step, new Set([rank]));
+    }
+    plans.set(task, { stay, ownSkip });
+    placements.push({ task, own: a < b, first,
+      after: a > 0 && a < b ? at(list[a - 1]!.j) : -Infinity, before: a < b && b < rows.length ? at(list[b]!.j) : Infinity });
+    if (first !== undefined) reached = first;
+  }
+  for (const source of sources.values()) if (!plans.has(source.task)) plans.set(source.task, source.unknown ? { stay: new Set(), ownSkip: new Map(), unknown: source.unknown } : { stay: new Set(), ownSkip: new Map() });
+  let insertAt = -1;
+  for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
+  if (insertAt < 0) insertAt = index.count - 1;
+  const block = insertAt - 0.5;
+  const limit: number[] = new Array(placements.length + 1).fill(Infinity);
+  for (let g = placements.length - 1; g >= 0; g--) {
+    const p = placements[g];
+    limit[g] = Math.min(limit[g + 1], p.first !== undefined ? p.first : p.own ? p.before : Infinity);
+  }
+  let previous = -Infinity;
+  placements.forEach((p, g) => {
+    if (p.first !== undefined) {
+      if (p.own) slots.set(p.task, block > p.after && block < p.before ? block : p.after + 0.5);
+      previous = p.first;
+      return;
+    }
+    if (!p.own) return;
+    const upper = Math.min(p.before, limit[g + 1]);
+    const slot = block > previous && block < upper ? block : previous === -Infinity ? upper - 0.5 : Math.floor(previous) + 0.5;
+    slots.set(p.task, slot);
+    previous = slot;
+  });
+  return { sources, plans, slots };
+}
+
+export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: PlanningChange | undefined): Departures {
+  if (!planning) return Object.assign(() => NOTHING, { ownSlot: () => undefined });
+  const inD = cls.selection.inD;
+  const ctx = planningContext(planning);
+  const { objects, was, now } = ctx;
+  let plan: ReturnType<typeof assignmentPlan> | undefined;
+  const planned = () => (plan ??= assignmentPlan(index, cls, ctx));
   const objectOf = (chunk: number) => objects.get(Number(index.id(chunk)));
   const leave = (chunks: readonly number[]): Departure => ({ leave: new Set(chunks.map(c => Number(index.id(c)))) });
-  const processRoles = relationRoles(PROCESS)!;
-  const processPlans = new Map<number, ProcessPlan>();
-  const processMembers = (relation: number) => index.refsAt(relation, processRoles.related)
-    .filter(m => inD[m] === 1)
-    .flatMap((m) => { const o = objectOf(m); return o !== undefined && now.has(o) ? [{ chunk: m, object: o }] : []; });
-  function processPlan(relating: number, task: string): ProcessPlan {
-    const relations = new Set<number>(), own = new Set<number>();
-    for (let k = index.inStart(relating); k < index.inEnd(relating); k++) {
-      const r = index.inSource(k);
-      if (index.inArg(k) === processRoles.relating && index.type(r) === PROCESS) (cls.classes[r] === 1 ? own : relations).add(r);
-    }
-    const kept = [...relations].sort((a, b) => a - b).map(r => ({ relation: r, group: processMembers(r) })).filter(k => k.group.length > 0);
-    const groups = kept.map(k => k.group);
-    if (groups.some(g => g.some(m => m.object.kind !== 'res'))) return { unknown: 'een D-lid is geen resource van de planning' };
-    const before = was.assigned(task), after = now.assigned(task);
-    if (same(before, after)) return unchangedPlace(kept, [...own].sort((a, b) => a - b), after);
-    const count = (list: readonly string[], id: string) => list.filter(x => x === id).length;
-    const stays: (typeof groups)[number][] = [];
-    const away = new Set<number>();
-    for (const group of groups) {
-      const resources = group.map(m => m.object.id);
-      if (new Set(resources).size !== resources.length) return { unknown: 'dezelfde resource staat meer dan eens in de relatie' };
-      const stay = group.filter(m => count(before, m.object.id) === count(after, m.object.id));
-      if (stay.some(m => count(after, m.object.id) !== 1)) return { unknown: 'een resource staat bij deze taak in meer dan één toewijzing' };
-      for (const m of group) if (!stay.includes(m)) away.add(m.chunk);
-      stays.push(stay);
-    }
-    const tails = stays.map(stay => keptTail(after, stay.map(m => m.object.id)));
-    const head = keptHead(after, stays.flat().map(m => m.object.id));
-    const last = head.size > tails.reduce((n, t) => n + t.size, 0);
-    stays.forEach((stay, k) => { for (const m of stay) if (!(last ? head : tails[k]).has(m.object.id)) away.add(m.chunk); });
-    const holding = kept.filter((_, k) => stays[k].some(m => (last ? head : tails[k]).has(m.object.id)));
-    if (holding.length === 0) return { away };
-    return { away, ownBetween: last ? { after: holding[holding.length - 1].relation, before: index.count } : { after: -1, before: holding[0].relation } };
-  }
-  function unchangedPlace(kept: readonly { relation: number; group: readonly { chunk: number; object: DomainObject }[] }[], own: readonly number[],
-    after: readonly string[]): ProcessPlan {
-    const keptAt = new Set(kept.map(k => k.relation));
-    const read = (relations: readonly { relation: number; ids: readonly string[] }[]) => {
-      const seen = new Map<string, number>(), ids: string[] = [], ranks: number[] = [], held: [string, number][] = [];
-      for (const r of relations) for (const id of r.ids) {
-        const rank = seen.get(id) ?? 0;
-        seen.set(id, rank + 1);
-        ids.push(id);
-        if (keptAt.has(r.relation)) { ranks.push(rank); held.push([id, rank]); }
-      }
-      return { ids, ranks, held };
-    };
-    const asRead = kept.map(k => ({ relation: k.relation, ids: k.group.map(m => m.object.id) }));
-    const source = read([...asRead, ...own.map(r => ({ relation: r, ids: processMembers(r).map(m => m.object.id) }))]
-      .sort((a, b) => a.relation - b.relation));
-    const skip = new Map<string, Set<number>>();
-    for (const [id, rank] of source.held) {
-      const set = skip.get(id);
-      if (set) set.add(rank); else skip.set(id, new Set([rank]));
-    }
-    const seen = new Map<string, number>();
-    const ownIds = after.filter((id) => {
-      const rank = seen.get(id) ?? 0;
-      seen.set(id, rank + 1);
-      return !skip.get(id)?.has(rank);
-    });
-    const fits = (p: number) => {
-      const out = read([...asRead.slice(0, p), { relation: -1, ids: ownIds }, ...asRead.slice(p)]);
-      return same(out.ids, after) && out.ranks.every((rank, i) => rank === source.ranks[i]);
-    };
-    const at = own.length === 0 ? 0 : kept.filter(k => k.relation < own[0]).length;
-    const p = [at, ...kept.map((_, j) => j), kept.length].find(fits);
-    if (p === undefined) return { unknown: 'de volgorde van de toewijzingen na herlezen zou anders zijn' };
-    const stepOf = new Map(kept.flatMap(k => k.group.map(m => [m.object.id, Number(index.id(m.chunk))] as const)));
-    const ownSkip = new Map([...skip].map(([id, ranks]) => [stepOf.get(id)!, ranks] as const));
-    const ownBetween = { after: p > 0 ? kept[p - 1].relation : -1, before: p < kept.length ? kept[p].relation : index.count };
-    return { away: new Set(), ownSkip, ownBetween };
-  }
-  return relation => {
+  const departure = (relation: number): Departure => {
     const type = index.type(relation);
     const roles = relationRoles(type);
     if (!roles || !STRUCTURAL.has(type)) return NOTHING;
@@ -191,15 +312,22 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     }
     if (type === PROCESS && relatingType === 'IFCTASK' && owner?.kind === 'task') {
       if (present.some(o => o.kind !== 'res')) return { unknown: 'een D-lid is geen resource van de planning' };
-      let plan = processPlans.get(relating);
-      if (!plan) processPlans.set(relating, plan = processPlan(relating, owner.id));
-      if ('unknown' in plan) return plan;
-      const away = members.filter(m => plan.away.has(m));
-      return { leave: new Set(away.map(c => Number(index.id(c)))),
-        ...(plan.ownBetween ? { ownBetween: plan.ownBetween } : {}), ...(plan.ownSkip ? { ownSkip: plan.ownSkip } : {}) };
+      const taskPlan = planned().plans.get(owner.id);
+      if (!taskPlan) return NOTHING;
+      if (taskPlan.unknown) return { unknown: taskPlan.unknown };
+      const held = planned().sources.get(owner.id)?.kept.find(k => k.relation === relation);
+      if (!held) return { leave: new Set(), ownSkip: taskPlan.ownSkip };
+      const fate = new Map<number, boolean>();
+      for (const m of held.members) {
+        const stays = m.after !== undefined && taskPlan.stay.has(m.after);
+        if (fate.has(m.chunk) && fate.get(m.chunk) !== stays) return { unknown: 'dezelfde resource staat meer dan eens in de relatie en niet elk voorkomen blijft' };
+        fate.set(m.chunk, stays);
+      }
+      return { leave: new Set([...fate].filter(([, stays]) => !stays).map(([chunk]) => Number(index.id(chunk)))), ownSkip: taskPlan.ownSkip };
     }
     return { unknown: `deze vorm kan pas in fase 2 (relating ${relatingType})` };
   };
+  return Object.assign(departure, { ownSlot: (taskId: string) => planned().slots?.get(taskId) });
 }
 
 export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepIds: PlanningChange['stepIds'], read: WriteIFCInput): (relation: number) => Departure {
@@ -211,50 +339,55 @@ export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepId
   };
 }
 
-function heldRanks(index: StepIndex, task: number, resources: ReadonlySet<number>, held: (relation: number) => boolean):
-  Map<number, Map<number, number[]>> {
-  const roles = relationRoles(PROCESS)!;
-  const seen = new Map<number, number>(), out = new Map<number, Map<number, number[]>>();
-  for (let k = index.inStart(task); k < index.inEnd(task); k++) {
-    const relation = index.inSource(k);
-    if (index.inArg(k) !== roles.relating || index.type(relation) !== PROCESS) continue;
-    const id = Number(index.id(relation));
-    const ranks = held(relation) ? new Map<number, number[]>() : undefined;
-    if (ranks) out.set(id, ranks);
-    for (const member of index.refsAt(relation, roles.related)) {
-      const resource = Number(index.id(member));
-      if (!resources.has(resource)) continue;
-      const rank = seen.get(resource) ?? 0;
-      seen.set(resource, rank + 1);
-      if (!ranks) continue;
-      const list = ranks.get(resource);
-      if (list) list.push(rank); else ranks.set(resource, [rank]);
-    }
-  }
-  return out;
-}
-
 export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick<Classification, 'classes'>, output: StepIndex,
-  stepIds: PlanningChange['stepIds']): string[] {
-  const tasks = new Set<number>(), resources = new Set<number>();
-  for (const [seed, id] of Object.entries(stepIds)) {
-    if (seed.startsWith('task:')) tasks.add(id);
-    else if (seed.startsWith('res:')) resources.add(id);
-  }
+  planning: PlanningChange): string[] {
+  const roles = relationRoles(PROCESS)!;
+  const ctx = planningContext(planning);
   const problems: string[] = [];
-  for (const task of tasks) {
-    const before = source.chunkOf(task);
-    if (before < 0) continue;
-    const kept = heldRanks(source, before, resources, relation => sourceClasses.classes[relation] !== 1);
-    if (kept.size === 0) continue;
-    const after = output.chunkOf(task);
-    if (after < 0) continue;
-    for (const [relation, ranks] of heldRanks(output, after, resources, relation => kept.has(Number(output.id(relation))))) {
-      const was = kept.get(relation)!;
-      for (const [resource, list] of ranks) {
-        const old = was.get(resource) ?? [];
-        if (old.length === list.length && old.every((rank, i) => rank === list[i])) continue;
-        problems.push(`#${relation} van taak #${task} bindt resource #${resource} na opslaan aan voorkomen ${list.join(',')} in plaats van ${old.join(',') || 'geen'}`);
+  for (const [step, o] of ctx.objects) {
+    if (o.kind !== 'task') continue;
+    const before = source.chunkOf(step), after = output.chunkOf(step);
+    if (before < 0 || after < 0) continue;
+    const byResource = ctx.beforeIdsOf(o.id), match = ctx.matched(o.id);
+    const expected = new Map<number, Map<string, (string | undefined)[]>>();
+    const seen = new Map<string, number>();
+    for (const r of processRelationsOf(source, before)) {
+      const held = sourceClasses.classes[r] !== 1 ? new Map<string, (string | undefined)[]>() : undefined;
+      for (const m of source.refsAt(r, roles.related)) {
+        const res = m >= 0 ? ctx.objects.get(Number(source.id(m))) : undefined;
+        if (res?.kind !== 'res') continue;
+        const rank = seen.get(res.id) ?? 0;
+        seen.set(res.id, rank + 1);
+        if (!held) continue;
+        const id = byResource.get(res.id)?.[rank];
+        held.set(res.id, [...(held.get(res.id) ?? []), id === undefined ? undefined : match.get(id)]);
+      }
+      if (held?.size) expected.set(Number(source.id(r)), held);
+    }
+    if (expected.size === 0) continue;
+    const rows = ctx.now.rows(o.id);
+    const nowSeen = new Map<string, number>();
+    for (const r of processRelationsOf(output, after)) {
+      const relation = Number(output.id(r));
+      const held = expected.get(relation), found = new Map<string, (string | undefined)[]>();
+      for (const m of output.refsAt(r, roles.related)) {
+        const res = m >= 0 ? ctx.objects.get(Number(output.id(m))) : undefined;
+        if (res?.kind !== 'res') continue;
+        const rank = nowSeen.get(res.id) ?? 0;
+        nowSeen.set(res.id, rank + 1);
+        if (held) found.set(res.id, [...(found.get(res.id) ?? []), rows.filter(x => x.resource === res.id)[rank]?.id]);
+      }
+      if (!held) continue;
+      for (const [resource, list] of found) {
+        const allowed = held.get(resource) ?? [];
+        let k = 0;
+        const fits = list.every(id => {
+          while (k < allowed.length && (allowed[k] === undefined || allowed[k] !== id)) k++;
+          return k++ < allowed.length;
+        });
+        if (fits) continue;
+        const label = (ids: readonly (string | undefined)[]) => ids.map(id => id ?? 'geen').join(',') || 'geen';
+        problems.push(`#${relation} van taak #${step} bindt resource ${resource} na opslaan aan toewijzing ${label(list)} in plaats van ${label(allowed)}`);
       }
     }
   }

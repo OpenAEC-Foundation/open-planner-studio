@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { classify } from '@/services/ifc/foreign/classify';
 import { assignmentBindingProblems } from '@/services/ifc/foreign/departures';
-import { checkMergeOutput, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { checkMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import type { AppState } from '@/state/appStoreFactory';
 import type { ResourceAssignment } from '@/types/resource';
@@ -415,7 +415,7 @@ function boundEntries(bytes: Uint8Array, relations: readonly number[]): Record<s
       { name: 'alleen de omschrijving van Set up site gewijzigd', edit: (s) => { s.updateTask(taskId(s, 'Set up site'), { description: 'Hekken en keet plaatsen' }); } },
       { name: 'op het dak de eerste Carpenters vervangen door Bricklayers', edit: replaced(roof, 'Carpenters', 'Bricklayers') },
       { name: 'op het dak de eerste Carpenters gewist', edit: replaced(roof, 'Carpenters') },
-      { name: 'op het dak Bricklayers erbij', edit: (s) => { s.assignResource(taskId(s, roof), resourceId(s, 'Bricklayers'), 1); }, refused: ['gemengde-relatie'] },
+      { name: 'op het dak Bricklayers erbij', edit: (s) => { s.assignResource(taskId(s, roof), resourceId(s, 'Bricklayers'), 1); } },
       { name: `op ${other.task} ${other.resource} vervangen door Painters`, edit: replaced(other.task, other.resource, 'Painters') },
       { name: `op ${other.task} ${other.resource} gewist`, edit: replaced(other.task, other.resource) },
       { name: `op ${other.task} Painters erbij`, edit: (s) => { s.assignResource(taskId(s, other.task), resourceId(s, 'Painters'), 1); } },
@@ -545,7 +545,8 @@ async function writtenWith(label: string, source: Uint8Array, edit: (s: AppState
       from >= 0 && tail.length > 1 && shifted.indexOf(tail[0]) > shifted.indexOf(lineIn(shifted, 9004)!), true);
     const source = opened.ifcSource!;
     const index = scanForeignStep(source.bytes);
-    const problems = (bytes: string) => assignmentBindingProblems(index, classify(index), scanForeignStep(new TextEncoder().encode(bytes)), source.stepIds);
+    const problems = (bytes: string) => assignmentBindingProblems(index, classify(index), scanForeignStep(new TextEncoder().encode(bytes)),
+      { stepIds: source.stepIds, before: source.opened!, after: edited });
     eq(`${label}: de bindingscontrole aanvaardt de uitvoer van de merge`, problems(written), []);
     const found = problems(shifted);
     eq(`${label}: de bindingscontrole noemt #9001 in de verschoven uitvoer`, found.length > 0 && found.every(p => p.startsWith('#9001 ')), true);
@@ -575,6 +576,308 @@ async function writtenWith(label: string, source: Uint8Array, edit: (s: AppState
   const result = await tryMerge(edited, o.ifcSource!);
   eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.kinds, 'geschreven');
   if (result.ok) eq(`${label}: na opslaan en heropenen dezelfde volgorde`, shown(await openForeign(result.bytes)), shown(edited));
+}
+
+function epmWith(replace: readonly (readonly [string, string])[], front: readonly string[] = [], end: readonly string[] = []): Uint8Array {
+  let text = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  for (const [from, to] of replace) {
+    if (!text.includes(from)) throw new Error(`eigen-plus-model.ifc: ${from.slice(0, 5)} is veranderd`);
+    text = text.replace(from, to);
+  }
+  if (front.length) text = text.replace(/^DATA;$/m, ['DATA;', ...front].join('\n'));
+  if (end.length) text = text.replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [...end, `ENDSEC;${tail}`].join('\n'));
+  return new TextEncoder().encode(text);
+}
+
+function bonsaiWith(end: readonly string[]): Uint8Array {
+  const B4D = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8');
+  return new TextEncoder().encode(B4D.replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [...end, `ENDSEC;${tail}`].join('\n')));
+}
+
+const WAND_B = "#9100=IFCRELASSIGNSTOPROCESS('0Rv1620BonsaiWandB0001',#119,$,$,(#118,#61),$,#108,$);";
+const MIXED_150: readonly [string, string] = ["#150=IFCRELASSIGNSTOPROCESS('0w6XCAzuS7w$xlYl_2Jydq',#6,$,$,(#113),$,#75,$);",
+  "#150=IFCRELASSIGNSTOPROCESS('0Rv1620MixedTiling0001',#6,$,$,(#113,#354),$,#75,$);"];
+const MIXED_151: readonly [string, string] = ["#151=IFCRELASSIGNSTOPROCESS('2WL3GjdWAW4CZCtpKa7gjC',#6,$,$,(#114),$,#77,$);",
+  "#151=IFCRELASSIGNSTOPROCESS('0Rv1620MixedPainting01',#6,$,$,(#114,#354),$,#77,$);"];
+const VOLG = 'merge-route (flag aan), vervolg op #1620';
+
+await writtenWith(`${VOLG}, punt 1, bonsai-4d.ifc met #9100 van Wand B: op Wand A Metselploeg gewist, weer toegewezen en een nieuwe ploeg erbij`,
+  bonsaiWith([WAND_B]), (s) => {
+    const wandA = taskId(s, 'Wand A bouwen');
+    s.unassignResource(assignmentOf(s, 'Wand A bouwen', 'Metselploeg').id);
+    s.assignResource(wandA, resourceId(s, 'Metselploeg'), 1);
+    s.assignResource(wandA, s.addResource({ name: 'Nieuwe ploeg', ...LABOR }), 1);
+  }, [9100], ['Wand A bouwen', 'Wand B bouwen']);
+
+await writtenWith(`${VOLG}, punt 2, bonsai-4d.ifc met #9100 van Wand B: op Wand A Metselploeg gewist en weer toegewezen`,
+  bonsaiWith([WAND_B]), (s) => {
+    s.unassignResource(assignmentOf(s, 'Wand A bouwen', 'Metselploeg').id);
+    s.assignResource(taskId(s, 'Wand A bouwen'), resourceId(s, 'Metselploeg'), 1);
+  }, [9100], ['Wand A bouwen', 'Wand B bouwen']);
+
+await writtenWith(`${VOLG}, punt 2, eigen-plus-model.ifc met #150 en #151 gemengd: Tilers van Tiling naar Painting en terug`,
+  epmWith([MIXED_150, MIXED_151]), (s) => {
+    const tilers = assignmentOf(s, 'Tiling', 'Tilers').id;
+    s.moveAssignment(tilers, taskId(s, 'Painting'));
+    s.moveAssignment(tilers, taskId(s, 'Tiling'));
+  }, [151], ['Tiling', 'Painting']);
+
+{
+  const label = `${VOLG}, punt 5, eigen-plus-model.ifc met #9201 van Tiling en #9202 van Painting gemengd vóór het eigen blok: Tilers naar Painting en terug, opslaan, twee keer Ctrl+Z, opslaan`;
+  const source = epmWith([
+    ["#150=IFCRELASSIGNSTOPROCESS('0w6XCAzuS7w$xlYl_2Jydq',#6,$,$,(#113),$,#75,$);\n", ''],
+    ["#151=IFCRELASSIGNSTOPROCESS('2WL3GjdWAW4CZCtpKa7gjC',#6,$,$,(#114),$,#77,$);\n", ''],
+  ], [
+    "#9201=IFCRELASSIGNSTOPROCESS('0Rv1620FrontTiling0001',#6,$,$,(#113,#354),$,#75,$);",
+    "#9202=IFCRELASSIGNSTOPROCESS('0Rv1620FrontPainting01',#6,$,$,(#114,#354),$,#77,$);",
+  ]);
+  const session = await openInStore(source);
+  const st = () => session.store.getState();
+  const save = async (step: string) => {
+    const { ifcSource, ...d } = session.snapshot(session.store);
+    const result = await tryMerge(d as Domain, ifcSource!);
+    eq(`${label}, ${step}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+    if (!result.ok) return undefined;
+    const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+    session.store.setState((x) => { x.ifcSource = prepared.source as never; });
+    const reopened = await openForeign(prepared.bytes);
+    for (const name of ['Tiling', 'Painting']) eq(`${label}, ${step}: na heropenen ${name} met dezelfde toewijzingen`, unitsOf(reopened, name), unitsOf(d as Domain, name));
+    eq(`${label}, ${step}: na heropenen dezelfde volgorde van de taken`, shown(reopened), shown(d as Domain));
+    return new TextDecoder().decode(prepared.bytes);
+  };
+  const tilers = assignmentOf(st(), 'Tiling', 'Tilers').id;
+  st().moveAssignment(tilers, taskId(st(), 'Painting'));
+  st().moveAssignment(tilers, taskId(st(), 'Tiling'));
+  await save('eerste opslag');
+  st().undo();
+  st().undo();
+  eq(`${label}: na twee keer Ctrl+Z staat Tilers weer vooraan`, st().assignments[0]?.id, tilers);
+  const written = await save('tweede opslag');
+  if (written) eq(`${label}: #9202 blijft bytegelijk met Painters`, lineIn(written, 9202), "#9202=IFCRELASSIGNSTOPROCESS('0Rv1620FrontPainting01',#6,$,$,(#114,#354),$,#77,$);");
+}
+
+{
+  const label = `${VOLG}, punt 4, ${SECOND}: de eerste Carpenters gewist en een nieuwe Carpenters toegevoegd (zoals een extensie het domein aanlevert)`;
+  const { opened, quantityUnits, KEPT9001, units } = await secondCarpenter(label, {}, ['Carpenters 2', 'Carpenters 0.5']);
+  const edited: Domain = cloneDomain(opened);
+  const roof = edited.tasks.find(t => t.name === 'Install roof structure')!.id;
+  const carpenters = edited.resources.find(r => r.name === 'Carpenters')!.id;
+  edited.assignments = [...edited.assignments.filter(a => !(a.taskId === roof && a.unitsPerDay === 2)),
+    { id: 'asgn-nieuwe-carpenters', taskId: roof, resourceId: carpenters, unitsPerDay: 1 }];
+  eq(`${label}: wat de planner ziet`, units(edited), ['Carpenters 0.5', 'Carpenters 1']);
+  const result = await tryMerge(edited, opened.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+  if (result.ok) {
+    eq(`${label}: #9001 blijft bytegelijk`, lineIn(new TextDecoder().decode(result.bytes), 9001), KEPT9001);
+    eq(`${label}: #9001 draagt nog de toewijzing van 0.5 per dag, niet de nieuwe`, quantityUnits(result.bytes), '0.5|UNIFORM');
+    eq(`${label}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, units(await openForeign(result.bytes)), ['Carpenters 0.5', 'Carpenters 1']);
+  }
+}
+
+{
+  const label = `${VOLG}, punt 4, ${SECOND}: Bricklayers erbij en daarna de eerste Carpenters gewist`;
+  const { opened, quantityUnits, KEPT9001, units } = await secondCarpenter(label, {}, ['Carpenters 2', 'Carpenters 0.5']);
+  const edited: Domain = await storeEdit(cloneDomain(opened), (s) => {
+    const roof = taskId(s, 'Install roof structure');
+    s.assignResource(roof, resourceId(s, 'Bricklayers'), 1);
+    s.unassignResource(s.assignments.find(a => a.taskId === roof && a.unitsPerDay === 2)!.id);
+  });
+  eq(`${label}: wat de planner ziet`, units(edited), ['Carpenters 0.5', 'Bricklayers 1']);
+  const result = await tryMerge(edited, opened.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+  if (result.ok) {
+    eq(`${label}: #9001 blijft bytegelijk`, lineIn(new TextDecoder().decode(result.bytes), 9001), KEPT9001);
+    eq(`${label}: #9001 draagt nog de toewijzing van 0.5 per dag`, quantityUnits(result.bytes), '0.5|UNIFORM');
+    eq(`${label}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, units(await openForeign(result.bytes)), ['Carpenters 0.5', 'Bricklayers 1']);
+  }
+}
+
+{
+  const label = `${VOLG}, punt 4, eigen-plus-model.ifc met #151 van Painting gemengd: Painters vervangen door een nieuwe Painters`;
+  const source = epmWith([MIXED_151]);
+  const o = await openForeign(source);
+  const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
+    s.unassignResource(assignmentOf(s, 'Painting', 'Painters').id);
+    s.assignResource(taskId(s, 'Painting'), resourceId(s, 'Painters'), 1);
+  });
+  const result = await tryMerge(edited, o.ifcSource!);
+  eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+  if (result.ok) {
+    eq(`${label}: de nieuwe toewijzing neemt #151 niet over: Painters staat niet meer in #151`, lineIn(new TextDecoder().decode(result.bytes), 151),
+      "#151=IFCRELASSIGNSTOPROCESS('0Rv1620MixedPainting01',#6,$,$,(#354),$,#77,$);");
+    eq(`${label}: na heropenen de nieuwe toewijzing`, unitsOf(await openForeign(result.bytes), 'Painting'), ['Painters 1']);
+    const index = scanForeignStep(source);
+    const sameBytes = assignmentBindingProblems(index, classify(index), index, { stepIds: o.ifcSource!.stepIds, before: o.ifcSource!.opened!, after: edited });
+    eq(`${label}: de bindingscontrole weigert de bron ongewijzigd als uitvoer, want #151 zou de nieuwe toewijzing dragen`,
+      sameBytes.length === 1 && sameBytes[0].startsWith('#151 '), true);
+    eq(`${label}: de bindingscontrole aanvaardt de bron ongewijzigd bij de planning van openen`,
+      assignmentBindingProblems(index, classify(index), index, { stepIds: o.ifcSource!.stepIds, before: o.ifcSource!.opened!, after: o.ifcSource!.opened! }), []);
+    let kinds: string[] = ['aanvaard'];
+    try { await checkMergeOutput(source, { ...edited, project: { ...edited.project, description: `${edited.project.description}.` } }, o.ifcSource!, undefined, []); } catch (e) {
+      kinds = e instanceof MergeNeedsPhase2Error ? [...new Set(e.cases.map(c => c.kind))] : [String(e)];
+    }
+    eq(`${label}: de volledige uitvoercontrole weigert de bron als uitvoer met een genoemde reden`, kinds.length > 0 && !kinds.includes('aanvaard'), true);
+  }
+}
+
+const ALLOWED_REFUSALS = [
+  'gemengde-relatie: één eigen relatie kan de volgorde van de toewijzingen uit de bron niet nadoen',
+  'gemengde-relatie: dezelfde resource staat meer dan eens in de relatie en niet elk voorkomen blijft',
+];
+
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FUZZ_SEED = 804, FUZZ_PER_SOURCE = 12;
+const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly number[] }[] = [
+  {
+    name: 'eigen-plus-model.ifc met #9005, #150, #9001 en #9004 bewaard',
+    kept: [9005, 150, 9001, 9004],
+    bytes: epmWith([
+      MIXED_150,
+      ["#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));", "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9003));"],
+      ["#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153));", "#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153,#9020));"],
+      ["#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#0',$,IFCTEXT('2|UNIFORM'),$);", "#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('2|UNIFORM'),$);"],
+      ["#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#159));", "#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#9021,#159));"],
+    ], ["#9005=IFCRELASSIGNSTOPROCESS('0Rv1620FuzzRoofing00001',#6,$,$,(#112,#354),$,#69,$);"], [
+      "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);",
+      '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);',
+      "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
+      "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);",
+      "#9020=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
+      "#9021=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#0',$,IFCTEXT('3|UNIFORM'),$);",
+    ]),
+  },
+  {
+    name: 'bonsai-4d.ifc met #9100 van Wand B en #9101 van Stucwerk',
+    kept: [120, 9100, 9101],
+    bytes: bonsaiWith([WAND_B, "#9101=IFCRELASSIGNSTOPROCESS('0Rv1620BonsaiStuc00001',#119,$,$,(#118,#30),$,#131,#121);"]),
+  },
+  {
+    name: 'eigen-plus-model.ifc met Carpenters drie keer op het dak (#146, #9006 en #9001) en #151 gemengd',
+    kept: [9005, 9006, 151, 9001, 9004],
+    bytes: epmWith([
+      ["#156=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#0',$,IFCTEXT('2|UNIFORM'),$);", "#156=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('2|UNIFORM'),$);"],
+      ["#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));", "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#9008,#156,#9003));"],
+      MIXED_151,
+      ["#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153));", "#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153,#9020));"],
+      ["#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#0',$,IFCTEXT('2|UNIFORM'),$);", "#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('2|UNIFORM'),$);"],
+      ["#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#159));", "#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#9021,#159));"],
+    ], [
+      "#9005=IFCRELASSIGNSTOPROCESS('0Rv1620FuzzRoofing00001',#6,$,$,(#112,#354),$,#69,$);",
+      "#9006=IFCRELASSIGNSTOPROCESS('0Rv1620FirstCarpenter01',#6,$,$,(#111,#354),$,#65,#9007);",
+    ], [
+      "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);",
+      '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);',
+      "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#2',$,IFCTEXT('0.5|UNIFORM'),$);",
+      "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);",
+      '#9007=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(3.25),#7);',
+      "#9008=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#0',$,IFCTEXT('0.25|UNIFORM'),$);",
+      "#9020=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
+      "#9021=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#0',$,IFCTEXT('3|UNIFORM'),$);",
+    ]),
+  },
+];
+
+{
+  const random = seeded(FUZZ_SEED);
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
+  const units = (d: View) => d.tasks.flatMap(t => d.assignments.filter(a => a.taskId === t.id)
+    .map(a => `${t.name}: ${d.resources.find(r => r.id === a.resourceId)?.name} ${a.unitsPerDay}`));
+  const taskOrder = (d: View) => [...new Set(d.assignments.map(a => d.tasks.find(t => t.id === a.taskId)!.name))];
+  const tally = { geschreven: 0, geweigerd: 0 };
+  for (const fixture of FUZZ_SOURCES) {
+    for (let run = 0; run < FUZZ_PER_SOURCE; run++) {
+      const session = await openInStore(fixture.bytes);
+      const st = () => session.store.getState();
+      const steps: string[] = [];
+      let done = 0, undone = 0, extra = 0;
+      const edit = (): string => {
+        const s = st(), before = s.historyEvents.length;
+        const tasks = s.tasks.filter(t => t.childIds.length === 0 && !t.isMilestone);
+        const k = random();
+        if (k < 0.08) {
+          if (done - undone === 0) return 'geen Ctrl+Z: nog niets eigens gedaan';
+          s.undo(); undone++; return 'Ctrl+Z';
+        }
+        if (k < 0.12) {
+          if (undone === 0) return 'geen Ctrl+Y';
+          s.redo(); undone--; return 'Ctrl+Y';
+        }
+        let step: string;
+        if (k < 0.32) {
+          const task = pick(tasks);
+          if (random() < 0.2) {
+            const id = s.addResource({ name: `Nieuw${++extra}`, ...LABOR });
+            s.assignResource(task.id, id, 1);
+            step = `${task.name} + Nieuw${extra}`;
+          } else {
+            const resource = pick(s.resources);
+            s.assignResource(task.id, resource.id, 1);
+            step = `${task.name} + ${resource.name}`;
+          }
+        } else {
+          if (s.assignments.length === 0) return 'geen toewijzing';
+          const a = pick(s.assignments);
+          const taskName = s.tasks.find(t => t.id === a.taskId)!.name, resourceName = s.resources.find(r => r.id === a.resourceId)!.name;
+          if (k < 0.55) {
+            s.unassignResource(a.id);
+            step = `${taskName} - ${resourceName}`;
+          } else if (k < 0.8) {
+            const resource = pick(s.resources);
+            s.unassignResource(a.id);
+            s.assignResource(a.taskId, resource.id, 1);
+            step = `${taskName}: ${resourceName} wordt ${resource.name}`;
+          } else {
+            const target = pick(tasks);
+            step = `${resourceName} van ${taskName} naar ${target.name}${s.moveAssignment(a.id, target.id) ? '' : ' (kan niet)'}`;
+          }
+        }
+        const grown = st().historyEvents.length - before;
+        if (grown > 0) { done = done - undone + grown; undone = 0; }
+        return step;
+      };
+      const rounds = random() < 0.5 ? 1 : 2;
+      for (let round = 0; round < rounds; round++) {
+        const count = 1 + Math.floor(random() * 3);
+        for (let j = 0; j < count; j++) steps.push(edit());
+        const label = `merge-route (flag aan), vaste fuzz seed ${FUZZ_SEED}, ${fixture.name}, reeks ${run}, opslag ${round + 1}: ${steps.join('; ')}`;
+        const { ifcSource, ...d } = session.snapshot(session.store);
+        const before = boundEntries(ifcSource!.bytes, fixture.kept);
+        try {
+          const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+          session.store.setState((x) => {
+            x.ifcSource = prepared.source as never;
+            if (prepared.adoptedTaskGlobalIds) x.ifcGlobalIds = { ...x.ifcGlobalIds, ...prepared.adoptedTaskGlobalIds };
+          });
+          tally.geschreven++;
+          const reopened = await openForeign(prepared.bytes);
+          eq(`${label}: na heropenen dezelfde toewijzingen`, units(reopened), units(d as Domain));
+          eq(`${label}: na heropenen dezelfde volgorde van de taken`, taskOrder(reopened), taskOrder(d as Domain));
+          const after = boundEntries(prepared.bytes, fixture.kept);
+          const shifted = Object.entries(after).filter(([key, value]) => before[key] !== undefined && before[key] !== 'geen' && before[key] !== value)
+            .map(([key, value]) => `${key}: ${before[key]} wordt ${value}`);
+          eq(`${label}: elk bewaard lid houdt zijn binding`, shifted, []);
+        } catch (e) {
+          tally.geweigerd++;
+          const reasons = e instanceof MergeNeedsPhase2Error
+            ? [...new Set(e.cases.map(c => `${c.kind}: ${c.detail.slice(c.detail.indexOf(': ') + 2)}`))] : [String(e)];
+          eq(`${label}: geweigerd met een toegestane reden`, reasons.filter(r => !ALLOWED_REFUSALS.includes(r)), []);
+          break;
+        }
+      }
+    }
+  }
+  eq(`merge-route (flag aan), vaste fuzz seed ${FUZZ_SEED}: er is geschreven`, tally.geschreven > 0, true);
+  console.log(`vaste fuzz seed ${FUZZ_SEED}: ${tally.geschreven} keer geschreven, ${tally.geweigerd} keer geweigerd met een toegestane reden`);
 }
 
 finish('resource-volgorde');
