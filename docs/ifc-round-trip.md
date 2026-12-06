@@ -682,8 +682,10 @@ geeft de letterlijke lezing nette recordgrenzen, dan neemt de lezer de stringgre
 decodeert hij de tekst daarbinnen volgens de norm (`literalBoundaryText`). Zo opent geen gedeeltelijke planning. De
 melding noemt zo'n tekst met een eigen regel (`notifications.ifcTextReadingBoundaryLine`; de kern en MCP zetten er
 `(boundary)` bij). Met de flag scant de bytes-route een kopie van gelijke lengte waarin de backslashes van zulke
-teksten vervangen zijn (`literalBoundaryScanBytes`); `ifcSource.bytes` blijft de oorspronkelijke bytes, zodat de
-vingerafdruk en de controle bij het vervangen van het eigen bestand kloppen.
+teksten vervangen zijn (`literalBoundaryScanBytes`, alleen bij `gemengd`; een puur 0.1-bestand opent zonder bron,
+zoals op main). De index houdt de oorspronkelijke bytes en leest de argumenten van zo'n record met de letterlijke
+grens, en `ifcSource.bytes` blijft de oorspronkelijke bytes, zodat de vingerafdruk en de controle bij het vervangen
+van het eigen bestand kloppen. Een ongewijzigde tekst gaat byte-gelijk mee; heropenen leest hem weer met de grens.
 
 **Twijfelgevallen, elk als geval in `check-ifc-tekstcodering.ts`:**
 

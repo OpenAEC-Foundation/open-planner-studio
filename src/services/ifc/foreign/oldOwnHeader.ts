@@ -28,7 +28,7 @@ export function scanForeignStep(bytes: Uint8Array): StepIndex {
       failure = error;
     }
   }
-  const safe = stepTextCoding(bytes) === 'standaard' ? undefined : literalBoundaryScanBytes(header ?? bytes);
+  const safe = stepTextCoding(bytes) === 'gemengd' ? literalBoundaryScanBytes(header ?? bytes) : undefined;
   if (!safe) throw failure;
   return new StepIndex({ ...stepIndexData(scanStep(safe)), bytes: header ?? bytes });
 }
