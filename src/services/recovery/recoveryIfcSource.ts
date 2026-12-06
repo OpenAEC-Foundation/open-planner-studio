@@ -1,4 +1,4 @@
-import type { FileRef } from '@/services/fileAccess';
+import type { FileRef } from '@/services/fileAccess/fileRef';
 import type { ForeignSourceFingerprint } from '@/services/ifc/foreign/foreignSourceMark';
 import { parseForeignSourceFingerprint } from '@/services/ifc/foreign/foreignSourceMark';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';

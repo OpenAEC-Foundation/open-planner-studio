@@ -25,15 +25,9 @@ import { AiConnectionGroup } from '@/components/ribbon/ai/AiConnectionGroup';
 import { AiSafetyGroup } from '@/components/ribbon/ai/AiSafetyGroup';
 import { AiActivityGroup } from '@/components/ribbon/ai/AiActivityGroup';
 
+import type { RibbonButtonBinding } from './ribbonTypes';
+export type { RibbonButtonBinding } from './ribbonTypes';
 export type NsKey = `${'menu' | 'common' | 'task' | 'report'}:${string}`;
-
-export interface RibbonButtonBinding {
-  onClick?: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  title?: string;
-  icon?: ReactNode;
-}
 
 export interface RibbonButtonSpec {
   kind: 'button' | 'small';

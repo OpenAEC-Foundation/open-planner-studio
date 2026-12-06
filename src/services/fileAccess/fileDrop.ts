@@ -1,4 +1,4 @@
-import type { FileRef, OpenedFile } from './index';
+import type { FileRef, OpenedFile } from './fileAccessTypes';
 import { openedFromFile } from './webBackend';
 import { readOpenedTauriPath, readsPathAsBytes, type TauriOpenIO } from './tauriBackend';
 import { basename } from '@/utils/filePath';

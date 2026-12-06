@@ -4,7 +4,7 @@ import {
   arrayOf, BOOLEAN, enumOf, integer, LOCAL_MOMENT_OR_EMPTY, objectOf, REAL, TEXT, type IfcxField, type IfcxMember, type IfcxValue,
 } from '../fieldTable';
 import { enumOfTable, optional, passthroughField, required } from './passthroughFields';
-import type { TaskReadTarget, TaskWriteSource } from './taskFields';
+import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
 
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;
 
