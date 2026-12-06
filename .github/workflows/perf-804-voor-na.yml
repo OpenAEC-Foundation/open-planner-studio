@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [cold, audit, timing, type, settings, recheck, checks, worker-spec]
+        options: [cold, audit, timing, type, settings, recheck, checks, worker-spec, mergeopslag]
         required: true
       layers:
         type: string
@@ -19,8 +19,73 @@ permissions:
   contents: read
   actions: read
 jobs:
+  mergeopslag:
+    if: inputs.mode == 'mergeopslag'
+    name: merge-opslag ${{ matrix.size }} taken, voor = ${{ matrix.voor }}, na = ${{ matrix.na }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.cells) }}
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+      SIZE: ${{ matrix.size }}
+      BLOCKS: ${{ matrix.blocks }}
+      REPS: ${{ matrix.reps }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.na }}
+          path: na
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.voor }}
+          path: voor
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - shell: bash
+        run: |
+          set -eu
+          cmp na/package-lock.json voor/package-lock.json
+          (cd na && npm ci)
+          ln -s "$GITHUB_WORKSPACE/na/node_modules" voor/node_modules
+          for arm in voor na; do
+            tree="$GITHUB_WORKSPACE/$arm"
+            trie="$(node -e "const { createRequire } = require('node:module'); const path = require('node:path'); const fontkit = createRequire(path.join(process.argv[1], 'x.js')).resolve('fontkit'); console.log(path.join(path.dirname(createRequire(fontkit).resolve('unicode-properties')), 'binaryTrie.browser.js'));" "$tree/tests/planning")"
+            na/node_modules/.bin/esbuild harness/scripts/proef/meet-merge-opslag-804.ts --alias:#binary-trie="$trie" --log-level=error --bundle --platform=node --format=esm "--alias:@=$tree/src" \
+              --external:react-dom/server --define:import.meta.env.DEV=false --define:import.meta.env.PROD=true '--define:import.meta.env.MODE="production"' \
+              '--define:__OPS_DEV_INSTANCE__="test"' --inject:"$tree/tests/planning/checkKit.ts" --define:__OPS_IFC_MERGE_COMPARISON__=false --outfile="$arm.mjs"
+            sha256sum "$arm.mjs"
+          done
+      - shell: bash
+        run: |
+          set -u
+          for block in $(seq 1 "$BLOCKS"); do
+            if [ $((block % 2)) -eq 1 ]; then order="voor na na voor"; else order="na voor voor na"; fi
+            for arm in $order; do
+              node "$arm.mjs" "$SIZE" "$REPS" "$arm" > run.log 2>&1 || true
+              line="$(grep '^MERGEOPSLAG ' run.log || true)"
+              if [ -z "$line" ]; then cat run.log; exit 1; fi
+              echo "$line" | sed "s/^MERGEOPSLAG /MERGEOPSLAG {\"block\":$block,/;s/,{\"arm/,\"arm/" | tee -a mergeopslag.log
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mergeopslag-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.size }}
+          path: mergeopslag.log
+          retention-days: 14
   build:
-    if: inputs.mode != 'timing' && (inputs.mode != 'cold' || inputs.builds == '')
+    if: inputs.mode != 'timing' && inputs.mode != 'mergeopslag' && (inputs.mode != 'cold' || inputs.builds == '')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -83,7 +148,7 @@ jobs:
           retention-days: 10
   observe:
     needs: build
-    if: always() && inputs.mode != 'type' && inputs.mode != 'settings' && inputs.mode != 'checks' && inputs.mode != 'worker-spec' && (needs.build.result == 'success' || inputs.mode == 'timing' || (inputs.mode == 'cold' && inputs.builds != ''))
+    if: always() && inputs.mode != 'mergeopslag' && inputs.mode != 'type' && inputs.mode != 'settings' && inputs.mode != 'checks' && inputs.mode != 'worker-spec' && (needs.build.result == 'success' || inputs.mode == 'timing' || (inputs.mode == 'cold' && inputs.builds != ''))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
