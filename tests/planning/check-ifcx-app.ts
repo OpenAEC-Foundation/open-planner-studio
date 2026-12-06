@@ -250,7 +250,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   const profileDoc = JSON.parse(text(own));
   const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.['openaec::ops::document']);
   const profilePath = join(dir, 'nieuwer-profiel.ifcx');
-  for (const future of ['1.3.0', '2.0.0']) {
+  for (const future of ['1.4.0', '2.0.0']) {
     documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
     assert.deepEqual(errors(await openAt(profilePath, IFCX_ON)), ['ifcx.open.newer']);
@@ -458,6 +458,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     const { path, bytes, plan } = foreignFile('gevel');
     const store = await openAt(path, IFCX_ON);
     assert.deepEqual(errors(store), []);
+    assert.ok(!store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifcPlanningRepaired'));
     const wall = store.getState().tasks[0];
     const notice = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.import.opened');
     assert.deepEqual(notice?.detailLines?.find(l => l.messageKey === 'ifcx.import.workplans')?.params, { total: 1, paths: '/ander' });

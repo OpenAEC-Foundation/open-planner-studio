@@ -841,6 +841,22 @@ en noem het in je rapport of PR-tekst.
      dagpad. De
      solver telt het gat wel als breuk (`splitTotalSpanDays` in `duration.ts`). Gezien in de code en het weggehaalde
      commentaar, niet nagespeeld. — S
+2902. **Een gereedgemelde taak boekt haar belasting door haar onderbreking heen.** `taskWorkPlacement`
+    (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
+    `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
+    pauze. De huidige lijn van de voortgangscurve naar kosten (#1295) volgt die belasting. Nagespeeld in
+    `check-progress-curve-cost.ts` (blok *invariant*): een urentaak van 16 u met een pauze van een dag boekt na
+    gereedmelden en F5 24 u, en haar kosten stijgen van 160 naar 240; een bewaarde baseline houdt haar 160. Voorstel:
+    de onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — B
+2903. **Een onderbreking bewerken verschuift een bewerkte contour per dagslot.** Voeg je een onderbreking toe aan een
+    taak met een aangepaste urenverdeling (contour), verplaats je die of hef je haar op, dan bouwt de splitsbewerker
+    (`applyTaskSplits` in `src/state/splitMutations.ts`, via `contourDaySlots`/`buildEditedContourPeriods` in
+    `contourEdit.ts`) de contour opnieuw op in hele dagslots; `splitDayPattern` rondt de pauze daarbij af op hele dagen.
+    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen, in de resourcetabel en
+    in de huidige lijn van de voortgangscurve naar kosten (#1295); een bewaarde baseline verschuift sinds reviewronde 6
+    niet meer mee. Gezien bij een urentaak van 16 u met 12 en 4 u en een pauze van 4 u na 5 u werk. Voorstel: de
+    contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak `wip/contour-rebase-splits`,
+    in een eigen PR (ADR 0561). — B
 
 ## Tabel, invoer en bediening
 
@@ -4615,17 +4631,6 @@ en noem het in je rapport of PR-tekst.
      schreef de merge twee properties met dezelfde naam (review 1 van #1181). Een ongebruikte sleutel slaat zo'n naam wel
      over. Gemeten in `check-ifc-foreign-ongebruikte-sleutels.ts` (blokken "grens" en "review 1, vangnet"). — B
 
-2257. **Een bestaand IFC met twee identiteiten of twee ouders komt via Openen met het conflict in de store.** Gemeld in
-     de review van #1183 ronde 4 (GPT-6.2-Sol), als route in de app, met een synthetisch beschadigd eigen IFC. Twee
-     gevallen. (1) Twee verschillende `IFCTASK`-records met dezelfde GlobalId: Openen houdt beide taken, want de interne
-     id's zijn al uniek en `ensureUniqueImportIds` (`src/services/importNormalize.ts`) kijkt niet naar `ifcGlobalIds`.
-     Opslaan als IFC geeft de tweede taak stil een andere GlobalId; `writeIfcx` weigert met `inconsistent` en noemt
-     beide taken en de GlobalId. (2) Eén kind in de kinderlijsten van twee `IFCRELNESTS`: Openen houdt beide lijsten en
-     zet de laatst gelezen ouder in `parentId` (`extractNesting` in `src/services/ifc/ifcReader.ts`). Opslaan als IFC
-     bewaart beide lijsten; `writeIfcx` weigert met `inconsistent` en noemt het kind en beide ouders. Geen gewone
-     schermbewerking maakt deze toestand. Niet opgelost in #1183 (besluit van Trias bij fixronde 4). Voorstel: bij
-     Openen het conflict melden en laten rechtzetten, voor STEP en IFCX gelijk. — B
-
 2223. **IFCX: de vastgepinde schema's van IFC5-development en hun eigen voorbeeld Hello Wall spreken elkaar tegen.**
      Open Planner Studio schrijft in de kop `ifcxVersion: "ifcx_alpha"` en `dataVersion: "1.0.0"`, en kale UUID's als
      pad (`src/services/ifc/ifcx/ifcxWriter.ts`, docs/ifcx-profiel.md). Op commit `1a63082` van
@@ -5019,14 +5024,6 @@ en noem het in je rapport of PR-tekst.
       vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`), dus alleen voor een
       document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
       Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
-
-2820. **De MSPDI-export verdeelt tijdgefaseerd werk verkeerd over de dagen als de taak midden op een werkdag
-   begint.** `contourPeriodsToDayItems` (`contourIo.ts`) knipt de perioden in vakken van een werkdag lang
-   (`hoursPerDay × 60`) vanaf de rekenstart, niet vanaf het begin van die werkdag, en schrijft elk vak als een
-   hele kalenderdag. Gezien met de fixture `AFTERNOON` in `check-mspdi-handmatig.ts`: een onbegonnen handmatige taak met anker
-   9 maart 13:00, 3 uur werk op 9 maart en 8 uur op 10 maart: de export schrijft 8:20 op 9 maart en 2:40 op 10
-   maart. Een automatische taak loopt dezelfde code door (anker = `computedStart`). Voorstel: vak 0 laten
-   eindigen op het einde van de werkdag van de start. — B
 
 ## Rondleiding, Help en extensie-gidsen
 
@@ -7992,3 +7989,9 @@ en noem het in je rapport of PR-tekst.
       (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
       `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
       tekst en haar marker samen migreren naar `'0.2'`. — B
+2904. **Na een bewerking verdwijnt STEP-commentaar dat in een planningsstuk van een bestand met model staat.**
+      `tests/fixtures/ifc-foreign/crlf-commentaar.ifc` heeft vijftien commentaren; na het wijzigen van de
+      projectbeschrijving of het hernoemen van een taak staan er nog zeven in de uitvoer. Het commentaar vóór een taak
+      hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
+      (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
+      dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B

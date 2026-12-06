@@ -268,7 +268,7 @@ async function reloadSettingsApp(page: Page): Promise<void> {
 
 type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
 type SaveWorkerTrace = { url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean;
-  posts: SaveWorkerPost[]; mergeRequests: number; requests: { kind: string; document?: string }[] };
+  posts: SaveWorkerPost[]; mergeRequests: number; requests: { kind: string; document?: string; at: number }[] };
 
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
@@ -523,13 +523,17 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         type Delta = { base: number | null; version: number };
         type Part = Delta & { index: number };
         const request = message as { seed?: string; part?: Part; job?: { kind?: string; document?: string; delta?: Delta };
-          rename?: { document: string }; scanOpen?: Uint8Array; bindOpening?: { document: string } };
+          rename?: { document: string }; taskStructure?: { document: string }; relations?: { document: string }; scanOpen?: Uint8Array;
+          bindOpening?: { document: string } };
         const entry = entries.get(this);
-        if (entry && (request.job?.kind === 'merge' || request.rename)) entry.mergeRequests++;
-        if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen' });
-        if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document });
-        if (entry && request.rename) entry.requests.push({ kind: 'rename', document: request.rename.document });
-        if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document });
+        if (entry && (request.job?.kind === 'merge' || request.rename || request.taskStructure || request.relations)) entry.mergeRequests++;
+        const at = performance.now();
+        if (entry && request.scanOpen) entry.requests.push({ kind: 'scanOpen', at });
+        if (entry && request.bindOpening) entry.requests.push({ kind: 'bindOpening', document: request.bindOpening.document, at });
+        if (entry && request.rename) entry.requests.push({ kind: 'rename', document: request.rename.document, at });
+        if (entry && request.taskStructure) entry.requests.push({ kind: 'taskStructure', document: request.taskStructure.document, at });
+        if (entry && request.relations) entry.requests.push({ kind: 'relations', document: request.relations.document, at });
+        if (entry && request.job?.kind === 'merge') entry.requests.push({ kind: 'merge', document: request.job.document, at });
         if (entry && request.seed !== undefined && request.part) {
           entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
           if (request.part.index === 0 && request.part.base === null) entry.messages.push('seed');
@@ -1073,10 +1077,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         const state = window.__OPS__!.store.getState();
         return { path: state.filePath, dirty: state.isDirty, sha256: state.ifcSource!.sha256 };
       })).toEqual(beforeExport);
+      const beforeExportOpen = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const exportChooser = page.waitForEvent('filechooser');
       await page.keyboard.press('Control+o');
       await (await exportChooser).setFiles({ name: exported.suggestedFilename(), mimeType: 'application/octet-stream',
         buffer: await readFile((await exported.path())!) });
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId), { message: 'de heropende export is het actieve document' }).not.toBe(beforeExportOpen);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       const exportChunks = await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
@@ -1089,9 +1095,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await page.keyboard.press('Control+Shift+s');
       const download = await downloadEvent;
       const downloadedPath = (await download.path())!;
+      const beforeDownloadOpen = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const chooserEvent = page.waitForEvent('filechooser');
       await page.keyboard.press('Control+o');
       await (await chooserEvent).setFiles({ name: download.suggestedFilename(), mimeType: 'application/octet-stream', buffer: await readFile(downloadedPath) });
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId), { message: 'de heropende download is het actieve document' }).not.toBe(beforeDownloadOpen);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       const reopened = await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
@@ -1123,10 +1131,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     const writer = await handle.createWritable();
     await writer.write(bytes as BufferSource);
     await writer.close();
+    const opening = performance.now();
     await window.__OPS__!.store.getState().openOpenedFile({ name: handle.name, content: '', bytes, ref: { kind: 'handle', handle } });
+    const activated = performance.now();
     const state = window.__OPS__!.store.getState();
     return { document: state.activeDocumentId, name: state.filePath, foreign: state.ifcSource?.foreign,
-      saveProof: Boolean(state.ifcSource?.renameProof), task: state.tasks[0].id };
+      saveProof: Boolean(state.ifcSource?.renameProof), task: state.tasks[0].id, opening, activated };
   });
   expect(proofFile).toMatchObject({ name: 'openingsbewijs.ifc', foreign: true, saveProof: false });
   const proofName = 'Hernoemd via het openingsbewijs';
@@ -1139,22 +1149,37 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await proofInput.press('Enter');
   await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.name, proofFile.task)).toBe(proofName);
   await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
-  const fullMerge = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
-    const prepare = '/src/state/prepareIfcOutput.ts', input = '/src/state/ifcSaveInput.ts';
-    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const input = '/src/state/ifcSaveInput.ts';
     const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
-    const merged = await computeIfcOutputHere({ kind: 'merge', input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! });
-    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+    const proof = window as unknown as { __proofReference: object; __proofSaveKey?: number };
+    proof.__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+    addEventListener('keydown', event => {
+      if (event.isTrusted && event.ctrlKey && event.key.toLowerCase() === 's') proof.__proofSaveKey ??= performance.now();
+    }, { capture: true });
   });
   await watchSaveStatus();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   await expectSavingThenSaved();
+  const fullMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const proofSaveKey = await page.evaluate(() => (window as unknown as { __proofSaveKey?: number }).__proofSaveKey);
   const firstSaveWorker = (await saveWorkerLog()).find(worker => worker.requests
     .some(request => request.document === proofFile.document && (request.kind === 'rename' || request.kind === 'merge')))!;
   const openingScan = firstSaveWorker.requests.map(request => request.kind).lastIndexOf('scanOpen');
-  expect(firstSaveWorker.requests.slice(openingScan), 'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
+  const proofBinding = firstSaveWorker.requests.find(request => request.kind === 'bindOpening' && request.document === proofFile.document)!;
+  expect(proofBinding.at, 'de app bindt het openingsbewijs bij de activatie').toBeGreaterThanOrEqual(proofFile.opening);
+  expect(proofBinding.at, 'de app bindt het openingsbewijs bij de activatie').toBeLessThanOrEqual(proofFile.activated);
+  expect(proofSaveKey, 'de Ctrl+S-toetsaanslag is gemeten').toBeGreaterThan(proofFile.activated);
+  expect(firstSaveWorker.requests.slice(openingScan).map(({ kind, document }) => ({ kind, document })),
+    'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
     { kind: 'scanOpen' }, { kind: 'bindOpening', document: proofFile.document }, { kind: 'rename', document: proofFile.document },
   ]);
   expect(firstSaveWorker.messages.slice(-3)).toEqual(['openScan', 'openingProof', 'result:merge-rename']);
@@ -1167,11 +1192,128 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   expect(proofSaved.refusals).toEqual([]);
   expect(proofSaved.text).toContain(`'${proofName}'`);
   expect(withoutTime(proofSaved.text), 'de hernoeming schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(fullMerge));
+  const structureMove = await page.evaluate(() => {
+    const { tasks } = window.__OPS__!.store.getState();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const parent = tasks.find(t => t.childIds.length >= 3)!;
+    const ancestors: string[] = [];
+    for (let task: typeof parent | undefined = parent; task; task = task.parentId ? byId.get(task.parentId) : undefined) ancestors.unshift(task.id);
+    return { task: parent.childIds[1], parent: parent.id, ancestors };
+  });
+  const structureCell = (id: string) => page.locator(`[data-grid-data-row="true"][data-grid-row-key="${id}"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]`).first();
+  for (const id of structureMove.ancestors) {
+    const disclosure = structureCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await structureCell(structureMove.task).click();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(() => page.evaluate(({ parent }) => window.__OPS__!.store.getState().tasks.find(t => t.id === parent)!.childIds[0],
+    structureMove)).toBe(structureMove.task);
+  await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const input = '/src/state/ifcSaveInput.ts';
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    (window as unknown as { __proofReference: object }).__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+  });
+  const structureLogBefore = (await saveWorkerLog()).map(worker => worker.requests.length);
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const structureMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const structureWorkers = await saveWorkerLog();
+  const structureRequests = structureWorkers.flatMap((worker, i) => worker.requests.slice(structureLogBefore[i] ?? 0)
+    .filter(request => request.document === proofFile.document).map(request => request.kind));
+  expect(structureRequests, 'Alt+Pijl-omhoog en Ctrl+S verplaatsen met het bevestigde bewijs, zonder volledige merge').toEqual(['taskStructure']);
+  const structureWorker = structureWorkers.find((worker, i) => worker.requests.slice(structureLogBefore[i] ?? 0)
+    .some(request => request.kind === 'taskStructure'))!;
+  expect(structureWorker.messages.at(-1)).toBe('result:merge');
+  const structureSaved = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  });
+  expect(structureSaved.refusals).toEqual([]);
+  expect(structureSaved.checked).toBe('task-structure');
+  expect(withoutTime(structureSaved.text), 'de verplaatsing schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(structureMerge));
+  const relationEdit = await page.evaluate(() => {
+    const { tasks, sequences } = window.__OPS__!.store.getState();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const relation = sequences.find(sequence => !byId.get(sequence.predecessorId)!.childIds.length)!;
+    const ancestors: string[] = [];
+    for (let task = byId.get(byId.get(relation.predecessorId)!.parentId ?? ''); task; task = task.parentId ? byId.get(task.parentId) : undefined) {
+      ancestors.unshift(task.id);
+    }
+    const successor = byId.get(relation.successorId)!;
+    return { id: relation.id, predecessor: relation.predecessorId, ancestors, successorLabel: successor.wbsCode || successor.name,
+      lagDays: relation.lagDays === 2.5 ? 3.5 : 2.5, count: sequences.length };
+  });
+  for (const id of relationEdit.ancestors) {
+    const disclosure = structureCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await structureCell(relationEdit.predecessor).click();
+  if (!await page.evaluate(() => window.__OPS__!.store.getState().ui.showPropertiesPanel)) {
+    await page.locator('[data-ops-ribbon-tab="beeld"]').click();
+    await page.locator('[data-ops-ribbon-item="properties"]').click();
+  }
+  const relationSuccessor = page.locator('.dependency-wbs-link[data-dependency-role="successor"]')
+    .and(page.getByText(relationEdit.successorLabel, { exact: true }));
+  const lagField = page.locator('.dependency-item').filter({ has: relationSuccessor }).locator('.dependency-lag-field');
+  await lagField.fill(`${relationEdit.lagDays}d`);
+  await lagField.press('Enter');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().sequences.find(s => s.id === id)?.lagDays,
+    relationEdit.id)).toBe(relationEdit.lagDays);
+  await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    const input = '/src/state/ifcSaveInput.ts';
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ input);
+    (window as unknown as { __proofReference: object }).__proofReference = { input: buildWriteIFCInput(state, 'merge'), source: state.ifcSource! };
+  });
+  const relationLogBefore = (await saveWorkerLog()).map(worker => worker.requests.length);
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const relationMerge = await page.evaluate(async () => {
+    const prepare = '/src/state/prepareIfcOutput.ts';
+    const { computeIfcOutputHere } = await import(/* @vite-ignore */ prepare);
+    const { __proofReference: reference } = window as unknown as { __proofReference: object };
+    const merged = await computeIfcOutputHere({ kind: 'merge', ...reference });
+    return new TextDecoder().decode(merged.prepared!.bytes as Uint8Array);
+  });
+  const relationWorkers = await saveWorkerLog();
+  expect(relationWorkers.flatMap((worker, i) => worker.requests.slice(relationLogBefore[i] ?? 0)
+    .filter(request => request.document === proofFile.document).map(request => request.kind)),
+  'een vertraging in het eigenschappenpaneel en Ctrl+S gaan als één relations-verzoek, zonder volledige merge').toEqual(['relations']);
+  const relationWorker = relationWorkers.find((worker, i) => worker.requests.slice(relationLogBefore[i] ?? 0)
+    .some(request => request.kind === 'relations'))!;
+  expect(relationWorker.messages.at(-1)).toBe('result:merge');
+  const relationSaved = await page.evaluate(async () => {
+    const state = window.__OPS__!.store.getState();
+    return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  });
+  expect(relationSaved.refusals).toEqual([]);
+  expect(relationSaved.checked).toBe('relations');
+  expect(withoutTime(relationSaved.text), 'de vertraging schrijft hetzelfde bestand als de volledige merge').toBe(withoutTime(relationMerge));
   const proofChooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Control+o');
-  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(proofSaved.text) });
+  await (await proofChooser).setFiles({ name: 'openingsbewijs.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(relationSaved.text) });
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(proofFile.document);
   await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.name, proofFile.task)).toBe(proofName);
+  await expect.poll(() => page.evaluate(({ parent }) => window.__OPS__!.store.getState().tasks.find(t => t.id === parent)?.childIds[0],
+    structureMove)).toBe(structureMove.task);
+  await expect.poll(() => page.evaluate(({ predecessor, lagDays, count }) => {
+    const { sequences } = window.__OPS__!.store.getState();
+    return sequences.length === count && sequences.some(s => s.predecessorId === predecessor && s.lagDays === lagDays);
+  }, relationEdit), 'de vertraging staat er na heropenen').toBe(true);
 
   const ifcxText = await readFile('tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx', 'utf8');
   await page.evaluate(async ({ text }) => {

@@ -76,6 +76,18 @@ export const IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE: NotifyInput = refusalNotic
 export const IFC_FOREIGN_MERGE_REFUSED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignMergeRefused', dedupeKey: 'ifc-foreign-merge-refused',
 });
+export function repairedMergeRefusedNotice(records: readonly number[], documentId: string, sourceSha256: string): NotifyInput {
+  return refusalNotice({
+    messageKey: 'notifications.ifcRepairedMergeRefused', params: { records: records.map(id => `#${id}`).join(', ') },
+    dedupeKey: 'ifc-foreign-merge-refused',
+    action: { kind: 'savePlanningSeparately', documentId, sourceSha256, labelKey: 'notifications.actions.savePlanningSeparately' },
+  });
+}
+
+export function savePlanningSeparatelyFits(activeDocumentId: string, activeSourceSha256: string | undefined,
+  action: { readonly documentId: string; readonly sourceSha256: string }): boolean {
+  return activeDocumentId === action.documentId && activeSourceSha256 === action.sourceSha256;
+}
 /** #804 stap 5: de opslagworker stierf, antwoordde niet op tijd of onleesbaar, of de worker van een merge startte niet
  *  terwijl er in de sessie al eens een startte (`IfcSaveWorkerError`, knownbug 1936). Een mislukte opslag of export, geen weigering: er is niets geschreven en de
  *  hoofdthread rekent niet opnieuw; de volgende poging start een nieuwe worker. */
@@ -312,8 +324,9 @@ async function isOwnLocalFile(
 ): Promise<boolean> {
   const mark = own.foreignSourceMark!;
   if (target.kind === 'handle') {
-    return !!own.fileHandle && !!mark.handle && await sameEntry(own.fileHandle, target.handle)
-      && await sameEntry(mark.handle, target.handle);
+    const handle = own.fileHandle;
+    return !!handle && !!mark.handle && (handle === target.handle || await sameEntry(handle, target.handle))
+      && (mark.handle === handle || mark.handle === target.handle || await sameEntry(mark.handle, target.handle));
   }
   return target.kind === 'path' && !own.fileHandle && own.filePath === target.path && mark.filePath === target.path;
 }

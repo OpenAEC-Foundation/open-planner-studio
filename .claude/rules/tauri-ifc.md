@@ -192,6 +192,31 @@ het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de no
 die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
 het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
 
+Herstel bij openen (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Buiten twee conflictvormen
+(twee taken met dezelfde GlobalId, en een kind in de kinderlijsten van twee `IFCRELNESTS`) leest en schrijft de app
+zoals op main. Binnen die vormen herstelt de lezer alleen de planning die de app toont; interne taak-id's blijven.
+De taak met het laagste STEP-nummer houdt de gedeelde GlobalId, een volgende krijgt `replacementTaskGlobalId`; de merge
+houdt de STEP-nummers van de bron, dus een andere volgorde in de planning ruilt de GlobalIds niet. Bij twee ouders wint een nest
+met naam of beschrijving of een nest waarnaar een ander record verwijst (`planningRepairChoices` in
+`src/services/ifc/foreign/planningRepairChoices.ts`); daarna `resolveAcyclicParents`, dat eerst een ander kind
+verplaatst voordat het een beschermd nest leeg zou maken. Elke STEP-leesroute gebruikt dezelfde keuzes uit de volledige
+bronbytes: openen (`ifcBytesRoute.ts`), de herleestoets van de merge (`pristineFromScan`) en de tekstroutes via
+`readIFCWithXerReconstruction`. Kan een tekstroute de bron niet scannen (een scannergrens zoals `id-te-groot`), dan kiest de
+lezer uit de records die hij zelf al las, zoals op main; de bytesroute en de merge houden de strikte scan. Het bronbestand blijft de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes
+terug, en de merge keurt een wijziging alleen goed met de gewone controles van main, zonder uitzondering voor herstel.
+Weigert de merge een document met herstel, dan noemt `notifications.ifcRepairedMergeRefused` de STEP-records van het
+conflict (`IfcSource.planningRepairRecords`) met de actie *Planning apart opslaan*: `exportAs('ifc', { withoutBuildingModel: true })`,
+dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. De actie draagt het document-id en de sha256
+van de bron die weigerde (`savePlanningSeparatelyFits`): bij een ander actief document of een andere bronversie toont
+`NotificationHost` de knop niet en voert hij niets uit. Na een geslaagde merge neemt de nieuwe bron de records over uit de
+herlezing van de uitvoer, dus alleen van conflicten die nog in het geschreven bestand staan. Toets: `check-ifc-opening-repairs.ts`.
+Taken die in de bron een GlobalId delen (vergeleken na STEP-decodering, zoals de lezer), houden in het model die GlobalId: de merge geeft ze aan de writer mee
+(`WriterMergeIds.sourceTaskGlobalIds`), zodat het herstel nooit in de modelbytes komt. Verdwijnt het conflict (een van de
+twee taken gewist), dan geeft de herlezing van de uitvoer een andere GlobalId in de getoonde planning; de merge neemt die
+over (`PreparedIfcWrite.adoptedTaskGlobalIds`) en de store na een geslaagde opslag ook; zo ook een sessie die bij
+crashherstel de gedeelde GlobalIds bewaarde.
+Toetsen: `check-ifc-foreign-preserve.ts`, `check-testmachine-804.ts` (R12.1) en `check-recovery-gedeelde-globalids.ts`.
+
 ### De IFC-writer (`ifcWriter.ts`)
 
 Besluiten van de writer: `docs/adr/0140-ifc-schrijven-globalids-uniek-per-bestand.md`,
@@ -335,7 +360,17 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 **De opslagworker** (#804 stap 4 tot en met 6, `src/services/ifc/saveWorker/`) rekent wat `prepareIfcOutput` rekent (de
 gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt zijn worker. Een gecontroleerde merge
 gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeeft (knownbug 1936, bij 157 MB ongeveer 2 GB
-op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. De gewone writer houdt per document
+op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. Met dat bewijs gaat een
+bewerking die alleen een taaknaam, taaktijden, de taakstructuur (volgorde, ouder, toevoegen, verwijderen) of de relaties
+(toevoegen, verwijderen, type, vertraging) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStructure` of
+`relations` naar de mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of
+structuurindeling, eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
+uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
+planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNESTS onder werkschema en taak staan in de bedoelde
+volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
+planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code en van de relaties op volgorde
+(GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om). Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
@@ -818,13 +853,29 @@ neemt alleen `path`/`handle`. Proef: `check-file-ifc-bytes.ts`.
 
 ### Ctrl+S op het eigen bestand via de handle (#804, knownbug 1131 stap 2)
 
-Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument`). Vóór de
-merge: de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`), de schrijftoestemming
-(`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768) en `sourceTargetContent` (anders
-`ifcForeignTargetChanged`/`ifcForeignTargetGone`). Dan één merge (`prepareIfcOutput`, `'merge'`) en binnen
-`replaceWithRecoveryPending`: `replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()`, schrijft de buffer
-in één `write`, vraagt vlak vóór `close()` opnieuw `sourceTargetContent` (verschil ⇒ `abort()`, het bestand blijft ongemoeid) en
-sluit. Daarna `commitSavedDocument` met `prepared`. `'not-recorded'` ⇒ niet schrijven, `ifcForeignReplaceNotRecorded`
+Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument`). Eerst
+de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`). Daarna lopen tegelijk: de
+schrijftoestemming (`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768),
+de eerste `sourceTargetContent` (bij `unreadable` één tweede lezing) en de voorbereiding van de merge
+(`prepareDocumentWrite`, `'merge'`, met een `AbortSignal`). De voorbereiding legt haar uitkomst, fout of melding
+(zoals `ifcForeignMergeRefused`) meteen vast en meldt niets zelf; pas als het doel gelijk blijkt, gaan die melding en
+fout door. Is het doel niet meer de bron, dan eindigt de poging meteen met `ifcForeignTargetChanged`/`ifcForeignTargetGone`:
+de voorbereiding krijgt `abort()` en haar uitkomst vervalt zonder melding; de melding wacht er niet op. Faalt de
+toestemming of de lezing zelf, dan krijgt de voorbereiding ook `abort()`. Levert de voorbereiding een bewezen kandidaat
+met herstelplan en zonder vreemde wijzigingen, dan begint de plaatsing al vóór de doelbeslissing: `replaceWithRecoveryPending`
+legt het herstel vast, maar `createWritable()` wacht op de beslissing (`mayStage`: doel gelijk en de doelcontrole slaagt).
+Haar meldingen gaan, net als die van de voorbereiding, naar de vastgehouden lijst; een geweigerde plaatsing eindigt als
+`stopped` zonder eigen melding. Bij een gewijzigd doel wacht de poging een begonnen plaatsing af en laat haar uitkomst
+vallen. Met meer dan één tabblad begint de herstelsnapshot van de andere tabbladen tegelijk
+(`prepareRecoveryForReplacement` → `prefetchOrdinary`, alleen gewone documenten). Dan binnen `replaceWithRecoveryPending`:
+`replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()` en schrijft de buffer in één `write`. Met een bewezen
+kandidaat (`renameProof` `rename`, `task-time`, `task-structure` of `relations`, `stageBeforeRecovery`) vult dat de
+tijdelijke stroom terwijl het herstel nog wordt vastgelegd (`flushRecoveryNow`); de vastlegging is bevestigd zodra de
+herstelronde de kandidaat vastlegt (`confirmRecordedPending`), ook als de ronde nog loopt. Zonder zo'n kandidaat begint het
+pas als het herstel vastligt. Vóór `close()` moeten
+twee controles slagen, in deze volgorde: de bevestiging dat het herstel vastligt (anders `abort()` en
+`'not-recorded'`) en een tweede `sourceTargetContent` (verschil ⇒ `abort()`, het bestand blijft ongemoeid); daarna
+`refuseBeforePlace`. Pas dan `close()`, dat het doel vervangt, en `commitSavedDocument` met `prepared`. `'not-recorded'` ⇒ niet schrijven, `ifcForeignReplaceNotRecorded`
 (1764); een schrijf- of sluitfout ⇒ `ifcForeignReplaceFailed`; het document blijft dan zoals het was. Een wijziging
 door een ander programma tussen de tweede controle en `close()` gaat verloren (ontwerp §4.15; de beschrijving van de
 flag noemt het). Een pad (desktop) gaat via de vervanging hieronder (stap 5b).

@@ -327,6 +327,7 @@ export interface ApplyLoadedProjectOpts {
   linkedOpen?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
+  ifcRepairNotice?: NotifyInput;
 }
 
 export interface OpenedFileSource {
@@ -334,6 +335,7 @@ export interface OpenedFileSource {
   ref: FileRef | null;
   siteFileVersion?: string | null;
   saveTarget?: false;
+  ifcRepairNotice?: NotifyInput;
 }
 
 export interface AppliedOpenedImport {
@@ -525,8 +527,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     try {
       const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
       const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
+      const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
+        ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
       if (choice.version === undefined && opened.readOnly) {
-        get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
+        get().openAsDocument(parsed, { name: opened.name, ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
         await pushRecent({ kind: 'site', id: choice.id }, opened.name);
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
@@ -540,12 +544,12 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           await pushRecent(opened.ref, opened.name);
           return;
         }
-        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version });
+        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
         await pushRecent(opened.ref, opened.name);
         return;
       }
-      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
+      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
       offerFormatNotice(opened.name, opened.content);
     } finally {
       releaseScan?.();
@@ -719,6 +723,16 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }
       const conversionNotice = conversion && minuteModelNotice(conversion);
       if (conversionNotice) get().notify(conversionNotice);
+      if (parsed.ifcPlanningRepairs?.length) {
+        const repairs = parsed.ifcPlanningRepairs;
+        if (opts.ifcRepairNotice) get().notify(opts.ifcRepairNotice);
+        else {
+          import('@/state/ifcPlanningRepairNotice').then(({ ifcPlanningRepairNotice }) => {
+            const notice = ifcPlanningRepairNotice(repairs);
+            if (notice) get().notify(notice);
+          }).catch(console.error);
+        }
+      }
       notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, activation.workRuleSettle);
       {
         const st = get();
@@ -865,6 +879,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         recompute: true,
         fit: true,
         linkedOpen: true,
+        ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
       });
     },
 
@@ -904,6 +919,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
+        const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
+          ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -935,7 +952,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         }
         if (options?.stale?.()) return;
 
-        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
+        get().openAsDocument(parsed, ifcRepairNotice ? { name: opened.name, ref: opened.ref, ifcRepairNotice } : { name: opened.name, ref: opened.ref });
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);
@@ -979,6 +996,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       let xerLoss: readonly XerWriteLoss[] | null = null;
       let invalidXmlChars = 0;
       let datedWorkTimesLost = 0;
+      let contourWorkLost = 0;
       let filters: { name: string; extensions: string[] }[];
       let mime: string | undefined;
       let nameOverride: string | undefined;
@@ -1028,6 +1046,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
             payload = written.xml;
             invalidXmlChars = written.invalidXmlChars;
             datedWorkTimesLost = written.datedWorkTimesLost;
+            contourWorkLost = written.contourWorkLost;
           }
           ext = 'xml';
           filters = [{ name: 'XML Files', extensions: ['xml'] }];
@@ -1157,6 +1176,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         notices.push(exportInvalidXmlCharsNotice(format, invalidXmlChars));
         if (datedWorkTimesLost > 0) {
           notices.push({ severity: 'info', messageKey: 'notifications.exportDatedWorkTimesLost', params: { count: datedWorkTimesLost } });
+        }
+        if (contourWorkLost > 0) {
+          notices.push({ severity: 'info', messageKey: 'notifications.exportContourWorkLost', params: { count: contourWorkLost } });
         }
         notices.push(exportCriticalHoursLostNotice(format, state.project));
         if (!lossNotice?.detailLines?.some(line => line.messageKey === 'notifications.exportXerLossItem.schedulingRules')) {

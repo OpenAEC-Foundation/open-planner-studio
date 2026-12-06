@@ -1,4 +1,7 @@
 import type { WriteIFCInput } from '../ifcWriter';
+import type { RenameIndex } from './mergeTaskNameVerification';
+import type { Task } from '@/types/task';
+import { SEQUENCE_TYPES, type Sequence } from '@/types/sequence';
 
 type PathPart = string | number | { readonly id: string };
 type Path = readonly PathPart[];
@@ -14,11 +17,188 @@ export interface TaskRename {
 }
 
 export function taskRenameIntent(before: WriteIFCInput, after: WriteIFCInput): TaskRename | undefined {
-  const edits = describeIfcEdits(before, after);
+  return renameFromEdits(describeIfcEdits(before, after));
+}
+
+function renameFromEdits(edits: readonly IfcEdit[]): TaskRename | undefined {
   const [edit] = edits;
   if (edits.length !== 1 || edit.kind !== 'set' || edit.path.length !== 3 || typeof edit.value !== 'string' || !edit.value.trim()) return undefined;
   const [collection, target, field] = edit.path;
   return collection === 'tasks' && typeof target === 'object' && field === 'name' ? { id: target.id, name: edit.value } : undefined;
+}
+
+export interface TaskTimeEdit {
+  readonly position: number;
+  readonly id: Task['id'];
+  readonly time: Task['time'];
+  readonly status: Task['status'];
+}
+
+type TaskPosition = Pick<Task, 'id' | 'parentId' | 'childIds' | 'wbsCode'>;
+
+export interface TaskStructureEdit {
+  readonly order: readonly string[];
+  readonly changed: readonly TaskPosition[];
+  readonly added: readonly Task[];
+  readonly removed: readonly string[];
+}
+
+export interface RelationEdit {
+  readonly changed: readonly Sequence[];
+  readonly added: readonly Sequence[];
+  readonly removed: readonly string[];
+}
+
+export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
+  | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] }
+  | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit }
+  | { readonly kind: 'relations'; readonly edit: RelationEdit };
+
+export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
+  switch (intent.kind) {
+    case 'rename': return true;
+    case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
+    case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
+    case 'relations': return !!(proof.taskStructure && proof.recoveryPlan);
+  }
+}
+
+const planEditFields = new Set(['tasks', 'writeMode']);
+const taskTimeFields = new Set(['time', 'status']);
+const planStructureFields = new Set(['tasks', 'writeMode', 'sequences', 'assignments']);
+const taskStructureFields = new Set(['parentId', 'childIds', 'wbsCode']);
+const planRelationFields = new Set(['sequences', 'writeMode']);
+
+function relationIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (!sameFields(before, after, planRelationFields)) return undefined;
+  const previous = new Map(before.sequences.map(sequence => [sequence.id, sequence]));
+  const ids = new Set(after.sequences.map(sequence => sequence.id));
+  if (previous.size !== before.sequences.length || ids.size !== after.sequences.length) return undefined;
+  const next = before.sequences.filter(sequence => ids.has(sequence.id));
+  const changed: Sequence[] = [], added: Sequence[] = [];
+  for (let i = 0; i < after.sequences.length; i++) {
+    const sequence = after.sequences[i];
+    if (i >= next.length) {
+      if (previous.has(sequence.id)) return undefined;
+      added.push(sequence);
+      continue;
+    }
+    const old = next[i];
+    if (sequence.id !== old.id || sequence.predecessorId !== old.predecessorId || sequence.successorId !== old.successorId) return undefined;
+    if (!sameWriteValue(old, sequence)) changed.push(sequence);
+  }
+  const removed = before.sequences.filter(sequence => !ids.has(sequence.id)).map(sequence => sequence.id);
+  return changed.length || added.length || removed.length ? { kind: 'relations', edit: { changed, added, removed } } : undefined;
+}
+
+export function applyRelations(before: WriteIFCInput, edit: RelationEdit): WriteIFCInput | undefined {
+  const previous = new Map(before.sequences.map(sequence => [sequence.id, sequence]));
+  const changed = new Map(edit.changed.map(sequence => [sequence.id, sequence]));
+  const added = new Set(edit.added.map(sequence => sequence.id)), removed = new Set(edit.removed);
+  if (changed.size !== edit.changed.length || added.size !== edit.added.length || removed.size !== edit.removed.length
+    || previous.size !== before.sequences.length || !changed.size && !added.size && !removed.size
+    || edit.removed.some(id => !previous.has(id) || changed.has(id))
+    || edit.added.some(sequence => previous.has(sequence.id))) return undefined;
+  const tasks = new Set(before.tasks.map(task => task.id));
+  for (const sequence of [...edit.changed, ...edit.added]) {
+    if (!sequence.id || sequence.predecessorId === sequence.successorId || !tasks.has(sequence.predecessorId)
+      || !tasks.has(sequence.successorId) || !SEQUENCE_TYPES.includes(sequence.type) || !Number.isFinite(sequence.lagDays)
+      || (sequence.lagMinutes !== undefined && !Number.isFinite(sequence.lagMinutes))
+      || (sequence.lagPercent !== undefined && !Number.isFinite(sequence.lagPercent))) return undefined;
+    if (!changed.has(sequence.id)) continue;
+    const old = previous.get(sequence.id);
+    if (!old || old.predecessorId !== sequence.predecessorId || old.successorId !== sequence.successorId) return undefined;
+  }
+  const sequences = before.sequences.filter(sequence => !removed.has(sequence.id)).map(sequence => changed.get(sequence.id) ?? sequence);
+  return { ...before, sequences: sequences.concat(edit.added) };
+}
+
+function withoutRemovedTasks(input: WriteIFCInput, removed: ReadonlySet<string>) {
+  return {
+    sequences: input.sequences.filter(relation => !removed.has(relation.predecessorId) && !removed.has(relation.successorId)),
+    assignments: input.assignments.filter(assignment => !removed.has(assignment.taskId)),
+  };
+}
+
+function taskStructureIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (!sameFields(before, after, planStructureFields) || !after.tasks.length) return undefined;
+  const previous = new Map(before.tasks.map(task => [task.id, task]));
+  const order = after.tasks.map(task => task.id);
+  const remaining = new Set(order), removed = before.tasks.filter(task => !remaining.has(task.id)).map(task => task.id);
+  if (remaining.size !== order.length || previous.size !== before.tasks.length) return undefined;
+  const { sequences, assignments } = removed.length ? withoutRemovedTasks(before, new Set(removed)) : before;
+  if (!sameWriteValue(sequences, after.sequences) || !sameWriteValue(assignments, after.assignments)) return undefined;
+  const added: Task[] = [];
+  const changed: TaskPosition[] = [];
+  for (const task of after.tasks) {
+    const old = previous.get(task.id);
+    if (!old) added.push(task);
+    else if (old !== task) {
+      if (!sameFields(old, task, taskStructureFields)) return undefined;
+      const { id, parentId, childIds, wbsCode } = task;
+      if (parentId !== old.parentId || wbsCode !== old.wbsCode || !sameWriteValue(childIds, old.childIds)) {
+        changed.push({ id, parentId, childIds, wbsCode });
+      }
+    }
+  }
+  if (changed.length || added.length || removed.length || order.some((id, i) => before.tasks[i]?.id !== id)) {
+    return { kind: 'task-structure', edit: { order, changed, added, removed } };
+  }
+}
+
+export function applyTaskStructure(before: WriteIFCInput, edit: TaskStructureEdit): WriteIFCInput | undefined {
+  const byId = new Map(before.tasks.map(task => [task.id, task]));
+  const removed = new Set(edit.removed);
+  for (const id of removed) if (!byId.delete(id)) return undefined;
+  for (const task of edit.added) {
+    if (removed.has(task.id) || byId.has(task.id)) return undefined;
+    byId.set(task.id, task);
+  }
+  for (const task of edit.changed) {
+    const old = byId.get(task.id);
+    if (!old) return undefined;
+    byId.set(task.id, { ...old, ...task });
+  }
+  const tasks: Task[] = [], descendants = new Set<string>(), pending: Task[] = [];
+  for (const id of edit.order) {
+    const task = byId.get(id);
+    if (!task) return undefined;
+    byId.delete(id);
+    tasks.push(task);
+    if (!task.parentId) pending.push(task);
+  }
+  if (byId.size || !tasks.length) return undefined;
+  for (const task of tasks) byId.set(task.id, task);
+  for (let i = 0; i < pending.length; i++) {
+    const task = pending[i];
+    for (const id of task.childIds) {
+      const child = byId.get(id);
+      if (!child || child.parentId !== task.id || descendants.has(id)) return undefined;
+      descendants.add(id);
+      pending.push(child);
+    }
+  }
+  return pending.length === tasks.length
+    ? { ...before, tasks, ...(removed.size ? withoutRemovedTasks(before, removed) : {}) } : undefined;
+}
+
+export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (!sameFields(before, after, planEditFields) || before.tasks.length !== after.tasks.length) {
+    return (before.sequences !== after.sequences ? relationIntent(before, after) : undefined) ?? taskStructureIntent(before, after);
+  }
+  const touched: TaskTimeEdit[] = [];
+  for (let position = 0; position < after.tasks.length; position++) {
+    const old = before.tasks[position], next = after.tasks[position];
+    if (old === next) continue;
+    if (!sameFields(old, next, taskTimeFields)) {
+      const rename = touched.length === 0 ? taskRenameIntent(before, after) : undefined;
+      return rename ? { kind: 'rename', edit: rename } : taskStructureIntent(before, after);
+    }
+    if (!sameWriteValue(old.time, next.time) || old.status !== next.status) {
+      touched.push({ position, id: next.id, time: next.time, status: next.status });
+    }
+  }
+  return touched.length > 0 ? { kind: 'task-time', edits: touched } : undefined;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -41,6 +221,23 @@ function byId(values: readonly unknown[]): Map<string, Fields> | undefined {
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.byteLength === b.byteLength && a.every((byte, index) => byte === b[index]);
+}
+
+function sameFields(before: object, after: object, omit?: ReadonlySet<string>): boolean {
+  const keys = (value: object) => omit ? Object.keys(value).filter(key => !omit.has(key)) : Object.keys(value);
+  const left = keys(before), right = keys(after);
+  const a = before as Fields, b = after as Fields;
+  return left.length === right.length && left.every((key, index) => key === right[index] && sameWriteValue(a[key], b[key]));
+}
+
+function sameWriteValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, i) => has(b, i) && sameWriteValue(value, b[i]))
+      && b.every((_, i) => has(a, i));
+  }
+  if (a instanceof Uint8Array && b instanceof Uint8Array) return sameBytes(a, b);
+  return isRecord(a) && isRecord(b) && sameFields(a, b);
 }
 
 export function describeIfcEdits(before: WriteIFCInput, after: WriteIFCInput): readonly IfcEdit[] {

@@ -40,6 +40,7 @@ export interface NativeRenameScope {
   readonly seconds: number;
   readonly recoveryPlan: RecoveryPlanRanges;
   readonly renameSource: ReturnType<typeof renameSourceIndex>;
+  readonly rootGuids: ReadonlySet<string>;
 }
 
 type NativeSource = Pick<IfcSource, 'bytes' | 'sha256' | 'lineEnding' | 'sourceSlots' | 'buildingModel' | 'classes'>
@@ -52,7 +53,7 @@ function calendarOrResourcePset(index: StepIndex, part: number): boolean {
   return name === PSET.Calendar || name === PSET.Resource;
 }
 
-function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string): boolean {
+export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string): boolean {
   if (actual === written) return true;
   if (!auxiliaryGuid.test(actual) || !auxiliaryGuid.test(written) || !calendarOrResourcePset(index, part)
     || actual.replace(auxiliaryGuid, '$1$2') !== written.replace(auxiliaryGuid, '$1$2')) return false;
@@ -117,7 +118,7 @@ export function inspectNativeRenameSource(source: NativeSource, scanned?: StepIn
   if (roots.has(markerGuid) || roots.has(relationGuid) || markerGuid === relationGuid) return undefined;
   const recoveryPlan = { ownedEnd, owner: Number(index.id(owner)), project,
     nextId: Number(index.id(foreignAt - 1)) + 1, markerGuid, relationGuid };
-  return { index, first, foreignAt, entityCount: part, taskCount, workPlan, schedule, seconds, recoveryPlan,
+  return { index, first, foreignAt, entityCount: part, taskCount, workPlan, schedule, seconds, recoveryPlan, rootGuids: roots,
     actual: decode.decode(source.bytes).split('\n'), renameSource: renameSourceIndex(index, classes, schedule) };
 }
 
@@ -144,5 +145,7 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
     inD[chunk] = 1;
   }
   return { ...scope.renameSource, selection: { inD, workPlan, liveSchedules: [schedule] },
-    literalCalendarIds: written.literalCalendarIds, recoveryPlan };
+    literalCalendarIds: written.literalCalendarIds, recoveryPlan,
+    taskSpans: written.taskSpans, taskProperties: written.taskProperties,
+    taskStructure: { first, foreignAt, lineOffset: header.length - first, emitted: written.emitted, rootGuids: scope.rootGuids } };
 }

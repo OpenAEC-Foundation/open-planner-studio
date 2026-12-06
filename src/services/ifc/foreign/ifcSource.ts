@@ -35,6 +35,7 @@ export interface PreparedIfcWrite {
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
   readonly recoveryPlan?: RecoveryPlanRanges;
+  readonly adoptedTaskGlobalIds?: Readonly<Record<string, string>>;
 }
 
 export interface RecoveryPlanRanges {
@@ -62,6 +63,7 @@ export interface IfcSource {
   /** Kaart domein-id → bron-`#id` (§4.3), gesleuteld op `ifcObjectSeed(soort, id)`: `task`, `res`, `seq`, `cal`
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
+  readonly planningRepairRecords?: readonly number[];
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;
@@ -69,7 +71,7 @@ export interface IfcSource {
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
   readonly detached?: Detached;
-  readonly renameProof?: { readonly version: 1; readonly sha256: string; readonly checked: 'full' | 'rename' };
+  readonly renameProof?: { readonly version: 1; readonly sha256: string; readonly checked: 'full' | 'rename' | 'task-time' | 'task-structure' | 'relations' };
   /** Is er een vreemd deel: een entiteit die niet P is (§3)? */
   readonly foreign: boolean;
   /** Aantal entiteiten dat niet P is (C, A en V), voor de melding van §4.15. */
