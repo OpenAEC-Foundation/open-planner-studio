@@ -176,6 +176,7 @@ check-i18n-tools.ts matrix
 check-icon-accent-text.ts matrix
 check-icon-family.ts matrix
 check-ifc-arity.ts matrix
+check-ifc-bewijs-productie.ts matrix
 check-ifc-bom-eigen-bestand.ts los
 check-ifc-bounded-calendar-save.ts matrix
 check-ifc-building-model-guard.ts matrix
@@ -193,6 +194,7 @@ check-ifc-empty-date-slots.ts matrix
 check-ifc-external-links.ts matrix
 check-ifc-foreign-bronvoorbereiding.ts matrix
 check-ifc-foreign-classify.ts matrix
+check-ifc-foreign-dagmaten.ts matrix
 check-ifc-foreign-detached.ts matrix
 check-ifc-foreign-eigen-toets.ts matrix
 check-ifc-foreign-eigen-uitvoer.ts matrix
@@ -200,11 +202,11 @@ check-ifc-foreign-gemengde-relaties.ts matrix
 check-ifc-foreign-grens.ts los
 check-ifc-foreign-groot.ts los
 check-ifc-foreign-herleestoets.ts matrix
-check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-hulp-identiteit.ts matrix
+check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-klok.ts matrix
-check-ifc-foreign-modelopslag.ts matrix
 check-ifc-foreign-merge-telling.ts los
+check-ifc-foreign-modelopslag.ts matrix
 check-ifc-foreign-ongebruikte-sleutels.ts matrix
 check-ifc-foreign-open.ts matrix
 check-ifc-foreign-opgeslagen-datums.ts matrix
@@ -224,9 +226,11 @@ check-ifc-foreign-taaktijden.ts matrix
 check-ifc-foreign-target.ts matrix
 check-ifc-foreign-telling-verschil.ts los
 check-ifc-foreign-telling-vooraf.ts matrix
+check-ifc-foreign-toewijzingsplek.ts matrix
 check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix
+check-ifc-foreign-wortelset.ts matrix
 check-ifc-globalid.ts matrix
 check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix

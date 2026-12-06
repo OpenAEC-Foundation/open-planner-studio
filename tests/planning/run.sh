@@ -168,7 +168,7 @@ plan_write () {
 # Aanroepen als:  if bundle_check "$DIR/check-x.ts" "$XCHECK"; then node "$XCHECK" || STATUS=1; fi
 # De `if`-vorm is nodig: een functie die 1 teruggeeft binnen een `if`-conditie triggert `set -e` niet.
 bundle_check () {
-  local src="$1" out="$2" ifc_comparison=false
+  local src="$1" out="$2" ifc_comparison=false ifc_oracle=()
   if [ "$PLAN_ACTIVE" -eq 1 ]; then
     if [ -n "$PENDING_OUT" ]; then
       echo "XX  run.sh: geen node-regel na de bundle_check van $(basename "$PENDING_SRC")"
@@ -181,7 +181,8 @@ bundle_check () {
   # --log-level=error: esbuild schrijft zijn groottemelding naar STDERR (niet stdout), dus die
   # lekte mee zodra we stderr doorlieten. Dit dempt de samenvatting maar laat fouten staan.
   if grep -Fxq -- "${src##*/}" "$DIR/ifc-comparison-checks.txt"; then ifc_comparison=true; fi
-  if ! "$ROOT/node_modules/.bin/esbuild" "$src" "${ESBUILD_ARGS[@]}" "--define:__OPS_IFC_MERGE_COMPARISON__=$ifc_comparison" --outfile="$out" >/dev/null; then
+  if grep -Fxq -- "${src##*/}" "$DIR/ifc-production-checks.txt"; then ifc_oracle=(--define:globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__=false); fi
+  if ! "$ROOT/node_modules/.bin/esbuild" "$src" "${ESBUILD_ARGS[@]}" "${ifc_oracle[@]}" "--define:__OPS_IFC_MERGE_COMPARISON__=$ifc_comparison" --outfile="$out" >/dev/null; then
     echo "XX  bundelen mislukt: $(basename "$src") — zie de esbuild-fout hierboven"
     STATUS=1
     return 1

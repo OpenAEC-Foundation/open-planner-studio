@@ -96,8 +96,14 @@ export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRenam
   | { readonly kind: 'project-settings'; readonly edit: ProjectSettingsEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
+  return proofCanWriteKind(intent.kind, proof);
+}
+
+export const PROVEN_KINDS = ['rename', 'task-time', 'task-structure', 'relations', 'resources', 'calendars', 'project-settings'] as const;
+
+export function proofCanWriteKind(kind: TaskSaveIntent['kind'], proof: RenameIndex): boolean {
   if (proof.requiresWholePlanningProjection) return false;
-  switch (intent.kind) {
+  switch (kind) {
     case 'rename': return true;
     case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
     case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
@@ -283,10 +289,7 @@ function calendarIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIn
   if (after.calendar.id !== after.project.calendarId) return undefined;
   const library = collectionEdit(before.resourceCalendars ?? [], after.resourceCalendars ?? []);
   const assignments = collectionEdit(before.assignments, after.assignments);
-  const libraryAfter = after.resourceCalendars ?? [];
-  const appended = !library || library.placed.length === library.added.length && library.placed.every((place, i) =>
-    place.id === library.added[i].id && place.id === libraryAfter[libraryAfter.length - library.placed.length + i].id);
-  if (library === null || assignments === null || !appended || assignments?.placed.length || assignments?.removed.length) return undefined;
+  if (library === null || assignments === null || assignments?.placed.length || assignments?.removed.length) return undefined;
   const tasks: CalendarEdit['tasks'][number][] = [], resources: CalendarEdit['resources'][number][] = [];
   for (let position = 0; position < after.tasks.length; position++) {
     const old = before.tasks[position], task = after.tasks[position];

@@ -10,6 +10,7 @@ const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRe
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedResources } = await import('@/services/ifc/foreign/mergeResourceVerification');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { provenOracleRefusal } = await import('./provenOracle');
 
 const { bytes, date, stepResource } = await resourceFixture(190000);
 const { store } = createAppStoreContext();
@@ -29,6 +30,9 @@ const intent = taskSaveIntent(source.opened!, input);
 assert.equal(intent?.kind, 'resources');
 if (intent?.kind !== 'resources') throw new Error('geen resources-bewerking');
 const proven = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
-assert.ok(await writeVerifiedResources(proven, cached, intent.edit, date) === undefined,
-  'Een kandidaat van een emitter die 91.25 als 90 schrijft, krijgt geen resource-bewijs.');
-console.log('OK resources emitter: de schrijffout die ook de vergelijkingswriter maakt, valt buiten het bewijs');
+const candidate = await writeVerifiedResources(proven, cached, intent.edit, date);
+assert.ok(candidate, 'De productiecontrole toetst structuur en volgorde, niet de waarde die de emitter schrijft.');
+const refusal = await provenOracleRefusal(proven, candidate.prepared);
+assert.ok(refusal,
+  `Een kandidaat van een emitter die 91.25 als 90 schrijft, gaat niet door de opslagproef van het resource-bewijs: ${refusal}`);
+console.log('OK resources emitter: de schrijffout die ook de vergelijkingswriter maakt, valt in de opslagproef buiten het bewijs');

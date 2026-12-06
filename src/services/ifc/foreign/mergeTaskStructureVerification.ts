@@ -16,10 +16,11 @@ import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows, retainsDefaultCalendarBindings } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { matchesPlacedPlanning, mergeProjectedIdPlan, sourceFormPlan, sourceSlotsForWrittenSource, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
+import { mergeProjectedIdPlan, placedPlanningInOrder, sourceFormPlan, sourceSlotsForWrittenSource, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { omitRetainedCalendarProjection } from './retainedCalendarMetadata';
+import { departuresOf } from './departures';
 import { assignmentPlacementIds, partitionScheduleAggregate, placeAssignmentRows, projectedAssignmentTask, splitScheduleAggregates,
   withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { sourceFormWhereUnchanged } from './sourceForm';
@@ -36,22 +37,9 @@ function pack(source: Uint8Array, pieces: readonly Piece[], length: number): Uin
   let at = 0;
   for (const piece of pieces) {
     const part = piece instanceof Uint8Array ? piece : source.subarray(piece.start, piece.end);
+    if (at + part.length > length) return undefined;
     bytes.set(part, at);
     at += part.length;
-  }
-  const saved = new DataView(bytes.buffer);
-  const original = new DataView(source.buffer, source.byteOffset, source.byteLength);
-  at = 0;
-  for (const piece of pieces) {
-    if (piece instanceof Uint8Array) {
-      at += piece.length;
-      continue;
-    }
-    let i = piece.start;
-    for (; i + 4 <= piece.end; i += 4, at += 4) {
-      if (saved.getUint32(at) !== original.getUint32(i)) return undefined;
-    }
-    for (; i < piece.end; i++, at++) if (bytes[at] !== source[i]) return undefined;
   }
   return at === length ? bytes : undefined;
 }
@@ -197,14 +185,15 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   const copies = split && [...split.rows.keys()].map(id => original.chunkOf(id));
   if (copies?.some(part => part < layout.first || part >= layout.foreignAt || seen[part])) return undefined;
   const ordered = copies && partition ? [...rows.slice(0, partition.at), ...copies, ...rows.slice(partition.at)] : rows;
-  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, original, layout, input, stepIds, ordered) : ordered;
+  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, cached, original, layout, input, stepIds, ordered) : ordered;
   if (!placed) return undefined;
   return { rows: placed, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans, literalCalendarIds,
     ...(stored ? { storedProjectionInput: writerInput } : {}) };
 }
 
-function placeInterruptedPlanningRows(source: IfcSource, index: StepIndex, layout: NonNullable<RenameIndex['taskStructure']>,
+function placeInterruptedPlanningRows(source: IfcSource, cached: RenameIndex, index: StepIndex, layout: NonNullable<RenameIndex['taskStructure']>,
   input: WriteIFCInput, stepIds: IfcSource['stepIds'], rows: readonly OwnedRow[]): readonly OwnedRow[] | undefined {
+  if (!source.opened) return undefined;
   const sourceRoles = assignmentPlacementIds(source.stepIds);
   const writerRoles = assignmentPlacementIds(stepIds);
   const process = 'IFCRELASSIGNSTOPROCESS';
@@ -213,8 +202,8 @@ function placeInterruptedPlanningRows(source: IfcSource, index: StepIndex, layou
     if (typeof row !== 'number') return projectedAssignmentTask(row.line, writerRoles);
     if (index.type(row) !== process) return undefined;
     return sourceRoles.get(Number(index.id(index.refAt(row, roles.relating))))?.id;
-  });
-  if ([...split.after.keys()].some(anchor => anchor >= layout.foreignAt)) return undefined;
+  }, departuresOf(index, { classes: source.classes, selection: cached.selection }, { stepIds: source.stepIds, before: source.opened, after: input }));
+  if ([...split.after.keys()].some(anchor => anchor < layout.first || anchor >= layout.foreignAt || source.classes[anchor] === 1)) return undefined;
   const placed = [...split.block];
   for (let part = layout.first; part < layout.foreignAt; part++) {
     if (source.classes[part] === 1) continue;
@@ -299,6 +288,11 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
 
   const pieces: Piece[] = [];
   const separator = encode.encode(source.lineEnding);
+  const sourceBytes = source.bytes;
+  const separatorAt = (at: number) => {
+    for (let k = 0; k < separator.length; k++) if (sourceBytes[at + k] !== separator[k]) return false;
+    return true;
+  };
   const foreignAt = layout.first + rows.length;
   const count = foreignAt + original.count - layout.foreignAt;
   const written = new Map<number, { id: number; start: number; end: number }>();
@@ -323,9 +317,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     if (interiorClasses) interiorClasses[at - layout.first] = kind;
     if (typeof row === 'number') {
       const end = original.end(row);
-      if (separator.some((byte, position) => source.bytes[end + position] !== byte)) return undefined;
+      if (!separatorAt(end)) return undefined;
       const start = kind === 1 ? original.entityStart(row) : original.start(row) + separator.length;
-      if (kind !== 1 && separator.some((byte, position) => source.bytes[original.start(row) + position] !== byte)) return undefined;
+      if (kind !== 1 && !separatorAt(original.start(row))) return undefined;
       placements.original[at] = row;
       placements.shifts[at] = length - start;
       copy(start, end + separator.length);
@@ -357,6 +351,17 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   if (interiorClasses) classes.set(interiorClasses, layout.first);
   else classes.fill(1, layout.first, foreignAt);
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
+  const kept = new Uint8Array(original.count);
+  for (const row of rows) if (typeof row === 'number') kept[row] = 1;
+  for (const { id } of written.values()) {
+    const old = original.chunkOf(id);
+    if (old >= 0) kept[old] = 1;
+  }
+  const departed = new Set<string>();
+  for (let part = layout.first; part < layout.foreignAt; part++) {
+    if (!kept[part] && source.classes[part] === 1 && original.isEntity(part) && isKnownRootType(original.type(part))) departed.add(original.globalId(part));
+  }
+  const liveRoots = departed.size ? new Set([...layout.rootGuids].filter(global => !departed.has(global))) : layout.rootGuids;
   const newRoots = new Set<string>();
   for (const { id } of written.values()) {
     const part = index.chunkOf(id);
@@ -369,7 +374,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       if (old >= 0) {
         if (global !== original.globalId(old)) return undefined;
       } else {
-        if (layout.retainedRootGuids?.has(global) || layout.rootGuids.has(global) || newRoots.has(global)) return undefined;
+        if (layout.retainedRootGuids?.has(global) || liveRoots.has(global) || newRoots.has(global)) return undefined;
         newRoots.add(global);
       }
     }
@@ -443,7 +448,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
         || current[1].some((member, position) => member !== members[position])) return undefined;
     }
   }
-  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds, stepIds, checked)) return undefined;
+  if (!source.opened || !placedPlanningInOrder(index, input, stepIds)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
@@ -488,7 +493,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       ...(cached.retainedScheduleMembers ? { retainedScheduleMembers: cached.retainedScheduleMembers } : {}),
       ...(cached.retainedAssignmentMembers ? { retainedAssignmentMembers: cached.retainedAssignmentMembers } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted, ...(nextSplit ? { splitAggregates: nextSplit } : {}),
-        rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
+        rootGuids: newRoots.size ? new Set([...liveRoots, ...newRoots]) : liveRoots } },
   };
 }
 

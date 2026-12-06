@@ -173,12 +173,15 @@ function runProcess(program, args, { cwd, env, logPath }) {
 }
 
 function bundleItems(items, esbuildArgs, root, logs) {
-  const comparison = new Set(readFileSync(join(root, 'tests/planning/ifc-comparison-checks.txt'), 'utf8').trim().split(/\r?\n/));
-  const groups = Map.groupBy(items.filter(item => item.src), item => comparison.has(basename(item.src)));
+  const list = name => new Set(readFileSync(join(root, `tests/planning/${name}`), 'utf8').trim().split(/\r?\n/));
+  const comparison = list('ifc-comparison-checks.txt'), production = list('ifc-production-checks.txt');
+  const groups = Map.groupBy(items.filter(item => item.src),
+    item => Number(comparison.has(basename(item.src))) + 2 * Number(production.has(basename(item.src))));
   const failed = new Map();
-  for (const [compare, group] of groups) {
-    const args = [...esbuildArgs, `--define:__OPS_IFC_MERGE_COMPARISON__=${compare}`];
-    for (const [id, log] of bundleGroup(group, args, root, logs, Number(compare))) failed.set(id, log);
+  for (const [group, todo] of groups) {
+    const args = [...esbuildArgs, ...(group & 2 ? ['--define:globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__=false'] : []),
+      `--define:__OPS_IFC_MERGE_COMPARISON__=${Boolean(group & 1)}`];
+    for (const [id, log] of bundleGroup(todo, args, root, logs, group)) failed.set(id, log);
   }
   return failed;
 }
