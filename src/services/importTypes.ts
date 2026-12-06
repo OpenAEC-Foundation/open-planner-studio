@@ -8,7 +8,7 @@ import type { CustomTaskType } from '@/types/taskType';
 import type { Baseline, ComparedBaselineIds } from '@/types/baseline';
 import type { CompanyPool } from '@/types/library';
 import type { RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
-import type { RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
+import type { RecordedSourceFormat, RecordedTime } from '@/engine/scheduler/recordedDates';
 import type { XerResourceCatalog } from './xer/xerResources';
 import type { XerResourceIssue, XerTaskResourceSource } from './xer/xerResourceTypes';
 import type { XerMetadataCatalog } from './xer/xerMetadataTypes';
@@ -220,7 +220,7 @@ export interface ImportLabels {
 /** Zie `ImportResult.recordedTimesOrigin`. */
 export type RecordedTimesOrigin = 'xer' | 'xer-archive' | 'p6xml' | 'mspdi' | 'mpp' | 'csv' | 'ifc' | 'ifc-own';
 /** Zie `ImportResult.recordedSourceFormat` en `RecordedDatesState.sourceFormat`. */
-export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
+export type { RecordedSourceFormat };
 
 export interface ImportResult {
   ifcPlanningRepairs?: readonly import('@/services/ifc/planningRepairs').IfcPlanningRepair[];
