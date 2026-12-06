@@ -1,4 +1,4 @@
-import { jsonValueEnd, parsedJson } from './jsonMembers';
+import { jsonMembers, jsonValueEnd, parsedJson } from './jsonMembers';
 import { StepStringState, stepString, unescapeStepQuotes } from './stepLexical';
 import { decodeStepText } from './stepText';
 
@@ -97,10 +97,10 @@ interface Span {
   readonly bound: Bound;
 }
 
-function spans(u: string, standard: StandardText | undefined, keys: ReadonlySet<string>, at: number, seen: ReadonlySet<string>): Span[][] {
+function spans(u: string, standard: StandardText | undefined, keys: ReadonlySet<string> | undefined, at: number, seen: ReadonlySet<string>): Span[][] {
   KEY.lastIndex = at;
   const match = KEY.exec(u);
-  if (!match || !keys.has(match[1]) || seen.has(match[1])) return [];
+  if (!match || (keys && (!keys.has(match[1]) || seen.has(match[1])))) return [];
   const key = match[1];
   const start = at + match[0].indexOf('"');
   const next = new Set([...seen, key]);
@@ -119,7 +119,7 @@ function spans(u: string, standard: StandardText | undefined, keys: ReadonlySet<
   return out;
 }
 
-export function stepJsonMembers(body: string, keys: ReadonlySet<string>): StepJsonMember[] | undefined {
+export function stepJsonMembers(body: string, keys?: ReadonlySet<string>): StepJsonMember[] | undefined {
   const quotes = unquoted(body);
   if (!quotes) return undefined;
   const u = quotes.text;
@@ -134,4 +134,11 @@ export function stepJsonMembers(body: string, keys: ReadonlySet<string>): StepJs
     readable: bound.readable,
     ...(bound.readable ? { value: bound.value } : {}),
   }));
+}
+
+export function unreadableStepJsonKeys(body: string, keys: ReadonlySet<string>): ReadonlySet<string> {
+  const split = stepJsonMembers(body, keys) ?? stepJsonMembers(body);
+  if (split) return new Set(split.filter(member => keys.has(member.key) && !member.readable).map(member => member.key));
+  const members = jsonMembers(decodeStepText(body.replace(/''/g, "'")));
+  return members ? new Set(members.filter(member => keys.has(member.key) && !parsedJson(member.value).ok).map(member => member.key)) : keys;
 }

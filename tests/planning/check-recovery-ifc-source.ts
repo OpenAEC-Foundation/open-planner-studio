@@ -1058,6 +1058,50 @@ async function main(): Promise<void> {
   await clearRecovery();
   console.log('PROEF 1131-3 GROEN: vastleggen/slagen/wissen, mislukken en fout wissen, manifest niet te schrijven of geen ronde: niets vervangen; twee documenten los.');
   console.log(`PENDING-COMPAT-INVOER: ${evidenceDir}/pending-compat-input.json`);
+
+  // #1451 ronde 3, derde pas, punt 3: de vervangen onleesbare waarde blijft na herstel vervangen.
+  const h7 = readFileSync(join(root, 'tests/planning/fixtures/h7-kalender-oude-writer.ifc'), 'utf8');
+  const h7Origin = /^#51=(IFCPROPERTYSINGLEVALUE\('LibraryOrigin',.*\));$/m.exec(h7)![1];
+  const h7Mixed = new TextEncoder().encode(h7.replace('\nENDSEC;\nEND-ISO-10303-21;',
+    "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;"));
+  const browserSaveAs = async (store: Store): Promise<string | undefined> => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const { createObjectURL, revokeObjectURL } = URL;
+    let blob: Blob | undefined;
+    URL.createObjectURL = ((b: Blob) => { blob = b; return 'blob:ops'; }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ href: '', download: '', click() {} }) } });
+    try { await store.getState().saveFileAs(); } finally {
+      URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL;
+      if (previous) Object.defineProperty(globalThis, 'document', previous); else Reflect.deleteProperty(globalThis, 'document');
+    }
+    return blob && await blob.text();
+  };
+  for (const downloadFirst of [false, true]) {
+    const before = await openAt(h7Mixed, null);
+    const calendarId = before.getState().calendar.id;
+    assert.equal(before.getState().ifcUnreadableJson?.length, 1, 'de LibraryOrigin is onleesbaar en wordt gedragen');
+    before.getState().updateCalendar(calendarId, { libraryOrigin: { companyId: 'company-nieuw', libraryItemId: 'cal-nieuw', poolVersion: 2, syncedHash: 'nieuw' } });
+    if (downloadFirst) {
+      const first = await browserSaveAs(before);
+      assert(first && !first.includes(h7Origin) && first.includes('company-nieuw'), 'de download heeft de vervanging');
+    }
+    const after = await restore(await tick(before));
+    assert(after.getState().ifcSource?.foreign, 'de bron is hersteld');
+    assert.equal(after.getState().calendar.libraryOrigin?.companyId, 'company-nieuw');
+    after.getState().updateCalendar(after.getState().calendar.id, { libraryOrigin: undefined });
+    const saved = await browserSaveAs(after);
+    const refusals = after.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]);
+    assert(saved, `Opslaan als na herstel schrijft${downloadFirst ? ' (na een download vóór de crash)' : ''}: ${JSON.stringify(refusals)}`);
+    assert(!saved.includes(h7Origin) && !saved.includes('company-nieuw'), 'geen oude en geen gewiste waarde');
+    for (const foreign of [false, true]) {
+      const back = await openInStore(new TextEncoder().encode(saved), 'plan.ifc', { ifcForeignContent: foreign });
+      assert.equal(back.store.getState().calendar.libraryOrigin, undefined);
+      assert.equal(back.store.getState().ifcUnreadableJson ?? null, null, `heropend met de flag ${foreign ? 'aan' : 'uit'}: geen onleesbare waarde`);
+    }
+    await clearRecovery();
+  }
+  console.log('PROEF 1451-3 GROEN: vervangen, (download,) crash, herstel, wissen en Opslaan als schrijft zonder de oude waarde.');
   checkVoltooid();
 }
 

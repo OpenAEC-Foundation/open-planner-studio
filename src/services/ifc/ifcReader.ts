@@ -1991,9 +1991,10 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
   if (whole.ok) return whole.value !== null && typeof whole.value === 'object' ? whole.value as Record<string, unknown> : {};
   const meta: Record<string, unknown> = {};
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
-  const split = body === undefined ? undefined : stepJsonMembers(body, STRUCTURE_KEYS);
+  const split = body === undefined ? undefined : stepJsonMembers(body, STRUCTURE_KEYS) ?? stepJsonMembers(body);
   if (split) {
     for (const member of split) {
+      if (!STRUCTURE_KEYS.has(member.key)) continue;
       if (member.readable) meta[member.key] = member.value;
       else unreadable.add(member.key);
     }
