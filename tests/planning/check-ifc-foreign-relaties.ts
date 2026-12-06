@@ -124,6 +124,55 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
   console.log(`OK relaties ${scenario}: bytes, inhoud, identiteiten en topologie gelijk`);
 }
 
+{
+  const placedData = generateBenchmarkProject(100, { seed: 0x5eed });
+  placedData.sequences = [initial,
+    { id: 'tweede', predecessorId: 'bm-leaf-1', successorId: 'bm-leaf-3', type: 'FINISH_START', lagDays: 1 },
+    { id: 'derde', predecessorId: 'bm-leaf-2', successorId: 'bm-leaf-4', type: 'START_START', lagDays: 0 }];
+  const placedSolved = new CPMSolver(placedData.tasks.filter(task => task.childIds.length === 0),
+    placedData.sequences, placedData.calendar, [placedData.calendar], solveOptionsFor(placedData.project)).solve();
+  applyCpmResult(placedData.tasks, placedSolved, { projectCalendar: placedData.calendar, calendars: [placedData.calendar] });
+  const placedNative = writeIFCWithChoices(placedData, new Date(date.getTime() - 3_600_000)).content;
+  const placedRelation = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${/^#(\d+)=IFCTASK\(/m.exec(placedNative)![1]}),$,#${/^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(placedNative)![1]});\n`;
+  const placedBytes = encode.encode(placedNative.replace(/ENDSEC;\nEND-ISO/, placedRelation + 'ENDSEC;\nEND-ISO'));
+  const extra = (id: string) => ({ id, predecessorId: 'bm-leaf-0', successorId: 'bm-leaf-5', type: 'FINISH_FINISH', lagDays: 0.5 }) as const;
+  const placements = {
+    vooraan: (ids: string[]) => [extra('nieuw-vooraan'), ...ids],
+    midden: (ids: string[]) => [ids[0], extra('nieuw-midden'), ...ids.slice(1)],
+    tweemaal: (ids: string[]) => [ids[0], extra('nieuw-een'), extra('nieuw-twee'), ids[1], ids[2]],
+    verplaatst: (ids: string[]) => [ids[2], ids[0], ids[1]],
+    'verplaatst en vervangen': (ids: string[]) => [ids[1], extra('nieuw-vervangen'), ids[0]],
+  };
+  for (const [scenario, place] of Object.entries(placements)) {
+    reseed(804);
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'relaties.ifc', content: '', bytes: placedBytes, ref: null });
+    await settledAfterOpen(store);
+    const source = store.getState().ifcSource!, cached = nativeRenameIndex(source);
+    assert.ok(cached, scenario);
+    store.setState(s => {
+      const byId = new Map(s.sequences.map(sequence => [sequence.id, sequence]));
+      s.sequences = place(s.sequences.map(sequence => sequence.id)).map(entry => typeof entry === 'string' ? byId.get(entry)! : { ...entry });
+    });
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const guarded = await prepareIfcWrite(input, source);
+    const intent = taskSaveIntent(source.opened!, input);
+    assert.ok(intent?.kind === 'relations', `${scenario}: relatiebewerking`);
+    const proven = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
+    const fast = await writeVerifiedRelations(proven, cached, intent.edit, date);
+    assert.equal(fast?.prepared.source.renameProof?.checked, 'relations', `${scenario}: relatiebewijs`);
+    const actual = fast!.prepared.bytes;
+    assert.ok(actual.length === guarded.bytes.length && actual.every((byte, i) => byte === guarded.bytes[i]),
+      `${scenario}: dezelfde bytes als de bewaakte samenvoeging`);
+    const link = (sequence: { predecessorId: string; successorId: string; type: string }) => `${sequence.predecessorId}>${sequence.successorId}:${sequence.type}`;
+    assert.deepEqual((await readIfcBytes(actual)).sequences.map(link), input.sequences.map(link),
+      `${scenario}: volgorde na heropenen`);
+    assert.deepEqual(fast!.prepared.source.stepIds, guarded.source.stepIds, `${scenario}: STEP-nummers`);
+    console.log(`OK relaties plek ${scenario}: bewezen, bytes gelijk aan de bewaakte samenvoeging, volgorde na heropenen behouden`);
+  }
+}
+
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-relaties-'));
 const filepath = join(directory, 'relaties.ifc');
 const ipc = installNodeFileIpc({ appDataDir: directory });

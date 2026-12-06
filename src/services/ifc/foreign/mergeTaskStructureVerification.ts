@@ -448,7 +448,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
         || current[1].some((member, position) => member !== members[position])) return undefined;
     }
   }
-  if (!source.opened || !placedPlanningInOrder(index, input, stepIds)) return undefined;
+  if (!source.opened || !placedPlanningInOrder(index, input, stepIds, checked === 'calendars' || checked === 'planning')) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }

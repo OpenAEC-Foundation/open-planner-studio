@@ -446,7 +446,7 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
   }
 }
 
-// Alleen de bibliotheekvolgorde mag verschillen; verlies, toevoeging, inhoud en dubbele ids blijven zichtbaar.
+// De bibliotheekvolgorde, verlies, toevoeging, inhoud en dubbele ids blijven zichtbaar.
 {
   const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
   const raw = readFileSync(join(root, 'tests/planning/fixtures/h7-tijden-oude-writer.ifc'), 'utf8');
@@ -455,7 +455,7 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
   assert(input.resourceCalendars && input.resourceCalendars.length > 1);
   const reordered = cloneDomain(o);
   reordered.resourceCalendars!.reverse();
-  assert.equal(canon(input, reseed), canon(reordered, reseed), 'kalenderbibliotheek: alleen andere volgorde is gelijk');
+  assert.notEqual(canon(input, reseed), canon(reordered, reseed), 'kalenderbibliotheek: een andere volgorde is een verschil');
   const id = input.resourceCalendars.find(c => c.id !== input.project.calendarId)!.id;
   const changed = (edit: (planning: typeof input) => void) => writeIfcMerge(input, o.ifcSource!, async (parsed, side) => {
     const shown = structuredClone(parsed);
@@ -464,15 +464,14 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
   });
   const rejected = (e: unknown) => e instanceof MergeNeedsPhase2Error && e.cases.some(c => c.kind === 'planning-na-openen' || c.kind === 'ongewijzigd-getal');
   // De callback bootst een fout in de herlezing na; alle gewone open-stappen blijven actief.
-  const orderOnly = await changed(p => { p.resourceCalendars!.reverse(); });
-  assert(orderOnly.length > 0);
+  await assert.rejects(() => changed(p => { p.resourceCalendars!.reverse(); }), rejected, 'kalendervolgorde veranderd');
   await assert.rejects(() => changed(p => { p.resourceCalendars = p.resourceCalendars!.filter(c => c.id !== id); }), rejected, 'kalender verdwenen');
   await assert.rejects(() => changed(p => { p.resourceCalendars!.push({ ...structuredClone(p.resourceCalendars![0]), id: 'cal-onverwacht' }); }), rejected, 'kalender erbij');
   await assert.rejects(() => changed(p => { p.resourceCalendars!.find(c => c.id === id)!.workStartHour += 1e-9; }), rejected, 'werktijd blijft exact, ook onder de schrijfprecisie');
   await assert.rejects(() => changed(p => { p.resourceCalendars!.find(c => c.id === id)!.shift = 'FIRST'; }), rejected, 'ook een door de writer genormaliseerd kalenderdetail blijft exact');
   await assert.rejects(() => changed(p => { p.resourceCalendars!.find(c => c.id === id)!.workingExceptions = [{ name: 'Onverwacht', startDate: '2027-03-06', endDate: '2027-03-06', bands: [{ start: 480, end: 540 }] }]; }), rejected, 'werkende uitzondering veranderd');
   await assert.rejects(() => changed(p => { p.resourceCalendars!.push(structuredClone(p.resourceCalendars!.find(c => c.id === id)!)); }), rejected, 'dubbel kalender-id valt niet samen');
-  console.log('OK kalenderbibliotheek: volgorde gelijk; ontbreken, toevoegen, werktijd, uitzondering en dubbel id geweigerd');
+  console.log('OK kalenderbibliotheek: volgorde, ontbreken, toevoegen, werktijd, uitzondering en dubbel id geweigerd');
 
   const cases = JSON.parse(readFileSync(join(root, 'tests/planning/fixtures/ifc-foreign-herleestoets-gevallen.json'), 'utf8')) as {bestand:string;bewerking:string}[];
   let written = 0;

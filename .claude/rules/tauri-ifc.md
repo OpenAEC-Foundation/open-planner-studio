@@ -387,20 +387,28 @@ wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen rout
 productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
 `placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,
 de verwijzingen van bewaarde stukken, werkplan, werkschema en klok, gemengde en gesplitste indelingen), de slotcontroles van
-de slotroutes (`writeCheckedStepRewrites`) en de drie volgordegaranties van `placedPlanningInOrder`: de nesting
+de slotroutes (`writeCheckedStepRewrites`) en de volgordegaranties van `placedPlanningInOrder`: de nesting
 (`nestedInOrder`: de leden van de enige IFCRELNESTS onder werkschema en elke taak staan in de volgorde van het domein; een
 hoofdtaak in een tweede werkschema hoort niet in de eigen nest) en de relaties (`sequencesInOrder`: de IFCRELSEQUENCE-rijen
 staan in de volgorde van `sequences`, elk met de GlobalId van het domein, voorganger- en opvolgertaak, het type, en een
 vertraging als en alleen als het domein er een schrijft, met de soort duur en ratio of duur zoals de writer kiest; het aantal
 relaties tussen planningstaken is precies dat van het domein) en de toewijzingen (`assignmentsInOrder`: per taak, in de
 volgorde waarin de taken voor het eerst in `assignments` staan, dezelfde resources in dezelfde volgorde als het domein, zoals
-de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert). De volgorde van de
-kalenderbibliotheek is geen eigenschap van de round-trip: de lezer zet een kalender op haar eerste IFCRELASSIGNSTOCONTROL
-en een kalender zonder die relatie achteraan (`extractCalendarLibrary`), en `planningCanon` en `directValueDifference`
-ordenen de bibliotheek op id. Daarom neemt `calendarIntent` een nieuwe of verplaatste bibliotheekkalender op elke plek aan
-(`placed`, zoals bij `resources`), niet alleen achteraan (#1561; `bibliotheek-midden` in `check-ifc-foreign-kalenders.ts`).
-Een productiecontrole op de kalendervolgorde weigerde in de orakelaudit 78 gewone gevallen (een nieuwe kalender op een
-resource) die de bewaakte merge net zo schrijft. Vóór elke bewezen soort zet de
+de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert) en, alleen bij het kalender- en het
+planningbewijs, de kalenders (`calendarsInOrder`: de IFCWORKCALENDAR-rijen van het hele bestand zijn, in rijvolgorde, de
+projectkalender en dan de bibliotheek in de volgorde van het domein). De andere bewezen soorten laten de kalenderrijen op
+hun plek, en die volgorde is bij het openen al de bibliotheekvolgorde. De volgorde van de kalenderbibliotheek gaat de
+round-trip rond: de lezer leest de bibliotheek in de volgorde van de IFCWORKCALENDAR-rijen (`extractCalendarLibrary`; de
+ids worden in de oude volgorde uitgedeeld, dus een oud bestand krijgt dezelfde ids), elke writer schrijft haar in de
+volgorde van de planner, en `planningCanon` en `directValueDifference` vergelijken haar op volgorde. `calendarIntent`
+neemt een nieuwe of verplaatste bibliotheekkalender op elke plek aan (`placed`, zoals bij `resources`; #1561;
+`bibliotheek-midden` en de volgordegevallen in `check-ifc-foreign-kalenders.ts`, de gewone route in
+`check-ifc-roundtrip.ts`). Ook de relaties dragen hun plek mee: `relationIntent` is een `collectionEdit` van `sequences`
+(nieuw, gewijzigd, verplaatst met `placed`, weg; voorganger en opvolger van een bestaande relatie blijven gelijk), en
+`applyRelations` zet een relatie op haar plek. Een relatie die ongedaan maken midden in de lijst terugzet, of een
+verplaatste relatie, gaat dus via het relatiebewijs (`eerste relatie` en `middelste relatie` in
+`check-ifc-foreign-wortelset.ts`, `relaties plek` in `check-ifc-foreign-relaties.ts`, byte-gelijk aan de bewaakte merge).
+Vóór elke bewezen soort zet de
 worker het geopende domein van de bron op de precisie die het bestand vastlegt (`openedAtFileDayPrecision` in
 `verifiedEditSource`): een duur van meer dan 6 decimalen (bijvoorbeeld 2.3333333333333335 plus een dag) staat na een opslag
 als dagmaat van 6 decimalen in het bestand, zoals de gewone writer hem schrijft en leest; de bewezen soort rekent dan met
@@ -409,7 +417,7 @@ die waarde. Een taak waarvan elke dagmaat al op die precisie staat, blijft hetze
 bewezen soort (`rename`, `taskTimes`, `taskStructure`, `relations`, `resources`, `calendars`, `projectSettings` en
 `planning`): dezelfde indexcontrole, dan de herlezing van de uitvoer met de directe vergelijking van taakvolgorde, ouder,
 kinderen en WBS-code en van de relaties, een directe vergelijking van de waarden buiten de writer om (`directValueDifference`:
-de resources op volgorde, per taak de toewijzingen op volgorde zonder het toewijzings-id dat de lezer opnieuw afleidt, beide op hun werkelijke waarde (een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum), de projectkalender, de resourcekalenders op id (hun volgorde na heropenen is die van de writer, zoals de canon), het project en de taken, de drie dagmaten van een taak op de precisie van hun record),
+de resources op volgorde, per taak de toewijzingen op volgorde zonder het toewijzings-id dat de lezer opnieuw afleidt, beide op hun werkelijke waarde (een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum), de projectkalender, de resourcekalenders op volgorde, het project en de taken, de drie dagmaten van een taak op de precisie van hun record),
 de planningcanon en de ongewijzigde getallen. De canon schrijft beide kanten met dezelfde emitter en ziet daarom een
 emitter die een waarde verkeerd schrijft (een tarief van 91.25 als 90) niet; de directe vergelijking wel. Een fout daar is een fout van de
 opslag, geen terugval. Wat productie daardoor niet ziet: een emitter die de juiste structuur in de juiste volgorde schrijft,

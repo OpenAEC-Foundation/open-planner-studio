@@ -121,6 +121,16 @@ const kinds: Kind[] = [
     back: (reopened, store) => assert.deepEqual(reopened.sequences.map(s => s.id), store.getState().sequences.map(s => s.id)),
   },
   {
+    label: 'eerste relatie', request: 'relations', checked: 'relations',
+    drop: store => store.getState().removeSequence(store.getState().sequences[0].id),
+    back: (reopened, store) => assert.deepEqual(reopened.sequences.map(s => s.id), store.getState().sequences.map(s => s.id)),
+  },
+  {
+    label: 'middelste relatie', request: 'relations', checked: 'relations',
+    drop: store => store.getState().removeSequence(store.getState().sequences[store.getState().sequences.length >> 1].id),
+    back: (reopened, store) => assert.deepEqual(reopened.sequences.map(s => s.id), store.getState().sequences.map(s => s.id)),
+  },
+  {
     label: 'kalenders', request: 'calendars', checked: 'calendars',
     drop: store => {
       const state = store.getState();

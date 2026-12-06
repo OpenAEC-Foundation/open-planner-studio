@@ -3,7 +3,7 @@
  * opnieuw afgeleide hulp-ids. De bestandskop telt niet mee; de vergelijkingswriter gebruikt één vaste
  * schrijfklok (ook voor owner history, lege planstart en baselines zonder eigen aanmaakdatum).
  * Baselineregels zonder bestaande taak tellen zonder dat taak-id, zoals voorheen (#886).
- * Alleen de bibliotheeklijst resourceCalendars telt op id; haar inhoud wordt ook zonder schrijfafronding vergeleken.
+ * De bibliotheeklijst resourceCalendars telt in haar volgorde; haar inhoud wordt ook zonder schrijfafronding vergeleken.
  */
 import { writeIFCForComparison, type WriteIFCInput } from '../ifcWriter';
 import { ifcStr } from '../ifcPsets';
@@ -11,19 +11,13 @@ import { planningIdentityInput } from './planningIdentity';
 import { firstById } from '@/utils/firstById';
 import { orphanRowsWithoutId } from './sourceForm';
 
-/** Alleen de bibliotheek is op id geordend. Een array blijft een array: dubbele ids verdwijnen niet. */
-function calendarInput(input: WriteIFCInput): WriteIFCInput {
-  return { ...input, resourceCalendars: [...(input.resourceCalendars ?? [])]
-    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) };
-}
-
 export function planningCanon(input: WriteIFCInput): string {
-  const ordered = calendarInput(planningIdentityInput(input));
-  const written = writeIFCForComparison(orphanRowsWithoutId(ordered)).split('\n')
+  const normalized = planningIdentityInput(input);
+  const written = writeIFCForComparison(orphanRowsWithoutId(normalized)).split('\n')
     .filter(line => line.startsWith('#')).join('\n');
   // De writer kan kloktijden afronden of een optioneel veld niet schrijven. De bibliotheekinhoud telt hier exact,
   // zonder zo'n schrijfnormalisatie. Alleen object-sleutelvolgorde vervalt; alle geneste arrays blijven op volgorde.
-  const exact = JSON.stringify(ordered.resourceCalendars, (_key, value: unknown) =>
+  const exact = JSON.stringify(normalized.resourceCalendars, (_key, value: unknown) =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value);
   return `${written}\nresourceCalendars=${exact}`;
@@ -63,5 +57,5 @@ export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
     const diff = first(task, other, `taak ${task.id}`);
     if (diff) return diff;
   }
-  return first(calendarInput(a), calendarInput(b), 'planning') ?? 'de geschreven planning verschilt';
+  return first(a, b, 'planning') ?? 'de geschreven planning verschilt';
 }

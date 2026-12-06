@@ -1556,8 +1556,7 @@ export async function checkProvenMergeOutput(source: IfcSource, written: Prepare
 
 function directValueDifference(wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
   const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
-  const libraryOf = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId)
-    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const libraryOf = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId);
   const byTask = (input: WriteIFCInput) => {
     const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
     for (const { id: _id, ...value } of input.assignments) {
@@ -1614,9 +1613,21 @@ function planningChunks(index: StepIndex, input: WriteIFCInput, stepIds: Readonl
   return { chunk, task: id => tasks.get(id) ?? chunk(`task:${id}`) };
 }
 
-export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>): boolean {
+export function placedPlanningInOrder(index: StepIndex, input: WriteIFCInput, stepIds: Readonly<Record<string, number>>, calendars = true): boolean {
   const chunks = planningChunks(index, input, stepIds);
-  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks);
+  return nestedInOrder(index, input, chunks) && sequencesInOrder(index, input, chunks) && assignmentsInOrder(index, input, chunks)
+    && (!calendars || calendarsInOrder(index, input, chunks));
+}
+
+function calendarsInOrder(index: StepIndex, input: WriteIFCInput, { chunk }: PlanningChunks): boolean {
+  const wanted = [input.calendar.id];
+  for (const calendar of input.resourceCalendars ?? []) if (calendar.id !== input.calendar.id) wanted.push(calendar.id);
+  let at = 0;
+  for (let part = 0; part < index.count; part++) {
+    if (index.type(part) !== 'IFCWORKCALENDAR' || !index.isEntity(part)) continue;
+    if (at === wanted.length || part !== chunk(`cal:${wanted[at++]}`)) return false;
+  }
+  return at === wanted.length;
 }
 
 function assignmentsInOrder(index: StepIndex, input: WriteIFCInput, { chunk, task: taskChunk }: PlanningChunks): boolean {

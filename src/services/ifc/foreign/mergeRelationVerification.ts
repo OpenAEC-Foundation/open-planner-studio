@@ -37,7 +37,7 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
   if (!clock) return undefined;
-  if (!edit.added.length && !edit.removed.length) {
+  if (!edit.added.length && !edit.removed.length && !edit.placed.length) {
     const prior = new Map(before.sequences.map(sequence => [sequence.id, sequence]));
     if (edit.changed.every(sequence => onlyTypeChanged(prior.get(sequence.id)!, sequence))) {
       const pieces = [...clock];

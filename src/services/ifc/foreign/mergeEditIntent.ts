@@ -46,12 +46,6 @@ export interface TaskStructureEdit {
   readonly removed: readonly string[];
 }
 
-export interface RelationEdit {
-  readonly changed: readonly Sequence[];
-  readonly added: readonly Sequence[];
-  readonly removed: readonly string[];
-}
-
 interface CollectionPlacement {
   readonly id: string;
   readonly after: string | null;
@@ -63,6 +57,8 @@ interface CollectionEdit<T> {
   readonly removed: readonly string[];
   readonly placed: readonly CollectionPlacement[];
 }
+
+export type RelationEdit = CollectionEdit<Sequence>;
 
 export interface ResourceEdit {
   readonly resources?: CollectionEdit<Resource>;
@@ -352,46 +348,31 @@ export function applyCalendars(before: WriteIFCInput, edit: CalendarEdit): Write
 
 function relationIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (!sameFields(before, after, planRelationFields)) return undefined;
+  const edit = collectionEdit(before.sequences, after.sequences);
+  if (!edit) return undefined;
   const previous = new Map(before.sequences.map(sequence => [sequence.id, sequence]));
-  const ids = new Set(after.sequences.map(sequence => sequence.id));
-  if (previous.size !== before.sequences.length || ids.size !== after.sequences.length) return undefined;
-  const next = before.sequences.filter(sequence => ids.has(sequence.id));
-  const changed: Sequence[] = [], added: Sequence[] = [];
-  for (let i = 0; i < after.sequences.length; i++) {
-    const sequence = after.sequences[i];
-    if (i >= next.length) {
-      if (previous.has(sequence.id)) return undefined;
-      added.push(sequence);
-      continue;
-    }
-    const old = next[i];
-    if (sequence.id !== old.id || sequence.predecessorId !== old.predecessorId || sequence.successorId !== old.successorId) return undefined;
-    if (!sameWriteValue(old, sequence)) changed.push(sequence);
+  for (const sequence of edit.changed) {
+    const old = previous.get(sequence.id)!;
+    if (sequence.predecessorId !== old.predecessorId || sequence.successorId !== old.successorId) return undefined;
   }
-  const removed = before.sequences.filter(sequence => !ids.has(sequence.id)).map(sequence => sequence.id);
-  return changed.length || added.length || removed.length ? { kind: 'relations', edit: { changed, added, removed } } : undefined;
+  return { kind: 'relations', edit };
 }
 
 export function applyRelations(before: WriteIFCInput, edit: RelationEdit): WriteIFCInput | undefined {
+  if (!edit.changed.length && !edit.added.length && !edit.removed.length) return undefined;
+  const sequences = applyCollectionEdit(before.sequences, edit);
+  if (!sequences) return undefined;
   const previous = new Map(before.sequences.map(sequence => [sequence.id, sequence]));
-  const changed = new Map(edit.changed.map(sequence => [sequence.id, sequence]));
-  const added = new Set(edit.added.map(sequence => sequence.id)), removed = new Set(edit.removed);
-  if (changed.size !== edit.changed.length || added.size !== edit.added.length || removed.size !== edit.removed.length
-    || previous.size !== before.sequences.length || !changed.size && !added.size && !removed.size
-    || edit.removed.some(id => !previous.has(id) || changed.has(id))
-    || edit.added.some(sequence => previous.has(sequence.id))) return undefined;
   const tasks = new Set(before.tasks.map(task => task.id));
   for (const sequence of [...edit.changed, ...edit.added]) {
     if (!sequence.id || sequence.predecessorId === sequence.successorId || !tasks.has(sequence.predecessorId)
       || !tasks.has(sequence.successorId) || !SEQUENCE_TYPES.includes(sequence.type) || !Number.isFinite(sequence.lagDays)
       || (sequence.lagMinutes !== undefined && !Number.isFinite(sequence.lagMinutes))
       || (sequence.lagPercent !== undefined && !Number.isFinite(sequence.lagPercent))) return undefined;
-    if (!changed.has(sequence.id)) continue;
     const old = previous.get(sequence.id);
-    if (!old || old.predecessorId !== sequence.predecessorId || old.successorId !== sequence.successorId) return undefined;
+    if (old && (old.predecessorId !== sequence.predecessorId || old.successorId !== sequence.successorId)) return undefined;
   }
-  const sequences = before.sequences.filter(sequence => !removed.has(sequence.id)).map(sequence => changed.get(sequence.id) ?? sequence);
-  return { ...before, sequences: sequences.concat(edit.added) };
+  return { ...before, sequences };
 }
 
 function withoutRemovedTasks(input: WriteIFCInput, removed: ReadonlySet<string>) {
