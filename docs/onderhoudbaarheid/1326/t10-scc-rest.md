@@ -179,21 +179,25 @@ Finding 1 (documentTargets bleef in de mega-SCC): `RecordedSourceFormat` is nu g
 naast `RecordedDatesState` in `src/engine/scheduler/recordedDates.ts`;
 `src/services/importTypes.ts` exporteert het alleen nog door (`export type { … }`) en
 `documentTargets.ts` importeert het van de engine-leaf. Na de fix staat
-`documentTargets` niet meer in de SCC; de mega-SCC kromp 208 → 194 (de reviewer mat 198
-vóór deze fix; de 189 in de tussenmeting daartussen is historisch).
+`documentTargets` niet meer in de SCC. De mega-SCC kromp **PR-breed 208 → 194** (base `86328cf3d`
+→ head); de `RecordedSourceFormat`-fix op zichzelf is **198 → 194** (gemeten op `09c5b65ce`, direct
+vóór de fix; de 189 in de tussenmeting op `d388531be` is historisch).
 
 De 9 overlevende 2-cycli op head: `reportCommon⇄reportTaskScope`, `documentData⇄documentContract`,
 `mergeErrors⇄mergeWriter`, `ifcSaveProtocol⇄mergeRenameWorker`, `importTypes⇄xerSourceArchive`,
 `appStore⇄gridTransaction`, `documentContract⇄minuteModel`, `fileSlice⇄exportImport`,
-`fileSlice⇄saveFlow` — de twee saveWorker/merge-paren en `reportCommon⇄reportTaskScope` zijn
-nieuw ten opzichte van main (eerder); de overige zes mappen op de clusters onder "Resterend".
+`fileSlice⇄saveFlow` — alle negen waren al aanwezig in de PR-base `86328cf3d` (eigen scan: 35
+2-cycli, inclusief deze drie; het historische baseline `a070898ce` gaat aan alle drie vooraf en
+`a89e4e192` bevat `reportCommon⇄reportTaskScope` al); de zes die bij de mega-SCC horen mappen op
+de clusters onder "Resterend".
 
 ## Resterend (gedocumenteerd, expres niet gebroken)
 
 Op head `27eae23fa` (eigen her scan met `/tmp/t10b-scc3.mjs`): **2 SCCs > 1** — een mega-SCC van
 **194 modules** plus `reportCommon`/`reportTaskScope` als eigen 2-module-component — en **9 2-cycli**.
-De 189-module-count in de tussenmetingen hierboven is **historisch** (vóór de `RecordedSourceFormat`-fix;
-de mega-SCC kromp toen 208 → 194).
+De 189-module-count in de tussenmetingen hierboven is **historisch** (gemeten op `d388531be`);
+PR-breed kromp de mega-SCC **208 (base `86328cf3d`) → 194 (head)**, waarvan **198 → 194** door de
+`RecordedSourceFormat`-fix (gemeten op `09c5b65ce`, direct vóór de fix).
 
 Zes van de negen 2-cycli horen bij de mega-SCC en delen één inhibitiefactor: **recursieve type-clusters
 waarin een type van module A een type van module B nodig heeft en omgekeerd**, zodat elke leaf-tussenlaag
@@ -234,6 +238,10 @@ is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap
 - Findings round 2: scanner opnieuw gedraaid op head `27eae23fa` — 2 SCCs > 1 (194 + 1×2
   `reportCommon`/`reportTaskScope`), 9 2-cycli, value-SCCs 0; dit zijn de actuele cijfers
   in "Resterend" (de 189 aldaar is als historisch gemarkeerd).
+- Findings round 3: scanner gedraaid op de PR-base `86328cf3d` (worktree `/tmp/base-86328`) —
+  9 SCCs > 1 (208 + 8×2), 35 2-cycli, alle drie de "nieuwe" paren (`reportCommon⇄reportTaskScope`,
+  `mergeErrors⇄mergeWriter`, `ifcSaveProtocol⇄mergeRenameWorker`) zitten er al in; de tekst
+  nennt nu 208→194 als PR-breed en 198→194 (vanaf `09c5b65ce`) als het RecordedSourceFormat-aandeel.
 - `flock npm run verify:cycles` — OK, geen circulaire imports in **1189** modules (head `51e633569`).
 - `flock npm run typecheck` — groen (app + tests, round 4, HEAD).
 - Round 1: targeted typecheck van de 15 geraakte bestanden onder flock (tijdelijke tsconfig met
