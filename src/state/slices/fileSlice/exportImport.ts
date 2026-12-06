@@ -872,7 +872,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
         (into, result) => { into.applyLoadedProject(result, parsed.ifcPlanningRepairs?.length ? { ...opts, ifcRepairNotice: false } : opts); });
-      const shownBefore = new Set(current.ui.notifications.map(notice => notice.id));
+      const shownBefore = sourceScan ? new Set(current.ui.notifications.map(notice => notice.id)) : null;
       let openingSequence = 0;
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
@@ -974,7 +974,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       });
       const openedScan = sourceScan && openedAt.get(sourceScan);
       if (sourceScan && openedScan) {
-        openedAt.set(sourceScan, withOpeningNotices(openedScan, get().ui.notifications.filter(notice => !shownBefore.has(notice.id))));
+        openedAt.set(sourceScan, withOpeningNotices(openedScan, get().ui.notifications.filter(notice => !shownBefore?.has(notice.id))));
       }
       return conversion;
     },
