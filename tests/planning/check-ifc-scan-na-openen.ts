@@ -15,6 +15,8 @@ import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
+import { loadRecovery } from '@/services/recovery/recoveryStore';
+import { createPendingTextEdits } from '@/state/pendingTextEdits';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
@@ -93,6 +95,7 @@ g.Worker = function GatedScanWorker() {
 };
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const within = <T>(work: T | Promise<T>) => Promise.race([work, new Promise<'hangt'>(resolve => setTimeout(() => resolve('hangt'), 1000))]);
 
 async function releaseScans(answer: Answer = 'scan'): Promise<void> {
   for (let turn = 0; turn < 5 && held.length === 0; turn++) await tick();
@@ -177,6 +180,7 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   const { store, handle } = await opened(FOREIGN);
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
+    await untilAllSourcesSettled(store.getState);
     const { state, docs } = await store.getState().settledOpenDocuments();
     await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
   });
@@ -199,10 +203,13 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   let rounds = 0;
   const flushing = autoSave.flush().then(() => autoSave.flushModels()).then(() => { rounds++; });
   await new Promise(resolve => setTimeout(resolve, 20));
-  check('Automatisch opslaan wacht op de scan en schrijft tijdens de scan niets', rounds === 0 && handle.writes === 0
+  check('Automatisch opslaan wacht niet op de scan en schrijft tijdens de scan niets', rounds === 1 && handle.writes === 0
     && text(handle.box.bytes) === text(FOREIGN), `${rounds} rondes, ${handle.writes} keer geschreven`);
-  await releaseScans();
   await flushing;
+  await releaseScans();
+  await untilAllSourcesSettled(store.getState);
+  await autoSave.flush();
+  await autoSave.flushModels();
   check('na de scan is het een document met vreemd deel voor Automatisch opslaan', hasForeignContent(store.getState().ifcSource));
   check('wat Automatisch opslaan na de scan schrijft, houdt het vreemde deel', handle.writes === 0 || text(handle.box.bytes).includes(FOREIGN_MARK),
     `${handle.writes} keer geschreven`);
@@ -210,13 +217,13 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
 
 {
   const { store } = await opened(FOREIGN);
-  let settled = false;
-  const recovery = store.getState().settledOpenDocuments().then(result => { settled = true; return result; });
-  await new Promise(resolve => setTimeout(resolve, 20));
-  check('de herstelronde wacht op de scan', !settled);
+  const during = await within(store.getState().settledOpenDocuments());
+  check('de herstelronde wacht niet op de scan en neemt het document tijdens de scan niet mee', during !== 'hangt' && during.docs.length === 0,
+    during === 'hangt' ? 'de herstelronde wacht' : `${during.docs.length} documenten`);
   await releaseScans();
-  const { docs } = await recovery;
-  check('de herstelronde krijgt het document met zijn bron, nooit zonder', docs.length === 1 && hasForeignContent(docs[0].payload.ifcSource));
+  await untilAllSourcesSettled(store.getState);
+  const { docs } = await store.getState().settledOpenDocuments();
+  check('de herstelronde krijgt het document na de scan met zijn bron, nooit zonder', docs.length === 1 && hasForeignContent(docs[0].payload.ifcSource));
 }
 
 {
@@ -434,17 +441,18 @@ for (const action of ['Opslaan', 'Opslaan als', 'Exporteren'] as const) {
     }, run => { setTimeout(run, 0); });
     const handle = new Handle('volgorde.ifc', { bytes: PLAIN });
     await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
-    const recovery = store.getState().settledOpenDocuments();
+    const early = await within(store.getState().settledOpenDocuments());
     for (let turn = 0; turn < 10; turn++) await tick();
     const beforeFrame = held.length;
     const seededBeforeFrame = seeded.length;
     for (const frame of frames.splice(0)) frame(0);
     await releaseScans();
-    const { docs } = await recovery;
+    for (let turn = 0; turn < 10 && sourceScanPending(store.getState()); turn++) await tick();
+    const { docs } = await store.getState().settledOpenDocuments();
     for (let turn = 0; turn < 10 && seeded.length === 0; turn++) await tick();
     stop();
     check('achtergrondwerk (basis van de opslagworker, herstelronde) start de scan niet vóór de eerste paint; daarna volgen ze de scan',
-      beforeFrame === 0 && seededBeforeFrame === 0 && docs.length === 1 && seeded.includes(store.getState().activeDocumentId)
+      beforeFrame === 0 && seededBeforeFrame === 0 && early !== 'hangt' && early.docs.length === 0 && docs.length === 1 && seeded.includes(store.getState().activeDocumentId)
         && !sourceScanPending(store.getState()),
       `vóór de paint ${beforeFrame} scans, ${seededBeforeFrame} basissen; daarna ${seeded.length} basissen`);
   } finally {
@@ -475,6 +483,110 @@ END-ISO-10303-21;
   check('dezelfde file, bewerkt vóór de scan klaar is: de bewerking blijft, opslaan naar de bron is geblokkeerd, met de melding',
     firstLeaf(edited).name === 'Bewerkt vóór de herlezing' && kept.ifcSource === null && ifcSaveBlocked(kept)
       && notices(edited).includes('notifications.ifcForeignOpenUnsafe'), notices(edited).join(', '));
+
+  const typing = createPendingTextEdits();
+  const { store: focused } = createAppStoreContext({ pendingTextEdits: typing });
+  focused.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  const focusedHandle = new Handle('losse-instellingen-invoer.ifc', { bytes: loose });
+  await openIn(focused, focusedHandle, { kind: 'handle', handle: focusedHandle as unknown as FileSystemFileHandle });
+  const assignment = focused.getState().assignments[0];
+  const initial = assignment.unitsPerDay;
+  const typed = initial + 4;
+  const release = typing.register({
+    commit: () => focused.getState().updateAssignment(assignment.id, { unitsPerDay: typed }),
+    release: () => release(),
+  });
+  const cleanBefore = !focused.getState().isDirty;
+  await releaseScans();
+  await untilAllSourcesSettled(focused.getState);
+  const typedAfter = focused.getState();
+  const kept1 = typedAfter.assignments.find(a => a.id === assignment.id)?.unitsPerDay;
+  check('een toewijzing die nog in het invoerveld staat als de scan herleest: de invoer blijft, het document is gewijzigd, zonder bron en met de melding',
+    cleanBefore && kept1 === typed && typedAfter.isDirty && typedAfter.ifcSource === null && ifcSaveBlocked(typedAfter)
+      && notices(focused).includes('notifications.ifcForeignOpenUnsafe'),
+    `${initial} → ${kept1}, gewijzigd ${typedAfter.isDirty}, bron ${!!typedAfter.ifcSource}, ${notices(focused).join(', ')}`);
+  focused.getState().undo();
+  check('die invoer is één stap in ongedaan maken', focused.getState().assignments.find(a => a.id === assignment.id)?.unitsPerDay === initial);
+}
+
+{
+  const COUNCIL = new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc')));
+  const waiting = await readIfcBytesDetailed(COUNCIL, {}, { createWorker: () => null });
+  const { store, handle } = await opened(COUNCIL, 'r7sol.ifc');
+  const asleepId = store.getState().activeDocumentId;
+  store.getState().newDocument();
+  const otherId = store.getState().activeDocumentId;
+  await releaseScans();
+  await untilAllSourcesSettled(store.getState);
+  const asleep = store.getState().documents.find(d => d.id === asleepId)?.payload;
+  check('herlezen terwijl het document in een ander tabblad slaapt: de gefilterde lezing landt in dat document, met bron en zonder melding',
+    hasForeignContent(waiting.result.ifcSource) && hasForeignContent(asleep?.ifcSource) && asleep?.foreignSourceMark?.sourceMissing !== true
+      && asleep?.isDirty === false && store.getState().activeDocumentId === otherId && store.getState().ifcSource === null
+      && JSON.stringify(asleep?.project) === JSON.stringify({ ...waiting.result.project, companyId: undefined, companyName: undefined })
+      && !notices(store).includes('notifications.ifcForeignOpenUnsafe'),
+    `bron ${asleep?.ifcSource?.foreign}, ontbreekt ${asleep?.foreignSourceMark?.sourceMissing}, ${notices(store).join(', ')}`);
+  store.getState().switchDocument(asleepId);
+  rename(store, 'Na het herlezen in de slaap');
+  const before = notices(store).length;
+  await store.getState().saveFile();
+  const { store: awake, handle: awakeHandle } = await opened(COUNCIL, 'r7sol-wakker.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(awake.getState);
+  rename(awake, 'Na het herlezen in de slaap');
+  const awakeBefore = notices(awake).length;
+  await awake.getState().saveFile();
+  const outcome = (written: number, after: string[]) => `${written} keer: ${after.join(', ')}`;
+  const slept = outcome(handle.writes, notices(store).slice(before));
+  const stayed = outcome(awakeHandle.writes, notices(awake).slice(awakeBefore));
+  check('terug naar dat document en Opslaan: geen weigering om een ontbrekende bron, hetzelfde als zonder tabwissel',
+    !slept.includes('notifications.ifcForeignSourceMissing') && slept === stayed && text(handle.box.bytes) === text(awakeHandle.box.bytes),
+    `na de tabwissel ${slept}; zonder tabwissel ${stayed}`);
+}
+
+{
+  const { store } = await opened(FOREIGN, 'herstel-a.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(store.getState);
+  rename(store, 'Herstel: bewerking in A');
+  const aId = store.getState().activeDocumentId;
+  const tracker = new RecoveryDeltaTracker();
+  const round = async () => {
+    const { state, docs } = await store.getState().settledOpenDocuments();
+    const saved = await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+    return { saved, ids: docs.map(doc => doc.id) };
+  };
+  const frames: FrameRequestCallback[] = [];
+  const g4 = globalThis as { requestAnimationFrame?: unknown };
+  g4.requestAnimationFrame = (callback: FrameRequestCallback) => frames.push(callback);
+  try {
+    const b = new Handle('herstel-b.ifc', { bytes: PLAIN });
+    await openIn(store, b, { kind: 'handle', handle: b as unknown as FileSystemFileHandle });
+    const bId = store.getState().activeDocumentId;
+    for (let turn = 0; turn < 5; turn++) await tick();
+    const first = await within(round());
+    const stored = first === 'hangt' ? null : (await loadRecovery()).docs.find(doc => doc.id === aId);
+    check('een scan die op zijn eerste frame wacht (verborgen tabblad), houdt het herstel van een ander gewijzigd document niet op',
+      first !== 'hangt' && first.saved && first.ids.includes(aId) && !first.ids.includes(bId) && sourceScanPending(store.getState(), bId)
+        && frames.length > 0 && held.length === 0 && JSON.stringify(stored ?? null).includes('Herstel: bewerking in A'),
+      first === 'hangt' ? 'de herstelronde hangt' : `opgeslagen ${first.saved}, documenten ${first.ids.length}, frames ${frames.length}, scans ${held.length}`);
+    store.getState().newProject();
+    const dropped = await within(untilAllSourcesSettled(store.getState).then(round));
+    check('Nieuw project laat de wachtende scan vallen: geen wachten blijft hangen, de volgende herstelronde neemt het nieuwe project mee',
+      dropped !== 'hangt' && dropped.ids.includes(bId) && dropped.ids.includes(aId) && !store.getState().documents.some(d => d.sourceScan),
+      dropped === 'hangt' ? 'het wachten hangt' : `documenten ${dropped.ids.length}`);
+    const c = new Handle('herstel-c.ifc', { bytes: FOREIGN });
+    await openIn(store, c, { kind: 'handle', handle: c as unknown as FileSystemFileHandle });
+    const cId = store.getState().activeDocumentId;
+    const flushing = untilAllSourcesSettled(store.getState).then(round);
+    await releaseScans();
+    const flushed = await within(flushing);
+    check('een expliciete herstelronde (updater, opslaan) start de scan zelf en wacht niet op een frame',
+      flushed !== 'hangt' && flushed.ids.includes(cId) && hasForeignContent(store.getState().ifcSource),
+      flushed === 'hangt' ? 'de expliciete ronde hangt' : `documenten ${flushed.ids.length}`);
+  } finally {
+    delete g4.requestAnimationFrame;
+    frames.splice(0);
+  }
 }
 
 {
@@ -660,6 +772,7 @@ END-ISO-10303-21;
     const id = store.getState().activeDocumentId;
     const tracker = new RecoveryDeltaTracker();
     const unregister = registerRecoveryFlush(async () => {
+      await untilAllSourcesSettled(store.getState);
       const { state, docs } = await store.getState().settledOpenDocuments();
       await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id: doc, payload }) => recoverySourceDocument(doc, payload, true)));
     });

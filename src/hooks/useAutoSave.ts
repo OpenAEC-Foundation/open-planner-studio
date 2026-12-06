@@ -13,6 +13,7 @@ import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { scheduleFileAutoSave } from '@/services/actualAutosave/fileAutoSaveTimers';
 import { onTextEntry } from '@/state/textEntryActivity';
+import { untilAllSourcesSettled } from '@/state/documentSource';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 
 // Auto-save GETHROTTLED op ~10 s (bewust geen debounce): bij een reeks wijzigingen
@@ -46,7 +47,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       // De browser weigert IndexedDB (sandbox-iframe zonder `allow-same-origin`, issue #582): er is
       // geen plek voor een snapshot. Sla de hele ronde over, ook de IFC-serialisatie.
       if (recoveryStorageUnavailable()) return;
-      const { state, docs } = await useAppStore.getState().settledOpenDocuments();
+      const { state, docs } = useAppStore.getState().settledOpenDocuments();
       if (!enabled()) return;
       // Een verse, volledig schone sessie hoeft geen crashsnapshot te maken. Vanaf de eerste
       // echte save blijven actieve-tab- en metadatawijzigingen echter wél bewaard, ook als geen
@@ -102,7 +103,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     let lastSaveAt = 0;
     // Directe ronde op verzoek (updater vóór `relaunch`): wacht een lopende save af en schrijft
     // daarna de actuele staat, buiten de throttle om.
-    const unregisterFlush = registerRecoveryFlush(runAutoSave, documentId => {
+    const unregisterFlush = registerRecoveryFlush(() => untilAllSourcesSettled(useAppStore.getState).then(runAutoSave), documentId => {
       if (!enabled() || recoveryStorageUnavailable()) return;
       const state = useAppStore.getState();
       recoveryDelta.prefetchOrdinary(documentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>

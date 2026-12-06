@@ -374,13 +374,20 @@ planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
-volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk en de herstelronde
-starten de scan zelf niet (`sourceSettledOnceStarted`, `untilAllSourcesSettled`): ze wachten tot het openen hem na de eerste
-paint start; Opslaan, Opslaan als, Exporteren en de MCP-export (`planner_export_ifc`) starten hem meteen. Ze wachten alleen op
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
+herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
+pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht
+(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint; Opslaan, Opslaan als,
+Exporteren, de MCP-export (`planner_export_ifc`) en een expliciete herstelronde (`flushRecoveryNow`, via
+`untilAllSourcesSettled`) starten hem meteen. Opslaan en exporteren wachten alleen op
 de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
 (MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
 vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
-`replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Een basis geldt alleen voor de worker die
+`replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
+(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
+(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
+lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
+volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het

@@ -1101,6 +1101,32 @@ async function main(): Promise<void> {
       await still.getState().saveFile();
       eq('stempel, Tauri: een bestand dat ruim vóór het lezen veranderde, krijgt de stempel; de eerste Ctrl+S leest het niet terug',
         [ipc.bytesRead() - from, still.getState().isDirty, readFileSync(stillPath, 'utf8').includes('Werk op een stil bestand')], [0, false, true]);
+      const ifcxPath = join(dir, 'plan.ifcx');
+      writeFileSync(ifcxPath, readFileSync(join(ROOT, 'tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx')));
+      utimesSync(ifcxPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const plan = createAppStoreContext().store;
+      plan.setState(s => { s.ui.featureFlags = { ifcForeignContent: true, ifcx: true }; });
+      const ifcxOpened = await readOpenedPath(ifcxPath, true);
+      const ifcxAt = ipc.calls.length;
+      const ifcxFrom = ipc.bytesRead();
+      await plan.getState().openOpenedFile(ifcxOpened);
+      await settledAfterOpen(plan);
+      await backgroundTurns();
+      const controlPath = join(dir, 'controle.ifc');
+      writeFileSync(controlPath, showcase);
+      utimesSync(controlPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const control = createAppStoreContext().store;
+      control.setState(s => { s.ui.featureFlags = { ifcForeignContent: true, ifcx: true }; });
+      const controlAt = ipc.calls.length;
+      await control.getState().openOpenedFile(await readOpenedPath(controlPath, true));
+      await settledAfterOpen(control);
+      await until(() => statsOf(controlPath, controlAt) === 2, 'de stempel van het controlebestand na het IFCX-plan is bevestigd');
+      const ifcxCalls = ipc.calls.slice(ifcxAt).filter(c => c.path === ifcxPath).map(c => c.command);
+      const ifcxBytesAfterOpen = ipc.bytesRead() - ifcxFrom - 2 * showcase.byteLength;
+      console.log(`..  stempel, Tauri: een IFCX-plan van ${ifcxOpened.bytes?.byteLength} bytes geopend; daarna ${ifcxCalls.length} aanroepen op dat bestand`
+        + ` (${ifcxCalls.join(', ') || 'geen'}) en ${ifcxBytesAfterOpen} bytes gelezen, terwijl een later geopend IFC-bestand zijn stempel al kreeg`);
+      eq('stempel, Tauri: een IFCX-plan openen leest het bestand daarna niet opnieuw en vraagt er geen stat van: geen afnemer voor een stempel',
+        [plan.getState().fileFormat, plan.getState().tasks.length > 0, ifcxCalls, ifcxBytesAfterOpen], ['ifcx', true, [], 0]);
       writeFileSync(otherPath, showcase);
       utimesSync(otherPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
       const other = createAppStoreContext().store;

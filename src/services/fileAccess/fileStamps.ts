@@ -40,6 +40,7 @@ interface PendingPathRead {
   readonly path: string;
   readonly fingerprints: TargetFingerprint[];
   plain: boolean;
+  confirm?: () => void;
 }
 
 const PLAIN_TARGETS = 8;
@@ -95,10 +96,18 @@ export interface PathReadCheck {
   holds(path: string, expected: Uint8Array): Promise<boolean>;
 }
 
-export async function stampPathReadLater(bytes: Uint8Array, check: PathReadCheck): Promise<void> {
+export function stampPathReadLater(bytes: Uint8Array, check: PathReadCheck): void {
   const pending = pendingPathReads.get(bytes);
-  if (!pending) return;
+  if (!pending || pending.confirm) return;
   const opens = opensStarted;
+  pending.confirm = () => {
+    pending.confirm = () => {};
+    void confirmPathRead(bytes, pending, check, opens);
+  };
+  if (pending.plain || pending.fingerprints.length > 0) pending.confirm();
+}
+
+async function confirmPathRead(bytes: Uint8Array, pending: PendingPathRead, check: PathReadCheck, opens: number): Promise<void> {
   const current = () => pendingPathReads.get(bytes) === pending && opens === opensStarted;
   const before = await check.stamp(pending.path).catch(() => null);
   const held = !!before?.settled && before.size === bytes.byteLength && current()
@@ -116,7 +125,11 @@ export async function stampPathReadLater(bytes: Uint8Array, check: PathReadCheck
 export function fingerprintOfRead(fingerprint: TargetFingerprint | null, bytes: Uint8Array): void {
   const stamp = readStamps.get(bytes)?.stamp;
   if (fingerprint && stamp && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
-  else if (fingerprint && !stamp) pendingPathReads.get(bytes)?.fingerprints.push(fingerprint);
+  else if (fingerprint && !stamp) {
+    const pending = pendingPathReads.get(bytes);
+    pending?.fingerprints.push(fingerprint);
+    pending?.confirm?.();
+  }
 }
 
 export function fingerprintSeenOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): void {
@@ -211,7 +224,9 @@ export function plainTargetRead(bytes: Uint8Array): void {
   if (read?.target) plainTargetAt(read.target, read.stamp);
   else if (!read) {
     const pending = pendingPathReads.get(bytes);
-    if (pending) pending.plain = true;
+    if (!pending) return;
+    pending.plain = true;
+    pending.confirm?.();
   }
 }
 

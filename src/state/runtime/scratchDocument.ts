@@ -52,6 +52,7 @@ export function runInScratchDocument<T>(
   payload: DocumentPayload,
   fn: (state: AppState) => T,
   docId?: string,
+  seed?: (s: AppState) => void,
 ): ScratchRunResult<T> {
   const ctx = createScratchDocumentContext();
   ctx.store.setState((s) => {
@@ -60,6 +61,7 @@ export function runInScratchDocument<T>(
       s.documents = [{ id: docId, payload: null }];
       s.activeDocumentId = docId;
     }
+    seed?.(s);
   });
   let result: T | undefined;
   let ok = true;

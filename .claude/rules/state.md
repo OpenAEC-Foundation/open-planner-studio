@@ -189,7 +189,8 @@ inode, bij de site de versie. Een wijzigtijd in hele seconden telt pas een tik (
 wijzigtijd met milliseconden meteen. Openen hangt de stempel van de gelezen bytes aan de vingerafdruk
 (`fingerprintOfRead`). Op de desktop komt die stempel na het openen (`stampPathReadLater`): een stat, een vergelijking van
 het pad in stukken met de gelezen bytes en een tweede stat; alleen als beide stats gelijk zijn en de bytes kloppen, krijgt
-de lezing de stempel. Een planning met UTF-8-BOM komt nooit in de lijst van gewone doelen (`plainTargetRead`): de
+de lezing de stempel. Die controle loopt pas als een afnemer zich meldt (een vingerafdruk of een gewoon doel); een opening
+zonder afnemer, zoals een IFCX-plan, leest het bestand na het openen niet opnieuw. Een planning met UTF-8-BOM komt nooit in de lijst van gewone doelen (`plainTargetRead`): de
 doelscan houdt zo de eis van de eigen BOM-versie. Na Ctrl+S en Automatisch opslaan bevestigt de app de stempel van het geschreven doel na het
 sluiten, buiten het opslagvenster (`fingerprintPlaced`, `placedOn`): een wijzigtijd met milliseconden binnen het eigen
 schrijven telt zonder lezen; anders vergelijkt hij het doel in stukken van 1 MiB met de geschreven bytes

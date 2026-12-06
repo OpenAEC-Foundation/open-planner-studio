@@ -39,7 +39,7 @@ import {
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { afterAllSourcesSettled, sourceScanPending } from '@/state/documentSource';
+import { sourceScanPending } from '@/state/documentSource';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename } from '@/utils/filePath';
 import { isBlockedByDialog } from '@/state/dialogStack';
@@ -582,8 +582,8 @@ export function createFileAutoSaveController(deps: {
   const plain = createActualAutoSaveController({ ...roundDeps, listCandidates: listPlain });
   const models = createActualAutoSaveController({ ...roundDeps, listCandidates: listModels, write: writeModel });
   return {
-    flush: () => afterAllSourcesSettled(getState, plain.flush),
-    flushModels: () => afterAllSourcesSettled(getState, models.flush),
+    flush: plain.flush,
+    flushModels: models.flush,
     isSaving: () => plain.isSaving() || models.isSaving(),
     observe,
     noteTextEntry: () => {

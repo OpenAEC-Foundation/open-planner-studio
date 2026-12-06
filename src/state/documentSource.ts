@@ -1,6 +1,7 @@
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { foreignSourceMarkFor, type ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import type { IfcSourceSettlement, ImportResult, PendingIfcSource } from '@/services/importTypes';
+import type { AppState } from './appStoreFactory';
 import type { DocumentPayload } from './documentContract';
 import { documentContentOf, type DocumentContentRef } from './documentSaveState';
 
@@ -10,24 +11,14 @@ export interface SourceScanTarget {
   readonly fileHandle: FileSystemFileHandle | null;
 }
 
-const scanStarts = new WeakMap<SourceScan, () => void>();
-
 export class SourceScan {
-  readonly started: Promise<void>;
-
   constructor(
     readonly pending: PendingIfcSource,
     readonly opened: DocumentPayload,
     readonly target: SourceScanTarget,
     readonly fingerprinted: boolean,
-    readonly reopen: (result: ImportResult) => void,
-  ) {
-    this.started = new Promise<void>(resolve => { scanStarts.set(this, resolve); });
-  }
-
-  start(): void {
-    scanStarts.get(this)?.();
-  }
+    readonly reopen: (into: AppState, result: ImportResult) => void,
+  ) {}
 
   refusedMark(sha256: string): ForeignSourceMark {
     return {
@@ -45,6 +36,11 @@ export interface ScannedDocuments {
 export function setSourceScan(entry: { sourceScan?: SourceScan }, scan: SourceScan | null): void {
   if (scan) entry.sourceScan = scan;
   else delete entry.sourceScan;
+}
+
+export function reopenedAsleep<P>(entry: { payload: P | null; sourceScan?: SourceScan }, payload: P): void {
+  entry.payload = payload;
+  delete entry.sourceScan;
 }
 
 export function sourceScanOf(s: ScannedDocuments, documentId: string = s.activeDocumentId): SourceScan | undefined {
@@ -76,20 +72,9 @@ export async function untilSourceSettled(state: () => SettlingDocuments, documen
   for (let id = documentId(); sourceScanPending(state(), id); id = documentId()) await state().ifcSourceOf(id);
 }
 
-async function settledOnceStarted(state: () => SettlingDocuments, documentId: string): Promise<void> {
-  const scan = sourceScanOf(state(), documentId);
-  if (!scan) return;
-  await scan.started;
-  await state().ifcSourceOf(documentId);
-}
-
-export async function sourceSettledOnceStarted(state: () => SettlingDocuments, documentId: string): Promise<void> {
-  while (sourceScanPending(state(), documentId)) await settledOnceStarted(state, documentId);
-}
-
 export async function untilAllSourcesSettled(state: () => SettlingDocuments): Promise<void> {
   for (let entry = state().documents.find(document => document.sourceScan); entry; entry = state().documents.find(document => document.sourceScan)) {
-    await settledOnceStarted(state, entry.id);
+    await state().ifcSourceOf(entry.id);
   }
 }
 
@@ -104,8 +89,4 @@ export async function settledUnchanged(
 
 export function afterSourceSettled<T>(state: () => SettlingDocuments, documentId: string, then: () => Promise<T>): Promise<T> {
   return sourceScanPending(state(), documentId) ? untilSourceSettled(state, () => documentId).then(then) : then();
-}
-
-export function afterAllSourcesSettled<T>(state: () => SettlingDocuments, then: () => Promise<T>): Promise<T> {
-  return state().documents.some(document => document.sourceScan) ? untilAllSourcesSettled(state).then(then) : then();
 }

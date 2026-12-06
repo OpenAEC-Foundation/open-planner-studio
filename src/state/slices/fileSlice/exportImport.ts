@@ -42,7 +42,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { plainStepRead, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf } from '../../documentSource';
+import { plainStepRead, reopenedAsleep, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
@@ -93,6 +93,7 @@ import type { Project } from '@/types/project';
 import type { ScheduleErrorInfo } from '@/engine/scheduler/CPMSolver';
 import type { NotifyInput, NotificationDetailLine } from '../types';
 import type { AppState } from '../../appStore';
+import { runInScratchDocument } from '../../runtime/scratchDocument';
 import { documentFileName, suggestedFileBase, type FileSliceShared } from './shared';
 import type { FileSlice } from './index';
 
@@ -110,7 +111,14 @@ export function isActivePristine(s: AppState): boolean {
 
 export const OPEN_WAIT_POLL_MS = 200;
 
-const dirtyAtOpen = new WeakMap<SourceScan, AppState['historyEvents']>();
+const openedAt = new WeakMap<SourceScan, { readonly sequence: number; readonly dirty: boolean }>();
+
+function untouchedSinceOpen(state: AppState, scan: SourceScan, documentId: string): boolean {
+  const opened = openedAt.get(scan);
+  const fields = documentId === state.activeDocumentId ? state : state.documents.find(document => document.id === documentId)?.payload;
+  return !!opened && !!fields && fields.isDirty === opened.dirty && !state.historyEvents.some(event => event.sequence >= opened.sequence
+    && event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === documentId && !delta.nonEdit));
+}
 
 export function saveErrorDetail(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -586,13 +594,41 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     return { sha256, byteLength: bytes.byteLength, ...bomMark(bytes), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
   };
 
+  const reopenAsleep = (scan: SourceScan, documentId: string, result: ImportResult): boolean => {
+    const app = get();
+    const asleep = app.documents.find(document => document.id === documentId)?.payload;
+    if (!asleep) return false;
+    const out = runInScratchDocument(asleep, into => scan.reopen(into, result), documentId, (s) => {
+      s.ui.featureFlags = app.ui.featureFlags;
+      s.companies = app.companies;
+      s.pools = app.pools;
+    });
+    if (!out.ok) return false;
+    set((s) => {
+      const entry = s.documents.find(document => document.id === documentId);
+      if (!entry || entry.sourceScan !== scan) return;
+      removeSessionHistoryForDocumentFromState(s, documentId);
+      if (out.payload.project.id !== asleep.project.id) replaceDocumentContent(s, documentId);
+      reopenedAsleep(entry, castDraft(out.payload));
+    });
+    return true;
+  };
+
   const reactivated = (scan: SourceScan, result: ImportResult): boolean => {
+    const carrierOf = (state: AppState) => {
+      const carrying = state.documents.filter(document => document.sourceScan === scan);
+      return carrying.length === 1 ? carrying[0].id : null;
+    };
+    const documentId = carrierOf(get());
+    if (documentId === null) return false;
+    if (documentId === get().activeDocumentId) runtime.finishPendingTextEdits();
     const state = get();
-    const carrying = state.documents.filter(document => document.sourceScan === scan);
-    const untouched = !state.isDirty || dirtyAtOpen.get(scan) === state.historyEvents;
-    if (carrying.length !== 1 || carrying[0].id !== state.activeDocumentId || !untouched) return false;
-    scan.reopen(result);
-    const large = largeForeignSourceNotice(get().ifcSource);
+    if (carrierOf(state) !== documentId || !untouchedSinceOpen(state, scan, documentId)) return false;
+    if (documentId === state.activeDocumentId) scan.reopen(state, result);
+    else if (!reopenAsleep(scan, documentId, result)) return false;
+    const now = get();
+    const large = largeForeignSourceNotice(documentId === now.activeDocumentId ? now.ifcSource
+      : now.documents.find(document => document.id === documentId)?.payload?.ifcSource ?? null);
     if (large) get().notify(large);
     return true;
   };
@@ -778,7 +814,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
-        result => { get().applyLoadedProject(result, parsed.ifcPlanningRepairs?.length ? { ...opts, ifcRepairNotice: false } : opts); });
+        (into, result) => { into.applyLoadedProject(result, parsed.ifcPlanningRepairs?.length ? { ...opts, ifcRepairNotice: false } : opts); });
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
         if (!editing) {
@@ -796,11 +832,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        if (get().isDirty) dirtyAtOpen.set(sourceScan, get().historyEvents);
-        nextFrame(() => setTimeout(() => {
-          sourceScan.start();
-          void get().ifcSourceOf(documentId);
-        }, 0));
+        openedAt.set(sourceScan, { sequence: get().nextHistorySequence, dirty: get().isDirty });
+        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
@@ -961,7 +994,6 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     ifcSourceOf: async (documentId) => {
       const scan = sourceScanOf(get(), documentId);
       if (scan) {
-        scan.start();
         const found = await scan.pending.settle();
         applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
         scan.pending.release();
