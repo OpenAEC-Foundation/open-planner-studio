@@ -96,7 +96,7 @@ function rowMatcher(was: View, now: View, byRank: boolean): (task: string) => Re
   };
 }
 
-function planningContext(planning: PlanningChange) {
+function buildPlanningContext(planning: PlanningChange) {
   const ids = planningIdentities(planning.before);
   const objects = new Map<number, DomainObject>();
   for (const [seed, stepId] of Object.entries(planning.stepIds)) {
@@ -115,10 +115,24 @@ function planningContext(planning: PlanningChange) {
     }
     return byResource;
   };
-  return { objects, was, now, matched, beforeIdsOf };
+  return { objects, was, now, matched, beforeIdsOf, plans: new WeakMap<StepIndex, WeakMap<DepartureClasses, AssignmentPlan>>() };
 }
 
-type Context = ReturnType<typeof planningContext>;
+type Context = ReturnType<typeof buildPlanningContext>;
+
+const contexts = new WeakMap<WriteIFCInput, WeakMap<WriteIFCInput, { readonly planning: PlanningChange; readonly context: Context }[]>>();
+
+function planningContext(planning: PlanningChange): Context {
+  let byAfter = contexts.get(planning.before);
+  if (!byAfter) contexts.set(planning.before, byAfter = new WeakMap());
+  let list = byAfter.get(planning.after);
+  if (!list) byAfter.set(planning.after, list = []);
+  const found = list.find(e => e.planning.stepIds === planning.stepIds && e.planning.byRank === planning.byRank);
+  if (found) return found.context;
+  const context = buildPlanningContext(planning);
+  list.push({ planning, context });
+  return context;
+}
 
 interface HeldMember { readonly chunk: number; readonly after: string | undefined }
 interface HeldRelation { readonly relation: number; readonly members: readonly HeldMember[] }
@@ -193,7 +207,21 @@ interface TaskPlan {
 
 interface Placement { readonly task: string; readonly own: boolean; readonly first: number | undefined; readonly after: number; readonly before: number }
 
-function assignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context) {
+interface AssignmentPlan {
+  readonly sources: ReadonlyMap<string, TaskSource>;
+  readonly plans: ReadonlyMap<string, TaskPlan>;
+  readonly slots: ReadonlyMap<string, number> | undefined;
+}
+
+function assignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context): AssignmentPlan {
+  let byClasses = ctx.plans.get(index);
+  if (!byClasses) ctx.plans.set(index, byClasses = new WeakMap());
+  let plan = byClasses.get(cls);
+  if (!plan) byClasses.set(cls, plan = computeAssignmentPlan(index, cls, ctx));
+  return plan;
+}
+
+function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context): AssignmentPlan {
   const sources = new Map<string, TaskSource>();
   for (const [step, o] of ctx.objects) {
     if (o.kind !== 'task') continue;
@@ -348,10 +376,12 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
     if (o.kind !== 'task') continue;
     const before = source.chunkOf(step), after = output.chunkOf(step);
     if (before < 0 || after < 0) continue;
+    const relations = processRelationsOf(source, before);
+    if (relations.every(r => sourceClasses.classes[r] === 1)) continue;
     const byResource = ctx.beforeIdsOf(o.id), match = ctx.matched(o.id);
     const expected = new Map<number, Map<string, (string | undefined)[]>>();
     const seen = new Map<string, number>();
-    for (const r of processRelationsOf(source, before)) {
+    for (const r of relations) {
       const held = sourceClasses.classes[r] !== 1 ? new Map<string, (string | undefined)[]>() : undefined;
       for (const m of source.refsAt(r, roles.related)) {
         const res = m >= 0 ? ctx.objects.get(Number(source.id(m))) : undefined;
