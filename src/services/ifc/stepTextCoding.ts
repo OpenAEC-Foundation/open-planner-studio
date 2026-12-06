@@ -273,17 +273,23 @@ export interface StandardStepBytes {
 
 const plainStepByte = (c: number): boolean => c >= 0x20 && c <= 0x7e && c !== BACKSLASH;
 
+function nextByte(raw: Uint8Array, byte: number, from: number): number {
+  const at = raw.indexOf(byte, from);
+  return at < 0 ? raw.length : at;
+}
+
 export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
   const dataAt = indexOfStepDataSection(new TextDecoder('latin1').decode(raw), true);
   const pieces: Uint8Array[] = [];
   const stdEnds: number[] = [];
   const shifts: number[] = [];
   const utf8 = new TextDecoder('utf-8');
-  let from = 0, size = 0, shift = 0, sameBoundaries = true;
+  let from = 0, size = 0, shift = 0, sameBoundaries = true, quote = -1, slash = -1;
   for (let i = Math.max(dataAt, 0); dataAt >= 0 && i < raw.length;) {
-    const quote = raw.indexOf(QUOTE, i), slash = raw.indexOf(SLASH, i);
-    const at = quote < 0 ? slash : slash < 0 ? quote : Math.min(quote, slash);
-    if (at < 0) break;
+    if (quote < i) quote = nextByte(raw, QUOTE, i);
+    if (slash < i) slash = nextByte(raw, SLASH, i);
+    const at = Math.min(quote, slash);
+    if (at === raw.length) break;
     if (raw[at] === SLASH) {
       i = raw[at + 1] === STAR ? commentEnd(raw, at) : at + 1;
       continue;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readIFC, readStepGrammar } from '@/services/ifc/ifcReader';
@@ -226,6 +227,18 @@ check('de letterlijke scan: dezelfde standaardtekst als de tekstweg en stukgrenz
   }
   assert(seen.gelijk >= 60, JSON.stringify(seen));
   assert(boundaries.differ >= 2 && boundaries.same >= 60, JSON.stringify(boundaries));
+});
+
+check('de letterlijke scan zoekt elk teken één keer: 100000 teksten zonder / in ruim onder een seconde', () => {
+  const data = VILLA.indexOf('DATA;') + 5;
+  const lines = Array.from({ length: 100000 }, (_, k) => `#${900000 + k}=IFCLABEL('Taak ${k} \\ ${'x'.repeat(k % 7)}');`);
+  const raw = new TextEncoder().encode(VILLA.slice(0, data) + '\n' + lines.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n');
+  const started = performance.now();
+  const standard = standardStepBytesMapped(raw);
+  const ms = performance.now() - started;
+  assert.equal(standard.sameBoundaries, true);
+  assert(standard.bytes.length > raw.length, 'elke backslash is verdubbeld');
+  assert(ms < 1000, `${Math.round(ms)} ms`);
 });
 
 check('readIFC leest een puur en een gemengd 0.1-bestand zonder lex vooraf, met de codering uit de grammatica', () => {
