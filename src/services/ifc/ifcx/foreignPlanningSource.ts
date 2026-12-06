@@ -5,6 +5,7 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath } from './modelReferences';
 import { OWN_ATTRIBUTE_VALUES } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
+import { foreignPathGlobalId, isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
 
 export interface ForeignPlanningLoss {
   attributes: { attribute: string; count: number }[];
@@ -69,18 +70,30 @@ function taskLinks(raw: unknown, path: string, other: Map<string, number>): stri
   return targets;
 }
 
-export function readPlanningSource(input: string | Uint8Array) {
-  const { header, data } = parseIfcx(typeof input === 'string' ? input : decodeIfcx(input));
+function planningAttributesByPath(data: readonly unknown[], detectRepair = true): Map<string, Map<string, unknown>> | undefined {
   const byPath = new Map<string, Map<string, unknown>>();
   for (const entry of data) {
     if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) invalidField({ field: 'path' }, 'Een entry heeft geen pad');
-    const attrs = byPath.get(entry.path) ?? new Map<string, unknown>();
+    const previous = byPath.get(entry.path);
+    const attrs = previous ?? new Map<string, unknown>();
     byPath.set(entry.path, attrs);
     if (entry.attributes === undefined) continue;
     if (!isRecord(entry.attributes)) invalidField({ path: entry.path, field: 'attributes' }, 'Verwacht attributen op dit pad');
+    if (previous && detectRepair && isCompleteTaskContribution(entry.path, entry.attributes)) return;
     for (const [name, value] of Object.entries(entry.attributes)) {
       if (name.startsWith(PLANNING_NAMESPACE) || specs.has(name) || name === LINKS || name === LABEL) attrs.set(name, value);
     }
+  }
+  return byPath;
+}
+
+export function readPlanningSource(input: string | Uint8Array) {
+  const { header, data } = parseIfcx(typeof input === 'string' ? input : decodeIfcx(input));
+  let repaired: ReturnType<typeof repairDuplicateTaskPaths>;
+  let byPath = planningAttributesByPath(data);
+  if (!byPath) {
+    repaired = repairDuplicateTaskPaths(data, foreignPathGlobalId);
+    byPath = planningAttributesByPath(repaired?.data ?? data, false)!;
   }
 
   const nodes: SourceNode[] = [];
@@ -126,5 +139,5 @@ export function readPlanningSource(input: string | Uint8Array) {
     workplans: [], linkRelations: [...otherLinks].map(([relation, count]) => ({ relation, count })),
   };
   const planningContent = hasKnown ? 'known' : unknownAttributes.size ? 'unknown-only' : 'none';
-  return { header, nodes, leftBehind, planningContent } as const;
+  return { header, nodes, leftBehind, planningContent, pathRepairs: repaired?.repairs } as const;
 }

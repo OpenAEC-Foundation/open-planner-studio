@@ -209,7 +209,8 @@
     "actions": {
       "openProjectInfo": "Open calculation profile",
       "openHelp": "Open Help",
-      "undo": "Undo"
+      "undo": "Undo",
+      "savePlanningSeparately": "Save planning separately"
     },
     "xerArchiveUnusable": "The XER source archive in this file is unusable and was left out; the project itself opened in full.",
     "xerArchiveUnusableLine": "The XER source archive in this file was unusable and has been left out.",
@@ -389,6 +390,7 @@
     "ifcForeignDownloadCopy": "Copy downloaded as {{file}}. The opened file has not been updated; the changes stay marked as unsaved.",
     "ifcForeignReplaceFailed": "Not saved. The file could not be written. Your changes are still in the app. Try saving again, or choose Save As to keep them in a new file.",
     "ifcForeignMergeRefused": "The IFC file was not written. The building model or data from another program would not be fully preserved. Undo the last change, or export the schedule only: to IFC with Without building model, or to another format.",
+    "ifcRepairedMergeRefused": "The IFC file was not written. When opening, the app chose which task or which parent task applies to {{records}}. The original file does not prove how your change should land in the building model there, and the app does not guess. Save the planning separately: that writes the complete planning to its own file and leaves the IFC file unchanged.",
     "ifcSaveChangedWhileWaiting": "File not saved. The document or the building model source changed during preparation. Try saving again.",
     "ifcSaveWorkerFailed": "The IFC file was not written: preparing it in the background was interrupted. Your changes are still in the app. Please try again.",
     "ifcForeignNewTargetOnly": "This IFC file can only be written to a new file name. Choose a name that does not exist yet.",
@@ -427,7 +429,10 @@
       "durationHours_other": "The task now takes {{hours}} hours.",
       "durationSame": "The duration stays the same. The hours of the others have changed.",
       "line": "{{name}}: {{before}} → {{after}} h"
-    }
+    },
+    "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
+    "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",

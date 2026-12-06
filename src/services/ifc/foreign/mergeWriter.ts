@@ -387,12 +387,30 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     baselineHeads.set(guid, sid(i));
   }
   for (const guid of sharedHeadGuid) baselineHeads.delete(guid);
+  const sourceTaskGlobalIds = sharedSourceTaskGlobalIds(index, stepIds);
   const plan: WriterMergeIds = {
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
+    ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
+}
+
+function sharedSourceTaskGlobalIds(index: StepIndex, stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, string> | undefined {
+  const taskGlobalIds = new Map<string, string>();
+  const tasksPerGlobalId = new Map<string, number>();
+  for (const [seed, stepId] of Object.entries(stepIds)) {
+    if (!seed.startsWith('task:')) continue;
+    const chunk = index.chunkOf(String(stepId));
+    const guid = chunk >= 0 && index.type(chunk) === 'IFCTASK' ? index.decodedGlobalId(chunk) : undefined;
+    if (!guid) continue;
+    taskGlobalIds.set(seed, guid);
+    tasksPerGlobalId.set(guid, (tasksPerGlobalId.get(guid) ?? 0) + 1);
+  }
+  let shared: Map<string, string> | undefined;
+  for (const [seed, guid] of taskGlobalIds) if (tasksPerGlobalId.get(guid)! > 1) (shared ??= new Map()).set(seed, guid);
+  return shared;
 }
 
 export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached: import('./mergeTaskNameVerification').RenameIndex,
@@ -1161,13 +1179,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
     });
-    const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached);
+    const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
+      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
     const prepared: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
-      ...(written.length > 0 ? { foreignChanges: written } : {}) };
+      ...(written.length > 0 ? { foreignChanges: written } : {}),
+      ...(actual.adopted ? { adoptedTaskGlobalIds: actual.adopted.globalIds } : {}) };
     if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification);
     return prepared;
   }
@@ -1245,7 +1264,7 @@ export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, n
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached): Promise<IfcSource> {
+  detached?: Detached, planningRepairRecords?: readonly number[]): Promise<IfcSource> {
   const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
   const foreignObjectCount = classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
@@ -1257,6 +1276,7 @@ async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: Ste
     ...(foreignObjectCount > 0 ? { sourceSlots: scanSourceSlots(index, foreignOriginAmong(index, writtenChunks)) } : {}),
     ...(references && references.stepIds.length > 0 && foreignObjectCount > 0 ? { foreignReferences: references } : {}),
     ...(detached && foreignObjectCount > 0 ? { detached } : {}),
+    ...(planningRepairRecords && foreignObjectCount > 0 ? { planningRepairRecords } : {}),
     foreign: foreignObjectCount > 0, foreignObjectCount, buildingModel: scan.buildingModel, lineEnding: scan.lineEnding, opened: input,
   };
 }
@@ -1363,6 +1383,8 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   let shown: WriteIFCInput, wanted: WriteIFCInput;
   let parsed: ImportResult;
   let outputScan: ForeignScanResult;
+  let adopted: Readonly<Record<string, string>> | undefined;
+  let repairRecords: readonly number[] | undefined;
   const writtenUnusedKeys = new Map<string, string[]>();
   const slotInput = own && input.recordedSourceFormat ? input : undefined;
   const readings = new Map<string, TaskTimeReading>();
@@ -1370,11 +1392,15 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
-    parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
+    const { ifcPlanningRepairRecords, ...reread } = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings, true);
+    parsed = reread;
+    repairRecords = ifcPlanningRepairRecords;
     const loadingPlanning = loadScratchDocumentContextFactory();
     if (loadingPlanning) await loadingPlanning;
     // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
     shown = openMergePlanning(freeze(structuredClone(parsed), true), 'uitvoer');
+    adopted = rereadTaskGlobalIds(input, shown, sharedSourceTaskGlobalIds(index, source.stepIds));
+    if (adopted) input = { ...input, ifcGlobalIds: { ...input.ifcGlobalIds, ...adopted } };
     wanted = openMergePlanning(input, 'domein');
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) throw e;
@@ -1413,7 +1439,20 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
-  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys };
+  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys,
+    ...(repairRecords ? { repairRecords } : {}),
+    ...(adopted ? { adopted: { input, globalIds: adopted } } : {}) };
+}
+
+function rereadTaskGlobalIds(input: WriteIFCInput, shown: WriteIFCInput, twins: ReadonlyMap<string, string> | undefined) {
+  if (!twins) return undefined;
+  let adopted: Record<string, string> | undefined;
+  for (const task of input.tasks) {
+    const seed = ifcObjectSeed('task', task.id);
+    const reread = shown.ifcGlobalIds?.[seed];
+    if (twins.has(seed) && reread !== undefined && reread !== input.ifcGlobalIds?.[seed]) (adopted ??= {})[seed] = reread;
+  }
+  return adopted;
 }
 
 /**

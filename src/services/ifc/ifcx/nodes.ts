@@ -115,6 +115,7 @@ const MODEL_KEYS = {
   xerOrigin: true, xerSourceArchive: true, ifcSource: true, ifcLegacySchemaLoss: true, recoveryForeignSource: true,
   xerSourceProjectId: true, xerArchiveIssue: true, xerMissingPlannedStarts: true, p6xmlReport: true, msProjectReport: true,
   minuteModelPending: true, withheldTaskTimeFields: true, xerSourceArchiveStorage: true,
+  ifcPlanningRepairs: true,
 } as const satisfies Record<ModelKey, true>;
 
 export const ALL_MODEL_KEYS = Object.keys(MODEL_KEYS) as ModelKey[];

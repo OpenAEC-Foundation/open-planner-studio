@@ -192,6 +192,31 @@ het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de no
 die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
 het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
 
+Herstel bij openen (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Buiten twee conflictvormen
+(twee taken met dezelfde GlobalId, en een kind in de kinderlijsten van twee `IFCRELNESTS`) leest en schrijft de app
+zoals op main. Binnen die vormen herstelt de lezer alleen de planning die de app toont; interne taak-id's blijven.
+De taak met het laagste STEP-nummer houdt de gedeelde GlobalId, een volgende krijgt `replacementTaskGlobalId`; de merge
+houdt de STEP-nummers van de bron, dus een andere volgorde in de planning ruilt de GlobalIds niet. Bij twee ouders wint een nest
+met naam of beschrijving of een nest waarnaar een ander record verwijst (`planningRepairChoices` in
+`src/services/ifc/foreign/planningRepairChoices.ts`); daarna `resolveAcyclicParents`, dat eerst een ander kind
+verplaatst voordat het een beschermd nest leeg zou maken. Elke STEP-leesroute gebruikt dezelfde keuzes uit de volledige
+bronbytes: openen (`ifcBytesRoute.ts`), de herleestoets van de merge (`pristineFromScan`) en de tekstroutes via
+`readIFCWithXerReconstruction`. Kan een tekstroute de bron niet scannen (een scannergrens zoals `id-te-groot`), dan kiest de
+lezer uit de records die hij zelf al las, zoals op main; de bytesroute en de merge houden de strikte scan. Het bronbestand blijft de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes
+terug, en de merge keurt een wijziging alleen goed met de gewone controles van main, zonder uitzondering voor herstel.
+Weigert de merge een document met herstel, dan noemt `notifications.ifcRepairedMergeRefused` de STEP-records van het
+conflict (`IfcSource.planningRepairRecords`) met de actie *Planning apart opslaan*: `exportAs('ifc', { withoutBuildingModel: true })`,
+dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. De actie draagt het document-id en de sha256
+van de bron die weigerde (`savePlanningSeparatelyFits`): bij een ander actief document of een andere bronversie toont
+`NotificationHost` de knop niet en voert hij niets uit. Na een geslaagde merge neemt de nieuwe bron de records over uit de
+herlezing van de uitvoer, dus alleen van conflicten die nog in het geschreven bestand staan. Toets: `check-ifc-opening-repairs.ts`.
+Taken die in de bron een GlobalId delen (vergeleken na STEP-decodering, zoals de lezer), houden in het model die GlobalId: de merge geeft ze aan de writer mee
+(`WriterMergeIds.sourceTaskGlobalIds`), zodat het herstel nooit in de modelbytes komt. Verdwijnt het conflict (een van de
+twee taken gewist), dan geeft de herlezing van de uitvoer een andere GlobalId in de getoonde planning; de merge neemt die
+over (`PreparedIfcWrite.adoptedTaskGlobalIds`) en de store na een geslaagde opslag ook; zo ook een sessie die bij
+crashherstel de gedeelde GlobalIds bewaarde.
+Toetsen: `check-ifc-foreign-preserve.ts`, `check-testmachine-804.ts` (R12.1) en `check-recovery-gedeelde-globalids.ts`.
+
 ### De IFC-writer (`ifcWriter.ts`)
 
 Besluiten van de writer: `docs/adr/0140-ifc-schrijven-globalids-uniek-per-bestand.md`,
