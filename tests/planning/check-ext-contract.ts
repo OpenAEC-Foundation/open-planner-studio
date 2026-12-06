@@ -465,7 +465,7 @@ async function main(): Promise<void> {
     const doc = { ...useAppStore.getState(), assignments: [a] };
     const loaded = fromExtImportResult({
       project: toExtProject(doc.project), calendar: toExtCalendar(doc.calendar),
-      tasks: [], sequences: [], resources: [], assignments: [toExtAssignment(a)],
+      tasks: [toExtTask(VOL_TASK)], sequences: [], resources: [toExtResource(VOL_RESOURCE)], assignments: [toExtAssignment(a)],
     });
     return retainActiveDocument(loaded, doc).assignments.find((x) => x.id === a.id);
   }

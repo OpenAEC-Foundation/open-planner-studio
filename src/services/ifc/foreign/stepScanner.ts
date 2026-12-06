@@ -137,6 +137,9 @@ export class StepIndex {
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
+  #nameCache: (string | null)[] | undefined;
+  readonly #applicationCache = new Map<number, Readonly<ApplicationFields> | undefined>();
+  readonly #literalOwnerHistoryCache = new Map<number, boolean>();
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
 
   readonly count: number;
@@ -324,8 +327,13 @@ export class StepIndex {
   name(i: number): string | undefined {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
+    this.#nameCache ??= new Array<string | null>(this.count);
+    const cached = this.#nameCache[i];
+    if (cached !== undefined) return cached ?? undefined;
     const args = this.#rawArgs(i);
-    return args ? this.#text(i, args[pos]) : undefined;
+    const value = args ? this.#text(i, args[pos]) : undefined;
+    this.#nameCache[i] = value ?? null;
+    return value;
   }
 
   templateType(i: number): string {
@@ -369,9 +377,11 @@ export class StepIndex {
 
   application(i: number): ApplicationFields | undefined {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
+    if (this.#applicationCache.has(i)) return this.#applicationCache.get(i);
     const args = this.#rawArgs(i);
-    if (!args) return undefined;
-    return { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
+    const value = args ? Object.freeze({ identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) }) : undefined;
+    this.#applicationCache.set(i, value);
+    return value;
   }
 
   literalText(i: number): boolean { return this.#literal(i); }
@@ -473,7 +483,11 @@ export class StepIndex {
   }
 
   #isLiteralOwnerHistory(oh: number): boolean {
-    return this.#applicationDialect(this.refAt(oh, 1)) === true;
+    const known = this.#literalOwnerHistoryCache.get(oh);
+    if (known !== undefined) return known;
+    const value = this.#applicationDialect(this.refAt(oh, 1)) === true;
+    this.#literalOwnerHistoryCache.set(oh, value);
+    return value;
   }
 
   authoringDialect(i: number, fileDialect: boolean | undefined, scope?: StepChunkScope): boolean | undefined {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { resourceFixture } from './ifcResourceFixture';
+import { settledAfterOpen } from './scanNaOpenen';
 
 installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -14,6 +15,7 @@ const { bytes, date, stepResource } = await resourceFixture(190000);
 const { store } = createAppStoreContext();
 store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
 await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: null });
+await settledAfterOpen(store);
 const before = store.getState(), source = before.ifcSource!;
 const cached = nativeRenameIndex(source);
 assert.ok(cached);

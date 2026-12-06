@@ -1,42 +1,16 @@
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { applyForeignRule, type ForeignChange, type RestoredForeignPiece } from './changeList';
-import type { ElementLink } from './elementLinks';
 import { pieceReferences, pieceRefs, renumberedPiece, withoutReferences } from './foreignReferences';
 import {
   CONTROL, formatRefs, NESTS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP, type OwnLine,
 } from './ownLine';
-import type { OutLine } from './lossCheck';
+import type { OutLine } from './outLine';
 import { OWNED_BY_TABLE, type SourcePieceSlots } from './sourceSlots';
 import { sourceEntity, sourceSlotArgs } from './sourceSlotWrite';
 import { skipBlank, splitStepArgs } from './stepScanner';
 
-interface DetachedPiece {
-  readonly bytes: Uint8Array;
-  readonly objects: ReadonlyMap<number, string>;
-  readonly at?: number;
-  readonly literalQuotes?: boolean;
-}
-
-export interface DetachedObject {
-  readonly slots?: SourcePieceSlots;
-  readonly links?: readonly ElementLink[];
-}
-
-interface DetachedRelation {
-  readonly type: string;
-  readonly relating: string;
-  readonly members: readonly string[];
-  readonly slots: SourcePieceSlots;
-}
-
-export interface Detached {
-  readonly pieces: ReadonlyMap<number, DetachedPiece>;
-  readonly objects: ReadonlyMap<string, DetachedObject>;
-  readonly relations: ReadonlyMap<string, DetachedRelation>;
-}
-
-type PieceTarget = { readonly seed: string } | { readonly piece: number } | { readonly source: number };
-
+import type { PieceTarget, DetachedPiece, DetachedObject, DetachedRelation, Detached } from './detachedTypes';
+export type { DetachedObject, Detached } from './detachedTypes';
 interface RestorablePiece {
   readonly key: number;
   readonly bytes: Uint8Array;

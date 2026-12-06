@@ -1,4 +1,4 @@
-import type { SaveOutcome } from '@/services/fileAccess';
+import type { SaveOutcome } from '@/services/fileAccess/fileAccessTypes';
 import { BROWSER_SAVE_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import type { NotifyInput } from './slices/types';
 

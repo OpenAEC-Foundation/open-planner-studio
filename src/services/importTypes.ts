@@ -8,13 +8,24 @@ import type { CustomTaskType } from '@/types/taskType';
 import type { Baseline, ComparedBaselineIds } from '@/types/baseline';
 import type { CompanyPool } from '@/types/library';
 import type { RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
-import type { RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
+import type { RecordedSourceFormat, RecordedTime } from '@/engine/scheduler/recordedDates';
 import type { XerResourceCatalog } from './xer/xerResources';
 import type { XerResourceIssue, XerTaskResourceSource } from './xer/xerResourceTypes';
 import type { XerMetadataCatalog } from './xer/xerMetadataTypes';
 import type { XerSourceArchive } from './xerSourceArchive';
 import type { ForeignSourceRecord } from './ifc/foreign/foreignSourceMark';
 import type { IfcSource } from './ifc/foreign/ifcSource';
+
+export type IfcSourceSettlement =
+  | { readonly kind: 'ready'; readonly source: IfcSource | null }
+  | { readonly kind: 'refused'; readonly error: unknown }
+  | { readonly kind: 'reread'; readonly result: ImportResult; readonly error: unknown };
+
+export interface PendingIfcSource {
+  readonly bytes: Uint8Array;
+  settle(): Promise<IfcSourceSettlement>;
+  release(): void;
+}
 
 type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
 
@@ -220,9 +231,10 @@ export interface ImportLabels {
 /** Zie `ImportResult.recordedTimesOrigin`. */
 export type RecordedTimesOrigin = 'xer' | 'xer-archive' | 'p6xml' | 'mspdi' | 'mpp' | 'csv' | 'ifc' | 'ifc-own';
 /** Zie `ImportResult.recordedSourceFormat` en `RecordedDatesState.sourceFormat`. */
-export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
+export type { RecordedSourceFormat };
 
 export interface ImportResult {
+  ifcPlanningRepairs?: readonly import('@/services/ifc/planningRepairs').IfcPlanningRepair[];
   /** Markering van de opgeslagen rekenuitvoer; stuurt alleen de schemaovergang. */
   timeModel?: string;
   /** Tijdelijke leeshint D7, geen kalender- of taakdata in de store. */
@@ -346,6 +358,7 @@ export interface ImportResult {
   /** Alleen de IFC-bytes-route (#804 fase 1a, flag `ifcForeignContent`): de bron met indeling (§4.8). Afwezig op de
    *  route zonder flag, bij een ander formaat en als de bytes-route terugvalt op de huidige route (afwijking 7). */
   ifcSource?: IfcSource;
+  pendingIfcSource?: PendingIfcSource;
   /** IFC2X3 zonder model via de bytes-route: §4.11 staat alleen planning toe, met verliesmelding bij openen. */
   ifcLegacySchemaLoss?: true;
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset
