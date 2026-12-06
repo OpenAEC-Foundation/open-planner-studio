@@ -820,6 +820,10 @@ headless kern en de HTTP-API als waarschuwing `OPS_JSON_UNREADABLE` in `openWarn
 waarde niet, maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een documentveld met per waarde het
 oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in de merge) zet het terug in de pset van
 dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
+`structure` gaat per JSON-lid (`memberwiseCarriedArgs`, lezer `structureMembers`): een nieuw eigen veld laat de
+onleesbare codes staan. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
+markering `superseded` in het document: niet geschreven, en de verliescontrole verklaart er het ontbreken van haar
+bronrecords mee (`replacedCarriedRecord`).
 IFCX weigert zolang er zo'n waarde is. Een nieuwe JSON-property hoort in dat register; `check-ifc-ops-json.ts` eist dat
 voor elk bestand in de repo en toetst per registerregel opslaan en heropenen.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;

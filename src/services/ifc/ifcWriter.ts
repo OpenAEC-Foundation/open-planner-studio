@@ -28,7 +28,9 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { jsonMembers, parsedJson } from './jsonMembers';
+import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
@@ -713,31 +715,88 @@ function generatedJsonArgs(input: WriteIFCInput): (value: CarriedOpsJson) => (st
 
 export function withRegeneratedJson(input: WriteIFCInput): readonly UnreadableOpsJson[] | undefined {
   const entries = input.ifcUnreadableJson;
-  if (!entries?.length) return entries;
+  if (!entries?.length || entries.every(entry => entry.values.every(value => value.superseded || value.regenerated))) return entries;
   const generated = generatedJsonArgs(input);
   return entries.map(entry => ({
     ...entry,
-    values: entry.values.map(value => {
-      const regenerated = generated(value);
-      return regenerated.some(args => args !== null) ? { ...value, regenerated } : value;
-    }),
+    values: entry.values.map(value => (value.superseded || value.regenerated ? value : { ...value, regenerated: generated(value) })),
   }));
 }
 
-export function survivingUnreadableJson(input: WriteIFCInput): readonly UnreadableOpsJson[] | undefined {
+const MEMBERWISE_JSON = new Set([`${PSET.StructureMeta}\u0000${PROP.StructureMeta.structure}`]);
+const TEXT_OPEN = "IFCTEXT('";
+
+function textSpan(args: string): { start: number; end: number } | undefined {
+  const start = args.indexOf(TEXT_OPEN);
+  const end = args.lastIndexOf("')");
+  return start < 0 || end < start + TEXT_OPEN.length ? undefined : { start: start + TEXT_OPEN.length, end };
+}
+
+function writtenJson(args: string): Record<string, unknown> | undefined {
+  const span = textSpan(args);
+  if (!span) return undefined;
+  const parsed = parsedJson(decodeStepText(args.slice(span.start, span.end).replace(/''/g, "'")));
+  return parsed.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value)
+    ? parsed.value as Record<string, unknown> : undefined;
+}
+
+function memberwiseCarriedArgs(value: CarriedOpsJson, regenerated: string | null | undefined, now: string): string | undefined {
+  if (!regenerated || !MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return undefined;
+  const record = value.args.join(',');
+  const span = textSpan(record);
+  const before = writtenJson(regenerated), after = writtenJson(now);
+  if (!span || !before || !after) return undefined;
+  const raw = record.slice(span.start, span.end);
+  if (!parsedJson(raw.replace(/''/g, "'")).ok) return undefined;
+  const members = jsonMembers(raw);
+  if (!members) return undefined;
+  const same = (key: string) => JSON.stringify(before[key]) === JSON.stringify(after[key]);
+  const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
+  const out: string[] = [];
+  let unreadableKept = false;
+  for (const member of members) {
+    if (!(member.key in after)) {
+      if (member.key in before) continue;
+    } else if (!same(member.key)) {
+      out.push(fresh(member.key));
+      continue;
+    }
+    out.push(member.text);
+    if (!parsedJson(decodeStepText(member.value.replace(/''/g, "'"))).ok) unreadableKept = true;
+  }
+  if (!unreadableKept) return undefined;
+  for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
+  return `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}`;
+}
+
+function carriedArgsFor(value: CarriedOpsJson, at: number, now: string): string | undefined {
+  if (value.regenerated?.[at] === now) return value.args.join(',');
+  return memberwiseCarriedArgs(value, value.regenerated?.[at], now);
+}
+
+export function survivingUnreadableJson(input: WriteIFCInput, keepBaseline = false): readonly UnreadableOpsJson[] | undefined {
   const entries = input.ifcUnreadableJson;
   if (!entries?.length) return entries;
   const generated = generatedJsonArgs(input);
   let superseded = false;
   const kept = entries.flatMap(entry => {
-    const values = entry.values.flatMap(value => {
+    const values = entry.values.flatMap((value): CarriedOpsJson[] => {
+      if (value.superseded) {
+        if (keepBaseline) return [value];
+        superseded = true;
+        return [];
+      }
       const now = generated(value);
-      const keep = value.owners.map((_, at) => now[at] === null || now[at] === (value.regenerated?.[at] ?? null));
+      const keep = value.owners.map((_, at) => now[at] === null || now[at] === (value.regenerated?.[at] ?? null)
+        || memberwiseCarriedArgs(value, value.regenerated?.[at], now[at]!) !== undefined);
       if (keep.every(Boolean)) return [value];
       superseded = true;
       const owners = value.owners.filter((_, at) => keep[at]);
-      if (owners.length === 0) return [];
-      return [{ ...value, owners, ...(value.regenerated ? { regenerated: value.regenerated.filter((_, at) => keep[at]) } : {}) }];
+      const replaced = value.owners.filter((_, at) => !keep[at]);
+      const { regenerated: _regenerated, ...rest } = value;
+      const marker: CarriedOpsJson[] = keepBaseline ? [{ ...rest, owners: replaced, superseded: true }] : [];
+      if (owners.length === 0) return marker;
+      return [{ ...value, owners, ...(value.regenerated ? { regenerated: value.regenerated.filter((_, at) => keep[at]) } : {}) }, ...marker];
     });
     if (values.length === 0) return [];
     return values.length === entry.values.length && values.every((value, at) => value === entry.values[at]) ? [entry]
@@ -747,11 +806,22 @@ export function survivingUnreadableJson(input: WriteIFCInput): readonly Unreadab
   return kept.length > 0 ? kept : undefined;
 }
 
+export function withoutSupersededJson(entries: readonly UnreadableOpsJson[]): readonly UnreadableOpsJson[] | null {
+  const kept = entries.flatMap(entry => {
+    const values = entry.values.filter(value => !value.superseded);
+    if (values.length === entry.values.length) return [entry];
+    return values.length === 0 ? []
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  return kept.length > 0 ? kept : null;
+}
+
 function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], ownerHistId: number): void {
   if (values.length === 0) return;
   const lookup = carriedLookup(ctx.lines, ctx.guids, ctx.idMap.get('_project'));
   const { psets, psetsOf } = lookup;
   values.forEach((value, k) => {
+    if (value.superseded) return;
     let propId: number | undefined;
     const record = value.args.join(',');
     const carried = () => propId ??= addLine(ctx, `_carried_json_${k}`, `IFCPROPERTYSINGLEVALUE(${record})`);
@@ -761,7 +831,8 @@ function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], 
       const generated = generatedProp(lookup, owner, value);
       if (generated) {
         const line = ctx.lines[generated.line];
-        if (value.regenerated?.[at] === propArgs(line)) ctx.lines[generated.line] = `${line.slice(0, line.indexOf('(') + 1)}${record});`;
+        const carriedArgs = carriedArgsFor(value, at, propArgs(line));
+        if (carriedArgs !== undefined) ctx.lines[generated.line] = `${line.slice(0, line.indexOf('(') + 1)}${carriedArgs});`;
         return;
       }
       const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)

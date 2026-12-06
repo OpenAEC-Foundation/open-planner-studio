@@ -1883,6 +1883,8 @@ function explainO1(ctx: O1Context, d: LossDiff): string | undefined {
   const type = input.index.type(d.chunk);
   const arg = d.whole ? -1 : (d.outArg ?? d.arg);
   if (d.whole === 'gedeeld' || d.slotless) return undefined;
+  const replaced = replacedCarriedRecord(ctx, d, type);
+  if (replaced !== undefined) return replaced;
   // Een slot dat de writer altijd als dezelfde constante schrijft, volgt uit geen enkel veld (fixronde 5, plek 6 en
   // BLOKKEERT 4): geen bewerking verklaart een verschil daar.
   if (!d.whole && CONSTANT_SLOTS[type]?.includes(arg)) return undefined;
@@ -2443,6 +2445,46 @@ function explainRelation(ctx: O1Context, d: LossDiff, type: string, arg: number,
     return f === undefined ? undefined : `${obj}#${f} (${name})`;
   }
   return membersGone(ctx, d.chunk, type);
+}
+
+function replacedCarriedRecord(ctx: O1Context, d: LossDiff, type: string): string | undefined {
+  const values = (ctx.input.domain.ifcUnreadableJson ?? []).flatMap(entry => entry.values).filter(value => value.superseded);
+  if (values.length === 0) return undefined;
+  const { index } = ctx.input;
+  const incoming = (chunk: number, sourceType: string, arg: number): number[] => {
+    const out: number[] = [];
+    for (let k = index.inStart(chunk); k < index.inEnd(chunk); k++) {
+      const from = index.inSource(k);
+      if (from >= 0 && index.inArg(k) === arg && index.isEntity(from) && index.type(from) === sourceType) out.push(from);
+    }
+    return out;
+  };
+  let psets: number[];
+  let prop: string | undefined;
+  if (type === 'IFCPROPERTYSINGLEVALUE' && (d.whole === 'ontbreekt' || d.arg === 2)) {
+    prop = index.name(d.chunk);
+    psets = incoming(d.chunk, 'IFCPROPERTYSET', 4);
+  } else if (type === 'IFCPROPERTYSET' && (d.whole === 'ontbreekt' || d.arg === 4)) {
+    psets = [d.chunk];
+  } else if (type === 'IFCRELDEFINESBYPROPERTIES' && d.whole === 'ontbreekt') {
+    psets = [index.refAt(d.chunk, 5)].filter(c => c >= 0);
+  } else {
+    return undefined;
+  }
+  if (psets.length === 0) return undefined;
+  const ownedBy = (obj: string) => (seed: string) => seed === obj || (obj === 'project' && seed.startsWith('proj:'));
+  for (const pset of psets) {
+    const name = index.name(pset);
+    const owners = incoming(pset, 'IFCRELDEFINESBYPROPERTIES', 5).flatMap(rel => index.refsAt(rel, 4).filter(c => c >= 0))
+      .map(c => objectKey(ctx.input, c) ?? 'project');
+    if (owners.length === 0) return undefined;
+    for (const obj of owners) {
+      const names = new Set(values.filter(value => value.pset === name && value.owners.some(ownedBy(obj))).map(value => value.name));
+      const members = prop !== undefined ? [prop] : index.refsAt(pset, 4).filter(c => c >= 0).map(c => index.name(c));
+      if (members.length === 0 || !members.every(member => member !== undefined && names.has(member))) return undefined;
+    }
+  }
+  return 'vervangen onleesbare waarde';
 }
 
 /** Verdween of wisselde elk lid van de relatie (zie `memberMoved`)? Dan mag de relatie weg zijn. */

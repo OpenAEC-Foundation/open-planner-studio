@@ -25,6 +25,7 @@ export interface CarriedOpsJson {
   readonly args: readonly string[];
   readonly followedBy: readonly string[];
   readonly regenerated?: readonly (string | null)[];
+  readonly superseded?: true;
 }
 
 export interface UnreadableOpsJson {
@@ -238,6 +239,7 @@ export interface ImportLabels {
   unassignedResource?: string;
   /** Uitleg bij tijdelijk geweigerde IFC-bouwmodellen (knownbug 110). */
   ifcBuildingModelUnsupported?: string;
+  ifcAmbiguousTextBoundaries?: string;
 }
 
 /** Zie `ImportResult.recordedTimesOrigin`. */

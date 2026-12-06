@@ -820,7 +820,8 @@
     "untitled": "New schedule",
     "imported": "Imported project",
     "unassignedResource": "Unassigned",
-    "ifcBuildingModelUnsupported": "This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards."
+    "ifcBuildingModelUnsupported": "This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.",
+    "ifcAmbiguousTextBoundaries": "The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing."
   },
   "documents": {
     "overviewTitle": "Open projects",

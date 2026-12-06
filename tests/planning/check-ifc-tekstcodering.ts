@@ -307,7 +307,51 @@ for (const foreign of FLAGS) {
       assert.equal(descriptionOf(back, 'Bomen beschermen'), PAD_GRENS, `heropend met de flag ${flagName(flag)}`);
     }
   });
+  await check(`ronde 2, bevinding 2: hetzelfde gemengde bestand, flag ${flagName(foreign)}: na een bewerking van de projectomschrijving schrijft Opslaan als, heropenen geeft 47 taken en een tweede opslag schrijft ook`, async () => {
+    const opened = await open(encode(GRENS), foreign);
+    opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+    const saved = await saveAs(opened);
+    assert.equal(opened.store.getState().ifcSource?.foreign ?? false, foreign, 'met de flag de merge-route');
+    if (foreign) assert(new TextDecoder().decode(saved).includes(String.raw`'Bomen beschermen','C:\S\'`), 'de ongewijzigde tekst gaat byte-gelijk mee');
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      assert.equal(back.store.getState().tasks.length, 47, `heropend met de flag ${flagName(flag)}`);
+      assert.equal(descriptionOf(back, 'Bomen beschermen'), PAD_GRENS, `heropend met de flag ${flagName(flag)}`);
+      assert.equal(back.store.getState().project.description, 'Nieuwe omschrijving');
+      back.store.getState().setProject({ description: 'Tweede omschrijving' });
+      const again = await open(await saveAs(back), flag);
+      assert.equal(again.store.getState().tasks.length, 47, `tweede opslag met de flag ${flagName(flag)}`);
+      assert.equal(again.store.getState().project.description, 'Tweede omschrijving');
+    }
+  });
 }
+
+const ONEIL = swap(GRENS, "FILE_NAME('Villa", "FILE_NAME('O'NeilVilla");
+for (const foreign of FLAGS) {
+  await check(`ronde 2, bevinding 1: gemengd met C:\\S\\ en O'Neil onontsnapt in de oude kop, flag ${flagName(foreign)}: alle 47 taken openen, opslaan en heropenen`, async () => {
+    assert.equal(stepTextCoding(ONEIL), 'gemengd');
+    const opened = await open(encode(ONEIL), foreign);
+    assert.equal(opened.store.getState().tasks.length, 47, 'alle taken');
+    assert.equal(descriptionOf(opened, 'Bomen beschermen'), PAD_GRENS);
+    const lines = readingNotices(opened)[0]?.detailLines ?? [];
+    assert(lines.some(l => l.params?.record === '#44' && l.params?.field === 4), JSON.stringify(lines));
+    const saved = await saveAs(opened);
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      assert.equal(back.store.getState().tasks.length, 47, `heropend met de flag ${flagName(flag)}`);
+      assert.equal(descriptionOf(back, 'Bomen beschermen'), PAD_GRENS, `heropend met de flag ${flagName(flag)}`);
+    }
+  });
+}
+const KAPOT = withLines(GRENS, ["#9002=IFCTASK('0kapotkapotkapotkapot00',#6,'Kapot',$,$,$,$,$,$,$,$,$,$;"]);
+await check('ronde 2, bevinding 1: geen lezing geeft volledige recordgrenzen (C:\\S\\ plus een kapot record): nooit een gedeeltelijke planning, ook niet via openen', async () => {
+  assert.throws(() => readIFC(KAPOT), (e: unknown) => e instanceof IfcParseError && e.reason === 'onduidelijke-tekstgrenzen');
+  for (const foreign of FLAGS) {
+    let tasks: number | undefined;
+    try { tasks = (await open(encode(KAPOT), foreign)).store.getState().tasks.length; } catch { tasks = undefined; }
+    assert.equal(tasks, undefined, `flag ${flagName(foreign)}: openen weigert in plaats van ${tasks} taken te tonen`);
+  }
+});
 
 const STRUCTUUR_BRON = text('tests/planning/fixtures/ifc-arity-oude-writer.ifc');
 const STRUCTUUR = withLines(swap(swap(STRUCTUUR_BRON, "#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');",
@@ -349,6 +393,29 @@ for (const foreign of FLAGS) {
     const saved = await saveInStore(opened, 'structuur.ifc');
     assert(!saved.includes(STRUCTUUR_RECORD), 'het origineel is vervangen');
     assert.deepEqual(unreadable(opened), [], 'het document draagt het vervangen origineel niet meer');
+  });
+}
+
+const STRUCTUUR_CODES = /"activityCodeTypes":\[.*?\]\}\]/.exec(STRUCTUUR_RECORD)![0];
+for (const foreign of FLAGS) {
+  await check(`ronde 2, bevinding 4: onleesbare activiteitscodestructuur, flag ${flagName(foreign)}: een nieuw eigen veld blijft, en de codes, hun kleur en de melding ook`, async () => {
+    const opened = await open(encode(STRUCTUUR), foreign);
+    assert(STRUCTUUR_CODES.includes('C:') && STRUCTUUR_CODES.includes('#aabbcc'));
+    opened.store.getState().addCustomField('Nieuw veld', 'text');
+    const saved = new TextDecoder().decode(await saveAs(opened));
+    const record = saved.split('\n').find(line => line.includes("IFCPROPERTYSINGLEVALUE('structure'")) ?? '';
+    assert(record.includes(STRUCTUUR_CODES), 'de codes staan byte-gelijk in het bestand');
+    for (const flag of FLAGS) {
+      const back = await open(encode(saved), flag);
+      const s = back.store.getState();
+      assert(s.customFieldDefs.some(d => d.name === 'Nieuw veld'), `heropend met de flag ${flagName(flag)}: het nieuwe veld`);
+      assert.deepEqual(s.customFieldDefs.map(d => d.name), opened.store.getState().customFieldDefs.map(d => d.name));
+      assert.equal(unreadable(back).length, 1, `heropend met de flag ${flagName(flag)}: de melding blijft`);
+      back.store.getState().setProject({ description: 'nog een opslag' });
+      const again = new TextDecoder().decode(await saveAs(back));
+      assert(again.includes(STRUCTUUR_CODES), `tweede opslag met de flag ${flagName(flag)}: de codes blijven byte-gelijk`);
+      assert((await open(encode(again), flag)).store.getState().customFieldDefs.some(d => d.name === 'Nieuw veld'));
+    }
   });
 }
 
@@ -420,6 +487,48 @@ for (const foreign of FLAGS) {
     const saved = await saveInStore(opened, 'los.ifc');
     assert(saved.split('\n').some(line => line.endsWith(`=${NOTITIE_RECORD};`)), 'het record staat byte-gelijk in het bestand');
     assert.equal(unreadable(opened).length, 1, 'het document draagt het record nog');
+  });
+}
+
+async function browserDownloads(run: (downloads: () => Promise<string[]>) => Promise<void>): Promise<void> {
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const { createObjectURL, revokeObjectURL } = URL;
+  const blobs: Promise<string>[] = [];
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ href: '', download: '', click() {} }) } });
+  URL.createObjectURL = ((blob: Blob) => { blobs.push(blob.text()); return 'blob:ops'; }) as typeof URL.createObjectURL;
+  URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+  try {
+    await run(() => Promise.all(blobs));
+  } finally {
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+}
+for (const foreign of FLAGS) {
+  await check(`ronde 2, bevinding 3: onleesbare taaknotitie, flag ${flagName(foreign)}: browser-Opslaan als (download) met een vervanging, daarna wissen en weer Opslaan als: schrijft, zonder het oude record`, async () => {
+    const opened = await open(encode(NOTITIE), foreign);
+    const id = opened.store.getState().tasks.find(t => t.name === 'Bomen beschermen')!.id;
+    await browserDownloads(async downloads => {
+      opened.store.getState().updateTask(id, { notes: [{ id: 'n2', text: 'Nieuwe notitie', done: false }] });
+      await opened.store.getState().saveFileAs();
+      const first = await downloads();
+      assert.equal(first.length, 1, 'de eerste download');
+      assert(!first[0].includes(NOTITIE_RECORD) && first[0].includes('Nieuwe notitie'), 'de vervanging, niet het oude record');
+      opened.store.getState().updateTask(id, { notes: undefined });
+      await opened.store.getState().saveFileAs();
+      const both = await downloads();
+      const errors = opened.store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+      assert.equal(both.length, 2, `de tweede download: ${JSON.stringify(errors)}`);
+      assert(!both[1].includes(NOTITIE_RECORD), 'het oude record komt niet terug');
+      assert(!both[1].includes('Nieuwe notitie'), 'de gewiste vervanging is weg');
+      for (const flag of FLAGS) {
+        const back = await open(encode(both[1]), flag);
+        assert.deepEqual(unreadable(back), [], `heropend met de flag ${flagName(flag)}: geen onleesbare waarde`);
+        assert.equal(notesOf(back), undefined);
+      }
+    });
   });
 }
 

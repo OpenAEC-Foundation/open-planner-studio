@@ -35,6 +35,7 @@ import { listsTextReadings, literalBoundaryText, readsLiteralText, stepTextCodin
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
+import { jsonMembers, parsedJson } from './jsonMembers';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -1973,6 +1974,18 @@ interface IfcSchemaMarkers {
   unconfirmed?: string;
 }
 
+function structureMembers(raw: string, unreadable: Set<string>): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
+  const whole = parsedJson(raw);
+  if (whole.ok) return whole.value !== null && typeof whole.value === 'object' ? whole.value as Record<string, unknown> : {};
+  const meta: Record<string, unknown> = {};
+  for (const member of jsonMembers(raw) ?? []) {
+    const value = parsedJson(member.value);
+    if (value.ok) meta[member.key] = value.value;
+    else unreadable.add(member.key);
+  }
+  return meta;
+}
+
 function extractStructure(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
@@ -1986,6 +1999,7 @@ function extractStructure(
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
+  const unreadableMembers = new Set<string>();
 
   for (const e of propertySetsNamed(entities, PSET.StructureMeta)) {
     for (const propRef of parseRefs(e.args[4] || '')) {
@@ -1993,15 +2007,15 @@ function extractStructure(
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      try {
-        const meta = JSON.parse(raw);
-        if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
-        if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
-      } catch { }
+      const meta = structureMembers(raw, unreadableMembers);
+      if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
+      if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }
   }
 
-  if (activityCodeTypes.length === 0 && customFieldDefs.length === 0) {
+  const codesFromTemplates = activityCodeTypes.length === 0 && (customFieldDefs.length === 0 || unreadableMembers.has('activityCodeTypes'));
+  const fieldsFromTemplates = customFieldDefs.length === 0 && (activityCodeTypes.length === 0 || unreadableMembers.has('customFieldDefs'));
+  if (codesFromTemplates || fieldsFromTemplates) {
     const used = new Set<string>();
     const templateId = (prefix: string, key: string): string => {
       const base = `${prefix}-tmpl-${ifcGuid(`${prefix}\u0000${key}`)}`;
@@ -2018,10 +2032,10 @@ function extractStructure(
         if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
         const name = stripQuotes(tmpl.args[2] || '');
         const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
-        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
+        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) {
           const measure = stripQuotes(tmpl.args[5] || '').toLowerCase();
           customFieldDefs.push({ id: templateId('cfd', name), name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
-        } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
+        } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE' && codesFromTemplates) {
           const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
           const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
             ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''), true)

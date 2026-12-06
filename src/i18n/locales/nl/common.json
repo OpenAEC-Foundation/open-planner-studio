@@ -820,7 +820,8 @@
     "untitled": "Nieuwe planning",
     "imported": "Geïmporteerd project",
     "unassignedResource": "Niet toegekend",
-    "ifcBuildingModelUnsupported": "Dit IFC-bestand bevat bouwmodelobjecten. Openen is geblokkeerd omdat opslaan die objecten zou verwijderen. Bewerk het losse planningsbestand en voeg het daarna opnieuw samen met het bouwmodel."
+    "ifcBuildingModelUnsupported": "Dit IFC-bestand bevat bouwmodelobjecten. Openen is geblokkeerd omdat opslaan die objecten zou verwijderen. Bewerk het losse planningsbestand en voeg het daarna opnieuw samen met het bouwmodel.",
+    "ifcAmbiguousTextBoundaries": "De tekstgrenzen in dit IFC-bestand zijn niet vast te stellen. Openen is geblokkeerd omdat een deel van de planning zou ontbreken."
   },
   "documents": {
     "overviewTitle": "Open projecten",

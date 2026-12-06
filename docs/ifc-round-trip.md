@@ -676,16 +676,23 @@ normgrammatica op een type uit het gebouwmodel (`stepFileGrammar(...).model`), d
 record met commentaar tussen `=` en het type. Zonder flag weigert zo'n bestand als op main (`IfcParseError`
 `building-model`); de indeling slaat commentaar en spaties rond `=` over (`skipGap`).
 
-**Tekstgrenzen in een gemengd bestand.** Een tekst die op `\S\` eindigt (`'C:\S\'`) sluit in de norm niet bij het
-aanhalingsteken: de norm leest `\S\'` als escape en slikt zo de volgende records in. Faalt de normlezing daarop en
-geeft de letterlijke lezing nette recordgrenzen, dan neemt de lezer de stringgrenzen van de letterlijke lezing en
-decodeert hij de tekst daarbinnen volgens de norm (`literalBoundaryText`). Zo opent geen gedeeltelijke planning. De
-melding noemt zo'n tekst met een eigen regel (`notifications.ifcTextReadingBoundaryLine`; de kern en MCP zetten er
-`(boundary)` bij). Met de flag scant de bytes-route een kopie van gelijke lengte waarin de backslashes van zulke
-teksten vervangen zijn (`literalBoundaryScanBytes`, alleen bij `gemengd`; een puur 0.1-bestand opent zonder bron,
-zoals op main). De index houdt de oorspronkelijke bytes en leest de argumenten van zo'n record met de letterlijke
-grens, en `ifcSource.bytes` blijft de oorspronkelijke bytes, zodat de vingerafdruk en de controle bij het vervangen
-van het eigen bestand kloppen. Een ongewijzigde tekst gaat byte-gelijk mee; heropenen leest hem weer met de grens.
+**Tekstgrenzen.** Een tekst die op `\S\` eindigt (`'C:\S\'`) sluit in de norm niet bij het aanhalingsteken: de
+norm leest `\S\'` als escape en slikt zo de volgende records in. Leest de lezer een bestand niet letterlijk (dus
+`standaard` of `gemengd`) en faalt de normgrammatica, dan probeert hij de stringgrenzen van de letterlijke lezing
+(`literalBoundaryText`) en decodeert hij de tekst daarbinnen volgens de norm. Een herkende oude OPS-kop
+(`recognizeOldOwnHeader`, met bijvoorbeeld `O'Neil` onontsnapt in FILE_NAME, zoals OPS 0.1 schreef) telt daarbij als
+geldig: de grammatica toetst een kopie van gelijke lengte waarin de vrije kopvelden vervangen zijn
+(`withoutOldOwnHeaderFields`). Geeft dat een geldig bestand, dan leest de lezer die kopie; de melding noemt elke tekst
+waarvan de grens verschuift met een eigen regel (`notifications.ifcTextReadingBoundaryLine`; de kern en MCP zetten er
+`(boundary)` bij), ook in een `standaard`-bestand. Geeft geen van beide lezingen volledige recordgrenzen terwijl ze
+verschillen, dan weigert openen (`IfcParseError` `onduidelijke-tekstgrenzen`): nooit een gedeeltelijke planning.
+Met de flag scant de bytes-route een kopie van gelijke lengte waarin de backslashes van zulke teksten vervangen zijn
+(`literalBoundaryScanBytes`, voor elk bestand dat niet letterlijk leest; een puur 0.1-bestand opent zonder bron, zoals
+op main). De index houdt de oorspronkelijke bytes en leest de argumenten van zo'n record met de letterlijke grens, en
+`ifcSource.bytes` blijft de oorspronkelijke bytes, zodat de vingerafdruk en de controle bij het vervangen van het eigen
+bestand kloppen. Een ongewijzigde tekst gaat byte-gelijk mee. Schrijft de merge zo'n tekst ongewijzigd terug in een
+uitvoer die zelf `standaard` is (de 0.1-applicatie werd 0.2), dan herstellen de scan van de uitvoer en het heropenen
+dezelfde grens, omdat het herstel niet aan `gemengd` hangt.
 
 **Twijfelgevallen, elk als geval in `check-ifc-tekstcodering.ts`:**
 
@@ -715,9 +722,18 @@ Een eigenaar vindt de lezer via een directe pset-verwijzing en via een `IFCPROPE
 openen opnieuw uit een terugval (bijv. de activiteitscodes uit het IFC-sjabloon, met vaste ids uit de namen), dan
 onthoudt het document wat de writer toen zelf zou schrijven (`regenerated`). Schrijft de writer bij opslaan precies
 dat, dan staat het origineel op die plek: een losse bewerking verandert het niet. Schrijft hij iets anders (de planner
-wijzigde het gegeven), dan geldt zijn waarde en vervalt het record. Na een geslaagde opslag naar IFC laat het document
+wijzigde het gegeven), dan geldt zijn waarde en vervalt het record. Uitzondering: de property `structure` van
+`OPS_StructureMeta` draagt de activiteitscodes en de eigen velden samen. Daar vergelijkt de writer per lid van het
+JSON-object (`memberwiseCarriedArgs`): een lid dat de planner niet veranderde, blijft byte-gelijk uit het origineel, een
+veranderd lid komt van de writer. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en
+gemeld); de lezer leest de leesbare leden ervan apart (`structureMembers`) en haalt alleen een onleesbaar lid uit het
+IFC-sjabloon. Een nieuw eigen veld laat zo de codes, hun omschrijving en kleur staan. Na een geslaagde opslag naar IFC laat het document
 de vervallen records los (`survivingUnreadableJson`, in `commitSavedDocument`; geen undo-stap), zodat het wissen van
-de vervanging het oude record niet terugbrengt. De controle na een merge verwacht ook alleen die overblijvende records. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
+de vervanging het oude record niet terugbrengt. Blijft de bron van de merge na die opslag dezelfde (Opslaan als via
+een download in de browser: het document houdt zijn eigen bestand en `ifcSource`), dan houdt het document de vervangen
+waarde als markering (`superseded`): de writer schrijft haar niet, en de verliescontrole van de merge verklaart het
+ontbreken van haar records in de bron daarmee (`replacedCarriedRecord`). Vervangt een opslag de bron, dan vallen de
+markeringen weg. De controle na een merge verwacht ook alleen die overblijvende records. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
 weigert zolang zo'n waarde er is (`step-only` in `saveKeyPlaces.ts`). Zonder flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
 backslash); een waarde zonder backslash leest in beide lezingen gelijk, dus een bestand zonder backslash kost die toets
 niets.

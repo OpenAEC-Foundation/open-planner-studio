@@ -23,7 +23,7 @@ import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../fo
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import { castDraft } from 'immer';
-import { survivingUnreadableJson } from '@/services/ifc/ifcWriter';
+import { survivingUnreadableJson, withoutSupersededJson } from '@/services/ifc/ifcWriter';
 import {
   bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
@@ -530,13 +530,19 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       target.knownTargetFingerprint = onOwnFile(target, fingerprint);
     };
     const carried = savedSource.ifcUnreadableJson;
-    const surviving = carried?.length ? survivingUnreadableJson(buildWriteIFCInput(savedSource, 'merge')) ?? null : carried;
+    const marked = carried?.length ? survivingUnreadableJson(buildWriteIFCInput(savedSource, 'merge'), true) ?? null : carried;
+    const unmarked = marked?.some(entry => entry.values.some(value => value.superseded))
+      ? withoutSupersededJson(marked) : marked;
     const before = get();
     const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;
-    const dropCarried = surviving !== carried && !!beforeDocument && beforeDocument.ifcUnreadableJson === carried
+    const keepsBaseline = !!beforeDocument?.ifcSource && !prepared && destination?.fileFormat !== 'ifcx'
+      && !(missingSourceSaveAs && savedSource.foreignSourceMark);
+    const updatesCarried = !!beforeDocument && beforeDocument.ifcUnreadableJson === carried
       && (destination?.fileFormat ?? beforeDocument.fileFormat) === 'ifc';
     const applyCarried = (target: Pick<AppState, 'ifcUnreadableJson'>) => {
-      if (dropCarried) target.ifcUnreadableJson = castDraft(surviving);
+      if (!updatesCarried) return;
+      const next = keepsBaseline ? marked : unmarked;
+      if (next !== carried) target.ifcUnreadableJson = castDraft(next);
     };
     const savedAt = Date.now();
     set((state) => {
