@@ -301,7 +301,11 @@ const pariteit: Array<readonly [string, string]> = [
   ['letterlijke dubbele apostrof na \\S\\', oudNaam("x\\S\\'';#9=IFCWALL($);#10=IFCTASK(")],
 ];
 const oneilKop = (text: string) => oudeKop("O'Neil plan") + text.slice(text.indexOf('\nDATA;\n') + 7);
-for (const [label, plan] of pariteit) for (const [kop, text] of [['oude kop', withOldHeader(plan)], ["O'Neil-kop", oneilKop(plan)], ['huidige kop', plan]] as const) {
+const crlf = (text: string) => text.replace(/\n/g, '\r\n');
+const halfCrlf = (text: string) => text.split('\n').map((line, at) => (at % 2 === 0 ? `${line}\r` : line)).join('\n').replace(/\r$/, '');
+for (const [label, plan] of pariteit) for (const [kop, text] of [['oude kop', withOldHeader(plan)], ["O'Neil-kop", oneilKop(plan)], ['huidige kop', plan],
+  ['oude kop met CRLF', crlf(withOldHeader(plan))], ["O'Neil-kop met CRLF", crlf(oneilKop(plan))], ['oude kop met gemengde regeleinden', halfCrlf(withOldHeader(plan))],
+  ["O'Neil-kop met gemengde regeleinden", halfCrlf(oneilKop(plan))]] as const) {
   await check(`pariteit doelcontrole en lezer, ${kop}: ${label}`, async () => {
     const bytes = enc.encode(text);
     const read = (() => { try { readIFC(text); return 'no-model'; } catch (e) { return (e as { reason?: string }).reason === 'building-model' ? 'model' : 'unreadable'; } })();

@@ -883,8 +883,26 @@ if (WITH_PYTHON) {
     ['schema-regel', h => h.replace('FILE_SCHEMA', 'FILE_SCHEMa')],
     ['ENDSEC', h => h.replace('ENDSEC;', 'ENDSEC ;')],
     ['DATA', h => h.replace('\nDATA;\n', '\nDATA ;\n')],
-    ['CRLF', h => h.replace(/\n/g, '\r\n')],
   ];
+  const lineEnds: Array<[string, (h: string) => string]> = [
+    ['CRLF', h => h.replace(/\n/g, '\r\n')],
+    ['gemengde regeleinden', h => { let k = 0; return h.replace(/\n/g, () => (k++ % 2 ? '\r\n' : '\n')); }],
+  ];
+  for (const [label, eol] of lineEnds) {
+    const lf = badHeader + body;
+    const text = eol(badHeader) + body;
+    const fieldsOf = (t: string) => { const r = recognizeOldOwnHeader(t); return r && r !== 'main' ? r.fields.map(([a, b]) => t.slice(a, b)) : r; };
+    const got = recognizeOldOwnHeader(text);
+    eq(`oude kop ${label}: herkend zoals met LF`, fieldsOf(text), fieldsOf(lf));
+    ok(`oude kop ${label}: DATA na de vaste kopregels`, !!got && got !== 'main' && text.startsWith('DATA;', got.dataStart));
+    eq(`oude kop ${label}: lezer begint bij die DATA`, indexOfStepDataSection(text), got && got !== 'main' ? got.dataStart : -1);
+    eq(`oude kop ${label}: scan zoals met LF`, scanForeign(enc.encode(text)).ok, scanForeign(enc.encode(lf)).ok);
+    eq(`oude kop ${label}: doel zoals met LF`, await scanTargetBytes(enc.encode(text)), await scanTargetBytes(enc.encode(lf)));
+    const withWall = (h: string) => enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
+    for (const size of [1, 7, 65536]) {
+      eq(`oude kop ${label}: wand bij ${size} B zoals met LF`, await targetInChunks(withWall(eol(badHeader)), size), await targetInChunks(withWall(badHeader), size));
+    }
+  }
   for (const [label, mutate] of headerMutations) {
     const rejected = scanForeign(enc.encode(mutate(badHeader) + body));
     ok(`oude kop vast deel ${label}: kapotte vreemde kop blijft geweigerd`, !rejected.ok);

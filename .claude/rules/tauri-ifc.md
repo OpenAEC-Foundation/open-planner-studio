@@ -844,9 +844,10 @@ waarde niet, maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een
 oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in de merge) zet het terug in de pset van
 dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
 `structure` gaat per JSON-lid (`memberwiseCarriedArgs`, lezer `structureMembers`): een nieuw eigen veld laat de
-onleesbare codes staan. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
+onleesbare codes staan. De writer deelt de leden zoals de lezer, op de STEP-gedecodeerde tekst (`stepJsonMembers`),
+nooit door de ruwe STEP-tekst als letterlijke JSON te lezen. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
 markering `superseded` in het document: niet geschreven, en de verliescontrole verklaart er het ontbreken van haar
-bronrecords mee (`replacedCarriedRecord`).
+bronrecords mee (`replacedCarriedRecord`), bij een ledenlijst alleen voor de leden die echt verdwenen.
 IFCX weigert zolang er zo'n waarde is. Een nieuwe JSON-property hoort in dat register; `check-ifc-ops-json.ts` eist dat
 voor elk bestand in de repo en toetst per registerregel opslaan en heropenen.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
@@ -855,7 +856,7 @@ voor elk bestand in de repo en toetst per registerregel opslaan en heropenen.
 ### Oude eigen kop, scan en datasectie (#804)
 
 `oldOwnHeader.ts` naast `stepDataSection.ts` herkent één letterlijk gemeten sjabloon van de 17 tags v2026.2.0 t/m
-v2026.7.12 (ook `2026.7.12`): LF, IFC4X3, SchedulingView, geldige datum zonder fracties/zone, vaste OPS-naam/versie.
+v2026.7.12 (ook `2026.7.12`): LF (per regel ook CRLF), IFC4X3, SchedulingView, geldige datum zonder fracties/zone, vaste OPS-naam/versie.
 Vanaf v2026.7.13 beschermde de writer de vrije velden. Drie gebruikers delen deze herkenning: de C/A/V-scan
 (`foreign/oldOwnHeader.ts`, pas na een strenge scanfout), de doelcontrole als stroom en de datasectievinder voor
 `readIFC`. De eerste maskeert alleen de drie vrije velden op een even lange zelfstandige kopie, ook bij Node-buffers.

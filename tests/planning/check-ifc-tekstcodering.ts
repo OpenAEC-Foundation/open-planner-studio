@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,8 @@ import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { scanForeignTargetBlob, scanForeignTargetBytes, scanForeignTargetBytesAsync, textWriteCheck } from '@/services/ifc/foreign/targetForeignScan';
+import { scanTargetBlob, scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { stepTextCoding, type StepTextCoding } from '@/services/ifc/stepTextCoding';
 import { cloneDomain } from './ifcMergeKern';
 import { openInStore } from './ifcAppRoute';
@@ -437,9 +439,10 @@ function desktopSaves(o: Opened) {
   const invoke = win.__TAURI_INTERNALS__.invoke;
   let target = '';
   win.__TAURI_INTERNALS__.invoke = async (...args) => (args[0] === 'plugin:dialog|save' ? target : invoke(...args));
-  const save = async (name?: string): Promise<string> => {
+  const save = async (name?: string, existing?: Uint8Array): Promise<string> => {
     if (name) {
       target = join(dir, name);
+      if (existing) writeFileSync(target, existing);
       await o.store.getState().saveFileAs();
     } else {
       assert.equal(await o.store.getState().saveFileForDocument(o.store.getState().activeDocumentId), true,
@@ -529,6 +532,146 @@ for (const foreign of FLAGS) {
         assert.equal(notesOf(back), undefined);
       }
     });
+  });
+}
+
+const structureRecord = (content: string) => content.split('\n').find(line => line.includes("IFCPROPERTYSINGLEVALUE('structure'")) ?? '';
+const VELDNAMEN = ['Quote "field"', 'C:\\map\\', "O'Neil", 'Fréquence ü 日本 😀', 'Alles: "\\\' ü'];
+for (const foreign of FLAGS) {
+  for (const name of VELDNAMEN) {
+    await check(`ronde 3, bevinding 1: onleesbare activiteitscodestructuur, flag ${flagName(foreign)}: veld ${JSON.stringify(name)} opslaan, heropenen, een tweede veld, opslaan en heropenen houdt de codes, hun kleur en de melding`, async () => {
+      await browserDownloads(async downloads => {
+        const opened = await open(encode(STRUCTUUR), foreign);
+        const names = opened.store.getState().customFieldDefs.map(d => d.name);
+        opened.store.getState().addCustomField(name, 'text');
+        await opened.store.getState().saveFileAs();
+        const [first] = await downloads();
+        assert(structureRecord(first).includes(STRUCTUUR_CODES), 'de eerste opslag houdt de codes byte-gelijk');
+        const back = await open(encode(first), foreign);
+        assert.deepEqual(back.store.getState().customFieldDefs.map(d => d.name), [...names, name], 'het eerste veld na heropenen');
+        assert.equal(unreadable(back).length, 1, 'de melding na de eerste opslag');
+        back.store.getState().addCustomField('Tweede veld', 'text');
+        await back.store.getState().saveFileAs();
+        const all = await downloads();
+        const errors = back.store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+        assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(errors)}`);
+        assert(structureRecord(all[1]).includes(STRUCTUUR_CODES), `de tweede opslag houdt de codes byte-gelijk: ${structureRecord(all[1])}`);
+        for (const flag of FLAGS) {
+          const again = await open(encode(all[1]), flag);
+          assert.deepEqual(again.store.getState().customFieldDefs.map(d => d.name), [...names, name, 'Tweede veld'], `heropend met de flag ${flagName(flag)}: beide velden`);
+          assert.equal(unreadable(again).length, 1, `heropend met de flag ${flagName(flag)}: de melding blijft`);
+        }
+      });
+    });
+  }
+}
+
+const H7 = text('tests/planning/fixtures/h7-kalender-oude-writer.ifc');
+const H7_GEMENGD = swap(H7, '\nENDSEC;\nEND-ISO-10303-21;', "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;");
+const H7_ORIGIN = /^#51=(IFCPROPERTYSINGLEVALUE\('LibraryOrigin',.*\));$/m.exec(H7)![1];
+const calendarRest = (o: Opened) => {
+  const { libraryOrigin: _origin, ...rest } = o.store.getState().calendar;
+  return rest;
+};
+for (const foreign of FLAGS) {
+  await check(`ronde 3, bevinding 2: onleesbare LibraryOrigin van de kalender, flag ${flagName(foreign)}: vervangen, Opslaan als, wissen en weer Opslaan als schrijft, zonder de oude waarde en met de andere kalendereigenschappen`, async () => {
+    assert.equal(stepTextCoding(H7_GEMENGD), 'gemengd');
+    const opened = await open(encode(H7_GEMENGD), foreign);
+    assert.equal(unreadable(opened).length, 1, 'de LibraryOrigin is onleesbaar en wordt gedragen');
+    const before = calendarRest(opened);
+    const id = opened.store.getState().calendar.id;
+    const origin = { companyId: 'company-nieuw', libraryItemId: 'cal-nieuw', poolVersion: 2, syncedHash: 'nieuw' };
+    await browserDownloads(async downloads => {
+      opened.store.getState().updateCalendar(id, { libraryOrigin: origin });
+      await opened.store.getState().saveFileAs();
+      const [first] = await downloads();
+      assert(!first.includes(H7_ORIGIN) && first.includes('company-nieuw'), 'de vervanging, niet de oude waarde');
+      opened.store.getState().updateCalendar(id, { libraryOrigin: undefined });
+      await opened.store.getState().saveFileAs();
+      const both = await downloads();
+      const errors = opened.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.params, n.detailLines]);
+      assert.equal(both.length, 2, `de tweede download: ${JSON.stringify(errors)}`);
+      assert(!both[1].includes(H7_ORIGIN) && !both[1].includes('company-nieuw'), 'geen oude en geen gewiste waarde');
+      for (const flag of FLAGS) {
+        const back = await open(encode(both[1]), flag);
+        assert.deepEqual(unreadable(back), [], `heropend met de flag ${flagName(flag)}: geen onleesbare waarde`);
+        assert.equal(back.store.getState().calendar.libraryOrigin, undefined);
+        assert.deepEqual(calendarRest(back), before, `heropend met de flag ${flagName(flag)}: de andere kalendereigenschappen`);
+      }
+    });
+  });
+}
+
+const VOORBEELD_PAD = swap(VOORBEELD, "'Protect trees',$", String.raw`'Protect trees','C:\S\'`);
+const crlf = (content: string) => content.replace(/\n/g, '\r\n');
+const halfCrlf = (content: string) => content.split('\n').map((line, at) => (at % 2 === 0 ? `${line}\r` : line)).join('\n').replace(/\r$/, '');
+const REGELEINDEN = [['LF', VOORBEELD_PAD], ['CRLF', crlf(VOORBEELD_PAD)], ['gemengde regeleinden', halfCrlf(VOORBEELD_PAD)]] as const;
+const descriptionIn = (content: string) => readIFC(content).tasks.find(t => t.name === 'Protect trees')?.description;
+async function targetScans(content: string) {
+  const bytes = encode(content);
+  const check = await textWriteCheck(content);
+  return {
+    scanTargetBytes: await scanTargetBytes(bytes),
+    scanTargetBlob: await scanTargetBlob(new Blob([bytes])),
+    scanForeignTargetBytes: await scanForeignTargetBytes(bytes),
+    scanForeignTargetBytesAsync: await scanForeignTargetBytesAsync(bytes),
+    scanForeignTargetBlob: await scanForeignTargetBlob(new Blob([bytes])),
+    textWriteCheck: typeof check === 'function' ? 'schrijft' : check,
+  };
+}
+const scansSay = (verdict: string, write: string) => ({
+  scanTargetBytes: verdict, scanTargetBlob: verdict, scanForeignTargetBytes: verdict, scanForeignTargetBytesAsync: verdict,
+  scanForeignTargetBlob: verdict, textWriteCheck: write,
+});
+for (const [eol, content] of REGELEINDEN) {
+  await check(`ronde 3, bevinding 3: puur 0.1-voorbeeld met C:\\S\\, ${eol}: elke doelscan zegt geen model, de kern en MCP schrijven, heropenen geeft 47 taken en het pad`, async () => {
+    assert.equal(stepTextCoding(content), 'ops-0.1');
+    assert.equal(descriptionIn(content), PAD_GRENS);
+    assert.deepEqual(await targetScans(content), scansSay('no-model', 'schrijft'));
+    const check = await textWriteCheck(content);
+    assert.equal(typeof check === 'function' ? check(writeIFC(readIFC(content))) : check, null, 'de MCP-schrijfcontrole laat de uitvoer door');
+    for (const doc of [await openIfc(content), await openIfcBytes(encode(content))]) {
+      const written = doc.toIfc();
+      assert.equal(readIFC(written).tasks.length, 47);
+      assert.equal(descriptionIn(written), PAD_GRENS);
+    }
+  });
+  for (const foreign of FLAGS) {
+    await check(`ronde 3, bevinding 3: hetzelfde voorbeeld, ${eol}, flag ${flagName(foreign)}: de app slaat op over het oude bestand, heropenen geeft 47 taken en het pad`, async () => {
+      const opened = await open(encode(content), foreign);
+      assert.equal(opened.store.getState().tasks.length, 47);
+      opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+      const desktop = desktopSaves(opened);
+      let saved = '';
+      try { saved = await desktop.save('voorbeeld.ifc', encode(content)); } finally { desktop.dispose(); }
+      const errors = opened.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.params]);
+      assert.notEqual(saved, content, `de app schreef: ${JSON.stringify(errors)}`);
+      for (const flag of FLAGS) {
+        const back = await open(encode(saved), flag);
+        assert.equal(back.store.getState().tasks.length, 47, `heropend met de flag ${flagName(flag)}`);
+        assert.equal(back.store.getState().project.description, 'Nieuwe omschrijving');
+        assert.equal(descriptionOf(back, 'Protect trees'), PAD_GRENS, `heropend met de flag ${flagName(flag)}: het pad`);
+      }
+    });
+  }
+  const wall = withLines(content, ["#9500=IFCWALL('0opswand0000000000000001',#6,'Wand',$,$,$,$,$,$);"]);
+  await check(`ronde 3, bevinding 3: hetzelfde voorbeeld met een wand, ${eol}: de lezer en elke doelscan zeggen gebouwmodel`, async () => {
+    assert.throws(() => readIFC(wall), (e: unknown) => e instanceof IfcParseError && e.reason === 'building-model');
+    assert.deepEqual(await targetScans(wall), scansSay('model', 'model'));
+  });
+}
+
+for (const [eol, content] of [['CRLF', crlf(ONEIL)], ['gemengde regeleinden', halfCrlf(ONEIL)]] as const) {
+  await check(`ronde 3, bevinding 3: gemengd met C:\\S\\ en O'Neil onontsnapt in de oude kop, ${eol}: zoals met LF opent en schrijft elke route`, async () => {
+    assert.equal(stepTextCoding(content), 'gemengd');
+    assert.equal(readIFC(content).tasks.length, 47);
+    assert.deepEqual(await targetScans(content), await targetScans(ONEIL));
+    for (const foreign of FLAGS) {
+      const opened = await open(encode(content), foreign);
+      assert.equal(opened.store.getState().tasks.length, 47, `flag ${flagName(foreign)}`);
+      const back = await open(await saveAs(opened), foreign);
+      assert.equal(descriptionOf(back, 'Bomen beschermen'), PAD_GRENS, `flag ${flagName(foreign)}`);
+    }
   });
 }
 

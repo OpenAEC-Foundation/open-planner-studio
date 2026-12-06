@@ -1,7 +1,7 @@
 import { scanForeign, IFC_FOREIGN_SCAN_MAX_BYTES, type ForeignScanOutcome } from './foreignScan';
 import { ForeignScanFailure, withScanWorker, type ForeignScanRunOptions } from './foreignScanRunner';
 import { driveTargetScan, targetScanPush, type TargetModelScan, type TargetScanStep, type TargetSource } from './targetModelScan';
-import { readerModelVerdict, readWholeTarget, scanTargetBytes, trackTargetSource } from './targetModelVerdict';
+import { readWholeTarget, scanTargetBytes, settleTargetScan, trackTargetSource } from './targetModelVerdict';
 import { StepScanError, utf8BomLength, type StepIndex } from './stepScanner';
 import { stepText } from '../stepLexical';
 import { scanForeignStep } from './oldOwnHeader';
@@ -158,11 +158,11 @@ async function scanSource(
   ownBomVersion: OwnBomVersion | null | undefined,
 ): Promise<TargetForeignScan> {
   const tracked = trackTargetSource(source);
-  const scan = await driveTargetScan(tracked, push);
-  let bytes = scan === 'irregular' ? await readWholeTarget(tracked) : undefined;
-  const model = scan === 'irregular' ? await readerModelVerdict(bytes ?? null) : scan;
+  let whole: Promise<Uint8Array | null> | undefined;
+  const read = () => (whole ??= readWholeTarget(tracked));
+  const model = await settleTargetScan(await driveTargetScan(tracked, push), read);
   if (model !== 'no-model') return model;
-  bytes ??= await readWholeTarget(tracked);
+  const bytes = await read();
   if (!bytes || (utf8BomLength(bytes) > 0 && !(await isOwnBomVersion(bytes, ownBomVersion)))) return 'unreadable';
   return targetOf(await classify(standardStepBytes(bytes)));
 }

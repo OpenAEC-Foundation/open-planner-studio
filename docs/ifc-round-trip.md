@@ -612,7 +612,9 @@ van zo'n taak nog niet in (`knownbugs.md` 114). Toets: `check-ifc-lopend-100.ts`
 De 17 tags v2026.2.0 t/m v2026.7.12 (ook `2026.7.12`) schreven projectnaam, auteur en bedrijf onbeschermd in
 FILE_NAME, steeds met hetzelfde LF/IFC4X3-sjabloon. Vanaf v2026.7.13 is de writer gerepareerd. Eén kleine herkenning
 in `src/services/ifc/oldOwnHeader.ts` bedient de C/A/V-scan, de doelcontrole en het begin van de datasectie voor de
-lezer. De vaste kop tot en met DATA moet letterlijk kloppen, inclusief datumvorm en de vaste OPS-velden.
+lezer. De vaste kop tot en met DATA moet letterlijk kloppen, inclusief datumvorm en de vaste OPS-velden. Alleen het
+regeleinde is vrij: elk LF van het sjabloon mag in het bestand ook CRLF zijn, per regel (ronde 3 van de review van
+#1451). Zo krijgt een oud bestand dat via Windows of git CRLF kreeg op elke route dezelfde uitkomst als met LF.
 
 Bij een strenge scanfout maskeert de scan uitsluitend de drie vrije velden op een even lange zelfstandige kopie.
 De echte bytes en alle posities blijven staan; de DATA-sectie wordt streng ingedeeld. De lezer en de doelcontrole
@@ -626,8 +628,8 @@ velden of kopregels worden niet herkend. Alle drie gebruikers delen de bytegrens
 FILE_NAME, inclusief vaste stukken, exclusief de volgende FILE_SCHEMA/ENDSEC/DATA-regels. Daarboven volgt main,
 zonder maskering of grensverplaatsing. Mogelijke entiteitsbeginnen (`#` + woord-id + ASCII-witruimte + `=`),
 commentaarmarkeringen en quote/veldgrenzen (ook met witruimte) behouden eveneens de gewone main-route. De oude ruimere herkenning met `OPS_PREFIX_MAX` in de doelcontrole is verwijderd:
-kapotte huidige IFC4X3_ADD2-koppen, CRLF en afwijkende velden weigeren daar voortaan als 'unreadable'. Regeleinden
-in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
+kapotte huidige IFC4X3_ADD2-koppen en afwijkende velden weigeren daar voortaan als 'unreadable'. CRLF in plaats van LF
+na een vaste kopregel telt als hetzelfde sjabloon. Regeleinden in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
 (knownbug 1061). De lexer, parseSTEP en de overige leesregels zijn hiervoor niet veranderd.
 
 ## Tekstcodering per bestand
@@ -725,14 +727,18 @@ dat, dan staat het origineel op die plek: een losse bewerking verandert het niet
 wijzigde het gegeven), dan geldt zijn waarde en vervalt het record. Uitzondering: de property `structure` van
 `OPS_StructureMeta` draagt de activiteitscodes en de eigen velden samen. Daar vergelijkt de writer per lid van het
 JSON-object (`memberwiseCarriedArgs`): een lid dat de planner niet veranderde, blijft byte-gelijk uit het origineel, een
-veranderd lid komt van de writer. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en
+veranderd lid komt van de writer. De leden zijn die van de lezer: `stepJsonMembers` deelt de STEP-gedecodeerde tekst
+in leden en vindt per lid de ruwe bytes terug. Zo blijft een record dat al gedragen 0.1-bytes naast een STEP-gecodeerd
+lid heeft (een veld `Quote "field"`, een backslash, een apostrof of niet-ASCII) per lid te splitsen. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en
 gemeld); de lezer leest de leesbare leden ervan apart (`structureMembers`) en haalt alleen een onleesbaar lid uit het
 IFC-sjabloon. Een nieuw eigen veld laat zo de codes, hun omschrijving en kleur staan. Na een geslaagde opslag naar IFC laat het document
 de vervallen records los (`survivingUnreadableJson`, in `commitSavedDocument`; geen undo-stap), zodat het wissen van
 de vervanging het oude record niet terugbrengt. Blijft de bron van de merge na die opslag dezelfde (Opslaan als via
 een download in de browser: het document houdt zijn eigen bestand en `ifcSource`), dan houdt het document de vervangen
 waarde als markering (`superseded`): de writer schrijft haar niet, en de verliescontrole van de merge verklaart het
-ontbreken van haar records in de bron daarmee (`replacedCarriedRecord`). Vervangt een opslag de bron, dan vallen de
+ontbreken van haar records in de bron daarmee (`replacedCarriedRecord`). Bij een gewijzigde ledenlijst van een pset
+telt alleen een lid dat echt uit de uitvoer verdween: elk verdwenen lid moet een vervangen waarde van dezelfde
+eigenaar zijn; de andere leden van de pset gaan gewoon door de controle. Vervangt een opslag de bron, dan vallen de
 markeringen weg. De controle na een merge verwacht ook alleen die overblijvende records. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
 weigert zolang zo'n waarde er is (`step-only` in `saveKeyPlaces.ts`). Zonder flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
 backslash); een waarde zonder backslash leest in beide lezingen gelijk, dus een bestand zonder backslash kost die toets

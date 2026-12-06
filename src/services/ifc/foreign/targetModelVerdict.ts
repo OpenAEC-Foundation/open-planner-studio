@@ -9,6 +9,10 @@ export async function readerModelVerdict(bytes: Uint8Array | null): Promise<Targ
   return ifcBuildingModelVerdict(new TextDecoder().decode(bytes));
 }
 
+export async function settleTargetScan(scan: TargetStreamScan, whole: () => Promise<Uint8Array | null>): Promise<TargetModelScan> {
+  return scan === 'irregular' ? readerModelVerdict(await whole()) : scan;
+}
+
 export interface TrackedTargetSource extends Pick<TargetSource, 'next' | 'seek'> {
   readonly seen: number;
 }
@@ -48,15 +52,13 @@ export async function readWholeTarget(source: TrackedTargetSource): Promise<Uint
 }
 
 export async function scanTargetBytes(bytes: Uint8Array): Promise<TargetModelScan> {
-  const scan: TargetStreamScan = streamScanBytes(bytes);
-  return scan === 'irregular' ? readerModelVerdict(bytes) : scan;
+  return settleTargetScan(streamScanBytes(bytes), async () => bytes);
 }
 
 export async function scanTargetSource(source: TargetSource): Promise<TargetModelScan> {
   try {
     const tracked = trackTargetSource(source);
-    const scan = await driveTargetScan(tracked, targetScanPush());
-    return scan === 'irregular' ? await readerModelVerdict(await readWholeTarget(tracked)) : scan;
+    return await settleTargetScan(await driveTargetScan(tracked, targetScanPush()), () => readWholeTarget(tracked));
   } finally {
     await source.close?.();
   }

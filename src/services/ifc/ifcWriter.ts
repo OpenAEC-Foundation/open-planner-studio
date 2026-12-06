@@ -29,7 +29,8 @@ import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
-import { jsonMembers, parsedJson } from './jsonMembers';
+import { parsedJson } from './jsonMembers';
+import { stepJsonMembers } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -746,9 +747,7 @@ function memberwiseCarriedArgs(value: CarriedOpsJson, regenerated: string | null
   const span = textSpan(record);
   const before = writtenJson(regenerated), after = writtenJson(now);
   if (!span || !before || !after) return undefined;
-  const raw = record.slice(span.start, span.end);
-  if (!parsedJson(raw.replace(/''/g, "'")).ok) return undefined;
-  const members = jsonMembers(raw);
+  const members = stepJsonMembers(record.slice(span.start, span.end));
   if (!members) return undefined;
   const same = (key: string) => JSON.stringify(before[key]) === JSON.stringify(after[key]);
   const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
@@ -761,8 +760,8 @@ function memberwiseCarriedArgs(value: CarriedOpsJson, regenerated: string | null
       out.push(fresh(member.key));
       continue;
     }
-    out.push(member.text);
-    if (!parsedJson(decodeStepText(member.value.replace(/''/g, "'"))).ok) unreadableKept = true;
+    out.push(member.raw);
+    if (!parsedJson(member.value).ok) unreadableKept = true;
   }
   if (!unreadableKept) return undefined;
   for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));

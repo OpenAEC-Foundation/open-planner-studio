@@ -2472,6 +2472,12 @@ function replacedCarriedRecord(ctx: O1Context, d: LossDiff, type: string): strin
     return undefined;
   }
   if (psets.length === 0) return undefined;
+  let kept: ReadonlySet<number | undefined> | undefined;
+  if (type === 'IFCPROPERTYSET' && !d.whole) {
+    const line = ctx.p.out.get(ctx.p.pairedOut.get(d.chunk)?.[0] ?? -1);
+    if (!line) return undefined;
+    kept = new Set(refList(line.args[4]).map(id => sourceChunkOf(ctx.input, id, ctx.p)));
+  }
   const ownedBy = (obj: string) => (seed: string) => seed === obj || (obj === 'project' && seed.startsWith('proj:'));
   for (const pset of psets) {
     const name = index.name(pset);
@@ -2480,7 +2486,7 @@ function replacedCarriedRecord(ctx: O1Context, d: LossDiff, type: string): strin
     if (owners.length === 0) return undefined;
     for (const obj of owners) {
       const names = new Set(values.filter(value => value.pset === name && value.owners.some(ownedBy(obj))).map(value => value.name));
-      const members = prop !== undefined ? [prop] : index.refsAt(pset, 4).filter(c => c >= 0).map(c => index.name(c));
+      const members = prop !== undefined ? [prop] : index.refsAt(pset, 4).filter(c => c >= 0 && !kept?.has(c)).map(c => index.name(c));
       if (members.length === 0 || !members.every(member => member !== undefined && names.has(member))) return undefined;
     }
   }

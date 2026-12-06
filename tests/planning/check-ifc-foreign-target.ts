@@ -2100,7 +2100,10 @@ async function main(): Promise<void> {
         .replace("'Set up site'", "'Pad C:\\S\\'"));
       eq('1c oud-model: oude kop, letterlijk pad op \\S\\ en een wand; de lezer weigert het als gebouwmodel',
         (() => { try { readIFC(new TextDecoder().decode(oudModel)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
-      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4], ['oud-model', oudModel]] as const) {
+      const oudModelCrlf = new TextEncoder().encode(new TextDecoder().decode(oudModel).replace(/\n/g, '\r\n'));
+      eq('1c oud-model-crlf: dezelfde oude kop met CRLF; de lezer weigert het als gebouwmodel',
+        (() => { try { readIFC(new TextDecoder().decode(oudModelCrlf)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
+      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4], ['oud-model', oudModel], ['oud-model-crlf', oudModelCrlf]] as const) {
         const target = join(dir, `${name}.ifc`);
         const alias = join(dir, `${name}-link.ifc`);
         writeFileSync(target, bytes);
