@@ -134,6 +134,13 @@ export function insertResource(s: AssignmentState, res: Omit<Resource, 'id'>, id
   s.resources.push(resource);
 }
 
+export function appendAssignments(
+  s: Pick<AssignmentState, 'assignments'>,
+  assignments: readonly ResourceAssignment[],
+): void {
+  for (const assignment of assignments) s.assignments.push(assignment);
+}
+
 export function purgeResource(s: AssignmentState, id: string, crewKey: 'unset' | 'delete'): AssignmentChangeOutcome {
   const captured = s.assignments
     .filter(a => a.resourceId === id)
