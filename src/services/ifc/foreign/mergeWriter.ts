@@ -93,6 +93,7 @@ import {
   SECOND_FORMS, indexView, linesView, ownGroupMembers, ownGroupTrees, restoredOwnGroupDifference, restoredOwnSlots, type RestoredOwnSlots,
 } from './ownGroups';
 import type { ImportResult } from '@/services/importTypes';
+import type { ResourceAssignment } from '@/types/resource';
 
 export interface MergePhase2Case {
   readonly kind: MergePhase2Kind;
@@ -1248,7 +1249,7 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
 }
 
 export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
-  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>): Promise<boolean> {
+  literalCalendarIds: readonly string[], stepIds: Readonly<Record<string, number>>, checked?: 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings'): Promise<boolean> {
   if (!nestedInOrder(index, input, stepIds)) return false;
   try {
     const scan = foreignScanFrom(index, classify(index), bytes);
@@ -1256,7 +1257,8 @@ export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array,
     await loadScratchDocumentContextFactory();
     const shown = openMergePlanning(parsed, 'uitvoer');
     const wanted = openMergePlanning({ ...input, ifcLiteralCalendarIds: [...literalCalendarIds] }, 'domein');
-    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && planningCanon(wanted) === planningCanon(shown)
+    return sameTaskStructure(wanted, shown) && sameRelations(wanted, shown) && (checked !== 'resources' || sameResources(wanted, shown))
+      && planningCanon(wanted) === planningCanon(shown)
       && !unchangedPlanningNumberProblem(input, before, wanted, shown);
   } catch {
     return false;
@@ -1308,6 +1310,26 @@ function sameRelations(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
       && (sequence.lagUnit ?? 'WORKTIME') === (other.lagUnit ?? 'WORKTIME')
       && !!sequence.p6StartAtPredecessorFinishBoundary === !!other.p6StartAtPredecessorFinishBoundary;
   });
+}
+
+function sameResources(wanted: WriteIFCInput, shown: WriteIFCInput): boolean {
+  const left = planningIdentityInput(wanted), right = planningIdentityInput(shown);
+  const byTask = (input: WriteIFCInput) => {
+    const groups = new Map<string, Omit<ResourceAssignment, 'id'>[]>();
+    for (const { id: _id, ...value } of input.assignments) {
+      const assignment = { ...value, curve: value.curve ?? 'UNIFORM' };
+      const group = groups.get(assignment.taskId);
+      if (group) group.push(assignment);
+      else groups.set(assignment.taskId, [assignment]);
+    }
+    return groups;
+  };
+  const resources = (input: WriteIFCInput) => input.resources.map(resource => resource.availabilitySteps
+    ? { ...resource, availabilitySteps: [...resource.availabilitySteps].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0) }
+    : resource);
+  const wantedAssignments = byTask(left), shownAssignments = byTask(right);
+  return sameValue(resources(left), resources(right)) && wantedAssignments.size === shownAssignments.size
+    && [...wantedAssignments].every(([task, group]) => sameValue(group, shownAssignments.get(task)));
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
