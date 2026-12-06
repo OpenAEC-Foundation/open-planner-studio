@@ -28,9 +28,11 @@ import {
 import { durationBelowDoneWorkNotice, statusDateSetTodayNotice } from '@/state/progressEntryNotice';
 import type { WbsTemplate } from '@/utils/wbsTemplates';
 import {
-  detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
+  appendSequences, detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
 } from '@/state/taskTree';
-import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
+import { selectNeighbourAfterRemoval, selectSingleTask } from '@/state/selectionAfterRowChange';
+import { setPendingPhaseAssignmentQuestion } from '@/state/uiFields';
+import { setTaskTypesVisible, touchProjectStatusDate } from '@/state/projectPatch';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
 import {
   applyManualScheduling, isManuallyScheduled, manualSchedulingRefusal, withManualScheduling, type ManualSchedulingRefusal,
@@ -282,7 +284,7 @@ function dissolveSummaryHeader(s: AppState, id: string): string[] {
     if (verdict.ok) {
       const added = { ...relation, id: generateId('seq') };
       sequences.push(added);
-      s.sequences.push(added);
+      appendSequences(s, [added]);
     } else if (verdict.reason !== 'duplicate') {
       refused.push(`${name(relation.predecessorId)} → ${name(relation.successorId)}`);
     }
@@ -518,10 +520,7 @@ function commitProgressEdit(
   if (!plan.change) return { ok: true };
   const progressWork = captureProgressWork(task, s);
   const { task: updated, statusDateToday } = plan.change;
-  if (statusDateToday) {
-    s.project.statusDate = statusDateToday;
-    s.project.modifiedAt = new Date().toISOString();
-  }
+  if (statusDateToday) touchProjectStatusDate(s, statusDateToday);
   task.time = updated.time;
   task.status = updated.status;
   if (task.splitGaps !== updated.splitGaps) task.splitGaps = updated.splitGaps;
@@ -587,7 +586,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   const askPhaseAssignments: AskPhaseAssignments = (question, onChoice, recheck) => {
     pendingPhaseChoice = onChoice;
     recheckPhaseQuestion = recheck;
-    set((s) => { s.ui.pendingPhaseAssignmentQuestion = question; });
+    set((s) => { setPendingPhaseAssignmentQuestion(s, question); });
   };
 
   const writeProgress = (
@@ -621,7 +620,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     const recheck = recheckPhaseQuestion;
     pendingPhaseChoice = null;
     recheckPhaseQuestion = null;
-    set((s) => { s.ui.pendingPhaseAssignmentQuestion = null; });
+    set((s) => { setPendingPhaseAssignmentQuestion(s, null); });
     if (choice === null || !run) return;
     if (JSON.stringify(recheck?.() ?? null) !== JSON.stringify(asked)) {
       get().notify(refusalNotice({ messageKey: 'notifications.phaseQuestionOutdated', dedupeKey: 'phase-question-outdated' }));
@@ -683,7 +682,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
       seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
       Object.assign(task, normalizeTaskDates(task, s));
-      if (partial.workRule !== undefined) s.taskTypesVisible = true;
+      if (partial.workRule !== undefined) setTaskTypesVisible(s, true);
 
       if (anchorTask) {
         const anchorIdx = s.tasks.findIndex(t => t.id === anchorTask.id);
@@ -818,7 +817,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
         if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) keepsRecordedMode = false;
-        if (workRule !== undefined) s.taskTypesVisible = true;
+        if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
       if (calendarChanged) {
@@ -840,7 +839,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const task = s.tasks.find(t => t.id === id);
       if (!task || task.workRule === rule) return false;
       const { durationUnitChanged } = settleRuleChange(task, s.assignments, s, rule);
-      s.taskTypesVisible = true;
+      setTaskTypesVisible(s, true);
       return { stale: durationUnitChanged };
     });
     get().recomputeResourceLoad();
@@ -1016,7 +1015,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         const plain = currentAppState(s);
         const plan = planDissolve(plain.tasks, plain.sequences, roots);
         removeTaskSubtrees(s, roots);
-        for (const bridge of plan.bridges) s.sequences.push({ ...bridge, id: generateId('seq') });
+        appendSequences(s, plan.bridges.map(bridge => ({ ...bridge, id: generateId('seq') })));
         for (const { taskId, link } of plan.externalBridges) {
           const target = s.tasks.find(task => task.id === taskId);
           if (!target) continue;
@@ -1176,10 +1175,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       skippedRelations = insertRemappedRelations(s, template.sequences, idMap);
       assignInsertedWbsCodes(s, idMap.values());
 
-      if (newRootId) {
-        s.selectedTaskIds = [newRootId];
-        s.activeTaskId = newRootId;
-      }
+      if (newRootId) selectSingleTask(s, newRootId);
       settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
     }, { stale: true });
     if (asked.question) {
@@ -1220,8 +1216,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
       if (!s.project.statusDate && opts?.today
         && plan.rows.some(row => row.outcome === 'apply' && row.plannedTask && hasRecordedProgress(row.plannedTask.time))) {
-        s.project.statusDate = opts.today;
-        s.project.modifiedAt = new Date().toISOString();
+        touchProjectStatusDate(s, opts.today);
         statusDateToday = opts.today;
       }
       for (const row of plan.rows) {

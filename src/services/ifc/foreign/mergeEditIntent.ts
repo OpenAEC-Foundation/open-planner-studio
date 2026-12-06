@@ -52,10 +52,16 @@ export interface RelationEdit {
   readonly removed: readonly string[];
 }
 
+interface CollectionPlacement {
+  readonly id: string;
+  readonly after: string | null;
+}
+
 interface CollectionEdit<T> {
   readonly changed: readonly T[];
   readonly added: readonly T[];
   readonly removed: readonly string[];
+  readonly placed: readonly CollectionPlacement[];
 }
 
 export interface ResourceEdit {
@@ -162,24 +168,49 @@ export function applyProjectSettings(before: WriteIFCInput, edit: ProjectSetting
   return { ...before, ...metadata, project, tasks };
 }
 
+function keptInPlace(order: readonly number[]): Set<number> {
+  const tails: number[] = [], links = new Int32Array(order.length).fill(-1);
+  for (let i = 0; i < order.length; i++) {
+    let low = 0, high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (order[tails[middle]] < order[i]) low = middle + 1; else high = middle;
+    }
+    if (low > 0) links[i] = tails[low - 1];
+    tails[low] = i;
+  }
+  const kept = new Set<number>();
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = links[i]) kept.add(i);
+  return kept;
+}
+
 function collectionEdit<T extends { id: string }>(before: readonly T[], after: readonly T[]): CollectionEdit<T> | null | undefined {
   if (before === after) return;
-  const previous = new Map(before.map(value => [value.id, value])), next = new Set(after.map(value => value.id));
+  const previous = new Map(before.map((value, i) => [value.id, i])), next = new Set(after.map(value => value.id));
   if (previous.size !== before.length || next.size !== after.length) return null;
-  const retained = before.filter(value => next.has(value.id));
-  const changed: T[] = [], added: T[] = [];
+  const order: number[] = [], positions: number[] = [];
   for (let i = 0; i < after.length; i++) {
-    const value = after[i], prior = retained[i];
-    if (prior) {
-      if (value.id !== prior.id) return null;
-      if (!sameWriteValue(prior, value)) changed.push(value);
-    } else {
-      if (previous.has(value.id)) return null;
-      added.push(value);
-    }
+    const was = previous.get(after[i].id);
+    if (was === undefined) continue;
+    order.push(was);
+    positions.push(i);
+  }
+  let sorted = true;
+  for (let i = 1; i < order.length && sorted; i++) sorted = order[i - 1] < order[i];
+  const moved = new Set<number>();
+  if (!sorted) {
+    const kept = keptInPlace(order);
+    for (let i = 0; i < order.length; i++) if (!kept.has(i)) moved.add(positions[i]);
+  }
+  const changed: T[] = [], added: T[] = [], placed: CollectionPlacement[] = [];
+  for (let i = 0; i < after.length; i++) {
+    const value = after[i], was = previous.get(value.id);
+    if (was === undefined) added.push(value);
+    else if (moved.has(i) || !sameWriteValue(before[was], value)) changed.push(value);
+    if (was === undefined || moved.has(i)) placed.push({ id: value.id, after: i ? after[i - 1].id : null });
   }
   const removed = before.filter(value => !next.has(value.id)).map(value => value.id);
-  return changed.length || added.length || removed.length ? { changed, added, removed } : undefined;
+  return changed.length || added.length || removed.length ? { changed, added, removed, placed } : undefined;
 }
 
 function resourceIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
@@ -200,11 +231,30 @@ function applyCollectionEdit<T extends { id: string }>(before: T[], edit: Collec
   if (!edit) return before;
   const previous = new Set(before.map(value => value.id));
   const changed = new Map(edit.changed.map(value => [value.id, value]));
-  const added = new Set(edit.added.map(value => value.id)), removed = new Set(edit.removed);
+  const added = new Map(edit.added.map(value => [value.id, value])), removed = new Set(edit.removed);
+  const placed = new Set(edit.placed.map(place => place.id));
   if (previous.size !== before.length || changed.size !== edit.changed.length || added.size !== edit.added.length
-    || removed.size !== edit.removed.length || edit.removed.some(id => !previous.has(id) || changed.has(id))
-    || edit.changed.some(value => !previous.has(value.id)) || edit.added.some(value => !value.id || previous.has(value.id))) return undefined;
-  return before.filter(value => !removed.has(value.id)).map(value => changed.get(value.id) ?? value).concat(edit.added);
+    || removed.size !== edit.removed.length || placed.size !== edit.placed.length || edit.removed.some(id => !previous.has(id) || changed.has(id))
+    || edit.changed.some(value => !previous.has(value.id)) || edit.added.some(value => !value.id || previous.has(value.id) || !placed.has(value.id))
+    || edit.placed.some(place => !added.has(place.id) && !changed.has(place.id))) return undefined;
+  const following = new Map<string | null, T>();
+  const known = new Set(before.filter(value => !removed.has(value.id) && !placed.has(value.id)).map(value => value.id));
+  for (const place of edit.placed) {
+    if (following.has(place.after) || (place.after !== null && !known.has(place.after))) return undefined;
+    following.set(place.after, added.get(place.id) ?? changed.get(place.id)!);
+    known.add(place.id);
+  }
+  const result: T[] = [];
+  const chain = (id: string | null) => {
+    for (let value = following.get(id); value; value = following.get(value.id)) result.push(value);
+  };
+  chain(null);
+  for (const value of before) {
+    if (removed.has(value.id) || placed.has(value.id)) continue;
+    result.push(changed.get(value.id) ?? value);
+    chain(value.id);
+  }
+  return result.length === before.length - removed.size + added.size ? result : undefined;
 }
 
 export function applyResources(before: WriteIFCInput, edit: ResourceEdit): WriteIFCInput | undefined {
@@ -227,7 +277,10 @@ function calendarIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIn
   if (after.calendar.id !== after.project.calendarId) return undefined;
   const library = collectionEdit(before.resourceCalendars ?? [], after.resourceCalendars ?? []);
   const assignments = collectionEdit(before.assignments, after.assignments);
-  if (library === null || assignments === null || assignments?.added.length || assignments?.removed.length) return undefined;
+  const libraryAfter = after.resourceCalendars ?? [];
+  const appended = !library || library.placed.length === library.added.length && library.placed.every((place, i) =>
+    place.id === library.added[i].id && place.id === libraryAfter[libraryAfter.length - library.placed.length + i].id);
+  if (library === null || assignments === null || !appended || assignments?.placed.length || assignments?.removed.length) return undefined;
   const tasks: CalendarEdit['tasks'][number][] = [], resources: CalendarEdit['resources'][number][] = [];
   for (let position = 0; position < after.tasks.length; position++) {
     const old = before.tasks[position], task = after.tasks[position];

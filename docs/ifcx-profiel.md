@@ -211,7 +211,25 @@ resource, toewijzing en baseline. De writer weigert een botsing met `inconsisten
 `task.childIds`) en een melding met de namen: het dubbele id, de GlobalId met beide eigenaren, de relatie of toewijzing
 met het ontbrekende doel, of het kind met beide ouders. STEP laat zo'n toewijzing stil vallen; IFCX mag haar weigeren
 (de uitzondering op de maat). Hij rekent nooit een vervangende
-GlobalId uit. De lezer toetst hetzelfde op het model dat hij las en weigert met `invalid`.
+GlobalId uit. De lezer toetst hetzelfde op het model dat hij las en weigert met `invalid` als een conflict overblijft.
+
+Bij het openen kunnen twee volledige taakrecords hetzelfde pad hebben en elk een ander intern taak-id dragen.
+De eerste taak in bestandsvolgorde houdt het pad en de bijbehorende GlobalId. De volgende taak krijgt een vaste
+GlobalId en gebruikt bij opslag het pad van die vervanging. Verwijzingen naar het gedeelde pad blijven bij de
+eerste taak. Verschillende bestaande bronpaden blijven eigen paden. De lezer van eigen IFCX geeft bij twee geldige
+ouderpaden voorrang aan `openaec::ops::task`. De lezer van vreemde IFCX geeft voorrang aan
+`openaec::planning::activity`. De lezer kiest een andere ouder als die een taakboom zonder cyclus oplevert en
+weigert het bestand als geen keuze een acyclische taakboom oplevert. De lezer meldt deze reparaties aan de laadroute.
+De schrijver weigert uitvoer die bij zijn eigen herleestoets nog herstel nodig heeft.
+
+Het herstel geldt alleen voor de planning die de app toont (besluit 4 van de eigenaar, 2026-12-05, keuze A). De lezer
+verandert het bronbestand niet. Een IFC-bestand met een gebouwmodel of gegevens van een ander programma blijft bij
+opslaan de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes terug en de merge keurt een wijziging alleen goed
+als haar doel en effect uit het origineel volgen, zonder uitzondering voor herstel. Lukt dat niet, dan biedt de app
+*Planning apart opslaan*: de bevestigde export zonder gebouwmodel van de volledige herstelde planning. Een IFCX-bestand
+heeft geen gebouwmodel; opslaan bewaart daar het herstel. De STEP-lezer kiest bij twee ouders bij voorkeur een nest met
+naam of beschrijving, of een nest waarnaar een ander record verwijst, op elke leesroute met dezelfde keuze
+(`.claude/rules/tauri-ifc.md`, "Herstel bij openen").
 
 De boom zelf (een kind dat niet bestaat, een ouder die het kind niet in zijn lijst heeft) valt niet onder R0: de
 STEP-rondgang maakt de boom uit de kinderlijsten, zoals STEP hem bewaart.
@@ -683,8 +701,10 @@ vast, op een bibliotheekkalender en op de projectkalender, vóór en na de omzet
 
 ## R4: het bestand is de projectie van de gelezen planning
 
-R4 geldt sinds fixronde 8 voor de projectie (R6): het bestand is byte voor byte de projectie van de planning die de
-lezer eruit leest. `readIfcx` doet, in deze volgorde:
+R4 geldt sinds fixronde 8 voor de projectie (R6). De lezer vergelijkt het bestand byte voor byte met de projectie.
+Om de twee R0-reparaties te kunnen herkennen, gebruikt deze vergelijking het oorspronkelijke taakpad en
+het oorspronkelijke gedeelde ouderveld op hun eigen plaats. De lezer geeft de herstelde planning en het
+herstelde pad terug. `readIfcx` doet, in deze volgorde:
 
 0. **De bytegrens**: begint het bestand met een UTF-8-BOM, dan weigert de lezer met `invalid` en `place.offset` 0. De
    eigen schrijver schrijft geen BOM, en de UTF-8-decoder zou haar anders weghalen vóór de vergelijking van de bytes.

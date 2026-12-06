@@ -4,6 +4,7 @@ import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
 import { normalizeActualDate } from '@/engine/taskMutationRules';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { produce } from 'immer';
+import { replaceTaskAt } from './collectionFields';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
@@ -33,6 +34,8 @@ import { notifyTimephasedLoss } from './timephasedLossNotice';
 import { startEditNotifications, type StartEditNotice } from './startConstraintNotice';
 import { predecessorDrivenTaskIds } from '@/engine/startEditConstraint';
 import { markDateMutation, snapshotsEqual } from './transaction';
+import { setTaskTypesVisible, touchProjectStatusDate } from './projectPatch';
+import { applyDerivedResults } from './viewRows';
 import {
   captureCalendarChange, captureTriangle, remainingMinutesOf, settleAssignmentPlan, settleCalendarChange,
   settleDurationAftermath, settleDurationEdit, settleRuleChange, settleWorkEdit, type AssignmentSettleOp,
@@ -474,7 +477,7 @@ function applyAssignmentSet(
         if (!live) continue;
         const result = settleWorkEdit(task, state.assignments, state, live.id, w, preserveOtherWork);
         if (result?.durationChanged) durationChanged = true;
-        if (result) state.taskTypesVisible = true;
+        if (result) setTaskTypesVisible(state, true);
       }
     }
     if (durationChanged) {
@@ -732,7 +735,7 @@ function applyCellEdits(
       changed = true;
       timephasedGuidanceLost ||= plannedCalendar.value.timephasedGuidanceLost;
       scheduleStale ||= plannedCalendar.value.scheduleStale;
-      state.tasks[taskIndex] = plannedCalendar.value.task;
+      replaceTaskAt(state, taskIndex, plannedCalendar.value.task);
       timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
     }
   }
@@ -761,14 +764,14 @@ function applyCellEdits(
     changed = true;
     timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
     scheduleStale ||= planned.value.scheduleStale;
-    state.tasks[taskIndex] = planned.value.task;
+    replaceTaskAt(state, taskIndex, planned.value.task);
     recomputedWork = settleDurationEdit(state.tasks[taskIndex], triangle).recomputedWork;
     settleProgressWork(state.tasks[taskIndex], state.assignments, progressWork);
     if (state.tasks[taskIndex].workRule !== workRuleBefore) {
       if (settleRuleChange(state.tasks[taskIndex], state.assignments, state, state.tasks[taskIndex].workRule).durationUnitChanged) {
         scheduleStale = true;
       }
-      state.taskTypesVisible = true;
+      setTaskTypesVisible(state, true);
     }
   }
   if (changed && scheduleStale) markDateMutation(state);
@@ -1077,8 +1080,7 @@ function prepareGridWrites(
         return !!before && !!after && !sameValue(before, after) && hasRecordedProgress(after.time);
       });
       if (keepsProgress) {
-        draft.project.statusDate = today;
-        draft.project.modifiedAt = new Date().toISOString();
+        touchProjectStatusDate(draft, today);
         notifications.push(statusDateSetTodayNotice(today!, state.ui.dateNotation));
       }
     }
@@ -1180,8 +1182,7 @@ function commitPreparedAgainstStore(
       set(state => {
         if (state.activeDocumentId !== prepared.documentId) throw new Error('Het actieve document is gewijzigd');
         restoreSnapshot(state, prepared.after);
-        state.viewRows = [...prepared.derivedAfter.viewRows];
-        state.resourceLoadResult = prepared.derivedAfter.resourceLoadResult;
+        applyDerivedResults(state, prepared.derivedAfter);
         markDocumentEdited(state);
         if (recordHistory) {
           recordDocumentDataHistoryDelta(

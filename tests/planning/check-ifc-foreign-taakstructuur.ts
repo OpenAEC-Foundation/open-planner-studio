@@ -9,6 +9,7 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { followActivation } from './openingActivation';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -57,6 +58,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'taakstructuur.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
   const before = store.getState(), source = before.ifcSource!;
   const cached = nativeRenameIndex(source);
   assert.ok(cached);
@@ -147,6 +149,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'bonsai-4d.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
   const source = store.getState().ifcSource!, opened = source.opened!;
   const roots = store.getState().tasks.filter(t => !t.parentId);
   store.getState().moveTask(roots.at(-1)!.id, null, 0);
@@ -192,6 +195,7 @@ try {
   writeFileSync(filepath, fixture.bytes);
   app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await app.getState().openOpenedFile({ name: 'taakstructuur.ifc', content: '', bytes: fixture.bytes, ref: { kind: 'path', path: filepath } });
+  await settledAfterOpen(app);
   const start = app.getState(), document = start.activeDocumentId;
   const source = start.ifcSource!;
   const leaf = start.tasks.find(t => t.id === fixture.taskId)!;
@@ -306,6 +310,7 @@ try {
     store.getState().newDocument();
     await store.getState().openOpenedFile({ name: handle.name, content: '', bytes: file,
       ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     const start = store.getState();
     const { activeDocumentId: id } = start;
     assert.equal(start.documents.length, 2);

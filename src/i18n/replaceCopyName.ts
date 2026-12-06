@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import type { ReplaceCopyKind, ReplaceCopyLabel } from '@/services/fileAccess/ownFileReplace';
+import type { ReplaceCopyKind, ReplaceCopyLabel } from '@/services/fileAccess/fileAccessTypes';
 
 export function replaceCopyTime(when: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');

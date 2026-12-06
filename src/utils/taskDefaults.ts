@@ -3,7 +3,7 @@ import type { Task, TaskDurationUnit, TaskSplitGap, TaskTime } from '@/types/tas
 import type { WorkCalendar } from '@/types/calendar';
 import { sameValue } from '@/utils/sameValue';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import type { LevelingResult } from '@/engine/scheduler/ResourceLeveler';
+import type { LevelingResult } from '@/engine/scheduler/levelingTypes';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { addElapsedMinutes, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';

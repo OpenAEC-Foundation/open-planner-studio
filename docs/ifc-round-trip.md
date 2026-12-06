@@ -630,6 +630,20 @@ kapotte huidige IFC4X3_ADD2-koppen, CRLF en afwijkende velden weigeren daar voor
 in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
 (knownbug 1061). De lexer, parseSTEP en de overige leesregels zijn hiervoor niet veranderd.
 
+## Herstel bij openen: alleen de getoonde planning
+
+Twee taken met dezelfde GlobalId of een kind onder twee `IFCRELNESTS` herstelt de lezer alleen in de planning die de
+app toont (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Voor de round-trip betekent dat: een
+planning zonder gebouwmodel schrijft het herstel bij opslaan gewoon weg en heropent zonder melding. Een bestand met
+een gebouwmodel of gegevens van een ander programma blijft de vergelijkingsbasis. Ongewijzigd opslaan schrijft de
+bronbytes terug, en heropenen geeft hetzelfde herstel, omdat elke leesroute dezelfde keuzes uit de volledige bronbytes
+maakt (`planningRepairChoices`). Na een wijziging schrijft de merge alleen wat de controles van main uit het origineel
+bewijzen; anders weigert hij en biedt de app *Planning apart opslaan* (export zonder gebouwmodel). Welke gevallen
+volledig opslaan en welke apart gaan, toetst `check-ifc-opening-repairs.ts` per geval; de regels staan in
+`.claude/rules/tauri-ifc.md` ("Herstel bij openen"). Twee taken met dezelfde GlobalId houden die GlobalId in het model,
+ook na een wijziging elders; alleen de getoonde planning geeft de tweede een eigen GlobalId. Welke taak de gedeelde
+GlobalId houdt, volgt uit het laagste STEP-nummer, niet uit de volgorde in het bestand.
+
 ## Wat dit niet dekt
 
 - **De CSV-, MS Project- en P6-adapters.** Dat zijn import/export-adapters, geen opslagformaat; ze

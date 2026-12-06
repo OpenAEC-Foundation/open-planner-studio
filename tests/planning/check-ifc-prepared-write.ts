@@ -9,7 +9,7 @@ import { prepareIfcWrite, MergeNeedsPhase2Error } from '@/services/ifc/foreign/m
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
-import { cloneDomain, mergeProblems, openForeign, sameBytes, recalculated } from './ifcMergeKern';
+import { cloneDomain, mergeProblems, openForeign, openForeignRaw, sameBytes, recalculated } from './ifcMergeKern';
 import { openInStore, storeEdit, lengthen, lengthenedTask, TRIAS_FILES } from './ifcAppRoute';
 import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
@@ -46,7 +46,7 @@ async function sourceProof(result: PreparedIfcWrite, input: WriteIFCInput) {
     assert.equal(typeof step, 'number', `sessietaak ${task.id} heeft een uitvoer-id`);
     assert.equal(index.type(index.chunkOf(String(step))), 'IFCTASK');
   }
-  const reopened = (await openForeign(bytes)).ifcSource!;
+  const reopened = (await openForeign(bytes)).ifcSource ?? (await openForeignRaw(bytes)).ifcSource!;
   assert.deepEqual(source.chunkStarts, reopened.chunkStarts);
   assert.deepEqual(source.chunkIds, reopened.chunkIds);
   assert.deepEqual(source.stepIds, reopened.stepIds, 'deze gevallen behouden de sessie-ids ook bij openen');
@@ -317,12 +317,13 @@ await check('de nieuwe bron houdt de schrijfmomentopname vast bij later doorwerk
 
 await check('zonder vreemd deel: gewone writer met en zonder bewerking, ook op oud bestand', async () => {
   for (const file of ['public/examples/03-kantoorgebouw-zuidas.ifc', TRIAS_FILES[3]]) {
-    const bytes = read(file), opened = await openForeign(bytes);
-    assert.equal(opened.ifcSource!.foreign, false);
+    const bytes = read(file), opened = await openForeign(bytes), source = (await openForeignRaw(bytes)).ifcSource!;
+    assert.equal(opened.ifcSource, undefined, 'de app houdt van een gewone planning geen bron vast');
+    assert.equal(source.foreign, false);
     for (const input of [cloneDomain(opened), await lengthen(cloneDomain(opened), lengthenedTask(opened).id)]) {
-      const result = await prepareIfcWrite(input, opened.ifcSource!);
+      const result = await prepareIfcWrite(input, source);
       assert.deepEqual(result.bytes, new TextEncoder().encode(writeIFC(input)));
-      assert.notStrictEqual(result.source, opened.ifcSource);
+      assert.notStrictEqual(result.source, source);
       await sourceProof(result, input);
     }
   }

@@ -8,6 +8,7 @@
  */
 import { COMPLEX_TYPE, StepIndex, StepScanError, stepIndexDataForComparison, type StepIndexData, type StepScanReason } from './stepScanner';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
+import { WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { scanElementLinks, type StepElementLink } from './elementLinks';
@@ -53,6 +54,7 @@ export interface ForeignScanResult {
    *  `IfcRelDefinesByProperties` (een D-object en een vreemd object), met haar properties en hun enumeraties. Zonder dit
    *  las de lezer `HoursPerDay = 8` niet uit een `OPS_Calendar` die een kalender met een wand deelt. */
   readonly mixedPsetChunks: Int32Array;
+  readonly readerTypeHidden: boolean;
   readonly selection: ForeignScanSelection;
   /** Aantal entiteiten per klasse. */
   readonly counts: { readonly P: number; readonly C: number; readonly A: number; readonly V: number };
@@ -156,6 +158,13 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
   if (projectContext >= 0 && index.literalText(projectContext)) literal[projectContext] = 1;
   const mixedPsetChunks = mixedPsetChunksOf(index, cls);
   for (const i of mixedPsetChunks) if (index.literalText(i)) literal[i] = 1;
+  const alsoRead = new Set(mixedPsetChunks);
+  let readerTypeHidden = false;
+  for (let i = 0; i < n && !readerTypeHidden; i++) {
+    if (cls.classes[i] !== 4 || i === projectContext || alsoRead.has(i) || !index.isEntity(i)) continue;
+    const type = index.type(i);
+    readerTypeHidden = type === COMPLEX_TYPE || WRITER_ENTITY_TYPES.has(type);
+  }
   // Elk byte valt in precies één stuk (§4.1; de poort eist dat), dus het laatste stuk eindigt op de lengte van de bron.
   chunkStarts[n] = bytes.length;
   const sel = cls.selection;
@@ -170,6 +179,7 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     projectContext,
     projectNotP: firstProject >= 0 && cls.classes[firstProject] !== 1,
     mixedPsetChunks,
+    readerTypeHidden,
     selection: {
       workPlan: sel.workPlan,
       liveSchedule: sel.liveSchedules.length > 0 ? sel.liveSchedules[0] : -1,

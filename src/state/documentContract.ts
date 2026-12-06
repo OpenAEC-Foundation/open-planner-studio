@@ -11,6 +11,9 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { normalizeComparedBaselines, noComparedBaselines, type Baseline, type ComparedBaselineIds } from '@/types/baseline';
+import type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
+export type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
 export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
 import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
@@ -24,7 +27,9 @@ import { createDefaultProject } from './defaults';
 import { projectForIfcx } from './ifcSchemaChoice';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultView } from './defaults';
-import { syncProjectCalendar, promoteProjectCalendarToLibrary } from './syncProjectCalendar';
+import { syncProjectCalendar, promoteProjectCalendarToLibrary, refreshProjectCalendarCache } from './syncProjectCalendar';
+import { stripLibraryOrigins } from '@/services/library/libraryOps';
+import { castDraft } from 'immer';
 import { normalizeTaskDurationUnits } from '@/utils/taskDefaults';
 
 export interface DocumentPayload {
@@ -72,20 +77,11 @@ export interface DocumentPayload {
   ifcLiteralCalendarIds: string[] | null;
 }
 
-export interface TargetFingerprint {
-  readonly sha256: string;
-  readonly byteLength: number;
-  readonly origin: 'opened' | 'written';
-  readonly utf8Bom?: true;
-}
-
-export type DocumentFileFormat = 'ifc' | 'ifcx';
-
 export interface RecoveryIfcxMark {
   readonly known: TargetFingerprint | null;
   readonly references?: string;
   readonly format?: 'ifc';
-  readonly modelLocation?: Exclude<import('@/services/fileAccess').FileRef, { kind: 'handle' }>;
+  readonly modelLocation?: Exclude<FileRef, { kind: 'handle' }>;
   readonly targetRecentId?: string;
 }
 
@@ -269,6 +265,59 @@ export function capturePayload(s: AppState): DocumentPayload {
   return out as unknown as DocumentPayload;
 }
 
+type DocumentsState = Pick<AppState, 'documents'>;
+
+export function replaceDocumentPayload(s: DocumentsState, docId: string, payload: DocumentPayload): boolean {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry || entry.payload === null) return false;
+  entry.payload = castDraft(payload);
+  return true;
+}
+
+export function mergeDocumentPayload(s: DocumentsState, docId: string, patch: Partial<DocumentPayload>): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry || entry.payload === null) return;
+  entry.payload = { ...entry.payload, ...patch };
+}
+
+export function assignDocumentRecordedDates(s: DocumentsState, docId: string, recorded: RecordedDatesState | null): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.recordedDates = castDraft(recorded);
+}
+
+export function clearDocumentKnownTargetFingerprint(s: DocumentsState, docId: string): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+}
+
+export function clearDocumentPayloadDirty(s: DocumentsState, docId: string): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.isDirty = false;
+}
+
+export function replaceDocumentResources(s: DocumentsState, docId: string, resources: Resource[]): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.resources = resources;
+}
+
+export function renameBoundCompanyInDocuments(s: DocumentsState, companyId: string, companyName: string): void {
+  for (const d of s.documents) {
+    if (d.payload?.project.companyId !== companyId) continue;
+    d.payload.project = { ...d.payload.project, companyName };
+  }
+}
+
+export function clearBoundCompanyInDocuments(s: DocumentsState, companyId: string): void {
+  for (const d of s.documents) {
+    if (!d.payload) continue;
+    const payload = d.payload;
+    if (payload.project.companyId !== companyId) continue;
+    payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
+    stripLibraryOrigins(payload, companyId);
+    refreshProjectCalendarCache(payload);
+  }
+}
+
 export function hydratePayload(s: AppState, p: DocumentPayload): void {
   const raw = p as unknown as Record<string, unknown>;
   s.stageLegacyTaskGridColumns(p.project.id,
@@ -308,5 +357,5 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
 
 
 export function payloadFromImport(parsed: ImportResult, filePath: string | null): DocumentPayload {
-  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: false };
+  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: !!parsed.ifcPlanningRepairs?.length };
 }

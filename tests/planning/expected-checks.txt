@@ -229,11 +229,13 @@ check-ifc-foreign-werksoortkleur.ts matrix
 check-ifc-globalid.ts matrix
 check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix
+check-ifc-lees-voor-scan.ts matrix
 check-ifc-legacy-arity.ts matrix
 check-ifc-lexical-boundaries.ts matrix
 check-ifc-literaltimes-behoud.ts matrix
 check-ifc-lopend-100.ts matrix
 check-ifc-nesting-index.ts matrix
+check-ifc-opening-repairs.ts matrix
 check-ifc-own-file-replace.ts matrix
 check-ifc-prepared-write.ts matrix
 check-ifc-projectdatum-corpus.ts los
@@ -243,6 +245,7 @@ check-ifc-pset-register.ts matrix
 check-ifc-real-values.ts matrix
 check-ifc-roundtrip.ts matrix
 check-ifc-saved-source.ts matrix
+check-ifc-scan-na-openen.ts matrix
 check-ifc-schema-question.ts matrix
 check-ifc-schema-reader.ts matrix
 check-ifc-schema.ts matrix
@@ -443,6 +446,7 @@ check-resource-load-reasons.ts matrix
 check-resource-load-reuse.ts matrix
 check-resource-load-splits.ts matrix
 check-resource-type-view.ts matrix
+check-resource-volgorde.ts matrix
 check-restduur-dagdelen.ts matrix
 check-resttempo.ts matrix
 check-restwerk-duurwijziging.ts matrix
