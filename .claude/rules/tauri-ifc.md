@@ -379,7 +379,8 @@ starten de scan zelf niet (`sourceSettledOnceStarted`, `untilAllSourcesSettled`)
 paint start; Opslaan, Opslaan als, Exporteren en de MCP-export (`planner_export_ifc`) starten hem meteen. Ze wachten alleen op
 de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
 (MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
-vervangen. Een basis geldt alleen voor de worker die
+vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
+`replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het

@@ -259,6 +259,42 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
       && !store.getState().documents.some(d => d.sourceScan));
 }
 
+async function downloadsOf(run: () => Promise<unknown>): Promise<string[]> {
+  const create = URL.createObjectURL, revoke = URL.revokeObjectURL, downloads: Blob[] = [];
+  URL.createObjectURL = blob => { downloads.push(blob as Blob); return 'blob:scan-na-openen'; };
+  URL.revokeObjectURL = () => {};
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement: () => ({ href: '', download: '', click: () => {} }), documentElement: {},
+  } });
+  try {
+    await run();
+    return await Promise.all(downloads.map(async blob => text(new Uint8Array(await blob.arrayBuffer()))));
+  } finally {
+    URL.createObjectURL = create; URL.revokeObjectURL = revoke;
+    Reflect.deleteProperty(globalThis, 'document');
+  }
+}
+
+for (const route of ['Nieuw project', 'Het laatste tabblad sluiten'] as const) {
+  const { store } = await opened(FOREIGN, 'oud.ifc');
+  const waited = sourceScanPending(store.getState());
+  if (route === 'Nieuw project') store.getState().newProject();
+  else store.getState().closeDocument(store.getState().activeDocumentId);
+  const id = store.getState().activeDocumentId;
+  const before = notices(store).length;
+  await releaseScans();
+  await untilAllSourcesSettled(store.getState);
+  const s = store.getState();
+  check(`${route} in hetzelfde tabblad tijdens de scan: het nieuwe project krijgt niets van het oude bestand`,
+    waited && s.activeDocumentId === id && s.documents.length === 1 && s.ifcSource === null && s.foreignSourceMark === null
+      && s.knownTargetFingerprint === null && !sourceScanPending(s) && notices(store).length === before,
+    `wachtend ${waited}, bron ${s.ifcSource?.foreign}, merkteken ${!!s.foreignSourceMark}, vingerafdruk ${!!s.knownTargetFingerprint}, ${notices(store).slice(before).join(', ')}`);
+  const written = await downloadsOf(() => store.getState().saveFile());
+  check(`${route} tijdens de scan, daarna Opslaan: een schoon eigen bestand zonder het vreemde deel`,
+    written.length === 1 && written[0].includes('IFCPROJECT') && !written[0].includes(FOREIGN_MARK),
+    `${written.length} downloads, ${notices(store).slice(before).join(', ')}`);
+}
+
 {
   const { store } = await opened(FOREIGN);
   const original = firstLeaf(store).name;
