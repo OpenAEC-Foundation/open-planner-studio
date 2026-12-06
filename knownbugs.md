@@ -8011,3 +8011,12 @@ en noem het in je rapport of PR-tekst.
       na een wijziging van een andere taak. Gezien met een proef op main `9c2361ca9` en op #1622; OPS schrijft zelf geen
       ongeldig GlobalId, het komt alleen uit een met de hand bewerkt bestand. Richting: een eigen hulpstuk met een
       ongeldig GlobalId telt als stuk zonder vast id, of het bestand weigert al bij openen met een duidelijke reden. — B
+
+2907. **Toewijzingsrelaties van een ander programma met dezelfde resource twee keer bij een taak: na een gewijzigde lijst weigert de merge met `niet-eenduidig`.**
+      Bron: `eigen-plus-model.ifc` met op het dak #146 (Carpenters) en #9004 (Tilers) met de eigenaarsgeschiedenis van
+      CorpusModel, en de bewaarde gemengde #9001 (Carpenters met Wand B). Ongewijzigd schrijft de merge (#1622); verandert
+      er iets aan de toewijzingen van het dak, dan weigert `foreignRelations` in `mergeWriter.ts` met "staat bij IFCTASK #65
+      in meer dan één toewijzing, en welke de planner wijzigde, is niet vast te stellen". `assignmentOrigin` telt per paar
+      taak–resource en kent de binding per id uit de planning bij openen niet, die `departures.ts` wel gebruikt. Gezien met
+      de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
+      vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B

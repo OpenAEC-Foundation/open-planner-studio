@@ -767,7 +767,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         if (nestsFollowParent) for (const m of ownMembers) fromPool.add(m);
         const taken = nestsFollowParent ? [ownMembers]
           : rels.map(r => index.refsAt(r, roles.related).map(take).filter((id): id is number => id !== undefined));
-        for (const line of own) {
+        const guids = new Set(rels.map(r => index.argTokens(r)?.[0]?.trim()));
+        const sameGuid = (line: OwnLine) => guids.has(line.args[0]?.trim());
+        for (const line of [...own.filter(sameGuid), ...own.filter(line => !sameGuid(line))]) {
           const members = refList(line.args[roles.related]);
           const after = members.filter(m => !fromPool.take(m));
           if (after.length === members.length) continue;
@@ -791,7 +793,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           for (const arg of [roles.relating, roles.related]) literalQuoteArgs?.delete(arg);
           setArgs(line, sourceSlotArgs(table, piece, writtenArgs), index.entityLiteralQuotes(r));
           byId.set(line.id, line);
-          const anchor = own[0];
+          const anchor = own.find(o => o.args[0]?.trim() === index.argTokens(r)?.[0]?.trim()) ?? own[0];
           const list = inserted.get(anchor);
           if (list) list.push(line); else inserted.set(anchor, [line]);
         });

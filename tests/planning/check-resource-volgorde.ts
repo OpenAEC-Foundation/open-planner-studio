@@ -724,6 +724,20 @@ const roofWith = (props: readonly number[], end: readonly string[]) =>
 const OWN_KEPT_OWN = roofWith([156, 9003, 9010], [R9001, QUANTITY,
   "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS,
   "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"]);
+const ROOF_146 = "#146=IFCRELASSIGNSTOPROCESS('2jUD8BMK15MjbFnxgCIsLN',#6,$,$,(#111),$,#65,$);";
+const FOREIGN_KEPT_FOREIGN = epmWith([
+  [ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9003,#9010));"],
+  [ROOF_146, ROOF_146.replace(',#6,', ',#330,')],
+], [], [R9001, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS.replace(',#6,', ',#330,'),
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"]);
+const FOREIGN_NEXT_TO_OWN = epmWith([
+  [ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9007,#9003,#9010));"],
+  [ROOF_146, `${ROOF_146}\n#9006=IFCRELASSIGNSTOPROCESS('0Rv1622ForeignCarpent1',#330,$,$,(#111),$,#65,$);`],
+], [], [R9001, QUANTITY,
+  "#9007=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('3|UNIFORM'),$);",
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#2',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS,
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#3',$,IFCTEXT('4|UNIFORM'),$);"]);
 const TWO_OWN = roofWith([156, 9010], [TRAILING_TILERS, "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);"]);
 const CARPENTERS_TWICE = roofWith([156, 9003, 9008], [R9001_TWICE, QUANTITY,
   "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
@@ -735,12 +749,19 @@ function roofRelations(bytes: Uint8Array): string[] {
     .map(m => `#${m[1]} ${m[2]} (${m[3]}) ${m[4]}`);
 }
 
-{
-  const label = `${VOLG}, eigen-plus-model.ifc met het dak in drie relaties: eigen #146 (Carpenters), bewaard #9001 (Carpenters met wand en hoeveelheid), eigen #9004 (Tilers)`;
-  const session = await openInStore(OWN_KEPT_OWN);
+for (const [layout, source, opened, held] of [
+  ['eigen #146 (Carpenters), bewaard #9001 (Carpenters met wand en hoeveelheid), eigen #9004 (Tilers)', OWN_KEPT_OWN,
+    ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4'], 1],
+  ['#146 (Carpenters) van CorpusModel, bewaard #9001 (Carpenters met wand en hoeveelheid), #9004 (Tilers) van CorpusModel', FOREIGN_KEPT_FOREIGN,
+    ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4'], 1],
+  ['eigen #146 (Carpenters) en direct daarna #9006 (Carpenters) van CorpusModel in het eigen blok, bewaard #9001, eigen #9004 (Tilers)', FOREIGN_NEXT_TO_OWN,
+    ['Carpenters 2', 'Carpenters 3', 'Carpenters 0.5', 'Tilers 4'], 2],
+] as const) {
+  const label = `${VOLG}, eigen-plus-model.ifc met op het dak ${layout}`;
+  const session = await openInStore(source);
   const st = () => session.store.getState();
-  eq(`${label}: wat de planner bij openen op het dak ziet`, unitsOf(st() as unknown as Domain, ROOF), ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4']);
-  const relations = roofRelations(OWN_KEPT_OWN);
+  eq(`${label}: wat de planner bij openen op het dak ziet`, unitsOf(st() as unknown as Domain, ROOF), opened);
+  const relations = roofRelations(source);
   const save = async (step: string) => {
     const { ifcSource, ...d } = session.snapshot(session.store);
     const result = await tryMerge(d as Domain, ifcSource!);
@@ -750,7 +771,7 @@ function roofRelations(bytes: Uint8Array): string[] {
     eq(`${label}, ${step}: #9001 blijft bytegelijk`, lineIn(new TextDecoder().decode(result.bytes), 9001), R9001);
     const reopened = await openForeign(result.bytes);
     eq(`${label}, ${step}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(reopened, ROOF), unitsOf(d as Domain, ROOF));
-    eq(`${label}, ${step}: na heropenen draagt #9001 de tweede Carpenters`, boundEntries(result.bytes, [9001])['#9001 #111'], `${unitsOf(d as Domain, ROOF)[1].split(' ')[1]}|UNIFORM`);
+    eq(`${label}, ${step}: na heropenen draagt #9001 de Carpenters die ze in de bron droeg`, boundEntries(result.bytes, [9001])['#9001 #111'], `${unitsOf(d as Domain, ROOF)[held].split(' ')[1]}|UNIFORM`);
     const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
     session.store.setState((x) => { x.ifcSource = prepared.source as never; });
   };

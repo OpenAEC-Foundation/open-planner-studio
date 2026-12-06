@@ -768,9 +768,10 @@ toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een andere bronr
 Is de lijst van een taak ongewijzigd en kan één eigen relatie de volgorde uit de bron niet nadoen (twee eigen relaties
 vóór en na een bewaarde), of heeft de taak meer eigen relaties, dan blijft elke eigen relatie op haar plek in de bron
 (`slot` per deel; in het eigen blok als ze daar stond) en blijven de bewaarde relaties van de taak heel: een bewerking
-elders, of van de hoeveelheden van de taak, schrijft altijd. Dat kan alleen niet bij een eigen relatie van een ander
-programma (`foreignRelations` zet die naast de eigen relatie) of als de eerste plek van de taak vóór die van een
-eerdere taak zou komen; dan weigert de writer met `gemengde-relatie`, net als bij een D-lid van een andere soort. Staat
+elders, of van de hoeveelheden van de taak, schrijft altijd. Staat zo'n relatie op naam van een ander programma, dan
+neemt `foreignRelations` haar leden eerst uit het deel met hetzelfde GlobalId en zet haar daar neer; bij een gewijzigde
+lijst houdt zo'n taak de oude route (één eigen relatie, knownbug 2907). Alleen als de eerste plek van de taak vóór die
+van een eerdere taak zou komen, weigert de writer met `gemengde-relatie`, net als bij een D-lid van een andere soort. Staat
 dezelfde resource meer dan eens in één bewaarde relatie, dan verlaat precies het voorkomen dat vertrekt de relatie
 (`leaveAt` op de `Departure`, per resource het rangnummer in de relatie; `trimmedAt` in de uitkomst van de regel, en
 `withoutReferences` en `withoutRemovedMembers` knippen alleen dat voorkomen). Na het schrijven

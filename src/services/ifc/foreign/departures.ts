@@ -314,7 +314,7 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
       const fits = whole.a + rows.length - whole.b >= all.filter(o => o !== undefined).length;
       if (!fits || source.own.length > 1) {
         const first = Math.min(...source.own.filter(o => o.rows.length > 0).map(o => (inBlock(o.relation) ? block : o.relation)), ...source.kept.map(k => k.relation));
-        if (!source.carried && (first > reached || (first === block && reached === block))) {
+        if ((!source.carried || !fits) && (first > reached || (first === block && reached === block))) {
           const stay = new Set(all.flatMap((o, i) => (o ? [rows[i].id] : [])));
           plans.set(task, { stay, ownSkip: skipOf(stay) });
           parts.set(task, source.own.filter(o => o.rows.length > 0).map(o => ({ guid: o.guid, count: o.rows.length, slot: inBlock(o.relation) ? block : o.relation - 0.5 })));
