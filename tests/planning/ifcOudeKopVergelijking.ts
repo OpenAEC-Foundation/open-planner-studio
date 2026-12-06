@@ -199,7 +199,7 @@ if (!isMainThread && workerData?.oldHeaderCase) {
 export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRow[]) {
   const problems: string[] = [];
   const evidence: string[] = [];
-  let same = 0, repaired = 0, safer = 0, protectedTarget = 0;
+  let same = 0, repaired = 0, safer = 0, protectedTarget = 0, modelRefused = 0;
   const equal = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
   // Een nieuw geregistreerde eigen bron zonder vreemd deel verandert de open-/opslaguitkomst niet.
   // Bij een vreemd deel blijft de bytegelijkheid juist onderdeel van de vergelijking.
@@ -215,7 +215,8 @@ export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRo
   for (const row of current) {
     const previous = main.find(r => r.name === row.name);
     if (!previous || previous.input !== row.input) { problems.push(`${row.name}: invoer wijkt af`); continue; }
-    let allowed = row.routes.length === previous.routes.length, repair = false, safe = false, protect = false;
+    let allowed = row.routes.length === previous.routes.length, repair = false, safe = false, protect = false, model = false;
+    const firstSection = row.name.endsWith('-wand-tweede-sectie') ? main.find(r => r.name === row.name.replace(/-tweede-sectie$/, '')) : undefined;
     const routeCategories: string[] = [];
     for (let i = 0; i < row.routes.length; i++) {
       const got = row.routes[i], before = previous.routes[i];
@@ -244,9 +245,15 @@ export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRo
         && got.writes.length === 0 && got.targetWrites.length === 0
         && got.intact && got.saveAsSourceIntact && got.targetIntact && got.foreignRetained
         && got.reopen?.opened === got.opened && got.reopen?.tasks === got.tasks;
+      const wallInFirstSection = firstSection?.routes[i];
+      const sameModelRefusal = !!wallInFirstSection && wallInFirstSection.flag === got.flag && !wallInFirstSection.opened
+        && !got.opened && got.tasks === 0 && got.writes.length === 0 && got.saveAsWrites.length === 0
+        && got.intact && got.saveAsSourceIntact && got.target === before.target
+        && equal({ ...observable(got), target: null }, { ...observable(wallInFirstSection), target: null });
       if (emptyRepaired && targetSafe) { repair = true; routeCategories[i] = 'b'; }
       else if (saferRoute && targetSafe) { safe = true; routeCategories[i] = 'c'; }
       else if (newlyProtected && targetSafe) { protect = true; routeCategories[i] = 'd'; }
+      else if (sameModelRefusal && targetSafe) { model = true; routeCategories[i] = 'e'; }
       else {
         allowed = false; routeCategories[i] = 'ROOD';
         const keys = Object.keys(got) as (keyof OldHeaderRoute)[];
@@ -254,9 +261,9 @@ export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRo
         problems.push(`${row.name} flag=${got.flag}: buiten (a)/(b)/(c)/doelbescherming (${changed}); taken ${before.tasks}->${got.tasks}; doel ${before.target}->${got.target}; writes ${got.writes.length}/${got.saveAsWrites.length}; bron gelijk ${got.intact && got.saveAsSourceIntact}`);
       }
     }
-    const category = !allowed ? 'ROOD' : protect ? 'd' : safe ? 'c' : repair ? 'b' : 'a';
-    if (allowed) { if (protect) protectedTarget++; else if (safe) safer++; else if (repair) repaired++; else same++; }
+    const category = !allowed ? 'ROOD' : model ? 'e' : protect ? 'd' : safe ? 'c' : repair ? 'b' : 'a';
+    if (allowed) { if (model) modelRefused++; else if (protect) protectedTarget++; else if (safe) safer++; else if (repair) repaired++; else same++; }
     evidence.push(`${row.name}: (${category}) ` + row.routes.map((r, i) => `flag=${r.flag} (${routeCategories[i]}) taken=${r.tasks} (main ${previous.routes[i]?.tasks}), writes Opslaan=${r.writes.length}, Opslaan als=${r.saveAsWrites.length}, bronbytes gelijk=${r.intact && r.saveAsSourceIntact}, vreemd=${r.foreign}, bronregistratie gelijk=${r.sourceBytesEqual}`).join(' | '));
   }
-  return { cases: current.length, same, repaired, safer, protectedTarget, other: current.length - same - repaired - safer - protectedTarget, problems, evidence };
+  return { cases: current.length, same, repaired, safer, protectedTarget, modelRefused, other: current.length - same - repaired - safer - protectedTarget - modelRefused, problems, evidence };
 }

@@ -209,12 +209,12 @@ const streamScan = (bytes: Uint8Array, size: number) => {
   });
 };
 for (const oldHeader of [false, true]) for (const size of [1, 2, 7]) {
-  await check(`oude 0.1-padnaam op \\S\\, oude kop=${oldHeader}, stroom ${size}: een wand erachter staat in gewone STEP in een string`, async () => {
-    for (const plan of [legacyModel, legacyPlan]) {
+  await check(`oude 0.1-padnaam op \\S\\, oude kop=${oldHeader}, stroom ${size}: de letterlijke grens geeft de records, zoals op main`, async () => {
+    for (const [plan, want] of [[legacyModel, 'building-model'], [legacyPlan, ['Pad C:\\S\\', 'Tweede']]] as const) {
       const text = oldHeader ? withOldHeader(plan) : plan;
       assert.equal(readStepGrammar(text).failed, true, 'de grammatica weigert de padnaam');
-      const outcome = (() => { try { return readIFC(text).tasks.length; } catch (e) { return (e as { reason?: string }).reason; } })();
-      assert.notEqual(outcome, 'building-model');
+      const outcome = (() => { try { return readIFC(text).tasks.map(t => t.name); } catch (e) { return (e as { reason?: string }).reason; } })();
+      assert.deepEqual(outcome, want);
       assert.equal(await streamScan(enc.encode(text), size), oldHeader ? 'no-model' : 'unreadable');
     }
   });

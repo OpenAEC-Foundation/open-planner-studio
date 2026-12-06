@@ -3647,7 +3647,10 @@ en noem het in je rapport of PR-tekst.
      `review-916-sol/lange-auteur-wand-tweede-sectie-bron.ifc`, SHA-256
      `b824f45f24cd49caa2fb427036062d8da680c35f08434ae16357a303b9e8e482`; de open-proef reconstrueert exact die bytes
      en bewaakt beide flagstanden. Geen uitbreiding van de kopherkenning of wijziging van de tekstlezer. Hoort bij
-     1054/1061; de oorspronkelijke VERVOLG kwam uit de review van #916 (Sol, ronde 3). — B
+     1054/1061; de oorspronkelijke VERVOLG kwam uit de review van #916 (Sol, ronde 3). Sinds ronde 2 van de review
+     van #1451 weigert een herkende oude kop (hoogstens 64 KiB) met zo'n wand ook met de flag uit, als gebouwmodel,
+     zoals main hetzelfde bestand met de wand in de eerste sectie weigert; alleen de niet herkende kop van dit
+     bestand opent nog als op main. — B
 
 1042. **VERVOLG: een mijlpaal met `P2DT0H` krijgt een duur, met `P2D` niet.** `src/services/ifc/ifcReader.ts:1620`
      (`applyTaskTimeRecords`, #871) zet de duur met de dagen erbij opnieuw, nadat de lezer hem voor een mijlpaal op nul

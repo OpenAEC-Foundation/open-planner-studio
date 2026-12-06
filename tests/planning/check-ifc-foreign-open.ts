@@ -268,7 +268,9 @@ async function main(): Promise<void> {
     const table = compareOldHeaderTable(comparable(reference.rows), comparable(rows));
 
     eq('fix2 algemene vergelijking: nul anders', table.problems, []);
-    eq('fix2 algemene vergelijking: ieder geval ingedeeld', table.same + table.repaired + table.safer + table.protectedTarget, table.cases);
+    eq('fix2 algemene vergelijking: ieder geval ingedeeld', table.same + table.repaired + table.safer + table.protectedTarget + table.modelRefused, table.cases);
+    eq('fix2 (e): alleen de wand in een tweede sectie met een herkende kop van hoogstens 64 KiB', table.evidence.filter(line => line.includes(': (e) ')).map(line => line.slice(0, line.indexOf(':'))),
+      [false, true].flatMap(unicode => [-1, 0].map(delta => `grens-${unicode}-${delta}-wand-tweede-sectie`)));
     // E6 kan de vroegere (d)-opening al vóór activatie weigeren. Bewaak de (d)-vergelijking daarom apart
     // met dezelfde bestaande invoer: alleen de twee doelacties geblokkeerd, alle opening-/nieuwe-doelvelden uit main.
     // De echte onafhankelijke doelweigering van dit geval is hierboven al getoetst.
@@ -292,7 +294,7 @@ async function main(): Promise<void> {
       }
     }
     for (const line of table.evidence) console.log('TABELGEVAL ' + line);
-    console.log(`TABEL oude kop: ${table.cases} gevallen, (a) ${table.same} gelijk aan main, (b) ${table.repaired} lege-projectreparatie, (c) ${table.safer} veiliger met drie bewijzen, (d) ${table.protectedTarget} alleen doelbescherming, ${table.other} anders; ${scannerRefusals.size} flag-aan-routes apart exact als E6-scannerweigering getoetst`);
+    console.log(`TABEL oude kop: ${table.cases} gevallen, (a) ${table.same} gelijk aan main, (b) ${table.repaired} lege-projectreparatie, (c) ${table.safer} veiliger met drie bewijzen, (d) ${table.protectedTarget} alleen doelbescherming, (e) ${table.modelRefused} modelweigering als bij de wand in de eerste sectie, ${table.other} anders; ${scannerRefusals.size} flag-aan-routes apart exact als E6-scannerweigering getoetst`);
 
   }
 
