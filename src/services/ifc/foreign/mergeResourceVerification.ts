@@ -106,7 +106,7 @@ export async function writeVerifiedResources(source: IfcSource, cached: RenameIn
     if (part >= 0 && !role.startsWith('res_') && isKnownRootType(index.type(part))) auxiliaryGuids.set(role.replace(/^_/, ''), index.globalId(part));
   }
   const projected = writeIfcResourceRows(after, !!resourceRange, projectedAssignments, recovery.owner, highest + 1, keep, references, auxiliaryGuids);
-  if (!projected || projected.high >= MAX_STEP_ID) return undefined;
+  if (!projected) return undefined;
   const copied = new Set<number>();
   const newById = new Map<number, string>();
   for (const [role, id] of projected.emitted) {
@@ -154,6 +154,12 @@ export async function writeVerifiedResources(source: IfcSource, cached: RenameIn
     }
     groups.push({ range: assignmentRange, rows: links.concat(metadata, timephased) });
   }
+  const rewritten = new Set<number>(), departed = new Set<string>();
+  for (const { rows: included } of groups) for (const row of included) if (typeof row !== 'number' && row.id <= highest) rewritten.add(row.id);
+  for (const { range } of groups) for (let part = range.start; part < range.end; part++) {
+    if (!copied.has(part) && !rewritten.has(cached.data.idNum[part]) && isKnownRootType(index.type(part))) departed.add(index.globalId(part));
+  }
+  const live = departed.size ? { ...cached, taskStructure: { ...layout, rootGuids: new Set([...layout.rootGuids].filter(guid => !departed.has(guid))) } } : cached;
   const clockRows = new Map<number, OwnedRow>();
   for (const piece of clock) {
     const args = index.argTokens(piece.chunk)?.slice();
@@ -206,7 +212,7 @@ export async function writeVerifiedResources(source: IfcSource, cached: RenameIn
     }
     stepIds = next;
   }
-  return placeVerifiedOwnedRows(source, cached, index, after, {
+  return placeVerifiedOwnedRows(source, live, index, after, {
     rows: remapped.size ? rows.map(row => typeof row === 'number' ? row : { id: remapped.get(row.id) ?? row.id,
       line: replaceRefsOutsideText(row.line, id => remapped.has(id) ? `#${remapped.get(id)}` : undefined) }) : rows,
     high, stepIds, emitted, taskProperties: cached.taskProperties, taskSpans: cached.taskSpans,
