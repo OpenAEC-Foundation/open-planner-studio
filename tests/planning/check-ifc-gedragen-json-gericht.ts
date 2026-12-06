@@ -117,13 +117,18 @@ for (const foreign of [false, true]) {
   eq(`flag ${foreign}: structuur en drie notities worden gedragen`, carried.filter(m => m.endsWith(':gedragen')).length, 4);
   const steps: [string, () => void][] = [
     ['naam van een andere taak', () => store.getState().updateTask(pick(other), { name: `Nieuw ${text()}` })],
+    ['nog een andere taak', () => store.getState().updateTask(pick(other), { name: `Weer ${text()}` })],
     ['notitie van een gedragen taak', () => store.getState().updateTask(noted[0], { notes: [{ id: 'n0', text: text(), done: true }] })],
     ['zelfde notitie terug', () => store.getState().updateTask(noted[1], { notes: [{ id: 'n0', text: 'C:\\map\\', done: false }] })],
+    ['andere taak voor het veld', () => store.getState().updateTask(pick(other), { name: `Veld ${text()}` })],
     ['nieuw veld', () => store.getState().addCustomField(`Veld ${text()}`, 'text')],
     ['ongedaan maken', () => store.getState().undo()],
     ['opnieuw', () => store.getState().redo()],
     ['notitie van de derde taak', () => store.getState().updateTask(noted[2], { notes: [] })],
     ['ongedaan maken', () => store.getState().undo()],
+    ['andere taak voor de code', () => store.getState().updateTask(pick(other), { name: `Code ${text()}` })],
+    ['nog een taak voor de code', () => store.getState().updateTask(pick(other), { name: `Code ${text()}` })],
+    ['code hernoemd', () => store.getState().renameActivityCodeType(store.getState().activityCodeTypes[0].id, `Fase ${text()}`)],
   ];
   for (const [label, step] of steps) {
     const before = store.getState().ifcUnreadableJson;

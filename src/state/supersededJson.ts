@@ -2,46 +2,86 @@ import { castDraft, current, isDraft } from 'immer';
 import { IFC_SAVE_SOURCE_FIELDS, buildWriteIFCInput } from '@/services/documentData';
 import { carriedJsonArgs, carriedJsonDependencies, survivingUnreadableJsonWith, type CarriedJsonSource } from '@/services/ifc/ifcWriter';
 import type { UnreadableOpsJson } from '@/services/importTypes';
+import type { Task } from '@/types/task';
 import type { AppState } from './appStore';
 import { currentAppState } from './immerDraft';
 
+interface Reads {
+  readonly fields: ReadonlyMap<keyof AppState, unknown>;
+  readonly tasks: unknown;
+  readonly allTasks: boolean;
+  readonly slots: ReadonlyMap<number, unknown>;
+}
+
+const NOT_READ = Symbol('niet gelezen');
+
 const checked = new WeakMap<readonly UnreadableOpsJson[], readonly unknown[]>();
+const unchangedSince = new WeakMap<readonly UnreadableOpsJson[], Reads>();
 
 const settled = <T>(value: T): T => (isDraft(value) ? current(value) : value);
 
-const peek = <T>(parent: T, key: PropertyKey): unknown =>
+const peek = (parent: unknown, key: PropertyKey): unknown =>
   (isDraft(parent) ? Object.getOwnPropertyDescriptor(parent, key)?.value : (parent as Record<PropertyKey, unknown>)[key]);
 
-const field = <K extends keyof AppState>(state: AppState, key: K): AppState[K] => settled(peek(state, key) as AppState[K]);
+class StateSource implements CarriedJsonSource {
+  readonly libraryPool = undefined;
+  readonly fields = new Map<keyof AppState, unknown>();
+  readonly slots = new Map<number, unknown>();
+  private readonly values = new Map<keyof AppState, unknown>();
+  private raw: unknown = NOT_READ;
+  allTasks = false;
 
-function once<T>(read: () => T): () => T {
-  let done = false;
-  let value: T;
-  return () => {
-    if (!done) { value = read(); done = true; }
+  constructor(private readonly state: AppState) {}
+
+  field<K extends keyof AppState>(key: K): AppState[K] {
+    if (this.values.has(key)) return this.values.get(key) as AppState[K];
+    const raw = peek(this.state, key);
+    this.fields.set(key, raw);
+    const value = settled(raw) as AppState[K];
+    this.values.set(key, value);
     return value;
+  }
+
+  get rawTasks(): unknown {
+    if (this.raw === NOT_READ) this.raw = peek(this.state, 'tasks');
+    return this.raw;
+  }
+
+  get project() { return this.field('project'); }
+  get calendar() { return this.field('calendar'); }
+  get resources() { return this.field('resources'); }
+  get activityCodeTypes() { return this.field('activityCodeTypes'); }
+  get customFieldDefs() { return this.field('customFieldDefs'); }
+  get resourceCalendars() { return this.field('calendars'); }
+
+  get tasks(): AppState['tasks'] {
+    this.allTasks = true;
+    return this.rawTasks as AppState['tasks'];
+  }
+
+  readonly taskAt = (index: number): Task | undefined => {
+    const raw = peek(this.rawTasks, index);
+    this.slots.set(index, raw);
+    return settled(raw) as Task | undefined;
   };
+
+  reads(): Reads | undefined {
+    const draftTasks = isDraft(this.raw);
+    if (this.allTasks && draftTasks) return undefined;
+    for (const raw of this.fields.values()) if (isDraft(raw)) return undefined;
+    for (const raw of this.slots.values()) if (isDraft(raw)) return undefined;
+    return { fields: this.fields, tasks: draftTasks ? NOT_READ : this.raw, allTasks: this.allTasks, slots: this.slots };
+  }
 }
 
-function carriedSource(state: AppState): CarriedJsonSource {
-  const project = once(() => field(state, 'project'));
-  const calendar = once(() => field(state, 'calendar'));
-  const resources = once(() => field(state, 'resources'));
-  const activityCodeTypes = once(() => field(state, 'activityCodeTypes'));
-  const customFieldDefs = once(() => field(state, 'customFieldDefs'));
-  const calendars = once(() => field(state, 'calendars'));
-  const tasks = once(() => peek(state, 'tasks') as AppState['tasks']);
-  return {
-    get project() { return project(); },
-    get calendar() { return calendar(); },
-    get tasks() { return tasks(); },
-    taskAt: index => settled(peek(tasks(), index) as AppState['tasks'][number] | undefined),
-    get resources() { return resources(); },
-    get activityCodeTypes() { return activityCodeTypes(); },
-    get customFieldDefs() { return customFieldDefs(); },
-    get resourceCalendars() { return calendars(); },
-    libraryPool: undefined,
-  };
+function unchanged(state: AppState, reads: Reads): boolean {
+  for (const [key, raw] of reads.fields) if (peek(state, key) !== raw) return false;
+  if (!reads.allTasks && reads.slots.size === 0) return true;
+  const tasks = peek(state, 'tasks');
+  if (tasks === reads.tasks) return true;
+  if (reads.allTasks) return false;
+  for (const [at, raw] of reads.slots) if (peek(tasks, at) !== raw) return false;
+  return true;
 }
 
 function sameDependencies(a: readonly unknown[] | undefined, b: readonly unknown[]): boolean {
@@ -51,9 +91,11 @@ function sameDependencies(a: readonly unknown[] | undefined, b: readonly unknown
 }
 
 export function markSupersededJson(state: AppState): void {
-  const entries = field(state, 'ifcUnreadableJson');
+  const entries = settled(peek(state, 'ifcUnreadableJson') as AppState['ifcUnreadableJson']);
   if (!entries?.some(entry => entry.values.some(value => !value.superseded))) return;
-  const source = carriedSource(state);
+  const reads = unchangedSince.get(entries);
+  if (reads && unchanged(state, reads)) return;
+  const source = new StateSource(state);
   const dependencies: unknown[] = [];
   let whole = false;
   for (const entry of entries) {
@@ -64,10 +106,17 @@ export function markSupersededJson(state: AppState): void {
       else whole = true;
     }
   }
-  if (whole) for (const key of IFC_SAVE_SOURCE_FIELDS) dependencies.push(field(state, key));
-  if (sameDependencies(checked.get(entries), dependencies)) return;
-  const generated = carriedJsonArgs(source, () => buildWriteIFCInput(currentAppState(state), 'merge'));
-  const marked = survivingUnreadableJsonWith(entries, true, generated);
-  if (marked === entries) checked.set(entries, dependencies);
-  else state.ifcUnreadableJson = castDraft(marked ?? null);
+  if (whole) for (const key of IFC_SAVE_SOURCE_FIELDS) dependencies.push(source.field(key));
+  if (!sameDependencies(checked.get(entries), dependencies)) {
+    const generated = carriedJsonArgs(source, () => buildWriteIFCInput(currentAppState(state), 'merge'));
+    const marked = survivingUnreadableJsonWith(entries, true, generated);
+    if (marked !== entries) {
+      state.ifcUnreadableJson = castDraft(marked ?? null);
+      return;
+    }
+    checked.set(entries, dependencies);
+  }
+  const seen = source.reads();
+  if (seen) unchangedSince.set(entries, seen);
+  else unchangedSince.delete(entries);
 }
