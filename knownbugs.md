@@ -7995,3 +7995,11 @@ en noem het in je rapport of PR-tekst.
       hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
+2905. **De volgorde van de kalenderbibliotheek kan na opslaan en heropenen verschuiven.** De lezer zet een
+      bibliotheekkalender op de plek van haar eerste IFCRELASSIGNSTOCONTROL en een kalender zonder zo'n relatie (geen
+      taak of resource gebruikt haar) achteraan (`extractCalendarLibrary` in `ifcReader.ts`); de writer schrijft de
+      bibliotheek in de volgorde van de planner. Een nieuwe kalender op een resource achter een ongebruikte kalender komt
+      na heropenen dus vóór die kalender. `planningCanon` en `directValueDifference` ordenen de bibliotheek op id, dus geen
+      controle ziet het. Gezien in de orakelaudit van #1619 (run 47681027963): een controle op de leesvolgorde weigerde
+      56 gegenereerde gevallen `kalender-erbij` die de bewaakte merge op dezelfde manier schrijft. Richting: de lezer
+      leest de bibliotheek in de volgorde van de IFCWORKCALENDAR-rijen. — S

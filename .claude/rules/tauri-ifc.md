@@ -383,18 +383,20 @@ wat alleen het orakel** (besluit 2 van de eigenaar, toegepast op de bewezen rout
 productie, op de index van de geschreven uitvoer en los van de emitter: elke structuur- en plaatsingscontrole van
 `placeVerifiedOwnedRows` (rijen en scheidingstekens, klassen, typen, GlobalIds van wortels, de grens met vreemde stukken,
 de verwijzingen van bewaarde stukken, werkplan, werkschema en klok, gemengde en gesplitste indelingen), de slotcontroles van
-de slotroutes (`writeCheckedStepRewrites`) en de vier volgordegaranties van `placedPlanningInOrder`: de nesting
+de slotroutes (`writeCheckedStepRewrites`) en de drie volgordegaranties van `placedPlanningInOrder`: de nesting
 (`nestedInOrder`: de leden van de enige IFCRELNESTS onder werkschema en elke taak staan in de volgorde van het domein; een
 hoofdtaak in een tweede werkschema hoort niet in de eigen nest) en de relaties (`sequencesInOrder`: de IFCRELSEQUENCE-rijen
 staan in de volgorde van `sequences`, elk met de GlobalId van het domein, voorganger- en opvolgertaak, het type, en een
 vertraging als en alleen als het domein er een schrijft, met de soort duur en ratio of duur zoals de writer kiest; het aantal
 relaties tussen planningstaken is precies dat van het domein) en de toewijzingen (`assignmentsInOrder`: per taak, in de
 volgorde waarin de taken voor het eerst in `assignments` staan, dezelfde resources in dezelfde volgorde als het domein, zoals
-de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert) en de kalenders (`calendarsInOrder`:
-de eerste IFCWORKCALENDAR is de projectkalender, de andere staan in de leesvolgorde van `extractCalendarLibrary`, eerst
-op hun eerste IFCRELASSIGNSTOCONTROL, dan in bestandsvolgorde, en die is precies de bibliotheek van het domein). Daarom
-neemt `calendarIntent` een nieuwe of verplaatste bibliotheekkalender op elke plek aan (`placed`, zoals bij `resources`),
-niet alleen achteraan (#1561; `bibliotheek-midden` in `check-ifc-foreign-kalenders.ts`). Vóór elke bewezen soort zet de
+de lezer ze uit IFCRELASSIGNSTOPROCESS leest; een resource buiten het domein weigert). De volgorde van de
+kalenderbibliotheek is geen eigenschap van de round-trip: de lezer zet een kalender op haar eerste IFCRELASSIGNSTOCONTROL
+en een kalender zonder die relatie achteraan (`extractCalendarLibrary`), en `planningCanon` en `directValueDifference`
+ordenen de bibliotheek op id. Daarom neemt `calendarIntent` een nieuwe of verplaatste bibliotheekkalender op elke plek aan
+(`placed`, zoals bij `resources`), niet alleen achteraan (#1561; `bibliotheek-midden` in `check-ifc-foreign-kalenders.ts`).
+Een productiecontrole op de kalendervolgorde weigerde in de orakelaudit 78 gewone gevallen (een nieuwe kalender op een
+resource) die de bewaakte merge net zo schrijft. Vóór elke bewezen soort zet de
 worker het geopende domein van de bron op de precisie die het bestand vastlegt (`openedAtFileDayPrecision` in
 `verifiedEditSource`): een duur van meer dan 6 decimalen (bijvoorbeeld 2.3333333333333335 plus een dag) staat na een opslag
 als dagmaat van 6 decimalen in het bestand, zoals de gewone writer hem schrijft en leest; de bewezen soort rekent dan met
