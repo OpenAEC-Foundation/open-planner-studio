@@ -23,6 +23,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { acquireNamedGuardLock } from './dev-lock.mjs';
+import { nodeBin } from './node-bin.mjs';
 import { allocateNamedPort, worktreeRoot, worktreeSlug } from './dev-port.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -49,9 +50,9 @@ const wantStills = !flag('--demo-only');
 async function startVite() {
   const wtRoot = worktreeRoot() ?? root;
   const port = await allocateNamedPort(wtRoot, 'browser');
+  const vite = nodeBin(root, 'vite/bin/vite.js');
   const release = acquireNamedGuardLock(wtRoot, port, 'browser');
-  const viteBin = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'vite.cmd' : 'vite');
-  const child = spawn(viteBin, ['--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+  const child = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
     env: { ...process.env, OPS_DEV_PORT: String(port), OPS_DEV_INSTANCE: `${worktreeSlug(wtRoot)}-browser-test` },

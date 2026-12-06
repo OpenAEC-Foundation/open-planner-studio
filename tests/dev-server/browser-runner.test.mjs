@@ -1,10 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { runBrowserTests } from '../../scripts/run-browser-tests.mjs';
 
-test('runner alloceert de browserlane, sluit de headless preflight en forwardt CLI-contract', async () => {
-  const root = '/tmp/ops-fixture/werkboom-a';
+function runnerFixture(t, name) {
+  const temp = mkdtempSync(join(tmpdir(), 'ops-browser-runner-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const root = join(temp, name);
+  const cli = join(root, 'node_modules', '@playwright', 'test', 'cli.js');
+  mkdirSync(dirname(cli), { recursive: true });
+  writeFileSync(cli, '');
+  return { root, cli };
+}
+
+test('runner alloceert de browserlane, sluit de headless preflight en forwardt CLI-contract', async (t) => {
+  const { root, cli } = runnerFixture(t, 'werkboom-a');
   const events = [];
   const args = ['--grep', 'kritieke flow', 'tests/browser/smoke.spec.ts'];
   const exitCode = await runBrowserTests({
@@ -33,13 +45,13 @@ test('runner alloceert de browserlane, sluit de headless preflight en forwardt C
     ['close'],
     [
       'spawn',
-      join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'playwright.cmd' : 'playwright'),
+      process.execPath,
       root,
       {
         OPS_BROWSER_TEST_PORT: '3142',
         OPS_DEV_INSTANCE: 'werkboom-a-browser-test',
       },
-      ['test', ...args],
+      [cli, 'test', ...args],
     ],
   ]);
 });
@@ -67,10 +79,11 @@ test('runner noemt het exacte herstelcommando als de headless shell ontbreekt', 
   assert.equal(spawnCalled, false, 'zonder headless shell mag de testsuite niet starten');
 });
 
-test('een geslaagde headless launch volstaat zonder full-Chromiumpad', async () => {
+test('een geslaagde headless launch volstaat zonder full-Chromiumpad', async (t) => {
+  const { root } = runnerFixture(t, 'werkboom-c');
   const browser = { close: async () => {} };
   const exitCode = await runBrowserTests({
-    root: '/tmp/ops-fixture/werkboom-c',
+    root,
     allocate: async () => 3144,
     preflightHeadless: async () => browser,
     spawnTest: async () => 0,

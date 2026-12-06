@@ -15,7 +15,7 @@ git -C "$TMP/main" config user.email "dev-server-test@example.invalid"
 git -C "$TMP/main" config user.name "dev-server test"
 git -C "$TMP/main" commit -q --allow-empty -m init || fail "kon de basiscommit niet maken"
 mkdir -p "$TMP/main/scripts"
-cp "$ROOT_REPO"/scripts/dev-port.mjs "$ROOT_REPO"/scripts/dev-lock.mjs "$ROOT_REPO"/scripts/dev-server.mjs "$ROOT_REPO"/scripts/browser-test-server.mjs "$TMP/main/scripts/"
+cp "$ROOT_REPO"/scripts/dev-port.mjs "$ROOT_REPO"/scripts/dev-lock.mjs "$ROOT_REPO"/scripts/dev-server.mjs "$ROOT_REPO"/scripts/browser-test-server.mjs "$ROOT_REPO"/scripts/node-bin.mjs "$TMP/main/scripts/"
 
 # Deel 1: --print-plan alloceert + claimt slot + print poort, zonder vite te spawnen
 # (cd naar de worktree: dev-server.mjs leidt de root af uit process.cwd(), net als `npm run dev`)
@@ -69,7 +69,7 @@ pass "browserlane isoleert twee worktrees en behoudt hun devmarkers (A=$BA, B=$B
 
 # De bewaakte browser-testserver houdt zijn eigen guard vast, stuurt SIGTERM
 # door naar de child, retourneert diens echte exitcode en maakt de guard vrij.
-mkdir -p "$TMP/wt-a/node_modules/.bin"
+mkdir -p "$TMP/wt-a/node_modules/vite/bin"
 node --input-type=module -e '
   import { writeFileSync } from "node:fs";
   writeFileSync(process.argv[1], `#!/usr/bin/env node
@@ -81,7 +81,7 @@ writeFileSync(
 process.on("SIGTERM", () => process.exit(23));
 setInterval(() => {}, 1000);
 `, { mode: 0o755 });
-' "$TMP/wt-a/node_modules/.bin/vite" || fail "kon fake Vite-child niet maken"
+' "$TMP/wt-a/node_modules/vite/bin/vite.js" || fail "kon fake Vite-child niet maken"
 (
   cd "$TMP/wt-a" || exit 1
   exec env OPS_BROWSER_TEST_PORT="$BA" OPS_FAKE_CHILD_READY="$TMP/browser-child-ready.txt" node scripts/browser-test-server.mjs
