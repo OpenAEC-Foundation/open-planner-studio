@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-05T22:01:19.237Z",
+  "generatedAt": "2026-12-06T00:01:19.079Z",
   "downloads": 6147,
   "releases": [
     {
@@ -40,7 +40,7 @@
           }
         }
       },
-      "polls": 6706
+      "polls": 6719
     },
     {
       "tag": "v2026.47.0",
@@ -1031,7 +1031,7 @@
       }
     }
   },
-  "polls": 20863,
+  "polls": 20876,
   "unknown": [
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
     "v2026.47.0: open-planner-studio-2026.47.0.mcpb",
