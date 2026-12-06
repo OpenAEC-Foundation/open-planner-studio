@@ -1,7 +1,7 @@
 # components→engine value-edges: classificatie, geaccepteerd patroon en gate-voorstel (issue #1326)
 
 Scope: item 15 + sectie gate-gaten uit `scan-cycli-imports.md` — de components→engine value-edges. **Docs-only**: geen code-wijzigingen; dit rapport classificeert de edges en stelt een AST-gate voor.
-Datum: 2026-12-03 (review round 3 van PR #1547 verwerkt: callable const-exports houden hun callback-sites (`SchedulingProfileSection.tsx:48` → `callback@48`), R2-ref-check loopt onafhankelijk van directe calls, `document.cookie` als property-read herkend, per-occurrence id (`#n`) in de baseline-sleutel bij meerdere sites op één regel; round 2 was: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
+Datum: 2026-12-06 (review round 2 van findings op PR #1547 verwerkt — zie "Findings round 2" onder §5: `import type` telt niet als runtime-rij, propagated arg-mutaties blijven aan de geraakte parameter gekoppeld, alias-chains resolven met cycle-guard, direct aangeroepen returned-callbacks tellen mee, namespace-sites classificeren per member, R3 checkt namespace-`new` per site, R1 dekt top-level writes en calls naar lokale helpers, R1 per importdeclaratie; round 1 van de findings staat in "Findings round 1"; review round 3 was: callable const-exports houden hun callback-sites (`SchedulingProfileSection.tsx:48` → `callback@48`), R2-ref-check loopt onafhankelijk van directe calls, `document.cookie` als property-read herkend, per-occurrence id (`#n`) in de baseline-sleutel bij meerdere sites op één regel; round 2 was: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
 Analyse-script (eenmalig, reproduceerbaar): `components-engine-edges-analyse.mjs` in deze map — zie §6.
 
 ---
@@ -20,11 +20,11 @@ AST-analyse met het TypeScript-compiler-API via `scripts/lib/ts-imports.mjs` (ze
    - *benign* (telt niet als effect): memo-caches (`Map.set` op cache-params/locals, `engineCache`), DOM-reads (`getComputedStyle`), pure package-calls (immer `isDraft`/`current` via `utils/wbs`), recursie.
 4. Edge-klasse: `aanroep-puur` (call, purity pure), `callback-puur` (callable als callback-argument meegegeven, geverifieerd puur), `aanroep-read` (aanroep met alleen ambient reads — browser-settings en/of clock; **geen** pure compute, §4.5), `new-puur` (constructor met pure ctor), `const-ref`, `ref-fn`, `type-only` (alleen type-positie; compile-erased), of `EFFECT`/`EFFECT-callback` (call/new/callback met hard effect — inclusief via alias-opgeloste fallbacks).
 
-**Drift t.o.v. de scan:** de scan telde 177 file→module-edges (146 niet-hook) op branch `chore/1326-architectuur-entropy` (`09ccc42f5`). Deze analyse telt **183 file→module-edges (152 niet-hook, 31 hook)** op huidige main — het hook-aantal is exact gelijk (31), het niet-hook aantal is +6 gegroeid door commits sinds de scan. Op binding-niveau (per geïmporteerd symbol) zijn het **329 syntactisch value-capable edges**; daarvan zijn er **180 file→module-edges runtime** (152 niet-hook, 28 hook) — 3 hook-bindings (`timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2`) zijn `type-only` en vallen bij compilatie weg (§1).
+**Drift t.o.v. de scan:** de scan telde 177 file→module-edges (146 niet-hook) op branch `chore/1326-architectuur-entropy` (`09ccc42f5`). Deze analyse telt **183 file→module-edges (152 niet-hook, 31 hook)** op huidige main — het hook-aantal is exact gelijk (31), het niet-hook aantal is +6 gegroeid door commits sinds de scan. Op binding-niveau (per geïmporteerd symbol) zijn het **329 runtime value-edges** — `import type`-declaraties zijn compile-time erased en leveren geen rij op (findings round 2, finding 1; de 51 type-only import-rijen van round 1 zijn er dus uit); daarvan zijn er **180 file→module-edges runtime** (152 niet-hook, 28 hook) — 3 hook-bindings (`timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2`) zijn `type-only` en vallen bij compilatie weg (§1).
 
 ## 2. Cijfers
 
-Binding-niveau, 380 edges in 86 componentbestanden (74 niet-hook, 12 hook), over engine-modules, 263 distinct symbols (211 distinct aangeroepen). Beide tellingen gebruiken dezelfde identity: per (importmodule, exportnaam); re-exports worden per importpath geteld (zie findings round 1, finding 10):
+Binding-niveau, 329 edges in 68 componentbestanden (58 niet-hook, 10 hook), over engine-modules, 235 distinct symbols (211 distinct aangeroepen). Beide tellingen gebruiken dezelfde identity: per (importmodule, exportnaam); re-exports worden per importpath geteld (zie findings round 1, finding 10):
 
 | klasse | niet-hook | hook | totaal |
 |---|---:|---:|---:|
@@ -33,15 +33,15 @@ Binding-niveau, 380 edges in 86 componentbestanden (74 niet-hook, 12 hook), over
 | `aanroep-read` (aanroep met alleen ambient reads: browser-settings/clock, §4.5) | 6 | 0 | 6 |
 | `new-puur` (constructor, pure ctor) | 6 | 4 | 10 |
 | `const-ref` (constante gerefereerd) | 26 | 3 | 29 |
-| `ref-fn` (functie/class als waarde gerefereerd, incl. hook-consts) | 39 | 12 | 51 |
+| `ref-fn` (functie/class als waarde gerefereerd) | 0 | 0 | 0 |
 | `type-only` (alleen type-positie; compile-erased, telt niet als runtime-edge) | 0 | 3 | 3 |
 | **`EFFECT` (call met side effects)** | **2** | 0 | **2** |
 
-De 51 `ref-fn`-rijen zijn const-exports van hookbestanden die als waarde worden doorgegeven; de analyzer resolvet const-aliases nu naar hun target (findings round 1, finding 6).
+De 51 `ref-fn`-rijen uit de vorige revisie waren alle `import type`-declaraties (o.a. `Backstage.tsx:24`); die zijn erased en de analyzer skipt ze nu (findings round 2, finding 1), dus `ref-fn` is leeg. Const-aliases resolven naar hun callable target, incl. chains met cycle-guard (findings round 1 finding 6, round 2 finding 4).
 
-Per engine-topmap (bindings): taskGrid 99, scheduler 82, renderer 54, reports 29, view 27, contour 25, calendar 20, work 11, taskMilestoneTransition 8, startEditConstraint 7, externalLinks 6, variance 4.
+Per engine-topmap (bindings): taskGrid 89, scheduler 73, renderer 41, reports 24, view 23, contour 22, calendar 18, work 11, taskMilestoneTransition 8, startEditConstraint 7, externalLinks 6, variance 3, baselineOldDay 2, progressEntry 1, externalRefreshPreview 1.
 
-**Conclusie item 15:** het vermoeden uit de scan wordt bevestigd — vrijwel alle components→engine edges zijn pure reads. Slechts **2** van de 380 zijn een aanroep met side effects (§4.1: de auto-fit-scheduler én de auto-fit-breedteberekening, beide timer-gebaseerd). Daarnaast lezen **6** edges alleen ambient browser-state (localStorage-read en/of klok) — geen pure compute, maar ook geen effect (§4.5).
+**Conclusie item 15:** het vermoeden uit de scan wordt bevestigd — vrijwel alle components→engine edges zijn pure reads. Slechts **2** van de 329 zijn een aanroep met side effects (§4.1: de auto-fit-scheduler én de auto-fit-breedteberekening, beide timer-gebaseerd). Daarnaast lezen **6** edges alleen ambient browser-state (localStorage-read en/of klok) — geen pure compute, maar ook geen effect (§4.5).
 
 ## 3. Het geaccepteerde patroon: welke engine-reads uit components acceptabel zijn, en waarom
 
@@ -202,7 +202,29 @@ en §2-cijfers zijn geregenereerd met dezelfde identity voor beide symboltelling
 de gate-sketch verzamelt R3 nog maar één keer (2). Resultaat: 380 bindings, 5 violations
 (2× R2 auto-fit timers, 3× R3 waarvan 2 in de allowlist `useGanttRendererHost.ts`).
 
-## 6. Appendix: alle 380 edges geclassificeerd
+## Findings round 2 (review 2026-12-06) — analyzer-fixes
+
+De analyzer is op elf punten gecorrigeerd:
+`import type`-declaraties leveren geen runtime-rij op en kunnen geen R1 triggeren (1);
+een doorgestuurde parameter of een alias daarvan (`const alias = input`) telt als
+caller-owned, dus een helper-mutatie wordt niet onderdrukt (2); propagated arg-mutaties
+(`propagated-mutates-arg:p<-root`) blijven aan de geraakte parameter gekoppeld per
+propagatiestap, dus een caller met fresh data (`wrap({ item: … })`) onderdrukt ze wel (3);
+alias-chains (`const a = arrow; const b = a`) resolven met cycle-guard naar het finale
+callable target, voor zowel effect- als callability-analyse (4); een direct aangeroepen
+returned callback (`make()()`) krijgt de effects van de callback (`returned: …`) (5);
+namespace-sites classificeren per aangeroepen member — `other.pure()` krijgt niet het
+effect van `other.timer()` (6); R3 checkt de geresolvede constructor per `new`-site, dus
+`new renderer.MiniMapRenderer()` via een namespace-import valt ook onder de allowlist (7);
+R1 dekt top-level writes (`module-eval-write:…`) (8); R1 resolvet top-level calls naar
+module-lokale helpers en src-imports en neemt hun effects mee (9); module-evaluatie gebruikt
+dezelfde ambient-classificatie als de functie-analyse, dus `localStorage.getItem` in
+module-scope is een read en geen R1 (10); R1 emit per runtime-importdeclaratie
+(bestand+module+regel), niet per bestand+module (11). Resultaat: **329 bindings, 5 violations**
+(2× R2 auto-fit timers, 3× R3 waarvan 2 in de allowlist `useGanttRendererHost.ts`) — de 51
+`import type`-rijen uit round 1 zijn uit de appendix verdwenen, de gate-input is gelijk.
+
+## 6. Appendix: alle 329 edges geclassificeerd
 
 Gegenereerd met (run vanaf de repo-root):
 
@@ -212,11 +234,7 @@ node docs/onderhoudbaarheid/1326/components-engine-edges-analyse.mjs --markdown
 
 Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` = callable als callback-argument meegegeven (bv. `Array.filter`), geverifieerd puur · `aanroep-read` = aanroep met alleen ambient reads (`read:browser-settings:…`/`read:clock:…`; geen pure compute, §4.5) · `new-puur` = constructor met pure ctor · `const-ref` = constante gerefereerd · `ref-fn` = functie/class als waarde-referentie · `type-only` = alléén type-positie (compile-erased; telt niet mee in de runtime-edges) · `EFFECT`/`EFFECT-callback` = call/new/callback met side effects (incl. via alias-opgeloste fallback, bv. de auto-fit-timer). `call@regel`/`new@regel`/`callback@regel`/`ref@regel`/`type@regel` = gebruik in het componentbestand; `read: …` = ambient reads binnen het engine-symbol. Een `#n`-suffix (`call@90#2`) is de n-de occurrence van dezelfde binding op dezelfde regel — de occurrence-id zit in de baseline-sleutel (§5), het regelnummer blijft in de diagnostic.
 
-### src/components/backstage/Backstage.tsx
-- L24 → engine/scheduler/CPMSolver#* — ref-fn
-
 ### src/components/canvas/contextMenuScope.ts
-- L1 → engine/taskMutationRules#* — ref-fn
 - L6 → engine/taskMilestoneTransition#hasMilestoneBlockingAssignments — aanroep-puur  (call@46)
 - L6 → engine/taskMilestoneTransition#milestoneRefusal — aanroep-puur  (call@44)
 - L6 → engine/taskMilestoneTransition#taskMilestoneTransition — aanroep-puur  (call@55)
@@ -236,31 +254,15 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L68 → engine/taskGrid/scrollExtent#OVERLAY_SCROLLBAR_SIZE — const-ref  (ref@893,924)
 
 ### src/components/canvas/ganttRenderOptions.ts
-- L5 → engine/scheduler/CPMSolver#* — ref-fn
-- L6 → engine/scheduler/ResourceLoad#* — ref-fn
-- L7 → engine/renderer/timeAxis#* — ref-fn
-- L8 → engine/renderer/GanttRenderer#* — ref-fn
-- L9 → engine/renderer/HistogramRenderer#* — ref-fn
 - L10 → engine/renderer/workdayAxis#resolveGanttAxis — aanroep-puur  (call@31)
 - L11 → engine/scheduler/CalendarEngine#CalendarEngine — new-puur  (new@30)
 - L14 → engine/scheduler/drivingInfo#knownDrivingSequenceIds — aanroep-puur  (call@146)
 - L15 → engine/scheduler/capacityTolerance#exceedsCapacity — aanroep-puur  (call@122)
 
-### src/components/canvas/GanttWorkspace.tsx
-- L22 → engine/renderer/HistogramRenderer#* — ref-fn
-
-### src/components/canvas/hooks/ganttCoordinatorTypes.ts (hook)
-- L8 → engine/renderer/GanttRenderer#* — ref-fn
-- L9 → engine/renderer/HistogramRenderer#* — ref-fn
-- L14 → engine/renderer/timeAxis#* — ref-fn
-- L15 → engine/view/visibleRows#* — ref-fn
-- L28 → engine/scheduler/splitEdit#* — ref-fn
-
 ### src/components/canvas/hooks/timelineSnap.ts (hook)
 - L1 → engine/renderer/timelineTiers#MAX_DAY_ZOOM — const-ref  (ref@10)
 - L1 → engine/renderer/timelineTiers#pickTiers — aanroep-puur  (call@11)
 - L1 → engine/renderer/timelineTiers#TIER_CONFIG — const-ref  (ref@12)
-- L3 → engine/renderer/timeAxis#* — ref-fn
 - L4 → engine/scheduler/CalendarEngine#CalendarEngine — type-only  (type@23,29,30)
 - L5 → engine/renderer/barDragMath#shiftByDisplayedColumns — aanroep-puur  (call@35)
 - L6 → engine/calendar/workdayRules#workdayOfInstant — aanroep-puur  (call@24 call@34 call@56 call@61 call@75 call@116)
@@ -288,7 +290,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L15 → engine/scheduler/splitEdit#splitUnitMinutes — aanroep-puur  (call@196 call@203)
 - L15 → engine/scheduler/splitEdit#toSplitPieces — aanroep-puur  (call@89)
 - L15 → engine/scheduler/splitEdit#workAxisMinutesBetween — aanroep-puur  (call@483 call@484)
-- L19 → engine/renderer/timeAxis#* — ref-fn
 - L25 → engine/startEditConstraint#constraintBlockingStart — aanroep-puur  (call@226 call@261)
 - L25 → engine/startEditConstraint#constraintForDraggedStart — aanroep-puur  (call@309)
 
@@ -298,9 +299,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 
 ### src/components/canvas/hooks/useDependencyDraw.ts (hook)
 - L2 → engine/renderer/GanttRenderer#GanttRenderer — type-only  (type@18)
-
-### src/components/canvas/hooks/useGanttHistogramInteraction.ts (hook)
-- L3 → engine/renderer/HistogramRenderer#* — ref-fn
 
 ### src/components/canvas/hooks/useGanttHistogramPickerScroll.ts (hook)
 - L2 → engine/renderer/HistogramRenderer#histogramLayout — aanroep-puur  (call@45)
@@ -312,7 +310,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 ### src/components/canvas/hooks/useGanttPointerCoordinator.ts (hook)
 - L9 → engine/scheduler/splitEdit#canSplitTask — aanroep-puur  (call@144)
 - L10 → engine/scheduler/relationRules#isSummaryTask — aanroep-puur  (call@144)
-- L14 → engine/renderer/GanttRenderer#* — ref-fn
 
 ### src/components/canvas/hooks/useGanttRendererHost.ts (hook)
 - L2 → engine/renderer/GanttRenderer#GanttRenderer — new-puur  (new@23 type@35,37)
@@ -326,8 +323,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 
 ### src/components/canvas/hooks/useSplitGesture.ts (hook)
 - L3 → engine/scheduler/CalendarEngine#CalendarEngine — new-puur  (new@99 type@46,55,110)
-- L4 → engine/renderer/GanttRenderer#* — ref-fn
-- L5 → engine/renderer/timeAxis#* — ref-fn
 - L8 → engine/scheduler/duration#durationMinutesOf — aanroep-puur  (call@104)
 - L8 → engine/scheduler/duration#taskDurationUnit — aanroep-puur  (call@100)
 - L9 → engine/scheduler/splitEdit#completedWorkMinutes — aanroep-puur  (call@138)
@@ -372,7 +367,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L8 → engine/scheduler/resolveCalendar#resolveCalendar — aanroep-puur  (call@64)
 - L10 → engine/scheduler/ResourceLoad#contourLookup — aanroep-puur  (call@66)
 - L12 → engine/scheduler/conventions/registry#effectiveSchedulingOptions — aanroep-puur  (call@67)
-- L13 → engine/contour/contourEngine#* — ref-fn
 - L14 → engine/contour/contourEdit#EDITABLE_CONTOUR_SHAPES — const-ref  (ref@210)
 - L14 → engine/contour/contourEdit#shapeSlotWork — aanroep-puur  (call@135)
 - L15 → engine/contour/contourDays#contourDayModel — aanroep-puur  (call@67)
@@ -390,14 +384,10 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L18 → engine/contour/contourPhases#splitPhase — aanroep-puur  (call@150)
 
 ### src/components/dialogs/ContourPhaseStrip.tsx
-- L2 → engine/contour/contourPhases#* — ref-fn
 - L3 → engine/contour/contourPhases#movePhaseBoundary — aanroep-puur  (call@48)
 - L3 → engine/contour/contourPhases#phaseStartDay — aanroep-puur  (call@62)
 - L3 → engine/contour/contourPhases#phasesTotalDays — aanroep-puur  (call@24)
 - L3 → engine/contour/contourPhases#setPhaseUnits — aanroep-puur  (call@52)
-
-### src/components/dialogs/DependentAnchorWarningDialog.tsx
-- L5 → engine/dependentProjects#* — ref-fn
 
 ### src/components/dialogs/ExternalLinkDialog.tsx
 - L6 → engine/externalLinks#externalSourceSide — aanroep-puur  (call@227 call@228)
@@ -420,9 +410,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L14 → engine/view/layoutPresets#pickLayoutParts — aanroep-puur  (call@128)
 - L19 → engine/taskGrid/preferences#taskGridSurfaceForRibbonTab — aanroep-puur  (call@66)
 
-### src/components/dialogs/LevelingDialog.tsx
-- L7 → engine/scheduler/ResourceLeveler#* — ref-fn
-
 ### src/components/dialogs/LevelingPreviewTable.tsx
 - L4 → engine/taskGrid/virtualization#computeVirtualWindow — aanroep-puur  (call@36)
 
@@ -431,12 +418,8 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L7 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-read  (call@35 read: read:clock:new Date())
 
 ### src/components/dialogs/TaskDialog.tsx
-- L13 → engine/progressEntry#* — ref-fn
 - L19 → engine/taskMilestoneTransition#hasMilestoneBlockingAssignments — aanroep-puur  (call@187)
 - L19 → engine/taskMilestoneTransition#milestoneRefusal — aanroep-puur  (call@185)
-
-### src/components/layout/recordedDatesNoticeText.ts
-- L1 → engine/scheduler/recordedDates#* — ref-fn
 
 ### src/components/layout/Ribbon/ribbonConfig.tsx
 - L8 → engine/view/visibleRows#isTreeMode — aanroep-puur  (call@92 call@388 call@397)
@@ -455,17 +438,11 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L4 → engine/view/visibleRows#isTreeMode — aanroep-puur  (call@13)
 
 ### src/components/panels/hooks/useTableRowDrag.ts (hook)
-- L16 → engine/view/visibleRows#* — ref-fn
 - L18 → engine/view/dropTarget#resolveDropTarget — aanroep-puur  (call@134 call@142)
 - L19 → engine/taskGrid/rowDragIntent#shouldPromoteToRowDrag — aanroep-puur  (call@160)
 
 ### src/components/panels/MilestoneReport.tsx
 - L5 → engine/calendar/workdayRules#constraintDateSide — aanroep-puur  (call@39)
-- L7 → engine/scheduler/CPMSolver#* — ref-fn
-
-### src/components/panels/ReportPanel.tsx
-- L27 → engine/variance#* — ref-fn
-- L30 → engine/scheduler/CPMSolver#* — ref-fn
 
 ### src/components/panels/reports/ReportingPeriodField.tsx
 - L8 → engine/reports#REPORTING_PERIOD_PRESETS — const-ref  (ref@63)
@@ -474,19 +451,8 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L8 → engine/reports#referenceDayOf — aanroep-puur  (call@25)
 - L8 → engine/reports#resolveReportingPeriod — aanroep-puur  (call@26)
 
-### src/components/panels/reports/TableReportOptionsBlock.tsx
-- L8 → engine/reports#* — ref-fn
-
-### src/components/panels/reports/tableReportScope.ts
-- L2 → engine/reports/reportTaskScope#* — ref-fn
-
-### src/components/panels/reports/useResourceGanttLabels.ts
-- L4 → engine/contour/curveState#* — ref-fn
-
 ### src/components/panels/reports/useTableReportSpec.tsx
-- L11 → engine/reports#* — ref-fn
 - L13 → engine/scheduler/solveInput#solveOptionsFor — aanroep-puur  (call@83)
-- L21 → engine/calendar/workdayRules#* — ref-fn
 - L24 → engine/reports#makeTaskDateLabeler — aanroep-puur  (call@603)
 - L24 → engine/reports#DCMA_DAYS — const-ref  (ref@446)
 - L24 → engine/reports#computeLookAhead — aanroep-puur  (call@165)
@@ -500,12 +466,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L24 → engine/reports#narrowReportContext — aanroep-puur  (call@617)
 - L24 → engine/reports#scopedActivityCounts — aanroep-puur  (call@148)
 
-### src/components/panels/reports/useTableReportTaskScope.ts
-- L4 → engine/view/filterEval#* — ref-fn
-
-### src/components/panels/reportStudio/ColumnsEditor.tsx
-- L5 → engine/taskGrid/taskGridAdapter#* — ref-fn
-
 ### src/components/panels/reportStudio/GanttReportStudio.tsx
 - L42 → engine/reports/layoutReport#computeLayoutReportRows — aanroep-puur  (call@237)
 - L42 → engine/reports/layoutReport#groupIsMultiBand — aanroep-puur  (call@249)
@@ -513,7 +473,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L43 → engine/reports/reportPeriodRows#leavesOutsidePeriod — aanroep-puur  (call@271)
 - L43 → engine/reports/reportPeriodRows#taskInPeriod — aanroep-puur  (call@254)
 - L43 → engine/reports/reportPeriodRows#treeRowsInPeriod — aanroep-puur  (call@269)
-- L44 → engine/reports/reportingPeriod#* — ref-fn
 - L45 → engine/view/visibleRows#computeViewRows — aanroep-puur  (call@265)
 - L47 → engine/view/filterEval#evaluate — aanroep-puur  (call@260 call@267)
 - L49 → engine/view/layoutPresets#isFilterOnlyLayout — aanroep-puur  (call@637)
@@ -525,10 +484,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 ### src/components/panels/reportStudio/reportLayouts.ts
 - L1 → engine/view/layoutPresets#RESOURCE_DIAGRAM_LAYOUT_ID — const-ref  (ref@11)
 - L2 → engine/reports/layoutReport#groupIsMultiBand — aanroep-puur  (call@40)
-
-### src/components/panels/reportStudio/studioRowSource.ts
-- L1 → engine/view/visibleRows#* — ref-fn
-- L2 → engine/reports#* — ref-fn
 
 ### src/components/panels/reportStudio/useReportColumnDomain.ts
 - L4 → engine/taskGrid/taskGridAdapter#createTaskGridAdapterDomain — aanroep-puur  (call@51)
@@ -552,9 +507,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L7 → engine/renderer/resourcePalette#ensureThemeVisible — aanroep-puur  (call@38)
 - L7 → engine/renderer/resourcePalette#resourceDisplayColor — aanroep-puur  (call@38)
 
-### src/components/panels/ScheduleShiftPanel.tsx
-- L8 → engine/scheduler/shiftExplanation#* — ref-fn
-
 ### src/components/panels/VarianceReport.tsx
 - L4 → engine/scheduler/CalendarEngine#CalendarEngine — new-puur  (new@19)
 - L5 → engine/variance#computeVariance — aanroep-puur  (call@21)
@@ -568,7 +520,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 
 ### src/components/settings/ProjectInfoPanelContent.tsx
 - L19 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-read  (call@198 read: read:clock:new Date())
-- L20 → engine/calendar/holidays#* — ref-fn
 
 ### src/components/settings/SchedulingProfileSection.tsx
 - L7 → engine/scheduler/conventions/registry#BUILT_IN_PROFILE_IDS — const-ref  (ref@120)
@@ -620,7 +571,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L47 → engine/taskGrid/clipboard#copyTaskGridSelection — aanroep-puur  (call@1299)
 - L47 → engine/taskGrid/clipboard#planTaskGridClear — aanroep-puur  (call@813)
 - L47 → engine/taskGrid/clipboard#planTaskGridPaste — aanroep-puur  (call@1314)
-- L53 → engine/taskGrid/navigation#* — ref-fn
 - L54 → engine/view/visibleRows#isTreeMode — aanroep-puur  (call@887 call@947 call@1429)
 - L56 → engine/scheduler/CalendarEngine#CalendarEngine — new-puur  (new@426)
 - L57 → engine/variance#signedWorkDaysBetween — aanroep-puur  (call@461)
@@ -639,10 +589,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L4 → engine/taskGrid/cellTitle#GRID_CLIP_ATTRIBUTE — const-ref  (ref@101)
 - L4 → engine/taskGrid/cellTitle#isGridCellTruncated — aanroep-puur  (call@46)
 - L4 → engine/taskGrid/cellTitle#resolveGridCellTitle — aanroep-puur  (call@48)
-- L5 → engine/taskGrid/selection#* — ref-fn
-
-### src/components/task-grid/GridEditorHost.tsx
-- L2 → engine/taskGrid/selection#* — ref-fn
 
 ### src/components/task-grid/RelationCellEditor.tsx
 - L21 → engine/taskGrid/relationFormat#externalAnchorSideIsCompatible — aanroep-puur  (call@428)
@@ -651,20 +597,15 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L27 → engine/taskGrid/relationCell#normalizeRelationTokenSources — aanroep-puur  (call@348 call@353 call@366)
 - L27 → engine/taskGrid/relationCell#RELATION_WARNING_KEYS — const-ref  (ref@64)
 - L27 → engine/taskGrid/relationCell#relationTaskOptions — aanroep-puur  (call@305 type@357)
-- L35 → engine/taskGrid/relationPlan#* — ref-fn
 - L39 → engine/externalLinks#externalAnchorProvenance — aanroep-puur  (call@96 type@91)
 
 ### src/components/task-grid/TaskCellEditor.tsx
-- L3 → engine/taskGrid/selection#* — ref-fn
-- L4 → engine/taskGrid/taskGridAdapter#* — ref-fn
-- L8 → engine/taskGrid/relationIndex#* — ref-fn
 - L9 → engine/taskGrid/relationCell#buildRelationCellItems — aanroep-puur  (call@175)
 - L10 → engine/taskGrid/editors#formatGridDate — aanroep-puur  (call@266)
 - L10 → engine/taskGrid/editors#formatGridDateTime — aanroep-puur  (call@265)
 - L10 → engine/taskGrid/editors#opensListEditor — aanroep-puur  (call@140)
 - L10 → engine/taskGrid/editors#parseGridDate — aanroep-puur  (call@156)
 - L10 → engine/taskGrid/editors#parseGridDateTime — aanroep-puur  (call@157)
-- L17 → engine/taskGrid/relationPlan#* — ref-fn
 
 ### src/components/task-grid/TaskGrid.tsx
 - L2 → engine/taskGrid/preferences#addTaskGridColumn — aanroep-puur  (call@254)
@@ -677,9 +618,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L2 → engine/taskGrid/preferences#setTaskGridColumnPinned — aanroep-puur  (call@201)
 - L18 → engine/taskGrid/autoFitScheduler#startAutoFitScheduler — EFFECT  (call@141)
 - L22 → engine/taskGrid/scrollExtent#TASK_GRID_CHOOSER_STRIP — const-ref  (ref@181)
-
-### src/components/task-grid/taskGridContext.ts
-- L2 → engine/taskGrid/selection#* — ref-fn
 
 ### src/components/task-sections/TaskAssignmentsSection.tsx
 - L12 → engine/contour/curveState#assignmentCurveState — aanroep-puur  (call@163)
@@ -720,9 +658,6 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L5 → engine/taskMilestoneTransition#hasMilestoneBlockingAssignments — aanroep-puur  (call@14)
 - L5 → engine/taskMilestoneTransition#milestoneRefusal — aanroep-puur  (call@26)
 - L5 → engine/taskMilestoneTransition#taskMilestoneTransition — aanroep-puur  (call@32)
-
-### src/components/task-sections/TaskProgressFields.tsx
-- L6 → engine/progressEntry#* — ref-fn
 
 ### src/components/task-sections/TaskSplitsSection.tsx
 - L6 → engine/scheduler/duration#durationMinutesOf — aanroep-puur  (call@95)
