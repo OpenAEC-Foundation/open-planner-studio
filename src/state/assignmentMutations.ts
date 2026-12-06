@@ -1,6 +1,7 @@
 import type { Task, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 import {
-  clearCostResourceFields, COST_RESOURCE_CLEARED_FIELDS, contourSiblings, costResourceIds, isCostResource, isValidCostAmount, isValidUnits, type Resource, type ResourceAssignment,
+  clearCostResourceFields, COST_RESOURCE_CLEARED_FIELDS, contourSiblings, costResourceIds, isCostResource, isValidCostAmount, isValidUnits,
+  resourceIdsInOrder, type Resource, type ResourceAssignment,
 } from '@/types/resource';
 import { contourIndexForAssignment } from '@/engine/contour/contourEngine';
 import { nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
@@ -169,17 +170,25 @@ export function purgeResource(s: AssignmentState, id: string, crewKey: 'unset' |
   return out.build();
 }
 
-export function pruneTaskResourceRef(s: AssignmentState, taskId: string, resourceId: string): void {
-  if (s.assignments.some(a => a.taskId === taskId && a.resourceId === resourceId)) return;
-  const task = s.tasks.find(t => t.id === taskId);
-  const idx = task?.resourceIds.indexOf(resourceId) ?? -1;
-  if (task && idx >= 0) task.resourceIds.splice(idx, 1);
+function syncResourceIds(s: AssignmentState, task: Task): void {
+  task.resourceIds = resourceIdsInOrder(s.assignments.filter(a => a.taskId === task.id));
+}
+
+function joinTaskList(s: AssignmentState, assignment: ResourceAssignment, taskId: string): void {
+  const from = s.assignments.indexOf(assignment);
+  let last = -1;
+  for (let i = s.assignments.length - 1; i >= 0 && last < 0; i--) {
+    if (i !== from && s.assignments[i].taskId === taskId) last = i;
+  }
+  if (from < 0 || last < 0 || last === from - 1) return;
+  const [moved] = s.assignments.splice(from, 1);
+  s.assignments.splice(last < from ? last + 1 : last, 0, moved);
 }
 
 export function insertAssignment(s: AssignmentState, task: Task, assignment: ResourceAssignment): AssignmentChangeOutcome {
   const capture = captureAssignmentTask(s, task);
   s.assignments.push(assignment);
-  if (!task.resourceIds.includes(assignment.resourceId)) task.resourceIds.push(assignment.resourceId);
+  syncResourceIds(s, task);
   const out = new OutcomeBuilder();
   out.settled(s, capture, settleAssignmentAdded(task, s.assignments, capture.triangle, assignment).durationChanged);
   if (!isCostAssignment(s, assignment)) out.invalidate(task);
@@ -192,7 +201,7 @@ export function removeAssignment(s: AssignmentState, removed: ResourceAssignment
   s.assignments = s.assignments.filter(a => a.id !== removed.id);
   const out = new OutcomeBuilder();
   if (capture) out.settled(s, capture, settleAssignmentRemoved(capture.task, s.assignments, capture.triangle, removed.id).durationChanged);
-  pruneTaskResourceRef(s, removed.taskId, removed.resourceId);
+  if (task) syncResourceIds(s, task);
   if (task && !isCostAssignment(s, removed)) out.invalidate(task);
   return out.build();
 }
@@ -202,12 +211,13 @@ export function relocateAssignment(s: AssignmentState, assignment: ResourceAssig
   const oldTask = s.tasks.find(t => t.id === oldTaskId);
   const oldCapture = oldTask ? captureAssignmentTask(s, oldTask) : null;
   const newCapture = captureAssignmentTask(s, newTask);
+  joinTaskList(s, assignment, newTask.id);
   assignment.taskId = newTask.id;
   const out = new OutcomeBuilder();
   if (oldCapture) out.settled(s, oldCapture, settleAssignmentRemoved(oldCapture.task, s.assignments, oldCapture.triangle, assignment.id).durationChanged);
   out.settled(s, newCapture, settleAssignmentAdded(newTask, s.assignments, newCapture.triangle, assignment).durationChanged);
-  pruneTaskResourceRef(s, oldTaskId, assignment.resourceId);
-  if (!newTask.resourceIds.includes(assignment.resourceId)) newTask.resourceIds.push(assignment.resourceId);
+  if (oldTask) syncResourceIds(s, oldTask);
+  syncResourceIds(s, newTask);
   if (!isCostAssignment(s, assignment)) {
     if (oldTask) out.invalidate(oldTask);
     out.invalidate(newTask);
