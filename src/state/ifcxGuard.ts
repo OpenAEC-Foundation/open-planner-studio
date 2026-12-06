@@ -3,7 +3,7 @@ import type { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FILE_FILTERS } from '@/services/formatRegistry';
 import { ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { isIfcxName } from '@/utils/filePath';
-import type { DocumentFileFormat } from './documentContract';
+import type { DocumentFileFormat } from './documentContractTypes';
 import type { IFCWriteInput } from './ifcSaveInput';
 import { refusalNotice } from './refusalNotice';
 import type { NotificationDetailLine, NotifyInput } from './slices/types';

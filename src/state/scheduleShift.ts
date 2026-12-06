@@ -1,7 +1,7 @@
 import type { AppState } from './appStore';
 import { DOCUMENT_FIELDS } from './documentContract';
 import type { Snapshot } from './snapshot';
-import type { NotifyInput } from './slices/types';
+import type { NotifyInput, UIState } from './slices/types';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import type { ShiftBasis, ShiftReport } from '@/engine/scheduler/shiftExplanation';
 
@@ -85,4 +85,12 @@ export function openScheduleShiftPanel(store: AppState): void {
     showScheduleShiftPanel: true,
     ...(tab === 'ifc' || tab === 'report' || tab === 'file' ? { activeRibbonTab: 'start' as const } : {}),
   });
+}
+
+export function clearScheduleShift(s: { scheduleShift: ScheduleShift | null }): void {
+  s.scheduleShift = null;
+}
+
+export function dismissScheduleShiftNotification(s: { ui: Pick<UIState, 'notifications'> }): void {
+  s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
 }

@@ -54,7 +54,7 @@ type CompactMergeWrite = { readonly bytes: Uint8Array; readonly sha256: string; 
   readonly literalCalendarIds: readonly string[]; readonly recoveryPlan?: PreparedIfcWrite['recoveryPlan']; readonly candidate?: RenameIndex };
 
 export type IfcSaveResult =
-  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
+  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[] }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite; readonly candidate?: RenameIndex }
   | (CompactMergeWrite & ({ readonly kind: 'merge-rename' } | { readonly kind: 'merge-task-time' }))
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
@@ -86,8 +86,7 @@ interface IfcSaveWireError {
 export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
   const output = await computeIfcOutputHere(job);
   if (!output.prepared) {
-    const writer = { kind: 'writer', bytes: new TextEncoder().encode(output.content), literalCalendarIds: output.literalCalendarIds } as const;
-    return job.kind === 'writer' && job.hashBytes ? { ...writer, sha256: await precomputeSha256(writer.bytes) } : writer;
+    return { kind: 'writer', bytes: new TextEncoder().encode(output.content), literalCalendarIds: output.literalCalendarIds };
   }
   if (job.kind === 'merge' && output.prepared.source === job.source) {
     return { kind: 'merge-unchanged', literalCalendarIds: output.prepared.literalCalendarIds };
@@ -328,7 +327,7 @@ function recoveryPlanFits(value: unknown, length: number): boolean {
 export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveResult {
   if (!isRecord(result)) return false;
   if (result.kind === 'writer') return job.kind === 'writer' && result.bytes instanceof Uint8Array && isStringList(result.literalCalendarIds)
-    && (job.hashBytes ? typeof result.sha256 === 'string' : result.sha256 === undefined);
+    && result.sha256 === undefined;
   if (job.kind !== 'merge') return false;
   if (result.kind === 'merge-rename' || result.kind === 'merge-task-time') return job.checkRename === true && result.bytes instanceof Uint8Array
     && typeof result.sha256 === 'string' && /^[a-f0-9]{64}$/.test(result.sha256) && isStringList(result.literalCalendarIds)
@@ -341,6 +340,8 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && source.bytes === bytes && source.sha256 === sha256 && typeof source.schemaName === 'string'
     && source.chunkStarts instanceof Uint32Array && source.chunkIds instanceof Int32Array && source.classes instanceof Uint8Array
     && isRecord(source.stepIds) && Array.isArray(source.foreignMembers) && isElementLinkMap(source.elementLinks)
+    && (source.planningRepairRecords === undefined || (Array.isArray(source.planningRepairRecords)
+      && source.planningRepairRecords.every(record => Number.isSafeInteger(record))))
     && (source.foreign === true ? isSourceSlots(source.sourceSlots) : source.sourceSlots === undefined)
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
@@ -363,7 +364,7 @@ export function wireErrorFits(error: unknown): error is IfcSaveWireError {
 }
 
 export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOutput {
-  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds, result.sha256);
+  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds);
   if (job.kind !== 'merge') throw new Error('Opslagworker: een merge-antwoord op een writer-verzoek.');
   if (result.kind === 'merge-unchanged') {
     const { source } = job;
@@ -385,7 +386,7 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
   return { prepared: result.prepared, literalCalendarIds: result.prepared.literalCalendarIds };
 }
 
-export function writerOutput(bytes: Uint8Array, literalCalendarIds: readonly string[], sha256: string | undefined): Extract<IfcOutput, { readonly content: string }> {
+export function writerOutput(bytes: Uint8Array, literalCalendarIds: readonly string[], sha256?: string): Extract<IfcOutput, { readonly content: string }> {
   let content: string | undefined;
   return { bytes, literalCalendarIds, ...(sha256 === undefined ? {} : { sha256 }), get content() { return content ??= new TextDecoder().decode(bytes); } };
 }

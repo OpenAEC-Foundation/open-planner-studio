@@ -509,7 +509,8 @@ function compareSelection(label: string, s: Scanned, read: ImportResult): void {
   const sel = s.cls.selection;
   const idx = s.index;
   const g = read.ifcGlobalIds ?? {};
-  const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v).sort();
+  const repairedFrom = new Map((read.ifcPlanningRepairs ?? []).flatMap(r => r.kind === 'globalId' ? [[r.to, r.from] as const] : []));
+  const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => repairedFrom.get(v) ?? v).sort();
   const own = (xs: readonly number[]) => xs.map(i => idx.globalId(i) ?? '').filter(x => x !== '').sort();
   const got = {
     taken: read.tasks.length, taakGuids: guids('task:'), resources: read.resources.length, resourceGuids: guids('res:'),

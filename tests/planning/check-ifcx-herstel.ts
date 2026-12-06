@@ -25,6 +25,7 @@ import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { createTickQueue } from '@/services/asyncUtil';
 import { saveFeatureFlags } from '@/utils/settingsStore';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   const { createAppStoreContext } = await loadStore();
@@ -50,8 +51,10 @@ async function main(): Promise<void> {
     return store;
   }
   type Store = ReturnType<typeof app>;
-  const open = (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) =>
-    s.getState().openOpenedFile({ ref, name: basename(path), content: '', bytes: new Uint8Array(readFileSync(path)) });
+  const open = async (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) => {
+    await s.getState().openOpenedFile({ ref, name: basename(path), content: '', bytes: new Uint8Array(readFileSync(path)) });
+    await settledAfterOpen(s);
+  };
   const save = (s: Store) => s.getState().saveFileForDocument(s.getState().activeDocumentId);
   const auto = (s: Store) => createFileAutoSaveController({ getState: s.getState, enabled: () => true,
     compute: worker.compute, classifyIfcx: worker.classifyIfcx }).flush();

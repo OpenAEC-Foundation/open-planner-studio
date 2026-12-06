@@ -6,15 +6,17 @@ import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { MS_PER_DAY, parseInstant } from '@/utils/dateUtils';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
-import type { ElementLink } from '../foreign/elementLinks';
+import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ALL_RECORDED_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
 import { emptyTask, derivedTaskStatus, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
 import { childrenInPlace } from './childOrder';
 import { taskWindow } from './dateProjection';
 import { PlanningIdentities, supplied } from './foreignPlanningObjects';
-import type { SourceNode } from './foreignPlanningSource';
+import { invalidField, type SourceNode } from './foreignPlanningSource';
 import { ATTRIBUTE } from './profile';
 import { hourDurationIsDerived } from './projection';
+import type { IfcPlanningRepair } from '../planningRepairs';
+import { resolveAcyclicParents } from '../acyclicParents';
 
 function readTask(node: SourceNode, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.activity)!;
@@ -95,14 +97,36 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
 
 export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectCalendar: WorkCalendar, calendars: WorkCalendar[]) {
   const rows = nodes.map(node => readTask(node, ids));
+  const taskById = new Map(rows.map(({ task }) => [task.id, task]));
+  const taskIdAt = new Map(rows.map(({ node, task }) => [node.path, task.id]));
+  let repairs: IfcPlanningRepair[] | undefined;
+  let alternateParents: Map<string, string[]> | undefined;
   const groups = new Map<string | null, typeof rows>();
   for (const row of rows) {
-    const { task, node, target } = row;
+    const { task, node, target, shared, ops } = row;
+    if (typeof shared.parent === 'string' && typeof ops?.parent === 'string' && shared.parent !== ops.parent) {
+      const other = taskIdAt.get(ops.parent);
+      if (other !== undefined) (alternateParents ??= new Map()).set(task.id, [other]);
+    }
     if (target.parentPath !== undefined) task.parentId = ids.reference('task', target.parentPath, node, ATTRIBUTE.activity, 'parent');
     if (target.calendarPath !== undefined) task.calendarId = ids.reference('calendar', target.calendarPath, node, ATTRIBUTE.activity, 'calendar');
+  }
+  const resolvedParents = resolveAcyclicParents(taskById, alternateParents);
+  if (!resolvedParents) invalidField({ attribute: ATTRIBUTE.activity, field: 'parent' },
+    'De IFCX-taakboom bevat een cyclus zonder bruikbare andere ouder');
+  for (const row of rows) {
+    const { task } = row;
+    if (resolvedParents.has(task.id)) task.parentId = resolvedParents.get(task.id)!;
     const group = groups.get(task.parentId);
     if (group) group.push(row);
     else groups.set(task.parentId, [row]);
+  }
+  if (alternateParents) {
+    for (const { task } of rows) {
+      if (!alternateParents.has(task.id)) continue;
+      const parent = taskById.get(task.parentId!)!;
+      (repairs ??= []).push({ kind: 'parent', task: task.name || task.id, parent: parent.name || parent.id });
+    }
   }
   const ordered = (parent: string | null) => childrenInPlace(groups.get(parent) ?? [], row => row.target.place);
   const roots = ordered(null);
@@ -119,5 +143,5 @@ export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectC
     if (node.links.length) elementLinks.set(task.id, node.links.map(target => ({ direction: 'output', target, found: false })));
     return task.parentId === null ? roots[root++].task : task;
   });
-  return { tasks, elementLinks, recordedFields, convertedToManual };
+  return { tasks, elementLinks, recordedFields, convertedToManual, repairs };
 }
