@@ -180,17 +180,22 @@ naast `RecordedDatesState` in `src/engine/scheduler/recordedDates.ts`;
 `src/services/importTypes.ts` exporteert het alleen nog door (`export type { … }`) en
 `documentTargets.ts` importeert het van de engine-leaf. Na de fix staat
 `documentTargets` niet meer in de SCC; de mega-SCC kromp 208 → 194 (de reviewer mat 198
-vóór deze fix).
+vóór deze fix; de 189 in de tussenmeting daartussen is historisch).
 
 De 9 overlevende 2-cycli op head: `reportCommon⇄reportTaskScope`, `documentData⇄documentContract`,
 `mergeErrors⇄mergeWriter`, `ifcSaveProtocol⇄mergeRenameWorker`, `importTypes⇄xerSourceArchive`,
 `appStore⇄gridTransaction`, `documentContract⇄minuteModel`, `fileSlice⇄exportImport`,
-`fileSlice⇄saveFlow` — de twee saveWorker/merge-paren zijn nieuw ten opzichte van main
-(eerder), de rest mapt op de clusters onder "Resterend".
+`fileSlice⇄saveFlow` — de twee saveWorker/merge-paren en `reportCommon⇄reportTaskScope` zijn
+nieuw ten opzichte van main (eerder); de overige zes mappen op de clusters onder "Resterend".
 
 ## Resterend (gedocumenteerd, expres niet gebroken)
 
-De zes resterende 2-cycli en de 189-mega-SCC delen één inhibitiefactor: **recursieve type-clusters
+Op head `27eae23fa` (eigen her scan met `/tmp/t10b-scc3.mjs`): **2 SCCs > 1** — een mega-SCC van
+**194 modules** plus `reportCommon`/`reportTaskScope` als eigen 2-module-component — en **9 2-cycli**.
+De 189-module-count in de tussenmetingen hierboven is **historisch** (vóór de `RecordedSourceFormat`-fix;
+de mega-SCC kromp toen 208 → 194).
+
+Zes van de negen 2-cycli horen bij de mega-SCC en delen één inhibitiefactor: **recursieve type-clusters
 waarin een type van module A een type van module B nodig heeft en omgekeerd**, zodat elke leaf-tussenlaag
 de cyclus in stand houdt:
 
@@ -207,8 +212,15 @@ de cyclus in stand houdt:
   eries via `slices/types ⇄ appStore ⇄ appStoreFactory ⇄ slices` plus de bridges
    `slices/types → services/{mcp/contracts, ifcSchemaQuestion, …}`.
 4. `fileSlice/{index, saveFlow, exportImport}` (`FileSlice`; met de gecorrigeerde scanner deel van
-   de 189-mega-SCC) — `FileSlice` refereert exportImport-types (`ExportResult`, `ExportOptions`, …)
+   de 194-mega-SCC) — `FileSlice` refereert exportImport-types (`ExportResult`, `ExportOptions`, …)
    en exportImport/saveFlow refereren `FileSlice`; intra-slice, lage urgentie.
+
+De **drie overige** overlevende 2-cycli vallen buiten deze clusters:
+
+- `reportCommon ⇄ reportTaskScope` — eigen 2-module-component (niet in de mega-SCC);
+  twee type-only edges (`ReportTaskScope` ⇄ `ReportContext`).
+- `mergeErrors ⇄ mergeWriter` en `ifcSaveProtocol ⇄ mergeRenameWorker` — de twee
+  save-worker/merge-paren, nieuw ten opzichte van main (round 1).
 
 Aanbeveling voor een volgende batch: de state-hub (`slices/types` als UI-type-hub en `AppState`-compositie)
 is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap (bv. UI-types naar
@@ -219,6 +231,9 @@ is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap
 - SCC-scanner (gecorrigeerd, `/tmp/t10b-scc3.mjs`): tabel hierboven. Findings round 1:
   base `86328cf3d` → 9 SCCs > 1 (208 + 8×2), 35 2-cycli; head `51e633569` → 2 SCCs > 1
   (194 + 1×2), 9 2-cycli, value-SCCs 0 → 0; type-only barrel-imports in scope: 0.
+- Findings round 2: scanner opnieuw gedraaid op head `27eae23fa` — 2 SCCs > 1 (194 + 1×2
+  `reportCommon`/`reportTaskScope`), 9 2-cycli, value-SCCs 0; dit zijn de actuele cijfers
+  in "Resterend" (de 189 aldaar is als historisch gemarkeerd).
 - `flock npm run verify:cycles` — OK, geen circulaire imports in **1189** modules (head `51e633569`).
 - `flock npm run typecheck` — groen (app + tests, round 4, HEAD).
 - Round 1: targeted typecheck van de 15 geraakte bestanden onder flock (tijdelijke tsconfig met
