@@ -375,7 +375,12 @@ planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en
 volgorde en per taak de toewijzingen op volgorde, alle velden, zonder het toewijzings-id dat de lezer opnieuw afleidt; op hun
 werkelijke waarde: een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum). Bij `resources` houden
 de herschreven eigen property sets, hun relaties, ploegnesten en toewijzingsrijen de GlobalId van hun bronrij (de rolkaart
-van het bewijs). Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
+van het bewijs). De bewerking `resources` draagt de volgorde van resources en toewijzingen mee: een nieuwe of verplaatste rij
+reist met de id van haar voorganger in de lijst van de planner (`placed`; de rest blijft op zijn plek, de langste stijgende
+reeks), zodat een toewijzing die `moveAssignment` achter de toewijzingen van haar nieuwe taak zet (#1620) via het bewijs gaat.
+Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCRELASSIGNSTORESOURCE-rijen
+(`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
+bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
 dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of

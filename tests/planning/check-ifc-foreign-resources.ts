@@ -16,7 +16,7 @@ const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
-const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { applyResources, taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedResources } = await import('@/services/ifc/foreign/mergeResourceVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
@@ -39,6 +39,65 @@ const ownedHigh = (index: ReturnType<typeof scanForeignStep>, ownedEnd: number) 
   }
   return high;
 };
+
+{
+  reseed(804);
+  const { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
+  const opened = store.getState().ifcSource!.opened!;
+  const taskIds = opened.tasks.filter(task => !task.childIds.length).map(task => task.id);
+  let state = 0x1560;
+  const pick = (n: number) => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return state % n;
+  };
+  let rounds = 0, singleMoves = 0;
+  for (let round = 0; round < 400; round++) {
+    const list = opened.assignments.slice();
+    const kind = round % 4;
+    let added = 0;
+    if (kind === 0) {
+      const from = pick(list.length), [moved] = list.splice(from, 1);
+      const to = (from + 1 + pick(list.length)) % (list.length + 1);
+      list.splice(to, 0, { ...moved, taskId: taskIds[pick(taskIds.length)] });
+    } else {
+      for (let step = 1 + pick(6); step > 0; step--) {
+        const op = pick(4);
+        if (op === 0 && list.length > 1) list.splice(pick(list.length), 1);
+        else if (op === 1) {
+          const [moved] = list.splice(pick(list.length), 1);
+          list.splice(pick(list.length + 1), 0, moved);
+        } else if (op === 2) {
+          list.splice(pick(list.length + 1), 0, { ...list[pick(list.length)], id: `toets-erbij-${round}-${step}`, taskId: taskIds[pick(taskIds.length)] });
+          added++;
+        } else {
+          const at = pick(list.length);
+          list[at] = { ...list[at], unitsPerDay: 0.25 + pick(8) / 4 };
+        }
+      }
+    }
+    const after = { ...opened, assignments: list };
+    const intent = taskSaveIntent(opened, after);
+    if (JSON.stringify(list) === JSON.stringify(opened.assignments)) {
+      assert.equal(intent, undefined, `ronde ${round}: dezelfde lijst is geen bewerking`);
+      continue;
+    }
+    assert.equal(intent?.kind, 'resources', `ronde ${round}`);
+    if (intent?.kind !== 'resources') throw new Error(`ronde ${round}`);
+    assert.deepEqual(applyResources(opened, intent.edit)?.assignments, list, `ronde ${round}: de volgorde na toepassen is die van de planner`);
+    assert.ok(intent.edit.assignments!.placed.length <= list.length, `ronde ${round}`);
+    if (kind === 0) {
+      assert.equal(intent.edit.assignments!.placed.length, 1, `ronde ${round}: één verplaatste toewijzing geeft één plaatsing`);
+      singleMoves++;
+    }
+    assert.ok(intent.edit.assignments!.added.length === added);
+    rounds++;
+  }
+  assert.ok(rounds > 300 && singleMoves > 50);
+  console.log(`OK resources volgorde: ${rounds} willekeurige bewerkingen van de toewijzingslijst komen in dezelfde volgorde terug, ${singleMoves} keer met één plaatsing`);
+}
 
 for (const scenario of ['resource-tarief', 'resource-eerste-tarief', 'resource-stappen', 'resource-nieuw', 'resource-wissen',
   'toewijzing-tarief', 'toewijzing-nieuw', 'toewijzing-wissen', 'toewijzing-verplaatsen', 'toewijzing-contour', 'toewijzing-uniform'] as const) {
