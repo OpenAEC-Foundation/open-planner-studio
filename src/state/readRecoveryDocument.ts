@@ -16,6 +16,7 @@ import { recoverySnapshotInput, writeRecoverySnapshotParts } from '@/services/re
 import { ifcxMetaFields, readIfcxReferences } from '@/services/recovery/recoveryIfcx';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isTauri } from '@/utils/platform';
+import { supersededSince } from '@/services/ifc/ifcWriter';
 import { createAppStoreContext } from './appStoreFactory';
 import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
 import { prepareLoadedPayload } from './documentActivation';
@@ -48,7 +49,8 @@ export async function recoveryDocumentWithSource(
   }
   const source = await store.getState().ifcSourceOf(store.getState().activeDocumentId);
   if (!source?.foreign || !source.opened) throw new Error('Herstelbron kon niet als volledig IFC worden geopend.');
-  return { ...snapshot, ifcSource: source, sourceRestored: true,
+  const ifcUnreadableJson = supersededSince(store.getState().ifcUnreadableJson, snapshot.ifcUnreadableJson);
+  return { ...snapshot, ...(ifcUnreadableJson ? { ifcUnreadableJson } : {}), ifcSource: source, sourceRestored: true,
     filePath: snapshot.foreignSource?.filePath ?? null,
     fileHandle: null,
     siteFileId: snapshot.foreignSource?.siteFileId ?? null,

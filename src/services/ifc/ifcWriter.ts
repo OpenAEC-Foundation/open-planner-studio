@@ -21,14 +21,17 @@ import {
   taskMinutesForWrite,
 } from '@/services/subdayIo';
 import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
-import type { ImportResult, RecordedSourceFormat } from '@/services/importTypes';
+import type { CarriedOpsJson, ImportResult, RecordedSourceFormat, UnreadableOpsJson } from '@/services/importTypes';
 import type { ForeignSourceRecord } from './foreign/foreignSourceMark';
 import { writeRecoveryMarker } from './ifcRecoveryMarker';
 import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey } from './assignmentKeys';
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { parsedJson } from './jsonMembers';
+import { STRUCTURE_KEYS, stepJsonReading } from './stepJsonMembers';
+import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
@@ -193,6 +196,7 @@ export interface WriterMergeIds {
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
   readonly appSourceId?: number;
+  readonly projectPartyInSettings?: boolean;
   readonly baselineHeads: ReadonlyMap<string, number>;
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
@@ -416,6 +420,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     ifcLiteralCalendarIds = undefined,
     xerSourceArchiveStorage = 'embedded',
     recoveryForeignSource = undefined,
+    ifcUnreadableJson = undefined,
   } = input;
   const keptSpans = merge?.reuseTaskRows?.spans;
   const tasksToNormalize = keptSpans ? sourceTasks.filter(task => !keptSpans.has(task.id)) : sourceTasks;
@@ -593,6 +598,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
+  if (ifcUnreadableJson) writeCarriedJson(ctx, ifcUnreadableJson.flatMap(entry => entry.values), ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
   if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
@@ -637,6 +643,291 @@ function writeXerSourceArchive(
   selector(PROP.XerDocument.SourceProjectId, `IFCTEXT(${ifcStr(sourceProjectId)})`);
   const selectorSet = addLine(ctx, 'pset_xerdocument', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_xerdocument'))},#${ownerHistId},${ifcStr(PSET.XerDocument)},$,(${selectorProps.map(id => `#${id}`).join(',')}))`);
   addLine(ctx, 'rel_xerdocument', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerdocument'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${selectorSet})`);
+}
+
+const CARRIED_OBJECT_LINE = /^#(\d+)=[A-Z0-9_]+\('([^']{22})',/;
+const CARRIED_PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',#\d+,'((?:[^']|'')*)',.*\(([#\d,]*)\)\);$/;
+const CARRIED_REL_LINE = /^#\d+=IFCRELDEFINESBYPROPERTIES\(.*\(([#\d,]*)\),#(\d+)\);$/;
+const CARRIED_PROP_LINE = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('((?:[^']|'')*)',/;
+
+interface CarriedLookup {
+  readonly psets: Map<number, { line: number; name: string; props: number[] }>;
+  readonly psetsOf: Map<number, number[]>;
+  readonly props: Map<number, { line: number; name: string }>;
+  readonly ownerId: (seed: string) => number | undefined;
+}
+
+function carriedLookup(lines: readonly string[], guids: ReadonlyMap<string, string>, projectId: number | undefined): CarriedLookup {
+  const refsOf = (list: string) => list.split(',').filter(Boolean).map(ref => Number(ref.slice(1)));
+  const objectByGuid = new Map<string, number>();
+  const props = new Map<number, { line: number; name: string }>();
+  const psets = new Map<number, { line: number; name: string; props: number[] }>();
+  const psetsOf = new Map<number, number[]>();
+  lines.forEach((line, at) => {
+    const pset = CARRIED_PSET_LINE.exec(line);
+    if (pset) {
+      psets.set(Number(pset[1]), { line: at, name: pset[2].replace(/''/g, "'"), props: refsOf(pset[3]) });
+      return;
+    }
+    const rel = CARRIED_REL_LINE.exec(line);
+    if (rel) {
+      for (const owner of refsOf(rel[1])) psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), Number(rel[2])]);
+      return;
+    }
+    const prop = CARRIED_PROP_LINE.exec(line);
+    if (prop) {
+      props.set(Number(prop[1]), { line: at, name: prop[2].replace(/''/g, "'") });
+      return;
+    }
+    const object = CARRIED_OBJECT_LINE.exec(line);
+    if (object) objectByGuid.set(object[2], Number(object[1]));
+  });
+  const ownerId = (seed: string): number | undefined => {
+    const guid = guids.get(seed);
+    const id = guid === undefined ? undefined : objectByGuid.get(guid);
+    return id ?? (seed.startsWith('proj:') ? projectId : undefined);
+  };
+  return { psets, psetsOf, props, ownerId };
+}
+
+function generatedProp(lookup: CarriedLookup, owner: number, value: CarriedOpsJson): { id: number; line: number; name: string } | undefined {
+  for (const id of lookup.psetsOf.get(owner) ?? []) {
+    const pset = lookup.psets.get(id);
+    if (pset?.name !== value.pset) continue;
+    for (const prop of pset.props) {
+      const found = lookup.props.get(prop);
+      if (found?.name === value.name) return { id: prop, ...found };
+    }
+  }
+  return undefined;
+}
+
+const propArgs = (line: string): string => line.slice(line.indexOf('(') + 1, line.lastIndexOf(')'));
+
+function generatedJsonArgs(input: WriteIFCInput): (value: CarriedOpsJson) => (string | null)[] {
+  const { lines, idMap, issuedGlobalIds } = writeIfcParts({ ...input, ifcUnreadableJson: undefined });
+  const lookup = carriedLookup(lines, issuedGlobalIds, idMap.get('_project'));
+  return value => value.owners.map(seed => {
+    const owner = lookup.ownerId(seed);
+    const prop = owner === undefined ? undefined : generatedProp(lookup, owner, value);
+    return prop ? propArgs(lines[prop.line]) : null;
+  });
+}
+
+export function withRegeneratedJson(input: WriteIFCInput): readonly UnreadableOpsJson[] | undefined {
+  const entries = input.ifcUnreadableJson;
+  if (!entries?.length || entries.every(entry => entry.values.every(value => value.superseded || value.regenerated))) return entries;
+  const generated = generatedJsonArgs(input);
+  return entries.map(entry => ({
+    ...entry,
+    values: entry.values.map(value => (value.superseded || value.regenerated ? value : { ...value, regenerated: generated(value) })),
+  }));
+}
+
+const MEMBERWISE_JSON = new Set([`${PSET.StructureMeta}\u0000${PROP.StructureMeta.structure}`]);
+const TEXT_OPEN = "IFCTEXT('";
+
+function textSpan(args: string): { start: number; end: number } | undefined {
+  const start = args.indexOf(TEXT_OPEN);
+  const end = args.lastIndexOf("')");
+  return start < 0 || end < start + TEXT_OPEN.length ? undefined : { start: start + TEXT_OPEN.length, end };
+}
+
+function writtenJson(args: string): Record<string, unknown> | undefined {
+  const span = textSpan(args);
+  if (!span) return undefined;
+  const parsed = parsedJson(decodeStepText(args.slice(span.start, span.end).replace(/''/g, "'")));
+  return parsed.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value)
+    ? parsed.value as Record<string, unknown> : undefined;
+}
+
+type Memberwise =
+  | { readonly kind: 'kept'; readonly args: string }
+  | { readonly kind: 'replaced' }
+  | { readonly kind: 'unbounded'; readonly released: boolean; readonly companion: string | undefined };
+
+const NO_STRUCTURE: Record<string, unknown> = Object.fromEntries([...STRUCTURE_KEYS].map(key => [key, []]));
+
+function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, now: string | null): Memberwise | undefined {
+  if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return undefined;
+  const record = value.args.join(',');
+  const span = textSpan(record);
+  const before = regenerated ? writtenJson(regenerated) : NO_STRUCTURE, after = now === null ? NO_STRUCTURE : writtenJson(now);
+  if (!span || !before || !after) {
+    const companion = regenerated === now ? undefined : now ?? `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(NO_STRUCTURE)))}),$`;
+    return { kind: 'unbounded', released: false, companion };
+  }
+  const same = (key: string) => JSON.stringify(before[key]) === JSON.stringify(after[key]);
+  const body = record.slice(span.start, span.end);
+  const reading = stepJsonReading(body, STRUCTURE_KEYS);
+  const members = reading.members;
+  if (!members) {
+    const set = new Set([...STRUCTURE_KEYS].filter(key => !same(key) || value.companionKeys?.includes(key)));
+    const companion = set.size === 0 ? undefined
+      : `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(Object.fromEntries([...set].map(key => [key, after[key] ?? []])))))}),$`;
+    return { kind: 'unbounded', released: [...reading.unseen].every(key => set.has(key)), companion };
+  }
+  const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
+  const out: string[] = [];
+  const replaced = new Set<string>();
+  let unreadableKept = false;
+  for (const member of members) {
+    if (!(member.key in after)) {
+      if (member.key in before) continue;
+    } else if (!same(member.key)) {
+      if (!replaced.has(member.key)) out.push(fresh(member.key));
+      replaced.add(member.key);
+      continue;
+    }
+    out.push(member.raw);
+    if (!member.readable && STRUCTURE_KEYS.has(member.key)) unreadableKept = true;
+  }
+  if (!unreadableKept) return { kind: 'replaced' };
+  for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
+  return { kind: 'kept', args: `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}` };
+}
+
+function readByPlanning(value: CarriedOpsJson): boolean {
+  if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return false;
+  const record = value.args.join(',');
+  const span = textSpan(record);
+  return !!span && stepJsonReading(record.slice(span.start, span.end), STRUCTURE_KEYS).unseen.size === 0;
+}
+
+export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | null | undefined): readonly UnreadableOpsJson[] {
+  return (entries ?? []).filter(entry => entry.values.some(value => !readByPlanning(value)));
+}
+
+interface CarriedArgs {
+  readonly args: string;
+  readonly companion: string | undefined;
+}
+
+function carriedArgsFor(value: CarriedOpsJson, at: number, now: string | null): CarriedArgs | undefined {
+  const regenerated = value.regenerated?.[at] ?? null;
+  const original = value.args.join(',');
+  const memberwise = memberwiseCarried(value, regenerated, now);
+  if (memberwise?.kind === 'unbounded') {
+    return regenerated !== now && memberwise.released ? undefined : { args: original, companion: memberwise.companion };
+  }
+  if (regenerated === now) return { args: original, companion: undefined };
+  return memberwise?.kind === 'kept' ? { args: memberwise.args, companion: undefined } : undefined;
+}
+
+export function survivingUnreadableJson(input: WriteIFCInput, keepBaseline = false): readonly UnreadableOpsJson[] | undefined {
+  const entries = input.ifcUnreadableJson;
+  if (!entries?.length) return entries;
+  const generated = generatedJsonArgs(input);
+  let superseded = false;
+  const kept = entries.flatMap(entry => {
+    const values = entry.values.flatMap((value): CarriedOpsJson[] => {
+      if (value.superseded) {
+        if (keepBaseline) return [value];
+        superseded = true;
+        return [];
+      }
+      const now = generated(value);
+      const keep = value.owners.map((_, at) => carriedArgsFor(value, at, now[at]) !== undefined);
+      if (keep.every(Boolean)) return [value];
+      superseded = true;
+      const owners = value.owners.filter((_, at) => keep[at]);
+      const replaced = value.owners.filter((_, at) => !keep[at]);
+      const { regenerated: _regenerated, ...rest } = value;
+      const marker: CarriedOpsJson[] = keepBaseline ? [{ ...rest, owners: replaced, superseded: true }] : [];
+      if (owners.length === 0) return marker;
+      return [{ ...value, owners, ...(value.regenerated ? { regenerated: value.regenerated.filter((_, at) => keep[at]) } : {}) }, ...marker];
+    });
+    if (values.length === 0) return [];
+    return values.length === entry.values.length && values.every((value, at) => value === entry.values[at]) ? [entry]
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  if (!superseded) return entries;
+  return kept.length > 0 ? kept : undefined;
+}
+
+export function withoutSupersededJson(entries: readonly UnreadableOpsJson[]): readonly UnreadableOpsJson[] | null {
+  const kept = entries.flatMap(entry => {
+    const values = entry.values.filter(value => !value.superseded);
+    if (values.length === entry.values.length) return [entry];
+    return values.length === 0 ? []
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  return kept.length > 0 ? kept : null;
+}
+
+export function supersededSince(
+  source: readonly UnreadableOpsJson[] | null | undefined, current: readonly UnreadableOpsJson[] | undefined,
+): readonly UnreadableOpsJson[] | undefined {
+  const at = (value: CarriedOpsJson, seed: string) => `${value.pset}\u0000${value.name}\u0000${seed}`;
+  const carried = new Set((current ?? []).flatMap(entry => entry.values.flatMap(value => value.owners.map(seed => at(value, seed)))));
+  const markers = (source ?? []).flatMap(entry => {
+    const values = entry.values.flatMap((value): CarriedOpsJson[] => {
+      const owners = value.owners.filter(seed => !carried.has(at(value, seed)));
+      if (owners.length === 0) return [];
+      const { regenerated: _regenerated, ...rest } = value;
+      return [{ ...rest, owners, superseded: true }];
+    });
+    return values.length === 0 ? []
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  return markers.length === 0 ? current : [...(current ?? []), ...markers];
+}
+
+function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], ownerHistId: number): void {
+  if (values.length === 0) return;
+  const lookup = carriedLookup(ctx.lines, ctx.guids, ctx.idMap.get('_project'));
+  const { psets, psetsOf } = lookup;
+  const placeIn = (pset: { line: number; props: number[] }, at: number, ids: readonly number[]) => {
+    pset.props.splice(at, 0, ...ids);
+    ctx.lines[pset.line] = ctx.lines[pset.line].replace(/\([#\d,]*\)\);$/, `(${pset.props.map(prop => `#${prop}`).join(',')}));`);
+  };
+  values.forEach((value, k) => {
+    if (value.superseded) return;
+    const record = value.args.join(',');
+    const written = new Map<string, number>();
+    const prop = (args: string, at: number) => {
+      let id = written.get(args);
+      if (id === undefined) {
+        id = addLine(ctx, args === record ? `_carried_json_${k}` : `_carried_json_${k}_${at}`, `IFCPROPERTYSINGLEVALUE(${args})`);
+        written.set(args, id);
+      }
+      return id;
+    };
+    value.owners.forEach((seed, at) => {
+      const owner = lookup.ownerId(seed);
+      if (owner === undefined) return;
+      const generated = generatedProp(lookup, owner, value);
+      const carriedArgs = carriedArgsFor(value, at, generated ? propArgs(ctx.lines[generated.line]) : null);
+      if (carriedArgs === undefined) return;
+      const companion = (): number[] => carriedArgs.companion === undefined ? []
+        : [addLine(ctx, `_carried_json_now_${k}_${at}`, `IFCPROPERTYSINGLEVALUE(${carriedArgs.companion})`)];
+      if (generated) {
+        const line = ctx.lines[generated.line];
+        ctx.lines[generated.line] = `${line.slice(0, line.indexOf('(') + 1)}${carriedArgs.args});`;
+        const pset = (psetsOf.get(owner) ?? []).map(setId => psets.get(setId))
+          .find(entry => entry?.name === value.pset && entry.props.includes(generated.id));
+        const ids = companion();
+        if (pset && ids.length > 0) placeIn(pset, pset.props.indexOf(generated.id) + 1, ids);
+        return;
+      }
+      const id = prop(carriedArgs.args, at);
+      const ids = [id, ...companion()];
+      const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)
+        .filter((entry): entry is readonly [number, { line: number; name: string; props: number[] }] => entry[1]?.name === value.pset);
+      if (named.length > 0) {
+        const [, pset] = named[0];
+        const next = pset.props.findIndex(prop => value.followedBy.includes(lookup.props.get(prop)?.name ?? ''));
+        placeIn(pset, next < 0 ? pset.props.length : next, ids);
+        return;
+      }
+      const setId = addLine(ctx, `_carried_pset_${k}_${seed}`,
+        `IFCPROPERTYSET(${ifcStr(guidOf(ctx, `carried_pset_${seed}_${value.pset}`))},#${ownerHistId},${ifcStr(value.pset)},$,(${ids.map(id => `#${id}`).join(',')}))`);
+      addLine(ctx, `_carried_rel_${k}_${seed}`,
+        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, `carried_rel_${seed}_${value.pset}`))},#${ownerHistId},$,$,(#${owner}),#${setId})`);
+      psets.set(setId, { line: ctx.lines.length - 2, name: value.pset, props: ids });
+      psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), setId]);
+    });
+  });
 }
 
 function writeTaskTypeMeta(
@@ -742,10 +1033,12 @@ function writeStructure(
     projSettingProps.push(addLine(ctx, '_ps_dependentfolder',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.DependentProjectsFolder)},$,IFCTEXT(${ifcStr(project.dependentProjectsFolder)}),$)`));
   }
-  if (ctx.merge?.projectSourceId !== undefined) {
+  if (ctx.merge?.projectSourceId !== undefined || ctx.merge?.projectPartyInSettings) {
     const projectData: [string, string, string][] = [
-      ['_ps_projectname', PROP.ProjectSettings.ProjectName, project.name],
-      ['_ps_projectdescription', PROP.ProjectSettings.ProjectDescription, project.description],
+      ...(ctx.merge?.projectSourceId !== undefined ? [
+        ['_ps_projectname', PROP.ProjectSettings.ProjectName, project.name],
+        ['_ps_projectdescription', PROP.ProjectSettings.ProjectDescription, project.description],
+      ] as [string, string, string][] : []),
       ['_ps_author', PROP.ProjectSettings.Author, project.author],
       ['_ps_organization', PROP.ProjectSettings.Organization, project.company],
     ];
@@ -753,6 +1046,8 @@ function writeStructure(
       projSettingProps.push(addLine(ctx, key,
         `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value ? `IFCTEXT(${ifcStr(value)})` : '$'},$)`));
     }
+    projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
   }
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',

@@ -1,0 +1,217 @@
+import { isStepControl, stepStringEnd } from './stepLexical';
+import { isStepNameChar, isStepSpaceChar } from './stepCharClasses';
+import { indexOfStepDataSection } from './stepDataSection';
+import { encodeStepText } from './ifcPsets';
+import { decodeStepText } from './stepText';
+import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
+
+export type StepTextCoding = 'standaard' | 'ops-0.1' | 'gemengd';
+
+export const readsLiteralText = (coding: StepTextCoding): boolean => coding === 'ops-0.1';
+
+export const listsTextReadings = (coding: StepTextCoding): boolean => coding === 'gemengd';
+
+export function foreignSourceTextCoding(src: StepSource): StepTextCoding {
+  const coding = stepTextCoding(src);
+  return readsLiteralText(coding) ? 'gemengd' : coding;
+}
+
+type StepSource = string | Uint8Array;
+
+const APPLICATION = 'IFCAPPLICATION';
+const OPS_01_HEADER_TAIL = "'Open Planner Studio 0.1','Open Planner Studio','');";
+const OPS_01_ARGS = /^\(\s*#\d+\s*,\s*'0\.1'\s*,\s*'(?:[^']|'')*'\s*,\s*'OPS'\s*\)\s*;/;
+const ARGS_PROBE = 512;
+const QUOTE = 0x27;
+const SLASH = 0x2f;
+const BACKSLASH = 0x5c;
+const STAR = 0x2a;
+const HASH = 0x23;
+const EQUALS = 0x3d;
+const OPEN = 0x28;
+
+const codeAt = (src: StepSource, i: number): number => (typeof src === 'string' ? src.charCodeAt(i) : src[i]);
+
+function find(src: StepSource, word: string, from: number): number {
+  if (typeof src === 'string') return src.indexOf(word, from);
+  const first = word.charCodeAt(0);
+  for (let i = src.indexOf(first, from); i >= 0; i = src.indexOf(first, i + 1)) {
+    let k = 1;
+    while (k < word.length && src[i + k] === word.charCodeAt(k)) k++;
+    if (k === word.length) return i;
+  }
+  return -1;
+}
+
+function slice(src: StepSource, from: number, to: number): string {
+  if (typeof src === 'string') return src.slice(from, to);
+  return String.fromCharCode(...src.subarray(from, Math.min(to, src.length)));
+}
+
+interface ApplicationRecord {
+  readonly at: number;
+  readonly ops01: boolean;
+}
+
+function applicationAt(src: StepSource, at: number): ApplicationRecord | undefined {
+  let i = at - 1;
+  while (i >= 0 && isStepSpaceChar(codeAt(src, i))) i--;
+  if (codeAt(src, i) !== EQUALS) return undefined;
+  i--;
+  while (i >= 0 && isStepSpaceChar(codeAt(src, i))) i--;
+  const digitsEnd = i;
+  while (i >= 0 && codeAt(src, i) >= 0x30 && codeAt(src, i) <= 0x39) i--;
+  if (i === digitsEnd || codeAt(src, i) !== HASH) return undefined;
+  let open = at + APPLICATION.length;
+  if (isStepNameChar(codeAt(src, open))) return undefined;
+  while (isStepSpaceChar(codeAt(src, open))) open++;
+  if (codeAt(src, open) !== OPEN) return undefined;
+  return { at: i, ops01: OPS_01_ARGS.test(slice(src, open, open + ARGS_PROBE)) };
+}
+
+function commentEnd(src: StepSource, at: number): number {
+  for (let i = at + 2; i + 1 < src.length; i++) if (codeAt(src, i) === STAR && codeAt(src, i + 1) === SLASH) return i + 2;
+  return src.length;
+}
+
+function skipGap(src: StepSource, i: number): number {
+  for (;;) {
+    const c = codeAt(src, i);
+    if (isStepSpaceChar(c) || isStepControl(c)) i++;
+    else if (c === SLASH && codeAt(src, i + 1) === STAR) i = commentEnd(src, i);
+    else return i;
+  }
+}
+
+function recordType(src: StepSource, at: number): string | undefined {
+  let i = at + 1;
+  while (codeAt(src, i) >= 0x30 && codeAt(src, i) <= 0x39) i++;
+  if (i === at + 1) return undefined;
+  i = skipGap(src, i);
+  if (codeAt(src, i) !== EQUALS) return undefined;
+  i = skipGap(src, i + 1);
+  if (codeAt(src, i) === OPEN) i = skipGap(src, i + 1);
+  const typeAt = i;
+  while (isStepNameChar(codeAt(src, i))) i++;
+  const type = slice(src, typeAt, i);
+  return codeAt(src, skipGap(src, i)) === OPEN && type ? type.toUpperCase() : undefined;
+}
+
+interface Lexed {
+  readonly applications: ReadonlySet<number>;
+  readonly model: boolean;
+}
+
+function lex(src: StepSource, from: number, literal: boolean): Lexed {
+  const applications = new Set<number>();
+  let model = false;
+  for (let i = from; i < src.length;) {
+    const c = codeAt(src, i);
+    if (c === QUOTE) {
+      const close = stepStringEnd(src, i, literal);
+      i = close < 0 ? src.length : close + 1;
+      continue;
+    }
+    if (c === SLASH && codeAt(src, i + 1) === STAR) {
+      i = commentEnd(src, i);
+      continue;
+    }
+    if (c === HASH) {
+      const type = recordType(src, i);
+      if (type === APPLICATION) applications.add(i);
+      else if (type !== undefined && IFC_BUILDING_MODEL_TYPES.has(type)) model = true;
+    }
+    i++;
+  }
+  return { applications, model };
+}
+
+export function stepTextCoding(src: StepSource): StepTextCoding {
+  const records: ApplicationRecord[] = [];
+  for (let at = find(src, APPLICATION, 0); at >= 0; at = find(src, APPLICATION, at + APPLICATION.length)) {
+    const record = applicationAt(src, at);
+    if (record) records.push(record);
+  }
+  if (!records.some(record => record.ops01)) return 'standaard';
+  const tail = find(src, OPS_01_HEADER_TAIL, 0);
+  const opsHeader = tail >= 0 && tail < records[0].at;
+  const from = opsHeader ? tail + OPS_01_HEADER_TAIL.length : 0;
+  const standard = lex(src, from, false), literal = lex(src, from, true);
+  const applications = records.filter(record => standard.applications.has(record.at) || literal.applications.has(record.at));
+  if (!applications.some(record => record.ops01)) return 'standaard';
+  return opsHeader && applications.length === 1 && !literal.model ? 'ops-0.1' : 'gemengd';
+}
+
+export function standardStepText(text: string): string {
+  const dataAt = indexOfStepDataSection(text, true);
+  if (dataAt < 0) return text;
+  const parts = [text.slice(0, dataAt)];
+  let from = dataAt;
+  for (let i = dataAt; i < text.length;) {
+    const c = text.charCodeAt(i);
+    if (c === SLASH && text.charCodeAt(i + 1) === STAR) {
+      i = commentEnd(text, i);
+    } else if (c === QUOTE) {
+      const close = stepStringEnd(text, i, true);
+      if (close < 0) break;
+      parts.push(text.slice(from, i), `'${encodeStepText(text.slice(i + 1, close).replace(/''/g, "'"))}'`);
+      i = from = close + 1;
+    } else {
+      i++;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts.join('');
+}
+
+export function literalBoundaryText(text: string): string {
+  const dataAt = indexOfStepDataSection(text, true);
+  if (dataAt < 0) return text;
+  const parts: string[] = [];
+  let from = 0;
+  for (let i = dataAt; i < text.length;) {
+    const c = text.charCodeAt(i);
+    if (c === SLASH && text.charCodeAt(i + 1) === STAR) {
+      i = commentEnd(text, i);
+    } else if (c === QUOTE) {
+      const close = stepStringEnd(text, i, true);
+      if (close < 0) break;
+      if (stepStringEnd(text, i) !== close) {
+        parts.push(text.slice(from, i), `'${encodeStepText(decodeStepText(text.slice(i + 1, close).replace(/''/g, "'")))}'`);
+        from = close + 1;
+      }
+      i = close + 1;
+    } else {
+      i++;
+    }
+  }
+  if (from === 0) return text;
+  parts.push(text.slice(from));
+  return parts.join('');
+}
+
+export function literalBoundaryScanBytes(bytes: Uint8Array): Uint8Array | undefined {
+  let safe: Uint8Array | undefined;
+  for (let i = 0; i < bytes.length;) {
+    const c = bytes[i];
+    if (c === SLASH && bytes[i + 1] === STAR) {
+      i = commentEnd(bytes, i);
+    } else if (c === QUOTE) {
+      const close = stepStringEnd(bytes, i, true);
+      if (close < 0) break;
+      if (stepStringEnd(bytes, i) !== close) {
+        safe ??= new Uint8Array(bytes);
+        for (let k = i + 1; k < close; k++) if (safe[k] === BACKSLASH) safe[k] = SLASH;
+      }
+      i = close + 1;
+    } else {
+      i++;
+    }
+  }
+  return safe;
+}
+
+export function standardStepBytes(bytes: Uint8Array): Uint8Array {
+  if (!readsLiteralText(stepTextCoding(bytes))) return bytes;
+  return new TextEncoder().encode(standardStepText(new TextDecoder('utf-8').decode(bytes)));
+}

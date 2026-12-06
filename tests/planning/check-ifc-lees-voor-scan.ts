@@ -178,7 +178,6 @@ for (const path of files) {
   const fromScan = readerOptions(scan);
   const facts = read.facts();
   if (!sameSet(facts.planningTaskStepIds, fromScan.planningTaskStepIds)) mismatches.push(`${name}: planningstaken`);
-  if (text.includes('\\') && !sameSet(facts.literalStepIds, fromScan.literalStepIds)) mismatches.push(`${name}: letterlijke tekst`);
   if (scan.counts.V === 0) {
     const reference = await referenceRead(text, scan);
     if (comparable(read.result) !== comparable(reference.result)) mismatches.push(`${name}: lezing ${firstDifference(JSON.parse(comparable(read.result)), JSON.parse(comparable(reference.result)))}`);
@@ -186,7 +185,7 @@ for (const path of files) {
     if (scan.counts.C + scan.counts.A > 0 && inOrder(read.unusedAssignmentKeysOut) !== inOrder(reference.unusedAssignmentKeysOut)) {
       mismatches.push(`${name}: ongebruikte sleutels`);
     }
-    if (!readFitsScan(read, scan, text)) mismatches.push(`${name}: past niet bij de scan`);
+    if (!readFitsScan(read, scan)) mismatches.push(`${name}: past niet bij de scan`);
   }
   const deferral = await deferredAgainstWaiting(bytes);
   if (deferral) deferralMismatches.push(`${name}: ${deferral}`);
@@ -278,19 +277,10 @@ const exampleScan = scanForeign(example);
 const { early: exampleRead } = await early(example);
 if (!exampleScan.ok || !exampleRead) check('het voorbeeld wordt vooruit gelezen', false);
 else {
-  check('het voorbeeld past bij zijn scan', readFitsScan(exampleRead, exampleScan, exampleText));
-  check('een scan met V-delen past niet', !readFitsScan(exampleRead, { ...exampleScan, counts: { ...exampleScan.counts, V: 1 } }, exampleText));
+  check('het voorbeeld past bij zijn scan', readFitsScan(exampleRead, exampleScan));
+  check('een scan met V-delen past niet', !readFitsScan(exampleRead, { ...exampleScan, counts: { ...exampleScan.counts, V: 1 } }));
   const fewer = { ...exampleScan, selection: { ...exampleScan.selection, tasks: exampleScan.selection.tasks.slice(1) } };
-  check('een scan met een andere selectie van taken past niet', !readFitsScan(exampleRead, fewer, exampleText));
-  const literal = new Uint8Array(exampleScan.literal.length).fill(1);
-  const other = { ...exampleScan, literal };
-  check('andere letterlijke tekst past wel zonder backslash in de tekst', readFitsScan(exampleRead, other, exampleText) === !exampleText.includes('\\'));
-  check('andere letterlijke tekst past niet met een backslash in de tekst', !readFitsScan(exampleRead, other, `${exampleText}\\`));
-  const otherQuotes = { ...exampleScan, literalQuotes: !exampleScan.literalQuotes };
-  check('een scan met een andere tekstgrensmodus past wel zonder backslash in de tekst', readFitsScan(exampleRead, otherQuotes, exampleText) === !exampleText.includes('\\'));
-  check('een scan met een andere tekstgrensmodus past niet met een backslash in de tekst', !readFitsScan(exampleRead, otherQuotes, `${exampleText}\\`));
-  const overrides = { ...exampleScan, literalQuoteOverrides: Int32Array.of(exampleScan.selection.tasks[0]) };
-  check('een scan met per entiteit afwijkende tekstgrenzen past niet met een backslash in de tekst', !readFitsScan(exampleRead, overrides, `${exampleText}\\`));
+  check('een scan met een andere selectie van taken past niet', !readFitsScan(exampleRead, fewer));
   const shifted = encode(exampleText.replace("'Set up site'", "'Pad C:\\S\\'"));
   const shiftedText = new TextDecoder().decode(shifted);
   const { early: shiftedEarly } = await early(shifted);
@@ -299,10 +289,8 @@ else {
   const shiftedDeferred = await readIfcBytesDetailed(shifted, {}, { createWorker: () => null, deferScan: true });
   const shiftedReference = shiftedScan.ok ? await referenceRead(shiftedText, shiftedScan) : undefined;
   const { ifcSource: shiftedSource, pendingIfcSource: shiftedPending, ...shiftedResult } = shiftedDeferred.result;
-  const shiftedFacts = await readIFCWithXerReconstruction(shiftedText, {}, { scanFactsOut: {} }).then(() => 'gelezen', (error: unknown) => error);
-  check('met een verschoven apostrof leidt de lezer de letterlijke tekst niet zelf af', shiftedFacts instanceof ReaderScanFactsUnknown, String(shiftedFacts));
   const shiftedAhead = readAhead(shifted);
-  console.log(`..  verschoven apostrof: grammatica ${shiftedAhead.grammar.state}, letterlijke tekst ${shiftedAhead.grammar.literalStrings}`);
+  check('met een verschoven apostrof faalt de grammatica van het vooruit lezen op de gewone tekstgrenzen', shiftedAhead.grammar.state === 'failed', shiftedAhead.grammar.state);
   check('met een verschoven apostrof leest de lezer niet vooruit en opent de route via de scan, ook als ze de scan niet hoeft af te wachten',
     shiftedText !== exampleText && shiftedEarly === undefined && !shiftedDeferred.fallback && !!shiftedSource && shiftedPending === undefined
       && !!shiftedReference && comparable(shiftedResult) === comparable(shiftedReference.result),
