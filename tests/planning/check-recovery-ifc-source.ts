@@ -17,6 +17,7 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearRecovery, holdRecoveryForLater, loadRecovery, retainRestoredRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
+import { sourceScanPending } from '@/state/documentSource';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -33,6 +34,7 @@ import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
 import { castDraft } from 'immer';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   /** Deze proeven kennen geen afsluiten of update: de poort van de schrijfrij staat altijd open. */
@@ -191,7 +193,8 @@ async function main(): Promise<void> {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref });
-    assert(store.getState().ifcSource); return store;
+    await settledAfterOpen(store);
+    assert(!sourceScanPending(store.getState()), 'de scan van openen is afgerond'); return store;
   }
   const durationEdit = (store: Store) => {
     const t = store.getState().tasks.find(t => !t.isMilestone && t.childIds.length === 0)!;
@@ -260,7 +263,9 @@ async function main(): Promise<void> {
 
   // Proef 4: ook een oud kenmerk op een inmiddels gewone planning blokkeert nieuw herstel niet.
   const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
-  const normal = await openAt(plain, { kind: 'path', path: join(dir, 'verplaatst.ifc') });
+  const plainIpc = desktop(); let normal: Store;
+  try { normal = await openAt(plain, { kind: 'path', path: join(dir, 'verplaatst.ifc') }); } finally { plainIpc.dispose(); }
+  assert.equal(normal.getState().knownTargetFingerprint?.plainStep, true, 'openen bewees een gewone planning');
   normal.setState(s => { s.foreignSourceMark = beforeCrash.getState().foreignSourceMark; });
   durationEdit(normal);
   const plainRecovery = await tick(normal);
@@ -778,6 +783,7 @@ async function main(): Promise<void> {
   const firstId = shared.getState().activeDocumentId;
   shared.getState().newDocument();
   await shared.getState().openOpenedFile({ name: 'zelfde.ifc', content: '', bytes, ref: null }); durationEdit(shared);
+  await settledAfterOpen(shared);
   const lastId = shared.getState().activeDocumentId;
   await tick(shared, true, sharedTracker); assert.equal(sourceStore().size, 1); assert.equal(copyRefs().size, 2);
   shared.getState().closeDocument(firstId); await tick(shared, true, sharedTracker);
@@ -804,6 +810,7 @@ async function main(): Promise<void> {
   mixed.getState().newDocument();
   await mixed.getState().openOpenedFile({ name: 'gewoon.ifc', content: '', bytes: plain,
     ref: { kind: 'path', path: join(dir, 'gewoon.ifc') } });
+  await settledAfterOpen(mixed);
   const ordinaryId = mixed.getState().activeDocumentId; durationEdit(mixed);
   await tick(mixed);
   const records = [...idb.store('records')];
@@ -903,6 +910,7 @@ async function main(): Promise<void> {
   const compatForeignId = compatibility.getState().activeDocumentId;
   compatibility.getState().newDocument();
   await compatibility.getState().openOpenedFile({ name: 'gewoon.ifc', content: '', bytes: plain, ref: null });
+  await settledAfterOpen(compatibility);
   durationEdit(compatibility);
   const compatPlainId = compatibility.getState().activeDocumentId;
   await tick(compatibility);
@@ -1000,10 +1008,12 @@ async function main(): Promise<void> {
   const otherId = two.getState().activeDocumentId!;
   two.getState().newDocument();
   await two.getState().openOpenedFile({ name: 'gewoon.ifc', content: '', bytes: plain, ref: { kind: 'path', path: join(dir, 'helper-gewoon.ifc') } });
+  await settledAfterOpen(two);
   durationEdit(two);
   const plainHelperId = two.getState().activeDocumentId!;
   two.getState().newDocument();
   await two.getState().openOpenedFile({ name: 'helper-a.ifc', content: '', bytes, ref: { kind: 'path', path: helperPath } });
+  await settledAfterOpen(two);
   durationEdit(two);
   const helperId = two.getState().activeDocumentId!;
   const helper = (replace: () => Promise<boolean>) => withFlush(two, () => runProjectFileWrite(() =>

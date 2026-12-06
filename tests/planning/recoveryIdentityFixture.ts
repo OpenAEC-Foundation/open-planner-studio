@@ -15,6 +15,7 @@ import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import type { RecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
@@ -52,6 +53,7 @@ export async function openAt(data: Uint8Array, path: string | null): Promise<Sto
   if (path) writeFileSync(path, data);
   const store = await freshStore();
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref: path ? { kind: 'path', path } : null });
+  await settledAfterOpen(store);
   return store;
 }
 

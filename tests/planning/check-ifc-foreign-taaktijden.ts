@@ -9,6 +9,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -55,6 +56,7 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'taaktijden.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
   const before = store.getState();
   const source = before.ifcSource!;
   const cached = nativeRenameIndex(source);
@@ -242,6 +244,7 @@ try {
   writeFileSync(filepath, bytes);
   app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await app.getState().openOpenedFile({ name: 'taaktijden.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
+  await settledAfterOpen(app);
   const opened = app.getState();
   const document = opened.activeDocumentId;
   const initial = opened.ifcSource!;

@@ -47,7 +47,7 @@ export async function recoveryDocumentWithSource(
   } else {
     await store.getState().openOpenedFile({ name: 'herstelbron.ifc', content: '', bytes, ref: null }, labels);
   }
-  const source = store.getState().ifcSource;
+  const source = await store.getState().ifcSourceOf(store.getState().activeDocumentId);
   if (!source?.foreign || !source.opened) throw new Error('Herstelbron kon niet als volledig IFC worden geopend.');
   const ifcUnreadableJson = supersededSince(store.getState().ifcUnreadableJson, snapshot.ifcUnreadableJson);
   return { ...snapshot, ...(ifcUnreadableJson ? { ifcUnreadableJson } : {}), ifcSource: source, sourceRestored: true,

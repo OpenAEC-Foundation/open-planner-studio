@@ -173,13 +173,34 @@ async function scanSource(
   return bytes === 'unreadable' ? bytes : targetOf(await classify(bytes));
 }
 
+const NO_BYTES: Pick<TargetSource, 'next' | 'seek'> = { next: async () => null, seek: async () => {} };
+
+function startingWith(first: Uint8Array, source: TargetSource): Pick<TargetSource, 'next' | 'seek'> {
+  let pending: Uint8Array | null = first;
+  return {
+    next: () => {
+      const chunk = pending;
+      pending = null;
+      return chunk ? Promise.resolve(chunk) : source.next();
+    },
+    seek: (offset) => {
+      pending = null;
+      return source.seek(offset);
+    },
+  };
+}
+
 export async function scanForeignTargetSource(source: TargetSource, opts: TargetScanOptions = {}): Promise<TargetForeignScan> {
   try {
+    let first = await source.next();
+    while (first !== null && first.length === 0) first = await source.next();
+    if (first === null) return await scanSource(NO_BYTES, targetScanPush(), scanForeign, opts.ownBomVersion);
+    const content = startingWith(first, source);
     let read = false;
-    const tracked = { next: () => { read = true; return source.next(); }, seek: (n: number) => source.seek(n) };
+    const tracked = { next: () => { read = true; return content.next(); }, seek: (n: number) => content.seek(n) };
     const onMain = async () => {
-      if (read) await source.seek(0);
-      return scanSource(source, targetScanPush(), scanForeign, opts.ownBomVersion);
+      if (read) await content.seek(0);
+      return scanSource(content, targetScanPush(), scanForeign, opts.ownBomVersion);
     };
     try {
       return await withScanWorker(opts, session => scanSource(tracked, session.step, session.outcome, opts.ownBomVersion), onMain);
@@ -205,6 +226,7 @@ export function scanForeignTargetBytesAsync(bytes: Uint8Array, opts: ForeignScan
 
 export async function scanForeignTargetBlob(blob: Blob, opts: TargetScanOptions = {}): Promise<TargetForeignScan> {
   if (blob.size > IFC_FOREIGN_SCAN_MAX_BYTES) return 'unreadable';
+  if (blob.size === 0) return scanForeignTargetSource(NO_BYTES, opts);
   let reader = blob.stream().getReader();
   const cancel = async () => { try { await reader.cancel(); } catch { } };
   return scanForeignTargetSource({

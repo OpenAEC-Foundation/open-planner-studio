@@ -55,6 +55,7 @@ import { appQuitDependencies } from '@/services/appQuit/appQuitDependencies';
 import { loadExtensionProject } from '@/extensions/retainActiveDocument';
 import { toExtAssignment, toExtCalendar, toExtProject, toExtResource, toExtSequence, toExtTask } from '@/extensions/extMappers';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 await loadStore();
@@ -164,7 +165,9 @@ async function openAt(ref: import('@/services/fileAccess/fileAccessTypes').FileR
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext({ ifcSaveCompute });
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref });
-  assert(store.getState().ifcSource, 'echte bytes-openroute afgerond');
+  await settledAfterOpen(store);
+  const opened = store.getState();
+  assert(opened.ifcSource || opened.knownTargetFingerprint?.plainStep, 'echte bytes-openroute afgerond');
   return store;
 }
 function assertNotice(store: Store, key: string) {
@@ -506,6 +509,7 @@ await check('zonder vreemd deel en flag aan: beide acties bytegelijk aan de gewo
   writeFileSync(first, plain); writeFileSync(second, plain);
   try {
     const store = await openAt({ kind: 'path', path: first }, plain), source = store.getState().ifcSource;
+    assert.equal(source, null, 'een gewone planning houdt geen bron vast');
     assert.equal(ifcSaveBlocked(store.getState()), false); assert.equal(ifcFullWriteBlocked(store.getState()), false);
     for (const as of [false, true]) {
       longer(store); const expected = new TextEncoder().encode(writeIFC(buildWriteIFCInput(store.getState(), 'merge')));
@@ -515,7 +519,7 @@ await check('zonder vreemd deel en flag aan: beide acties bytegelijk aan de gewo
       assert(store.getState().ifcSource === source, 'de verouderde niet-vreemde bron bereikt de merge niet (1555)');
       assert.equal(store.getState().isDirty, false);
     }
-    assert.notEqual(hash(new Uint8Array(readFileSync(second))), source!.sha256);
+    assert.notEqual(hash(new Uint8Array(readFileSync(second))), hash(plain));
     assert.equal(ipc.calls.some(c => c.command === 'plugin:fs|rename'), true, 'de gewone vervangingsroute blijft staan');
   } finally { ipc.dispose(); }
 });
@@ -623,6 +627,7 @@ for (const kind of ['eigen-bron', 'andere-bron'] as const) await check(`IFC-expo
   if (kind === 'andere-bron') {
     store.getState().newDocument();
     await store.getState().openOpenedFile({ name: 'ander.ifc', content: '', bytes, ref: null });
+    await settledAfterOpen(store);
   }
   longer(store); const before = preserved(store), ipc = desktop(), oldHash = hash(new Uint8Array(readFileSync(target)));
   ipc.choose(target);
@@ -839,6 +844,7 @@ async function reopenOrdinary(out: Uint8Array, flag: boolean) {
   const { createAppStoreContext, buildWriteIFCInput: input } = await loadStore(), { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   await store.getState().openOpenedFile({ name: 'zonder-model.ifc', content: new TextDecoder().decode(out), bytes: out, ref: null });
+  await settledAfterOpen(store);
   const s = store.getState();
   assert(s.tasks.length > 0, `flag ${flag}: de planning is geopend`);
   assert.deepEqual(s.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), [], `flag ${flag}: geen fout`);
@@ -917,6 +923,7 @@ for (const kind of ['eigen-bron', 'andere-bron', 'bestaand-model'] as const) for
       // Het doel is de bron van het eerste document; de export komt uit een tweede document.
       store.getState().newDocument();
       await store.getState().openOpenedFile({ name: 'ander.ifc', content: '', bytes, ref: null });
+      await settledAfterOpen(store);
     }
     if (route === 'pool') store.getState().setProject({ companyId: store.getState().seedDemoLibrary(), companyName: 'Proefbedrijf' });
     longer(store); asked.length = 0; answer(true); clearNotices(store);
@@ -2047,8 +2054,12 @@ await check('gewone planning zonder vreemde inhoud: buildingModel false, export 
   const scan = scanForeign(plain);
   assert(scan.ok, 'de scan leest het voorbeeld'); assert.equal(scan.buildingModel, false, 'de scan ziet geen gebouwmodel');
   const { store } = await openInStore(plain);
-  assert.equal(store.getState().ifcSource?.buildingModel, false, 'de bron heeft geen gebouwmodel');
+  assert.equal(store.getState().ifcSource, null, 'een gewone planning houdt geen bron vast');
   assert(!hasForeignContent(store.getState().ifcSource));
+  const { createAppStoreContext } = await loadStore(), { store: example } = createAppStoreContext();
+  example.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  assert.equal(await example.getState().openExampleFromString(plainExample(), 'voorbeeld.ifc'), true);
+  assert.equal(example.getState().ifcSource, null, 'ook een voorbeeld, gescand tijdens het lezen, houdt geen bron vast');
   const notices = await exportNotices(store, 'csv');
   assert.deepEqual(notices, withoutSentence(notices), 'geen zin');
 });
@@ -2066,6 +2077,7 @@ async function openWarnings(store: Store, kind: 'xer' | 'ifc2x3') {
     })();
   for (const [file, content] of files) {
     await store.getState().openOpenedFile({ name: file, content, bytes: new TextEncoder().encode(content), ref: null });
+    await settledAfterOpen(store);
   }
   const warnings = store.getState().ui.notifications.filter(n => n.sticky);
   if (kind === 'xer') {
@@ -2088,6 +2100,7 @@ for (const kind of ['xer', 'ifc2x3'] as const) for (const from of ['model', 'gew
       if (from === 'gewoon') {
         const plain = new TextEncoder().encode(plainExample());
         await store.getState().openOpenedFile({ name: 'gewone-planning.ifc', content: '', bytes: plain, ref: null });
+        await settledAfterOpen(store);
         assert(!hasForeignContent(store.getState().ifcSource));
       }
       const result = await store.getState().exportAs('csv');
@@ -2108,6 +2121,7 @@ async function threeCopies() {
     if (i > 0) {
       handleFiles.set(modelName, bytes);
       await store.getState().openOpenedFile({ name: modelName, content: '', bytes, ref: { kind: 'handle', handle: new FakeHandle(modelName) as unknown as FileSystemFileHandle } });
+      await settledAfterOpen(store);
     }
     ids.push(store.getState().activeDocumentId);
     longer(store); handleFaults.set(modelName, { permission: 'denied' });
@@ -2141,6 +2155,7 @@ await check('drie kopieën, daarna CSV uit een gewone planning: download- en ver
   try {
     const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
     await store.getState().openOpenedFile({ name: 'gewone-planning.ifc', content: '', bytes: plain, ref: null });
+    await settledAfterOpen(store);
     assert(!hasForeignContent(store.getState().ifcSource));
     const result = await store.getState().exportAs('csv');
     assert(result.ok && !result.cancelled); assert.equal(browser.downloads.length, 4);
@@ -2654,6 +2669,7 @@ async function openForSaveAs(sw: SaveWorker) {
   const context = createAppStoreContext({ ifcSaveCompute: sw.compute });
   context.store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await context.store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(context.store);
   const task = leaf(context.store);
   context.store.getState().updateTask(task.id, { name: 'Wijziging van project A' });
   context.store.getState().runCPM();
@@ -2714,6 +2730,7 @@ await check('handle Ctrl+S, ander project geladen tussen schrijven en commit: he
   const store = context.store;
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes, ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const unregister = recoveryRounds(store);
   try {
     longer(store); clearNotices(store);
@@ -2740,6 +2757,7 @@ await check('extensie laadt hetzelfde project tijdens de merge: de opslag loopt 
   const store = context.store;
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes, ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const unregister = recoveryRounds(store);
   try {
     longer(store); clearNotices(store);
@@ -2838,6 +2856,7 @@ async function plainRoutes(data: Uint8Array, flag: boolean, compute?: IfcOutputC
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext({ ifcSaveCompute: compute });
     store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     await store.getState().openOpenedFile({ name: 'eigen.ifc', content: new TextDecoder().decode(data), bytes: data, ref: { kind: 'path', path: own } });
+    await settledAfterOpen(store);
     const opened = store.getState();
     if (opened.filePath !== own || hasForeignContent(opened.ifcSource) || ifcFullWriteBlocked(opened)) return null;
     clearNotices(store);
@@ -2920,13 +2939,10 @@ await check('pariteit over de echte routes: elk voorbeeld en elke opslagfixture,
       }
       assert.deepEqual(sw.requests().map(r => r.job.kind), PLAIN_ROUTES.map(() => 'writer'), `${file}, flag ${flag}: elke route rekende in de worker`);
       assert.equal(counted.decodes(), 0, `${file}, flag ${flag}: geen route maakte de bytes eerst tot tekst`);
-      // Fixronde 2 van #1071: met de flag aan gaat Opslaan als op de desktop langs de vervanging (een bestaande naam: twee
-      // plaatsingen) of de exclusieve aanmaak (een vrije naam: één), altijd met bytes, ook zonder worker.
-      const desktopSaveAs = (route: PlainRoute) => flag && (route === 'Opslaan als over een bestaande naam' || route === 'Opslaan als');
       for (const route of PLAIN_ROUTES) {
         assert.equal(viaWorker.writes[route], 'plugin:fs|write_file', `${file}, flag ${flag}, ${route}: de bytes als rauwe body`);
-        assert.equal(main.writes[route], desktopSaveAs(route) ? 'plugin:fs|write_file' : 'plugin:fs|write_text_file',
-          `${file}, flag ${flag}, ${route}: zonder worker ${desktopSaveAs(route) ? 'ook de bytes' : 'de tekst, zoals main'}`);
+        assert.equal(main.writes[route], flag ? 'plugin:fs|write_file' : 'plugin:fs|write_text_file',
+          `${file}, flag ${flag}, ${route}: zonder worker ${flag ? 'ook de bytes, één keer omgezet' : 'de tekst, zoals main'}`);
       }
       assert.deepEqual([viaWorker.places, main.places], flag ? [3, 3] : [0, 0],
         `${file}, flag ${flag}: ${flag ? 'de plaatsingen van Opslaan als' : 'geen exclusieve plaatsing; de gewone atomaire opslag'}`);
@@ -3020,6 +3036,7 @@ for (const route of ['Ctrl+S (handle)', 'Opslaan als (desktop)'] as const) {
       await store.getState().openOpenedFile(route === 'Ctrl+S (handle)'
         ? { name: handleName, content: plainText(plainBytes()), ref: { kind: 'handle', handle: new FakeHandle(handleName) as unknown as FileSystemFileHandle } }
         : { name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+      await settledAfterOpen(store);
       longer(store); clearNotices(store); writableLog.length = 0; ipc?.choose(target);
       const before = store.getState();
       const saving = route === 'Ctrl+S (handle)' ? ctrlS(store) : store.getState().saveFileAs();
@@ -3047,6 +3064,7 @@ await check('gewoon document via de worker, handle Ctrl+S: een ander project tus
   handleFiles.set(name, plainBytes());
   try {
     await store.getState().openOpenedFile({ name, content: plainText(plainBytes()), ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     longer(store); clearNotices(store);
     const id = store.getState().activeDocumentId, expected = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
     handleFaults.set(name, { afterClose: async () => { loadThroughExtension(context, false); } });
@@ -3069,6 +3087,7 @@ for (const kind of ['gebouwmodel', 'gewoon document'] as const) {
     handleFiles.set(name, data);
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name, content: '', bytes: data, ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     const unregister = recoveryRounds(store);
     try {
       longer(store); clearNotices(store); writableLog.length = 0;
@@ -3211,6 +3230,7 @@ for (const route of ['Exporteren → IFC', 'export met bibliotheek'] as const) {
       let loaded = false;
       try {
         await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+        await settledAfterOpen(store);
         longer(store);
         const projectId = store.getState().project.id;
         const expected = new TextEncoder().encode(writeIFC(buildExportIFCInput(store.getState(), route === 'Exporteren → IFC' ? 'merge' : 'planOnly')));
@@ -3277,6 +3297,7 @@ await check('review AutoSave: nieuw gebouwmodel op het doel bij het einde van de
     const { store } = createAppStoreContext({ ifcSaveCompute: sw.compute });
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'review-autosave-doel.ifc', content: plainText(own), bytes: own, ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert(!hasForeignContent(store.getState().ifcSource));
     longer(store);
     store.getState().setAutoSaveToFile(true);
@@ -3323,6 +3344,7 @@ for (const route of ['Opslaan als', 'Ctrl+S zonder doel'] as const) await check(
   } });
   try {
     await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(before), ref: null });
+    await settledAfterOpen(store);
     longer(store);
     const expected = new TextEncoder().encode(writeIFC(buildWriteIFCInput(store.getState(), 'merge')));
     writableLog.length = 0;
@@ -3365,6 +3387,7 @@ for (const flag of [false, true]) {
     try {
       store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
       await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plain), ref: null });
+      await settledAfterOpen(store);
       renameLeaf('Één – in download 🚧');
       const expectedDownload = output();
       await store.getState().saveFileAs();
@@ -3420,6 +3443,7 @@ await check('review browserpermissie: de eerste gewone Ctrl+S wacht op een worke
   win.showSaveFilePicker = async () => { requireGesture(); return handle; };
   try {
     await store.getState().openOpenedFile({ name, content: plainText(before), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     longer(store);
     expiresAt = performance.now() + 5000;
     assert.equal(await ctrlS(store), true);
@@ -3508,6 +3532,7 @@ await check('review exportbewerking: verder typen tijdens een gewone workerexpor
   ipc.choose(target);
   try {
     await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+    await settledAfterOpen(store);
     longer(store);
     clearNotices(store);
     const exporting = store.getState().exportAs('ifc');
@@ -3535,6 +3560,7 @@ await check('review 1896: gebouwmodel, laadactie tussen de asynchrone broncontro
   handleFiles.set(name, bytes);
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name, content: '', bytes, ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const unregister = recoveryRounds(store), original = FakeHandle.prototype.getFile;
   let late = false, ran = false;
   const loadAfterRead = async (buffer: () => Promise<ArrayBuffer>, remaining: number) => {
@@ -3603,6 +3629,7 @@ for (const withPool of [false, true]) {
     let entered = false;
     try {
       await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+      await settledAfterOpen(store);
       const first = store.getState().activeDocumentId;
       const second = store.getState().newDocument();
       store.getState().switchDocument(first);
@@ -3690,6 +3717,7 @@ async function exportWithTabSwitch({ withPool, foreign, when, change }: {
     await store.getState().openOpenedFile(foreign
       ? { name: 'model.ifc', content: '', bytes, ref: null }
       : { name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+    await settledAfterOpen(store);
     assert.equal(hasForeignContent(store.getState().ifcSource), foreign);
     const first = store.getState().activeDocumentId;
     const second = store.getState().newDocument();
@@ -3818,6 +3846,7 @@ for (const { withPool, change } of browserCases) {
     const placed = change === 'none' || change === 'no-switch-edit' || change === 'edit-then-switch';
     try {
       await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+      await settledAfterOpen(store);
       const first = store.getState().activeDocumentId;
       const companyId = store.getState().seedDemoLibrary();
       store.getState().setProject({ companyId, companyName: 'Bedrijf van A' });
@@ -4137,6 +4166,7 @@ for (const manual of ['Ctrl+S, zelfde document', 'Ctrl+S, ander document', 'een 
         handleFiles.set(otherName, plainBytes());
         await store.getState().openOpenedFile({ name: otherName, content: plainText(plainBytes()),
           ref: { kind: 'handle', handle: new FakeHandle(otherName) as unknown as FileSystemFileHandle } });
+        await settledAfterOpen(store);
         other = store.getState().activeDocumentId;
         longer(store);
         store.getState().switchDocument(model);
@@ -4229,6 +4259,7 @@ await check('stap 8, ritme per document: een gewoon document ernaast schrijft me
     handleFiles.set(plainName, plainBytes());
     await store.getState().openOpenedFile({ name: plainName, content: plainText(plainBytes()),
       ref: { kind: 'handle', handle: new FakeHandle(plainName) as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     const plain = store.getState().activeDocumentId;
     assert.notEqual(plain, model);
     longer(store);
@@ -4394,6 +4425,7 @@ await check('stap 8, wekkers: de wekker van het gebouwmodel schrijft geen gewoon
   handleFiles.set(plainName, plainBytes());
   await store.getState().openOpenedFile({ name: plainName, content: plainText(plainBytes()),
     ref: { kind: 'handle', handle: new FakeHandle(plainName) as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const plain = store.getState().activeDocumentId;
   store.getState().setAutoSaveToFile(true);
   clearNotices(store);
@@ -4650,6 +4682,7 @@ async function modelAndPlain(compute: IfcOutputCompute, modelBytes = bytes) {
   handleFiles.set(plainName, plainBytes());
   await store.getState().openOpenedFile({ name: plainName, content: plainText(plainBytes()),
     ref: { kind: 'handle', handle: new FakeHandle(plainName) as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const plain = store.getState().activeDocumentId;
   store.getState().setAutoSaveToFile(true);
   clearNotices(store);
@@ -4905,6 +4938,7 @@ await check('stap 8, fixronde 2: het ritme geldt bij de beurt; een al gekozen mo
   handleFiles.set(secondName, bytes);
   await store.getState().openOpenedFile({ name: secondName, content: '', bytes,
     ref: { kind: 'handle', handle: new FakeHandle(secondName) as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const second = store.getState().activeDocumentId;
   assert.notEqual(second, first);
   store.getState().setAutoSaveToFile(true);
@@ -5173,6 +5207,7 @@ async function linkedDocuments(count: number, flag = true) {
     handleFiles.set(name, LINKED);
     await store.getState().openOpenedFile({ name, content: '', bytes: LINKED,
       ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     store.getState().setAutoSaveToFile(true);
     docs.push({ id: store.getState().activeDocumentId, name });
   }
@@ -5319,6 +5354,7 @@ async function plainDocument(flag: boolean) {
   handleFiles.set(name, plainBytes());
   await context.store.getState().openOpenedFile({ name, content: plainText(plainBytes()),
     ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(context.store);
   return { context, store: context.store, unregister: recoveryRounds(context.store) };
 }
 
@@ -5380,6 +5416,7 @@ await check('fixronde 4 van #1199: een extensie die na de plaatsing een ander pr
   askNot(store);
   await store.getState().openOpenedFile({ name, content: '', bytes: LINKED,
     ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+  await settledAfterOpen(store);
   const unregister = recoveryRounds(store);
   try {
     deleteLinked(store);
@@ -5616,6 +5653,7 @@ for (const closing of ['app', 'tabblad'] as const) {
       writeFileSync(path, LINKED);
       store.getState().setUI({ featureFlags: { ifcForeignContent: true } });
       await store.getState().openOpenedFile({ name: leafName(path), content: '', bytes: LINKED, ref: { kind: 'path', path } });
+      await settledAfterOpen(store);
       const id = store.getState().activeDocumentId, unregister = recoveryRounds(store);
       const auto = modelAutoSave(askOn(store)), quit = await quitting(context);
       const answer = gate(), placement = gate();

@@ -4,6 +4,7 @@ export interface FileFilter {
 }
 
 import type { FileRef } from './fileRef';
+import type { StampOut } from './fileStamps';
 export type { FileRef } from './fileRef';
 
 export interface SaveTargetFields {
@@ -31,11 +32,12 @@ export interface SaveDialogOpts {
   refuseTarget?: SaveTargetCheck | null;
   refuseDownload?: (() => boolean) | null;
   refuseBeforePlace?: RefuseBeforePlace | null;
+  stampOut?: StampOut | null;
 }
 
 export type SaveTargetCheck = (target: FileRef) => Promise<boolean>;
 
-export type RefuseBeforePlace = () => boolean;
+export type RefuseBeforePlace = (() => boolean) & { readonly ready?: Promise<unknown> };
 
 export type FileData = string | Uint8Array;
 

@@ -309,8 +309,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   recognition below; their DATA sections are still scanned strictly.
   Behind the feature flag `ifcForeignContent` (#804 phase 1a; off by default) every IFC open
   route reads bytes through `src/services/ifc/foreign/ifcBytesRoute.ts` (scanner and classification in a Worker, the
-  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps the source in
-  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup). A document with a foreign
+  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps a source with a foreign part in
+  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup); an ordinary IFC keeps no
+  source, only the `plainStep` proof on its known-target fingerprint. A document with a foreign
   part can use a prepared merge in document Save As to a new desktop name, browser download and site versions
   with a mandatory base version (1c PR 11a). IFC export and app-MCP export use the same preparation
   for complete files to new targets (PR 11b), without changing the document source, target or literal calendars.
@@ -367,6 +368,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Document contract.** New project data belongs in `DOCUMENT_FIELDS` (`src/state/documentContract.ts`),
   otherwise it does not survive a document switch, undo, crash recovery or save. A `DocumentPayload` field
   missing from that list is a compile error.
+- **IFC source after open.** With `ifcForeignContent`, Open (file, site) shows an IFC that the reader could read
+  before the foreign scan as soon as the reader is done; the scan finishes in the background. Until then the document
+  entry carries `sourceScan` (`src/state/documentSource.ts`: not in `DOCUMENT_FIELDS`, not in undo, never in recovery)
+  and `ifcSource` is still null. Every write route (Save, Save As, export, file AutoSave, the recovery round, MCP
+  export and backup) waits through `untilSourceSettled`/`settledOpenDocuments` (the store action `ifcSourceOf`) before
+  it reads the document; never treat a null `ifcSource` as "no foreign content" while `sourceScanPending`. A scan that
+  fails after open gives the refused-open notice and marks the source missing (`foreignSourceMark.sourceMissing`).
 - **One Zustand+Immer store built from slices** (`src/state/appStore.ts`; the factory `createAppStoreContext`
   lives in `src/state/appStoreFactory.ts`, `appStore.ts` adds the one mounted singleton); slices are typed against the full
   `AppState`. Core runtime factories and store-bound MCP tools never import `useAppStore`/`appStoreContext`.
@@ -474,7 +482,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   The worker keeps one mirror of the writer input
   per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
-  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker); if the scan after opening is still
+  running then, the base follows as soon as the scan is done, without waiting for another idle moment. A base holds only for the worker
   instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing.
   Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
@@ -533,7 +542,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   link targets, cold and after the base) with no message over 1 MiB, an own field with an id over 1 MiB, the work on a
   10,000-task plan, two tabs saved in turn, a worker replaced by a model save (also while the planning tab is already
   active again), Export → IFC via the mirror, closing a tab, an export queued while its tab closes, and a tab saved
-  before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
+  before its seed and then closed, a base that follows the scan after opening); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in

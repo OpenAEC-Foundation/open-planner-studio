@@ -20,10 +20,11 @@ import { recoveryDocumentWithSource } from '@/state/readRecoveryDocument';
 import { fakeScanWorker, fakeScanWorkerStats } from './fakeScanWorker';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
-import { cloneDomain, openForeign } from './ifcMergeKern';
+import { cloneDomain, openForeign, openForeignRaw } from './ifcMergeKern';
 import { lengthen, lengthenedTask, loadStore, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -166,7 +167,8 @@ await check('een oude lay-out bewaart geen tokens; een stuk aan een OPS-0.1-hist
 
 await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een lege kaart; met de flag uit geen bron', async () => {
   const plain = await openInStore(bytesOf(PLAIN));
-  const plainSource = plain.store.getState().ifcSource!;
+  assert.equal(plain.store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  const plainSource = (await openForeignRaw(bytesOf(PLAIN))).ifcSource!;
   assert.equal(plainSource.foreign, false);
   assert.equal('sourceSlots' in plainSource, false, 'een eigen bestand: geen nieuw veld op de bron');
   const plainScan = scanForeignToOpen(bytesOf(PLAIN));
@@ -181,6 +183,7 @@ await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een l
   assert.equal(withFlag.store.getState().ifcSource?.buildingModel, false, 'een planning van een ander programma zonder gebouwmodel');
   assert((withFlag.store.getState().ifcSource?.sourceSlots?.size ?? 0) > 0, 'met de flag: sourceSlots');
   await store.getState().openOpenedFile({ name: 'vendor.ifc', content: noModel, bytes: bytesOf(noModel), ref: null });
+  await settledAfterOpen(store);
   assert(store.getState().tasks.length > 0, 'flag uit: de planning is geopend');
   assert.equal(store.getState().ifcSource ?? null, null, 'flag uit: geen bron, zoals op main');
 });

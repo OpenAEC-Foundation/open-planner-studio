@@ -128,6 +128,8 @@ export class StepIndex {
   readonly #utf8 = new TextDecoder('utf-8');
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
+  #nameCache: (string | null)[] | undefined;
+  readonly #applicationCache = new Map<number, Readonly<ApplicationFields> | undefined>();
 
   readonly count: number;
   readonly entityCount: number;
@@ -290,8 +292,13 @@ export class StepIndex {
   name(i: number): string | undefined {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
+    this.#nameCache ??= new Array<string | null>(this.count);
+    const cached = this.#nameCache[i];
+    if (cached !== undefined) return cached ?? undefined;
     const args = this.#rawArgs(i);
-    return args ? stepText(args[pos]) : undefined;
+    const value = args ? stepText(args[pos]) : undefined;
+    this.#nameCache[i] = value ?? null;
+    return value;
   }
 
   templateType(i: number): string {
@@ -335,9 +342,11 @@ export class StepIndex {
 
   application(i: number): ApplicationFields | undefined {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
+    if (this.#applicationCache.has(i)) return this.#applicationCache.get(i);
     const args = this.#rawArgs(i);
-    if (!args) return undefined;
-    return { identifier: stepText(args[3]), version: stepText(args[1]) };
+    const value = args ? Object.freeze({ identifier: stepText(args[3]), version: stepText(args[1]) }) : undefined;
+    this.#applicationCache.set(i, value);
+    return value;
   }
 
   #rawArgs(i: number): string[] | undefined {

@@ -12,7 +12,7 @@ import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { fakeScanWorker, fakeScanWorkerStats } from './fakeScanWorker';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
-import { cloneDomain, openForeign } from './ifcMergeKern';
+import { cloneDomain, openForeign, openForeignRaw } from './ifcMergeKern';
 import { lengthen, lengthenedTask, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { arrayAndCollectionOperations } from './operationCount';
@@ -156,8 +156,10 @@ await check('alleen met de flag: zonder flag ziet paneel en MCP geen koppeling',
 });
 
 await check('een planning zonder vreemd deel: een bron zonder koppelingen', async () => {
-  const { links } = await openedLinks(text('public/examples/03-kantoorgebouw-zuidas.ifc'));
-  assert.equal(links.size, 0);
+  const content = text('public/examples/03-kantoorgebouw-zuidas.ifc');
+  const { store } = await openInStore(bytesOf(content));
+  assert.equal(store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  assert.equal((await openForeignRaw(bytesOf(content))).ifcSource!.elementLinks.size, 0);
 });
 
 await check('taak-id constructor en __proto__: veilig in de kaart, na klonen zoals in de Worker, en in de selector', async () => {

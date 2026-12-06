@@ -127,7 +127,7 @@ for (const foreign of FLAGS) {
   await check(`ronde 15: v2026.7.7 met een netwerkpad en C:\\S\\, flag ${flagName(foreign)}: openen, hernoemen, Opslaan als en heropenen houden de tekst`, async () => {
     const opened = await open(encode(RONDE_15), foreign);
     assert.deepEqual([descriptionOf(opened, 'Bomen beschermen'), descriptionOf(opened, 'Start bouw')], [SHARE, PAD_S], 'na openen: letterlijk');
-    assert.equal(opened.store.getState().ifcSource?.foreign ?? null, foreign ? false : null, 'met de flag een bron zonder vreemd deel, zoals main');
+    assert.equal(opened.store.getState().ifcSource, null, 'een gewone IFC houdt geen bron vast, zoals main');
     assert.deepEqual(readingNotices(opened), [], 'geen melding');
     const id = opened.store.getState().tasks.find(t => t.name === 'Bomen beschermen')!.id;
     opened.store.getState().updateTask(id, { name: 'Bomen beschermen R' });

@@ -395,7 +395,7 @@ async function assertPlanningApart(store: Store, name: string, records: string) 
   assert.equal(separate.length, 1);
   assert.deepEqual(store.getState().ifcSource?.bytes, original);
   const reopened = await openInStore(separate[0], `${name}-planning.ifc`, both);
-  assert.equal(reopened.store.getState().ifcSource?.buildingModel, false);
+  assert.equal(reopened.store.getState().ifcSource, null);
   assert.deepEqual(planningOf(reopened.store), planningOf(store));
   assert.equal(notices(reopened.store).length, 0);
   return reopened.store;
@@ -754,12 +754,13 @@ await check('de gewone STEP-lezer kiest een eerdere ouder als de laatste keuze e
     const { store } = await openInStore(encode(step), 'step-oudercyclus.ifc', both);
     const state = store.getState();
     checkTree(state);
-    assert.ok(state.ifcSource);
-    const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource);
-    const reopened = await openInStore(saved.bytes, 'step-oudercyclus-heropend.ifc', both);
+    const source = state.ifcSource;
+    assert.equal(source?.foreign, step === content ? undefined : true);
+    const saved = source ? (await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), source)).bytes : (await saveAs(store))[0];
+    const reopened = await openInStore(saved, 'step-oudercyclus-heropend.ifc', both);
     checkTree(reopened.store.getState());
-    if (state.ifcSource.foreign) {
-      assert.deepEqual(saved.bytes, encode(step));
+    if (source) {
+      assert.deepEqual(saved, encode(step));
       assert.deepEqual(notices(reopened.store)[0]?.detailLines, notices(store)[0]?.detailLines);
     } else assert.equal(notices(reopened.store).length, 0);
   }

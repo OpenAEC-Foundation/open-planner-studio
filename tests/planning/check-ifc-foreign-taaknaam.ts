@@ -383,8 +383,8 @@ try {
   writeFileSync(nativePath, nativeBytes);
   await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: nativeBytes,
     ref: { kind: 'path', path: nativePath } });
-  const nativeSource = app.getState().ifcSource!;
   let nativeDocument = app.getState().activeDocumentId;
+  const nativeSource = (await app.getState().ifcSourceOf(nativeDocument))!;
   assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
   const openingPort = ports.at(-1)!;
   const openingRequest = openingPort.requests.map(message => 'scanOpen' in message).lastIndexOf(true);
@@ -480,7 +480,7 @@ try {
       await app.getState().openOpenedFile({ name: 'native-ifc-hernoeming.ifc', content: '', bytes: saved,
         ref: { kind: 'path', path: nativePath } });
       nativeDocument = app.getState().activeDocumentId;
-      const reopenedSource = app.getState().ifcSource!;
+      const reopenedSource = (await app.getState().ifcSourceOf(nativeDocument))!;
       assert.notEqual(reopenedSource, previous);
       assert.equal(reopenedSource.renameProof, undefined);
       assert.ok(await activationProof,
@@ -514,7 +514,8 @@ try {
       const bound = new Promise<(refuse?: boolean) => void>(resolve => { holdOpening = resolve; });
       await app.getState().openOpenedFile({ name: `openingsbewijs-${action}.ifc`, content: '', bytes: nativeBytes,
         ref: { kind: 'path', path } });
-      const { activeDocumentId: document, ifcSource: source } = app.getState();
+      const document = app.getState().activeDocumentId;
+      const source = await app.getState().ifcSourceOf(document);
       assert.ok(source);
       const binding = activationProof as Promise<boolean> | undefined;
       assert.ok(binding && !holdOpening, 'De activatie-abonnee start de openingsbinding.');
