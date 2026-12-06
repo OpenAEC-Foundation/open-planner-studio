@@ -79,7 +79,7 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { keptRecordedHistory, psetOwners, validateMergeOutput } from './mergeValidation';
-import { departuresOf, type Departure } from './departures';
+import { assignmentBindingProblems, departuresOf, sourceDepartures, type Departure, type OwnBetween } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -722,6 +722,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const noOwnRel = new Map<string, Set<number>>([[NESTS, new Set()], [AGGREGATES, new Set()], [DECLARES, new Set()]]);
     /** Per `type|relating`: leden die de writer weglaat omdat een ongewijzigde gemengde relatie ze al heeft. */
     const mixedMembers = new Map<string, Bag>();
+    const ownSkips = new Map<number, ReadonlyMap<number, ReadonlySet<number>>>();
     const bagFor = (type: string, relating: number) => {
       const key = `${type}|${relating}`;
       let bag = mixedMembers.get(key);
@@ -774,6 +775,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
       const away = members.filter(m => departure.leave.has(sid(m)));
       for (const m of members) if (!away.includes(m)) bag.add(sid(m));
+      if (type === PROCESS && departure.ownSkip) ownSkips.set(sid(relating), departure.ownSkip);
       leave(r, away);
     }
 
@@ -798,7 +800,15 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const bag = mixedMembers.get(`${line.type}|${relating}`);
       const banned = noOwnRel.get(line.type);
       const scheduleRel = relating === scheduleOut && (line.type === NESTS || line.type === CONTROL);
-      const after = before.filter(m => !(banned?.has(m)) && !(bag?.take(m)) && !(scheduleRel && notInSchedule.has(m)));
+      const skip = line.type === PROCESS ? ownSkips.get(relating) : undefined;
+      const seen = new Map<number, number>();
+      const held = (m: number) => {
+        if (!skip) return bag?.take(m) ?? false;
+        const rank = seen.get(m) ?? 0;
+        seen.set(m, rank + 1);
+        return skip.get(m)?.has(rank) ?? false;
+      };
+      const after = before.filter(m => !(banned?.has(m)) && !held(m) && !(scheduleRel && notInSchedule.has(m)));
       if (after.length === before.length) continue;
       if (after.length === 0) line.drop = true;
       else {
@@ -1039,8 +1049,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
-  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
-  const departures = departuresOf(index, inD, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
+  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
+  const departures = departuresOf(index, cls, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));
   // Was knownbug 1102 (besluit van Trias, 10 november 2026): een kalender die bij deze opslag letterlijk wordt (letterlijk in O1,
@@ -1220,7 +1230,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const back = renderedRestorations(returning, seed => stepIds[seed], firstFreeId(outLines.map(l => l.id)), sourceView);
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
-    const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
+    const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits, departures);
     const assembleWith = (text: (line: OutLine) => string) => concatParts(assemble(source, index, cls, placed.block.map(text), undefined, outputEdits,
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(text)])), back.appended));
     const assembled = assembleWith(textOf);
@@ -1489,6 +1499,8 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   try {
     actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
+    const bindings = assignmentBindingProblems(index, cls, actual.index, source.stepIds);
+    if (bindings.length) throw new MergeNeedsPhase2Error(bindings.map(detail => ({ kind: 'toewijzing-verschoven', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
     const { ifcPlanningRepairRecords, ...reread } = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings, true);
     parsed = reread;
@@ -1834,14 +1846,16 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
 }
 
 function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classification, bySource: ReadonlyMap<number, { kind: string; id: string }>,
-  stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>):
-  { block: OutLine[]; after: Map<number, OutLine[]> } {
+  stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>,
+  departures: (relation: number) => Departure): { block: OutLine[]; after: Map<number, OutLine[]> } {
   const roles = relationRoles(PROCESS)!;
   const rank = new Map<string, number>();
   for (const a of input.assignments ?? []) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
   let insertAt = -1;
   for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
+  if (insertAt < 0) insertAt = index.count - 1;
   const kept: [number, number][] = [];
+  const between = new Map<number, OwnBetween>();
   for (let c = 0; c < index.count; c++) {
     if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
     const relating = index.refAt(c, roles.relating);
@@ -1849,20 +1863,46 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
     const g = task?.kind === 'task' ? rank.get(task.id) : undefined;
     if (g === undefined) continue;
     if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) kept.push([c, g]);
+    const departure = departures(c);
+    if ('leave' in departure && departure.ownBetween) between.set(g, departure.ownBetween);
   }
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
-  if (kept.length === 0 || insertAt < 0) return { block: [...candidate], after };
+  if (kept.length === 0 && between.size === 0) return { block: [...candidate], after };
   const taskOf = new Map<number, string>();
   for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
+  const first = new Map<number, number>();
+  for (const [c, g] of kept) if (c < (first.get(g) ?? Infinity)) first.set(g, c);
+  const groupOf = new Map<OutLine, number>(), linesOf = new Map<number, OutLine[]>();
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const g = task === undefined ? undefined : rank.get(task);
-    let target = -1;
-    if (g !== undefined) for (const [c, other] of kept) if (other < g && c > target) target = c;
-    if (target <= insertAt) { block.push(line); continue; }
+    if (g === undefined) continue;
+    groupOf.set(line, g);
+    const lines = linesOf.get(g);
+    if (lines) lines.push(line); else linesOf.set(g, [line]);
+  }
+  const at = new Map<OutLine, number>();
+  let earlier = -Infinity;
+  const groups = [...new Set([...first.keys(), ...linesOf.keys()])].sort((a, b) => a - b);
+  for (const g of groups) {
+    const bounds = between.get(g) ?? { after: -1, before: index.count };
+    const lower = Math.max(bounds.after, earlier);
+    for (const line of linesOf.get(g) ?? []) {
+      const place = insertAt - 0.5 > lower && insertAt < bounds.before ? insertAt - 0.5
+        : lower >= 0 && lower < bounds.before ? Math.floor(lower) + 0.5 : bounds.before - 0.5;
+      at.set(line, place);
+      if (place < (first.get(g) ?? Infinity)) first.set(g, place);
+    }
+    earlier = Math.max(earlier, first.get(g) ?? -Infinity);
+  }
+  for (const line of candidate) {
+    const place = at.get(line);
+    if (place === undefined || place === insertAt - 0.5) { block.push(line); continue; }
+    const target = Math.floor(place);
     const list = after.get(target);
     if (list) list.push(line); else after.set(target, [line]);
   }
+  for (const list of after.values()) list.sort((a, b) => groupOf.get(a)! - groupOf.get(b)!);
   return { block, after };
 }
 

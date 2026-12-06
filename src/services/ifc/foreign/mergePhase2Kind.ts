@@ -60,6 +60,7 @@ export type MergePhase2Kind =
   | 'verstopt-stuk'
   /** De verplichte open-stappen ontbreken, of openen geeft een andere planning (1107). */
   | 'uitvoer-controle'
+  | 'toewijzing-verschoven'
   /** Een eigen groep op projectniveau (`ownGroups.ts`) in de uitvoer leest niet terug tot wat de writer ervan maakt: de
    *  writer op de herlezing van de uitvoer schrijft daar iets anders (PR 12a, controle (c)). Alleen een fout van de writer of
    *  de lezer kan dit geven; het is een eigen soort, zodat een telling haar los van de andere uitvoercontroles ziet. */

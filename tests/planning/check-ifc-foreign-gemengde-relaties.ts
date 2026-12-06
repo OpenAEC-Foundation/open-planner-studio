@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     const domain = buildWriteIFCInput(store.getState(), 'merge');
     const planning = (id: number) => { const c = si.chunkOf(String(id)); return c >= 0 && sc.selection.inD[c] === 1; };
     const gone = (id: number) => planning(id) && oi.chunkOf(String(id)) < 0;
-    const departure = departuresOf(si, sc.selection.inD, { stepIds, before: opened, after: domain });
+    const departure = departuresOf(si, sc, { stepIds, before: opened, after: domain });
     const leaves = (relation: number) => { const d = departure(relation); return 'leave' in d ? d.leave : new Set<number>(); };
     const listed = new Set(changes.map(c => c.id));
     const unlisted: string[] = [];
@@ -207,7 +207,12 @@ async function main(): Promise<void> {
     { source: 'bonsai-4d.ifc', label: 'Process onder een taak: een toewijzing gewist', act: s => { s.unassignResource(s.assignments[0].id); },
       list: ['gewijzigd #120'], then: (out, src) => eq('Process onder een taak, gewist: #120 houdt de wand', lineOf(out, 120), lineOf(src, 120).replace('(#118,#30)', '(#30)')) },
     { source: 'bonsai-4d.ifc', label: 'Process onder een taak: een tweede ploeg erbij', act: s => { s.assignResource(task(s, 'Wand A bouwen').id, s.addResource(NEW_CREW), 1); },
-      list: ['gewijzigd #120'] },
+      list: [], then: (out, src) => {
+        eq('Process onder een taak, tweede ploeg erbij: #120 blijft bytegelijk', lineOf(out, 120), lineOf(src, 120));
+        const rows = decode(out).split('\n');
+        const own = rows.findIndex(l => /=IFCRELASSIGNSTOPROCESS\(/.test(l) && /,#104,/.test(l) && !l.startsWith('#120='));
+        eq('Process onder een taak, tweede ploeg erbij: de eigen toewijzing staat direct na #120', own - 1, rows.findIndex(l => l.startsWith('#120=')));
+      } },
     { source: 'Process met twee ploegen', label: 'Process onder een taak: één van twee ploegen gewist', act: s => {
       s.unassignResource(s.assignments.find(a => s.resources.find(r => r.id === a.resourceId)?.name === 'Metselploeg')!.id);
     }, list: ['gewijzigd #120'], then: (out, src) => eq('Process met twee ploegen, gewist: de andere ploeg en de wand blijven', lineOf(out, 120), lineOf(src, 120).replace('(#118,#8700,#30)', '(#8700,#30)')) },
@@ -375,6 +380,12 @@ async function main(): Promise<void> {
   await refusesOutput('het hele stuk vervalt terwijl er vreemde leden over zijn', 'bonsai-4d.ifc', unassigned,
     (out, changes) => [out.replace(`${line120(out)}\n`, ''), changes.map(c => c.id === 120 && c.kind !== 'teruggezet' ? { kind: 'vervallen' as const, id: c.id, oldBytes: c.oldBytes } : c)]);
   await refusesOutput('de wijziging staat niet op de wijzigingslijst', 'bonsai-4d.ifc', unassigned, (out, changes) => [out, changes.filter(c => c.id !== 120)]);
+  await refusesOutput('een tweede ploeg erbij, en de eigen toewijzing staat vóór #120', 'bonsai-4d.ifc',
+    s => { s.assignResource(task(s, 'Wand A bouwen').id, s.addResource(NEW_CREW), 1); }, (out, changes) => {
+      const own = out.split('\n').find(l => /=IFCRELASSIGNSTOPROCESS\(/.test(l) && /,#104,/.test(l) && !l.startsWith('#120='))!;
+      const without = out.replace(`${own}\n`, '');
+      return [without.replace(line120(without), l => `${own}\n${l}`), changes];
+    });
   await refusesOutput('een vreemd lid gaat mee uit het stuk', 'bonsai-4d.ifc', unassigned, (out, changes) => {
     const trimmed = line120(out).replace('(#30)', '()');
     return [out.replace(line120(out), () => trimmed), changes.map(c => c.id === 120 && c.kind === 'gewijzigd' ? { ...c, newBytes: encode(decode(c.newBytes).replace('(#30)', '()')) } : c)];
