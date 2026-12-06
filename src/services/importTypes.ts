@@ -8,7 +8,7 @@ import type { CustomTaskType } from '@/types/taskType';
 import type { Baseline, ComparedBaselineIds } from '@/types/baseline';
 import type { CompanyPool } from '@/types/library';
 import type { RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
-import type { RecordedDatesState, RecordedSourceFormat, RecordedTime } from '@/engine/scheduler/recordedDates';
+import type { RecordedSourceFormat, RecordedTime } from '@/engine/scheduler/recordedDates';
 import type { XerResourceCatalog } from './xer/xerResources';
 import type { XerResourceIssue, XerTaskResourceSource } from './xer/xerResourceTypes';
 import type { XerMetadataCatalog } from './xer/xerMetadataTypes';
