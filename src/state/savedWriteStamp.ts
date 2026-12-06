@@ -28,6 +28,7 @@ export interface SavedWriteTarget {
   xerSourceProjectId: string | null;
   foreignSourceMark: ForeignSourceMark | null;
   knownTargetFingerprint: TargetFingerprint | null;
+  ifcGlobalIds: Record<string, string> | null;
   project: { ifcSchemaUnconfirmed?: string };
 }
 
@@ -64,5 +65,6 @@ export function applyPreparedSourceStamp(target: SavedWriteTarget, opts: Prepare
   }
   if (!opts.prepared) return;
   target.ifcSource = castDraft(opts.prepared.source);
+  if (opts.prepared.adoptedTaskGlobalIds) target.ifcGlobalIds = { ...target.ifcGlobalIds, ...opts.prepared.adoptedTaskGlobalIds };
   target.foreignSourceMark = foreignSourceMarkFor(opts.prepared.source, target);
 }
