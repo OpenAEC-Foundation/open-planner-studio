@@ -671,6 +671,20 @@ scan op de oorspronkelijke bytes, of ziet hij er een vreemd deel waar de omgezet
 zonder bron via de gewone lezer (terugval `ops-0.1`). Zonder flag is er geen scan en opent elk 0.1-bestand zoals op
 main: letterlijk.
 
+**Gebouwmodel in het hele bestand.** Ook als de lezer letterlijk leest, toetst `readIFC` het hele bestand met de
+normgrammatica op een type uit het gebouwmodel (`stepFileGrammar(...).model`), dus ook een tweede DATA-sectie en een
+record met commentaar tussen `=` en het type. Zonder flag weigert zo'n bestand als op main (`IfcParseError`
+`building-model`); de indeling slaat commentaar en spaties rond `=` over (`skipGap`).
+
+**Tekstgrenzen in een gemengd bestand.** Een tekst die op `\S\` eindigt (`'C:\S\'`) sluit in de norm niet bij het
+aanhalingsteken: de norm leest `\S\'` als escape en slikt zo de volgende records in. Faalt de normlezing daarop en
+geeft de letterlijke lezing nette recordgrenzen, dan neemt de lezer de stringgrenzen van de letterlijke lezing en
+decodeert hij de tekst daarbinnen volgens de norm (`literalBoundaryText`). Zo opent geen gedeeltelijke planning. De
+melding noemt zo'n tekst met een eigen regel (`notifications.ifcTextReadingBoundaryLine`; de kern en MCP zetten er
+`(boundary)` bij). Met de flag scant de bytes-route een kopie van gelijke lengte waarin de backslashes van zulke
+teksten vervangen zijn (`literalBoundaryScanBytes`); `ifcSource.bytes` blijft de oorspronkelijke bytes, zodat de
+vingerafdruk en de controle bij het vervangen van het eigen bestand kloppen.
+
 **Twijfelgevallen, elk als geval in `check-ifc-tekstcodering.ts`:**
 
 - Een record van een ander programma zonder eigen `IFCAPPLICATION` (bijv. een pset van Bonsai) laat de indeling zelf
@@ -694,8 +708,14 @@ is geen oplossing en niets mag stil veranderen): de lezer bewaart per onleesbare
 (`ifcUnreadableJson[].values`: eigenaars als `ifcObjectSeed`, pset, naam, de ruwe argumenten en de namen die in de
 bron-pset erna kwamen). Dat is een documentveld, en zowel de gewone writer als de merge schrijft het record byte-gelijk
 terug aan de pset met die naam van dezelfde eigenaar, op de plek uit de bron (`writeCarriedJson` in `ifcWriter.ts`).
-Schrijft de writer die property voor die eigenaar zelf (de planner stelde het gegeven opnieuw in), dan geldt zijn
-waarde en vervalt het record. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
+Een eigenaar vindt de lezer via een directe pset-verwijzing en via een `IFCPROPERTYSETDEFINITIONSET`
+(`propertySets(...).wrapped`, dezelfde index die `OPS_ProjectSettings` gebruikt). Maakte de lezer het gegeven bij
+openen opnieuw uit een terugval (bijv. de activiteitscodes uit het IFC-sjabloon, met vaste ids uit de namen), dan
+onthoudt het document wat de writer toen zelf zou schrijven (`regenerated`). Schrijft de writer bij opslaan precies
+dat, dan staat het origineel op die plek: een losse bewerking verandert het niet. Schrijft hij iets anders (de planner
+wijzigde het gegeven), dan geldt zijn waarde en vervalt het record. Na een geslaagde opslag naar IFC laat het document
+de vervallen records los (`survivingUnreadableJson`, in `commitSavedDocument`; geen undo-stap), zodat het wissen van
+de vervanging het oude record niet terugbrengt. De controle na een merge verwacht ook alleen die overblijvende records. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
 weigert zolang zo'n waarde er is (`step-only` in `saveKeyPlaces.ts`). Zonder flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
 backslash); een waarde zonder backslash leest in beide lezingen gelijk, dus een bestand zonder backslash kost die toets
 niets.

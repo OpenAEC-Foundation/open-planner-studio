@@ -342,8 +342,10 @@ components:
                   byte for byte until the value is set again. For `OPS_01_TEXT_AMBIGUOUS` (same
                   kind of file) it lists each text whose standard reading differs from the OPS 0.1 reading, as
                   `#id field: "standard" / "literal"`, separated by `; `; `ids` are those STEP records
-                  (`#id`). The text is read as standard STEP. A file written only by Open Planner Studio 0.1
-                  is read as OPS 0.1 wrote it and gets neither warning.
+                  (`#id`). The text is read as standard STEP. `#id field (boundary)` marks a text where standard STEP
+                  would not end the string at its closing quote (`\S\'`) and would swallow the records after it;
+                  there the reader keeps the OPS 0.1 string boundary and decodes the text inside it as standard STEP.
+                  A file written only by Open Planner Studio 0.1 is read as OPS 0.1 wrote it and gets neither warning.
               maxShiftWorkdays:
                 type: number
                 description: |

@@ -237,8 +237,9 @@ export function textReadingsNotice(results: readonly ImportResult[]): NotifyInpu
   if (items.length === 0) return undefined;
   return {
     severity: 'info', sticky: true, messageKey: 'notifications.ifcTextReadings', params: { count: items.length },
-    detailLines: items.map(({ record, field, standard, literal }) => ({
-      messageKey: 'notifications.ifcTextReadingLine' as const, params: { record, field, standard, literal },
+    detailLines: items.map(({ record, field, standard, literal, boundary }) => ({
+      messageKey: boundary ? 'notifications.ifcTextReadingBoundaryLine' as const : 'notifications.ifcTextReadingLine' as const,
+      params: { record, field, standard, literal },
     })),
   };
 }

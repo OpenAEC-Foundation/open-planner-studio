@@ -12,7 +12,6 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import { scanForeignToOpen } from '@/services/ifc/foreign/foreignScan';
 import { IfcForeignOpenError } from '@/services/ifc/foreign/ifcBytesRoute';
-import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { cloneDomain, mergeProblems, openForeign, settle, shownAfterOpen } from './ifcMergeKern';
 import { bareBytes, loadStore, openInStore, TRIAS_FILES } from './ifcAppRoute';
@@ -1057,10 +1056,18 @@ await check('ronde 7, punt 2: een ander #-getal in een resource-omschrijving ove
   assert.equal((await openForeign(again.bytes)).resources.find(r => r.name === 'Masonry crew')?.description, 'Crew #123451\nsecond line', 'stabiel na de tweede opslag');
 });
 
-await check('ronde 7, punt 3: een 0.1-naam die op \\S\\ eindigt, is geen geldige STEP-tekst: openen met de flag aan weigert getypeerd', async () => {
+await check('ronde 7, punt 3: een 0.1-naam die op \\S\\ eindigt: openen met de flag aan leest de grens van OPS 0.1, opslaan en heropenen houden de naam', async () => {
   const bron = PLANNING_01.replace(/^(#63=IFCTASK\('[^']*',#9282,)'Build masonry walls'/m, "$1'Cable \\S\\'");
   assert.notEqual(bron, PLANNING_01, 'de bron is aangepast');
-  await assert.rejects(openInStore(encode(bron)), (e: unknown) => e instanceof IfcForeignOpenError || e instanceof IfcParseError, 'de tekst is geen gewone STEP');
+  const opened = await openInStore(encode(bron));
+  const names = (tasks: readonly { name: string }[]) => tasks.map(t => t.name);
+  assert(names(opened.store.getState().tasks).includes('Cable \\S\\'), 'de naam leest met de grens van OPS 0.1');
+  const count = opened.store.getState().tasks.length;
+  opened.store.getState().setProject({ description: 'na de grens' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.tasks.length, count, 'alle taken na heropenen');
+  assert(names(reopened.tasks).includes('Cable \\S\\'), 'de naam na opslaan en heropenen');
 });
 
 const TAAK_INSTELLINGEN = ["#90020=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Taak auteur'),$);",
@@ -1909,6 +1916,19 @@ await check('Opnieuw kiest de stap één keer, ook met de flag uit en zonder vre
     assert(store.getState().historyEvents.length >= 90 && undo >= 90, 'Ongedaan maken loopt de geschiedenis één keer door');
     assert(redo < undo * 1.3, `Opnieuw loopt ${(redo / undo).toFixed(2)} keer zo vaak door de geschiedenis; één keuze is ongeveer 1, twee keuzes ongeveer 2`);
   }
+});
+
+await check('bevinding 3 (#1451 ronde 1): de enige taak op een vastgelegde history wissen slaat op; de history valt weg, de rest blijft', async () => {
+  const source = encode(text(RENAME_FIXTURE));
+  const opened = await openInStore(source);
+  opened.store.getState().deleteTask(taskId(opened, 'Build masonry walls'));
+  const prepared = await save(opened);
+  assert.equal(lineOf(prepared.bytes, 63), undefined, 'de taak is weg');
+  assert.deepEqual(mergeProblems(source, prepared.bytes, prepared.foreignChanges), []);
+  const back = await openInStore(prepared.bytes);
+  assert.equal(back.store.getState().tasks.some(t => t.name === 'Build masonry walls'), false);
+  assert.equal(back.store.getState().tasks.length, opened.store.getState().tasks.length);
+  assert(await save(back), 'een tweede opslag lukt');
 });
 
 console.log(`Verwijderen met gegevens van andere programma's: ${passed} geslaagd, ${failed} mislukt.`);

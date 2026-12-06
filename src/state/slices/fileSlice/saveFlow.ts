@@ -23,6 +23,7 @@ import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../fo
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import { castDraft } from 'immer';
+import { survivingUnreadableJson } from '@/services/ifc/ifcWriter';
 import {
   bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
@@ -528,6 +529,15 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint'>) => {
       target.knownTargetFingerprint = onOwnFile(target, fingerprint);
     };
+    const carried = savedSource.ifcUnreadableJson;
+    const surviving = carried?.length ? survivingUnreadableJson(buildWriteIFCInput(savedSource, 'merge')) ?? null : carried;
+    const before = get();
+    const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;
+    const dropCarried = surviving !== carried && !!beforeDocument && beforeDocument.ifcUnreadableJson === carried
+      && (destination?.fileFormat ?? beforeDocument.fileFormat) === 'ifc';
+    const applyCarried = (target: Pick<AppState, 'ifcUnreadableJson'>) => {
+      if (dropCarried) target.ifcUnreadableJson = castDraft(surviving);
+    };
     const savedAt = Date.now();
     set((state) => {
       const revision = currentSource.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? ++ifcxSaveRevision : undefined;
@@ -535,6 +545,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (state.activeDocumentId === documentId) {
         applyDestination(state);
         applyPrepared(state);
+        applyCarried(state);
         applyKnownTarget(state);
         state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, literalIds);
         if (unchanged) state.isDirty = false;
@@ -544,6 +555,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!entry?.payload) return;
       applyDestination(entry.payload);
       applyPrepared(entry.payload);
+      applyCarried(entry.payload);
       applyKnownTarget(entry.payload);
       entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, literalIds);
       if (unchanged) entry.payload.isDirty = false;

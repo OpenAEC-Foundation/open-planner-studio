@@ -1,7 +1,8 @@
-import { stepStringEnd } from './stepLexical';
+import { isStepControl, stepStringEnd } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar } from './stepCharClasses';
 import { indexOfStepDataSection } from './stepDataSection';
 import { encodeStepText } from './ifcPsets';
+import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 
 export type StepTextCoding = 'standaard' | 'ops-0.1' | 'gemengd';
@@ -23,6 +24,7 @@ const OPS_01_ARGS = /^\(\s*#\d+\s*,\s*'0\.1'\s*,\s*'(?:[^']|'')*'\s*,\s*'OPS'\s*
 const ARGS_PROBE = 512;
 const QUOTE = 0x27;
 const SLASH = 0x2f;
+const BACKSLASH = 0x5c;
 const STAR = 0x2a;
 const HASH = 0x23;
 const EQUALS = 0x3d;
@@ -72,19 +74,27 @@ function commentEnd(src: StepSource, at: number): number {
   return src.length;
 }
 
+function skipGap(src: StepSource, i: number): number {
+  for (;;) {
+    const c = codeAt(src, i);
+    if (isStepSpaceChar(c) || isStepControl(c)) i++;
+    else if (c === SLASH && codeAt(src, i + 1) === STAR) i = commentEnd(src, i);
+    else return i;
+  }
+}
+
 function recordType(src: StepSource, at: number): string | undefined {
   let i = at + 1;
   while (codeAt(src, i) >= 0x30 && codeAt(src, i) <= 0x39) i++;
   if (i === at + 1) return undefined;
-  while (isStepSpaceChar(codeAt(src, i))) i++;
+  i = skipGap(src, i);
   if (codeAt(src, i) !== EQUALS) return undefined;
-  i++;
-  while (isStepSpaceChar(codeAt(src, i))) i++;
+  i = skipGap(src, i + 1);
+  if (codeAt(src, i) === OPEN) i = skipGap(src, i + 1);
   const typeAt = i;
   while (isStepNameChar(codeAt(src, i))) i++;
   const type = slice(src, typeAt, i);
-  while (isStepSpaceChar(codeAt(src, i))) i++;
-  return codeAt(src, i) === OPEN && type ? type.toUpperCase() : undefined;
+  return codeAt(src, skipGap(src, i)) === OPEN && type ? type.toUpperCase() : undefined;
 }
 
 interface Lexed {
@@ -152,6 +162,53 @@ export function standardStepText(text: string): string {
   }
   parts.push(text.slice(from));
   return parts.join('');
+}
+
+export function literalBoundaryText(text: string): string {
+  const dataAt = indexOfStepDataSection(text, true);
+  if (dataAt < 0) return text;
+  const parts: string[] = [];
+  let from = 0;
+  for (let i = dataAt; i < text.length;) {
+    const c = text.charCodeAt(i);
+    if (c === SLASH && text.charCodeAt(i + 1) === STAR) {
+      i = commentEnd(text, i);
+    } else if (c === QUOTE) {
+      const close = stepStringEnd(text, i, true);
+      if (close < 0) break;
+      if (stepStringEnd(text, i) !== close) {
+        parts.push(text.slice(from, i), `'${encodeStepText(decodeStepText(text.slice(i + 1, close).replace(/''/g, "'")))}'`);
+        from = close + 1;
+      }
+      i = close + 1;
+    } else {
+      i++;
+    }
+  }
+  if (from === 0) return text;
+  parts.push(text.slice(from));
+  return parts.join('');
+}
+
+export function literalBoundaryScanBytes(bytes: Uint8Array): Uint8Array | undefined {
+  let safe: Uint8Array | undefined;
+  for (let i = 0; i < bytes.length;) {
+    const c = bytes[i];
+    if (c === SLASH && bytes[i + 1] === STAR) {
+      i = commentEnd(bytes, i);
+    } else if (c === QUOTE) {
+      const close = stepStringEnd(bytes, i, true);
+      if (close < 0) break;
+      if (stepStringEnd(bytes, i) !== close) {
+        safe ??= new Uint8Array(bytes);
+        for (let k = i + 1; k < close; k++) if (safe[k] === BACKSLASH) safe[k] = SLASH;
+      }
+      i = close + 1;
+    } else {
+      i++;
+    }
+  }
+  return safe;
 }
 
 export function standardStepBytes(bytes: Uint8Array): Uint8Array {

@@ -53,7 +53,7 @@
  *  Normalisaties: de waarde blijft gelijk, en een ander programma dat het bestand leest, krijgt dezelfde waarde.
  *   - `getal` (`sameNumber`): een getal in een andere notatie (`8`, `8.`, `8.0`, `8.E0`), exact vergeleken (`decimalKey`:
  *     teken, cijfers, exponent; geen JavaScript-`Number`). Het type komt uit het schema of de getypeerde waarde.
- *   - `tekst` (`stepText`, `decodeStepText`): een tekst in een andere STEP-codering (`\X2\00E9\X0\` of een
+ *   - `tekst` (`index.tokenText`, `decodeStepText`): een tekst in een andere STEP-codering (`\X2\00E9\X0\` of een
  *     letterlijk teken). Na decoderen dezelfde tekst. Een tekst met een reeks die de lezer letterlijk laat staan (geen
  *     geldige codering), alleen byte-gelijk (`stepTextIsValid`).
  *   - `id`: het `#id` van een P-stuk zonder vast id, en de kopie die de writer schrijft van een stuk dat niet P is in de
@@ -95,7 +95,7 @@ import { savedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
-import type { WriteIFCInput } from '../ifcWriter';
+import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
@@ -262,15 +262,16 @@ export function pristineDomain(index: StepIndex, cls: Classification, source: If
   return pristineFromScan(foreignScanFrom(index, cls, source.bytes), source.bytes);
 }
 /** Idem, met een scan die er al is. */
-export function pristineFromScan(scan: ForeignScanResult, bytes: Uint8Array,
+export async function pristineFromScan(scan: ForeignScanResult, bytes: Uint8Array,
   projectTimestampFallback?: Pick<WriteIFCInput['project'], 'createdAt' | 'modifiedAt'>,
   unusedAssignmentKeysOut?: Map<string, string[]>, taskTimeReadingsOut?: Map<string, TaskTimeReading>,
   planningRepairRecords = false): Promise<IfcStepReadResult> {
   const text = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  return readIFCWithXerReconstruction(text, {}, {
+  const read = await readIFCWithXerReconstruction(text, {}, {
     ...readerOptions(scan), ...planningRepairChoices(() => bytes), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut,
     planningRepairRecords, stepTextCoding: foreignSourceTextCoding(bytes), textReadings: false,
   });
+  return read.ifcUnreadableJson ? { ...read, ifcUnreadableJson: withRegeneratedJson(read) } : read;
 }
 
 /**
@@ -1102,7 +1103,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
     if (a.startsWith("'")) {
       if (!b.startsWith("'")) return false;
-      if (!stepTextIsValid(stepBody(a))) return a === b;
+      if (!stepTextIsValid(stepBody(a))) return a === b || (stepStringEnd(a, 0) !== a.length - 1 && stepTextIsValid(stepBody(b)) && stepText(a) === stepText(b));
       const x = stepText(a);
       const y = stepText(b);
       return x === y || (duration && sameDuration(x, y));
@@ -2769,7 +2770,7 @@ const TASK_TIME_DURATION_SLOTS: ReadonlyMap<number, DurationSlot> = new Map([
 /**
  * De duren van stuk `i` die de lezer leest, elk met haar slot (fixronde 6): de vijf duurslots van een `IfcTaskTime`, en
  * de waarde van een `IfcLagTime` in het slot dat de lezer kiest (`lagValueSlot`, dezelfde functie als de lezer; een
- * procent telt niet). De tekst is de tekst zoals de lezer haar ziet: met de STEP-decodering van dat stuk (`stepText`,
+ * procent telt niet). De tekst is de tekst zoals de lezer haar ziet: met de STEP-decodering van dat stuk (`tokenText`,
  * dezelfde regel als de lezer, ook voor de oude letterlijke codering; fixronde 5, BLOKKEERT 1). Zo is
  * `'P2\X2\0044\X0\T12H'` de duur `P2DT12H`. Een slot met `$` slaat hij over; een token dat geen tekst is, komt
  * letterlijk mee, zodat de lijst hem weigert (de lezer leest ook dat, maar niet als de waarde die er staat).
@@ -2853,7 +2854,7 @@ export function partialDateTime(text: string, kind: DateTimeKind, oldClock = fal
   return /\d:\d\d(?::\d\d(?:\.\d+)?)?(?:[Zz]|[+-]\d\d(?::?\d\d)?)$/.test(t) ? 'zone' : 'vorm';
 }
 
-/** De datum-tijden, tijden en datums van een stuk zoals de lezer ze ziet: na dezelfde tekstdecodering (`stepText`).
+/** De datum-tijden, tijden en datums van een stuk zoals de lezer ze ziet: na dezelfde tekstdecodering (`tokenText`).
  *  `oldClock`: een tijd in de enige periode van het enige patroon van een werkweek (`onlyPeriodOfOnlyPattern`). */
 export function dateTimeTexts(index: StepIndex, i: number): { readonly text: string; readonly kind: DateTimeKind; readonly oldClock: boolean }[] {
   const at = DATETIME_SLOTS[index.type(i)];

@@ -270,6 +270,7 @@
     "notifications.ifcUnreadableJson": "c29dc85132738e59",
     "notifications.ifcTextReadings": "e5588775aaecaa6e",
     "notifications.ifcTextReadingLine": "9de638576f6250f5",
+    "notifications.ifcTextReadingBoundaryLine": "7755621347dcffef",
     "notifications.ifcForeignReplaceBlocked": "51a7a30b75f6ca9e",
     "notifications.ifcForeignTargetChanged": "5ee98d3d8e4176ab",
     "notifications.ifcForeignTargetGone": "09c5a7cd5ae27334",

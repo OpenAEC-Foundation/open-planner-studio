@@ -24,6 +24,7 @@ export interface CarriedOpsJson {
   readonly name: string;
   readonly args: readonly string[];
   readonly followedBy: readonly string[];
+  readonly regenerated?: readonly (string | null)[];
 }
 
 export interface UnreadableOpsJson {
@@ -37,6 +38,7 @@ export interface IfcTextReading {
   readonly field: number;
   readonly standard: string;
   readonly literal: string;
+  readonly boundary?: true;
 }
 
 export interface XerTableReportMetadata {

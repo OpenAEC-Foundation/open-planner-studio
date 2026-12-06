@@ -237,6 +237,21 @@ same('§9 fixture: oude writer schreef geen H7-markering', ['WorkStartHour', 'Wo
         [edited.includes(libraryOriginRecord[1]), readIFC(edited).calendar.libraryOrigin, readIFC(edited).ifcUnreadableJson], [false, origin, undefined]);
     }
   }
+  const wrappedRel = "#54=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#47),#53);";
+  if (!mixedIfc.includes(wrappedRel)) throw new Error('§9a: de relatie van OPS_Calendar staat niet in de fixture');
+  const wrappedIfc = mixedIfc.replace(wrappedRel, "#54=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#47),IFCPROPERTYSETDEFINITIONSET((#53)));");
+  for (const foreign of [false, true]) {
+    const { store } = await openInStore(new TextEncoder().encode(wrappedIfc), 'oud.ifc', { ifcForeignContent: foreign });
+    const calendarId = store.getState().calendar.id;
+    same(`§9a gemengd, OPS_Calendar via IFCPROPERTYSETDEFINITIONSET, flag ${foreign ? 'aan' : 'uit'}: de onleesbare waarde hoort bij de kalender`,
+      store.getState().ifcUnreadableJson?.map(entry => [entry.ids, entry.values.map(value => value.owners)]), [[[calendarId], [[`cal:${calendarId}`]]]]);
+    const saved = writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'));
+    same(`§9a gemengd, OPS_Calendar via IFCPROPERTYSETDEFINITIONSET, flag ${foreign ? 'aan' : 'uit'}: opslaan neemt de waarde byte-gelijk mee`,
+      saved.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('LibraryOrigin'")).map(line => line.slice(line.indexOf('=') + 1)),
+      [`${libraryOriginRecord[1]};`]);
+    same(`§9a gemengd, OPS_Calendar via IFCPROPERTYSETDEFINITIONSET, flag ${foreign ? 'aan' : 'uit'}: heropenen meldt dezelfde waarde`,
+      readIFC(saved).ifcUnreadableJson?.map(entry => entry.values.map(value => value.args)), mixed.ifcUnreadableJson?.map(entry => entry.values.map(value => value.args)));
+  }
   const current = readIFC(writeIFC(buildWriteIFCInput(createAppStoreContext().store.getState(), 'planOnly')));
   same('§9a een eigen bestand van nu meldt geen onleesbare JSON', current.ifcUnreadableJson, undefined);
   for (const name of ['Vroege ploeg', 'Pauzekalender']) {

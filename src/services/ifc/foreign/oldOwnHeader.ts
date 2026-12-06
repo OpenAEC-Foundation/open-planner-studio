@@ -1,5 +1,6 @@
-import { scanStep, StepScanError, utf8BomLength, type StepIndex } from './stepScanner';
+import { scanStep, StepIndex, stepIndexData, StepScanError, utf8BomLength } from './stepScanner';
 import { recognizeOldOwnHeader } from '../oldOwnHeader';
+import { literalBoundaryScanBytes, stepTextCoding } from '../stepTextCoding';
 
 function oldHeaderForScan(bytes: Uint8Array): Uint8Array | null {
   const headerStart = utf8BomLength(bytes);
@@ -11,12 +12,23 @@ function oldHeaderForScan(bytes: Uint8Array): Uint8Array | null {
 }
 
 export function scanForeignStep(bytes: Uint8Array): StepIndex {
+  let failure: StepScanError;
   try {
     return scanStep(bytes);
   } catch (error) {
     if (!(error instanceof StepScanError)) throw error;
-    const safe = oldHeaderForScan(bytes);
-    if (!safe) throw error;
-    return scanStep(safe);
+    failure = error;
   }
+  const header = oldHeaderForScan(bytes);
+  if (header) {
+    try {
+      return scanStep(header);
+    } catch (error) {
+      if (!(error instanceof StepScanError)) throw error;
+      failure = error;
+    }
+  }
+  const safe = stepTextCoding(bytes) === 'standaard' ? undefined : literalBoundaryScanBytes(header ?? bytes);
+  if (!safe) throw failure;
+  return new StepIndex({ ...stepIndexData(scanStep(safe)), bytes: header ?? bytes });
 }

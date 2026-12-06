@@ -857,7 +857,7 @@ export const fileTools: McpToolDef[] = [
           notices.push(`${readings.length} text${readings.length === 1 ? '' : 's'} in this IFC file read${readings.length === 1 ? 's' : ''} differently ` +
             'than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so ' +
             `${readings.length === 1 ? 'it is' : 'they are'} read as standard STEP: ` +
-            readings.map(r => `${r.record}, field ${r.field}: read as "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
+            readings.map(r => `${r.record}, field ${r.field}: ${r.boundary ? 'standard STEP does not end this text at its closing quote, so it is read with the OPS 0.1 boundary as' : 'read as'} "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
             '. Tell the user and ask them to check these texts.');
         }
         if (format !== 'IFC') {

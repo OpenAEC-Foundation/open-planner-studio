@@ -145,7 +145,7 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   const readings = parsed.ifcTextReadings ?? [];
   if (readings.length > 0) {
     importWarnings.push({ code: 'OPS_01_TEXT_AMBIGUOUS', ids: [...new Set(readings.map(entry => entry.record))],
-      detail: readings.map(entry => `${entry.record} ${entry.field}: ${JSON.stringify(entry.standard)} / ${JSON.stringify(entry.literal)}`).join('; ') });
+      detail: readings.map(entry => `${entry.record} ${entry.field}${entry.boundary ? ' (boundary)' : ''}: ${JSON.stringify(entry.standard)} / ${JSON.stringify(entry.literal)}`).join('; ') });
   }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });

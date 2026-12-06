@@ -388,6 +388,7 @@
     "ifcTextReadings_one": "{{count}} text in this IFC file reads differently than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so this text is read as standard STEP. Check it:",
     "ifcTextReadings_other": "{{count}} texts in this IFC file read differently than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so these texts are read as standard STEP. Check them:",
     "ifcTextReadingLine": "{{record}}, field {{field}}: read as “{{standard}}”; OPS 0.1 read “{{literal}}”",
+    "ifcTextReadingBoundaryLine": "{{record}}, field {{field}}: in standard STEP this text does not end at its closing quote, so it is read with the OPS 0.1 boundary as “{{standard}}”; OPS 0.1 read “{{literal}}”",
     "ifcForeignReplaceBlocked": "Not saved. This is the file you have open. Use Save to update it, or Save As with a new name for a copy.",
     "ifcForeignTargetChanged": "Not saved. The file was changed by another program in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignTargetGone": "Not saved. The file was moved or deleted, or can no longer be read. Your changes are still in the app. Choose Save As to keep them in a new file.",

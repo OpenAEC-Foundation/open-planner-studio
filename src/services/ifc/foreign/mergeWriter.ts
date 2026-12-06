@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
@@ -1204,11 +1204,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   };
   if (ids.carriedHistories !== undefined) {
     const sources = pairedSources(lossInput);
-    const emit = emittedChain(index, ids, lines, sources.o1, isP);
-    carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, emit);
-    carryHistory(index, source.bytes, ids, built0.lines, built0.byId, built0.owner, sources.o0, emit);
+    const emit1 = emittedChain(index, ids, lines, sources.o1, isP);
+    const emit0 = emittedChain(index, ids, built0.lines, sources.o0, isP);
+    carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, emit1);
+    carryHistory(index, source.bytes, ids, built0.lines, built0.byId, built0.owner, sources.o0, emit0);
+    const all = new Set([...emit0, ...emit1]);
     lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
-      carriedChain: { all: emit, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !emit.has(c))) } };
+      carriedChain: { all, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !all.has(c))) } };
     emitted.clear();
     for (const line of lines) if (!line.drop) emitted.add(line.id);
   }
@@ -1564,7 +1566,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     shown = openMergePlanning(freeze(structuredClone(parsed), true), 'uitvoer');
     adopted = rereadTaskGlobalIds(input, shown, sharedSourceTaskGlobalIds(index, source.stepIds));
     if (adopted) input = { ...input, ifcGlobalIds: { ...input.ifcGlobalIds, ...adopted } };
-    wanted = openMergePlanning(input, 'domein');
+    wanted = openMergePlanning(input.ifcUnreadableJson ? { ...input, ifcUnreadableJson: survivingUnreadableJson(input) } : input, 'domein');
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) throw e;
     throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `uitvoer scannen of heropenen: ${String(e)}` }]);

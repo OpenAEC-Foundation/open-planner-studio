@@ -45,11 +45,11 @@ export function skipBlank(b: Uint8Array, i: number): number {
   }
 }
 
-export function skipQuotedOrComment(b: Uint8Array, i: number): number {
+export function skipQuotedOrComment(b: Uint8Array, i: number, literal = false): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    const close = stepStringEnd(b, i);
+    const close = stepStringEnd(b, i, literal);
     return close < 0 ? n : close + 1;
   }
   if (c === CH_SLASH && b[i + 1] === CH_STAR) {
@@ -350,7 +350,7 @@ export class StepIndex {
     return parsed;
   }
 
-  #parseArgs(i: number): string[] | undefined {
+  #parseArgs(i: number, literal = false): string[] | undefined {
     if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return undefined;
     const b = this.#bytes;
     const p = openParenOf(b, this.#entStart[i]);
@@ -360,15 +360,16 @@ export class StepIndex {
     for (let k = p; k < this.#end[i];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, k);
+        const skip = skipQuotedOrComment(b, k, literal);
         if (skip >= 0) { k = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
       else if (c === CH_RPAREN && --depth === 0) { argsEnd = k; break; }
       k++;
     }
-    if (argsEnd < 0) return undefined;
-    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd))));
+    if (argsEnd < 0) return literal ? undefined : this.#parseArgs(i, true);
+    const text = this.#utf8.decode(b.subarray(argsStart, argsEnd));
+    return literal ? splitStepArgs(text, true) : splitStepArgs(stripComments(text));
   }
 
   #firstQuotedArg(i: number): number {
@@ -429,14 +430,14 @@ function openParenOf(b: Uint8Array, at: number): number {
   return skipBlank(b, i);
 }
 
-export function splitStepArgs(argsStr: string): string[] {
+export function splitStepArgs(argsStr: string, literal = false): string[] {
   const args: string[] = [];
   let segStart = 0;
   let depth = 0;
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
     if (ch === "'") {
-      const close = stepStringEnd(argsStr, i);
+      const close = stepStringEnd(argsStr, i, literal);
       if (close < 0) break;
       i = close;
     } else if (ch === '(') depth++;

@@ -21,7 +21,7 @@ import {
   taskMinutesForWrite,
 } from '@/services/subdayIo';
 import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
-import type { CarriedOpsJson, ImportResult, RecordedSourceFormat } from '@/services/importTypes';
+import type { CarriedOpsJson, ImportResult, RecordedSourceFormat, UnreadableOpsJson } from '@/services/importTypes';
 import type { ForeignSourceRecord } from './foreign/foreignSourceMark';
 import { writeRecoveryMarker } from './ifcRecoveryMarker';
 import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey } from './assignmentKeys';
@@ -647,14 +647,20 @@ const CARRIED_PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',#\d+,'((?:[^']|'')*)'
 const CARRIED_REL_LINE = /^#\d+=IFCRELDEFINESBYPROPERTIES\(.*\(([#\d,]*)\),#(\d+)\);$/;
 const CARRIED_PROP_LINE = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('((?:[^']|'')*)',/;
 
-function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], ownerHistId: number): void {
-  if (values.length === 0) return;
+interface CarriedLookup {
+  readonly psets: Map<number, { line: number; name: string; props: number[] }>;
+  readonly psetsOf: Map<number, number[]>;
+  readonly props: Map<number, { line: number; name: string }>;
+  readonly ownerId: (seed: string) => number | undefined;
+}
+
+function carriedLookup(lines: readonly string[], guids: ReadonlyMap<string, string>, projectId: number | undefined): CarriedLookup {
   const refsOf = (list: string) => list.split(',').filter(Boolean).map(ref => Number(ref.slice(1)));
   const objectByGuid = new Map<string, number>();
-  const propName = new Map<number, string>();
+  const props = new Map<number, { line: number; name: string }>();
   const psets = new Map<number, { line: number; name: string; props: number[] }>();
   const psetsOf = new Map<number, number[]>();
-  ctx.lines.forEach((line, at) => {
+  lines.forEach((line, at) => {
     const pset = CARRIED_PSET_LINE.exec(line);
     if (pset) {
       psets.set(Number(pset[1]), { line: at, name: pset[2].replace(/''/g, "'"), props: refsOf(pset[3]) });
@@ -667,34 +673,106 @@ function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], 
     }
     const prop = CARRIED_PROP_LINE.exec(line);
     if (prop) {
-      propName.set(Number(prop[1]), prop[2].replace(/''/g, "'"));
+      props.set(Number(prop[1]), { line: at, name: prop[2].replace(/''/g, "'") });
       return;
     }
     const object = CARRIED_OBJECT_LINE.exec(line);
     if (object) objectByGuid.set(object[2], Number(object[1]));
   });
   const ownerId = (seed: string): number | undefined => {
-    const guid = ctx.guids.get(seed);
+    const guid = guids.get(seed);
     const id = guid === undefined ? undefined : objectByGuid.get(guid);
-    return id ?? (seed.startsWith('proj:') ? ctx.idMap.get('_project') : undefined);
+    return id ?? (seed.startsWith('proj:') ? projectId : undefined);
   };
+  return { psets, psetsOf, props, ownerId };
+}
+
+function generatedProp(lookup: CarriedLookup, owner: number, value: CarriedOpsJson): { line: number; name: string } | undefined {
+  for (const id of lookup.psetsOf.get(owner) ?? []) {
+    const pset = lookup.psets.get(id);
+    if (pset?.name !== value.pset) continue;
+    for (const prop of pset.props) {
+      const found = lookup.props.get(prop);
+      if (found?.name === value.name) return found;
+    }
+  }
+  return undefined;
+}
+
+const propArgs = (line: string): string => line.slice(line.indexOf('(') + 1, line.lastIndexOf(')'));
+
+function generatedJsonArgs(input: WriteIFCInput): (value: CarriedOpsJson) => (string | null)[] {
+  const { lines, idMap, issuedGlobalIds } = writeIfcParts({ ...input, ifcUnreadableJson: undefined });
+  const lookup = carriedLookup(lines, issuedGlobalIds, idMap.get('_project'));
+  return value => value.owners.map(seed => {
+    const owner = lookup.ownerId(seed);
+    const prop = owner === undefined ? undefined : generatedProp(lookup, owner, value);
+    return prop ? propArgs(lines[prop.line]) : null;
+  });
+}
+
+export function withRegeneratedJson(input: WriteIFCInput): readonly UnreadableOpsJson[] | undefined {
+  const entries = input.ifcUnreadableJson;
+  if (!entries?.length) return entries;
+  const generated = generatedJsonArgs(input);
+  return entries.map(entry => ({
+    ...entry,
+    values: entry.values.map(value => {
+      const regenerated = generated(value);
+      return regenerated.some(args => args !== null) ? { ...value, regenerated } : value;
+    }),
+  }));
+}
+
+export function survivingUnreadableJson(input: WriteIFCInput): readonly UnreadableOpsJson[] | undefined {
+  const entries = input.ifcUnreadableJson;
+  if (!entries?.length) return entries;
+  const generated = generatedJsonArgs(input);
+  let superseded = false;
+  const kept = entries.flatMap(entry => {
+    const values = entry.values.flatMap(value => {
+      const now = generated(value);
+      const keep = value.owners.map((_, at) => now[at] === null || now[at] === (value.regenerated?.[at] ?? null));
+      if (keep.every(Boolean)) return [value];
+      superseded = true;
+      const owners = value.owners.filter((_, at) => keep[at]);
+      if (owners.length === 0) return [];
+      return [{ ...value, owners, ...(value.regenerated ? { regenerated: value.regenerated.filter((_, at) => keep[at]) } : {}) }];
+    });
+    if (values.length === 0) return [];
+    return values.length === entry.values.length && values.every((value, at) => value === entry.values[at]) ? [entry]
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  if (!superseded) return entries;
+  return kept.length > 0 ? kept : undefined;
+}
+
+function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], ownerHistId: number): void {
+  if (values.length === 0) return;
+  const lookup = carriedLookup(ctx.lines, ctx.guids, ctx.idMap.get('_project'));
+  const { psets, psetsOf } = lookup;
   values.forEach((value, k) => {
     let propId: number | undefined;
     const record = value.args.join(',');
     const carried = () => propId ??= addLine(ctx, `_carried_json_${k}`, `IFCPROPERTYSINGLEVALUE(${record})`);
-    for (const seed of value.owners) {
-      const owner = ownerId(seed);
-      if (owner === undefined) continue;
+    value.owners.forEach((seed, at) => {
+      const owner = lookup.ownerId(seed);
+      if (owner === undefined) return;
+      const generated = generatedProp(lookup, owner, value);
+      if (generated) {
+        const line = ctx.lines[generated.line];
+        if (value.regenerated?.[at] === propArgs(line)) ctx.lines[generated.line] = `${line.slice(0, line.indexOf('(') + 1)}${record});`;
+        return;
+      }
       const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)
         .filter((entry): entry is readonly [number, { line: number; name: string; props: number[] }] => entry[1]?.name === value.pset);
-      if (named.some(([, pset]) => pset.props.some(prop => propName.get(prop) === value.name))) continue;
       const id = carried();
       if (named.length > 0) {
         const [, pset] = named[0];
-        const next = pset.props.findIndex(prop => value.followedBy.includes(propName.get(prop) ?? ''));
+        const next = pset.props.findIndex(prop => value.followedBy.includes(lookup.props.get(prop)?.name ?? ''));
         pset.props.splice(next < 0 ? pset.props.length : next, 0, id);
         ctx.lines[pset.line] = ctx.lines[pset.line].replace(/\([#\d,]*\)\);$/, `(${pset.props.map(prop => `#${prop}`).join(',')}));`);
-        continue;
+        return;
       }
       const setId = addLine(ctx, `_carried_pset_${k}_${seed}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, `carried_pset_${seed}_${value.pset}`))},#${ownerHistId},${ifcStr(value.pset)},$,(#${id}))`);
@@ -702,7 +780,7 @@ function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], 
         `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, `carried_rel_${seed}_${value.pset}`))},#${ownerHistId},$,$,(#${owner}),#${setId})`);
       psets.set(setId, { line: ctx.lines.length - 2, name: value.pset, props: [id] });
       psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), setId]);
-    }
+    });
   });
 }
 

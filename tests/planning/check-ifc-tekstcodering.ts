@@ -1,16 +1,23 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openIfc, openIfcBytes } from '@/core';
 import { IfcForeignOpenError, readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { stepTextCoding, type StepTextCoding } from '@/services/ifc/stepTextCoding';
 import { cloneDomain } from './ifcMergeKern';
 import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
+import { installNodeFileIpc } from './nodeFileIpc';
+import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
+import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
+import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
+import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -262,6 +269,159 @@ await check('besluit 5: dezelfde 0.1-kop met een vreemde pset, flag uit: geen sc
   const opened = await open(encode(VREEMDE_PSET), false);
   assert.deepEqual([descriptionOf(opened, 'Bomen beschermen'), readingNotices(opened)], [SHARE, []]);
 });
+
+const isBuildingModel = (e: unknown) => e instanceof IfcParseError && e.reason === 'building-model';
+const TWEEDE_DATA = (() => {
+  const end = VILLA.lastIndexOf('END-ISO-10303-21;');
+  return VILLA.slice(0, end) + "DATA;\n#9001= /* wand */ IFCWALL('0abcdefghijkmnopqrstuv',$,'Wand',$,$,$,$,$,$);\nENDSEC;\n" + VILLA.slice(end);
+})();
+await check('bevinding 1: een wand in een tweede DATA-sectie, met commentaar tussen = en het type, flag uit: geweigerd als gebouwmodel, zoals main', async () => {
+  assert.notEqual(stepTextCoding(TWEEDE_DATA), 'ops-0.1', 'de letterlijke lezing ziet de wand');
+  assert.throws(() => readIFC(TWEEDE_DATA), isBuildingModel);
+  assert.throws(() => readIFC(TWEEDE_DATA, {}, { stepTextCoding: 'ops-0.1' }), isBuildingModel,
+    'ook als de indeling ops-0.1 meegeeft');
+  await assert.rejects(open(encode(TWEEDE_DATA), false), isBuildingModel);
+});
+await check('bevinding 1: dezelfde wand, flag aan: de wand blijft in het opgeslagen bestand', async () => {
+  const opened = await open(encode(TWEEDE_DATA), true);
+  assert.equal(opened.store.getState().ifcSource?.foreign, true);
+  assert.equal(opened.store.getState().tasks.length, 47);
+  assert(new TextDecoder().decode(await saveAs(opened)).includes("'Wand'"), 'de wand staat in de uitvoer');
+});
+
+const GRENS = withLines(swap(VILLA, BOMEN, String.raw`#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','C:\S\'`),
+  ["#9001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]);
+const PAD_GRENS = 'C:\\S\\';
+for (const foreign of FLAGS) {
+  await check(`bevinding 2: gemengd met C:\\S\\ vóór het sluitende aanhalingsteken, flag ${flagName(foreign)}: alle 47 taken, de tekst gemeld, opslaan en heropenen houden alles`, async () => {
+    assert.equal(stepTextCoding(GRENS), 'gemengd');
+    const opened = await open(encode(GRENS), foreign);
+    assert.equal(opened.store.getState().tasks.length, 47, 'alle taken');
+    assert.equal(descriptionOf(opened, 'Bomen beschermen'), PAD_GRENS);
+    const lines = readingNotices(opened)[0]?.detailLines ?? [];
+    assert(lines.some(l => l.params?.record === '#44' && l.params?.field === 4), JSON.stringify(lines));
+    const saved = await saveAs(opened);
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      assert.equal(back.store.getState().tasks.length, 47, `heropend met de flag ${flagName(flag)}`);
+      assert.equal(descriptionOf(back, 'Bomen beschermen'), PAD_GRENS, `heropend met de flag ${flagName(flag)}`);
+    }
+  });
+}
+
+const STRUCTUUR_BRON = text('tests/planning/fixtures/ifc-arity-oude-writer.ifc');
+const STRUCTUUR = withLines(swap(swap(STRUCTUUR_BRON, "#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');",
+  "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');"), '"description":"Ruwbouw","color":"#884400"', '"description":"C:\\\\Site","color":"#aabbcc"'), ["#9001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]);
+const STRUCTUUR_RECORD = /^#\d+=(IFCPROPERTYSINGLEVALUE\('structure',.*)$/m.exec(STRUCTUUR)![1];
+const unreadable = (o: Opened) => o.store.getState().ifcUnreadableJson?.flatMap(entry => entry.values.map(value => value.args.join(','))) ?? [];
+for (const foreign of FLAGS) {
+  await check(`bevinding 4: onleesbare activiteitscodestructuur, flag ${foreign ? 'aan' : 'uit'}: een losse bewerking houdt het origineel byte-gelijk en de melding blijft`, async () => {
+    assert.equal(stepTextCoding(STRUCTUUR), 'gemengd');
+    const opened = await open(encode(STRUCTUUR), foreign);
+    assert.equal(unreadable(opened).length, 1, 'de structuur is onleesbaar en wordt gemeld');
+    opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+    const saved = new TextDecoder().decode(await saveAs(opened));
+    assert(saved.split('\n').some(line => line.endsWith(`=${STRUCTUUR_RECORD}`)), 'het origineel staat byte-gelijk in het bestand');
+    assert.equal(saved.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('structure'")).length, 1, 'één structuurrecord');
+    for (const flag of FLAGS) {
+      const back = await open(encode(saved), flag);
+      assert.equal(back.store.getState().project.description, 'Nieuwe omschrijving');
+      assert.deepEqual(unreadable(back), unreadable(opened), `heropend met de flag ${flagName(flag)}: dezelfde onleesbare waarde`);
+    }
+  });
+  await check(`bevinding 4: dezelfde structuur, flag ${foreign ? 'aan' : 'uit'}: een expliciete wijziging van de codes vervangt het origineel`, async () => {
+    const opened = await open(encode(STRUCTUUR), foreign);
+    const type = opened.store.getState().activityCodeTypes[0];
+    opened.store.getState().renameActivityCodeType(type.id, 'Fase R');
+    const saved = new TextDecoder().decode(await saveAs(opened));
+    assert(!saved.includes(STRUCTUUR_RECORD), 'het origineel is vervangen');
+    const back = await open(encode(saved), foreign);
+    assert.equal(back.store.getState().activityCodeTypes[0]?.name, 'Fase R');
+    assert.deepEqual(unreadable(back), []);
+  });
+}
+
+for (const foreign of FLAGS) {
+  await check(`bevinding 4 en 5: dezelfde structuur, flag ${flagName(foreign)}: na een geslaagde opslag van een expliciete wijziging draagt het document het origineel niet meer`, async () => {
+    const opened = await open(encode(STRUCTUUR), foreign);
+    const type = opened.store.getState().activityCodeTypes[0];
+    opened.store.getState().renameActivityCodeType(type.id, 'Fase R');
+    const saved = await saveInStore(opened, 'structuur.ifc');
+    assert(!saved.includes(STRUCTUUR_RECORD), 'het origineel is vervangen');
+    assert.deepEqual(unreadable(opened), [], 'het document draagt het vervangen origineel niet meer');
+  });
+}
+
+const NOTITIE_RECORD = String.raw`IFCPROPERTYSINGLEVALUE('Notes',$,IFCTEXT('[{"id":"n1","text":"C:\Site","done":false}]'),$)`;
+const NOTITIE = withLines(VILLA, [`#9101=${NOTITIE_RECORD};`,
+  "#9102=IFCPROPERTYSET('0opsnotitie10000000001',#6,'OPS_TaskNotes',$,(#9101));",
+  "#9103=IFCRELDEFINESBYPROPERTIES('0opsnotitie20000000002',#6,$,$,(#44),#9102);",
+  "#9001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]);
+const notesOf = (o: Opened) => o.store.getState().tasks.find(t => t.name === 'Bomen beschermen')?.notes;
+function desktopSaves(o: Opened) {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-tekstcodering-'));
+  const ipc = installNodeFileIpc({ appDataDir: mkdtempSync(join(tmpdir(), 'ops-tekstcodering-appdata-')) });
+  const tracker = new RecoveryDeltaTracker();
+  const unregister = registerRecoveryFlush(async () => {
+    const s = o.store.getState();
+    await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+  });
+  const win = window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } };
+  const invoke = win.__TAURI_INTERNALS__.invoke;
+  let target = '';
+  win.__TAURI_INTERNALS__.invoke = async (...args) => (args[0] === 'plugin:dialog|save' ? target : invoke(...args));
+  const save = async (name?: string): Promise<string> => {
+    if (name) {
+      target = join(dir, name);
+      await o.store.getState().saveFileAs();
+    } else {
+      assert.equal(await o.store.getState().saveFileForDocument(o.store.getState().activeDocumentId), true,
+        `Ctrl+S slaagt: ${JSON.stringify(o.store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey))}`);
+    }
+    const path = o.store.getState().filePath;
+    assert(path, 'het document heeft een bestand');
+    return readFileSync(path, 'utf8');
+  };
+  return { save, dispose: () => { unregister(); ipc.dispose(); } };
+}
+async function saveInStore(o: Opened, name: string): Promise<string> {
+  const desktop = desktopSaves(o);
+  try { return await desktop.save(name); } finally { desktop.dispose(); }
+}
+for (const foreign of FLAGS) {
+  await check(`bevinding 5: onleesbare taaknotitie, flag ${flagName(foreign)}: een opgeslagen vervanging en daarna wissen brengt het oude record niet terug`, async () => {
+    assert.equal(stepTextCoding(NOTITIE), 'gemengd');
+    const opened = await open(encode(NOTITIE), foreign);
+    assert.deepEqual(unreadable(opened), [NOTITIE_RECORD.slice('IFCPROPERTYSINGLEVALUE('.length, -1)], 'de notitie is onleesbaar en wordt gedragen');
+    assert.equal(notesOf(opened), undefined);
+    const id = opened.store.getState().tasks.find(t => t.name === 'Bomen beschermen')!.id;
+    opened.store.getState().updateTask(id, { notes: [{ id: 'n2', text: 'Nieuwe notitie', done: false }] });
+    const desktop = desktopSaves(opened);
+    let second = '';
+    try {
+      const first = await desktop.save('notitie.ifc');
+      assert(!first.includes(NOTITIE_RECORD), 'de eerste opslag schrijft de vervanging, niet het oude record');
+      assert(first.includes('Nieuwe notitie'));
+      assert.deepEqual(unreadable(opened), [], 'het document draagt het vervangen record niet meer');
+      opened.store.getState().updateTask(id, { notes: undefined });
+      second = await desktop.save();
+    } finally { desktop.dispose(); }
+    assert(!second.includes(NOTITIE_RECORD), 'het oude record komt niet terug');
+    assert(!second.includes('Nieuwe notitie'), 'de gewiste vervanging is weg');
+    for (const flag of FLAGS) {
+      const back = await open(encode(second), flag);
+      assert.deepEqual(unreadable(back), [], `heropend met de flag ${flagName(flag)}: geen onleesbare waarde`);
+      assert.equal(notesOf(back), undefined);
+    }
+  });
+  await check(`bevinding 5: dezelfde notitie, flag ${flagName(foreign)}: een opslag zonder vervanging houdt het record en de melding`, async () => {
+    const opened = await open(encode(NOTITIE), foreign);
+    opened.store.getState().setProject({ description: 'losse bewerking' });
+    const saved = await saveInStore(opened, 'los.ifc');
+    assert(saved.split('\n').some(line => line.endsWith(`=${NOTITIE_RECORD};`)), 'het record staat byte-gelijk in het bestand');
+    assert.equal(unreadable(opened).length, 1, 'het document draagt het record nog');
+  });
+}
 
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 if (failed > 0) process.exit(1);

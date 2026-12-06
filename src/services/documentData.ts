@@ -1,4 +1,4 @@
-import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
+import { withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import type { ReadImportResult, RecordedTimesOrigin } from '@/services/importTypes';
 import type { DocumentPayload } from '@/state/documentContract';
@@ -44,7 +44,9 @@ export function documentDataFromImport(parsed: ReadImportResult): ImportedDocume
     minuteModelPending: false,
   };
   const migrated = migrateToMinuteModel(data, { timeModel: parsed.timeModel, milestonesAtDayEnd: parsed.milestonesAtDayEnd });
-  return { ...migrated.payload, minuteModelPending: migrated.report.conversionPending };
+  const opened = { ...migrated.payload, minuteModelPending: migrated.report.conversionPending };
+  if (!opened.ifcUnreadableJson?.length) return opened;
+  return { ...opened, ifcUnreadableJson: withRegeneratedJson(buildWriteIFCInput(opened, 'merge')) ?? null };
 }
 
 export function isFreshImportOrigin(origin: RecordedTimesOrigin | undefined): boolean {
