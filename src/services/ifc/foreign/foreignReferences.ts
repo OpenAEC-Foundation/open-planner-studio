@@ -197,12 +197,19 @@ export function nestCarriesText(index: StepIndex, chunk: number): boolean {
   return !args || [2, 3].some(arg => args[arg] !== '$' && index.tokenText(chunk, args[arg]) !== '');
 }
 
-export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>, literalQuotes = false): Uint8Array {
+export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>, literalQuotes = false,
+  lostAt?: ReadonlyMap<number, ReadonlySet<number>>): Uint8Array {
   const { single, lists } = entityReferences(bytes, entityStart, end, literalQuotes);
   if (single.some(id => lost.has(id))) throw new Error('wijzigingslijst: een enkele verwijzing kan niet uit een stuk weg');
   const cuts: [number, number][] = [];
   for (const elements of lists) {
-    const kept = elements.map(e => !(e.ref >= 0 && lost.has(e.ref)));
+    const seen = new Map<number, number>();
+    const kept = elements.map((e) => {
+      if (e.ref < 0) return true;
+      const rank = seen.get(e.ref) ?? 0;
+      seen.set(e.ref, rank + 1);
+      return !lost.has(e.ref) && !(lostAt?.get(e.ref)?.has(rank) ?? false);
+    });
     if (kept.every(Boolean)) continue;
     const first = kept.indexOf(true);
     if (first < 0) throw new Error('wijzigingslijst: een lijst zou leeg worden');
@@ -234,7 +241,7 @@ export function foreignChangeList(outcome: ForeignRuleOutcome, index: StepIndex,
   const changes: ForeignChange[] = pieces.map(({ id, chunk }) => {
     const lost = outcome.trimmed.get(id);
     return lost
-      ? { kind: 'gewijzigd', id, oldBytes: oldBytes(chunk), newBytes: withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), lost, index.entityLiteralQuotes(chunk)) }
+      ? { kind: 'gewijzigd', id, oldBytes: oldBytes(chunk), newBytes: withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), lost, index.entityLiteralQuotes(chunk), outcome.trimmedAt?.get(id)) }
       : { kind: 'vervallen', id, oldBytes: oldBytes(chunk) };
   });
   for (const key of outcome.droppedUnusedKeys) {
