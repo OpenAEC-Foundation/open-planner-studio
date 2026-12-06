@@ -42,7 +42,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { plainStepRead, SourceScan, settledSourceFields, sourceScanOf, untilSourceSettled } from '../../documentSource';
+import { plainStepRead, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
@@ -382,12 +382,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
   } = shared;
 
   const settledForExport = async (): Promise<boolean> => {
-    const requested = snapshotContent(get());
-    if (!sourceScanOf(get(), requested.id)) return true;
-    await untilSourceSettled(get, () => requested.id);
-    const now = get();
-    if (now.activeDocumentId === requested.id && sameDocumentContent(now, requested)) return true;
-    now.notify(IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE);
+    if (await settledUnchanged(get, snapshotContent(get()))) return true;
+    get().notify(IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE);
     return false;
   };
 

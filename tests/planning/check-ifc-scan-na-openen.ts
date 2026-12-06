@@ -75,16 +75,18 @@ type Answer = 'scan' | 'weigering';
 const held: { request: ForeignScanWorkerRequest; answer: (response: ForeignScanWorkerResponse) => void; handle: (request: ForeignScanWorkerRequest) => void }[] = [];
 const g = globalThis as unknown as { Worker?: unknown };
 g.Worker = function GatedScanWorker() {
+  const answer = (response: ForeignScanWorkerResponse) => worker.onmessage?.({ data: response } as MessageEvent<unknown>);
+  const handle = createForeignScanHandler(answer);
   const worker = {
     onmessage: null as ((event: MessageEvent<unknown>) => void) | null, onerror: null, onmessageerror: null,
     terminate: () => {},
     postMessage: (request: ForeignScanWorkerRequest) => {
-      const answer = (response: ForeignScanWorkerResponse) => {
-        if ('started' in response) return;
-        worker.onmessage?.({ data: response } as MessageEvent<unknown>);
-      };
-      queueMicrotask(() => worker.onmessage?.({ data: { id: request.id, started: true } } as MessageEvent<unknown>));
-      held.push({ request, answer, handle: createForeignScanHandler(answer) });
+      if (!('open' in request)) {
+        queueMicrotask(() => handle(request));
+        return;
+      }
+      queueMicrotask(() => answer({ id: request.id, started: true }));
+      held.push({ request, answer, handle });
     },
   };
   return worker;
@@ -97,6 +99,16 @@ async function releaseScans(answer: Answer = 'scan'): Promise<void> {
   for (const { request, answer: reply, handle } of held.splice(0)) {
     if (answer === 'weigering') reply({ id: request.id, outcome: { ok: false, reason: 'geen-einde', message: 'proef: de scan weigert' } });
     else handle(request);
+  }
+  await new Promise(resolve => setTimeout(resolve, 0));
+}
+
+async function releaseScansOf(bytes: Uint8Array): Promise<void> {
+  const of = (entry: typeof held[number]) => 'bytes' in entry.request && entry.request.bytes.byteLength === bytes.byteLength;
+  for (let turn = 0; turn < 5 && !held.some(of); turn++) await tick();
+  for (const entry of held.filter(of)) {
+    held.splice(held.indexOf(entry), 1);
+    entry.handle(entry.request);
   }
   await new Promise(resolve => setTimeout(resolve, 0));
 }
@@ -471,6 +483,48 @@ END-ISO-10303-21;
     const result = await exporting;
     check('MCP-export na de scan schrijft de planning met het vreemde deel', result.ok && written.includes(FOREIGN_MARK)
       && written.includes('Via MCP tijdens de scan'), JSON.stringify(result).slice(0, 300));
+
+    const exportIn = (path: string) => {
+      const state = { done: false };
+      const result = Promise.resolve(fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path },
+        createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} })))
+        .then(outcome => { state.done = true; return outcome; });
+      return { state, result };
+    };
+    const a = new Handle('mcp-a.ifc', { bytes: FOREIGN });
+    await openIn(store, a, { kind: 'handle', handle: a as unknown as FileSystemFileHandle });
+    const aId = store.getState().activeDocumentId;
+    rename(store, 'MCP: bewerking in A');
+    const b = new Handle('mcp-b.ifc', { bytes: PLAIN });
+    await openIn(store, b, { kind: 'handle', handle: b as unknown as FileSystemFileHandle });
+    const bId = store.getState().activeDocumentId;
+    rename(store, 'MCP: bewerking in B');
+    store.getState().switchDocument(aId);
+    written = '';
+    const switched = exportIn('/home/proef/mcp-a.ifc');
+    await pause();
+    store.getState().switchDocument(bId);
+    await releaseScansOf(FOREIGN);
+    await pause();
+    const settledOnA = switched.state.done && sourceScanPending(store.getState(), bId);
+    await releaseScans();
+    const switchedResult = await switched.result;
+    check('MCP-export op A, tijdens de scan van A naar B gewisseld: klaar na de scan van A, B wordt niet geëxporteerd, met DOC_DRIFT',
+      settledOnA && !switchedResult.ok && switchedResult.code === 'DOC_DRIFT' && written === '' && store.getState().activeDocumentId === bId,
+      `klaar na A ${settledOnA}, ${JSON.stringify(switchedResult).slice(0, 200)}, ${written.length} tekens geschreven`);
+
+    const c = new Handle('mcp-c.ifc', { bytes: FOREIGN });
+    await openIn(store, c, { kind: 'handle', handle: c as unknown as FileSystemFileHandle });
+    rename(store, 'MCP: vóór de export');
+    written = '';
+    const edited = exportIn('/home/proef/mcp-c.ifc');
+    await pause();
+    store.getState().newProject();
+    await releaseScans();
+    const editedResult = await edited.result;
+    check('MCP-export, inhoud van het tabblad vervangen tijdens zijn scan: niets geschreven, de export meldt dat het document veranderde',
+      !editedResult.ok && editedResult.code === 'VALIDATION' && /changed during the export/.test(editedResult.error) && written === '',
+      `${JSON.stringify(editedResult).slice(0, 200)}, ${written.length} tekens geschreven`);
   } finally { fileToolDeps.getFs = oldFs; }
 }
 
@@ -520,6 +574,20 @@ END-ISO-10303-21;
   const touched = await knownTargetContentOfHandle(handle as unknown as FileSystemFileHandle, known);
   check('een geopend doel dat sindsdien niet veranderde, is zonder teruglezen gelijk; na een wijziging wordt het weer gelezen',
     unchanged === 'same' && unchangedReads === 0 && touched === 'same' && handle.reads > 0, `${unchanged} ${unchangedReads}, ${touched} ${handle.reads}`);
+}
+
+{
+  const { store, handle } = await opened(PLAIN, 'doel-vervangen.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(store.getState);
+  rename(store, 'Bewerkt vóór de vervanging');
+  handle.box.bytes = FOREIGN.slice();
+  handle.lastModified++;
+  const before = notices(store).length;
+  await store.getState().saveFile();
+  check('Opslaan over het eigen bestand dat een ander programma verving door een bestand met een vreemd deel: de doelscan weigert',
+    handle.writes === 0 && text(handle.box.bytes) === text(FOREIGN) && notices(store).slice(before).join() === 'notifications.ifcForeignTargetSave',
+    `${handle.writes} keer geschreven, ${notices(store).slice(before).join(', ')}`);
 }
 
 {
