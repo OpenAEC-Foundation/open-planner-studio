@@ -602,7 +602,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   let seenSaves = 0;
   const expectNoNewMergeJob = async (label: string) =>
     expect(saveRequests(await saveWorkerLog()).slice(seenSaveRequests), `${label}: geen nieuwe opslagaanvraag`).toEqual([]);
-  const expectMergeWorker = async (answer: RegExp, label: string, route: readonly string[] = ['merge']) => {
+  const expectMergeWorker = async (answer: RegExp, label: string, route: readonly string[] = ['merge'], held = false) => {
     seenSaves++;
     const log = await saveWorkerLog();
     expect(saveRequests(log).slice(seenSaveRequests), `${label}: de aanvragen van deze opslag`).toEqual(route);
@@ -613,7 +613,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(worker.type, label).toBe('module');
     expect(worker.messages, label).toContain('started');
     expect(message, label).toMatch(answer);
-    expect(worker.terminated, `${label}: de merge-worker is gestopt`).toBe(true);
+    expect(worker.terminated, held ? `${label}: de merge-worker houdt de bewezen kandidaat vast` : `${label}: de merge-worker is gestopt`).toBe(!held);
     return worker;
   };
   /** Een echte duurbewerking van de eerste bladtaak, via het eigenschappenpaneel; F5 rekent. */
@@ -991,7 +991,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saved.text).not.toBe(ctrlSText);
       expect(saved.text).toContain('IFCWALL(');
       expect(saved.source).toBe(saved.mark);
-      const firstRound = await expectMergeWorker(/^result:merge-task-time$/, 'de eerste ronde van Automatisch opslaan', ['taskTimes']);
+      const firstRound = await expectMergeWorker(/^result:merge-task-time$/, 'de eerste ronde van Automatisch opslaan', ['taskTimes'], true);
       expect(saved.text, 'de eerste ronde van Automatisch opslaan: het bestand is wat de bewezen route teruggaf').toBe(Buffer.from(firstRound.mergeBytes!).toString('utf8'));
       // Fixronde 1 van de review van #1033 (punt 6): typen in een cel van de taakgrid telt als werken, ook vóór Enter. Een
       // vastgelegde wijziging, 28 s later een taaknaam typen zonder Enter: 31 s na die wijziging schrijft de ronde nog
@@ -1029,7 +1029,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saved.refusals).toEqual([]);
       expect(saved.text).not.toBe(autoSavedText);
       expect(saved.text).toContain('IFCWALL(');
-      const escapeRound = await expectMergeWorker(/^result:merge-task-time$/, 'de ronde na Escape', ['taskTimes']);
+      const escapeRound = await expectMergeWorker(/^result:merge-task-time$/, 'de ronde na Escape', ['taskTimes'], true);
       expect(saved.text, 'de ronde na Escape: het bestand is wat de bewezen route teruggaf').toBe(Buffer.from(escapeRound.mergeBytes!).toString('utf8'));
       await autoSaveToggle.click();
       await expect(autoSaveToggle).toHaveAttribute('aria-checked', 'false');
@@ -1040,6 +1040,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await (await savedChooser).setFiles({ name: saved.name, mimeType: 'application/octet-stream', buffer: Buffer.from(saved.text) });
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId)).not.toBe(savedDocument);
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ifcSource?.foreign)).toBe(true);
+      await expect.poll(async () => (await saveWorkerLog()).filter(worker => !worker.terminated
+        && worker.messages.some(message => message.startsWith('result:merge'))).length,
+        { message: 'de tabbladwissel geeft de vastgehouden kandidaat vrij en stopt de merge-worker', timeout: 20_000 }).toBe(0);
       await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration, task.id)).toBe(task.duration + 1);
       expect(await page.evaluate(() => {
         const source = window.__OPS__!.store.getState().ifcSource!;
