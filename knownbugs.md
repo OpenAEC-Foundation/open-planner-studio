@@ -5646,6 +5646,13 @@ en noem het in je rapport of PR-tekst.
 
 ## Tests
 
+2909. **`check-ifc-scan-na-openen.ts` kan in CI blijven hangen op het geval "Opslaan op A, tijdens de scan naar B gewisseld".**
+     In run 47685714713, job 146196651458 (#1603 op b2b36a6f4) gaf alleen `TZ Pacific/Auckland` na 60 s
+     "de check hangt"; de andere zones deden dezelfde check in 5,5 tot 6,1 s. De herhaalde job (146206618306) was
+     groen, en lokaal 15 keer met `TZ=Pacific/Auckland` ook. Test en scancode zijn gelijk aan main 16d87002d.
+     Vermoedelijk wacht `releaseScans` op een drukke runner te kort (hoogstens vijf `setTimeout(0)`-tikken) op de
+     vastgehouden scan, zodat een later gestuurde scan nooit wordt vrijgegeven. Niet bevestigd. — S
+
 2908. **`check-tabblad-schijfversie.ts` kan in één tijdzone rood worden op de tik na Ctrl+S.**
      Het geval "vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na
      Ctrl+S leest de volgende Ctrl+S het doel niet" telde in CI één doellezing (`1 !== 0`), alleen in
