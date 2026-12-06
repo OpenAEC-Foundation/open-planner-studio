@@ -24,6 +24,7 @@ import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { recoverySnapshotInput, writeRecoverySnapshot, type RecoverySnapshotInput } from '@/services/recovery/recoverySnapshotInput';
 import { recoveryIdentityRows, reproducesIdentities, withRecoveryIdentities } from '@/services/recovery/recoveryIdentity';
 import { readIfcFromText } from '@/services/formatRegistry';
+import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from '@/state/documentContract';
 import { prepareLoadedPayload } from '@/state/documentActivation';
 import { isDeepStrictEqual } from 'node:util';
@@ -72,7 +73,7 @@ async function main(): Promise<void> {
     terminate() { }
   }
   const transport = createRecoverySnapshotSerializer(() => new RealHandlerWorker());
-  const { model, source, scaffolders, crane, calendarA, calendarB, H, withForeignSet } = await sharedGlobalIdSource(dir);
+  const { model, source, legacySource, legacyTaskGuid, scaffolders, crane, calendarA, calendarB, H, withForeignSet } = await sharedGlobalIdSource(dir);
 
   const opened = await openAt(source, join(dir, 'sessie.ifc'));
   assert(opened.getState().ifcSource?.foreign, 'de bron heeft een vreemd deel');
@@ -85,7 +86,9 @@ async function main(): Promise<void> {
   assert.equal(opened.getState().resources.find(r => r.id === craneId)!.calendarId, crewBId, 'de tweede resource verwijst naar de tweede kalender');
   assert(opened.getState().assignments.some(a => a.resourceId === craneId), 'de toewijzing wijst naar de tweede resource');
   assert.equal(opened.getState().ifcSource!.stepIds[`res:${craneId}`], Number(crane.stepId));
-  console.log(`BRON: vier paren met een gedeelde GlobalId, een derde resource met H, ${CRANE} ${craneId} op #${crane.stepId}.`);
+  assert.equal(opened.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcPlanningRepaired').length, 0,
+    'een GlobalId gedeeld tussen taak en kalender of relatie is geen dubbel taakrecord');
+  console.log(`BRON: drie paren delen een GlobalId, twee taken delen die met andere soorten, een derde resource draagt H, ${CRANE} ${craneId} staat op #${crane.stepId}.`);
 
   const original = renameFirstTask(opened, 'Bewerkt vóór de crash');
   renameFirstTask(opened, 'Nog een bewerking'); opened.getState().undo();
@@ -140,6 +143,26 @@ async function main(): Promise<void> {
   }
   console.log('PROEF 2 GROEN: een koppeling die niet klopt (dubbele sleutel, ontbrekende identiteit, een rij te veel, een kapotte rij, doel bezet, dubbel in de snapshot) laat het herstel van main staan.');
   await clearRecovery();
+
+  const newlyOpened = await openAt(legacySource, null);
+  assert.equal(Object.entries(newlyOpened.getState().ifcGlobalIds ?? {}).filter(([seed, guid]) => seed.startsWith('task:') && guid === legacyTaskGuid).length, 1);
+  assert.equal(newlyOpened.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcPlanningRepaired').length, 1);
+  const legacyPath = join(dir, 'oude-sessie.ifc');
+  writeFileSync(legacyPath, legacySource);
+  const legacy = await freshStore();
+  legacy.getState().openAsDocument(await readIfcBytes(legacySource, {}, { preserveTaskGlobalIds: new Set([legacyTaskGuid]) }),
+    { name: 'oude-sessie.ifc', ref: { kind: 'path', path: legacyPath } });
+  const legacyName = renameFirstTask(legacy, 'Bewerking uit een oudere sessie');
+  const legacyLoaded = await tick(legacy, 'oudere sessie');
+  const taskRows = legacyLoaded.docs[0].snapshotIdentities?.rows.filter(([seed]) => seed.startsWith('task:'));
+  assert.deepEqual(taskRows?.map((row) => row[1]), [legacyTaskGuid, legacyTaskGuid]);
+  const legacyBack = await restore(legacyLoaded);
+  sameIdentities(legacyBack, legacy, 'de gecontroleerde snapshot van een oudere sessie bewaart beide gedeelde taakidentiteiten en de bron');
+  renameFirstTask(legacyBack, legacyName);
+  const legacySaved = await saveAs(legacyBack, join(dir, 'oude-sessie-opgeslagen.ifc'));
+  assert.equal(hash(legacySaved), hash(legacySource), 'de onbewerkte oude sessie schrijft de exacte originele bron');
+  await clearRecovery();
+  console.log('OUDE SESSIE GROEN: nieuw openen herstelt de twee taakidentiteiten. Crashherstel bewaart een oudere sessie met geldige identiteitskoppeling en haar bronbytes.');
 
   const firstGone = await openAt(source, join(dir, 'eerste-weg.ifc'));
   firstGone.getState().removeResource(resourceId(firstGone, SCAFFOLDERS)!);

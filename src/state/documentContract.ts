@@ -309,5 +309,5 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
 
 
 export function payloadFromImport(parsed: ImportResult, filePath: string | null): DocumentPayload {
-  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: false };
+  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: !!parsed.ifcPlanningRepairs?.length };
 }

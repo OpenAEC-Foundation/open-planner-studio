@@ -18,7 +18,7 @@
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName, readStepGrammar, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
+import { readFileSchemaName, readStepGrammar, type IfcStepReadResult, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
 import {
@@ -30,6 +30,7 @@ import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
 import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
+import { planningRepairChoices } from './planningRepairChoices';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -69,7 +70,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds'> & {
   scanIfcForSave?: ScanIfcForSave;
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
@@ -103,6 +104,7 @@ async function currentRoute(
 }
 
 export interface TextAhead {
+  readonly bytes: Uint8Array;
   readonly text: string;
   readonly utf8: boolean;
   readonly grammar: StepFileGrammar;
@@ -121,7 +123,7 @@ function validUtf8(bytes: Uint8Array, text: string): boolean {
 export function readAhead(bytes: Uint8Array): TextAhead {
   const text = new TextDecoder('utf-8').decode(bytes);
   let utf8: boolean | undefined;
-  return { text, get utf8() { return utf8 ??= validUtf8(bytes, text); }, grammar: readStepGrammar(text, undefined, true) };
+  return { bytes, text, get utf8() { return utf8 ??= validUtf8(bytes, text); }, grammar: readStepGrammar(text, undefined, true) };
 }
 
 const usableGrammar = (ahead: TextAhead | undefined, text: string): StepFileGrammar | undefined =>
@@ -134,6 +136,7 @@ const grammarFor = (ahead: TextAhead | undefined, text: string): { stepGrammarFo
 
 export interface ReadBeforeScan {
   readonly result: ImportResult;
+  readonly planningRepairRecords?: number[];
   readonly stepIds: () => Readonly<Record<string, string>>;
   readonly unusedAssignmentKeysOut: Map<string, string[]>;
   readonly facts: () => ReaderScanFacts;
@@ -148,13 +151,17 @@ export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opt
   const unusedAssignmentKeysOut = new Map<string, string[]>();
   const scanFactsOut: { value?: () => ReaderScanFacts } = {};
   try {
-    const result = await readIFCWithXerReconstruction(ahead.text, labels, {
+    const { ifcPlanningRepairRecords: planningRepairRecords, ...result } = await readIFCWithXerReconstruction(ahead.text, labels, {
       ...xerOptions(opts), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut,
+      planningRepairRecords: true, ...planningRepairChoices(() => ahead.bytes),
     });
     const derive = scanFactsOut.value;
     if (!derive) return undefined;
     let facts: ReaderScanFacts | undefined;
-    return { result, stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut, facts: () => (facts ??= derive()) };
+    return {
+      result, ...(planningRepairRecords ? { planningRepairRecords } : {}),
+      stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut, facts: () => (facts ??= derive()),
+    };
   } catch {
     return undefined;
   }
@@ -195,6 +202,10 @@ function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult, text: stri
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
 function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
+  if (opts.preserveTaskGlobalIds || opts.repairPlanning === false) {
+    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds,
+      repairPlanning: opts.repairPlanning };
+  }
   return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
 }
 
@@ -276,15 +287,19 @@ async function readScannedIfc(
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
-  const result = fits ? early.result : await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
-  });
+  const { ifcPlanningRepairRecords: planningRepairRecords, ...result }: IfcStepReadResult = fits
+    ? { ...early.result, ifcPlanningRepairRecords: early.planningRepairRecords }
+    : await readIFCWithXerReconstruction(readerText, labels, {
+      ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
+      planningRepairRecords: foreignObjectCount > 0, ...planningRepairChoices(() => bytes),
+    });
   const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);
   const mismatch = selectionMismatch(scan, stepIds, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const ifcSource = sourceFromScan({
     bytes, sha256: scannedSha256() ?? await precomputeSha256(bytes), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
+    planningRepairRecords,
   });
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
     const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
@@ -328,6 +343,7 @@ async function settleAfterOpen(
       stepIds,
       unusedAssignmentKeysOut: foreignCount(scan) === 0 ? undefined : early.unusedAssignmentKeysOut,
       singleValidStep: scan.counts.V === 0 && ahead.utf8 && grammar.state === 'valid' && grammar.dataSections === 1,
+      planningRepairRecords: early.planningRepairRecords,
     });
     return { kind: 'ready', source };
   } catch (error) {
@@ -337,7 +353,7 @@ async function settleAfterOpen(
 
 function sourceFromScan(read: {
   bytes: Uint8Array; sha256: string; schemaName: string; scan: OpenedForeignScan; stepIds: Readonly<Record<string, string>>;
-  unusedAssignmentKeysOut: Map<string, string[]> | undefined; singleValidStep: boolean;
+  unusedAssignmentKeysOut: Map<string, string[]> | undefined; singleValidStep: boolean; planningRepairRecords: number[] | undefined;
 }): IfcSource {
   const { scan } = read;
   const stepIds: Record<string, number> = {};
@@ -352,6 +368,7 @@ function sourceFromScan(read: {
     chunkIds: scan.chunkIds,
     classes: scan.classes,
     stepIds,
+    ...(foreignObjectCount > 0 && read.planningRepairRecords ? { planningRepairRecords: read.planningRepairRecords } : {}),
     foreignMembers: Array.from(scan.foreignMembers),
     elementLinks: elementLinksByTask(scan.stepElementLinks, stepIds),
     ...(unusedKeys ? { unusedKeys } : {}),

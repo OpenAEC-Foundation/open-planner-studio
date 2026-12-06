@@ -398,7 +398,7 @@ const NOT_CARRIED_YET = [
   'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
   'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'recoveryForeignSource',
   'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
-  'xerSourceArchiveStorage',
+  'xerSourceArchiveStorage', 'ifcPlanningRepairs',
 ];
 
 function stepAssignmentIds(step: ImportResult): string[] {
@@ -1258,7 +1258,7 @@ const STEP_CASES: readonly StepCase[] = [
     return withTask(plan, 'fase', task => ({ ...task, childIds: [...task.childIds, 'bestaat-niet'] }));
   } },
   { name: 'ronde 1: een kind dat haar ouder niet noemt', input: () => withTask(withPhase(appPlan()), 'handmatig', task => ({ ...task, parentId: null })) },
-  { name: 'ronde 1: een kring in de ouders', input: () => {
+  { name: 'ronde 1: een kring in de ouders', refusedBy: { code: 'inconsistent', rule: 'R0' }, input: () => {
     const plan = appPlan();
     return withTask(withTask(plan, 'binnen-een-dag', task => ({ ...task, parentId: 'einde-middernacht', childIds: ['einde-middernacht'] })),
       'einde-middernacht', task => ({ ...task, parentId: 'binnen-een-dag', childIds: ['binnen-een-dag'] }));
@@ -1955,7 +1955,8 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   }
   const reader = sources.get('ifcxReader.ts')!, writer = sources.get('ifcxWriter.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
-  assert.match(reader, /if \(checked\) assertOwnProjection\(text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed\);\n\s+return read;/);
+  assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
+  assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
   assert.match(writer, /const planning = filePlanning\(given\);\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
   assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
   assert.match(writer, /selfCheckDifferences\(planning, reread\)/);
