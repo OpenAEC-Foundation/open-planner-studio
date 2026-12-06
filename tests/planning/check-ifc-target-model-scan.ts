@@ -35,9 +35,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  TargetModelScanner, scanTargetBlob, scanTargetBytes, scanTargetSource, type TargetModelScan, type TargetScanStep,
-} from '@/services/ifc/foreign/targetModelScan';
+import { TargetModelScanner, type TargetModelScan, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { readerModelVerdict, scanTargetBlob, scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelVerdict';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { seekToExactPosition } from '@/services/fileAccess/tauriBackend';
@@ -71,7 +70,11 @@ const inChunks = (bytes: Uint8Array, size: number, stats?: { seeks: number; push
       step = scanner.end();
     }
     if (step === null) continue;
-    if ('result' in step) return step.result;
+    if ('result' in step) {
+      if (step.result !== 'irregular') return step.result;
+      if (stats) { stats.seeks++; stats.pushed += bytes.length; }
+      return readerModelVerdict(bytes);
+    }
     if (stats) stats.seeks++;
     at = step.seek;
   }
@@ -114,7 +117,7 @@ const wantOf = (bytes: Uint8Array): TargetModelScan => {
   if (grammar.state === 'valid' && grammar.dataSections === 1) return readOutcome(bytes) === 'building-model' ? 'model' : 'no-model';
   if (!ownFile(bytes)) return 'unreadable';
   const outcome = readOutcome(bytes);
-  return outcome === 'building-model' ? 'model' : outcome === 'no-data-section' ? 'unreadable' : 'no-model';
+  return outcome === 'building-model' ? 'model' : outcome === 'ok' ? 'no-model' : 'unreadable';
 };
 /** De besloten afwijkingen: de scanner zegt dan "model", `readIFC` weigert niet met `building-model`. */
 type Deviation = 'commentaar vóór de kop';
@@ -320,9 +323,6 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     });
   } catch (e) { error = (e as Error).message; }
   eq('stroom: een leesfout gaat door, de bron gaat dicht', [error, closed], ['leesfout', 1]);
-  // Fixronde 4: een bron die niet terugspoelt (of een bestand dat tijdens het lezen korter wordt) geeft een leesfout,
-  // nooit een eindeloze lus. Een entiteit zonder einde vooraan, en meer dan 4096 stukken erachter: de lezer spoelt
-  // terug voorbij zijn geheugen. Alleen een eigen bestand dat breekt, leest de lezer zo (de regel van main).
   const rewindFile = own(`#1=IFCTASK('a',\n${"#2=IFCTASK('x',$);\n".repeat(Math.ceil((5 << 20) / 19))}#9=IFCWALL('x',$);\n`);
   for (const [label, shrink] of [['seek doet niets', false], ['het bestand wordt korter', true]] as const) {
     const bytes = rewindFile;
@@ -330,14 +330,16 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     let end = bytes.length;
     let badClosed = 0;
     let badError = '';
+    let badResult = '';
     try {
-      await scanTargetSource({
+      badResult = await scanTargetSource({
         next: async () => (at >= end ? null : bytes.subarray(at, at = Math.min(end, at + 1024))),
         seek: async (offset) => { if (shrink) { at = offset; end = offset + 10; } },
         close: () => { badClosed++; },
       });
     } catch (e) { badError = (e as Error).message; }
-    eq(`stroom: ${label}: een leesfout, de bron gaat dicht`, [badError.startsWith('De bron eindigt na terugspoelen'), badClosed], [true, 1]);
+    eq(`stroom: ${label}: een leesfout of niet leesbaar, nooit een vrijbrief; de bron gaat dicht`,
+      [badError.startsWith('De bron eindigt na terugspoelen') || badResult === 'unreadable', badClosed], [true, 1]);
   }
   const longRewind = own(`#1=IFCTASK('a',\n${' '.repeat(18 << 20)}#9=IFCWALL('x',$);\n${' '.repeat(20 << 20)}`);
   for (const works of [true, false]) {
@@ -511,13 +513,11 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
       [inChunks(brokenLong, size, stats), stats.seeks, stats.pushed], ['unreadable', 0, size]);
   }
   parity.push({ label: 'kapotte kop, 3 MiB', bytes: brokenLong });
-  // Een eigen bestand zonder model met een kapotte kop: `readIFC` opent het zoals main; de doelcontrole volgt de regel
-  // van main (poging 3: `DATA;` aan het begin van een regel). Dat deel hield de lezer vast: hij leest niet opnieuw.
   const brokenOwn = enc.encode(brokenHeader(OLD_OWN));
   eq('kapotte kop zonder model: readIFC opent het (zoals main)', readOutcome(brokenOwn), 'ok');
   const stats = { seeks: 0, pushed: 0 };
-  eq('eigen bestand, kapotte kop zonder model: no-model, zonder de bron opnieuw te lezen',
-    [inChunks(brokenOwn, 64 << 10, stats), stats.seeks, stats.pushed], ['no-model', 0, brokenOwn.length]);
+  eq('eigen bestand, kapotte kop zonder model: no-model, de lezer leest het bestand één keer opnieuw',
+    [inChunks(brokenOwn, 64 << 10, stats), stats.seeks, stats.pushed], ['no-model', 1, 2 * brokenOwn.length]);
   // Hetzelfde van een ander programma (de kop van een ander programma met dezelfde kapotte naam): weigeren.
   const brokenOther = enc.encode(brokenHeader(OWN.replace("'Open Planner Studio 0.1','Open Planner Studio',''", "'x','Ander programma',''")));
   eq('kapotte kop van een ander programma: readIFC opent het (zoals main)', readOutcome(brokenOther), 'ok');

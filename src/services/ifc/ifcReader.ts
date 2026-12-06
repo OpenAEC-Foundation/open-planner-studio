@@ -156,28 +156,31 @@ export function assertIfcIntegrity(content: string): void {
 
 export const DEFAULT_IMPORTED_PROJECT_NAME = 'Imported project';
 
-export function readIFC(
-  content: string,
-  labels: ImportLabels = {},
-  options: IfcReadOptions = {},
-  repairPlanning = options.repairPlanning ?? false,
-): IfcStepReadResult {
-  assertIfcIntegrity(content);
-  const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
-    'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
+const buildingModelError = (labels: ImportLabels) => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
+  'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
+
+interface StepReadEntities {
+  readonly entities: StepEntity[];
+  readonly source: string;
+  readonly textCoding: StepTextCoding;
+  readonly literal: boolean;
+  readonly boundaryRepaired: boolean;
+}
+
+function readStepEntities(content: string, labels: ImportLabels, options: IfcReadOptions): StepReadEntities {
   const textCoding = options.stepTextCoding ?? stepTextCoding(content);
   const literal = readsLiteralText(textCoding);
   const given = options.stepGrammarForContent;
   let source = content;
   let grammar = literal ? undefined : given?.readsInstances && given.source === content ? given : readStepGrammar(content);
-  if ((grammar ?? stepFileGrammar(content)).model) throw buildingModel();
+  if ((grammar ?? stepFileGrammar(content)).model) throw buildingModelError(labels);
   let boundaryRepaired = false;
   if (grammar?.failed) {
     const bounded = literalBoundaryText(content);
     const checked = withoutOldOwnHeaderFields(bounded);
     const checkedGrammar = checked === content ? undefined : readStepGrammar(checked);
     if (checkedGrammar && !checkedGrammar.failed) {
-      if (checkedGrammar.model) throw buildingModel();
+      if (checkedGrammar.model) throw buildingModelError(labels);
       grammar.releaseInstances();
       source = checked;
       grammar = checkedGrammar;
@@ -190,13 +193,33 @@ export function readIFC(
   }
   if (literal) given?.releaseInstances();
   const entities = grammar ? parseSTEP(source, grammar) : parseSTEPClassic(content, false, true);
+  return { entities, source, textCoding, literal, boundaryRepaired };
+}
+
+export function ifcBuildingModelVerdict(content: string): 'model' | 'no-model' | 'unreadable' {
+  try {
+    assertIfcIntegrity(content);
+    return readStepEntities(content, {}, {}).entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type)) ? 'model' : 'no-model';
+  } catch (error) {
+    return error instanceof IfcParseError && error.reason === 'building-model' ? 'model' : 'unreadable';
+  }
+}
+
+export function readIFC(
+  content: string,
+  labels: ImportLabels = {},
+  options: IfcReadOptions = {},
+  repairPlanning = options.repairPlanning ?? false,
+): IfcStepReadResult {
+  assertIfcIntegrity(content);
+  const { entities, source, textCoding, literal, boundaryRepaired } = readStepEntities(content, labels, options);
   const entityMap = new Map<string, StepEntity>();
   const taskEntities: StepEntity[] = [];
   const nestEntities: StepEntity[] = [];
   const sequenceEntities: StepEntity[] = [];
   for (const entity of entities) {
     const type = entity.type;
-    if (IFC_BUILDING_MODEL_TYPES.has(type)) throw buildingModel();
+    if (IFC_BUILDING_MODEL_TYPES.has(type)) throw buildingModelError(labels);
     entityMap.set(entity.id, entity);
     if (type === 'IFCTASK') taskEntities.push(entity);
     else if (type === 'IFCRELNESTS') nestEntities.push(entity);

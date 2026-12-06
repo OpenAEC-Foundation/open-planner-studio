@@ -1,6 +1,7 @@
 import { scanForeign, IFC_FOREIGN_SCAN_MAX_BYTES, type ForeignScanOutcome } from './foreignScan';
 import { ForeignScanFailure, withScanWorker, type ForeignScanRunOptions } from './foreignScanRunner';
-import { driveTargetScan, scanTargetBytes, targetScanPush, type TargetModelScan, type TargetScanStep, type TargetSource } from './targetModelScan';
+import { driveTargetScan, targetScanPush, type TargetModelScan, type TargetScanStep, type TargetSource } from './targetModelScan';
+import { readerModelVerdict, readWholeTarget, scanTargetBytes, trackTargetSource } from './targetModelVerdict';
 import { StepScanError, utf8BomLength, type StepIndex } from './stepScanner';
 import { stepText } from '../stepLexical';
 import { scanForeignStep } from './oldOwnHeader';
@@ -26,9 +27,9 @@ function targetOf(scan: ForeignScanOutcome): TargetForeignScan {
 }
 
 function planningOnly(source: Uint8Array): Exclude<TargetForeignScan, 'no-model'> | StepIndex {
-  const bytes = standardStepBytes(source);
-  const model = scanTargetBytes(bytes);
+  const model = scanTargetBytes(source);
   if (model !== 'no-model') return model;
+  const bytes = standardStepBytes(source);
   if (bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES || utf8BomLength(bytes) > 0) return 'unreadable';
   let index: StepIndex;
   try {
@@ -150,33 +151,18 @@ function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
   return true;
 }
 
-async function readWhole(source: Pick<TargetSource, 'next' | 'seek'>): Promise<Uint8Array | null> {
-  await source.seek(0);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const chunk = await source.next();
-    if (chunk === null) break;
-    size += chunk.length;
-    if (size > IFC_FOREIGN_SCAN_MAX_BYTES) return null;
-    chunks.push(chunk);
-  }
-  if (chunks.length === 1) return chunks[0];
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
-  return bytes;
-}
-
 async function scanSource(
   source: Pick<TargetSource, 'next' | 'seek'>,
   push: (chunk: Uint8Array | null) => TargetScanStep | Promise<TargetScanStep>,
   classify: (bytes: Uint8Array) => Promise<ForeignScanOutcome> | ForeignScanOutcome,
   ownBomVersion: OwnBomVersion | null | undefined,
 ): Promise<TargetForeignScan> {
-  const model = await driveTargetScan(source, push);
+  const tracked = trackTargetSource(source);
+  const scan = await driveTargetScan(tracked, push);
+  let bytes = scan === 'irregular' ? await readWholeTarget(tracked) : undefined;
+  const model = scan === 'irregular' ? readerModelVerdict(bytes ?? null) : scan;
   if (model !== 'no-model') return model;
-  const bytes = await readWhole(source);
+  bytes ??= await readWholeTarget(tracked);
   if (!bytes || (utf8BomLength(bytes) > 0 && !(await isOwnBomVersion(bytes, ownBomVersion)))) return 'unreadable';
   return targetOf(await classify(standardStepBytes(bytes)));
 }

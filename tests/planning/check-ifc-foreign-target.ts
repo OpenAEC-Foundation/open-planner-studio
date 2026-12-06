@@ -57,6 +57,7 @@ import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
 import { checkVoltooid } from './checkKit';
+import { oudeKop } from './ifcOudeKop';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1830,7 +1831,7 @@ async function main(): Promise<void> {
     {
       const { scanForeignTargetBytes, scanForeignTargetBytesAsync, scanForeignTargetSource, scanForeignTargetBlob } =
         await import('@/services/ifc/foreign/targetForeignScan');
-      const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
+      const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelVerdict');
       const { IFC_FOREIGN_SCAN_MAX_BYTES } = await import('@/services/ifc/foreign/foreignScan');
       const { targetRefusal } = await import('@/services/fileAccess/foreignSourceTarget');
       type RunOptions = import('@/services/ifc/foreign/foreignScanRunner').ForeignScanRunOptions;
@@ -2094,7 +2095,12 @@ async function main(): Promise<void> {
       const { refusedWriteTarget } = await import('@/state/ifcForeignGuard');
       const scan = scanForeign(externalPset);
       ok('1c: de pset is volgens de open-scanner vreemd', scan.ok && scan.counts.V > 0);
-      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4]] as const) {
+      const oudFixture = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), 'utf8');
+      const oudModel = new TextEncoder().encode(oudeKop('Villa') + oudFixture.slice(oudFixture.indexOf('\nDATA;\n') + 7)
+        .replace("'Set up site'", "'Pad C:\\S\\'"));
+      eq('1c oud-model: oude kop, letterlijk pad op \\S\\ en een wand; de lezer weigert het als gebouwmodel',
+        (() => { try { readIFC(new TextDecoder().decode(oudModel)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
+      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4], ['oud-model', oudModel]] as const) {
         const target = join(dir, `${name}.ifc`);
         const alias = join(dir, `${name}-link.ifc`);
         writeFileSync(target, bytes);

@@ -13,8 +13,10 @@ import { pieceRefs, renumberedPiece } from '@/services/ifc/foreign/foreignRefere
 import { structuralCounts } from '@/services/ifc/foreign/mergeValidation';
 import { skipStepComment, skipStepQuotedOrComment, stepText, stripStepComments } from '@/services/ifc/stepLexical';
 import { oudeKop } from './ifcOudeKop';
-import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
-import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
+import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelVerdict';
+import { scanForeignTargetBytes, scanForeignTargetBytesAsync, textWriteCheck } from '@/services/ifc/foreign/targetForeignScan';
+import { hasBuildingModel } from '@/services/ifc/foreign/ifcSource';
+import { fakeScanWorker } from './fakeScanWorker';
 import { checkVoltooid } from './checkKit';
 
 // Het vaste voorbeeld is een volledig IFC-bestand. Alleen de onderzochte naam/commentaar verandert.
@@ -210,12 +212,13 @@ const streamScan = (bytes: Uint8Array, size: number) => {
 };
 for (const oldHeader of [false, true]) for (const size of [1, 2, 7]) {
   await check(`oude 0.1-padnaam op \\S\\, oude kop=${oldHeader}, stroom ${size}: de letterlijke grens geeft de records, zoals op main`, async () => {
-    for (const [plan, want] of [[legacyModel, 'building-model'], [legacyPlan, ['Pad C:\\S\\', 'Tweede']]] as const) {
+    for (const [plan, want, target] of [[legacyModel, 'building-model', 'model'], [legacyPlan, ['Pad C:\\S\\', 'Tweede'], 'no-model']] as const) {
       const text = oldHeader ? withOldHeader(plan) : plan;
       assert.equal(readStepGrammar(text).failed, true, 'de grammatica weigert de padnaam');
       const outcome = (() => { try { return readIFC(text).tasks.map(t => t.name); } catch (e) { return (e as { reason?: string }).reason; } })();
       assert.deepEqual(outcome, want);
-      assert.equal(await streamScan(enc.encode(text), size), oldHeader ? 'no-model' : 'unreadable');
+      assert.equal(await streamScan(enc.encode(text), size), oldHeader ? target : 'unreadable');
+      assert.equal(scanTargetBytes(enc.encode(text)), oldHeader ? target : 'unreadable');
     }
   });
 }
@@ -280,6 +283,44 @@ await check('gedeelde fixture: string- en bytescan gebruiken dezelfde STEP-quote
   assert.equal(skipBytesQuotedOrComment(enc.encode(quoted), 0), quoted.length);
   assert.equal(stripScannerComments("'a\\S\\',/* tekst */b'/* commentaar */"), "'a\\S\\',/* tekst */b'");
 });
+const oud01 = readFileSync('public/examples/03-kantoorgebouw-zuidas.ifc', 'utf8')
+  .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'");
+const oudTaak = /(=IFCTASK\('[^']*',#\d+,')([^']*)'/.exec(oud01)!;
+const oudNaam = (name: string) => oud01.replace(oudTaak[0], `${oudTaak[1]}${name}'`);
+const oudStaart = (text: string, extra: string) => { const at = text.lastIndexOf('ENDSEC;'); return text.slice(0, at) + extra + '\n' + text.slice(at); };
+const oudPad = oudNaam('Pad C:\\S\\');
+const pariteit: Array<readonly [string, string]> = [
+  ['pad en wand', oudStaart(oudPad, wall)],
+  ['pad en wand in een tweede DATA-sectie', oudStaart(oudPad, 'ENDSEC;\nDATA;\n' + wall)],
+  ['wand in een tweede DATA-sectie', oudStaart(oud01, 'ENDSEC;\nDATA;\n' + wall)],
+  ['pad en wand, commentaar rond =', oudStaart(oudPad, wall.replace('=', '/* a */ = /* b */'))],
+  ['pad en complexe wand', oudStaart(oudPad, "#99999=(IFCWALL('0wall00000000000000000',$,'Wall',$,$,$,$,$,$));")],
+  ['pad en wand in commentaar', oudStaart(oudPad, `/* ${wall} */`)],
+  ['pad en gewone taak', oudPad],
+  ['UNC-pad', oudNaam('\\\\server\\share')],
+  ['letterlijke dubbele apostrof na \\S\\', oudNaam("x\\S\\'';#9=IFCWALL($);#10=IFCTASK(")],
+];
+const oneilKop = (text: string) => oudeKop("O'Neil plan") + text.slice(text.indexOf('\nDATA;\n') + 7);
+for (const [label, plan] of pariteit) for (const [kop, text] of [['oude kop', withOldHeader(plan)], ["O'Neil-kop", oneilKop(plan)], ['huidige kop', plan]] as const) {
+  await check(`pariteit doelcontrole en lezer, ${kop}: ${label}`, async () => {
+    const bytes = enc.encode(text);
+    const read = (() => { try { readIFC(text); return 'no-model'; } catch (e) { return (e as { reason?: string }).reason === 'building-model' ? 'model' : 'unreadable'; } })();
+    const want = kop === 'huidige kop' && readStepGrammar(text).failed ? 'unreadable' : read;
+    assert.equal(scanTargetBytes(bytes), want);
+    for (const size of [1, 7]) assert.equal(await streamScan(bytes, size), want);
+    for (const route of [scanForeignTargetBytes(bytes), await scanForeignTargetBytesAsync(bytes, { createWorker: () => fakeScanWorker('ok') })]) {
+      if (want === 'no-model') assert.ok(route === 'no-model' || route === 'foreign', route);
+      else assert.equal(route, want);
+    }
+    const write = textWriteCheck(text);
+    if (want === 'no-model') assert.ok(typeof write === 'function' || write === 'foreign', String(write));
+    else assert.equal(write, want);
+    if (kop !== 'huidige kop') {
+      const opened = await readIfcBytes(bytes, {}, { createWorker: () => null });
+      assert.equal(hasBuildingModel(opened.ifcSource), read === 'model');
+    }
+  });
+}
 console.log(`${checks} controles, ${failures} fouten`);
 process.exitCode = failures ? 1 : 0;
 checkVoltooid();

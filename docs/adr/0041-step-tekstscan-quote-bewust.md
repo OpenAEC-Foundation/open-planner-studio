@@ -26,3 +26,8 @@ haakdiepte), het einde van de datasectie en het splitsen van argumenten. Toets: 
   Wie die regels hier wijzigt, wijzigt ze daar ook; `check-ifc-target-model-scan.ts` vergelijkt beide. De doelcontrole
   is bewust strenger dan de lezer: een bestand van een ander programma dat breekt of meer dan één datasectie heeft,
   weigert zij als `unreadable`, terwijl `readIFC` alleen de eerste datasectie leest en het bestand opent.
+  Een eigen bestand met de oude kop dat breekt of meer dan één datasectie heeft, beslist zij niet zelf (#1451): de
+  stroomscan meldt `irregular`, en `targetModelVerdict.ts` leest het hele bestand en vraagt `ifcBuildingModelVerdict`
+  uit `ifcReader.ts`, dezelfde recordgrenzen en modelweigering als `readIFC` (`model`, `no-model`, of `unreadable`
+  bij een andere weigering). Zo kan een oude 0.1-planning met een letterlijk pad op `\S\` en een wand niet als
+  `no-model` door de doelcontrole.

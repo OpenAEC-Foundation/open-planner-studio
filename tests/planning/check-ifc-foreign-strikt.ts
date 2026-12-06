@@ -18,7 +18,7 @@ import { readXER } from '@/services/xer/xerReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
-import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
+import { scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { checkVoltooid } from './checkKit';

@@ -43,7 +43,8 @@ import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
 import { PER_TASK_PSETS, PSET } from '@/services/ifc/ifcPsets';
 import { recognizeOldOwnHeader } from '@/services/ifc/oldOwnHeader';
 import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/stepDataSection';
-import { scanTargetBytes, TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { readerModelVerdict, scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
 import { checkVoltooid } from './checkKit';
@@ -815,7 +816,7 @@ if (WITH_PYTHON) {
       let step: TargetScanStep;
       if (at < bytes.length) { const end = Math.min(at + size, bytes.length); step = scanner.push(bytes.subarray(at, end)); at = end; }
       else step = scanner.end();
-      if (step && 'result' in step) return step.result;
+      if (step && 'result' in step) return step.result === 'irregular' ? readerModelVerdict(bytes) : step.result;
       if (step && 'seek' in step) at = step.seek;
     }
     throw new Error('doelcontrole komt niet tot een uitkomst');

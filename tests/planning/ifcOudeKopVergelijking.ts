@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
-import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
+import { scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { capturePayload } from '@/state/documentContract';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 
@@ -248,7 +248,7 @@ export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRo
       const wallInFirstSection = firstSection?.routes[i];
       const sameModelRefusal = !!wallInFirstSection && wallInFirstSection.flag === got.flag && !wallInFirstSection.opened
         && !got.opened && got.tasks === 0 && got.writes.length === 0 && got.saveAsWrites.length === 0
-        && got.intact && got.saveAsSourceIntact && got.target === before.target
+        && got.intact && got.saveAsSourceIntact && (got.target === before.target || got.target === 'model')
         && equal({ ...observable(got), target: null }, { ...observable(wallInFirstSection), target: null });
       if (emptyRepaired && targetSafe) { repair = true; routeCategories[i] = 'b'; }
       else if (saferRoute && targetSafe) { safe = true; routeCategories[i] = 'c'; }

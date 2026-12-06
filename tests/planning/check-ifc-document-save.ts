@@ -1947,7 +1947,7 @@ await check('handle zonder schrijftoestemming: download, het document blijft gew
 // Review van #1002 (BLOKKEERT 2): vreemde inhoud zonder gebouwmodel (alleen een eigenschappenset van een ander programma).
 // De modelscan zegt 'no-model'; export en download doen precies wat main doet.
 await check('vreemde inhoud zonder gebouwmodel: export zonder zin, download telt als opgeslagen, zoals main', async () => {
-  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
+  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelVerdict');
   const original = readFileSync(join(root, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
   const source = original.replace('ENDSEC;\nEND-ISO-10303-21;',
     "#99001=IFCPROPERTYSINGLEVALUE('ExternVeld',$,IFCTEXT('behouden'),$);\n" +
@@ -1978,7 +1978,7 @@ for (const [variant, edit] of [
   ['kop zonder tweede argument van FILE_DESCRIPTION', (text: string) => text.replace(",'2;1');", ');')],
   ['IFCREAL(NAN) vóór de eerste wand', (text: string) => text.replace(/^DATA;\n/m, "DATA;\n#99001=IFCPROPERTYSINGLEVALUE('ExternVeld',$,IFCREAL(NAN),$);\n")],
 ] as const) await check(`gebouwmodel met ${variant}: blijft gewijzigd, sluit niet, CSV met de zin`, async () => {
-  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
+  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelVerdict');
   const model = new TextDecoder().decode(bytes), content = edit(model);
   assert.notEqual(content, model);
   const input = new TextEncoder().encode(content);
