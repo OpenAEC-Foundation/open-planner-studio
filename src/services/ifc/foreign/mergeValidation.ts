@@ -78,7 +78,7 @@ interface Checks {
 }
 
 function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined): Checks {
-  const departure = departuresOf(source, sourceClasses.selection.inD, planning);
+  const departure = departuresOf(source, sourceClasses, planning);
   const cache = new Map<number, ReadonlySet<number>>();
   const leaving = (relation: number) => {
     let set = cache.get(relation);

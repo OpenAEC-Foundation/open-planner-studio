@@ -16,6 +16,7 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { loadStore } from './ifcAppRoute';
 import { cloneDomain, firstDiff, openForeign } from './ifcMergeKern';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { settledAfterOpen } from './scanNaOpenen';
 
 type Store = ReturnType<Awaited<ReturnType<typeof loadStore>>['createAppStoreContext']>['store'];
 
@@ -51,6 +52,7 @@ export function desktopRoute() {
     writeFileSync(path, bytes);
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; s.ui.foreignChangesQuestion = false; });
     await store.getState().openOpenedFile({ name: 'bron.ifc', content: new TextDecoder().decode(bytes), bytes, ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     const tracker = new RecoveryDeltaTracker();
     const unregister = registerRecoveryFlush(async () => {
       const s = store.getState();

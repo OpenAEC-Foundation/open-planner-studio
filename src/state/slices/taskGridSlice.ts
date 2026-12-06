@@ -18,6 +18,7 @@ import { saveTaskGridPreferences } from '@/utils/settingsStore';
 import { siteHostSettingWriteHeld, type SettingWriteOrigin } from '@/services/fileAccess/siteHostSettings';
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
+import { clearLegacyViewColumns } from '../layoutView';
 
 interface PendingLegacyTaskGridColumns {
   projectId: string;
@@ -116,7 +117,7 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         state.taskGridAutoWriteAllowed = options?.autoWrite !== false;
         state.taskGridSurfaces = normalized.surfaces;
         state.recentTaskColumns = normalized.recent;
-        delete (state.view as typeof state.view & { columns?: unknown }).columns;
+        clearLegacyViewColumns(state.view);
       });
     },
 

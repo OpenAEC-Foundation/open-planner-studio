@@ -10,6 +10,7 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
 import { costResource, resourceFixture, unusedResource } from './ifcResourceFixture';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -45,6 +46,7 @@ for (const scenario of ['resource-tarief', 'resource-eerste-tarief', 'resource-s
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
   const before = store.getState(), source = before.ifcSource!;
   const cached = nativeRenameIndex(source);
   assert.ok(cached, scenario);
@@ -163,6 +165,7 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, further: b
     writeFileSync(filepath, content);
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes: content, ref: { kind: 'path', path: filepath } });
+    await settledAfterOpen(store);
     const start = store.getState(), document = start.activeDocumentId, source = start.ifcSource!;
     assert.ok(await activation.proof());
     const cost = start.resources.find(resource => resource.name === costResource.name)!;

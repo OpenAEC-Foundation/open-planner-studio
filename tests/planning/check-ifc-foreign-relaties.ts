@@ -9,6 +9,7 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -53,6 +54,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'relaties.ifc', content: '', bytes, ref: null });
+  await settledAfterOpen(store);
   const before = store.getState(), source = before.ifcSource!;
   const cached = nativeRenameIndex(source);
   assert.ok(cached, scenario);
@@ -146,6 +148,7 @@ try {
   writeFileSync(filepath, bytes);
   app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await app.getState().openOpenedFile({ name: 'relaties.ifc', content: '', bytes: bytes, ref: { kind: 'path', path: filepath } });
+  await settledAfterOpen(app);
   const start = app.getState(), document = start.activeDocumentId;
   const source = start.ifcSource!;
   assert.ok(start.addSequence(domainAdd));
@@ -274,6 +277,7 @@ try {
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: handle.name, content: '', bytes: file,
       ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
     assert.equal(await browserActivation.proof(), true);
     const id = store.getState().activeDocumentId;
     assert.ok(store.getState().addSequence(domainAdd));

@@ -4,6 +4,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { foreignSourceBackupRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { DEFAULT_PROJECT_FILE_BASE } from '@/utils/documents';
+import { untilSourceSettled } from '@/state/documentSource';
 
 export const BACKUP_ROOT = 'ai-backups';
 
@@ -25,9 +26,15 @@ export interface BackupFs {
   remove(path: string): Promise<void>;
 }
 
+export interface BackupDoc {
+  ifc: string;
+  projectName: string;
+  filePath?: string | null;
+}
+
 export interface BackupDeps {
   getFs: () => Promise<BackupFs>;
-  getDoc: (docId: string) => { ifc: string; projectName: string; filePath?: string | null } | null;
+  getDoc: (docId: string) => Promise<BackupDoc | null> | BackupDoc | null;
   autoBackupEnabled: () => Promise<boolean>;
   now: () => number;
   activeDocId: () => string | null;
@@ -124,7 +131,7 @@ export function createBackupService(deps: BackupDeps): BackupService {
   let sweptOtherBuckets = false;
 
   async function writeSnapshot(docId: string): Promise<string> {
-    const doc = deps.getDoc(docId);
+    const doc = await deps.getDoc(docId);
     if (!doc) throw new Error(`MCP backup: document '${docId}' not found`);
     const fs = await deps.getFs();
     const base = await fs.appDataDir();
@@ -211,7 +218,8 @@ async function realFs(): Promise<BackupFs> {
 function realDeps(app: AppStoreContext): BackupDeps {
   return {
     getFs: realFs,
-    getDoc: (docId) => {
+    getDoc: async (docId) => {
+      await untilSourceSettled(app.store.getState, () => docId);
       const state = app.store.getState();
       const found = state.getOpenDocumentPayloads().find((d) => d.id === docId);
       if (!found) return null;

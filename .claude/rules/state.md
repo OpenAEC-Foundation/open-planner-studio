@@ -99,7 +99,10 @@ een latere bewaking een ander bestand zonder lezen herkennen. `origin` zegt waar
 openen ze van het doel las, `'written'` als de app ze zelf schreef (elke `commitSavedDocument`, ook de merge, en
 `settleFingerprintAfterExport`); de bewaking hieronder beslist er de doelscan op (knownbug 2203). Alleen met de flag
 `ifcForeignContent`. Openen neemt hash en
-grootte van `ifcSource` (geen extra hashwerk), alleen als de flag bij het activeren aan staat; IFC toepassen houdt het veld; laden in hetzelfde tabblad (`loadState`),
+grootte van `ifcSource` (geen extra hashwerk), alleen als de flag bij het activeren aan staat. Opent het document vóór
+de scan (`pendingIfcSource`), dan hasht openen niets: de vingerafdruk komt pas als de scan landt (`applySourceSettlement`,
+na de eerste paint), en tot dan geldt voor de tabkeuze de hash van de wachtende bytes (`hashedForTabs` wacht alleen op die
+hash, en alleen als een tabblad hetzelfde bestand heeft); IFC toepassen houdt het veld; laden in hetzelfde tabblad (`loadState`),
 een kopie, herstel, `setFilePath`, de site en een document zonder eigen pad of handle geven `null`. Elke
 `commitSavedDocument` zet het opnieuw: met `prepared` uit de merge, anders uit `written` (de opslagworker rekent de hash
 als de job `hashBytes` draagt, zie `tauri-ifc.md`; zonder worker start `precomputeSha256` vóór het schrijven en wacht de
@@ -141,7 +144,8 @@ grootte is veranderd; dezelfde grootte is lezen en SHA-256 (`knownTargetContent`
 onleesbaar: niet schrijven, de melding van een gebouwmodel (`ownTargetContentNotice`; Automatisch opslaan
 `MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE` en `stopFor` met die versie). De toets is de laatste inhoudstoets vóór het
 schrijven, ná de broncontrole en ná elke doelscan (fixronde 1 van #1194).
-**Een zelf geschreven versie** (`origin: 'written'`, `writtenKnownTarget`; knownbug 2203): eigen schrijfuitvoer die op het
+**Een zelf geschreven of bij openen gecontroleerde versie** (`verifiedKnownTarget`; knownbug 2203). Zelf geschreven
+(`origin: 'written'`): eigen schrijfuitvoer die op het
 doel staat, ook als een export haar op een andere naam schreef en het doel bytegelijk is (`settleFingerprintAfterExport`
 vergelijkt de inhoud, geen pad). Dan laat de doelcontrole alleen de doelscan weg (`refusedTargetIdentity` met
 `contentLeftToKnownTarget`, de splitsing van #1179); de broncontrole (regel 1) loopt wel. Regel 3 geldt voor deze twee routes niet,
@@ -154,9 +158,14 @@ document (een document met een vreemd deel exporteert nooit over zijn eigen best
 document met een vreemd deel komt hier niet langs: zijn opslag vergelijkt de bronbytes (`replaceOwnPathWithRecovery`,
 `sourceTargetContent`) en leest dit veld niet; geen route laat het zijn vreemde deel kwijtraken met dezelfde
 vingerafdruk (Opslaan als met ontbrekende bron zet een nieuwe, van de geschreven planning, op het nieuwe doel; IFC
-toepassen staat dicht). Een geopende versie (`'opened'`) en een onbekende houden de volgorde en de stroomscan van main:
-de scanner van openen aanvaardt meer dan de doelscan (twee datasecties, `stepScanner.ts`), en bij twijfel weigert de app
-(besluit Trias, 10 november 2026). Uitzondering voor een geopende versie met een UTF-8-BOM: zie *Oude eigen kop, scan
+toepassen staat dicht). Bij openen gecontroleerd (`origin: 'opened'` met `plainStep`): de vingerafdruk hoort bij de
+gelezen bytes, die hebben geen vreemd deel, en openen bewees wat de doelscan eist (`singleValidStep` van de bron die de
+lezer gaf; de store houdt van een gewone planning geen bron vast, alleen `plainStep` op de vingerafdruk):
+geldige UTF-8, de hele grammatica geldig met precies één datasectie, en geen modeltype voor grammatica of lezer
+(`parseIfcText`, het vooruit lezen in `ifcBytesRoute.ts`, zonder extra pas). De scanner van openen aanvaardt meer dan de
+doelscan (twee datasecties, `stepScanner.ts`); bij twijfel weigert de app (besluit Trias, 10 november 2026), dus zonder
+dat bewijs en bij een onbekende versie blijven de volgorde en de stroomscan van main. `check-ifc-foreign-open.ts` toetst
+over elk IFC-bestand in de repo dat het bewijs alleen staat waar de doelscan `no-model` zegt. Uitzondering voor een geopende versie met een UTF-8-BOM: zie *Oude eigen kop, scan
 en datasectie* in `tauri-ifc.md` (knownbug 2212); `utf8Bom` zegt of de bekende bytes met een BOM beginnen. Ctrl+S en
 Automatisch opslaan leggen die versie één keer per poging vast als waarde, vóór het rekenen (`ownBomVersion`); de
 doelscan vergelijkt zijn eigen bytes daarmee, en de uitvoer krijgt dan de BOM.
@@ -171,9 +180,27 @@ planning) gebruikt die stand; een flagwissel geldt pas vanaf de volgende poging 
 De stop van Automatisch opslaan vervalt zodra `guardedKnownTarget` een
 andere waarde geeft: een vastgelegde eigen opslag of een export die het eigen doel schreef (`settleFingerprintAfterExport`;
 een nieuw object, ook als er intussen nieuw werk is), de flag uit (`setUI` wist het veld) of een onbekende versie;
-daarnaast de bestaande voorwaarden (niet gewijzigd, ander doel). De volgende ronde vergelijkt dan opnieuw. Geen wijzigingstijd: lezen en
-hashen van 11,8 MB kostte in Node 24 ms; wat er van de doelscan overblijft: knownbug 2203. Opslaan als en exports bewaakt
-ze niet. Proef: `check-bewaakte-opslag.ts` (2203 A tot en met G en de gevallen van fixronde 1) en de bestandsaanroepen per
+daarnaast de bestaande voorwaarden (niet gewijzigd, ander doel). De volgende ronde vergelijkt dan opnieuw. Met de flag
+uit leest en hasht de toets altijd (11,8 MB kostte in Node 24 ms); wat er van de doelscan overblijft: knownbug 2203.
+Opslaan als en exports bewaakt ze niet.
+**Stempels** (`src/services/fileAccess/fileStamps.ts`, alleen met de flag `ifcForeignContent`). Een stempel is de
+grootte plus de wijzigtijd: bij een handle `lastModified` van het `File`, bij een pad `stat` met `mtime`, apparaat en
+inode, bij de site de versie. Een wijzigtijd in hele seconden telt pas een tik (`STAMP_TICK_MS`, 2 s) na die tijd, een
+wijzigtijd met milliseconden meteen. Openen hangt de stempel van de gelezen bytes aan de vingerafdruk
+(`fingerprintOfRead`). Op de desktop komt die stempel na het openen (`stampPathReadLater`): een stat, een vergelijking van
+het pad in stukken met de gelezen bytes en een tweede stat; alleen als beide stats gelijk zijn en de bytes kloppen, krijgt
+de lezing de stempel. Die controle loopt pas als een afnemer zich meldt (een vingerafdruk of een gewoon doel); een opening
+zonder afnemer, zoals een IFCX-plan, leest het bestand na het openen niet opnieuw. Een planning met UTF-8-BOM komt nooit in de lijst van gewone doelen (`plainTargetRead`): de
+doelscan houdt zo de eis van de eigen BOM-versie. Na Ctrl+S en Automatisch opslaan bevestigt de app de stempel van het geschreven doel na het
+sluiten, buiten het opslagvenster (`fingerprintPlaced`, `placedOn`): een wijzigtijd met milliseconden binnen het eigen
+schrijven telt zonder lezen; anders vergelijkt hij het doel in stukken van 1 MiB met de geschreven bytes
+(`sourceTargetContentOfFile` bij een handle, `readChunks` bij een pad), nooit het hele doel in één buffer. Begint
+intussen een open-actie (`openStarted`), dan vervalt de bevestiging. Staat dezelfde stempel nog op het doel, dan geeft
+`knownTargetContent` `same` zonder te lezen (`fingerprintStillOn`); tot de bevestiging vergelijkt hij met de geschreven
+bytes (`writtenBytesOf`) in plaats van te hashen. Een doel waarop dit tabblad zelf een gewone planning schreef of las,
+met dezelfde stempel, slaat de doelscan over (`plainTargetAt`, `stillPlainTarget` in `targetRefusal`); ook een IFC-export
+legt zo de stempel van zijn doel vast. Een andere stempel volgt de route van main. Proef: `check-user-file-write.ts`
+(6c tot en met 6m), `check-tabblad-schijfversie.ts`, `check-bewaakte-opslag.ts` en `check-ifc-foreign-target.ts`. Proef: `check-bewaakte-opslag.ts` (2203 A tot en met G en de gevallen van fixronde 1) en de bestandsaanroepen per
 herkomst in `check-ifc-own-file-replace.ts`; het gat tussen toets en plaatsen: knownbug 2069.
 Bronvervanging is geen undo-event en telt niet als inhoudsverschil (`sameIFCSource`, ook voor de recoverydelta).
 `sameIFCSource` vergelijkt per referentie, met één uitzondering: een andere werksoortcatalogus telt alleen als de door
@@ -238,6 +265,15 @@ de getoonde datums en de tellers (0333) en de bouwstenen voor de lezers (0334).
 Shift kiest precies het bereik (`0803-shift-selectie-kiest-precies-het-bereik.md`), extensies in de store
 (`0804-extensies-in-de-store.md`) en geen automatische kolombreedtemeting na een afgewezen taakgridvoorkeur
 (`0805-taakgridvoorkeuren-na-een-afgewezen-voorkeur.md`).
+
+**De resources van een taak** (`task.resourceIds`): IFC draagt dit veld niet; de lezer bouwt het op uit de toewijzingen
+(`reconstructResourceIds`). Daarom volgt het in de store dezelfde regel: de resources van de toewijzingen van de taak, in de
+volgorde van `s.assignments`, elke resource één keer (`resourceIdsInOrder` in `types/resource.ts`). `assignmentMutations.ts`
+zet het na elke toewijzingswijziging zo opnieuw, de rastertransactie (`assignmentPlan.ts`) en de extensiegrens
+(`fromExtImportResult`) ook; die laat een toewijzing zonder bestaande taak of resource weg, want de writer schrijft haar niet. Een verplaatste toewijzing (`relocateAssignment`: de knop Verplaatsen, MCP en de fasevraag bij
+slepen of inspringen) sluit achteraan aan bij de toewijzingen van haar nieuwe taak, zoals een nieuwe toewijzing. Zet
+`resourceIds` nooit los van de toewijzingen; anders ziet de planner na opslaan en heropenen een andere volgorde.
+Proef: `check-resource-volgorde.ts` (elke route, gewone IFC en de merge-route).
 
 **Zoeken op de basis van de Immer-producer** (`taskIndexById`, `taskAssignmentDrafts` in `immerDraft.ts`):
 `docs/adr/0830-zoeken-op-de-basis-van-de-immer-producer.md`. **Datums zoals opgeslagen bij crashherstel**

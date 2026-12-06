@@ -1,4 +1,5 @@
 import { castDraft } from 'immer';
+import { assignTaskStatusAt, assignTaskTimeAt } from '../collectionFields';
 import { markDocumentUnsaved } from '../documentEdited';
 import { capturePayload } from '../documentContract';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition } from '../minuteModelTransition';
@@ -19,9 +20,10 @@ import {
 import { markScheduleStale } from '../transaction';
 import { restoreSnapshot, createSnapshot } from '../snapshot';
 import {
-  SCHEDULE_SHIFT_NOTICE_KEY, canUndoScheduleShift, previousSolveBasis, scheduleShiftNotice,
-  type ScheduleShift,
+  canUndoScheduleShift, clearScheduleShift, dismissScheduleShiftNotification, previousSolveBasis,
+  scheduleShiftNotice, type ScheduleShift,
 } from '../scheduleShift';
+import { setShowScheduleShiftPanel } from '../uiFields';
 import { buildShiftReport } from '@/engine/scheduler/shiftExplanation';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { HOST_EVENTS } from '@/services/extensionEvents';
@@ -108,8 +110,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
 
       for (let i = 0; i < tasks.length; i++) {
         const task = tasks[i];
-        if (!sameTaskTime(task.time, before.tasks[i].time)) Object.assign(s.tasks[i].time, task.time);
-        if (task.status !== before.tasks[i].status) s.tasks[i].status = task.status;
+        if (!sameTaskTime(task.time, before.tasks[i].time)) assignTaskTimeAt(s, i, task.time);
+        if (task.status !== before.tasks[i].status) assignTaskStatusAt(s, i, task.status);
       }
       s.cpmResult = result;
       s.minuteModelPending = conversion.after.minuteModelPending;
@@ -148,8 +150,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     const after = get();
     if (!after.cpmResult || after.cpmResult.error) {
       set((s) => {
-        s.scheduleShift = null;
-        s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+        clearScheduleShift(s);
+        dismissScheduleShiftNotification(s);
       });
       return;
     }
@@ -176,9 +178,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
         historyEventId,
         refreshedHistoryEvent: historyEventId === null && before.scheduleStale && !before.datesAsRecorded,
       };
-      if (report.tasks.length === 0) {
-        s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
-      }
+      if (report.tasks.length === 0) dismissScheduleShiftNotification(s);
     });
     if (report.tasks.length > 0) get().notify(scheduleShiftNotice(report));
   },
@@ -197,9 +197,9 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
       });
     }
     set((s) => {
-      s.scheduleShift = null;
-      s.ui.showScheduleShiftPanel = false;
-      s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+      clearScheduleShift(s);
+      setShowScheduleShiftPanel(s, false);
+      dismissScheduleShiftNotification(s);
     });
     get().recomputeViewRows();
   },

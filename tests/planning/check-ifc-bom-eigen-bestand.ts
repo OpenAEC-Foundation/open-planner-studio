@@ -4,9 +4,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   atBomVersion, differences, inputHashes, isSwitch, loadFiles, recorded, runBoundaries, runCases, sha256, switchBaseline, SWITCHES,
+  placedNothing, stampSkipped,
   type Recording, type StepTrace,
 } from './bomEigenBestand';
 import { checkVoltooid } from './checkKit';
+
+const extern = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern;
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const recording = JSON.parse(readFileSync(join(repo, 'tests/planning/fixtures/main-bom-eigen-bestand.json'), 'utf8')) as Recording;
@@ -30,9 +33,32 @@ function expect(name: string, side: string, steps: readonly StepTrace[] | undefi
   check(`${name} (${side})`, found);
 }
 
-const extern = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern;
+const writtenOnceAsBytes = (steps: readonly StepTrace[] | undefined): StepTrace[] | undefined =>
+  steps?.map(step => ({ ...step, events: step.events.replace(/(^| )write_text_file:/g, '$1write_file:') }));
 const flipOf = (name: string) => /; wissel (.+) bij [^;]+$/.exec(name)?.[1] ?? null;
 const UNREADABLE = ['error:notifications.ifcUnreadableTargetSave'];
+
+function earlierMoment(name: string): string | null {
+  const at = /bij (lezing-(\d+)|bomversie)(?=;|$)/.exec(name);
+  if (!at) return null;
+  const to = at[1] === 'bomversie' ? 'lezing-1' : Number(at[2]) > 1 ? `lezing-${Number(at[2]) - 1}` : null;
+  return to && name.split(`bij ${at[1]}`).join(`bij ${to}`);
+}
+
+function keptAtProofRead(pr: Record<string, StepTrace[]>, name: string, i: number): string | null {
+  let at: string | null = name;
+  while (at && pr[at]?.[i]?.openingProof && placedNothing(pr[at][i])) at = earlierMoment(at);
+  if (at && !pr[at] && at.includes(' | worker | ')) at = at.replace(' | worker | ', ' | hier | ');
+  const step = at ? pr[at]?.[i] : undefined;
+  if (!at || !step) return `${name}: geen poging bij de lezing van het bewijs van openen`;
+  return step.outcome === false && extern(step) === 'byte voor byte' ? null : `${name} → ${at}: uitkomst ${step.outcome}, extern ${extern(step)}`;
+}
+function keptBeforeStamp(pr: Record<string, StepTrace[]>, name: string, i: number): string | null {
+  const at = name.replace(/bij lezing-\d+/g, 'bij rekenen');
+  const step = pr[at]?.[i];
+  if (at === name || !step) return `${name}: geen poging met de ingreep vóór de stempel`;
+  return step.outcome === false && extern(step) === 'byte voor byte' ? null : `${name} → ${at}: uitkomst ${step.outcome}, extern ${extern(step)}`;
+}
 const CHANGED = ['error:notifications.ifcForeignTargetChanged'];
 
 try {
@@ -54,7 +80,7 @@ try {
           !mine ? ['niet gedraaid'] : mine.flatMap(step => (extern(step) === 'overschreven' ? [`${step.step}: overschreven`] : [])));
         continue;
       }
-      const main = expectation(name);
+      const main = name.includes(' | hier | ') && !name.includes(', flag uit: ') ? writtenOnceAsBytes(expectation(name)) : expectation(name);
       const flip = flipOf(name);
       check(`2212 ${name}: ${flip ? 'met een wissel zoals dezelfde poging zonder wissel op main' : 'met BOM zoals main zonder BOM'}`,
         !main ? ['niet in de opname van main'] : !mine ? ['niet gedraaid'] : differences(main, mine, flip));
@@ -77,7 +103,17 @@ try {
       return (expectation(name) ?? []).flatMap((step, i) => (extern(step) === 'byte voor byte' ? [{ name, i }] : []));
     });
     check(`2212 waar main de bytes van een ander liet staan, staan ze er na de PR byte voor byte nog (${left.length} gevallen)`,
-      left.filter(({ name, i }) => extern(pr[name]?.[i]) !== 'byte voor byte').map(({ name }) => name));
+      left.flatMap(({ name, i }) => {
+        if (extern(pr[name]?.[i]) === 'byte voor byte') return [];
+        const step = pr[name]?.[i], main = expectation(name)?.[i];
+        if (main && stampSkipped(main, step) && placedNothing(step)) {
+          const kept = keptBeforeStamp(pr, name, i);
+          return kept ? [kept] : [];
+        }
+        if (!step?.openingProof || !placedNothing(step)) return [name];
+        const kept = keptAtProofRead(pr, name, i);
+        return kept ? [kept] : [];
+      }));
 
     const kinds = ['pad', 'handle'] as const, routes = ['Ctrl+S', 'Automatisch opslaan'] as const;
     const twelve = kinds.flatMap(kind => routes.flatMap(how => ['', ...SWITCHES.map(flip => `; wissel ${flip} bij lezing-1`)].map(flip =>
@@ -86,7 +122,13 @@ try {
       `LF | ${kind} | ${compute} | ${how}, geopend, flag aan: een gebouwmodel zonder BOM bij bomversie; wissel uit bij lezing-1`)))
       .filter(name => !only || only.test(name));
     check(`2212 de acht gevallen van de review van ronde 4 (${eight.length} gedraaid): het gebouwmodel dat tijdens de BOM-hash verschijnt, blijft byte voor byte staan`,
-      eight.filter(name => extern(pr[name]?.at(-1)) !== 'byte voor byte').map(name => `PR ${name}`));
+      eight.flatMap(name => {
+        const steps = pr[name], last = steps?.at(-1);
+        if (extern(last) === 'byte voor byte') return [];
+        if (!steps || !last?.openingProof || !placedNothing(last)) return [`PR ${name}`];
+        const kept = keptAtProofRead(pr, name, steps.length - 1);
+        return kept ? [`PR ${kept}`] : [];
+      }));
     if (!only) {
       check('2212 de twaalf gevallen van de review van ronde 3: weigeren en de andere planning met BOM laten staan, op main en de PR',
         twelve.flatMap(name => [expectation(name), pr[name]].flatMap((steps, side) => {

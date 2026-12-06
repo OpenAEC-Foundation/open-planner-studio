@@ -2,6 +2,7 @@ import { produce } from 'immer';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceAssignment } from '@/types/resource';
+import { clearLevelingGaps, clearTimephasedWindow } from '@/utils/taskDefaults';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import {
   captureCalendarChange, settleCalendarChange, type CalendarCapture, type WorkRuleDeps,
@@ -9,6 +10,7 @@ import {
 import type { NotifyInput } from './slices/types';
 import { notifyWorkRuleDurationsChanged } from './taskTypesNotice';
 import { notifyTimephasedLoss } from './timephasedLossNotice';
+import { refreshProjectCalendarCache, syncProjectCalendar } from './syncProjectCalendar';
 
 type CalendarState = { tasks: Task[]; calendars: WorkCalendar[]; calendar: WorkCalendar; project: { calendarId: string } };
 
@@ -70,6 +72,30 @@ export function applyCalendarLibraryChange<T extends LibraryState>(s: T, mutate:
   return settleCalendarLibraryChange(s, captured);
 }
 
+type CalendarCacheFields = { calendar: WorkCalendar; calendars: WorkCalendar[]; project: { calendarId: string } };
+
+export function replaceCalendarsFromLibrary<T extends LibraryState & CalendarCacheFields>(
+  s: T,
+  calendars: WorkCalendar[],
+): CalendarLibrarySettle {
+  return applyCalendarLibraryChange(s, (d) => {
+    d.calendars = calendars;
+    refreshProjectCalendarCache(d);
+  });
+}
+
+export function replaceCalendarsAtFromLibrary<T extends LibraryState & CalendarCacheFields>(
+  s: T,
+  updates: readonly (readonly [index: number, calendar: WorkCalendar])[],
+  options?: { syncCache?: boolean },
+): CalendarLibrarySettle {
+  return applyCalendarLibraryChange(s, (d) => {
+    for (const [index, calendar] of updates) d.calendars[index] = calendar;
+    if (options?.syncCache) syncProjectCalendar(d);
+    else refreshProjectCalendarCache(d);
+  });
+}
+
 export function settleCalendarLibraryChangeOnPayload(
   payload: LibraryState,
   previous: WorkRuleDeps,
@@ -88,6 +114,27 @@ export function mergeCalendarLibrarySettle(a: CalendarLibrarySettle, b: Calendar
   const changedTaskIds = [...new Set([...a.changedTaskIds, ...b.changedTaskIds])];
   const lostTaskIds = [...new Set([...a.lostTaskIds, ...b.lostTaskIds])];
   return { changed: changedTaskIds.length, lost: lostTaskIds.length, changedTaskIds, lostTaskIds };
+}
+
+export function detachTasksFromCalendars(s: { tasks: Task[] }, match: (calendarId: string) => boolean): number {
+  let lost = 0;
+  for (const task of s.tasks) {
+    if (!task.calendarId || !match(task.calendarId)) continue;
+    task.calendarId = undefined;
+    if (clearTimephasedWindow(task)) lost++;
+    clearLevelingGaps(task);
+  }
+  return lost;
+}
+
+export function mergeDocumentPendingWorkRuleSettle(
+  s: { documents: Array<{ id: string; pendingWorkRuleSettle?: CalendarLibrarySettle }> },
+  docId: string,
+  settled: CalendarLibrarySettle,
+): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry) return;
+  entry.pendingWorkRuleSettle = mergeCalendarLibrarySettle(entry.pendingWorkRuleSettle ?? NO_CALENDAR_LIBRARY_SETTLE, settled);
 }
 
 export function notifyCalendarLibrarySettle(

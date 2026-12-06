@@ -152,7 +152,7 @@ const latin1Text = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length
 const latin1Bytes = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
 
 /** De uitkomst van één merge: de bytes, of de weigering met haar gevallen. Een andere fout gooit door. */
-export type MergeOutcome = { ok: true; bytes: Uint8Array; shown: Domain; changes: readonly ForeignChange[] }
+export type MergeOutcome = { ok: true; bytes: Uint8Array; shown: Domain; saved: Domain; changes: readonly ForeignChange[] }
   | { ok: false; kinds: string[]; error: MergeNeedsPhase2Error };
 export async function tryMerge(d: Domain, source: IfcSource): Promise<MergeOutcome> {
   try {
@@ -163,7 +163,9 @@ export async function tryMerge(d: Domain, source: IfcSource): Promise<MergeOutco
       return result;
     });
     if (!shown) throw new Error('merge gaf geen planning aan de naad');
-    return { ok: true, bytes: prepared.bytes, shown, changes: prepared.foreignChanges ?? [] };
+    const adopted = prepared.adoptedTaskGlobalIds;
+    const saved = adopted ? { ...d, ifcGlobalIds: { ...d.ifcGlobalIds, ...adopted } } : d;
+    return { ok: true, bytes: prepared.bytes, shown, saved, changes: prepared.foreignChanges ?? [] };
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) return { ok: false, kinds: [...new Set(e.cases.map(c => c.kind))].sort(), error: e };
     throw e;
