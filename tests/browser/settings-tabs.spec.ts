@@ -511,9 +511,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
           const data = event.data as { started?: true; result?: { kind?: string; bytes?: Uint8Array };
-            mirrorMissing?: true; renameMissing?: true; openScan?: object; openingProof?: object | null };
+            mirrorMissing?: true; renameMissing?: true; heldCandidate?: object; openScan?: object; openingProof?: object | null };
           entry.messages.push(data.started ? 'started' : data.result ? `result:${data.result.kind}`
-            : data.mirrorMissing ? 'mirrorMissing' : data.renameMissing ? 'renameMissing' : data.openScan ? 'openScan'
+            : data.mirrorMissing ? 'mirrorMissing' : data.renameMissing ? 'renameMissing' : data.heldCandidate ? 'heldCandidate' : data.openScan ? 'openScan'
               : 'openingProof' in data ? (data.openingProof ? 'openingProof' : 'noOpeningProof') : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if (data.result?.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
@@ -595,6 +595,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(seen.at(-1)).toMatch(/^saved\|(Opgeslagen|Saved) \d/);
   };
   const saveWorkerLog = () => page.evaluate(() => (window as unknown as { __saveWorkerLog: SaveWorkerTrace[] }).__saveWorkerLog);
+  const answersOf = (worker: SaveWorkerTrace) => worker.messages.filter(message => message !== 'heldCandidate');
   const plainWorkerOf = (log: SaveWorkerTrace[]) => log.find(worker => !worker.terminated && worker.posts.some(post => post.kind === 'seed'));
   const saveRequestKinds: readonly string[] = ['merge', ...provenSaveRequests];
   const saveRequests = (log: SaveWorkerTrace[]) => log.flatMap(worker => worker.requests.filter(request => saveRequestKinds.includes(request.kind))
@@ -1215,8 +1216,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     'de eerste Ctrl+S hernoemt met het bewijs uit de openingsscan, zonder volledige merge').toEqual([
     { kind: 'scanOpen' }, { kind: 'bindOpening', document: proofFile.document }, { kind: 'rename', document: proofFile.document },
   ]);
-  expect(firstSaveWorker.messages.slice(-3)).toEqual(['openScan', 'openingProof', 'result:merge-rename']);
-  expect(firstSaveWorker, 'de eigen modulewerker van de app, gestopt na zijn antwoord').toMatchObject({ type: 'module', terminated: true });
+  expect(answersOf(firstSaveWorker).slice(-3)).toEqual(['openScan', 'openingProof', 'result:merge-rename']);
+  expect(firstSaveWorker, 'de eigen modulewerker van de app houdt de bewezen kandidaat vast').toMatchObject({ type: 'module', terminated: false });
   const proofSaved = await page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
     return { text: await (await state.fileHandle!.getFile()).text(),
@@ -1266,7 +1267,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   expect(structureRequests, 'Alt+Pijl-omhoog en Ctrl+S verplaatsen met het bevestigde bewijs, zonder volledige merge').toEqual(['taskStructure']);
   const structureWorker = structureWorkers.find((worker, i) => worker.requests.slice(structureLogBefore[i] ?? 0)
     .some(request => request.kind === 'taskStructure'))!;
-  expect(structureWorker.messages.at(-1)).toBe('result:merge');
+  expect(answersOf(structureWorker).at(-1)).toBe('result:merge');
   const structureSaved = await page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
     return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
@@ -1327,7 +1328,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   'een vertraging in het eigenschappenpaneel en Ctrl+S gaan als één relations-verzoek, zonder volledige merge').toEqual(['relations']);
   const relationWorker = relationWorkers.find((worker, i) => worker.requests.slice(relationLogBefore[i] ?? 0)
     .some(request => request.kind === 'relations'))!;
-  expect(relationWorker.messages.at(-1)).toBe('result:merge');
+  expect(answersOf(relationWorker).at(-1)).toBe('result:merge');
   const relationSaved = await page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
     return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
@@ -1374,7 +1375,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   'een tarief in het resourcepaneel en Ctrl+S gaan als één resources-verzoek, zonder volledige merge').toEqual(['resources']);
   const resourceWorker = resourceWorkers.find((worker, i) => worker.requests.slice(resourceLogBefore[i] ?? 0)
     .some(request => request.kind === 'resources'))!;
-  expect(resourceWorker.messages.at(-1)).toBe('result:merge');
+  expect(answersOf(resourceWorker).at(-1)).toBe('result:merge');
   const resourceSaved = await page.evaluate(async () => {
     const state = window.__OPS__!.store.getState();
     return { text: await (await state.fileHandle!.getFile()).text(), checked: state.ifcSource?.renameProof?.checked,
