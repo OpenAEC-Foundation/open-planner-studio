@@ -1,7 +1,7 @@
 # components→engine value-edges: classificatie, geaccepteerd patroon en gate-voorstel (issue #1326)
 
 Scope: item 15 + sectie gate-gaten uit `scan-cycli-imports.md` — de components→engine value-edges. **Docs-only**: geen code-wijzigingen; dit rapport classificeert de edges en stelt een AST-gate voor.
-Datum: 2026-12-06 (review round 2 van findings op PR #1547 verwerkt — zie "Findings round 2" onder §5: `import type` telt niet als runtime-rij, propagated arg-mutaties blijven aan de geraakte parameter gekoppeld, alias-chains resolven met cycle-guard, direct aangeroepen returned-callbacks tellen mee, namespace-sites classificeren per member, R3 checkt namespace-`new` per site, R1 dekt top-level writes en calls naar lokale helpers, R1 per importdeclaratie; round 1 van de findings staat in "Findings round 1"; review round 3 was: callable const-exports houden hun callback-sites (`SchedulingProfileSection.tsx:48` → `callback@48`), R2-ref-check loopt onafhankelijk van directe calls, `document.cookie` als property-read herkend, per-occurrence id (`#n`) in de baseline-sleutel bij meerdere sites op één regel; round 2 was: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
+Datum: 2026-12-06 (review round 3 van findings op PR #1547 verwerkt — zie "Findings round 3" onder §5; round 2 staat in "Findings round 2": `import type` telt niet als runtime-rij, propagated arg-mutaties blijven aan de geraakte parameter gekoppeld, alias-chains resolven met cycle-guard, direct aangeroepen returned-callbacks tellen mee, namespace-sites classificeren per member, R3 checkt namespace-`new` per site, R1 dekt top-level writes en calls naar lokale helpers, R1 per importdeclaratie; round 1 van de findings staat in "Findings round 1"; review round 3 was: callable const-exports houden hun callback-sites (`SchedulingProfileSection.tsx:48` → `callback@48`), R2-ref-check loopt onafhankelijk van directe calls, `document.cookie` als property-read herkend, per-occurrence id (`#n`) in de baseline-sleutel bij meerdere sites op één regel; round 2 was: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
 Analyse-script (eenmalig, reproduceerbaar): `components-engine-edges-analyse.mjs` in deze map — zie §6.
 
 ---
@@ -20,7 +20,7 @@ AST-analyse met het TypeScript-compiler-API via `scripts/lib/ts-imports.mjs` (ze
    - *benign* (telt niet als effect): memo-caches (`Map.set` op cache-params/locals, `engineCache`), DOM-reads (`getComputedStyle`), pure package-calls (immer `isDraft`/`current` via `utils/wbs`), recursie.
 4. Edge-klasse: `aanroep-puur` (call, purity pure), `callback-puur` (callable als callback-argument meegegeven, geverifieerd puur), `aanroep-read` (aanroep met alleen ambient reads — browser-settings en/of clock; **geen** pure compute, §4.5), `new-puur` (constructor met pure ctor), `const-ref`, `ref-fn`, `type-only` (alleen type-positie; compile-erased), of `EFFECT`/`EFFECT-callback` (call/new/callback met hard effect — inclusief via alias-opgeloste fallbacks).
 
-**Drift t.o.v. de scan:** de scan telde 177 file→module-edges (146 niet-hook) op branch `chore/1326-architectuur-entropy` (`09ccc42f5`). Deze analyse telt **183 file→module-edges (152 niet-hook, 31 hook)** op huidige main — het hook-aantal is exact gelijk (31), het niet-hook aantal is +6 gegroeid door commits sinds de scan. Op binding-niveau (per geïmporteerd symbol) zijn het **329 runtime value-edges** — `import type`-declaraties zijn compile-time erased en leveren geen rij op (findings round 2, finding 1; de 51 type-only import-rijen van round 1 zijn er dus uit); daarvan zijn er **180 file→module-edges runtime** (152 niet-hook, 28 hook) — 3 hook-bindings (`timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2`) zijn `type-only` en vallen bij compilatie weg (§1).
+**Drift t.o.v. de scan:** de scan telde 177 file→module-edges (146 niet-hook) op branch `chore/1326-architectuur-entropy` (`09ccc42f5`). Deze analyse telt **183 file→module-edges (152 niet-hook, 31 hook)** op huidige main — het hook-aantal is exact gelijk (31), het niet-hook aantal is +6 gegroeid door commits sinds de scan. Op binding-niveau (per geïmporteerd symbol) zijn het **329 syntactische value-bindings**; daarvan zijn **326 runtime binding-edges** — de 3 hook-bindings (`timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2`) zijn `type-only` en vallen bij compilatie weg (§1). `import type`-declaraties (ook met inline type-specifiers) zijn erased en leveren geen rij op (findings round 2 finding 1, round 3 finding 2). Op file→module-niveau zijn er **183 edges**, waarvan **180 runtime** (152 niet-hook, 28 hook).
 
 ## 2. Cijfers
 
@@ -223,6 +223,25 @@ module-scope is een read en geen R1 (10); R1 emit per runtime-importdeclaratie
 (bestand+module+regel), niet per bestand+module (11). Resultaat: **329 bindings, 5 violations**
 (2× R2 auto-fit timers, 3× R3 waarvan 2 in de allowlist `useGanttRendererHost.ts`) — de 51
 `import type`-rijen uit round 1 zijn uit de appendix verdwenen, de gate-input is gelijk.
+
+## Findings round 3 (review 2026-12-06) — analyzer-fixes
+
+De analyzer is opnieuw op elf punten gecorrigeerd (alle met fixtures geverifieerd):
+§1/§2 tellen **329 syntactische bindings**, waarvan **326 runtime** (3 `type-only`) — los van de
+**180 runtime file→module-edges** (1); een import met alléén inline type-specifiers
+(`import { type X }`) is erased en levert geen rij/R1 op (2); een propagated mutatie via een
+lokale alias (`const alias = input`) resolvet naar de oorspronkelijke parameter (3); een spread-kopie
+(`{ …input }`) is géén fresh allocatie — genesteelde gedeelde objecten blijven gemuteerd (4);
+de alias-cycle-guard is per binding (`bestand@naam`), niet per identifier-tekst (5); concise arrow
+bodies (`() => setTimeout(…)`) worden geanalyseerd vanaf de body-expressie zelf (6); returned-effects
+tellen bij module-evaluatie alleen mee als de geretourneerde callable direct wordt aangeroepen (7);
+de occurrence-suffix (`#2`) wordt van de member-naam gestript vóór resolutie, dus twee calls op één
+regel krijgen beide een diagnostic (8); module-evaluatie resolvet de aangeroepen member
+(namespace-member, static method — een static call draait níet de ctor) (9); writes/incdec/delete
+via een geïmporteerd object zijn een R1 (`module-eval-*:import:…`) (10); elke runtime-importdeclaratie
+krijgt een eigen occurrence-id in dedup én baseline-sleutel (`evaluate#2`), ook op één regel (11).
+Resultaat op de echte repo: ongewijzigd **329 bindings, 5 gate-input rijen** (2×R2 + 3×R3, waarvan
+2×R3 in ctorAllowlist).
 
 ## 6. Appendix: alle 329 edges geclassificeerd
 
