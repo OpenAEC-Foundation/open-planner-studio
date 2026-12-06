@@ -688,8 +688,9 @@ een verwijzingsslot van een stuk uit de kaart dat twee verwijzers deelt, weigert
 komt daar niet: de merge geeft dan de bronbytes terug (`planningCanon` gelijk aan wat de app na openen liet zien). De
 volgorde telt per geordend slot: de kinderen van een `IfcRelNests` blijven in hun volgorde, behalve bij de ouder waar de
 planner ze versleepte. Een nieuwe toewijzingsrelatie staat in de uitvoer na de bewaarde toewijzingsrelaties van de taken
-die in het domein vóór haar taak staan (`assignmentPlacement` in `mergeWriter.ts`), zodat herlezen de toewijzingen in de
-volgorde van de planner geeft; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
+die in het domein vóór haar taak staan (`assignmentPlacement` in `mergeWriter.ts`), maar alleen binnen het interval dat
+`departuresOf` voor de eigen relatie van haar taak geeft (`ownBetween`, hieronder); zo geeft herlezen de toewijzingen in de
+volgorde van de planner; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
 resource in MCP, `getAssignments` voor extensies, de UID's van MSPDI). Proef: `check-ifc-foreign-regel-c.ts` bouwt de verwijzingsgraaf
 van bron en uitvoer (`tests/planning/ifcRegelC.ts`) over twaalf bronnen en elke bewerking op elke plek waar ze kan; de
 pinproef gebruikt dezelfde toets.
@@ -728,8 +729,10 @@ gelijke waarden blijft de gedeelde relatie bytegelijk en vervalt de eigen pset, 
 ook als de volgorde het onmogelijk maakt: de lezer leest de eigen relatie vóór de gemengde, dus alleen de langste staart
 van de kinderen of toewijzingen van het domein die in dezelfde volgorde in de bronrelatie staat, kan blijven
 (`keptTail`; die kijkt per relatie, knownbug 2386). Process onder een taak kent daarnaast de omgekeerde plek (fixronde 1
-van #1620): de eigen relatie van de taak na een bewaarde relatie van die taak (`ownAfter` op de `Departure`: het stuk
-waarna ze komt, uitgevoerd door `assignmentPlacement`). Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
+van #1620): de eigen relatie van de taak na alle bewaarde relaties van die taak. De plek van de eigen relatie tussen de
+bewaarde relaties van haar taak staat op de `Departure` als `ownBetween` (het stuk waarna en het stuk waarvóór ze komt;
+fixronde 3 van #1620). Dat is de enige berekening van die plek: `assignmentPlacement` kiest daarbinnen alleen nog de plek
+tussen de relaties van andere taken, ook als een bewaarde relatie van een eerdere taak verderop staat. Dan blijft de langste kop van de toewijzingen van het domein die over alle bewaarde relaties van die
 taak in bestandsvolgorde staat (`keptHead`), en de merge kiest die plek als die kop meer leden houdt dan de staarten. Zo
 blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing achteraan zet (een
 nieuwe of verplaatste toewijzing). Is de lijst ongewijzigd, dan vertrekt niemand en houdt de eigen relatie haar plek
@@ -739,7 +742,10 @@ met twee toewijzingen van dezelfde resource. De eigen relatie laat dan precies d
 in de bron hielden (`ownSkip`, per resource het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge
 met dezelfde regel (`sourceDepartures`). Past de bronplek niet, dan kiest ze een andere plek waar de herlezing dezelfde
 lijst en elke bewaarde relatie dezelfde toewijzing geeft, en anders weigert de writer met `gemengde-relatie` (zoals bij
-twee eigen relaties voor en na een bewaarde: één eigen relatie kan dat niet nadoen). Kan de functie het niet eenduidig
+twee eigen relaties voor en na een bewaarde: één eigen relatie kan dat niet nadoen). Na het schrijven controleert
+`assignmentBindingProblems` (in `checkedBytes`) dat elke bewaarde toewijzingsrelatie per resource hetzelfde rangnummer bij
+haar taak heeft als in de bron, dus hetzelfde item van `OPS_Assignments`; anders weigert de merge met
+`toewijzing-verschoven` in plaats van te slagen met een verschoven `QuantityInProcess`. Kan de functie het niet eenduidig
 zeggen (een D-lid van een andere soort, dezelfde resource twee keer in één relatie, of een gebleven resource met meer dan
 één toewijzing bij een gewijzigde lijst), dan weigert de writer met `gemengde-relatie`. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als

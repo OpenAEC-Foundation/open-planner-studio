@@ -218,15 +218,17 @@ async function twoTasks() {
   }
 }
 
-async function secondCarpenter(label: string, variant: { own146?: string; extra?: string[]; props?: string[]; propsFirst?: true; second?: number }, want: string[]) {
+async function secondCarpenter(label: string, variant: { own146?: string; extra?: string[]; props?: string[]; propsFirst?: true; second?: number; wallProps?: string[] }, want: string[]) {
   const MODEL = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
   const OWN146 = "#146=IFCRELASSIGNSTOPROCESS('2jUD8BMK15MjbFnxgCIsLN',#6,$,$,(#111),$,#65,$);";
   const ROOF_SET = "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));";
+  const WALL_SET = "#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153));";
   const KEPT9001 = "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);";
-  if (!MODEL.includes(ROOF_SET) || !MODEL.includes(OWN146)) throw new Error('eigen-plus-model.ifc: #146 of #157 is veranderd');
-  const props = variant.props ?? [];
+  if (!MODEL.includes(ROOF_SET) || !MODEL.includes(WALL_SET) || !MODEL.includes(OWN146)) throw new Error('eigen-plus-model.ifc: #146 of #157 is veranderd');
+  const props = variant.props ?? [], wallProps = variant.wallProps ?? [];
   const source = new TextEncoder().encode(MODEL
     .replace(OWN146, variant.own146 ?? OWN146)
+    .replace(WALL_SET, `#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(${['#152', '#153', ...wallProps.map((_, i) => `#${9020 + i}`)].join(',')}));`)
     .replace(ROOF_SET, `#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(${(variant.propsFirst ? ['#156', ...props.map((_, i) => `#${9010 + i}`), '#9003'] : ['#156', '#9003', ...props.map((_, i) => `#${9010 + i}`)]).join(',')}));`)
     .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [
       KEPT9001,
@@ -234,6 +236,7 @@ async function secondCarpenter(label: string, variant: { own146?: string; extra?
       `#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#${variant.second ?? 1}',$,IFCTEXT('0.5|UNIFORM'),$);`,
       ...(variant.extra ?? []),
       ...props.map((prop, i) => `#${9010 + i}=${prop}`),
+      ...wallProps.map((prop, i) => `#${9020 + i}=${prop}`),
       `ENDSEC;${tail}`,
     ].join('\n')));
   const units = (d: Domain) => {
@@ -295,6 +298,115 @@ await secondCarpenterWritten(`${SECOND}, en Plasterers in de eigen relatie na Ca
   }, ['Carpenters 2', 'Carpenters 0.5', 'Tilers 4']);
   eq(`${label}: de merge weigert, ook omdat één eigen relatie niet voor en na #9001 kan staan`,
     result.ok ? 'geschreven' : result.error.cases.some(c => c.kind === 'gemengde-relatie' && c.sourceId === 9001), true);
+}
+
+await secondCarpenterWritten(`${SECOND}, en een gemengde relatie #9004 van Build masonry walls na #9001: alleen de omschrijving van Set up site gewijzigd`, {
+  extra: ["#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);"],
+  wallProps: ["IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"],
+}, ['Carpenters 2', 'Carpenters 0.5']);
+
+function boundEntries(bytes: Uint8Array, relations: readonly number[]): Record<string, string> {
+  const text = new TextDecoder().decode(bytes);
+  const line = (id: number | string) => text.match(new RegExp(`^#${id}=(.*)$`, 'm'))?.[1] ?? '';
+  const refs = (list: string) => [...list.matchAll(/#(\d+)/g)].map(m => m[1]);
+  const out: Record<string, string> = {};
+  for (const relation of relations) {
+    const own = line(relation).match(/^IFCRELASSIGNSTOPROCESS\([^;]*?,\(([^)]*)\),\$,#(\d+),[^,;]*\);$/);
+    if (!own) { out[`#${relation}`] = 'ontbreekt'; continue; }
+    const task = own[2];
+    const before = [...text.matchAll(new RegExp(`^#(\\d+)=IFCRELASSIGNSTOPROCESS\\([^;]*?,\\(([^)]*)\\),\\$,#${task},[^,;]*\\);$`, 'gm'))];
+    const at = before.findIndex(m => m[1] === String(relation));
+    const sets = [...text.matchAll(new RegExp(`^#\\d+=IFCRELDEFINESBYPROPERTIES\\([^;]*,\\(#${task}\\),#(\\d+)\\);$`, 'gm'))]
+      .map(m => line(m[1])).filter(set => set.includes("'OPS_Assignments'"));
+    const entries = sets.flatMap(set => refs(set.slice(set.lastIndexOf('('))).map(id => line(id)))
+      .map(prop => prop.match(/^IFCPROPERTYSINGLEVALUE\('([^'#]*)#(\d+)',\$,IFCTEXT\('([^']*)'\)/))
+      .filter((m): m is RegExpMatchArray => m !== null);
+    for (const member of refs(own[1])) {
+      const guid = line(member).match(/^IFC\w*RESOURCE\('([^']*)'/)?.[1];
+      if (!guid) continue;
+      const rank = before.slice(0, at).reduce((n, m) => n + refs(m[2]).filter(r => r === member).length, 0);
+      const mine = entries.filter(m => m[1] === guid).sort((a, b) => Number(a[2]) - Number(b[2]));
+      out[`#${relation} #${member}`] = mine[rank]?.[3] ?? 'geen';
+    }
+  }
+  return out;
+}
+
+{
+  const MODEL = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  const sets = { wall: 154, roof: 157, tiling: 169 } as const;
+  const extend = (text: string, set: number, props: readonly number[]) => {
+    const found = text.match(new RegExp(`^#${set}=IFCPROPERTYSET\\((.*),\\(([^)]*)\\)\\);$`, 'm'));
+    if (!found) throw new Error(`eigen-plus-model.ifc: #${set} is veranderd`);
+    return text.replace(found[0], `#${set}=IFCPROPERTYSET(${found[1]},(${props.map(p => `#${p}`).join(',')}));`);
+  };
+  const R9001 = "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9001Carpent',#6,$,$,(#111,#354),$,#65,#9002);";
+  const R9005 = "#9005=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9005Plaster',#6,$,$,(#112,#354),$,#65,$);";
+  const renumber = (text: string, prop: number, n: number) => {
+    const found = text.match(new RegExp(`^#${prop}=IFCPROPERTYSINGLEVALUE\\('([^'#]*)#\\d+'`, 'm'));
+    if (!found) throw new Error(`eigen-plus-model.ifc: #${prop} is veranderd`);
+    return text.replace(found[0], `#${prop}=IFCPROPERTYSINGLEVALUE('${found[1]}#${n}'`);
+  };
+  const others = {
+    eerder: { line: "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9004Masonry',#6,$,$,(#113,#354),$,#63,$);", task: 'Build masonry walls',
+      set: sets.wall, prop: (front: boolean) => `#9014=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#${front ? 0 : 2}',$,IFCTEXT('4|UNIFORM'),$);`,
+      shift: [[152, 1], [153, 2]] as const },
+    later: { line: "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620Weave9004Tiling0',#6,$,$,(#112,#354),$,#75,$);", task: 'Tiling',
+      set: sets.tiling, prop: (front: boolean) => `#9014=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#${front ? 0 : 1}',$,IFCTEXT('3|UNIFORM'),$);`,
+      shift: [[168, 1]] as const },
+  };
+  const layouts: { name: string; plaster: boolean; front: string[]; end: string[] }[] = [
+    { name: 'X voor het eigen blok', plaster: false, front: ['X'], end: ['R9001'] },
+    { name: 'X tussen het eigen blok en #9001', plaster: false, front: [], end: ['X', 'R9001'] },
+    { name: 'X na #9001', plaster: false, front: [], end: ['R9001', 'X'] },
+    { name: 'X voor #9005, beide voor het eigen blok', plaster: true, front: ['X', 'R9005'], end: ['R9001'] },
+    { name: 'X tussen #9005 en het eigen blok', plaster: true, front: ['R9005', 'X'], end: ['R9001'] },
+    { name: '#9005 voor het eigen blok, X tussen het eigen blok en #9001', plaster: true, front: ['R9005'], end: ['X', 'R9001'] },
+    { name: '#9005 voor het eigen blok, X na #9001', plaster: true, front: ['R9005'], end: ['R9001', 'X'] },
+  ];
+  for (const [rank, other] of Object.entries(others)) for (const layout of layouts) {
+    const label = `merge-route (flag aan, eigen-plus-model.ifc, Install roof structure met #146 eigen en #9001 bewaard, X = bewaarde relatie van een ${rank} taak, ${other.task}): ${layout.name}`;
+    const lineOf = (token: string) => token === 'X' ? other.line : token === 'R9001' ? R9001 : R9005;
+    const front = layout.front.includes('X');
+    let text = extend(MODEL, sets.roof, layout.plaster ? [9015, 156, 9003] : [156, 9003]);
+    text = extend(text, other.set, front ? [9014, ...other.shift.map(([prop]) => prop)] : [...other.shift.map(([prop]) => prop), 9014]);
+    if (layout.plaster) text = renumber(text, 156, 1);
+    if (front) for (const [prop, n] of other.shift) text = renumber(text, prop, n);
+    text = text.replace(/^DATA;$/m, ['DATA;', ...layout.front.map(lineOf)].join('\n'));
+    text = text.replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [
+      ...layout.end.map(lineOf),
+      '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);',
+      `#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#${layout.plaster ? 2 : 1}',$,IFCTEXT('0.5|UNIFORM'),$);`,
+      other.prop(front),
+      ...(layout.plaster ? ["#9015=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#0',$,IFCTEXT('3|UNIFORM'),$);"] : []),
+      `ENDSEC;${tail}`,
+    ].join('\n'));
+    const source = new TextEncoder().encode(text);
+    const kept = layout.plaster ? [9001, 9004, 9005] : [9001, 9004];
+    const bound = boundEntries(source, kept);
+    eq(`${label}: in de bron draagt #9001 de toewijzing van 0.5 per dag`, bound['#9001 #111'], '0.5|UNIFORM');
+    const units = (d: Domain, name: string) => {
+      const task = d.tasks.find(t => t.name === name)!;
+      return d.assignments.filter(a => a.taskId === task.id).map(a => `${d.resources.find(r => r.id === a.resourceId)!.name} ${a.unitsPerDay}`);
+    };
+    const o = await openForeign(source);
+    eq(`${label}: wat de planner bij openen op het dak ziet`, units(o, 'Install roof structure'),
+      layout.plaster ? ['Plasterers 3', 'Carpenters 2', 'Carpenters 0.5'] : ['Carpenters 2', 'Carpenters 0.5']);
+    const edited: Domain = await storeEdit(cloneDomain(o), (s) => {
+      s.updateTask(s.tasks.find(t => t.name === 'Set up site')!.id, { description: 'Hekken en keet plaatsen' });
+    });
+    const result = await tryMerge(edited, o.ifcSource!);
+    eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+    if (!result.ok) continue;
+    const written = new TextDecoder().decode(result.bytes);
+    eq(`${label}: de bewaarde relaties blijven bytegelijk`, kept.map(id => written.match(new RegExp(`^#${id}=.*$`, 'm'))?.[0]),
+      kept.map(id => text.match(new RegExp(`^#${id}=.*$`, 'm'))?.[0]));
+    eq(`${label}: elke bewaarde relatie draagt na opslaan dezelfde toewijzing`, boundEntries(result.bytes, kept), bound);
+    const reopened = await openForeign(result.bytes);
+    for (const name of ['Install roof structure', other.task]) {
+      eq(`${label}: na heropenen ${name} met dezelfde toewijzingen in dezelfde volgorde`, units(reopened, name), units(o, name));
+    }
+  }
 }
 
 {

@@ -76,7 +76,7 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
-import { departuresOf, sourceDepartures, type Departure } from './departures';
+import { assignmentBindingProblems, departuresOf, sourceDepartures, type Departure, type OwnBetween } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -153,6 +153,7 @@ export type MergePhase2Kind =
   | 'verstopt-stuk'
   /** De verplichte open-stappen ontbreken, of openen geeft een andere planning (1107). */
   | 'uitvoer-controle'
+  | 'toewijzing-verschoven'
   /** Een eigen groep op projectniveau (`ownGroups.ts`) in de uitvoer leest niet terug tot wat de writer ervan maakt: de
    *  writer op de herlezing van de uitvoer schrijft daar iets anders (PR 12a, controle (c)). Alleen een fout van de writer of
    *  de lezer kan dit geven; het is een eigen soort, zodat een telling haar los van de andere uitvoercontroles ziet. */
@@ -1401,6 +1402,8 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   try {
     actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
+    const bindings = assignmentBindingProblems(index, cls, actual.index, source.stepIds);
+    if (bindings.length) throw new MergeNeedsPhase2Error(bindings.map(detail => ({ kind: 'toewijzing-verschoven', detail })));
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
     const { ifcPlanningRepairRecords, ...reread } = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings, true);
     parsed = reread;
@@ -1770,8 +1773,9 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
   for (const a of input.assignments ?? []) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
   let insertAt = -1;
   for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
+  if (insertAt < 0) insertAt = index.count - 1;
   const kept: [number, number][] = [];
-  const ownAfter = new Map<number, number>();
+  const between = new Map<number, OwnBetween>();
   for (let c = 0; c < index.count; c++) {
     if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
     const relating = index.refAt(c, roles.relating);
@@ -1780,21 +1784,43 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
     if (g === undefined) continue;
     if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) kept.push([c, g]);
     const departure = departures(c);
-    if ('leave' in departure && departure.ownAfter !== undefined) ownAfter.set(g, departure.ownAfter);
+    if ('leave' in departure && departure.ownBetween) between.set(g, departure.ownBetween);
   }
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
-  if (kept.length === 0 || insertAt < 0) return { block: [...candidate], after };
+  if (kept.length === 0 && between.size === 0) return { block: [...candidate], after };
   const taskOf = new Map<number, string>();
   for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
+  const first = new Map<number, number>();
+  for (const [c, g] of kept) if (c < (first.get(g) ?? Infinity)) first.set(g, c);
+  const groupOf = new Map<OutLine, number>();
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const g = task === undefined ? undefined : rank.get(task);
-    let target = -1;
-    if (g !== undefined) for (const [c, other] of kept) if ((other < g || (other === g && c <= (ownAfter.get(g) ?? -1))) && c > target) target = c;
-    if (target <= insertAt) { block.push(line); continue; }
+    if (g !== undefined) groupOf.set(line, g);
+  }
+  const at = new Map<OutLine, number>();
+  let earlier = -Infinity;
+  const groups = [...new Set([...first.keys(), ...groupOf.values()])].sort((a, b) => a - b);
+  for (const g of groups) {
+    const bounds = between.get(g) ?? { after: -1, before: index.count };
+    const lower = Math.max(bounds.after, earlier);
+    for (const [line, h] of groupOf) {
+      if (h !== g) continue;
+      const place = insertAt - 0.5 > lower && insertAt < bounds.before ? insertAt - 0.5
+        : lower >= 0 && lower < bounds.before ? Math.floor(lower) + 0.5 : bounds.before - 0.5;
+      at.set(line, place);
+      if (place < (first.get(g) ?? Infinity)) first.set(g, place);
+    }
+    earlier = Math.max(earlier, first.get(g) ?? -Infinity);
+  }
+  for (const line of candidate) {
+    const place = at.get(line);
+    if (place === undefined || place === insertAt - 0.5) { block.push(line); continue; }
+    const target = Math.floor(place);
     const list = after.get(target);
     if (list) list.push(line); else after.set(target, [line]);
   }
+  for (const list of after.values()) list.sort((a, b) => groupOf.get(a)! - groupOf.get(b)!);
   return { block, after };
 }
 
