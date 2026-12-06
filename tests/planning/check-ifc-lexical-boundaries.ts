@@ -42,7 +42,7 @@ const insert = (fragment: string) => {
   return source.slice(0, at) + fragment + '\n' + source.slice(at);
 };
 const wall = "#99999=IFCWALL('0wall00000000000000000',$,'Wall',$,$,$,$,$,$);";
-await check('doelcontrole zoekt lineair door veel korte strings zonder backslashes', () => {
+await check('doelcontrole zoekt lineair door veel korte strings zonder backslashes', async () => {
   const input = source.slice(0, source.indexOf('DATA;') + 5)
     + "\n#1=IFCTASK('x',$);\n".repeat(4000) + 'ENDSEC;\nEND-ISO-10303-21;';
   const bytes = enc.encode(input);
@@ -83,7 +83,7 @@ for (const [raw, expected] of [
     assert.equal(stepText(index.argTokens(chunk)?.[2]), expected);
     assert.equal(index.chunkOf('99999'), -1);
   });
-  await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(await scanTargetBytes(enc.encode(input)), 'no-model'));
+  await check(`shiftliteral ${raw}: doelcontrole`, async () => assert.equal(await scanTargetBytes(enc.encode(input)), 'no-model'));
 }
 const mixedLegacy = readFileSync('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc', 'utf8');
 const competing = "'Path C:\\S\\''/* title suffix' /* trailing comment */";
@@ -235,7 +235,7 @@ for (const control of ['\n', '\r', '\t', '\0', '\x1f', '\x7f']) {
     await scannerRefuses(commented, 'onbekend-statement');
   });
   const exposed = insert(`/* tekst *${control}/ ${wall} /* tekst */`);
-  await check(`commentaareinde ${JSON.stringify(control)}: model geweigerd`, () => {
+  await check(`commentaareinde ${JSON.stringify(control)}: model geweigerd`, async () => {
     assert.throws(() => readIFC(exposed), (e: unknown) => (e as { reason?: string }).reason === 'building-model');
     assert.equal(await scanTargetBytes(enc.encode(exposed)), 'model');
   });

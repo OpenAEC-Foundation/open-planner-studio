@@ -809,7 +809,7 @@ if (WITH_PYTHON) {
     for (let i = 0; i < text.length; i++) if (finder.step(text.charCodeAt(i), i)) return i - 4;
     return finder.anchored;
   };
-  const targetInChunks = (bytes: Uint8Array, size: number) => {
+  const targetInChunks = async (bytes: Uint8Array, size: number) => {
     const scanner = new TargetModelScanner();
     let at = 0;
     for (let guard = 0; guard < bytes.length * 3; guard++) {
@@ -833,7 +833,7 @@ if (WITH_PYTHON) {
     eq(`${label}: scan`, scanForeign(bytes).ok, withinLimit);
     eq(`${label}: doel zonder model`, await scanTargetBytes(bytes), withinLimit ? 'no-model' : 'unreadable');
     const withWall = enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
-    for (const size of [1, 7, 65536, withWall.length]) eq(`${label}: wand bij ${size} B`, targetInChunks(withWall, size), withinLimit ? 'model' : 'unreadable');
+    for (const size of [1, 7, 65536, withWall.length]) eq(`${label}: wand bij ${size} B`, await targetInChunks(withWall, size), withinLimit ? 'model' : 'unreadable');
   }
   // #916 fixronde 2: vrije tekst mag geen entiteiten of extra veldscheiding verbergen.
   for (const unsafe of ["X';ENDSEC;DATA;#999999=IFCWALL( 'x' ,$);ENDSEC;/*", "A' , 'extra", "A' ) extra", "A( 'extra", "A, 'extra"]) {
@@ -854,9 +854,9 @@ if (WITH_PYTHON) {
     ok(`fix2 grens ${unicode}/${delta}: herkenning volgens main`, delta <= 0 ? recognized !== null && recognized !== undefined : recognized === null);
     eq(`fix2 grens ${unicode}/${delta}: tekst en bytes dezelfde grens`, !!recognizeOldOwnHeader(text), !!recognized);
     for (const size of [1, 7, 65536, text.length]) {
-      eq(`fix2 grens ${unicode}/${delta}: doel zonder model ${size}`, targetInChunks(enc.encode(text), size), delta <= 0 ? 'no-model' : 'unreadable');
+      eq(`fix2 grens ${unicode}/${delta}: doel zonder model ${size}`, await targetInChunks(enc.encode(text), size), delta <= 0 ? 'no-model' : 'unreadable');
       const withWall = h + body.replace('ENDSEC;', wall + 'ENDSEC;');
-      eq(`fix2 grens ${unicode}/${delta}: doel met model ${size}`, targetInChunks(enc.encode(withWall), size), delta <= 0 ? 'model' : 'unreadable');
+      eq(`fix2 grens ${unicode}/${delta}: doel met model ${size}`, await targetInChunks(enc.encode(withWall), size), delta <= 0 ? 'model' : 'unreadable');
     }
   }
   const badHeader = header("O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf');

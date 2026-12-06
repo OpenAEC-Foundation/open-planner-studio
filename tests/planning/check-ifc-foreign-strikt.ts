@@ -95,7 +95,7 @@ async function merge(label: string, bytes: Uint8Array, edit?: (d: Domain, o: Ope
 }
 const results: Result[] = [];
 /** Een proef met de verwachte uitkomst: `schrijft`, of het geval van de weigering. */
-async function proof(plek: string, label: string, bytes: Uint8Array, want: string, edit?: (d: Domain, o: Opened) => void | Domain | Promise<void | Domain>, check?: (out: Uint8Array) => string | undefined, only?: RegExp): Promise<Result> {
+async function proof(plek: string, label: string, bytes: Uint8Array, want: string, edit?: (d: Domain, o: Opened) => void | Domain | Promise<void | Domain>, check?: (out: Uint8Array) => string | undefined | Promise<string | undefined>, only?: RegExp): Promise<Result> {
   const r = await merge(`${plek} · ${label}`, bytes, edit);
   if (only && r.outcome === 'weigert') {
     const other = r.details.filter(x => !only.test(x));
@@ -106,7 +106,7 @@ async function proof(plek: string, label: string, bytes: Uint8Array, want: strin
   const pass = want === 'schrijft' ? r.outcome === 'schrijft' : (r.outcome === 'weigert' && r.kinds.includes(want)) || (want === 'duur-deels-gelezen' && r.outcome === 'open-weigert' && r.kinds.includes('duration'));
   ok(`${r.label}: verwacht ${want}, kreeg ${got}${r.details.length ? ` — ${r.details.slice(0, 2).join(' | ')}` : ''}`, pass);
   if (pass && check && r.out) {
-    const problem = check(r.out);
+    const problem = await check(r.out);
     ok(`${r.label}: ${problem}`, problem === undefined);
   }
   return r;
@@ -203,7 +203,7 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   ok(`fix3 als doel: de doelcontrole zegt ${await scanTargetBytes(raw)}, verwacht model`, await scanTargetBytes(raw) === 'model');
   ok(`fix3: openen zonder de flag geeft ${openRefusal(raw)}, verwacht building-model`, openRefusal(raw) === 'building-model');
   for (const [label, edit] of [['zonder bewerking', undefined], ['projectnaam', (x: Domain) => { x.project.name = 'Andere naam'; }]] as const) {
-    await proof('doel', `fix3: merge ${label}, de uitvoer als doel`, fix3, 'schrijft', edit, (out) => {
+    await proof('doel', `fix3: merge ${label}, de uitvoer als doel`, fix3, 'schrijft', edit, async (out) => {
       if (!text(out).includes("=IFCWALL('0wall00000000000000000',")) return 'de wand is weg';
       if (await scanTargetBytes(out) !== 'model') return `de doelcontrole zegt ${await scanTargetBytes(out)}, verwacht model`;
       if (openRefusal(out) !== 'building-model') return `openen zonder de flag geeft ${openRefusal(out)}, verwacht building-model`;
