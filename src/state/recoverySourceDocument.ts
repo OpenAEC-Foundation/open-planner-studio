@@ -23,8 +23,8 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
     // Een inmiddels gewone planning (bijvoorbeeld een opgeslagen backup) heeft geen modelbron
     // meer nodig. Expliciet sourceMissing: false bewaart juist de doelbescherming van 9e;
     // oude manifesten/flag uit houden hun bestaande bron-ontbreekt-gedrag.
-    source: enabled && payload.ifcSource && !payload.ifcSource.foreign && payload.foreignSourceMark?.sourceMissing === undefined
-      ? { ...payload, foreignSourceMark: null } : payload,
+    source: enabled && (payload.ifcSource ? !payload.ifcSource.foreign : payload.knownTargetFingerprint?.plainStep === true)
+      && payload.foreignSourceMark?.sourceMissing === undefined ? { ...payload, foreignSourceMark: null } : payload,
     ...recoverySaveTarget(payload),
     ...recoveryIfcSourceFields(payload, saveTargetRef(payload), enabled, pendingIfcSourceSha256(id)),
     ...(enabled && !isTauri() && payload.ifcSource?.foreign && !payload.foreignSourceMark?.sourceMissing

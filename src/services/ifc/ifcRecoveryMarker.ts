@@ -1,6 +1,8 @@
 import { ifcStr, PROP, PSET } from './ifcPsets';
 import type { ForeignSourceRecord } from './foreign/foreignSourceMark';
 
+export const RECOVERY_SOURCE_MARKER_ROWS = 4;
+
 export function writeRecoveryMarker(
   add: (seed: string, body: string) => number, guid: (seed: string) => string, owner: number, project: string, mark: ForeignSourceRecord,
 ): void {

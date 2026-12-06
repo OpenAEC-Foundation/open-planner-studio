@@ -21,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
 await loadStore();
 const { prepareIfcOutput, computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { handleIfcSaveRequest, wireError, errorFromWire } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, wireError, errorFromWire, resultFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { createIfcSaveWorker, ifcSaveTimeoutMs } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { IfcSaveWorkerError } = await import('@/services/ifc/saveWorker/ifcSaveWorkerError');
 const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
@@ -284,6 +284,27 @@ await checkWithTimers('de worker start niet: de hoofdthread rekent en geeft hetz
     assert.equal(sha(mergeJob.source.bytes), mergeJob.source.sha256, `${label}: bron intact`);
     client.dispose();
   }
+});
+
+await check('een worker die nooit start, terwijl elke wekker te laat komt: na één keer opnieuw wachten valt hij terug', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  try {
+    const client = createIfcSaveWorker({ createWorker: () => new InProcessWorker('silent'), startTimeoutMs });
+    let settled = false;
+    const run = outcome(() => client.compute(writerJob)).finally(() => { settled = true; });
+    await turn();
+    let lateAlarms = 0;
+    while (!settled && lateAlarms < 5) {
+      mock.timers.setTime(Date.now() + startTimeoutMs + 1_000);
+      mock.timers.tick(0);
+      lateAlarms++;
+      await turn();
+    }
+    assert.equal(lateAlarms, 2, 'de eerste te late wekker wacht nog één keer, de tweede geeft op');
+    const fallback = await run;
+    sameOutcome(fallback, await outcome(() => computeIfcOutputHere(writerJob)), 'terugval na de tweede te late wekker');
+    client.dispose();
+  } finally { mock.timers.reset(); }
 });
 
 await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verkeerd: een fout, de hoofdthread rekent niet opnieuw', async () => {
@@ -666,6 +687,25 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   assert('source' in wire);
   assert.notEqual(wire.source.bytes, mergeJob.source.bytes, 'een eigen kopie');
   client.dispose();
+});
+
+await check('de worker hasht zijn bytes niet: het antwoord draagt geen hash en een antwoord met een hash past niet', async () => {
+  const port = new InProcessWorker('auto');
+  const client = createIfcSaveWorker({ createWorker: () => port });
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: number[] = [];
+  const spy = mock.method(subtle, 'digest', (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    hashed.push(data.byteLength);
+    return digest(algorithm, data);
+  });
+  try {
+    const output = await client.compute(writerJob);
+    const bytes = output.bytes!;
+    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 0, 'de worker hasht niet');
+    assert.equal(output.sha256, undefined, 'geen hash in het antwoord');
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [] }), true);
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een antwoord met een hash past niet');
+  } finally { spy.mock.restore(); client.dispose(); }
 });
 
 await check('de rekentijd groeit mee met de bron', () => {

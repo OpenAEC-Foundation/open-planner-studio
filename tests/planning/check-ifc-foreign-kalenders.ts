@@ -8,6 +8,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -68,6 +69,7 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     stopActivation = activation.stop;
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: scenario === 'taakkalender' ? literalBytes : bytes, ref: null });
+    await settledAfterOpen(store);
     const before = store.getState(), source = before.ifcSource!;
     const calendar = before.calendars.find(candidate => candidate.name === extra.name)!;
     const cached = nativeRenameIndex(source);
@@ -193,6 +195,7 @@ try {
   writeFileSync(filepath, bytes);
   store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
+  await settledAfterOpen(store);
   const start = store.getState(), document = start.activeDocumentId;
   assert.ok(await activation.proof());
   const calendar = start.calendars.find(value => value.name === extra.name)!;

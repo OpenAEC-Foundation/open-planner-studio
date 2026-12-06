@@ -2,6 +2,7 @@ import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
 import { ifcSourceByteLength, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { ifcWriteRange } from '@/services/ifc/foreign/ifcAppendBytes';
 import { writeRecoveryMarker } from '@/services/ifc/ifcRecoveryMarker';
+import { MAX_STEP_ID } from '@/services/ifc/foreign/stepScanner';
 import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { flushRecoveryNow } from './recoveryFlush';
 
@@ -79,6 +80,7 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
     return id;
   }, seed => seed === 'recovery_foreign' ? layout.markerGuid : layout.relationGuid, layout.owner, `#${layout.project}`,
   { sha256: mark.sha256, byteLength: mark.byteLength });
+  if (nextId - 1 > MAX_STEP_ID) return undefined;
   const part = (start: number, end: number) => decode.decode(ifcWriteRange(candidate, start, end));
   const snapshot = layout.snapshot;
   const planning = snapshot ? part(0, snapshot.headerEnd) + snapshot.retained.map(([start, end]) => part(start, end) + current.lineEnding).join('')

@@ -48,15 +48,17 @@ export async function prepareFiles(page, dataset, flags) {
 }
 
 export async function checkOpen(page, dataset, { marker, taskId, modelHash, expectedModel } = {}) {
-  return page.evaluate(({ ds, marker, taskId, modelHash, expectedModel }) => {
+  return page.evaluate(async ({ ds, marker, taskId, modelHash, expectedModel }) => {
     const s = window.__OPS__.store.getState();
+    const source = async () => s.ifcSourceOf ? await s.ifcSourceOf(s.activeDocumentId) : s.ifcSource;
     if (s.fileHandle?.name !== ds.file || (s.fileFormat ?? 'ifc') !== ds.format) throw new Error('Verkeerd bestand of opslagformaat geopend');
     if (s.tasks.length !== ds.tasks) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${ds.tasks}`);
     if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
     let model;
     if (ds.modelFile && ds.format === 'ifc') {
-      if (!s.ifcSource?.buildingModel) throw new Error('STEP-gebouwmodel ontbreekt');
-      const text = new TextDecoder().decode(s.ifcSource.bytes);
+      const opened = await source();
+      if (!opened?.buildingModel) throw new Error('STEP-gebouwmodel ontbreekt');
+      const text = new TextDecoder().decode(opened.bytes);
       model = { walls: (text.match(/^#\d+=IFCWALL\(/gm) ?? []).length, slabs: (text.match(/^#\d+=IFCSLAB\(/gm) ?? []).length };
       if (!model.walls || !model.slabs || (expectedModel && (model.walls !== expectedModel.walls || model.slabs !== expectedModel.slabs))) {
         throw new Error(`Onvolledig STEP-gebouwmodel: ${model.walls} wanden en ${model.slabs} vloeren`);

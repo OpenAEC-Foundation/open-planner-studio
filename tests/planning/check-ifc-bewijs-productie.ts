@@ -8,6 +8,7 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
+import { settledAfterOpen } from './scanNaOpenen';
 import type { Sequence } from '@/types/sequence';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 
@@ -57,6 +58,7 @@ reseed(804);
 const { store } = createAppStoreContext();
 store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
 await store.getState().openOpenedFile({ name: 'productie.ifc', content: '', bytes, ref: null });
+await settledAfterOpen(store);
 const source = store.getState().ifcSource!, opened = source.opened!;
 const cached = nativeRenameIndex(source)!;
 assert.ok(cached?.taskStructure && cached.recoveryPlan && cached.taskProperties);
@@ -140,6 +142,7 @@ try {
   writeFileSync(filepath, bytes);
   app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await app.getState().openOpenedFile({ name: 'productie.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
+  await settledAfterOpen(app);
   assert.ok(app.getState().addSequence({ predecessorId: leaves[5], successorId: leaves[6], type: 'START_START', lagDays: 1 }));
   const expected = await prepareIfcWrite(buildWriteIFCInput(app.getState(), 'merge'), app.getState().ifcSource!);
   assert.ok(await activation.proof());

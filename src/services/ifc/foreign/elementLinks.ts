@@ -2,20 +2,8 @@ import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { ifcObjectSeed } from '../ifcWriter';
 import { splitStepArgs, type StepIndex } from './stepScanner';
 
-type ElementLinkDirection = 'input' | 'output';
-
-export interface ElementLink {
-  readonly direction: ElementLinkDirection;
-  readonly target: string;
-  readonly found: boolean;
-}
-
-export interface StepElementLink extends ElementLink {
-  readonly taskStepId: number;
-}
-
-export type TaskElementLinks = ReadonlyMap<string, readonly ElementLink[]>;
-
+import type { ElementLink, StepElementLink, TaskElementLinks } from './elementLinkTypes';
+export type { ElementLink, StepElementLink, TaskElementLinks } from './elementLinkTypes';
 const RELATED_OBJECTS_ARG = 4;
 const RELATING_ARG = 6;
 const TASK_SEED_PREFIX = ifcObjectSeed('task', '');
@@ -69,12 +57,12 @@ export function scanElementLinks(index: StepIndex, from = 0): StepElementLink[] 
 }
 
 export function elementLinksByTask(links: readonly StepElementLink[], stepIds: Readonly<Record<string, number>>): TaskElementLinks {
-  if (!links.length) return new Map();
-  const taskIdByStepId = new Map<number, string>();
-  for (const [seed, stepId] of Object.entries(stepIds)) {
-    if (seed.startsWith(TASK_SEED_PREFIX)) taskIdByStepId.set(stepId, seed.slice(TASK_SEED_PREFIX.length));
-  }
   const byTask = new Map<string, ElementLink[]>();
+  if (!links.length) return byTask;
+  const taskIdByStepId = new Map<number, string>();
+  for (const seed in stepIds) {
+    if (seed.startsWith(TASK_SEED_PREFIX)) taskIdByStepId.set(stepIds[seed], seed.slice(TASK_SEED_PREFIX.length));
+  }
   const seen = new Set<string>();
   for (const { taskStepId: stepId, direction, target, found } of links) {
     const taskId = taskIdByStepId.get(stepId);

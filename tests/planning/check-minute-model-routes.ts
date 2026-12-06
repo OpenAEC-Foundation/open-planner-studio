@@ -54,7 +54,7 @@ const expected: Record<string, string[]> = {
   'src/state/progressPlannedDates.ts': ['solveProject'],
   'src/state/runtime/createMcpTransactions.ts': ['bewerking'],
   'src/state/slices/documentSlice.ts': ['solveProject'],
-  'src/state/slices/fileSlice/exportImport.ts': ['bereken', 'bereken'],
+  'src/state/slices/fileSlice/exportImport.ts': ['runInScratchDocument', 'bereken', 'bereken'],
   'src/state/slices/fileSlice/index.ts': ['bewerking'],
   'src/state/slices/librarySlice.ts': ['runInScratchDocument'],
   'src/state/slices/projectSlice.ts': ['bewerking', 'bewerking'],

@@ -3,7 +3,7 @@ import type {
 } from '@/types/project';
 import { arrayOf, BOOLEAN, objectOf, REAL, TEXT, type IfcxField, type IfcxMember } from '../fieldTable';
 import { enumOfTable, optional, passthroughField, required } from './passthroughFields';
-import type { DocumentReadTarget, DocumentWriteSource } from './documentFields';
+import type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
 
 type DocumentField = IfcxField<DocumentWriteSource, DocumentReadTarget>;
 type Choice<K extends keyof SchedulingOptions> = Extract<NonNullable<SchedulingOptions[K]>, string>;

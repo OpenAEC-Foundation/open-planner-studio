@@ -11,7 +11,7 @@ import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
 import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
-import { sameNativeLine, sameOpenedPlanning, storedProjectionIdentities, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
+import { recoveryNextId, sameNativeLine, sameOpenedPlanning, storedProjectionIdentities, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows, retainsDefaultCalendarBindings } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
@@ -440,11 +440,13 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : { ...renameSourceIndex(index, classes, schedule), clockOwner };
-  const snapshot = recovery.snapshot;
-  const recoveryPlan = { ...recovery, ownedEnd: index.end(foreignAt - 1) + separator.length, nextId: high + 1, ...(snapshot ? {
-    snapshot: { ...snapshot, retained: snapshot.retained.map(([start, end]) => start >= recovery.ownedEnd
-      ? [start + tailShift, end + tailShift] as const : [start, end] as const) },
-  } : {}) };
+  const snapshot = recovery.snapshot && { ...recovery.snapshot, retained: recovery.snapshot.retained.map(([start, end]) => start >= recovery.ownedEnd
+    ? [start + tailShift, end + tailShift] as const : [start, end] as const) };
+  const ownedEnd = index.end(foreignAt - 1) + separator.length;
+  const { entStart, idNum } = preparedIndex.data;
+  const nextId = recoveryNextId(index.count, part => entStart[part], part => idNum[part], ownedEnd, snapshot);
+  if (nextId === undefined) return undefined;
+  const recoveryPlan = { ...recovery, ownedEnd, nextId, ...(snapshot ? { snapshot } : {}) };
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;

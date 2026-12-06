@@ -6,6 +6,7 @@ import { readIndexedIfcEntity } from '../ifcReader';
 import { parseIfcClock } from '../ifcClock';
 import { relationRoles } from '../ifcSlotTables';
 import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
+import { RECOVERY_SOURCE_MARKER_ROWS } from '../ifcRecoveryMarker';
 import { stepStringEnd } from '../stepLexical';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
@@ -13,7 +14,7 @@ import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
-import { COMPLEX_TYPE, isKnownRootType, retainedStepTargets, type StepIndex } from './stepScanner';
+import { COMPLEX_TYPE, isKnownRootType, MAX_STEP_ID, retainedStepTargets, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { partialDateTime, pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
@@ -608,10 +609,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const retained = projection?.retained?.index.count === first + 1 && !interrupted ? projection.retained : undefined;
   if (retained?.rootGuids === null) return undefined;
   const retainedRootGuids = retained?.rootGuids ?? undefined;
-  let high = 0;
   const rootGuids = new Set<string>();
   for (let part = retained ? first : 0; part < index.count; part++) {
-    high = Math.max(high, source.chunkIds[part]);
     if (!isKnownRootType(index.type(part))) continue;
     const root = index.globalId(part);
     if (!root || rootGuids.has(root) || retainedRootGuids?.has(root)) return undefined;
@@ -622,8 +621,10 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)
     || retainedRootGuids?.has(markerGuid) || retainedRootGuids?.has(relationGuid)) return undefined;
   const snapshot = interrupted ? undefined : planningRecoveryRanges(projection?.retainedBytes ?? source.bytes, index, first, foreignAt, index.chunkOf(project));
-  const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
-    nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
+  const ownedEnd = index.end(foreignAt - 1) + lineEnding.length;
+  const nextId = recoveryNextId(index.count, part => index.isEntity(part) ? index.entityStart(part) : -1, part => source.chunkIds[part], ownedEnd, snapshot);
+  if (nextId === undefined) return undefined;
+  const recoveryPlan = { ownedEnd, owner: source.chunkIds[owner], project, nextId, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
   const remappedEmitted = sameIds ? undefined : new Map(Array.from(writer.emitted, ([key, id]) =>
     [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
   const remappedTaskProperties = sameIds ? undefined : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
@@ -648,6 +649,19 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
       rootGuids, ...(retainedRootGuids ? { retainedRootGuids } : {}),
       ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
   };
+}
+
+export function recoveryNextId(count: number, entityStart: (part: number) => number, id: (part: number) => number, ownedEnd: number,
+  snapshot: RecoveryPlanRanges['snapshot']): number | undefined {
+  const ranges = snapshot ? [...snapshot.retained, [snapshot.ownedStart, ownedEnd] as const].sort((a, b) => a[0] - b[0]) : [[0, ownedEnd] as const];
+  let high = 0, at = 0;
+  for (let part = 0; part < count && at < ranges.length; part++) {
+    const start = entityStart(part);
+    if (start < 0) continue;
+    while (at < ranges.length && start >= ranges[at][1]) at++;
+    if (at < ranges.length && start >= ranges[at][0]) high = Math.max(high, id(part));
+  }
+  return high + RECOVERY_SOURCE_MARKER_ROWS <= MAX_STEP_ID ? high + 1 : undefined;
 }
 
 export function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {

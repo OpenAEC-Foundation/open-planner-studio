@@ -23,6 +23,7 @@ import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import * as recoverySource from '@/state/recoverySourceDocument';
+import { untilAllSourcesSettled } from '@/state/documentSource';
 import * as featureFlags from '@/utils/featureFlags';
 import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
@@ -89,6 +90,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     '@/services/actualAutosave/fileAutoSave': {},
     '@/services/actualAutosave/fileAutoSaveTimers': {},
     '@/state/textEntryActivity': {},
+    '@/state/documentSource': { untilAllSourcesSettled },
     '@/services/fileAccess/writeCoordinator': {},
     '@/state/recoveryManifestNotice': { notifyRecoveryError },
     // #804 1c: dezelfde momentopname en flagpoort als de echte hook.

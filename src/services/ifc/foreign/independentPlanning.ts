@@ -48,13 +48,13 @@ function projectContext(text: string, headerEnd: number, planningStart: number):
   return [...selected.entries()].sort(([a], [b]) => a - b).map(([, row]) => row).join('');
 }
 
-export function selectAppendedPlanning(bytes: Uint8Array): string | undefined {
+export function selectAppendedPlanning(bytes: Uint8Array, known?: string): string | undefined {
   let marker = bytes.lastIndexOf(applicationBytes[0]);
   while (marker > 0 && !applicationBytes.every((byte, at) => bytes[marker + at] === byte)) {
     marker = bytes.lastIndexOf(applicationBytes[0], marker - 1);
   }
   if (marker <= 0) return undefined;
-  const text = decoder.decode(bytes);
+  const text = known ?? decoder.decode(bytes);
   const data = /^DATA;(?=\r?\n)/m.exec(text.slice(0, 16 * 1024));
   if (!data) return undefined;
   const headerEnd = data.index + data[0].length;
@@ -72,7 +72,7 @@ export function selectAppendedPlanning(bytes: Uint8Array): string | undefined {
   return context === undefined ? undefined : text.slice(0, headerEnd) + context + text.slice(breakStart);
 }
 
-export function matchesAppendedPlanning(text: string, bytes: Uint8Array, scan: ForeignScanResult): boolean {
+export function matchesAppendedPlanning(text: string, bytes: Uint8Array, scan: ForeignScanResult, readerText?: string): boolean {
   return scan.buildingModel && scan.projectNotP && !scan.literalQuotes
-    && !scan.literalQuoteOverrides?.length && !scan.literal.includes(1) && text === decoder.decode(readerBytes(bytes, scan));
+    && !scan.literalQuoteOverrides?.length && !scan.literal.includes(1) && text === (readerText ?? decoder.decode(readerBytes(bytes, scan)));
 }
