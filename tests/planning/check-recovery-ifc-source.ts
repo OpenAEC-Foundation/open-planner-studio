@@ -1059,7 +1059,6 @@ async function main(): Promise<void> {
   console.log('PROEF 1131-3 GROEN: vastleggen/slagen/wissen, mislukken en fout wissen, manifest niet te schrijven of geen ronde: niets vervangen; twee documenten los.');
   console.log(`PENDING-COMPAT-INVOER: ${evidenceDir}/pending-compat-input.json`);
 
-  // #1451 ronde 3, derde pas, punt 3: de vervangen onleesbare waarde blijft na herstel vervangen.
   const h7 = readFileSync(join(root, 'tests/planning/fixtures/h7-kalender-oude-writer.ifc'), 'utf8');
   const h7Origin = /^#51=(IFCPROPERTYSINGLEVALUE\('LibraryOrigin',.*\));$/m.exec(h7)![1];
   const h7Mixed = new TextEncoder().encode(h7.replace('\nENDSEC;\nEND-ISO-10303-21;',
@@ -1101,7 +1100,7 @@ async function main(): Promise<void> {
     }
     await clearRecovery();
   }
-  console.log('PROEF 1451-3 GROEN: vervangen, (download,) crash, herstel, wissen en Opslaan als schrijft zonder de oude waarde.');
+  console.log('PROEF 1451-3 GROEN (ronde 3, derde pas, punt 3): de vervangen onleesbare waarde blijft na herstel vervangen; vervangen, (download,) crash, herstel, wissen en Opslaan als schrijft zonder de oude waarde.');
   checkVoltooid();
 }
 
