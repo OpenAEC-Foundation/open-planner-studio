@@ -1220,8 +1220,9 @@ interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonl
 
 function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, StepEntity>, options: IfcReadOptions): ProjectSettingsChoice {
   const sets = projectSettingsSets(entities, entityMap);
-  if (options.planningTaskStepIds !== undefined || options.projectDataInSettings !== undefined) {
-    const party = options.planningTaskStepIds !== undefined || options.projectDataInSettings === true ? sets : [];
+  const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
+  if (bytesRoute || options.projectDataInSettings !== undefined) {
+    const party = bytesRoute || options.projectDataInSettings === true ? sets : [];
     return { party, data: new Set(options.projectDataInSettings === true ? sets.map(set => set.id) : []) };
   }
   const values = (set: StepEntity) => new Map(parseRefs(set.args[4] || '').flatMap(ref => {

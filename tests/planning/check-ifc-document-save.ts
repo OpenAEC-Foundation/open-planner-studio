@@ -1243,6 +1243,7 @@ await check('een ongebruikte OPS 0.1-applicatie: open leest gewone STEP en Ctrl+
   const browser = browserDownload(), unregister = recoveryRounds(store);
   try {
     await store.getState().openOpenedFile({ name, content: '', bytes: data, ref: { kind: 'handle', handle } });
+    await settledAfterOpen(store);
     assert.equal(store.getState().activeDocumentId, doc);
     assert(store.getState().tasks.some(task => task.name === 'Path C:§'), 'de taaktitel leest gewone STEP');
     store.getState().setProject({ description: 'Gewijzigde projectomschrijving' });
