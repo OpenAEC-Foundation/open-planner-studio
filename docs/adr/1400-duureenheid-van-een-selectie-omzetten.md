@@ -1,0 +1,30 @@
+# De duureenheid van een selectie omzetten
+
+Issue #1565, besluit eigenaar 7 december 2026: één actie zet de duureenheid van alle geselecteerde taken tegelijk om
+naar dagen of naar uren. Ze staat in het contextmenu van Gantt en takenlijst (*Duureenheid › Dagen/Uren*) en op het
+lint (*Planning › Duureenheid*, **In dagen** en **In uren**). De store-actie is `setTasksDurationUnit`; de beslissing
+per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitChange.ts`, die ook de keuzelijst
+*Duureenheid* in het paneel gebruikt.
+
+## Gevolgen
+
+- **Per taak dezelfde route als de keuzelijst.** Elke taak krijgt de tijdpatch van het paneel
+  (`timeWithParsedDuration`) en gaat door `updateTask`, dus door de werkregelbrug, met de werktijd per dag van haar
+  eigen kalender. Een selectie is daardoor taak voor taak gelijk aan de keuzelijst per taak; alleen de geschiedenis
+  verschilt: de selectie is één stap (`createBatchTransactions`), zoals *Handmatig plannen* (ADR 1390). De actie
+  markeert de planning als verouderd en rekent niet zelf, net als de keuzelijst.
+- **Afgeleide taken worden overgeslagen, niet doorgegeven aan hun kinderen.** Een fase, een hammock en een mijlpaal
+  zonder duur hebben een afgeleide duur; hun eenheid blijft staan. Anders dan *Voortgang* in het contextmenu zet de
+  actie de subtaken van een geselecteerde fase niet om: de planner kiest zelf welke taken meegaan (Ctrl+A met
+  uitgeklapte fasen is de hele planning).
+- **Vast werk blijft in uren en een niet-exacte omzetting blijft staan.** Dezelfde weigeringen als de keuzelijst en de
+  tabelcel. De taak blijft onaangeroerd; de melding telt hoeveel taken zo bleven staan.
+- **Wanneer er een melding komt.** Eén omgezette taak zonder iets over te slaan meldt niets, zoals de keuzelijst. Meer
+  taken geven een informatiemelding met het aantal; wat overgeslagen is staat als regels eronder. Is er niets omgezet
+  terwijl iets overgeslagen is, dan is het een weigering (`refusalNotice`). Een taak die al de gevraagde eenheid had,
+  telt niet mee.
+- **Geen selectie, geen actie.** De lintknoppen staan uit met de uitleg dat je eerst taken selecteert; het contextmenu
+  werkt op de selectie als de aangeklikte taak erin zit, anders op die ene taak (`contextMenuOutlineScope`). Zo zet de
+  actie nooit stil het hele project om.
+- **Ook zonder *Gemengde dag/uur-planning toestaan*.** Die instelling verbergt alleen de keuzelijst in het paneel. Een
+  hele planning naar één eenheid omzetten maakt haar juist niet gemengd, dus de actie blijft beschikbaar.

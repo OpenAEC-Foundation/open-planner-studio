@@ -2,7 +2,7 @@ import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { useAppStore } from '@/state/appStore';
 import { appTaskBulkActions } from '@/state/taskBulkActions';
 import { addTaskNearSelection, insertTaskRelativeToScope } from '@/state/taskInsertActions';
-import type { Task } from '@/types/task';
+import type { Task, TaskDurationUnit } from '@/types/task';
 import { hasMilestoneBlockingAssignments, milestoneRefusal, taskMilestoneTransition, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
 import { milestoneRefusalNotices } from '@/state/structuralTransition';
 import { descendantLeaves } from '@/engine/scheduler/summaryProgress';
@@ -67,6 +67,10 @@ export const contextMenuBulk = {
 
   setManualScheduling(taskId: string, manual: boolean): void {
     useAppStore.getState().setTasksManuallyScheduled(contextMenuOutlineScope(taskId), manual);
+  },
+
+  setDurationUnit(taskId: string, unit: TaskDurationUnit): void {
+    useAppStore.getState().setTasksDurationUnit(contextMenuOutlineScope(taskId), unit);
   },
 
   setCalendar(taskId: string, calendarId: string | undefined): void {

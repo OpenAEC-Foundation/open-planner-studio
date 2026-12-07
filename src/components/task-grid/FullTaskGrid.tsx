@@ -1556,6 +1556,9 @@ export function TaskGridSurface({
           onSetManualScheduling={(manual) => {
             if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
           }}
+          onSetDurationUnit={unit => {
+            if (contextMenu.task) contextMenuBulk.setDurationUnit(contextMenu.task.id, unit);
+          }}
           onSetCalendar={calendarId => {
             if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);
           }}

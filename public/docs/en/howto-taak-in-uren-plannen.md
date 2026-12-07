@@ -24,6 +24,14 @@ At the *Day* scale, a bar moves in whole days. At hour zoom it moves by the hour
 
 This shows the *Duration unit* selector. Without the selector, you can still type a duration with a unit.
 
+### Convert several tasks at once
+
+1. Select the tasks in the Gantt chart or the table. Ctrl+A selects all visible tasks. Expand the phases first, otherwise their subtasks are left out.
+2. Right-click one of the selected tasks and choose *Duration unit › Days* or *Duration unit › Hours*. Or, on the ribbon, choose *Planning › Duration unit* and click **In days** or **In hours**.
+3. Press **Calculate** (F5).
+
+The app converts each task as the *Duration unit* selector does, with the working time per day of the task's own calendar: 3 days on an 8-hour calendar become `24h`, 2.5 days on a 6-hour calendar `15h`. *Undo* reverts the whole conversion in one step. The app skips phases, hammocks and zero-duration milestones, because their duration follows from other tasks. A notification says how many tasks were converted and what was skipped. Without a selection the ribbon buttons are disabled.
+
 ### Default new tasks to hours
 
 1. Open *Project settings*.
@@ -35,7 +43,7 @@ New tasks get the chosen measure. The same choice is available when creating a p
 
 **Derived duration.** You cannot type the duration of a summary, hammock or zero-duration milestone.
 
-**Fixed work.** A task with the task type *Fixed work* always uses the hour measure. If you set a task of 3 d to *Fixed work*, it becomes 24 h: 3 × the working time per day. The finish can therefore move, as with a duration change. In the table you cannot set such a task back to days.
+**Fixed work.** A task with the task type *Fixed work* always uses the hour measure. If you set a task of 3 d to *Fixed work*, it becomes 24 h: 3 × the working time per day. The finish can therefore move, as with a duration change. In the table you cannot set such a task back to days. When you convert several tasks at once, such a task stays in hours.
 
 **A day task after an hour task.** A successor with a Finish-Start relation begins the moment the predecessor is finished, even in the middle of a day. On the standard calendar (07:00 to 16:00): if an hour task finishes on Tuesday at 11:00, a day task of 2 days also begins on Tuesday at 11:00 and finishes on Thursday at 11:00. A day task that ends on a whole day is finished at the end of the working time, for example Tuesday 16:00. An hour task after it begins at the next working moment: Wednesday 07:00.
 

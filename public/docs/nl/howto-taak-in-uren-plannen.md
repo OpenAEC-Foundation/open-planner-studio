@@ -24,6 +24,14 @@ Bij de schaal *Dag* verschuift een balk per hele dag. Vanaf uurzoom verschuift h
 
 Daarmee verschijnt de keuzelijst *Duureenheid*. Zonder die lijst kun je nog steeds een duur met een eenheid typen.
 
+### Meer taken tegelijk omzetten
+
+1. Selecteer de taken in de Gantt of de tabel. Ctrl+A selecteert alle zichtbare taken. Klap de fasen eerst uit, anders vallen hun subtaken erbuiten.
+2. Klik met rechts op een van de geselecteerde taken en kies *Duureenheid › Dagen* of *Duureenheid › Uren*. Of kies op het lint *Planning › Duureenheid* de knop **In dagen** of **In uren**.
+3. Druk op **Bereken** (F5).
+
+De app rekent elke taak om zoals bij de keuzelijst *Duureenheid*, met de werktijd per dag van de eigen kalender: 3 dagen op een kalender van 8 uur worden `24u`, 2,5 dagen op een kalender van 6 uur `15u`. Met *Ongedaan maken* zet je de hele omzetting in één stap terug. Fasen, hammocks en mijlpalen zonder duur slaat de app over, want hun duur volgt uit andere taken. Een melding noemt hoeveel taken zijn omgezet en wat is overgeslagen. Zonder selectie staan de lintknoppen uit.
+
 ### Nieuwe taken standaard in uren
 
 1. Open *Projectinstellingen*.
@@ -35,7 +43,7 @@ Nieuwe taken krijgen de gekozen maat. Dezelfde keuze staat bij het maken van een
 
 **Afgeleide duur.** Bij een fase, een hammock of een mijlpaal met nul duur kun je de duur niet zelf typen.
 
-**Vast werk.** Een taak met het taaktype *Vast werk* heeft altijd de urenmaat. Zet je een taak van 3 d op *Vast werk*, dan wordt het 24 u: 3 × de werktijd per dag. Het einde kan daardoor verschuiven, net als bij een duurwijziging. In de tabel kun je zo'n taak niet terugzetten naar dagen.
+**Vast werk.** Een taak met het taaktype *Vast werk* heeft altijd de urenmaat. Zet je een taak van 3 d op *Vast werk*, dan wordt het 24 u: 3 × de werktijd per dag. Het einde kan daardoor verschuiven, net als bij een duurwijziging. In de tabel kun je zo'n taak niet terugzetten naar dagen. Bij het omzetten van meer taken tegelijk blijft zo'n taak in uren.
 
 **Een dagtaak na een urentaak.** Een opvolger met een relatie Eind-Start begint op het moment dat de voorganger klaar is, ook midden op een dag. Op de standaardkalender (07:00 tot 16:00): eindigt een urentaak dinsdag om 11:00, dan begint een dagtaak van 2 dagen ook dinsdag om 11:00 en eindigt hij donderdag om 11:00. Eindigt een dagtaak op een hele dag, dan is hij klaar aan het einde van de werktijd, bijvoorbeeld dinsdag 16:00. Een urentaak daarna begint op het volgende werkmoment: woensdag 07:00.
 

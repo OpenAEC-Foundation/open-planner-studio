@@ -2,7 +2,7 @@ import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { Task, type ExternalLink } from '@/types/task';
+import { Task, type ExternalLink, type TaskDurationUnit } from '@/types/task';
 import { currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById } from '@/state/immerDraft';
 import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit';
@@ -70,6 +70,7 @@ import { buildProgressImportPlan } from '@/services/progressImport';
 import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, ProgressRow } from '@/services/progressImport';
 import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
+import { durationUnitNotices, planDurationUnitChange, type DurationUnitOutcome } from '../durationUnitBulk';
 
 export interface ManualSchedulingOutcome {
   changed: string[];
@@ -90,6 +91,7 @@ export interface TaskSlice {
   updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
   setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
+  setTasksDurationUnit: (ids: readonly string[], unit: TaskDurationUnit) => DurationUnitOutcome;
   deleteTask: (id: string) => void;
   deleteTasksBulk: (ids: readonly string[]) => void;
   dissolveTasksBulk: (ids: readonly string[]) => void;
@@ -866,6 +868,19 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     const after = new Map(get().tasks.map(task => [task.id, task]));
     outcome.changed = targets.filter(id => (after.get(id)?.manuallyScheduled === true) === manual);
     for (const notice of manualSchedulingRefusalNotices(outcome.refused)) get().notify(notice);
+    return outcome;
+  },
+
+  setTasksDurationUnit: (ids, unit) => {
+    const { patches, outcome } = planDurationUnitChange(get(), ids, unit);
+    const apply = ({ id, time }: (typeof patches)[number]) => get().updateTask(id, { time });
+    if (patches.length === 1) apply(patches[0]);
+    else if (patches.length > 1) {
+      createBatchTransactions({ store, runtime }).withTransaction(() => { for (const patch of patches) apply(patch); });
+    }
+    const after = new Map(get().tasks.map(task => [task.id, task]));
+    outcome.converted = patches.map(patch => patch.id).filter(id => after.get(id)?.time.durationUnit === unit);
+    for (const notice of durationUnitNotices(outcome)) get().notify(notice);
     return outcome;
   },
 

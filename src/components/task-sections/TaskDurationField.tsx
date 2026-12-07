@@ -8,17 +8,15 @@ import { useAppStore } from '@/state/appStore';
 import {
   formatTaskDurationInput,
   parseTaskDurationInput,
-  convertTaskDurationUnit,
   taskDurationInputContext,
   type ParsedTaskDuration,
 } from '@/utils/taskDurationInput';
-import { durationSuffixesFrom, effHoursPerDay, formatTaskDurationText, hourTaskScheduleDuration } from '@/utils/taskDuration';
+import { durationSuffixesFrom, effHoursPerDay, formatTaskDurationText } from '@/utils/taskDuration';
+import { durationUnitChange, hasDerivedDuration, isFixedWorkTask, timeWithParsedDuration } from '@/utils/durationUnitChange';
 import { localizeDecimalPoint } from '@/utils/reportNumber';
 import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
-import { effectiveWorkRule, workRuleApplies } from '@/engine/work/workRuleApply';
-import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskDurationUnit } from '@/types/task';
 
@@ -38,7 +36,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
   const seed = localizeDecimalPoint(formatTaskDurationInput(task, {
     shownUnit: inputContext.shownUnit, hoursPerDay: inputContext.hoursPerDay,
   }), i18n.language);
-  const fixedWork = workRuleApplies(task) && effectiveWorkRule(task, defaultWorkRule) === 'FIXED_WORK';
+  const fixedWork = isFixedWorkTask(task, defaultWorkRule);
   const [value, setValue] = useState(seed);
   const [message, setMessage] = useState<string | null>(null);
   const [notExact, setNotExact] = useState<string | null>(null);
@@ -48,7 +46,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
   const awaitFreshInfoHover = useRef(false);
   const infoId = useId();
   const [commitTick, setCommitTick] = useState(0);
-  const derived = isZeroDurationMilestone(task) || task.childIds.length > 0 || !!task.isHammock;
+  const derived = hasDerivedDuration(task);
   const showUnitControls = allowMixedDayHour;
 
   useEffect(() => {
@@ -65,16 +63,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
   }, [task.id, seed, calendar, commitTick]);
 
   const apply = (parsed: ParsedTaskDuration) => {
-    const time = { ...task.time, durationUnit: parsed.unit };
-    if (parsed.unit === 'days') {
-      time.scheduleDuration = parsed.scheduleDuration ?? 0;
-      time.durationMinutes = undefined;
-    } else {
-      const minutes = parsed.durationMinutes ?? 0;
-      time.durationMinutes = minutes;
-      time.scheduleDuration = hourTaskScheduleDuration(minutes, calendar);
-    }
-    onChange({ time });
+    onChange({ time: timeWithParsedDuration(task.time, parsed, calendar) });
     setMessage(null);
     setNotExact(null);
     setCommitTick((n) => n + 1);
@@ -93,16 +82,15 @@ export function TaskDurationField({ task, calendar, onChange }: {
   };
 
   const requestUnit = (target: TaskDurationUnit) => {
-    if (target === task.time.durationUnit) return;
-    if (target === 'days' && fixedWork) return;
-    setNotExact(null);
-    const next = convertTaskDurationUnit(task, target, calendar, { workdayDurationMeasure: countsWorkdays });
-    if (!next) {
+    const change = durationUnitChange(task, target, { calendar, countsWorkdays, defaultWorkRule });
+    if (change.kind === 'notExact') {
       setMessage(null);
       setNotExact(formatTaskDurationText(task, hoursPerDay, { display, suffixes: durationSuffixesFrom(tCommon), locale: i18n.language }));
       return;
     }
-    apply(next);
+    if (change.kind !== 'change') return;
+    setNotExact(null);
+    apply(change.parsed);
   };
 
 
