@@ -29,7 +29,8 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources || message?.calendars) {
+    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources
+      || message?.calendars || message?.projectSettings) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
@@ -44,7 +45,7 @@ export function installPickers({ flags, file }) {
           const edit = message.calendars.edit;
           state().calendarsProof = { ...row, proved: Boolean(data.result), project: edit.calendar?.id ?? null,
             library: edit.library?.changed.map(value => value.id) ?? [], tasks: edit.tasks.length, resources: edit.resources.length };
-        }
+        } else if (message.projectSettings) state().projectSettingsProof = { ...row, proved: Boolean(data.result) };
         else state().sourceProof = { ...row, ready: Boolean(data.openingProof) };
       };
       this.addEventListener('message', onAnswer);
@@ -107,6 +108,8 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
       if (saved?.workStartHour !== workStartHour || saved?.workEndHour !== workEndHour) {
         throw new Error('Andere werktijd ontbreekt na heropenen');
       }
+    } else if (marker?.projectSettings) {
+      if (s.project.name !== marker.projectSettings.name) throw new Error('Andere projectnaam ontbreekt na heropenen');
     } else if (marker && typeof marker === 'object') {
       const duration = s.tasks.find(t => t.id === taskId)?.time.scheduleDuration;
       if (duration !== marker.duration) throw new Error(`Heropende duur: ${duration} in plaats van ${marker.duration}`);
@@ -114,7 +117,8 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
         throw new Error('Andere berekende einddatum ontbreekt na heropenen');
       }
     } else if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
-    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof || ds.requireResourcesProof || ds.requireCalendarsProof) {
+    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof || ds.requireResourcesProof
+      || ds.requireCalendarsProof || ds.requireProjectSettingsProof) {
       const opened = await source();
       const tail = opened?.foreign && new TextDecoder().decode(opened.bytes.subarray(-256 * (ds.foreignLinks + 1)));
       if (!tail || (tail.match(/'Meting verwijzingsdoel'/g) ?? []).length !== ds.foreignLinks) throw new Error('Vreemde koppeling verloren');
@@ -443,6 +447,25 @@ async function editCalendar(page, dataset, timeout) {
   return { taskId, at, marker };
 }
 
+async function editProjectSettings(page, dataset, timeout) {
+  if (dataset.requireProjectSettingsProof) {
+    const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
+    if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
+  }
+  const taskId = await page.evaluate(() => window.__OPS__.store.getState().tasks[0].id);
+  const marker = { projectSettings: { name: 'Gewijzigde meetprojectnaam' } };
+  const sidebar = page.locator('.backstage-sidebar');
+  const clickTimeout = Math.min(timeout, 15000);
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click({ timeout: clickTimeout });
+  await sidebar.getByRole('button', { name: /^(Project settings|Project\u00ad?instellingen)$/ }).click({ timeout: clickTimeout });
+  await page.locator('[data-ops-project-name]').fill(marker.projectSettings.name, { timeout: clickTimeout });
+  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click({ timeout: clickTimeout });
+  const at = await page.evaluate(() => window.__nm.input.pointerdown);
+  await page.waitForFunction(name => window.__OPS__.store.getState().project.name === name, marker.projectSettings.name, { timeout });
+  await sidebar.waitFor({ state: 'hidden', timeout: clickTimeout });
+  return { taskId, at, marker };
+}
+
 async function completedWrite(page, timeout, fileName, allowDownload) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
@@ -470,7 +493,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
   const attempt = async (phase, fn) => {
     try { await fn(); } catch (err) {
       const notices = await page.evaluate(() => window.__OPS__.store.getState().ui.notifications.slice(-3).map(n => n.messageKey)).catch(() => []);
-      fail(phase, String(err.message).split('\n')[0] + ' ' + notices.join(', '));
+      const message = String(err.message).split('\n').filter(Boolean);
+      fail(phase, [message[0], message.find(line => line.includes('waiting for ')), ...notices].filter(Boolean).join(' '));
     }
   };
   const measureWrite = async (phase, marker, key, target) => {
@@ -486,7 +510,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       const relationEdit = phase === 'save' && dataset.relationScenario ? await editRelation(page, dataset, timeout) : null;
       const resourceEdit = phase === 'save' && dataset.resourceScenario ? await editResources(page, dataset, timeout) : null;
       const calendarEdit = phase === 'save' && dataset.calendarScenario ? await editCalendar(page, dataset, timeout) : null;
-      const editAction = timeEdit ?? structureEdit ?? relationEdit ?? resourceEdit ?? calendarEdit;
+      const projectSettingsEdit = phase === 'save' && dataset.projectSettingsScenario ? await editProjectSettings(page, dataset, timeout) : null;
+      const editAction = timeEdit ?? structureEdit ?? relationEdit ?? resourceEdit ?? calendarEdit ?? projectSettingsEdit;
       const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;
       let start = edit;
@@ -561,13 +586,23 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         }
         measuredTimeEdit = proof;
       }
+      if (projectSettingsEdit) {
+        await page.waitForFunction(() => !window.__OPS__.store.getState().isDirty, null, { timeout });
+        const proof = await page.evaluate(() => ({ verification: window.__OPS__.store.getState().ifcSource?.renameProof?.checked ?? null,
+          projectSettingsProof: window.__nm.projectSettingsProof ?? null, sourceProof: window.__nm.sourceProof ?? null }));
+        if (dataset.requireProjectSettingsProof && (proof.verification !== 'project-settings' || !proof.projectSettingsProof?.proved)) {
+          throw new Error('Projectinstellingen: verkeerd opslagbewijs ' + JSON.stringify(proof));
+        }
+        measuredTimeEdit = proof;
+      }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {
-    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario && !dataset.resourceScenario && !dataset.calendarScenario)
+    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario && !dataset.resourceScenario
+      && !dataset.calendarScenario && !dataset.projectSettingsScenario)
       || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
   });
