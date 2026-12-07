@@ -173,6 +173,17 @@ ontbreekt, de JSON is corrupt of beide lijsten zijn leeg), dan leest de lezer de
 `P_ENUMERATEDVALUE`-sjablonen, elk met een nieuwe id. Het veldtype volgt de meeteenheid van het sjabloon, anders
 wordt het `text`.
 
+Een eigen veld schrijft zijn waarde in `OPS_CustomFields` onder zijn naam. IFC eist een eigen naam per property in een
+pset en per sjabloon in een sjabloonset, dus delen twee definities een naam, dan houdt de laatste met die naam de naam
+en krijgt elke eerdere de eerste vrije naam `<naam> (2)`, `<naam> (3)`, … die geen definitie draagt
+(`customFieldPropertyNames` in `ifcPsets.ts`). De lezer leidt dezelfde namen af uit de definities in
+`OPS_StructureMeta` en zoekt elke waarde zo op naar de id van haar definitie; ook de classificatie van de merge
+(`structureNames`, `readAsOwn`) rekent met die namen. Velden met verschillende namen schrijven dezelfde bytes als
+voorheen. Een bestand van een oudere writer met twee definities met dezelfde naam schreef elke waarde onder die ene
+naam; daar is niet te zien bij welke definitie een waarde hoorde, dus de lezer leest het zoals altijd: de waarde komt
+op de laatste definitie met die naam, en van twee waarden blijft de laatste. Proef:
+`check-ifc-eigen-velden-zelfde-naam.ts`.
+
 Verliesloos en simpel, maar het is **ondoorzichtig voor andere programma's**. Gebruik deze route
 alleen als 1 en 2 niet kunnen, en niet omdat het sneller opschiet.
 

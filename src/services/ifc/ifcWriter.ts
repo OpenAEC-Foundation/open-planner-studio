@@ -28,7 +28,7 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, customFieldPropertyNames, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
@@ -1271,10 +1271,12 @@ function writeStructure(
   relDefines('_rel_structmeta', projRef, metaSetId);
 
   const templateIds: number[] = [];
+  const fieldNames = customFieldPropertyNames(customFieldDefs.map(def => def.name));
+  const fieldNameById = new Map(customFieldDefs.map((def, i) => [def.id, fieldNames[i]]));
   if (customFieldDefs.length > 0) {
-    const fieldTmplRefs = customFieldDefs.map(def => {
+    const fieldTmplRefs = customFieldDefs.map((def, i) => {
       const id = addLine(ctx, `_cft_${def.id}`,
-        `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'cft_' + def.id))},#${ownerHistId},${ifcStr(def.name)},$,.P_SINGLEVALUE.,${ifcStr(FIELD_MEASURE[def.type])},$,$,$,$,$,$)`);
+        `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'cft_' + def.id))},#${ownerHistId},${ifcStr(fieldNames[i])},$,.P_SINGLEVALUE.,${ifcStr(FIELD_MEASURE[def.type])},$,$,$,$,$,$)`);
       return `#${id}`;
     });
     templateIds.push(addLine(ctx, '_psett_fields',
@@ -1306,7 +1308,7 @@ function writeStructure(
       const propRefs = fieldEntries.map(([defId, value]) => {
         const def = defById.get(defId)!;
         const id = addLine(ctx, `_cfv_${task.id}_${defId}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(def.name)},$,${ifcTypedValue(def.type, value)},$)`);
+          `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(fieldNameById.get(defId)!)},$,${ifcTypedValue(def.type, value)},$)`);
         return `#${id}`;
       });
       const setId = addLine(ctx, `_pset_cf_${task.id}`,

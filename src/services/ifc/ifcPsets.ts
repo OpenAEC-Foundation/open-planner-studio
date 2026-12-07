@@ -680,4 +680,27 @@ export const OWN_PSET_PROPERTY_NAMES: Readonly<Record<string, readonly string[]>
 
 export const ACTIVITY_CODE_ID_SUFFIX = ' #id';
 
+export function customFieldPropertyNames(names: readonly string[]): string[];
+export function customFieldPropertyNames(names: readonly unknown[]): (string | undefined)[];
+export function customFieldPropertyNames(names: readonly unknown[]): (string | undefined)[] {
+  const taken = new Set<string>();
+  const lastAt = new Map<string, number>();
+  names.forEach((name, i) => {
+    if (typeof name !== 'string') return;
+    taken.add(name);
+    lastAt.set(name, i);
+  });
+  const next = new Map<string, number>();
+  return names.map((name, i) => {
+    if (typeof name !== 'string') return undefined;
+    if (lastAt.get(name) === i) return name;
+    let n = next.get(name) ?? 2;
+    while (taken.has(`${name} (${n})`)) n++;
+    next.set(name, n + 1);
+    const written = `${name} (${n})`;
+    taken.add(written);
+    return written;
+  });
+}
+
 export const OWN_TEMPLATE_NAMES: readonly string[] = [PSET.CustomFields, PSET.ActivityCodes];
