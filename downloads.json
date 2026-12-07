@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-07T10:01:24.117Z",
-  "downloads": 6229,
+  "generatedAt": "2026-12-07T12:01:24.738Z",
+  "downloads": 6237,
   "releases": [
     {
       "tag": "v2026.48.0",
@@ -11,20 +11,20 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 561,
-          "update": 493,
+          "install": 565,
+          "update": 495,
           "both": 0,
           "byKind": {
-            "exe": 561,
-            "nsis.zip": 493
+            "exe": 565,
+            "nsis.zip": 495
           }
         },
         "macos": {
-          "install": 144,
+          "install": 146,
           "update": 51,
           "both": 0,
           "byKind": {
-            "dmg": 144,
+            "dmg": 146,
             "app.tar.gz": 51
           }
         },
@@ -40,7 +40,7 @@
           }
         }
       },
-      "polls": 7274
+      "polls": 7339
     },
     {
       "tag": "v2026.47.0",
@@ -85,11 +85,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 526,
+          "install": 528,
           "update": 264,
           "both": 0,
           "byKind": {
-            "exe": 526,
+            "exe": 528,
             "nsis.zip": 264
           }
         },
@@ -1002,20 +1002,20 @@
   ],
   "totals": {
     "windows": {
-      "install": 3621,
-      "update": 1642,
+      "install": 3627,
+      "update": 1644,
       "both": 0,
       "byKind": {
-        "exe": 3621,
-        "nsis.zip": 1642
+        "exe": 3627,
+        "nsis.zip": 1644
       }
     },
     "macos": {
-      "install": 669,
+      "install": 671,
       "update": 245,
       "both": 0,
       "byKind": {
-        "dmg": 669,
+        "dmg": 671,
         "app.tar.gz": 245
       }
     },
@@ -1031,7 +1031,7 @@
       }
     }
   },
-  "polls": 21431,
+  "polls": 21496,
   "unknown": [
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
     "v2026.47.0: open-planner-studio-2026.47.0.mcpb",
