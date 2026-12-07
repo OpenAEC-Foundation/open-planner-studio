@@ -648,7 +648,9 @@ blijven).
 De kaart volgt de sessie: de merge legt haar in de nieuwe bron (`IfcSource.emptyNotes`), en de bewezen routes nemen die over.
 Een notitie erbij, opslaan, alle notities weg en opslaan zet zo de lege lijst van de oorspronkelijke bron terug. Na heropenen
 is de kaart er niet meer: alle notities wissen laat de pset dan vervallen, of houdt een pset met alleen de vreemde leden. Hangt de merge vreemde
-leden aan een eigen pset of template, dan houden de leden die de bron al had haar volgorde (`inSourceOrder`).
+leden aan een eigen pset of template, dan blijft de volgorde van de writer staan en komt elk vreemd lid direct na het
+eigen lid dat in de bron vóór hem stond, gevonden op naam (`inSourceOrder`); de writer kan eigen leden hernoemen (zoals een
+ongebruikte sleutel in `OPS_Assignments`), dus de eigen leden zelf volgen de bron niet.
 
 De verliescontrole toetst de lege lijst vóór het schrijven, zoals elk P-stuk (O0 en O1). De uitvoercontrole toetst haar
 daarna ook op de bytes zelf: `emptyNotesProblem` in `checkedBytes` eist dat elke verwachte lege lijst van een taak zonder

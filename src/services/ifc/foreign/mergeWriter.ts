@@ -1837,21 +1837,19 @@ function* refsInLine(line: OwnLine): Generator<number> {
 
 function inSourceOrder(index: StepIndex, parent: number, at: number, written: readonly number[], foreign: readonly number[],
   byId: ReadonlyMap<number, OwnLine>): number[] {
-  const pool = new Map<string, number[]>();
-  for (const id of written) {
-    const line = byId.get(id), name = line ? stepText(line.args[NAME_POSITION[line.type] ?? 0]) : '';
-    const list = pool.get(name);
-    if (list) list.push(id);
-    else pool.set(name, [id]);
-  }
-  const placed = new Set<number>(), rest = new Set(foreign), out: number[] = [];
+  const names = new Map(written.map(id => {
+    const line = byId.get(id);
+    return [id, line ? stepText(line.args[NAME_POSITION[line.type] ?? 0]) : undefined] as const;
+  }));
+  const out = [...written], rest = new Set(foreign), anchored = new Set<number>();
+  let after = -1;
   for (const c of index.refsAt(parent, at)) {
     const id = Number(index.id(c));
-    if (rest.delete(id)) { out.push(id); continue; }
-    const next = pool.get(index.name(c) ?? '')?.shift();
-    if (next !== undefined) { out.push(next); placed.add(next); }
+    if (rest.delete(id)) { out.splice(++after, 0, id); continue; }
+    const name = index.name(c) ?? '';
+    const match = out.findIndex(m => names.get(m) === name && !anchored.has(m));
+    if (match >= 0) { anchored.add(out[match]); after = match; }
   }
-  for (const id of written) if (!placed.has(id)) out.push(id);
   out.push(...rest);
   return out;
 }
