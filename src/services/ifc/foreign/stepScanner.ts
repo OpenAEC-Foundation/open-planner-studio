@@ -421,7 +421,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'argTokens',
 ]);
 
-const NAME_POSITION: Readonly<Record<string, number>> = {
+export const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCPROPERTYSET: 2,
   IFCPROPERTYSETTEMPLATE: 2,
   IFCSIMPLEPROPERTYTEMPLATE: 2,

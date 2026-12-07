@@ -40,7 +40,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceEmptyNotes, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PROP, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
@@ -66,7 +66,7 @@ import {
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { MAX_STEP_ID, NAME_POSITION, StepIndex } from './stepScanner';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
@@ -619,7 +619,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
-    sourceEmptyNotes: sourceEmptyNotes(index, source.stepIds),
+    sourceEmptyNotes: sourceEmptyNotes(index, source.stepIds, source.emptyNotes),
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
   const gone = goneStepIds(source.stepIds, input);
@@ -1012,6 +1012,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       return false;
     };
     const readAsOwnMembers = new Set<number>();
+    const attached = new Map<OwnLine, { parent: number; at: number; members: number[] }>();
+    const attach = (line: OwnLine, parent: number, at: number, m: number) => {
+      const entry = attached.get(line);
+      if (entry) entry.members.push(sid(m));
+      else attached.set(line, { parent, at, members: [sid(m)] });
+    };
     for (const m of cls.foreignMembers) {
       for (let k = index.inStart(m); k < index.inEnd(m); k++) {
         const parent = index.inSource(k);
@@ -1044,20 +1050,21 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
             extra.members.push(sid(m));
             continue;
           }
-          const args = [...own.pset.args];
-          args[4] = formatRefs([...refList(args[4]), sid(m)]);
-          setArgs(own.pset, args);
+          attach(own.pset, parent, 4, m);
         } else if (ptype === 'IFCPROPERTYSETTEMPLATE' && index.inArg(k) === 6) {
           const tmpl = lines.find(l => !l.drop && l.type === 'IFCPROPERTYSETTEMPLATE' && unquote(l.args[2]) === name);
           if (!tmpl) {
             caseAt('vreemd-lid', m, `${label(m)} hoort bij het template ${name}, maar de writer schrijft dat niet`);
             continue;
           }
-          const args = [...tmpl.args];
-          args[6] = formatRefs([...refList(args[6]), sid(m)]);
-          setArgs(tmpl, args);
+          attach(tmpl, parent, 6, m);
         }
       }
+    }
+    for (const [line, { parent, at, members }] of attached) {
+      const args = [...line.args];
+      args[at] = formatRefs(inSourceOrder(index, parent, at, refList(args[at]), members, byId));
+      setArgs(line, args);
     }
 
     if (extraPsets.size > 0) {
@@ -1302,6 +1309,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     }
     const own: OwnOutputCheck = {
       stepIds, writtenAt, sourceRowGuid: rowGuid, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids, skip: new Set([...restored.skip, ...unmapped]),
+      ...(plan.sourceEmptyNotes?.size ? { emptyNotes: plan.sourceEmptyNotes } : {}),
       slots: restored.slots.filter(s => !unmapped.has(s.group)).map(s => ({ ...s, id: remap.get(s.id)! })),
       ...(input.recordedSourceFormat ? {
         sourceTokens: new Map(edits.filter(e => byId.get(e.id)?.type === 'IFCTASKTIME')
@@ -1337,7 +1345,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       },
     });
     const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
+      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords, plan.sourceEmptyNotes);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
@@ -1421,7 +1429,7 @@ export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, n
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached, planningRepairRecords?: readonly number[]): Promise<IfcSource> {
+  detached?: Detached, planningRepairRecords?: readonly number[], emptyNotes?: ReadonlyMap<string, SourceEmptyNotes>): Promise<IfcSource> {
   const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
   const foreignObjectCount = classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
@@ -1434,6 +1442,7 @@ async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: Ste
     ...(references && references.stepIds.length > 0 && foreignObjectCount > 0 ? { foreignReferences: references } : {}),
     ...(detached && foreignObjectCount > 0 ? { detached } : {}),
     ...(planningRepairRecords && foreignObjectCount > 0 ? { planningRepairRecords } : {}),
+    ...(emptyNotes?.size && foreignObjectCount > 0 ? { emptyNotes } : {}),
     foreign: foreignObjectCount > 0, foreignObjectCount, buildingModel: scan.buildingModel, lineEnding: scan.lineEnding, opened: input,
   };
 }
@@ -1447,6 +1456,7 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
   /** De GlobalId die de lezer in de bron voor een weesrij aannam (`assumedRowGuid` op de lezing van de bron). */
   readonly sourceRowGuid: (taskId: string) => string | undefined;
   readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
+  readonly emptyNotes?: ReadonlyMap<string, SourceEmptyNotes>;
 }
 
 /** Alleen voor proeven: de volledige uitvoercontrole van `prepareIfcWrite` op gegeven uitvoerbytes (ook een gemuteerde
@@ -1618,6 +1628,8 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   if (slotProblem) throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: slotProblem }]);
   const numberProblem = unchangedPlanningNumberProblem(input, opened, wanted, shown);
   if (numberProblem) throw new MergeNeedsPhase2Error([{ kind: 'ongewijzigd-getal', detail: numberProblem }]);
+  const notesProblem = own?.emptyNotes && emptyNotesProblem(own.emptyNotes, input, actual.index, own.stepIds);
+  if (notesProblem) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: notesProblem }]);
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
@@ -1823,6 +1835,26 @@ function* refsInLine(line: OwnLine): Generator<number> {
   for (const arg of line.args) yield* refsOutsideText(arg);
 }
 
+function inSourceOrder(index: StepIndex, parent: number, at: number, written: readonly number[], foreign: readonly number[],
+  byId: ReadonlyMap<number, OwnLine>): number[] {
+  const pool = new Map<string, number[]>();
+  for (const id of written) {
+    const line = byId.get(id), name = line ? stepText(line.args[NAME_POSITION[line.type] ?? 0]) : '';
+    const list = pool.get(name);
+    if (list) list.push(id);
+    else pool.set(name, [id]);
+  }
+  const placed = new Set<number>(), rest = new Set(foreign), out: number[] = [];
+  for (const c of index.refsAt(parent, at)) {
+    const id = Number(index.id(c));
+    if (rest.delete(id)) { out.push(id); continue; }
+    const next = pool.get(index.name(c) ?? '')?.shift();
+    if (next !== undefined) { out.push(next); placed.add(next); }
+  }
+  for (const id of written) if (!placed.has(id)) out.push(id);
+  out.push(...rest);
+  return out;
+}
 
 function unquote(token: string | undefined): string {
   const t = (token ?? '').trim();
@@ -2029,25 +2061,59 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
   return out;
 }
 
-function sourceEmptyNotes(index: StepIndex, stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
+function sourceEmptyNotes(index: StepIndex, stepIds: Readonly<Record<string, number>>,
+  carried?: ReadonlyMap<string, SourceEmptyNotes>): ReadonlyMap<string, SourceEmptyNotes> {
+  const tasks = new Map<number, string>();
   for (const seed in stepIds) {
     if (!seed.startsWith('task:')) continue;
     const task = index.chunkOf(String(stepIds[seed]));
-    if (task < 0) continue;
-    let value: string | undefined;
-    for (let k = index.inStart(task); k < index.inEnd(task) && value === undefined; k++) {
+    if (task >= 0) tasks.set(task, seed.slice('task:'.length));
+  }
+  const out = new Map<string, SourceEmptyNotes>();
+  for (const [id, entry] of carried ?? []) if (stepIds[`task:${id}`] !== undefined) out.set(id, entry);
+  const found = new Set<string>();
+  for (const [task, id] of tasks) {
+    if (found.has(id)) continue;
+    for (let k = index.inStart(task); k < index.inEnd(task); k++) {
       const rel = index.inSource(k);
       if (rel < 0 || index.inArg(k) !== 4 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
       const pset = index.refAt(rel, 5);
       if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.TaskNotes) continue;
+      let token: string | undefined;
       for (const prop of index.refsAt(pset, 4)) {
-        if (index.type(prop) === 'IFCPROPERTYSINGLEVALUE' && index.name(prop) === PROP.TaskNotes.Notes) value ??= emptyListToken(index, prop);
+        if (index.type(prop) === 'IFCPROPERTYSINGLEVALUE' && index.name(prop) === PROP.TaskNotes.Notes) token ??= emptyListToken(index, prop);
       }
+      if (token === undefined) continue;
+      const owners = index.refsAt(rel, 4).flatMap(c => tasks.get(c) ?? []).filter(owner => !found.has(owner));
+      const entry: SourceEmptyNotes = { token, owners };
+      for (const owner of owners) { out.set(owner, entry); found.add(owner); }
+      break;
     }
-    if (value !== undefined) out.set(seed.slice('task:'.length), value);
   }
   return out;
+}
+
+function emptyNotesProblem(expected: ReadonlyMap<string, SourceEmptyNotes>, input: WriteIFCInput, out: StepIndex,
+  stepIds: Readonly<Record<string, number>>): string | undefined {
+  const empty = new Set(input.tasks.filter(task => !task.notes?.length).map(task => task.id));
+  for (const [id, entry] of expected) {
+    if (!empty.has(id)) continue;
+    const task = out.chunkOf(String(stepIds[`task:${id}`]));
+    const owners = entry.owners.filter(owner => owner === id || (empty.has(owner) && expected.get(owner) === entry))
+      .map(owner => out.chunkOf(String(stepIds[`task:${owner}`])));
+    let kept = false;
+    for (let k = task < 0 ? 0 : out.inStart(task); task >= 0 && k < out.inEnd(task) && !kept; k++) {
+      const rel = out.inSource(k);
+      if (rel < 0 || out.inArg(k) !== 4 || out.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+      const pset = out.refAt(rel, 5);
+      if (pset < 0 || out.type(pset) !== 'IFCPROPERTYSET' || out.name(pset) !== PSET.TaskNotes) continue;
+      const related = new Set(out.refsAt(rel, 4));
+      kept = owners.every(owner => related.has(owner)) && out.refsAt(pset, 4).some(prop => out.type(prop) === 'IFCPROPERTYSINGLEVALUE'
+        && out.name(prop) === PROP.TaskNotes.Notes && out.argTokens(prop)?.[2]?.trim() === entry.token);
+    }
+    if (!kept) return `de lege notitielijst ${entry.token} van taak ${id} staat niet met haar ${entry.owners.length > 1 ? 'eigenaren' : 'relatie'} in de uitvoer`;
+  }
+  return undefined;
 }
 
 function emptyListToken(index: StepIndex, prop: number): string | undefined {

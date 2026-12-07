@@ -2436,6 +2436,40 @@ const statusOf = (store: Store, id = store.getState().activeDocumentId) => {
 const saveStateOf = (store: Store, id = store.getState().activeDocumentId) => store.getState().documents.find(d => d.id === id)!.saveState;
 const plainBytes = () => new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
 
+for (const file of ['r7sol-vreemd-lid-bij-notitie', 'r7sol-vreemd-lid-bij-toewijzing']) for (const viaWorker of [false, true]) {
+  await check(`site, ${file}${viaWorker ? ', opslagworker' : ''}: notitie erbij, opslaan, notitie weg, opslaan zet de lege notitielijst van de bron terug`, async () => {
+    const source = new Uint8Array(readFileSync(join(root, `tests/fixtures/ifc-foreign/council/${file}.ifc`)));
+    const win = window as unknown as Record<string, unknown>, versions: Uint8Array[] = [];
+    win.openaecHost = { storage: {
+      list: async () => [], versions: async () => [], open: async () => ({ data: new Blob([source.buffer]), name: 'bron.ifc', version: 'v1' }),
+      save: async (request: { id?: string; data: Blob }) => {
+        versions.push(new Uint8Array(await request.data.arrayBuffer()));
+        return { id: request.id ?? 'bron', name: 'bron.ifc', version: `v${versions.length + 1}` };
+      },
+    } };
+    const sw = viaWorker ? saveWorker() : undefined;
+    try {
+      const store = await openAt({ kind: 'site', id: 'bron' }, source, sw?.compute);
+      store.setState(s => { s.siteFileVersion = 'v1'; });
+      const id = Object.entries(store.getState().ifcSource!.stepIds).find(([, step]) => step === 52)![0].slice('task:'.length);
+      store.getState().updateTask(id, { notes: [{ id: 'n1', text: 'Bouwhek plaatsen', done: false }] });
+      await store.getState().saveFile();
+      store.getState().updateTask(id, { notes: [] });
+      await store.getState().saveFile();
+      assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error'), []);
+      assert.equal(versions.length, 2, 'twee opslagcommits');
+      if (sw) assert.equal(sw.merges(), 2, 'beide merges in de worker');
+      const lines = (data: Uint8Array) => new TextDecoder().decode(data).split('\n');
+      const at = (all: string[], step: number) => all.find(line => line.startsWith(`#${step}=`));
+      const first = lines(versions[0]), second = lines(versions[1]), original = lines(source);
+      assert.match(at(first, 9110) ?? '', /Bouwhek plaatsen/, 'de eerste opslag schrijft de notitie');
+      for (const step of [9110, 9111, 9112]) assert.equal(at(second, step), at(original, step), `#${step} zoals in de bron`);
+      assert.equal(second.filter(line => line.includes("'OPS_TaskNotes'")).length, 1);
+      assert.equal(hash(store.getState().ifcSource!.bytes), hash(versions[1]));
+    } finally { delete win.openaecHost; sw?.client.dispose(); }
+  });
+}
+
 await check('gebouwmodel via de opslagworker: Ctrl+S, Opslaan als en Exporteren → IFC rekenen de merge daar, met dezelfde bytes; de gewone writer ook (stap 6)', async () => {
   const sw = saveWorker(), { store, name } = await openHandle(bytes, sw.compute), unregister = recoveryRounds(store), browser = browserDownload();
   try {

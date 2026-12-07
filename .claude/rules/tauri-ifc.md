@@ -637,16 +637,29 @@ bouwdeel dat zowel invoer als uitvoer is, telt één keer. IFCX (§6.4) hoort bi
 ### Een lege notitielijst in `OPS_TaskNotes` (#804, was knownbug 1101)
 
 OPS schrijft geen `OPS_TaskNotes` bij een taak zonder notities, en de lezer leest een lege lijst (`'[]'`, ook `'[ ]'`) als
-geen notities. Een bron met zo'n lijst houdt haar bij de merge: `sourceEmptyNotes` in `mergeWriter.ts` zoekt per taak de
-ene `Notes` in een `OPS_TaskNotes` van de bron waarvan de tekst een lege JSON-lijst is, en geeft het brontoken als
-`WriterMergeIds.sourceEmptyNotes` aan de writer. Zolang de taak geen notities heeft, schrijft `emitPerTaskPsets` die
-property met het brontoken (in O0, O1 en de herlezing), dus paart de pset met de bron en blijven property, pset en relatie
-bytegelijk, ook na een notitie erbij en weer weg in dezelfde sessie. Met notities schrijft de writer ze gewoon in dezelfde
-pset (bron-id en GlobalId blijven). Een opgeslagen bestand met notities heeft geen lege lijst meer: alle notities wissen
-laat de pset dan vervallen, of houdt een pset met alleen de vreemde leden. Staat er meer dan één `Notes` aan de taak, dan
-schrijft de writer er één; wat dan ontbreekt, weigert de verliescontrole zoals voorheen. De gewone writer krijgt de kaart
+geen notities. Een bron met zo'n lijst houdt haar bij de merge. `sourceEmptyNotes` in `mergeWriter.ts` zoekt per taak de
+eerste `OPS_TaskNotes` waarvan de `Notes` een lege JSON-lijst is, met het brontoken en de taken van haar relatie
+(`SourceEmptyNotes`: `token` en `owners`, in de volgorde van de bron). Dat gaat als `WriterMergeIds.sourceEmptyNotes` naar de
+writer. Zolang de taak geen notities heeft, schrijft `emitPerTaskPsets` die property met het brontoken, in één pset en één
+relatie voor alle eigenaren die ook nog leeg zijn. Zo paart de pset met de bron en blijven property, pset en relatie
+bytegelijk, ook als de pset gedeeld is. Met notities schrijft de writer ze gewoon in dezelfde pset (bron-id en GlobalId
+blijven).
+
+De kaart volgt de sessie: de merge legt haar in de nieuwe bron (`IfcSource.emptyNotes`), en de bewezen routes nemen die over.
+Een notitie erbij, opslaan, alle notities weg en opslaan zet zo de lege lijst van de oorspronkelijke bron terug. Na heropenen
+is de kaart er niet meer: alle notities wissen laat de pset dan vervallen, of houdt een pset met alleen de vreemde leden. Hangt de merge vreemde
+leden aan een eigen pset of template, dan houden de leden die de bron al had haar volgorde (`inSourceOrder`).
+
+De verliescontrole toetst de lege lijst vóór het schrijven, zoals elk P-stuk (O0 en O1). De uitvoercontrole toetst haar
+daarna ook op de bytes zelf: `emptyNotesProblem` in `checkedBytes` eist dat elke verwachte lege lijst van een taak zonder
+notities met haar token en al haar eigenaren in de uitvoer staat (`OwnOutputCheck.emptyNotes`, weigering
+`uitvoer-controle`). De herlezing van (c) vergelijkt alleen de groepen op projectniveau en ziet deze pset niet. Staat er meer
+dan één `Notes` aan de taak, dan schrijft de writer er één; wat dan ontbreekt, weigert de verliescontrole zoals voorheen. Een
+gedeelde lege pset waarvan één eigenaar notities krijgt, weigert nog (`niet-gedragen`). De gewone writer krijgt de kaart
 nooit. Een eigen bestand met zo'n lijst is niet native (de projectie van de writer heeft die regels niet), dus slaan de
-bewezen routes het over en schrijft de bewaakte merge het. Proef: `check-ifc-foreign-lege-notities.ts`.
+bewezen routes het over en schrijft de bewaakte merge het. Proeven: het blok over de lege notitielijst in
+`check-ifc-foreign-preserve.ts`, E23 in `check-ifc-foreign-herleestoets.ts`, de r7sol-gevallen in
+`check-ifc-foreign-eigen-toets.ts`, en twee opslagcommits via de site in `check-ifc-document-save.ts`.
 
 ### Ongebruikte sleutels in `OPS_Assignments` (#804 fase 2, PR 3)
 

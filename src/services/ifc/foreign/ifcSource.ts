@@ -12,7 +12,7 @@
  * `writeIFC(buildWriteIFCInput(…))`, zonder dit veld). `check-ifc-foreign-open.ts` eist dat. Dat geldt ook voor
  * `opened` (vervolg-PR van #867): een verwijzing naar het domein van het document zoals het na openen was.
  */
-import type { WriteIFCInput } from '../ifcWriter';
+import type { SourceEmptyNotes, WriteIFCInput } from '../ifcWriter';
 import type { ForeignChange, ForeignReferences } from './changeList';
 import type { Detached } from './detachedTypes';
 import type { TaskElementLinks } from './elementLinkTypes';
@@ -64,6 +64,7 @@ export interface IfcSource {
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
   readonly planningRepairRecords?: readonly number[];
+  readonly emptyNotes?: ReadonlyMap<string, SourceEmptyNotes>;
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;

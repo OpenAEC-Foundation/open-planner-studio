@@ -23,6 +23,7 @@
 //      hulpstuk (besluit 1, 5i) en de drie smalle soorten lay-out, schrijfvelden en toevoegingen (besluit 3, 5f);
 //   6. de invarianten zelf: een uitvoer met een weggelaten, verschoven, verwisseld of gewijzigd vreemd stuk is rood.
 // Exit 0 = alles groen.
+import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +33,10 @@ import {
   lossProbe, reopenPlain, shownAfterOpen, tryMerge,
   type Domain, type Opened,
 } from './ifcMergeKern';
-import { applyTaskProgress, openInStore, storeEdit } from './ifcAppRoute';
+import { applyTaskProgress, loadStore, openInStore, storeEdit } from './ifcAppRoute';
 import { assignmentOrigin } from '@/services/ifc/foreign/assignmentOrigin';
-import { MergeNeedsPhase2Error, prepareIfcWrite, mergeIdPlan, writeIfcMerge } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error, checkMergeOutput, prepareIfcWrite, mergeIdPlan, writeIfcMerge, type OwnOutputCheck } from '@/services/ifc/foreign/mergeWriter';
+import { planningDifference, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { changedScopes, lossCheck, parseOutLine, pristineDomain, sameDuration, sameNumber, type OutLine } from '@/services/ifc/foreign/lossCheck';
 import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Task } from '@/types/task';
@@ -653,6 +655,146 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     ok('de laatste notitie wissen: het vreemde lid staat in een eigen OPS_TaskNotes', memberId !== '' && pset !== null);
     const second = await roundTrip('de laatste notitie wissen, heropenen en opnieuw opslaan', r.out);
     if (second) ok('de laatste notitie wissen: na heropenen hangt het lid nog aan de taak', text(second.out).includes(`(#${memberId}));`));
+  }
+}
+{
+  const { buildWriteIFCInput } = await loadStore();
+  type NotesStore = Awaited<ReturnType<typeof openInStore>>['store'];
+  const attempt = async (label: string, action: () => Promise<void>) => {
+    checks++;
+    try { await action(); } catch (error) { diffs.push(`${label}: ${(error instanceof Error ? error.message : String(error)).slice(0, 900)}`); }
+  };
+  const refusal = (error: unknown) => error instanceof MergeNeedsPhase2Error
+    ? `${[...new Set(error.cases.map(c => c.kind))].sort().join(', ')}: ${error.cases.map(c => c.detail).join(' | ').slice(0, 900)}`
+    : String(error);
+  const save = async (store: NotesStore, observe?: (own: OwnOutputCheck) => void) => {
+    const state = store.getState();
+    try { return text((await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!, undefined, observe)).bytes); }
+    catch (error) { throw new Error(`de merge weigerde: ${refusal(error)}`); }
+  };
+  const lineAt = (all: string, id: number) => all.split('\n').find(line => line.startsWith(`#${id}=`));
+  const notesLines = (all: string) => all.split('\n').filter(line => line.includes("'OPS_TaskNotes'"));
+  const relationsTo = (all: string, pset: string) => all.split('\n').filter(line => line.includes('IFCRELDEFINESBYPROPERTIES') && line.endsWith(`,${pset});`));
+  const notesTask = (store: NotesStore) => {
+    const id = Object.entries(store.getState().ifcSource!.stepIds).find(([, step]) => step === 52)?.[0] ?? '';
+    assert(id.startsWith('task:'), 'de taak met de notitiepset');
+    return id.slice('task:'.length);
+  };
+  const reopensEqual = async (store: NotesStore, written: string) => {
+    const { store: reopened } = await openInStore(latin1(written), 'bron.ifc');
+    const a = buildWriteIFCInput(store.getState(), 'merge'), b = buildWriteIFCInput(reopened.getState(), 'merge');
+    assert(sameWrittenPlanning(a, b), `heropend gelijk: ${planningDifference(a, b)}`);
+    return reopened;
+  };
+  const keptAsSource = (source: string, written: string, ids: readonly number[] = []) => {
+    for (const id of [9110, 9111, 9112, ...ids]) assert.equal(lineAt(written, id), lineAt(source, id), `#${id} bytegelijk`);
+    assert.deepEqual(notesLines(written), [lineAt(source, 9111)], 'precies één OPS_TaskNotes');
+    assert.deepEqual(relationsTo(written, '#9111'), [lineAt(source, 9112)], 'precies één relatie naar de pset');
+  };
+  const NOTITIE = text(read('tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc'));
+  const TOEWIJZING = text(read('tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-toewijzing.ifc'));
+  const changed = (before: string, after: string) => { assert.notEqual(after, before); return after; };
+  const withoutList = (all: string) => all.split('\n').filter(line => !/^#911[012]=/.test(line))
+    .map(line => line.replace('(#9110,#9100)', '(#9100)')).join('\n');
+  const EDITS: Readonly<Record<string, (store: NotesStore) => void>> = {
+    'projectbeschrijving': store => store.getState().setProject({ description: 'Lege notitielijst' }),
+    'een andere taak hernoemen': store => {
+      const s = store.getState(), task = s.tasks.find(t => t.childIds.length === 0 && t.id !== notesTask(store))!;
+      s.updateTask(task.id, { name: `${task.name} (hernoemd)` });
+    },
+    'de taak met de lege lijst hernoemen': store => {
+      const s = store.getState(), id = notesTask(store);
+      s.updateTask(id, { name: `${s.tasks.find(t => t.id === id)!.name} (hernoemd)` });
+    },
+  };
+  const ALL = Object.keys(EDITS);
+  interface NotesSource {
+    readonly name: string; readonly text: string; readonly edits: readonly string[]; readonly kept?: readonly number[];
+    readonly lifecycle?: true; readonly mayRefuseElsewhere?: true;
+  }
+  const SOURCES: readonly NotesSource[] = [
+    { name: 'r7sol-vreemd-lid-bij-notitie', text: NOTITIE, edits: ['een andere taak hernoemen'], lifecycle: true },
+    { name: 'r7sol-vreemd-lid-bij-toewijzing', text: TOEWIJZING, edits: ['projectbeschrijving', 'een andere taak hernoemen'], lifecycle: true },
+    { name: '2914-patroon (TimeModel MINUTES-0)', edits: ALL, lifecycle: true, mayRefuseElsewhere: true,
+      text: changed(NOTITIE, NOTITIE.replace("IFCLABEL('MINUTES-1')", "IFCLABEL('MINUTES-0')")
+        .replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'")) },
+    { name: "lege lijst als '[ ]'", edits: ALL, lifecycle: true,
+      text: changed(TOEWIJZING, TOEWIJZING.replace("IFCTEXT('[]')", "IFCTEXT('[ ]')")) },
+    { name: 'vreemd lid vóór Notes', edits: ['projectbeschrijving'], kept: [9100], lifecycle: true,
+      text: changed(NOTITIE, NOTITIE.replace('(#9110,#9100));', '(#9100,#9110));')) },
+    { name: 'gedeeld door #52 en #54', edits: ['projectbeschrijving', 'de taak met de lege lijst hernoemen'],
+      text: changed(TOEWIJZING, TOEWIJZING.replace('$,$,(#52),#9111);', '$,$,(#52,#54),#9111);')) },
+  ];
+  const sameRefusal = async (source: NotesSource, store: NotesStore, steps: (store: NotesStore) => void) => {
+    if (!source.mayRefuseElsewhere) return false;
+    const { store: bare } = await openInStore(latin1(withoutList(source.text)), 'bron.ifc');
+    steps(bare);
+    const elsewhere = await save(bare).then(() => undefined, (error: unknown) => (error as Error).message);
+    if (elsewhere === undefined) return false;
+    const here = await save(store).then(() => 'schrijft', (error: unknown) => (error as Error).message);
+    assert.equal(here, elsewhere, 'dezelfde weigering als zonder de lege lijst');
+    assert.doesNotMatch(here, /#911[012]/, 'de lege lijst is niet de reden');
+    return true;
+  };
+  const NOTE = { id: 'n1', text: 'Bouwhek plaatsen', done: false };
+  for (const source of SOURCES) {
+    for (const edit of source.edits) {
+      await attempt(`lege notitielijst, ${source.name}, ${edit}: bytegelijk, heropent gelijk`, async () => {
+        const { store } = await openInStore(latin1(source.text), 'bron.ifc');
+        EDITS[edit](store);
+        if (await sameRefusal(source, store, EDITS[edit])) return;
+        const written = await save(store);
+        keptAsSource(source.text, written, source.kept);
+        const reopened = await reopensEqual(store, written);
+        assert.equal(reopened.getState().tasks.find(t => t.id === notesTask(store))?.notes, undefined, 'geen notities na heropenen');
+      });
+    }
+    if (!source.lifecycle) continue;
+    await attempt(`lege notitielijst, ${source.name}: notitie erbij en weer weg in één sessie houdt de bronbytes`, async () => {
+      const { store } = await openInStore(latin1(source.text), 'bron.ifc');
+      const id = notesTask(store), addNote = (s: NotesStore) => s.getState().updateTask(id, { notes: [NOTE] });
+      addNote(store);
+      if (await sameRefusal(source, store, addNote)) return;
+      const withNote = await save(store);
+      assert.match(lineAt(withNote, 9110) ?? '', /^#9110=IFCPROPERTYSINGLEVALUE\('Notes',\$,IFCTEXT\('\[\{"id":"n1","text":"Bouwhek plaatsen","done":false\}\]'\),\$\);$/);
+      for (const step of [9111, 9112, ...source.kept ?? []]) assert.equal(lineAt(withNote, step), lineAt(source.text, step), `#${step} houdt id, GlobalId en leden`);
+      assert.equal(notesLines(withNote).length, 1);
+      assert.deepEqual((await reopensEqual(store, withNote)).getState().tasks.find(t => t.id === id)?.notes, [NOTE]);
+      store.getState().updateTask(id, { notes: [] });
+      assert.equal(await save(store), source.text, 'zonder andere wijziging blijven de bronbytes');
+      EDITS['een andere taak hernoemen'](store);
+      const renamed = await save(store);
+      assert.notEqual(renamed, source.text, 'de hernoeming schrijft');
+      keptAsSource(source.text, renamed, source.kept);
+      await reopensEqual(store, renamed);
+    });
+  }
+  await attempt('lege notitielijst, r7sol-vreemd-lid-bij-toewijzing: notitie erbij, opslaan, heropenen, alle notities weg laat de pset vervallen', async () => {
+    const { store } = await openInStore(latin1(TOEWIJZING), 'bron.ifc');
+    const id = notesTask(store);
+    store.getState().updateTask(id, { notes: [NOTE] });
+    const { store: next } = await openInStore(latin1(await save(store)), 'bron.ifc');
+    next.getState().updateTask(id, { notes: [] });
+    const without = await save(next);
+    assert.equal(without.split('\n').filter(line => line.includes("'Notes'")).length, 0, 'geen Notes meer');
+    assert.deepEqual([notesLines(without), relationsTo(without, '#9111')], [[], []], 'de lege pset vervalt');
+    assert.equal((await reopensEqual(next, without)).getState().tasks.find(t => t.id === id)?.notes, undefined);
+  });
+  for (const [name, source, cut] of [
+    ['zonder #9110-#9112', TOEWIJZING, (all: string) => all.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n')],
+    ['met #54 niet meer in de gedeelde relatie', SOURCES[5].text, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52,#54\)/m, '$1(#52)')],
+  ] as const) {
+    await attempt(`lege notitielijst: de uitvoercontrole weigert een uitvoer ${name}`, async () => {
+      const { store } = await openInStore(latin1(source), 'bron.ifc');
+      EDITS.projectbeschrijving(store);
+      let own: OwnOutputCheck | undefined;
+      const written = await save(store, o => { own = o; }), state = store.getState();
+      const mutated = cut(written);
+      assert(own && mutated !== written, 'controledata en een echte mutatie');
+      const outcome = await checkMergeOutput(latin1(mutated), buildWriteIFCInput(state, 'merge'), state.ifcSource!, own)
+        .then(() => 'geaccepteerd', refusal);
+      assert.match(outcome, /^uitvoer-controle: de lege notitielijst IFCTEXT\('\[\]'\) van taak /);
+    });
   }
 }
 {

@@ -206,7 +206,12 @@ export interface WriterMergeIds {
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
-  readonly sourceEmptyNotes?: ReadonlyMap<string, string>;
+  readonly sourceEmptyNotes?: ReadonlyMap<string, SourceEmptyNotes>;
+}
+
+export interface SourceEmptyNotes {
+  readonly token: string;
+  readonly owners: readonly string[];
 }
 
 export interface SourceTaskTime {
@@ -1360,6 +1365,8 @@ function emitPerTaskPsets(
 ): void {
   for (const desc of PER_TASK_PSETS) {
     const emptyNotes = desc.name === PSET.TaskNotes ? ctx.merge?.sourceEmptyNotes : undefined;
+    const placed = emptyNotes && new Set<string>();
+    const byId = emptyNotes && new Map(tasks.map(task => [task.id, task]));
     for (const task of tasks) {
       const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
       if (kept) {
@@ -1375,10 +1382,18 @@ function emitPerTaskPsets(
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
       });
+      let owners: readonly string[] | undefined;
       if (!specs || specs.length === 0) {
         const empty = emptyNotes?.get(task.id);
-        if (empty === undefined) continue;
-        specs = [{ name: PROP.TaskNotes.Notes, value: empty }];
+        if (empty === undefined || placed!.has(task.id)) continue;
+        owners = empty.owners.filter(id => {
+          const other = id === task.id ? task : byId!.get(id);
+          return other !== undefined && emptyNotes!.get(id) === empty && !ctx.merge?.reuseTaskRows?.properties.has(id)
+            && !desc.write(other, {})?.length;
+        });
+        if (!owners.includes(task.id)) owners = [task.id];
+        for (const id of owners) placed!.add(id);
+        specs = [{ name: PROP.TaskNotes.Notes, value: empty.token }];
       }
       const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
       const propRefs = specs.map((s, i) => {
@@ -1394,7 +1409,7 @@ function emitPerTaskPsets(
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,
-        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${ref(ctx, `task_${task.id}`)}),#${setId})`);
+        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${owners ? owners.map(id => ref(ctx, `task_${id}`)).join(',') : ref(ctx, `task_${task.id}`)}),#${setId})`);
     }
   }
 }

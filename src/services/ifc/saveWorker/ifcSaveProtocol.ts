@@ -310,6 +310,9 @@ const isStringList = (value: unknown): value is readonly string[] =>
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isElementLink = (value: unknown): boolean => isRecord(value) && (value.direction === 'input' || value.direction === 'output')
   && typeof value.target === 'string' && typeof value.found === 'boolean';
+const isEmptyNotesMap = (value: unknown): boolean => value instanceof Map
+  && [...value].every(([taskId, entry]) => typeof taskId === 'string' && isRecord(entry) && typeof entry.token === 'string'
+    && isStringList(entry.owners) && entry.owners.includes(taskId));
 const isElementLinkMap = (value: unknown): boolean => value instanceof Map
   && [...value].every(([taskId, links]) => typeof taskId === 'string' && Array.isArray(links) && links.every(isElementLink));
 
@@ -342,6 +345,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && isRecord(source.stepIds) && Array.isArray(source.foreignMembers) && isElementLinkMap(source.elementLinks)
     && (source.planningRepairRecords === undefined || (Array.isArray(source.planningRepairRecords)
       && source.planningRepairRecords.every(record => Number.isSafeInteger(record))))
+    && (source.emptyNotes === undefined || (source.foreign === true && isEmptyNotesMap(source.emptyNotes)))
     && (source.foreign === true ? isSourceSlots(source.sourceSlots) : source.sourceSlots === undefined)
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
