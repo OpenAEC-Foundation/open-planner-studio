@@ -1272,7 +1272,6 @@ function writeStructure(
 
   const templateIds: number[] = [];
   const fieldNames = customFieldPropertyNames(customFieldDefs.map(def => def.name));
-  const fieldNameById = new Map(customFieldDefs.map((def, i) => [def.id, fieldNames[i]]));
   if (customFieldDefs.length > 0) {
     const fieldTmplRefs = customFieldDefs.map((def, i) => {
       const id = addLine(ctx, `_cft_${def.id}`,
@@ -1301,14 +1300,14 @@ function writeStructure(
   }
 
   const typeById = new Map(activityCodeTypes.map(t => [t.id, t]));
-  const defById = new Map(customFieldDefs.map(d => [d.id, d]));
+  const fieldById = new Map(customFieldDefs.map((def, i) => [def.id, { def, name: fieldNames[i] }]));
   for (const task of tasks) {
-    const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => defById.has(defId));
+    const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => fieldById.has(defId));
     if (fieldEntries.length > 0) {
       const propRefs = fieldEntries.map(([defId, value]) => {
-        const def = defById.get(defId)!;
+        const { def, name } = fieldById.get(defId)!;
         const id = addLine(ctx, `_cfv_${task.id}_${defId}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(fieldNameById.get(defId)!)},$,${ifcTypedValue(def.type, value)},$)`);
+          `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(name)},$,${ifcTypedValue(def.type, value)},$)`);
         return `#${id}`;
       });
       const setId = addLine(ctx, `_pset_cf_${task.id}`,
