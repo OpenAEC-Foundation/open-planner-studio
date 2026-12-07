@@ -4,10 +4,12 @@ Thanks for joining in. This page describes what you need to get a change through
 the gate. In short: **`npm run verify` must be green**, and the rest of this
 document explains why things are the way they are.
 
-Note: this project's working language is Dutch — commit messages, decision records
-and the canonical source translations are Dutch. Code carries no comments
-(`docs/adr/0001-geen-commentaar-in-code.md`). Issues and pull requests in
-English are welcome and will be answered in English.
+Note: this project's development language is English — commit messages, pull
+requests, decision records and new code identifiers (since 2026-12-07). Older
+docs and rule files are partly Dutch and are translated when they are rewritten.
+The app itself keeps Dutch as its primary interface language next to English.
+Code carries no comments (`docs/adr/0001-geen-commentaar-in-code.md`). Issues
+and pull requests in Dutch are welcome too.
 
 ## Setting up
 
@@ -100,7 +102,7 @@ complete and checks the CLDR plural families.
 
 - Conventional commits with a scope: `fix(ifc): …`, `feat(ui): …`,
   `test(planning): …`, `docs(…)`, `chore(…)`, `ci(…)`.
-- Commit messages in Dutch, in the imperative mood.
+- Commit messages in English, in the imperative mood.
 - Describe in the body **why**, not what the diff already shows. A line on how
   you verified it is worth more than a list of changed files.
 - One topic per pull request. Small PRs get read faster.

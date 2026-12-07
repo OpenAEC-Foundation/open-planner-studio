@@ -653,8 +653,12 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   removes its flag and the corresponding checks. List the flag's own UI texts in `texts` (`ns:path` or
   `ns:path.*`): the nightly translation skips them until the flag is gone, the release translates them.
   Elke feature flag krijgt een schakelaar in het verborgen blok Experimenteel (klik 5 seconden snel achter elkaar op het versienummer).
-- **Working language is Dutch**: commit messages, ADRs and the canonical source translations.
-  This file is English on purpose; the `.claude/rules/` files are Dutch.
+- **Working language is English** (owner decision 2026-12-07, #1638): commit messages, PR titles and bodies,
+  review answers, issue comments by agents (a reply to a reporter follows the reporter's language), ADRs,
+  `knownbugs.md` entries, design docs, rule files, skills and new code identifiers. Existing Dutch text is not
+  translated in bulk; translate a passage only when you rewrite it anyway. Unchanged: the app and the in-app guides
+  keep `nl` + `en` as required sources, `nl` stays the primary UI source and key order (`i18n:fmt`), user-facing
+  release texts follow the release skill, and a report for the owner follows the skill or script that writes it.
 - **No comments in code** (`docs/adr/0001-geen-commentaar-in-code.md`). Do not write a comment in TypeScript or
   JavaScript: say it with a name, a type or a test; record a decision that would surprise a reader in `docs/adr/`;
   put a workaround or an unverified assumption in `knownbugs.md`. `verify:comments` fails on every comment line
@@ -722,7 +726,7 @@ Single-context: one `GLOSSARY.md` (created lazily) and `docs/adr/` at the root. 
 
 ## Where the depth lives
 
-`.claude/rules/` (Dutch, loaded per path by Claude Code; other agents read the matching file before working there):
+`.claude/rules/` (mostly still Dutch, see *Conventions*; loaded per path by Claude Code; other agents read the matching file before working there):
 
 | rule | area |
 |---|---|
