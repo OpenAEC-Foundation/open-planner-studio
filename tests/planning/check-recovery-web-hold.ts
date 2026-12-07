@@ -187,7 +187,7 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
   let backupId: string | undefined;
   failSourceReference = true;
   try {
-    eq('1575 gedeeltelijk: alleen de gewijzigde bronverwijzing vraagt een herpoging', [...(await replace() ?? [])], [model.id]);
+    eq('1575 gedeeltelijk: alleen de gewijzigde bronverwijzing vraagt een herpoging', [...(await replace()).retryCopies], [model.id]);
     const offered = (await loadRecovery()).docs;
     eq('1575 gedeeltelijk: gezond werk is al opgeslagen', offered.find(document => document.id === healthy.id)?.ifc, healthy.ifc);
     eq('1575 gedeeltelijk: de nieuwste planning heropent tijdens de schrijfweigering',
