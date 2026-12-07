@@ -1,4 +1,4 @@
-import { stepBody, stepStringEnd, stepText } from '../stepLexical';
+import { isStepControl, skipStepComment, stepBody, stepStringEnd, stepText } from '../stepLexical';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
 export const MAX_STEP_ID = 0x7fffffff;
@@ -40,9 +40,27 @@ export function skipBlank(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
     while (i < n && isStepSpaceChar(b[i])) i++;
-    if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrComment(b, i); continue; }
+    if (stepCommentStar(b, i) >= 0) { i = skipQuotedOrComment(b, i); continue; }
     return i;
   }
+}
+
+export function stepCommentStar(b: Uint8Array, i: number): number {
+  if (b[i] !== CH_SLASH) return -1;
+  let star = i + 1;
+  while (star < b.length && isStepControl(b[star])) star++;
+  return b[star] === CH_STAR ? star : -1;
+}
+
+function stepCommentEnd(b: Uint8Array, star: number): number {
+  const n = b.length;
+  for (let j = star + 1; j < n; j++) {
+    if (b[j] !== CH_STAR) continue;
+    let slash = j + 1;
+    while (slash < n && isStepControl(b[slash])) slash++;
+    if (b[slash] === CH_SLASH) return slash + 1;
+  }
+  return -1;
 }
 
 export function skipQuotedOrComment(b: Uint8Array, i: number, literal = false): number {
@@ -52,11 +70,10 @@ export function skipQuotedOrComment(b: Uint8Array, i: number, literal = false): 
     const close = stepStringEnd(b, i, literal);
     return close < 0 ? n : close + 1;
   }
-  if (c === CH_SLASH && b[i + 1] === CH_STAR) {
-    for (let j = i + 2; j + 1 < n; j++) {
-      if (b[j] === CH_STAR && b[j + 1] === CH_SLASH) return j + 2;
-    }
-    return n;
+  const star = stepCommentStar(b, i);
+  if (star >= 0) {
+    const end = stepCommentEnd(b, star);
+    return end < 0 ? n : end;
   }
   return -1;
 }
@@ -462,7 +479,7 @@ export function splitStepArgs(argsStr: string, literal = false): string[] {
 }
 
 export function stripComments(text: string): string {
-  if (text.indexOf('/*') < 0) return text;
+  if (text.indexOf('/') < 0) return text;
   let out = '';
   let from = 0;
   for (let i = 0; i < text.length;) {
@@ -472,10 +489,10 @@ export function stripComments(text: string): string {
       i = close < 0 ? text.length : close + 1;
       continue;
     }
-    if (c === CH_SLASH && text.charCodeAt(i + 1) === CH_STAR) {
+    const end = c === CH_SLASH ? skipStepComment(text, i) : -1;
+    if (end >= 0) {
       out += text.slice(from, i);
-      const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 2;
+      i = end;
       from = i;
       continue;
     }
@@ -509,17 +526,16 @@ export class StepScanError extends Error {
 }
 
 function skipQuotedOrCommentStrict(b: Uint8Array, i: number): number {
-  const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
     const close = stepStringEnd(b, i);
     if (close >= 0) return close + 1;
     throw new StepScanError('tekst-zonder-einde', 'Tekst zonder einde.', i);
   }
-  if (c === CH_SLASH && b[i + 1] === CH_STAR) {
-    for (let j = i + 2; j + 1 < n; j++) {
-      if (b[j] === CH_STAR && b[j + 1] === CH_SLASH) return j + 2;
-    }
+  const star = stepCommentStar(b, i);
+  if (star >= 0) {
+    const end = stepCommentEnd(b, star);
+    if (end >= 0) return end;
     throw new StepScanError('commentaar-zonder-einde', 'Commentaar zonder einde.', i);
   }
   return -1;
@@ -532,7 +548,7 @@ function skipBlankStrict(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
     while (i < n && isStepSpaceChar(b[i])) i++;
-    if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrCommentStrict(b, i); continue; }
+    if (stepCommentStar(b, i) >= 0) { i = skipQuotedOrCommentStrict(b, i); continue; }
     return i;
   }
 }

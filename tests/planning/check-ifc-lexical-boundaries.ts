@@ -5,7 +5,7 @@ import { readIFC, readStepGrammar } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { IfcForeignOpenError, readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
+import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import {
   scanStep, splitStepArgs, skipQuotedOrComment as skipBytesQuotedOrComment, stripComments as stripScannerComments,
 } from '@/services/ifc/foreign/stepScanner';
@@ -31,17 +31,12 @@ async function check(label: string, run: () => unknown | Promise<unknown>) {
   checks++;
   try { await run(); } catch (error) { failures++; console.error('XX', label, String(error)); }
 }
-// Fase 1c: deze bestaande gemaakte varianten weigeren bij de scanner; geen vrije keuze tussen openen en weigeren.
-async function scannerRefuses(text: string, reason: 'tekst-zonder-einde' | 'onbekend-statement') {
-  await assert.rejects(() => readIfcBytes(enc.encode(text), {}, { createWorker: () => null }),
-    (error: unknown) => error instanceof IfcForeignOpenError && error.code === 'IFC_FOREIGN_OPEN_REFUSED'
-      && error.fallback.kind === 'scanner' && error.fallback.reason === reason);
-}
 const insert = (fragment: string) => {
   const at = source.lastIndexOf('ENDSEC;');
   return source.slice(0, at) + fragment + '\n' + source.slice(at);
 };
 const wall = "#99999=IFCWALL('0wall00000000000000000',$,'Wall',$,$,$,$,$,$);";
+const scannedTypes = (text: string) => { const index = scanStep(enc.encode(text)); return Array.from({ length: index.count }, (_, part) => index.type(part)); };
 await check('doelcontrole zoekt lineair door veel korte strings zonder backslashes', async () => {
   const input = source.slice(0, source.indexOf('DATA;') + 5)
     + "\n#1=IFCTASK('x',$);\n".repeat(4000) + 'ENDSEC;\nEND-ISO-10303-21;';
@@ -232,12 +227,14 @@ for (const control of ['\n', '\r', '\t', '\0', '\x1f', '\x7f']) {
   await check(`commentaarstart ${JSON.stringify(control)}: geen model`, async () => {
     assert.deepEqual(readIFC(commented).tasks.map(t => t.name), baseline);
     assert.equal(await scanTargetBytes(enc.encode(commented)), 'no-model');
-    await scannerRefuses(commented, 'onbekend-statement');
+    assert.equal(scannedTypes(commented).includes('IFCWALL'), false);
+    assert.deepEqual((await readIfcBytes(enc.encode(commented), {}, { createWorker: () => null })).tasks.map(t => t.name), baseline);
   });
   const exposed = insert(`/* tekst *${control}/ ${wall} /* tekst */`);
   await check(`commentaareinde ${JSON.stringify(control)}: model geweigerd`, async () => {
     assert.throws(() => readIFC(exposed), (e: unknown) => (e as { reason?: string }).reason === 'building-model');
     assert.equal(await scanTargetBytes(enc.encode(exposed)), 'model');
+    assert.equal(scannedTypes(exposed).includes('IFCWALL'), true);
   });
   for (const size of [1, 2, 7]) {
     await check(`stroom ${size}, ${JSON.stringify(control)}: dezelfde grens`, async () => {
@@ -265,10 +262,13 @@ for (const control of delimiterControls) {
     assert.equal(skipStepComment('/x', 0), -1);
     assert.equal(skipStepComment(`/${control}x`, 0), -1);
   });
-  await check(`gedeelde fixture ${JSON.stringify(control)}: scanner-string-regel (stepScanner.stripComments) vereist direct aangrenzende delimiters`, () => {
-    assert.equal(stripScannerComments(`a${spacedOpen}b`), `a${spacedOpen}b`);
-    assert.equal(stripScannerComments(`a${spacedClose}b`), 'a');
-    assert.equal(stripScannerComments(`a/*x*${control}/y*/b`), 'ab');
+  await check(`gedeelde fixture ${JSON.stringify(control)}: de scanner volgt de canonieke regel voor controle-tekens in commentaar-delimiters`, () => {
+    assert.equal(stripScannerComments(`a${spacedOpen}b`), 'ab');
+    assert.equal(stripScannerComments(`a${spacedClose}b`), 'ab');
+    assert.equal(stripScannerComments(`a/*x*${control}/y*/b`), 'ay*/b');
+    assert.equal(skipBytesQuotedOrComment(enc.encode(`a${spacedOpen}b`), 1), 1 + spacedOpen.length);
+    assert.equal(skipBytesQuotedOrComment(enc.encode(`a${spacedClose}b`), 1), 1 + spacedClose.length);
+    assert.equal(skipBytesQuotedOrComment(enc.encode(`/${control}x`), 0), -1);
   });
   await check(`gedeelde fixture ${JSON.stringify(control)}: aangrenzende delimiters strippen in beide regels gelijk`, () => {
     assert.equal(stripStepComments('a/*x*/b'), 'ab');
