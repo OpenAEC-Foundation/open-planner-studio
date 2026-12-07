@@ -8047,6 +8047,14 @@ en noem het in je rapport of PR-tekst.
       De code onder de test is in die commits gelijk: een nieuw project zonder gedragen JSON, waar de markering meteen
       stopt. Gezien in de zesde pas van ronde 3 van #1451. — S
 
+2914. **Opslaan weigert na het ongedaan maken van de minutenomzetting bij openen van een bestand met model.**
+      Open `r7sol-vreemd-lid-bij-notitie.ifc` met `TimeModel` `MINUTES-0` (vlag `ifcForeignContent` aan), laat de scan
+      klaar zijn en maak de omzetting naar minuten ongedaan (Ctrl+Z): Ctrl+S geeft `notifications.ifcForeignMergeRefused`
+      en schrijft niets. Het document staat dan weer op de opgenomen datums (`datesAsRecorded`), en die stand bewaart de
+      merge niet. Gelijk op main (`16d87002d`) en met #1540 vervolg, gemeten in een proef op beide bomen. Richting: de
+      onomgezette stand als letterlijke kalender schrijven, of het ongedaan maken van de omzetting bij een bron met
+      vreemd deel niet aanbieden. — B
+
 2915. **Een kopie die tijdens de vervanging van haar bronbestand ontstaat, krijgt haar bron niet apart bewaard.** De
       opslag van het origineel (Ctrl+S, Opslaan als, Automatisch opslaan) toetst de documenten die het bestand alleen als
       bron noemen voor het laatst na de eerste herstelronde (`stopBeforeWrite` met `securesSources`, browser vlak vóór
