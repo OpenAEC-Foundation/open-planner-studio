@@ -262,7 +262,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           await expect(report).toContainText(/(there is no planned curve|er is geen geplande curve)/);
           await expect(report).toContainText(/(the current total cost|de huidige totale kosten) \(\d[^)]*[.,]49\)/);
           await expect(report).toContainText(/(Actual \(estimate\)|Werkelijk \(schatting\))/);
-          await expect(report).toContainText(/(follows the task's work|volgt de voltooiing het werk)/);
+          await expect(report).toContainText(/(spread over time as the work is booked|in de tijd verdeeld zoals het werk geboekt staat)/);
           await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
           const costDownload = page.waitForEvent('download');
           await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
