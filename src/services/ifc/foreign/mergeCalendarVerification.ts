@@ -196,7 +196,7 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
   }
   if (!sparse && rewritesTaskTimesOrLags(source, index, cached, before, after, edit)) return undefined;
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
-  if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);
+  if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false, writtenAt);
   const changedCalendars = new Set([
     ...(edit.calendar ? [before.calendar.id, after.calendar.id] : []),
     ...edit.library?.changed.map(calendar => calendar.id) ?? [],
@@ -223,5 +223,5 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
   const projection = projectOwnedInput(source, cached, layout, index, after, { properties, spans, taskIds }, writtenAt);
   if (projection?.rows.some(row => typeof row !== 'number'
     && /^#\d+=IFC(?:TASK(?:TIME)?|LAGTIME|RELSEQUENCE)\(/.test(row.line))) return undefined;
-  return projection && placeVerifiedOwnedRows(source, cached, index, after, projection, 'calendars', false);
+  return projection && placeVerifiedOwnedRows(source, cached, index, after, projection, 'calendars', false, writtenAt);
 }
