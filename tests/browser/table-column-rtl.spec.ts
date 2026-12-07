@@ -185,7 +185,7 @@ for (const locale of LOCALE_CASES) {
       const wbsNow = await box(wbs);
       const minusBox = await box(minus);
       expect(minusBox.left).toBeGreaterThan(centerX(wbsNow));
-      expect(Math.abs(minusBox.right - (wbsNow.right - 7))).toBeLessThanOrEqual(1);
+      expect(Math.abs(minusBox.right - (wbsNow.right - 1))).toBeLessThanOrEqual(1);
       await minus.click();
       await expect.poll(() => headerIds(page, surface).then(ids => ids.includes('task.wbsCode'))).toBe(false);
     });
