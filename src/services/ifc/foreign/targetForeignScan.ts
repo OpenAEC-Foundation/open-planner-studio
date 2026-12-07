@@ -1,15 +1,16 @@
 import { scanForeign, IFC_FOREIGN_SCAN_MAX_BYTES, type ForeignScanOutcome } from './foreignScan';
 import { ForeignScanFailure, withScanWorker, type ForeignScanRunOptions } from './foreignScanRunner';
-import { driveTargetScan, scanTargetBytes, targetScanPush, type TargetModelScan, type TargetScanStep, type TargetSource } from './targetModelScan';
+import { driveTargetScan, targetScanPush, type TargetModelScan, type TargetScanStep, type TargetSource } from './targetModelScan';
+import { readWholeTarget, scanTargetBytes, settleTargetScan, trackTargetSource } from './targetModelVerdict';
 import { StepScanError, utf8BomLength, type StepIndex } from './stepScanner';
+import { stepText } from '../stepLexical';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, hasOwnOrigin } from './classify';
 import { IFC_SLOT_TABLES, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_BASELINE_SCHEDULE_SLOTS, IFC_LIVE_SCHEDULE_SLOTS, workControlSlots } from '../ifcWorkControlSlots';
 import type { SlotPositions } from '../ifcSlotSoort';
-import { OPS_LEGACY_LITERAL_APP_VERSION } from '../ifcPsets';
-import { decodeStepText } from '../stepText';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { standardStepBytes } from '../stepTextCoding';
 
 export type TargetForeignScan = TargetModelScan | 'foreign';
 export interface OwnBomVersion { readonly sha256: string; readonly byteLength: number }
@@ -25,10 +26,17 @@ function targetOf(scan: ForeignScanOutcome): TargetForeignScan {
   return C + A + V > 0 ? 'foreign' : 'no-model';
 }
 
-function planningOnly(bytes: Uint8Array): Exclude<TargetForeignScan, 'no-model'> | StepIndex {
-  const model = scanTargetBytes(bytes);
+function planningBytes(source: Uint8Array | null, ownBom = false): Uint8Array | 'unreadable' {
+  if (!source || source.length > IFC_FOREIGN_SCAN_MAX_BYTES || (utf8BomLength(source) > 0 && !ownBom)) return 'unreadable';
+  const bytes = standardStepBytes(source);
+  return bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES ? 'unreadable' : bytes;
+}
+
+async function planningOnly(source: Uint8Array): Promise<Exclude<TargetForeignScan, 'no-model'> | StepIndex> {
+  const model = await scanTargetBytes(source);
   if (model !== 'no-model') return model;
-  if (bytes.length > IFC_FOREIGN_SCAN_MAX_BYTES || utf8BomLength(bytes) > 0) return 'unreadable';
+  const bytes = planningBytes(source);
+  if (bytes === 'unreadable') return bytes;
   let index: StepIndex;
   try {
     index = scanForeignStep(bytes);
@@ -40,8 +48,8 @@ function planningOnly(bytes: Uint8Array): Exclude<TargetForeignScan, 'no-model'>
   return C + A + V > 0 ? 'foreign' : index;
 }
 
-export function scanForeignTargetBytes(bytes: Uint8Array): TargetForeignScan {
-  const scan = planningOnly(bytes);
+export async function scanForeignTargetBytes(bytes: Uint8Array): Promise<TargetForeignScan> {
+  const scan = await planningOnly(bytes);
   return typeof scan === 'string' ? scan : 'no-model';
 }
 
@@ -49,8 +57,8 @@ export type TextWriteRefusal = Exclude<TargetForeignScan, 'no-model' | 'not-ifc'
 
 type TextWriteCheck = TextWriteRefusal | ((written: string) => TextWriteRefusal | null);
 
-export function textWriteCheck(text: string): TextWriteCheck {
-  const scan = planningOnly(new TextEncoder().encode(text.replace(/^\uFEFF/, '').trimStart()));
+export async function textWriteCheck(text: string): Promise<TextWriteCheck> {
+  const scan = await planningOnly(new TextEncoder().encode(text.replace(/^\uFEFF/, '').trimStart()));
   if (scan === 'not-ifc') return () => null;
   if (typeof scan === 'string') return scan;
   return (written) => (writerKeepsEverySlot(scan, scanForeignStep(new TextEncoder().encode(written))) ? null : 'foreign');
@@ -103,20 +111,10 @@ function slotRows(index: StepIndex): { rows: SlotRow[]; keyOf: Map<number, strin
 
 const isEmpty = (token: string | undefined) => token === undefined || token === '$';
 
-function readsLiterally(index: StepIndex): boolean {
-  let opsPset = false;
-  for (let i = 0; i < index.count; i++) {
-    const app = index.application(i);
-    if (app?.identifier === 'OPS') return app.version === OPS_LEGACY_LITERAL_APP_VERSION;
-    opsPset ||= index.type(i) === 'IFCPROPERTYSET' && (index.argTokens(i)?.[2] ?? '').startsWith("'OPS_");
-  }
-  return opsPset;
-}
-
-function valueOf(row: SlotRow, key: string, text: (row: SlotRow, token: string) => string): string {
+function valueOf(row: SlotRow, key: string): string {
   const token = row.args[row.at[key]];
   if (isEmpty(token)) return '$';
-  return token!.startsWith("'") ? `'${text(row, token!)}` : token!;
+  return token!.startsWith("'") ? `'${stepText(token!)}` : token!;
 }
 
 const LIVE_SCHEDULE_NAME_SLOT = `${IFC_SLOT_TABLES.find(table => table.slots === IFC_LIVE_SCHEDULE_SLOTS)!.naam}.name`;
@@ -124,12 +122,6 @@ const EARLIER_LIVE_SCHEDULE_NAME = "'Bouwplanning v1.0";
 
 function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
   const out = slotRows(written);
-  const writtenText = (row: SlotRow, token: string) => written.tokenText(row.chunk, token);
-  const literal = readsLiterally(source);
-  const sourceText = (_row: SlotRow, token: string) => {
-    const body = token.slice(1, -1).replace(/''/g, "'");
-    return literal ? body : decodeStepText(body);
-  };
   const constants = new Map<string, Set<string>>([[LIVE_SCHEDULE_NAME_SLOT, new Set([EARLIER_LIVE_SCHEDULE_NAME])]]);
   const twins = new Map<string, SlotRow>();
   for (const row of out.rows) {
@@ -138,7 +130,7 @@ function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
     for (const slot of row.table.slots) {
       const name = `${row.table.naam}.${slot.key}`;
       const values = constants.get(name) ?? new Set<string>();
-      values.add(valueOf(row, slot.key, writtenText));
+      values.add(valueOf(row, slot.key));
       constants.set(name, values);
     }
   }
@@ -151,36 +143,18 @@ function writerKeepsEverySlot(source: StepIndex, written: StepIndex): boolean {
     const twinKey = src.keyOf.get(row.chunk);
     const twin = twinKey === undefined ? undefined : twins.get(twinKey);
     for (const slot of row.table.slots) {
-      const value = valueOf(row, slot.key, sourceText);
+      const value = valueOf(row, slot.key);
       if (value === '$') continue;
       const soort = foreign ? slot.soortVreemd ?? slot.soort : slot.soort;
       if (soort === 'verwijzing' || soort === 'afgeleid') continue;
       if (soort === 'constant') {
         if (slot.bronverwijzing || !constants.get(`${row.table.naam}.${slot.key}`)?.has(value)) return false;
-      } else if (foreign && (twin === undefined || valueOf(twin, slot.key, writtenText) !== value)) {
+      } else if (foreign && (twin === undefined || valueOf(twin, slot.key) !== value)) {
         return false;
       }
     }
   }
   return true;
-}
-
-async function readWhole(source: Pick<TargetSource, 'next' | 'seek'>): Promise<Uint8Array | null> {
-  await source.seek(0);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const chunk = await source.next();
-    if (chunk === null) break;
-    size += chunk.length;
-    if (size > IFC_FOREIGN_SCAN_MAX_BYTES) return null;
-    chunks.push(chunk);
-  }
-  if (chunks.length === 1) return chunks[0];
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
-  return bytes;
 }
 
 async function scanSource(
@@ -189,11 +163,14 @@ async function scanSource(
   classify: (bytes: Uint8Array) => Promise<ForeignScanOutcome> | ForeignScanOutcome,
   ownBomVersion: OwnBomVersion | null | undefined,
 ): Promise<TargetForeignScan> {
-  const model = await driveTargetScan(source, push);
+  const tracked = trackTargetSource(source);
+  let whole: Promise<Uint8Array | null> | undefined;
+  const read = () => (whole ??= readWholeTarget(tracked));
+  const model = await settleTargetScan(await driveTargetScan(tracked, push), read);
   if (model !== 'no-model') return model;
-  const bytes = await readWhole(source);
-  if (!bytes || (utf8BomLength(bytes) > 0 && !(await isOwnBomVersion(bytes, ownBomVersion)))) return 'unreadable';
-  return targetOf(await classify(bytes));
+  const all = await read();
+  const bytes = planningBytes(all, !!all && utf8BomLength(all) > 0 && await isOwnBomVersion(all, ownBomVersion));
+  return bytes === 'unreadable' ? bytes : targetOf(await classify(bytes));
 }
 
 const NO_BYTES: Pick<TargetSource, 'next' | 'seek'> = { next: async () => null, seek: async () => {} };

@@ -62,7 +62,7 @@ function taskRecord(index: StepIndex, chunk: number, row: string): StepRecordRew
 
 function writtenAsProperty(index: StepIndex, part: number, written: readonly string[] | undefined, name: string, value: string): boolean {
   return !!written && index.type(part) === 'IFCPROPERTYSINGLEVALUE' && written.length === 4
-    && written[0].startsWith("'") && indexedIfcSlotText(written[0], index.entityLiteralQuotes(part)) === name
+    && written[0].startsWith("'") && indexedIfcSlotText(written[0]) === name
     && written[1] === '$' && written[2] === value && written[3] === '$';
 }
 

@@ -612,7 +612,9 @@ van zo'n taak nog niet in (`knownbugs.md` 114). Toets: `check-ifc-lopend-100.ts`
 De 17 tags v2026.2.0 t/m v2026.7.12 (ook `2026.7.12`) schreven projectnaam, auteur en bedrijf onbeschermd in
 FILE_NAME, steeds met hetzelfde LF/IFC4X3-sjabloon. Vanaf v2026.7.13 is de writer gerepareerd. Eén kleine herkenning
 in `src/services/ifc/oldOwnHeader.ts` bedient de C/A/V-scan, de doelcontrole en het begin van de datasectie voor de
-lezer. De vaste kop tot en met DATA moet letterlijk kloppen, inclusief datumvorm en de vaste OPS-velden.
+lezer. De vaste kop tot en met DATA moet letterlijk kloppen, inclusief datumvorm en de vaste OPS-velden. Alleen het
+regeleinde is vrij: elk LF van het sjabloon mag in het bestand ook CRLF zijn, per regel (ronde 3 van de review van
+#1451). Zo krijgt een oud bestand dat via Windows of git CRLF kreeg op elke route dezelfde uitkomst als met LF.
 
 Bij een strenge scanfout maskeert de scan uitsluitend de drie vrije velden op een even lange zelfstandige kopie.
 De echte bytes en alle posities blijven staan; de DATA-sectie wordt streng ingedeeld. De lezer en de doelcontrole
@@ -626,9 +628,129 @@ velden of kopregels worden niet herkend. Alle drie gebruikers delen de bytegrens
 FILE_NAME, inclusief vaste stukken, exclusief de volgende FILE_SCHEMA/ENDSEC/DATA-regels. Daarboven volgt main,
 zonder maskering of grensverplaatsing. Mogelijke entiteitsbeginnen (`#` + woord-id + ASCII-witruimte + `=`),
 commentaarmarkeringen en quote/veldgrenzen (ook met witruimte) behouden eveneens de gewone main-route. De oude ruimere herkenning met `OPS_PREFIX_MAX` in de doelcontrole is verwijderd:
-kapotte huidige IFC4X3_ADD2-koppen, CRLF en afwijkende velden weigeren daar voortaan als 'unreadable'. Regeleinden
-in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
+kapotte huidige IFC4X3_ADD2-koppen en afwijkende velden weigeren daar voortaan als 'unreadable'. CRLF in plaats van LF
+na een vaste kopregel telt als hetzelfde sjabloon. Regeleinden in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
 (knownbug 1061). De lexer, parseSTEP en de overige leesregels zijn hiervoor niet veranderd.
+
+## Tekstcodering per bestand
+
+Eigenaarsbesluit 5 (5 december 2026): één regel per bestand, niet per record.
+
+1. **Puur OPS 0.1:** tekst leest letterlijk, precies zoals main. Opslaan verandert geen tekst; openen, hernoemen,
+   opslaan en heropenen houden elke tekst gelijk.
+2. **OPS 0.2 of een ander programma:** lezen volgens de IFC-norm (ISO 10303-21).
+3. **Gemengd** (0.1-inhoud die ook door een ander programma ging): lezen volgens de norm, met een zichtbare melding
+   die elke tekst noemt waarvan de letterlijke en de normlezing verschillen (record, veld, beide lezingen). De melding
+   gaat door het ene meldingenkanaal (`notifications.ifcTextReadings`); MCP noemt dezelfde teksten in de `notice` van
+   `planner_import_schedule`, de headless kern en de HTTP-API geven `OPS_01_TEXT_AMBIGUOUS` in `openWarnings`.
+
+**Bewijs uit git.** De writer schreef van de eerste release (`7eac06470`, 12 februari 2026) tot `283f5de52`
+(28 september 2026) tekst letterlijk: `'` als `''`, een backslash als zichzelf, niet-ASCII rauw, met
+`IFCAPPLICATION(#n,'0.1','Open Planner Studio','OPS')`. Vanaf `283f5de52` codeert hij volgens de norm en schrijft hij
+`'0.2'` (`OPS_APP_VERSION`). De FILE_NAME-staart `'Open Planner Studio 0.1','Open Planner Studio','');` schreef elke
+versie, ook de huidige; ze bewijst alleen dat OPS de kop schreef, niet welke codering. Een kop die een ander programma
+opnieuw schreef, heeft die staart niet meer.
+
+**De indeling** (`stepTextCoding` in `src/services/ifc/stepTextCoding.ts`, één keer per bestand; de lezer, de bytes-route,
+de terugval en de doelcontrole gebruiken dezelfde uitkomst):
+
+1. Zoek elk record `#n=IFCAPPLICATION(`. Heeft geen ervan versie `'0.1'` met identificatie `'OPS'`: `standaard`.
+2. Een kop telt als OPS 0.1-kop als de FILE_NAME-staart vóór de eerste applicatie staat. Vanaf daar (zonder die staart
+   vanaf het begin) lexen we het bestand twee keer: met de normgrenzen en met de letterlijke grenzen. Een applicatie telt
+   als ze in een van beide lezingen code is (niet in een string of commentaar). Telt geen 0.1-applicatie: `standaard`.
+3. `ops-0.1` als er een OPS 0.1-kop is, precies één applicatie telt (de 0.1) en de letterlijke lezing geen type uit het
+   gebouwmodel (`IFC_BUILDING_MODEL_TYPES`) als code ziet. Anders `gemengd`.
+
+4. Met de flag draait de bytes-route daarna de vreemd-deelscan op de omgezette bytes (`standardStepBytes`). OPS 0.1
+   schreef nooit een record van een ander programma; ziet de scan een vreemd deel (C, A of V), dan is het bestand niet
+   puur en wordt het `gemengd` (`foreignSourceTextCoding`): de lezer leest volgens de norm en meldt de afwijkende
+   teksten, en de merge en de verliescontrole lezen de bron en hun uitvoer zo ook. Weigert die scan, dan weigert openen
+   getypeerd (terugval `scanner`).
+
+Een puur 0.1-bestand zonder vreemd deel krijgt met de flag een `ifcSource` zonder vreemd deel, zoals op main (scan op
+de oorspronkelijke bytes); de lezer leest het letterlijk, en opslaan gaat door de gewone writer. Weigert alleen die
+scan op de oorspronkelijke bytes, of ziet hij er een vreemd deel waar de omgezette bytes er geen hebben, dan opent het
+zonder bron via de gewone lezer (terugval `ops-0.1`). Zonder flag is er geen scan en opent elk 0.1-bestand zoals op
+main: letterlijk.
+
+**Gebouwmodel in het hele bestand.** Ook als de lezer letterlijk leest, toetst `readIFC` het hele bestand met de
+normgrammatica op een type uit het gebouwmodel (`stepFileGrammar(...).model`), dus ook een tweede DATA-sectie en een
+record met commentaar tussen `=` en het type. Zonder flag weigert zo'n bestand als op main (`IfcParseError`
+`building-model`); de indeling slaat commentaar en spaties rond `=` over (`skipGap`).
+
+**Tekstgrenzen.** Een tekst die op `\S\` eindigt (`'C:\S\'`) sluit in de norm niet bij het aanhalingsteken: de
+norm leest `\S\'` als escape en slikt zo de volgende records in. Leest de lezer een bestand niet letterlijk (dus
+`standaard` of `gemengd`) en faalt de normgrammatica, dan probeert hij de stringgrenzen van de letterlijke lezing
+(`literalBoundaryText`) en decodeert hij de tekst daarbinnen volgens de norm. Een herkende oude OPS-kop
+(`recognizeOldOwnHeader`, met bijvoorbeeld `O'Neil` onontsnapt in FILE_NAME, zoals OPS 0.1 schreef) telt daarbij als
+geldig: de grammatica toetst een kopie van gelijke lengte waarin de vrije kopvelden vervangen zijn
+(`withoutOldOwnHeaderFields`). Geeft dat een geldig bestand, dan leest de lezer die kopie; de melding noemt elke tekst
+waarvan de grens verschuift met een eigen regel (`notifications.ifcTextReadingBoundaryLine`; de kern en MCP zetten er
+`(boundary)` bij), ook in een `standaard`-bestand. Geeft geen van beide lezingen volledige recordgrenzen terwijl ze
+verschillen, dan weigert openen (`IfcParseError` `onduidelijke-tekstgrenzen`): nooit een gedeeltelijke planning.
+Met de flag scant de bytes-route een kopie van gelijke lengte waarin de backslashes van zulke teksten vervangen zijn
+(`literalBoundaryScanBytes`, voor elk bestand dat niet letterlijk leest; een puur 0.1-bestand opent zonder bron, zoals
+op main). De index houdt de oorspronkelijke bytes en leest de argumenten van zo'n record met de letterlijke grens, en
+`ifcSource.bytes` blijft de oorspronkelijke bytes, zodat de vingerafdruk en de controle bij het vervangen van het eigen
+bestand kloppen. Een ongewijzigde tekst gaat byte-gelijk mee. Schrijft de merge zo'n tekst ongewijzigd terug in een
+uitvoer die zelf `standaard` is (de 0.1-applicatie werd 0.2), dan herstellen de scan van de uitvoer en het heropenen
+dezelfde grens, omdat het herstel niet aan `gemengd` hangt.
+
+**Twijfelgevallen, elk als geval in `check-ifc-tekstcodering.ts`:**
+
+- Een record van een ander programma zonder eigen `IFCAPPLICATION` (bijv. een pset van Bonsai) laat de indeling zelf
+  `ops-0.1`: zonder scan is het in het bestand niet te onderscheiden van een eigen record. Met de flag ziet de scan het
+  als vreemd deel en wordt het bestand `gemengd`; zonder flag leest het letterlijk, zoals main.
+- Een `IFCAPPLICATION` die alleen in commentaar of in een tekst staat, telt niet.
+- Een `IFCAPPLICATION` die alleen in de letterlijke lezing code is (achter `'C:\S\'`, dat in de norm de string niet
+  sluit), telt wel: `gemengd`.
+- Een tweede 0.1-applicatie, een 0.2-applicatie naast de 0.1, of een applicatie van een ander programma: `gemengd`.
+- Een kop zonder de staart (door een ander programma opnieuw geschreven, of kapot): `gemengd`.
+- Een wand die alleen de letterlijke lezing als code ziet: `gemengd`; de normlezing ziet hem in een string.
+- Na opslaan met de flag en een merge van een gemengd bestand meldt heropenen dezelfde teksten opnieuw, zolang het
+  vreemde deel ze draagt.
+
+**Gevolgen naast main.** Een 0.1-bestand met een vreemd deel (de twee oude woongebouw-voorbeelden, C 6 en V 7) opent
+met de flag als `gemengd`: volgens de norm, met de melding, en de bytes-route bewaart het vreemde deel zoals eerder.
+Schreef zo'n bestand JSON met `\"` of `\\` letterlijk (`fixtures/h7-kalender-oude-writer.ifc` met een wand: de
+`LibraryOrigin` van de kalender), dan leest die JSON volgens de norm niet: openen meldt hem (`OPS_JSON_UNREADABLE`) en
+de planning gebruikt hem niet. Opslaan neemt hem ongewijzigd mee (besluit van de orchestrator, 2026-12-05: een weigering
+is geen oplossing en niets mag stil veranderen): de lezer bewaart per onleesbare waarde haar eigen record
+(`ifcUnreadableJson[].values`: eigenaars als `ifcObjectSeed`, pset, naam, de ruwe argumenten en de namen die in de
+bron-pset erna kwamen). Dat is een documentveld, en zowel de gewone writer als de merge schrijft het record byte-gelijk
+terug aan de pset met die naam van dezelfde eigenaar, op de plek uit de bron (`writeCarriedJson` in `ifcWriter.ts`).
+Een eigenaar vindt de lezer via een directe pset-verwijzing en via een `IFCPROPERTYSETDEFINITIONSET`
+(`propertySets(...).wrapped`, dezelfde index die `OPS_ProjectSettings` gebruikt). Maakte de lezer het gegeven bij
+openen opnieuw uit een terugval (bijv. de activiteitscodes uit het IFC-sjabloon, met vaste ids uit de namen), dan
+onthoudt het document wat de writer toen zelf zou schrijven (`regenerated`). Schrijft de writer bij opslaan precies
+dat, dan staat het origineel op die plek: een losse bewerking verandert het niet. Schrijft hij iets anders (de planner
+wijzigde het gegeven), dan geldt zijn waarde en vervalt het record. Uitzondering: de property `structure` van
+`OPS_StructureMeta` draagt de activiteitscodes en de eigen velden samen. Daar vergelijkt de writer per lid van het
+JSON-object (`memberwiseCarriedArgs`): een lid dat de planner niet veranderde, blijft byte-gelijk uit het origineel, een
+veranderd lid komt van de writer. Lezer en writer delen de leden op dezelfde manier (`stepJsonMembers`): verankerd op
+de bekende sleutels van `structure` (`activityCodeTypes`, `customFieldDefs`), elk lid met de lezing die het begrenst,
+letterlijk (0.1) of volgens de norm. Zo blijft een record met een 0.1-lid dat op een backslash eindigt, naast een
+STEP-gecodeerd lid (een veld `Quote "field"`, een backslash, een apostrof of niet-ASCII), per lid te splitsen. Alleen
+een lid dat de normlezing begrenst, is voor de lezer leesbaar. Begrenst geen lezing de leden eenduidig (bijv. een
+onbekend lid), dan blijft het origineel byte-gelijk staan en schrijft de writer de structuur van de planner als tweede
+property `structure` erna in dezelfde pset: alleen als die van het origineel afwijkt, of als het bestand er al een had.
+De lezer neemt de laatste leesbare; de verliescontrole van de merge staat die toevoeging toe als codes of velden
+veranderden en elk bronlid er nog staat. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en
+gemeld); de lezer leest de leesbare leden ervan apart (`structureMembers`) en haalt alleen een onleesbaar lid uit het
+IFC-sjabloon. Een nieuw eigen veld laat zo de codes, hun omschrijving en kleur staan. Na een geslaagde opslag naar IFC laat het document
+de vervallen records los (`survivingUnreadableJson`, in `commitSavedDocument`; geen undo-stap), zodat het wissen van
+de vervanging het oude record niet terugbrengt. `ifcUnreadableJson` heeft snapshotrol `data`: maakt de planner de
+vervanging daarna ongedaan, dan komt ook de gedragen waarde terug, en opnieuw brengt de markering terug. Elke opslag
+schrijft zo het origineel of de vervanging, nooit geen van beide. Blijft de bron van de merge na die opslag dezelfde (Opslaan als via
+een download in de browser: het document houdt zijn eigen bestand en `ifcSource`), dan houdt het document de vervangen
+waarde als markering (`superseded`): de writer schrijft haar niet, en de verliescontrole van de merge verklaart het
+ontbreken van haar records in de bron daarmee (`replacedCarriedRecord`). Bij een gewijzigde ledenlijst van een pset
+telt alleen een lid dat echt uit de uitvoer verdween: elk verdwenen lid moet een vervangen waarde van dezelfde
+eigenaar zijn; de andere leden van de pset gaan gewoon door de controle. Vervangt een opslag de bron, dan vallen de
+markeringen weg. De controle na een merge verwacht ook alleen die overblijvende records. Heropenen meldt dezelfde waarde opnieuw. De IFCX-writer kan geen STEP-record dragen en
+weigert zolang zo'n waarde er is (`step-only` in `saveKeyPlaces.ts`). Zonder flag opent het als op main. `readIFC` toetst alleen JSON-waarden die de normdecodering veranderde (hun ruwe tekst had een
+backslash); een waarde zonder backslash leest in beide lezingen gelijk, dus een bestand zonder backslash kost die toets
+niets.
 
 ## Herstel bij openen: alleen de getoonde planning
 

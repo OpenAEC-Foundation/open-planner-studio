@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   const listRefs = (value: StepValue) => new Set(placeTriggers(value).lists.flat());
   const valueAt = (index: StepIndex, bytes: Uint8Array, id: number) => {
     const chunk = index.chunkOf(String(id));
-    return chunk < 0 ? undefined : entityValue(bytes, index.entityStart(chunk), index.end(chunk), index.literalQuotes);
+    return chunk < 0 ? undefined : entityValue(bytes, index.entityStart(chunk), index.end(chunk));
   };
 
   async function conditions(at: string, source: Uint8Array, out: Uint8Array, changes: readonly ForeignChange[], store: Store,
@@ -545,8 +545,8 @@ async function main(): Promise<void> {
     "reeks 804d, stap 3": [
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 1 na de bewerking: #8608 → #101",
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 4 na de bewerking: (#104) → (#100)",
-      "niet-eenduidig #102: IFCRELASSIGNSTOCONTROL #102: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8558) als een ander stuk van de bron",
-      "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8558) als een ander stuk van de bron",
+      "niet-eenduidig #102: IFCRELASSIGNSTOCONTROL #102: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
+      "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
     ],
     "reeks 804d, stap 5": [
       "planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: \"hours\" → \"days\"",

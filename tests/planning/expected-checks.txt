@@ -200,7 +200,9 @@ check-ifc-foreign-gemengde-relaties.ts matrix
 check-ifc-foreign-grens.ts los
 check-ifc-foreign-groot.ts los
 check-ifc-foreign-herleestoets.ts matrix
+check-ifc-foreign-historie-matrix.ts los
 check-ifc-foreign-hulp-identiteit.ts matrix
+check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-klok.ts matrix
 check-ifc-foreign-merge-telling.ts los
 check-ifc-foreign-ongebruikte-sleutels.ts matrix
@@ -211,6 +213,8 @@ check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts matrix
 check-ifc-foreign-regel-c.ts matrix
 check-ifc-foreign-relaties.ts matrix
+check-ifc-foreign-resources-emitter.ts los
+check-ifc-foreign-resources.ts matrix
 check-ifc-foreign-slotplaats.ts matrix
 check-ifc-foreign-strikt.ts matrix
 check-ifc-foreign-taaknaam.ts matrix
@@ -222,6 +226,8 @@ check-ifc-foreign-telling-vooraf.ts matrix
 check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix
+check-ifc-gedragen-json-gericht.ts matrix
+check-ifc-gedragen-json-immer-productie.ts matrix
 check-ifc-globalid.ts matrix
 check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix
@@ -232,6 +238,7 @@ check-ifc-literaltimes-behoud.ts matrix
 check-ifc-lopend-100.ts matrix
 check-ifc-nesting-index.ts matrix
 check-ifc-opening-repairs.ts matrix
+check-ifc-ops-json.ts matrix
 check-ifc-own-file-replace.ts matrix
 check-ifc-prepared-write.ts matrix
 check-ifc-projectdatum-corpus.ts los
@@ -249,7 +256,11 @@ check-ifc-slotsoorten.ts matrix
 check-ifc-source-slot-write.ts matrix
 check-ifc-source-slots.ts matrix
 check-ifc-step-encoding.ts matrix
+check-ifc-structuur-leden.ts matrix
+check-ifc-structuur-namen.ts matrix
 check-ifc-target-model-scan.ts matrix
+check-ifc-tekstcodering-grammatica.ts matrix
+check-ifc-tekstcodering.ts matrix
 check-ifc-urenperdag-blokken.ts matrix
 check-ifc-urenperdag-corpus.ts los
 check-ifc-werktijd-per-dag.ts matrix
@@ -442,6 +453,7 @@ check-resource-load-reasons.ts matrix
 check-resource-load-reuse.ts matrix
 check-resource-load-splits.ts matrix
 check-resource-type-view.ts matrix
+check-resource-volgorde-breed.ts los
 check-resource-volgorde.ts matrix
 check-restduur-dagdelen.ts matrix
 check-resttempo.ts matrix
