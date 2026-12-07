@@ -643,15 +643,16 @@ for (const escaped of [false, true]) {
   });
 }
 
-for (const [owners, label, full] of [['#30', 'alleen een wand', true], ['#104,#30', 'ook een taak', false]] as const) {
+for (const [owners, label] of [['#30', 'alleen een wand'], ['#104,#30', 'ook een taak']] as const) {
   await check(`taaktypemetadata van ${label} bij een gedeelde GlobalId`, async () => {
     const source = encode(atStart(duplicate, wallTaskTypes(owners)));
     const { store } = await openInStore(source, 'wand-taaktypen.ifc', both);
     const unchanged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
     assert.deepEqual(unchanged.bytes, source);
     editTask(store, 'Stucwerk');
-    if (full) await assertFullSave(store, label);
-    else await assertPlanningApart(store, label, '#104, #108');
+    const { bytes } = await assertFullSave(store, label);
+    const pset = wallTaskTypes(owners).split('\n');
+    assert.deepEqual(pset.map(line => new TextDecoder().decode(bytes).split('\n').filter(out => out === line).length), [1, 1, 1]);
   });
 }
 
