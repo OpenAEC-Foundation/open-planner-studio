@@ -608,6 +608,8 @@ test('F4a: splitsen en stukslepen bij dagzoom volgen de werkdag van de taakkalen
     s.setProject({ schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} } });
     s.setZoom(1000);
   });
+  await expect.poll(() => page.evaluate(() =>
+    window.__OPS__!.gantt.dateX('2026-06-03')! - window.__OPS__!.gantt.dateX('2026-06-02')!)).toBe(1000);
   await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     s.setScroll(s.view.scrollX + window.__OPS__!.gantt.dateX('2026-06-02')! - 100, 0);
