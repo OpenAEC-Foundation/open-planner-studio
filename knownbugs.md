@@ -5281,7 +5281,9 @@ en noem het in je rapport of PR-tekst.
      `tests/planning/fixtures/projectnaam-in-settings/` met een externe pset aan het project: de tekstlezer neemt de
      projectnaam uit `IfcProject`, de bytes-route uit `OPS_ProjectSettings`; (3) dezelfde woning met de naam gelijk en
      een andere `ProjectDescription` in `OPS_ProjectSettings`; (4) het voorbeeld met een tweede `OPS_ProjectSettings` aan
-     een vreemde pset: de tekstlezer leest haar `CreatedAt`, de bytes-lezer niet. De HTTP-API gebruikt alleen de
+     een vreemde pset: de tekstlezer leest haar `CreatedAt`, de bytes-lezer niet; (5) een registerpset van het project of het
+     live-schema aan een ander object, of een tweede met dezelfde naam (blokkerende PR F): de bytes-lezer leest alleen de
+     pset die `readRegisterPset` kiest, de tekstlezer elke pset met die naam. De HTTP-API gebruikt alleen de
      tekstroute, dus daar speelt dit niet; een latere terugval naar de bytes-route in de API moet er wel rekening mee
      houden. Richting: de lezing van de bytes-route en de tekstlezer voor bestanden met vreemde inhoud gelijktrekken.
      Review van #1184 ronde 4, 5 en 6 (GPT-6.2-Sol, xhigh). — B

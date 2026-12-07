@@ -681,3 +681,69 @@ export const OWN_PSET_PROPERTY_NAMES: Readonly<Record<string, readonly string[]>
 export const ACTIVITY_CODE_ID_SUFFIX = ' #id';
 
 export const OWN_TEMPLATE_NAMES: readonly string[] = [PSET.CustomFields, PSET.ActivityCodes];
+
+export type PsetOwnerKind = 'project' | 'schedule' | 'calendar' | 'resource' | 'task';
+
+export const PSET_OWNER_KIND: { readonly [K in keyof typeof PSET]: PsetOwnerKind } = {
+  TaskIdentity: 'task',
+  Constraints: 'task',
+  ExternalLink: 'task',
+  Hammock: 'task',
+  Milestone: 'task',
+  Leveling: 'task',
+  TaskNotes: 'task',
+  TaskAppearance: 'task',
+  Analysis: 'task',
+  Splits: 'task',
+  Manual: 'task',
+  Resume: 'task',
+  Window: 'task',
+  DurationWalks: 'task',
+  Contours: 'task',
+  MspTaskType: 'task',
+  WorkRule: 'task',
+  P6Progress: 'task',
+  Summary: 'task',
+  ProjectSettings: 'project',
+  StructureMeta: 'project',
+  TaskTypes: 'project',
+  CustomFields: 'task',
+  ActivityCodes: 'task',
+  Resource: 'resource',
+  Assignments: 'task',
+  Timephased: 'task',
+  Baselines: 'schedule',
+  SchedulingOptions: 'schedule',
+  SchedulingProfile: 'schedule',
+  ImportProvenance: 'schedule',
+  XerSourceArchive: 'project',
+  XerDocument: 'project',
+  RecoveryForeignSource: 'project',
+  Sequences: 'schedule',
+  Calendar: 'calendar',
+  Library: 'project',
+  Project: 'project',
+};
+
+export const PSET_OWNER_KIND_BY_NAME: ReadonlyMap<string, PsetOwnerKind> = new Map(
+  (Object.keys(PSET) as (keyof typeof PSET)[]).map(key => [PSET[key], PSET_OWNER_KIND[key]]),
+);
+
+export const ONE_PSET_PER_OWNER_KINDS: ReadonlySet<PsetOwnerKind> = new Set<PsetOwnerKind>(['project', 'schedule']);
+
+export function isOnePerOwnerPset(name: string): boolean {
+  const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+  return kind !== undefined && ONE_PSET_PER_OWNER_KINDS.has(kind);
+}
+
+export type OnePerOwnerKind = 'project' | 'schedule';
+
+export function registerPsetOwner<T>(name: string, owners: { readonly [K in OnePerOwnerKind]: () => T | undefined }): T | undefined {
+  const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+  return kind !== undefined && ONE_PSET_PER_OWNER_KINDS.has(kind) ? owners[kind as OnePerOwnerKind]() : undefined;
+}
+
+export function readRegisterPset<P>(psetsInFileOrder: Iterable<P>, relatedToOwner: (pset: P) => boolean): P | undefined {
+  for (const pset of psetsInFileOrder) if (relatedToOwner(pset)) return pset;
+  return undefined;
+}

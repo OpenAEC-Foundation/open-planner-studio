@@ -236,6 +236,18 @@ Besluiten van het register en de descriptors per taak: `docs/adr/0420-ifc-eigen-
 `0421-ifc-eigen-taakpset-alleen-als-hij-iets-zegt.md`, `0422-ifc-eigen-taakpset-lezen.md` en
 `0423-ifc-waarden-in-een-eigen-property.md`.
 
+Elke registerpset heeft één soort eigenaar (`PSET_OWNER_KIND` in `ifcPsets.ts`: project, live-schema, kalender,
+resource of taak), de soort waar de writer hem met een eigen relatie op zet. De indeling (`classify.ts`) noemt een
+`IfcRelDefinesByProperties` alleen R met precies één related van die soort; een registerpset aan een ander object is
+vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Voor project en live-schema leest de lezer
+per naam één pset: `readRegisterPset` kiest de eerste in bestandsvolgorde die aan het eerste `IfcProject` of het eerste
+live-schema hangt; `selectPlanning` (`registerPsets`) en de lezer (`registerPsetsRead`) gebruiken die ene functie, de
+lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit leest hij zoals main). Wijst een
+niet-R-stuk de gekozen pset aan, dan is hij vast (`pinnedPsets`): P, de merge houdt `#id` en GlobalId
+(`OWNER_PSET_KEYS` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`) en laat de eigen relatie van de writer vallen als
+de bron er geen had (`carriedPinnedRels`, ook in controle (c)). Proeven: de blokken "anders gerelateerde registerpset" in
+`check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
+
 ### Losse services direct in `src/services/`
 
 Besluiten: `docs/adr/0760-fetch-met-een-tijdslimiet.md` (`fetchWithTimeout.ts`),
@@ -872,7 +884,8 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
 de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
-`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
+`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit, en op de bytes-route
+alleen de eerste zo'n set (`readRegisterPset`, zie *Het register van de eigen psets*). Op de bytes-route winnen
 `Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge
 (`projectSettingsChoice`): de merge-writer schrijft naast `Author`/`Organization` altijd `ProjectDataInSettings` =
 `IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder

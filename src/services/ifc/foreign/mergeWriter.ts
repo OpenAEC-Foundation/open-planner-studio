@@ -40,13 +40,14 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
+import { OWNER_PSET_KEYS_BY_NAME, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
+import { ACTIVITY_CODE_ID_SUFFIX, ONE_PSET_PER_OWNER_KINDS, OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerKind } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { classify, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -299,6 +300,7 @@ interface MergeIdPlan {
   readonly carriedHistories?: readonly number[];
   readonly historyChain?: readonly number[];
   readonly sharedChain?: ReadonlySet<number>;
+  readonly pinnedPsets: ReadonlyMap<number, { readonly psetKey: string; readonly relKey: string; readonly ownRel: boolean }>;
 }
 
 function recordsChange(args: readonly string[]): boolean {
@@ -327,6 +329,23 @@ function highestHashNumber(bytes: Uint8Array, start: number, end: number): numbe
     if (v <= MAX_STEP_ID && v > max) max = v;
   }
   return max;
+}
+
+const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
+
+function carriedPinnedRels(idMap: ReadonlyMap<string, number>, pinnedPsets: MergeIdPlan['pinnedPsets']): Set<number> {
+  const out = new Set<number>();
+  for (const [id, pinned] of pinnedPsets) {
+    if (pinned.ownRel || idMap.get(pinned.psetKey) !== id) continue;
+    const rel = idMap.get(pinned.relKey);
+    if (rel !== undefined) out.add(rel);
+  }
+  return out;
+}
+
+function isOwnerOfKind(type: string, kind: PsetOwnerKind): boolean {
+  return kind === 'task' ? type === 'IFCTASK' : kind === 'calendar' ? type === 'IFCWORKCALENDAR'
+    : kind === 'resource' ? RESOURCE_TYPES.has(type) : false;
 }
 
 function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean {
@@ -430,6 +449,23 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     if (!index.isEntity(i)) continue;
     if (inD[i]) reserved.add(sid(i));
   }
+  const pinnedPsets = new Map<number, { psetKey: string; relKey: string; ownRel: boolean }>();
+  const pinnedPsetGuids = new Map<string, string>();
+  for (let i = 0; i < n; i++) {
+    if (!isP(i) || !index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET') continue;
+    const keys = OWNER_PSET_KEYS_BY_NAME.get(index.name(i) ?? '');
+    if (!keys) continue;
+    let foreignRel = false;
+    let ownRel = false;
+    for (let k = index.inStart(i); k < index.inEnd(i); k++) {
+      if (isP(index.inSource(k))) ownRel = true; else foreignRel = true;
+    }
+    if (!foreignRel) continue;
+    keep.set(keys.pset, sid(i));
+    pinnedPsets.set(sid(i), { psetKey: keys.pset, relKey: keys.rel, ownRel });
+    const guid = index.decodedGlobalId(i);
+    if (guid) pinnedPsetGuids.set(keys.guid, guid);
+  }
   // Ook een vast id buiten D (het project als het P is) mag de reeks niet uitgeven.
   for (const id of keep.values()) reserved.add(id);
   if (appSourceId !== undefined) reserved.add(appSourceId);
@@ -493,12 +529,13 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   const sourceTaskGlobalIds = sharedSourceTaskGlobalIds(index, stepIds);
   const plan: WriterMergeIds = {
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
+    ...(pinnedPsetGuids.size > 0 ? { pinnedPsetGuids } : {}),
     ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
     ...(carriedHistories.length > 0 ? { projectPartyInSettings: true } : {}),
   };
-  return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}),
+  return { plan, keep, bySource, reserved, baselineHeads, projects, pinnedPsets, ...(appDuplicate ? { appDuplicate } : {}),
     ...(carriedHistories.length > 0 ? { carriedHistories, historyChain, sharedChain } : {}) };
 }
 
@@ -974,9 +1011,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const pset = index.refAt(r, 5);
       if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET') continue;
       const name = index.name(pset) ?? '';
-      // Alleen bij een pset van het register is een gemengde pset mogelijk.
-      if (!REGISTER_PSET_NAMES.has(name)) continue;
-      for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)))) {
+      const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+      if (kind === undefined || ONE_PSET_PER_OWNER_KINDS.has(kind)) continue;
+      for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind))) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
         const want = sourceProps(index, pset);
         if (!own || own.rels.some(rel => refList(rel.args[4]).length !== 1) || !sameProps(own.props, want)) {
@@ -987,6 +1024,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         for (const p of own.propLines) p.drop = true;
         for (const rel of own.rels) rel.drop = true;
       }
+    }
+
+    for (const relId of carriedPinnedRels(written.idMap, ids.pinnedPsets)) {
+      const rel = byId.get(relId);
+      if (rel) rel.drop = true;
     }
 
     // ── 6. Vreemde leden aan de eigen pset of template hangen ──
@@ -1150,7 +1192,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     throw new MergeNeedsPhase2Error(cases);
   }
   // Een vast id: een domeinobject uit `stepIds`, of de kop van een eigen baseline (`baselineHeads`).
-  const fixedIds = new Set<number>([...bySource.keys(), ...baselineHeads.values()]);
+  const fixedIds = new Set<number>([...bySource.keys(), ...baselineHeads.values(), ...ids.pinnedPsets.keys()]);
   for (const id of rule.gone) {
     if (emitted.has(id)) caseAt('uitvoer-controle', index.chunkOf(String(id)), `#${id} is volgens de planning verwijderd, maar de writer schrijft het`);
   }
@@ -1655,8 +1697,9 @@ function ownOutputProblem(bytes: Uint8Array, out: StepIndex, outCls: Classificat
   const domainGuids = withOrphanRowGuids(input, own.sourceRowGuid).ifcGlobalIds ?? {};
   const reread = withOrphanRowGuids(parsed, id => domainGuids[ifcObjectSeed('task', id)]);
   const formPlan = sourceFormPlan(ids.plan, parsed, parsed, out, own.stepIds);
-  const rewritten = writeIfcMergeLines(reread, { ...formPlan, rawOrphanTaskGuids: own.rawOrphanTaskGuids }, own.writtenAt).lines
-    .map(text => parseOutLine(text)).filter((l): l is OutLine => l !== undefined);
+  const rewrite = writeIfcMergeLines(reread, { ...formPlan, rawOrphanTaskGuids: own.rawOrphanTaskGuids }, own.writtenAt);
+  const carried = carriedPinnedRels(rewrite.idMap, ids.pinnedPsets);
+  const rewritten = rewrite.lines.map(text => parseOutLine(text)).filter((l): l is OutLine => l !== undefined && !carried.has(l.id));
   return restoredOwnGroupDifference(output, linesView(rewritten, output.typeOf), own)?.detail;
 }
 

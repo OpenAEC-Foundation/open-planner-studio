@@ -112,6 +112,12 @@ code = {f: open(f, encoding='utf-8').read() for f in glob.glob(os.path.join(SRC,
 REG = set()
 for f in ('ifcPsets.ts', 'ifcWriter.ts'):
     REG |= set(re.findall(r"'(OPS_[A-Za-z0-9]+)'", code[os.path.join(SRC, f)]))
+PSETS_TS = code[os.path.join(SRC, 'ifcPsets.ts')]
+def ts_block(start):
+    at = PSETS_TS.index(start)
+    return PSETS_TS[at:PSETS_TS.index('\n}', at)]
+PSET_NAME = dict(re.findall(r"^  (\w+): '(OPS_\w+)',$", ts_block('export const PSET = {'), re.M))
+OWNER_KIND = {PSET_NAME[k]: v for k, v in re.findall(r"^  (\w+): '(project|schedule|calendar|resource|task)',$", ts_block('export const PSET_OWNER_KIND'), re.M)}
 KNOWN = set()
 for c in code.values(): KNOWN |= set(re.findall(r"'([A-Za-z][A-Za-z0-9_]*)'", c))
 # v8: psets met sleutels uit de data. Een property is alleen eigen als de lezer haar gebruikt (ontwerp v8 §4.2):
@@ -157,10 +163,21 @@ plans = {min(allplans, key=lambda i: pos[i])} if allplans else set()  # de lezer
 agg_sched = set()
 for i in ents:
     if ty[i] == 'IFCRELAGGREGATES' and r1(i, 4) in plans: agg_sched |= {x for x in rl(i, 5) if x in sched}
+proj = {i for i in ents if ty[i] == 'IFCPROJECT'}
+pset_rels = defaultdict(list)
+for i in ents:
+    if ty[i] == 'IFCRELDEFINESBYPROPERTIES':
+        for x in rl(i, 5): pset_rels[x].append(i)
+owner_of = {'project': min(proj, key=lambda i: pos[i]) if proj else None, 'schedule': min(live, key=lambda i: pos[i]) if live else None}
+chosen = {}
+for i in sorted(ents, key=lambda i: pos[i]):
+    if ty[i] != 'IFCPROPERTYSET' or OWNER_KIND.get(name(i)) not in owner_of or name(i) in chosen: continue
+    o = owner_of[OWNER_KIND[name(i)]]
+    if o is not None and any(o in rl(r, 4) for r in pset_rels[i]): chosen[name(i)] = i
 # v6: een BASELINE-schema is alleen D als (Name, CreationDate) gelijk is aan (name, createdAt) van een item in OPS_Baselines
 bl_keys = set()
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_Baselines':
+    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_Baselines' and chosen.get('OPS_Baselines') == i:
         for x in refs[i]:
             if ty.get(x) == 'IFCPROPERTYSINGLEVALUE' and pname_raw(x) == 'Baselines':
                 bl_keys |= set(re.findall(r'"name":"((?:[^"\\]|\\.)*)","createdAt":"([^"]*)"', ents[x][1]))
@@ -170,14 +187,13 @@ own_base = {b for b in base & agg_sched if (name(b), args[b][6].strip("'")) in b
 live_d = ({min(live, key=lambda i: pos[i])} if live else set()) | {i for i in live if len(args[i]) > 1 and app_of(r1(i, 1)) == 'OPS'}
 D = plans | live_d | own_base | (alltasks - excl) | {i for i in ents if ty[i] in RES or ty[i] == 'IFCWORKCALENDAR'}
 D |= {i for i in ents if ty[i] == 'IFCRELSEQUENCE' and r1(i, 4) in D and r1(i, 5) in D}  # v6: IfcRelSequence is D
-proj = {i for i in ents if ty[i] == 'IFCPROJECT'}
 # Bekende namen voor OPS_CustomFields: de property-templates onder het eigen template
 cf_names, ac_types = set(), {}
 def strs(a): return re.findall(r"'((?:[^']|'')*)'", a)
 import json
 sm_ac, sm_cf = None, None  # v8: OPS_StructureMeta is de autoritaire bron (ifcReader.ts:2202-2215)
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_StructureMeta':
+    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_StructureMeta' and chosen.get('OPS_StructureMeta') == i:
         for x in refs[i]:
             if ty.get(x) != 'IFCPROPERTYSINGLEVALUE': continue
             m = re.search(r"IFCTEXT\('((?:[^']|'')*)'\)", ents[x][1])
@@ -224,11 +240,19 @@ def ok(i):
     if T == 'IFCRELAGGREGATES': return r1(i, 4) in plans and all(x in D and x in sched for x in rl(i, 5))
     if T == 'IFCRELDECLARES': return r1(i, 4) in proj and all(ty.get(x) == 'IFCPROPERTYSETTEMPLATE' and name(x) in REG for x in rl(i, 5))
     if T == 'IFCRELDEFINESBYPROPERTIES':
-        p = r1(i, 5); return all(x in D or x in proj for x in rl(i, 4)) and p is not None and ty.get(p) == 'IFCPROPERTYSET' and name(p) in REG
+        p, objs = r1(i, 5), rl(i, 4)
+        if p is None or ty.get(p) != 'IFCPROPERTYSET' or name(p) not in OWNER_KIND or len(objs) != 1: return False
+        k, o = OWNER_KIND[name(p)], objs[0]
+        if k in owner_of: return o == owner_of[k] and chosen.get(name(p)) == p
+        return o in D and (ty[o] == 'IFCTASK' if k == 'task' else ty[o] in RES if k == 'resource' else ty[o] == 'IFCWORKCALENDAR')
     return False
 R = {i for i in ents if ty[i].startswith('IFCREL') and ok(i)}
 # --- Stap 3: Own ---
-Own, todo, vreemd_lid = set(), list(D | R), set()
+inbound = defaultdict(list)
+for i in ents:
+    for x in refs[i]: inbound[x].append(i)
+pinned = {p for p in chosen.values() if any(x not in R for x in inbound[p])}
+Own, todo, vreemd_lid = set(), list(D | R) + list(chosen.values()), set()
 PROPS = ('IFCPROPERTYSINGLEVALUE', 'IFCPROPERTYENUMERATEDVALUE', 'IFCSIMPLEPROPERTYTEMPLATE')
 while todo:
     x = todo.pop()
@@ -253,10 +277,10 @@ while todo:
     if x in seen or x not in ents: continue
     seen.add(x)
     if x in Own: Ext.add(x)
-    if x in D or x in R: continue  # Ext stopt bij D ∪ R (die houden hun #id)
+    if x in D or x in R or x in pinned: continue  # Ext stopt bij D ∪ R en de vaste psets (die houden hun #id)
     todo += refs[x]
-P = D | R | (Own - Ext)
-C = (Own & Ext) - D - R
+P = D | R | pinned | (Own - Ext)
+C = (Own & Ext) - D - R - pinned
 A = {i for i in ents if i not in Own and any(r in P for r in refs[i])}
 V = set(ents) - P - C - A
 if AS_JSON:

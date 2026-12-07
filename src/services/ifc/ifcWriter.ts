@@ -198,6 +198,7 @@ export interface WriterMergeIds {
   readonly appSourceId?: number;
   readonly projectPartyInSettings?: boolean;
   readonly baselineHeads: ReadonlyMap<string, number>;
+  readonly pinnedPsetGuids?: ReadonlyMap<string, string>;
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
@@ -499,6 +500,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const tasks = keptSpans ? sourceTasks.map(task => keptSpans.has(task.id) ? task : writeView.tasks[taskAt++]) : writeView.tasks;
   const preservedGuids = new Map(Object.entries(ifcGlobalIds ?? {}));
   for (const [baselineId, guid] of merge?.sourceBaselineHeadGuids ?? []) preservedGuids.set('baseline_ws_' + baselineId, guid);
+  for (const [seed, guid] of merge?.pinnedPsetGuids ?? []) preservedGuids.set(seed, guid);
   const ctx: WriteContext = {
     literalCalendarIds: writeView.literalCalendarIds, milestonesAtDayEnd: writeView.atDayEnd,
     lines: [], nextId: merge?.firstId ?? 1, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
@@ -549,8 +551,8 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   }
   if (!input.minuteModelPending) {
     const prop = addLine(ctx, '_time_model', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Project.TimeModel)},$,IFCLABEL(${ifcStr(MINUTE_MODEL_TIME_MODEL)}),$)`);
-    const pset = addLine(ctx, '_time_model_pset', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'time_model'))},#${ownerHistId},${ifcStr(PSET.Project)},$,(#${prop}))`);
-    addLine(ctx, '_time_model_rel', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'time_model_rel'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${pset})`);
+    const pset = addLine(ctx, OWNER_PSET_KEYS.Project.pset, `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.Project.guid))},#${ownerHistId},${ifcStr(PSET.Project)},$,(#${prop}))`);
+    addLine(ctx, OWNER_PSET_KEYS.Project.rel, `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'time_model_rel'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${pset})`);
   }
   writeXerSourceArchive(ctx, ownerHistId, xerSourceArchive, xer?.sourceProjectId ?? xerSourceProjectId, xerSourceArchiveStorage);
   if (recoveryForeignSource) {
@@ -698,15 +700,34 @@ function writeXerSourceArchive(
     property(PROP.XerSourceArchive.ByteChunkCount, `IFCINTEGER(${archive.byteChunks.length})`);
     archive.byteChunks.forEach((chunk, index) => property(xerArchiveChunkName(XER_ARCHIVE_CHUNK.bytes, index), `IFCTEXT(${ifcStr(chunk)})`));
   }
-  const setId = addLine(ctx, 'pset_xerarchive', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_xerarchive'))},#${ownerHistId},${ifcStr(PSET.XerSourceArchive)},$,(${props.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, 'rel_xerarchive', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerarchive'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${setId})`);
+  const setId = addLine(ctx, OWNER_PSET_KEYS.XerSourceArchive.pset, `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.XerSourceArchive.guid))},#${ownerHistId},${ifcStr(PSET.XerSourceArchive)},$,(${props.map(id => `#${id}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.XerSourceArchive.rel, `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerarchive'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${setId})`);
   const selectorProps: number[] = [];
   const selector = (name: string, value: string) => selectorProps.push(addLine(ctx, `xerdoc_prop_${name}`, `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value},$)`));
   selector(PROP.XerDocument.ArchiveSha256, `IFCTEXT(${ifcStr(archive.sha256)})`);
   selector(PROP.XerDocument.SourceProjectId, `IFCTEXT(${ifcStr(sourceProjectId)})`);
-  const selectorSet = addLine(ctx, 'pset_xerdocument', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_xerdocument'))},#${ownerHistId},${ifcStr(PSET.XerDocument)},$,(${selectorProps.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, 'rel_xerdocument', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerdocument'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${selectorSet})`);
+  const selectorSet = addLine(ctx, OWNER_PSET_KEYS.XerDocument.pset, `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.XerDocument.guid))},#${ownerHistId},${ifcStr(PSET.XerDocument)},$,(${selectorProps.map(id => `#${id}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.XerDocument.rel, `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerdocument'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${selectorSet})`);
 }
+
+export const OWNER_PSET_KEYS = {
+  Project: { pset: '_time_model_pset', rel: '_time_model_rel', guid: 'time_model' },
+  XerSourceArchive: { pset: 'pset_xerarchive', rel: 'rel_xerarchive', guid: 'pset_xerarchive' },
+  XerDocument: { pset: 'pset_xerdocument', rel: 'rel_xerdocument', guid: 'pset_xerdocument' },
+  TaskTypes: { pset: '_pset_tasktypes', rel: '_rel_tasktypes', guid: 'pset_tasktypes' },
+  ProjectSettings: { pset: '_pset_projset', rel: '_rel_projset', guid: 'pset_projset' },
+  StructureMeta: { pset: '_pset_structmeta', rel: '_rel_structmeta', guid: 'pset_structmeta' },
+  Library: { pset: '_pset_library', rel: '_rel_library', guid: 'pset_library' },
+  Baselines: { pset: '_pset_baselines', rel: '_rel_baselines', guid: 'pset_baselines' },
+  SchedulingOptions: { pset: '_pset_schedopts', rel: '_rel_schedopts', guid: 'pset_schedopts' },
+  SchedulingProfile: { pset: '_pset_schedprofile', rel: '_rel_schedprofile', guid: 'pset_schedprofile' },
+  ImportProvenance: { pset: '_pset_importprov', rel: '_rel_importprov', guid: 'pset_importprov' },
+  Sequences: { pset: '_pset_sequences', rel: '_rel_sequences', guid: 'pset_sequences' },
+} as const satisfies { readonly [K in keyof typeof PSET]?: { readonly pset: string; readonly rel: string; readonly guid: string } };
+
+export const OWNER_PSET_KEYS_BY_NAME: ReadonlyMap<string, { readonly pset: string; readonly rel: string; readonly guid: string }> = new Map(
+  (Object.keys(OWNER_PSET_KEYS) as (keyof typeof OWNER_PSET_KEYS)[]).map(key => [PSET[key], OWNER_PSET_KEYS[key]]),
+);
 
 const CARRIED_OBJECT_LINE = /^#(\d+)=[A-Z0-9_]+\('([^']{22})',/;
 const CARRIED_PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',#\d+,'((?:[^']|'')*)',.*\(([#\d,]*)\)\);$/;
@@ -1143,9 +1164,9 @@ function writeTaskTypeMeta(
   const value = JSON.stringify({ definitions, taskTypeIds });
   const propId = addLine(ctx, '_ps_tasktypes_json',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.TaskTypes.TaskTypes)},$,IFCTEXT(${ifcStr(asciiJson(value))}),$)`);
-  const setId = addLine(ctx, '_pset_tasktypes',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_tasktypes'))},#${ownerHistId},${ifcStr(PSET.TaskTypes)},$,(#${propId}))`);
-  addLine(ctx, '_rel_tasktypes',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.TaskTypes.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.TaskTypes.guid))},#${ownerHistId},${ifcStr(PSET.TaskTypes)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.TaskTypes.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_tasktypes'))},#${ownerHistId},$,$,(#${ctx.idMap.get('_project')}),#${setId})`);
 }
 
@@ -1257,18 +1278,18 @@ function writeStructure(
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.AnchorsFromOpenDocuments)},$,IFCBOOLEAN(.T.),$)`));
   }
   if (projSettingProps.length > 0) {
-    const setId = addLine(ctx, '_pset_projset',
-      `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_projset'))},#${ownerHistId},${ifcStr(PSET.ProjectSettings)},$,(${projSettingProps.map(i => `#${i}`).join(',')}))`);
-    relDefines('_rel_projset', projRef, setId);
+    const setId = addLine(ctx, OWNER_PSET_KEYS.ProjectSettings.pset,
+      `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.ProjectSettings.guid))},#${ownerHistId},${ifcStr(PSET.ProjectSettings)},$,(${projSettingProps.map(i => `#${i}`).join(',')}))`);
+    relDefines(OWNER_PSET_KEYS.ProjectSettings.rel, projRef, setId);
   }
 
   const metaArgs = structureMetaArgs(activityCodeTypes, customFieldDefs);
   if (metaArgs === null) return;
 
   const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
-  const metaSetId = addLine(ctx, '_pset_structmeta',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_structmeta'))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}))`);
-  relDefines('_rel_structmeta', projRef, metaSetId);
+  const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}))`);
+  relDefines(OWNER_PSET_KEYS.StructureMeta.rel, projRef, metaSetId);
 
   const templateIds: number[] = [];
   if (customFieldDefs.length > 0) {
@@ -1347,9 +1368,9 @@ function writeLibraryPool(
   if (poolArgs === null) return;
   const projRef = ref(ctx, '_project');
   const propId = addLine(ctx, '_ps_library', `IFCPROPERTYSINGLEVALUE(${poolArgs})`);
-  const setId = addLine(ctx, '_pset_library',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_library'))},#${ownerHistId},${ifcStr(PSET.Library)},$,(#${propId}))`);
-  addLine(ctx, '_rel_library',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.Library.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.Library.guid))},#${ownerHistId},${ifcStr(PSET.Library)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.Library.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_library'))},#${ownerHistId},$,$,(${projRef}),#${setId})`);
 }
 
@@ -1431,9 +1452,9 @@ function writeBaselineMeta(
     props.push(addLine(ctx, '_ps_baselines_compared',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Baselines.ComparedBaselineIds)},$,IFCTEXT(${ifcJson([comparedBaselineIds[0] ?? null, comparedBaselineIds[1] ?? null])}),$)`));
   }
-  const setId = addLine(ctx, '_pset_baselines',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_baselines'))},#${ownerHistId},${ifcStr(PSET.Baselines)},$,(${props.map(i => `#${i}`).join(',')}))`);
-  addLine(ctx, '_rel_baselines',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.Baselines.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.Baselines.guid))},#${ownerHistId},${ifcStr(PSET.Baselines)},$,(${props.map(i => `#${i}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.Baselines.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_baselines'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -1447,9 +1468,9 @@ function writeSchedulingOptionsMeta(
   const json = JSON.stringify(options);
   const propId = addLine(ctx, '_ps_schedopts',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.SchedulingOptions.SchedulingOptions)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`);
-  const setId = addLine(ctx, '_pset_schedopts',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_schedopts'))},#${ownerHistId},${ifcStr(PSET.SchedulingOptions)},$,(#${propId}))`);
-  addLine(ctx, '_rel_schedopts',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.SchedulingOptions.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.SchedulingOptions.guid))},#${ownerHistId},${ifcStr(PSET.SchedulingOptions)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.SchedulingOptions.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_schedopts'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -1463,9 +1484,9 @@ export function writeSchedulingProfileMeta(
   const json = JSON.stringify(schedulingProfileToJson(profile));
   const propId = addLine(ctx, '_ps_schedprofile',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.SchedulingProfile.SchedulingProfile)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`);
-  const setId = addLine(ctx, '_pset_schedprofile',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_schedprofile'))},#${ownerHistId},${ifcStr(PSET.SchedulingProfile)},$,(#${propId}))`);
-  addLine(ctx, '_rel_schedprofile',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.SchedulingProfile.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.SchedulingProfile.guid))},#${ownerHistId},${ifcStr(PSET.SchedulingProfile)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.SchedulingProfile.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_schedprofile'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -1486,9 +1507,9 @@ function writeImportProvenanceMeta(
     propIds.push(addLine(ctx, '_ps_importprov_source',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ImportProvenance.SourceFormat)},$,IFCLABEL(${ifcStr(sourceFormat)}),$)`));
   }
-  const setId = addLine(ctx, '_pset_importprov',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_importprov'))},#${ownerHistId},${ifcStr(PSET.ImportProvenance)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, '_rel_importprov',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.ImportProvenance.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.ImportProvenance.guid))},#${ownerHistId},${ifcStr(PSET.ImportProvenance)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.ImportProvenance.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_importprov'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -2075,9 +2096,9 @@ export function emitIfcSequenceMetadata(
       `IFCPROPERTYSINGLEVALUE(${ifcStr(EXACT_MINUTE_LAGS_PROP)},$,IFCTEXT(${ifcJson(Object.fromEntries(exactMinuteLags))}),$)`));
   }
   if (propIds.length === 0) return;
-  const setId = add('_pset_sequences',
-    `IFCPROPERTYSET(${ifcStr(guid('pset_sequences'))},#${ownerHistId},${ifcStr(PSET.Sequences)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
-  add('_rel_sequences',
+  const setId = add(OWNER_PSET_KEYS.Sequences.pset,
+    `IFCPROPERTYSET(${ifcStr(guid(OWNER_PSET_KEYS.Sequences.guid))},#${ownerHistId},${ifcStr(PSET.Sequences)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
+  add(OWNER_PSET_KEYS.Sequences.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guid('rel_sequences'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
