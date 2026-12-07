@@ -11,6 +11,7 @@ import { capturePayload } from '@/state/documentContract';
 import type { AppState } from '@/state/appStore';
 import { createSnapshot } from '@/state/snapshot';
 import { canUndoScheduleShift } from '@/state/scheduleShift';
+import type { SchedulingProfile } from '@/types/project';
 import { sourceScanPending, untilAllSourcesSettled } from '@/state/documentSource';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
@@ -551,7 +552,7 @@ END-ISO-10303-21;
     `${renamedAfter.project.name}, ${profileOf(renamedProject)}, verouderd ${renamedAfter.scheduleStale}, ${renamedHandle.writes} keer, ${renamedSaved.join(', ')}`);
 
   const { store: clashing } = await opened(profiled, 'los-rekenprofiel-botsing.ifc');
-  const ownProfile = { baseId: 'msp', id: 'msp', name: '', overrides: {} } as const;
+  const ownProfile: SchedulingProfile = { baseId: 'msproject', id: 'msproject', name: '', overrides: {} };
   clashing.getState().setProject({ schedulingProfile: ownProfile });
   await releaseScans();
   await untilAllSourcesSettled(clashing.getState);
