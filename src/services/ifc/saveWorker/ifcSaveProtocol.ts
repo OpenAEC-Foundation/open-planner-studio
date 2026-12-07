@@ -7,7 +7,7 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { type RelationEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import { type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -34,6 +34,7 @@ type RenameSaveRequest = { readonly id: number; readonly rename: SourceIdentity 
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: SourceIdentity & { readonly edit: TaskStructureEdit } };
 type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
+type ResourcesSaveRequest = { readonly id: number; readonly resources: SourceIdentity & { readonly edit: ResourceEdit } };
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -43,7 +44,7 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ScanOpenRequest | BindOpeningRequest
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | ScanOpenRequest | BindOpeningRequest
   | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 
 export { WorkerMirrors } from './writerInputMirror';
@@ -201,6 +202,8 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
       return (await import('@/services/ifc/foreign/mergeTaskStructureVerification')).writeVerifiedTaskStructure(source, index, intent.edit);
     case 'relations':
       return (await import('@/services/ifc/foreign/mergeRelationVerification')).writeVerifiedRelations(source, index, intent.edit);
+    case 'resources':
+      return (await import('@/services/ifc/foreign/mergeResourceVerification')).writeVerifiedResources(source, index, intent.edit);
   }
 }
 
@@ -257,6 +260,11 @@ async function handleIfcControlRequest(
   }
   if ('relations' in request) {
     const result = await runTaskEdit(request.relations, { kind: 'relations', edit: request.relations.edit });
+    return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
+      : { response: { id: request.id, renameMissing: true }, transfer: [] };
+  }
+  if ('resources' in request) {
+    const result = await runTaskEdit(request.resources, { kind: 'resources', edit: request.resources.edit });
     return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
       : { response: { id: request.id, renameMissing: true }, transfer: [] };
   }
@@ -331,7 +339,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
       && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full'
         || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time'
-        || source.renameProof.checked === 'task-structure' || source.renameProof.checked === 'relations')))
+        || source.renameProof.checked === 'task-structure' || source.renameProof.checked === 'relations' || source.renameProof.checked === 'resources')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));
@@ -361,7 +369,8 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
     return { prepared: { bytes, sha256, source, literalCalendarIds, ...(recoveryPlan ? { recoveryPlan } : {}) }, literalCalendarIds };
   }
   if ((result.prepared.source.renameProof?.checked === 'rename' || result.prepared.source.renameProof?.checked === 'task-time'
-    || result.prepared.source.renameProof?.checked === 'task-structure' || result.prepared.source.renameProof?.checked === 'relations')
+    || result.prepared.source.renameProof?.checked === 'task-structure' || result.prepared.source.renameProof?.checked === 'relations'
+    || result.prepared.source.renameProof?.checked === 'resources')
     && result.prepared.source.opened === undefined) {
     const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
     return { prepared, literalCalendarIds: prepared.literalCalendarIds };
