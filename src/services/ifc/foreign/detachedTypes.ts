@@ -7,7 +7,6 @@ export interface DetachedPiece {
   readonly bytes: Uint8Array;
   readonly objects: ReadonlyMap<number, string>;
   readonly at?: number;
-  readonly literalQuotes?: boolean;
 }
 
 export interface DetachedObject {

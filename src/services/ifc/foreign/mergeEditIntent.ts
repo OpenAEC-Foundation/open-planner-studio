@@ -1,6 +1,7 @@
 import type { WriteIFCInput } from '../ifcWriter';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { Task } from '@/types/task';
+import type { WorkCalendar } from '@/types/calendar';
 import { SEQUENCE_TYPES, type Sequence } from '@/types/sequence';
 import { isValidUnits, RESOURCE_TYPES, type Resource, type ResourceAssignment } from '@/types/resource';
 
@@ -68,11 +69,20 @@ export interface ResourceEdit {
   readonly tasks: readonly Pick<Task, 'id' | 'resourceIds'>[];
 }
 
+export interface CalendarEdit {
+  readonly calendar?: WorkCalendar;
+  readonly library?: CollectionEdit<WorkCalendar>;
+  readonly tasks: readonly { readonly position: number; readonly task: Task }[];
+  readonly resources: readonly Pick<Resource, 'id' | 'calendarId'>[];
+  readonly assignments?: CollectionEdit<ResourceAssignment>;
+}
+
 export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
   | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] }
   | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit }
   | { readonly kind: 'relations'; readonly edit: RelationEdit }
-  | { readonly kind: 'resources'; readonly edit: ResourceEdit };
+  | { readonly kind: 'resources'; readonly edit: ResourceEdit }
+  | { readonly kind: 'calendars'; readonly edit: CalendarEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
   switch (intent.kind) {
@@ -81,6 +91,7 @@ export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boole
     case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
     case 'relations': return !!(proof.taskStructure && proof.recoveryPlan);
     case 'resources': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
+    case 'calendars': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
   }
 }
 
@@ -91,6 +102,11 @@ const taskStructureFields = new Set(['parentId', 'childIds', 'wbsCode']);
 const planRelationFields = new Set(['sequences', 'writeMode']);
 const planResourceFields = new Set(['resources', 'assignments', 'tasks', 'writeMode']);
 const taskResourceFields = new Set(['resourceIds']);
+const planCalendarFields = new Set(['project', 'calendar', 'resourceCalendars', 'tasks', 'resources', 'assignments', 'writeMode']);
+const projectCalendarField = new Set(['calendarId']);
+const resourceCalendarField = new Set(['calendarId']);
+const taskCalendarFields = new Set(['calendarId', 'time', 'splitGaps', 'timephasedStartAnchor', 'timephasedFinishFloor', 'timephasedDurationWalks']);
+const assignmentCalendarFields = new Set(['unitsPerDay', 'workMinutes', 'timephased', 'curve']);
 
 function keptInPlace(order: readonly number[]): Set<number> {
   const tails: number[] = [], links = new Int32Array(order.length).fill(-1);
@@ -192,6 +208,77 @@ export function applyResources(before: WriteIFCInput, edit: ResourceEdit): Write
     || assignments.some(assignment => !byId.has(assignment.resourceId) || !taskIds.has(assignment.taskId) || !isValidUnits(assignment.unitsPerDay))) return undefined;
   const tasks = updates.size ? before.tasks.map(task => updates.has(task.id) ? { ...task, resourceIds: updates.get(task.id)! } : task) : before.tasks;
   return { ...before, resources, assignments, tasks };
+}
+
+function calendarIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (before.tasks.length !== after.tasks.length || before.resources.length !== after.resources.length
+    || !sameFields(before, after, planCalendarFields) || !sameFields(before.project, after.project, projectCalendarField)) return undefined;
+  const calendar = sameWriteValue(before.calendar, after.calendar) ? undefined : after.calendar;
+  if (after.calendar.id !== after.project.calendarId) return undefined;
+  const library = collectionEdit(before.resourceCalendars ?? [], after.resourceCalendars ?? []);
+  const assignments = collectionEdit(before.assignments, after.assignments);
+  const libraryAfter = after.resourceCalendars ?? [];
+  const appended = !library || library.placed.length === library.added.length && library.placed.every((place, i) =>
+    place.id === library.added[i].id && place.id === libraryAfter[libraryAfter.length - library.placed.length + i].id);
+  if (library === null || assignments === null || !appended || assignments?.placed.length || assignments?.removed.length) return undefined;
+  const tasks: CalendarEdit['tasks'][number][] = [], resources: CalendarEdit['resources'][number][] = [];
+  for (let position = 0; position < after.tasks.length; position++) {
+    const old = before.tasks[position], task = after.tasks[position];
+    if (sameWriteValue(old, task)) continue;
+    if (!sameFields(old, task, taskCalendarFields)) return undefined;
+    tasks.push({ position, task });
+  }
+  for (let position = 0; position < after.resources.length; position++) {
+    const old = before.resources[position], resource = after.resources[position];
+    if (sameWriteValue(old, resource)) continue;
+    if (!sameFields(old, resource, resourceCalendarField)) return undefined;
+    resources.push({ id: resource.id, calendarId: resource.calendarId });
+  }
+  if (!calendar && !library && !resources.length && !tasks.some(({ position, task }) => before.tasks[position].calendarId !== task.calendarId)) return undefined;
+  return { kind: 'calendars', edit: { calendar, library, tasks, resources, assignments } };
+}
+
+export function applyCalendars(before: WriteIFCInput, edit: CalendarEdit): WriteIFCInput | undefined {
+  const calendar = edit.calendar ?? before.calendar;
+  const resourceCalendars = applyCollectionEdit(before.resourceCalendars ?? [], edit.library);
+  const assignments = applyCollectionEdit(before.assignments, edit.assignments);
+  if (!resourceCalendars || !assignments) return undefined;
+  const oldCalendars = new Map((before.resourceCalendars ?? []).map(cal => [cal.id, cal]));
+  oldCalendars.set(before.calendar.id, before.calendar);
+  const calendars = new Map(resourceCalendars.map(cal => [cal.id, cal]));
+  if (calendars.size !== resourceCalendars.length) return undefined;
+  calendars.set(calendar.id, calendar);
+  const taskEdits = new Map(edit.tasks.map(({ position, task }) => [position, task]));
+  const resourceEdits = new Map(edit.resources.map(resource => [resource.id, resource]));
+  if (taskEdits.size !== edit.tasks.length || resourceEdits.size !== edit.resources.length) return undefined;
+  const affected = new Set<string>();
+  const affectedCalendar = (oldId: string | undefined, id: string | undefined) => oldId !== id
+    || !sameWriteValue(oldCalendars.get(oldId ?? before.calendar.id), calendars.get(id ?? calendar.id));
+  const tasks = taskEdits.size || edit.assignments ? before.tasks.map((old, i) => {
+    const task = taskEdits.get(i) ?? old;
+    if (affectedCalendar(old.calendarId, task.calendarId)) affected.add(old.id);
+    return task;
+  }) : before.tasks;
+  if (edit.tasks.some(({ position, task }) => !before.tasks[position] || !affected.has(task.id)
+    || !sameFields(before.tasks[position], task, taskCalendarFields)
+    || task.calendarId !== undefined && !calendars.has(task.calendarId))) return undefined;
+  const resources = resourceEdits.size ? before.resources.map(resource => {
+    const update = resourceEdits.get(resource.id);
+    if (!update) return resource;
+    resourceEdits.delete(resource.id);
+    return { ...resource, calendarId: update.calendarId };
+  }) : before.resources;
+  if (resourceEdits.size || edit.resources.some(resource => resource.calendarId !== undefined && !calendars.has(resource.calendarId))) return undefined;
+  if (edit.assignments) {
+    const oldAssignments = new Map(before.assignments.map(value => [value.id, value]));
+    if (edit.assignments.added.length || edit.assignments.removed.length || edit.assignments.changed.some(value => {
+      const old = oldAssignments.get(value.id);
+      return !old || !affected.has(old.taskId) || !sameFields(old, value, assignmentCalendarFields);
+    })) return undefined;
+  }
+  if (!edit.calendar && !edit.library && !edit.resources.length && !affected.size) return undefined;
+  return { ...before, calendar, resourceCalendars, tasks, resources, assignments,
+    project: calendar.id === before.project.calendarId ? before.project : { ...before.project, calendarId: calendar.id } };
 }
 
 function relationIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
@@ -310,6 +397,8 @@ export function applyTaskStructure(before: WriteIFCInput, edit: TaskStructureEdi
 export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (!sameFields(before, after, planEditFields) || before.tasks.length !== after.tasks.length) {
     return (before.sequences !== after.sequences ? relationIntent(before, after) : undefined)
+      ?? (before.calendar !== after.calendar || before.resourceCalendars !== after.resourceCalendars
+        || before.resources !== after.resources ? calendarIntent(before, after) : undefined)
       ?? (before.resources !== after.resources || before.assignments !== after.assignments ? resourceIntent(before, after) : undefined)
       ?? taskStructureIntent(before, after);
   }
@@ -319,7 +408,8 @@ export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): Tas
     if (old === next) continue;
     if (!sameFields(old, next, taskTimeFields)) {
       const rename = touched.length === 0 ? taskRenameIntent(before, after) : undefined;
-      return rename ? { kind: 'rename', edit: rename } : taskStructureIntent(before, after);
+      return rename ? { kind: 'rename', edit: rename }
+        : (old.calendarId !== next.calendarId ? calendarIntent(before, after) : undefined) ?? taskStructureIntent(before, after);
     }
     if (!sameWriteValue(old.time, next.time) || old.status !== next.status) {
       touched.push({ position, id: next.id, time: next.time, status: next.status });

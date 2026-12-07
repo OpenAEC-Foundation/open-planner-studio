@@ -572,6 +572,12 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
+  IFCFOREIGNHISTORIEMATRIX="$DIR/.ifc-foreign-historie-matrix.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-historie-matrix.ts" "$IFCFOREIGNHISTORIEMATRIX"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNHISTORIEMATRIX" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
   # Knownbug 2212: een eigen bestand met een BOM tegen de opname van main (scripts/proef/maak-main-bom-eigen-bestand.mjs,
   # met TZ=Europe/Amsterdam). De opname bevat volledige hashes van de geschreven bytes: daarom een vaste tijdzone.
   IFCBOMEIGEN="$DIR/.ifc-bom-eigen-bestand.mjs"
@@ -584,6 +590,12 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGROOT="$DIR/.ifc-foreign-groot.mjs"
   if bundle_check "$DIR/check-ifc-foreign-groot.ts" "$IFCFOREIGNGROOT"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNGROOT" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  RESOURCEVOLGORDEBREED="$DIR/.resource-volgorde-breed.mjs"
+  if bundle_check "$DIR/check-resource-volgorde-breed.ts" "$RESOURCEVOLGORDEBREED"; then
+    TZ=Europe/Amsterdam node "$RESOURCEVOLGORDEBREED" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 
