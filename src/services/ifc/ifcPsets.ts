@@ -729,7 +729,7 @@ export const PSET_OWNER_KIND_BY_NAME: ReadonlyMap<string, PsetOwnerKind> = new M
   (Object.keys(PSET) as (keyof typeof PSET)[]).map(key => [PSET[key], PSET_OWNER_KIND[key]]),
 );
 
-export const ONE_PSET_PER_OWNER_KINDS: ReadonlySet<PsetOwnerKind> = new Set<PsetOwnerKind>(['project', 'schedule']);
+const ONE_PSET_PER_OWNER_KINDS: ReadonlySet<PsetOwnerKind> = new Set<PsetOwnerKind>(['project', 'schedule']);
 
 export function isOnePerOwnerPset(name: string): boolean {
   const kind = PSET_OWNER_KIND_BY_NAME.get(name);

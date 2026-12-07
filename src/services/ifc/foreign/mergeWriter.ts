@@ -42,7 +42,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  */
 import { OWNER_PSET_KEYS_BY_NAME, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, ONE_PSET_PER_OWNER_KINDS, OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerKind } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerKind } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -1012,7 +1012,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET') continue;
       const name = index.name(pset) ?? '';
       const kind = PSET_OWNER_KIND_BY_NAME.get(name);
-      if (kind === undefined || ONE_PSET_PER_OWNER_KINDS.has(kind)) continue;
+      if (kind === undefined) continue;
       for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind))) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
         const want = sourceProps(index, pset);
