@@ -1,3 +1,4 @@
+import './domStub';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OLD = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer.ifc'), 'utf8');
@@ -260,6 +262,13 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   eq('8d tegenproef: kloppende ids lezen gelijk, zonder herstel',
     [resolving.calendar.workingExceptions, libByName(resolving, 'Tweeploegen')?.workingExceptions, resolving.ifcWorkingExceptionRepairs],
     [rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, undefined]);
+  const repairNotices = async (text: string, flags: { ifcForeignContent: boolean }) => (await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags))
+    .store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => [n.severity, n.sticky ?? false, n.params]);
+  const repairNotice = [['info', true, { count: 2, items: 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)' }]];
+  eq('8d openen in de app meldt het herstel eenmaal, met de vlag uit', await repairNotices(MERGED, { ifcForeignContent: false }), repairNotice);
+  eq('8d openen met gebouwmodel en de vlag aan meldt het herstel eenmaal', await repairNotices(combined, { ifcForeignContent: true }), repairNotice);
+  eq('8d tegenproef: kloppende ids geven geen melding',
+    await repairNotices(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`), { ifcForeignContent: false }), []);
   const emptyIds = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('[]')`));
   eq('8d tegenproef: een lege lijst laat de uitzondering met werktijden een vrije dag, zoals main',
     [emptyIds.calendar.holidays.length, emptyIds.calendar.workingExceptions?.length ?? 0], [19, 0]);

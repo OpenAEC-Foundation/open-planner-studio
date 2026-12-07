@@ -261,8 +261,10 @@ async function main(): Promise<void> {
       eq(`ifc-arity-oude-writer-merged, ${label}: de eigen toewijzing aan het werkschema en de hoofdnest bytegelijk`,
         [sourceLines.has(line(205)), sourceLines.has(line(256))], [true, true]);
       eq(`ifc-arity-oude-writer-merged, ${label}: de baselinekoppen houden id en GlobalId, met PredefinedType`,
-        [line(291).slice(0, 47), line(292).slice(0, 47), line(291).endsWith('.BASELINE.);'), line(292).endsWith('.BASELINE.);')],
-        ["#291=IFCWORKSCHEDULE('1rKTaAQ$sqPWfCcKB3mLl7',", "#292=IFCWORKSCHEDULE('34DXuqOTBWGzES5VqfQMVa',", true, true]);
+        [line(291).startsWith("#291=IFCWORKSCHEDULE('1rKTaAQ$sqPWfCcKB3mLl7',#14,'Baseline plan',"),
+          line(292).startsWith("#292=IFCWORKSCHEDULE('34DXuqOTBWGzES5VqfQMVa',#14,'Herplanning',"),
+          line(291).endsWith('.BASELINE.);'), line(292).endsWith('.BASELINE.);')],
+        [true, true, true, true]);
     }
   }
 
