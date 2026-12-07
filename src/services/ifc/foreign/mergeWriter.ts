@@ -79,7 +79,7 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { keptRecordedHistory, psetOwners, validateMergeOutput } from './mergeValidation';
-import { assignmentBindingProblems, boundRowsChanged, departuresOf, sourceDepartures, type Departures } from './departures';
+import { assignmentBindingProblems, boundRowsChanged, departuresOf, sourceDepartures, type Departures, type OwnPart } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -919,12 +919,18 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         const task = domainOf(relating);
         const parts = type === PROCESS && task?.kind === 'task' ? departures.ownParts(task.id) : undefined;
         if (parts) {
+          const partGuids = new Set(parts.map(part => part.guid));
+          const ownByGuid = new Map<string | undefined, OwnLine[]>();
+          for (const o of own) {
+            const guid = o.args[0]?.trim(), list = ownByGuid.get(guid);
+            if (list) list.push(o); else ownByGuid.set(guid, [o]);
+          }
           for (const r of rels) {
             const guid = index.argTokens(r)?.[0]?.trim();
-            const line = own.find(o => !o.drop && o.args[0]?.trim() === guid);
+            const line = ownByGuid.get(guid)?.find(o => !o.drop);
             const piece = slots.get(sid(r))!;
             const table = slotTableNamed(piece.table);
-            if (!line || !table || !parts.some(part => part.guid === guid)) continue;
+            if (!line || !table || !partGuids.has(guid)) continue;
             line.drop = true;
             const writtenArgs = line.args.length === table.slots.length ? [...line.args] : table.slots.map(slot => piece.slots.get(slot.key) ?? '$');
             writtenArgs[roles.relating] = `#${relatingOut}`;
@@ -1949,10 +1955,19 @@ function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Rea
   const taskOf = new Map<number, string>();
   for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
+  const partsOf = new Map<string, Map<string | undefined, OwnPart> | undefined>();
+  const byGuid = (task: string) => {
+    if (partsOf.has(task)) return partsOf.get(task);
+    const parts = departures.ownParts(task);
+    const named = parts && new Map<string | undefined, OwnPart>();
+    for (const p of parts ?? []) if (!named!.has(p.guid)) named!.set(p.guid, p);
+    partsOf.set(task, named);
+    return named;
+  };
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
-    const parts = task === undefined ? undefined : departures.ownParts(task);
-    const part = parts?.find(p => p.guid === line.args[0]?.trim()) ?? parts?.find(p => p.guid === undefined);
+    const parts = task === undefined ? undefined : byGuid(task);
+    const part = parts?.get(line.args[0]?.trim()) ?? parts?.get(undefined);
     const slot = part?.slot ?? (task === undefined ? undefined : departures.ownSlot(task));
     if (slot === undefined || slot === insertAt - 0.5) { block.push(line); continue; }
     const target = Math.floor(slot);

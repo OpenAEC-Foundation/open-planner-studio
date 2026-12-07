@@ -543,6 +543,14 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
   const { objects, was, now } = ctx;
   let plan: ReturnType<typeof assignmentPlan> | undefined;
   const planned = () => (plan ??= assignmentPlan(index, cls, ctx));
+  let keptAt: Map<number, { readonly task: string; readonly held: HeldRelation }> | undefined;
+  const heldAt = (relation: number) => {
+    if (!keptAt) {
+      keptAt = new Map();
+      for (const source of planned().sources.values()) for (const held of source.kept) keptAt.set(held.relation, { task: source.task, held });
+    }
+    return keptAt.get(relation);
+  };
   const objectOf = (chunk: number) => objects.get(Number(index.id(chunk)));
   const leave = (chunks: readonly number[]): Departure => ({ leave: new Set(chunks.map(c => Number(index.id(c)))) });
   const departure = (relation: number): Departure => {
@@ -575,7 +583,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
       const taskPlan = planned().plans.get(owner.id);
       if (!taskPlan) return NOTHING;
       if (taskPlan.unknown) return { unknown: taskPlan.unknown };
-      const held = planned().sources.get(owner.id)?.kept.find(k => k.relation === relation);
+      const held = heldAt(relation)?.held;
       if (!held) return { leave: new Set(), ownSkip: taskPlan.ownSkip };
       const fate = new Map<number, boolean[]>();
       for (const m of held.members) {
@@ -593,11 +601,11 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     return { unknown: `deze vorm kan pas in fase 2 (relating ${relatingType})` };
   };
   const stays = (relation: number): readonly number[] | undefined => {
-    const relating = index.refAt(relation, relationRoles(PROCESS)!.relating);
-    const owner = relating >= 0 ? objectOf(relating) : undefined;
-    const held = owner?.kind === 'task' ? planned().sources.get(owner.id)?.kept.find(k => k.relation === relation) : undefined;
-    const taskPlan = held?.carried !== undefined ? planned().plans.get(owner!.id) : undefined;
-    if (!held || !taskPlan || taskPlan.unknown) return undefined;
+    const found = heldAt(relation);
+    if (found?.held.carried === undefined) return undefined;
+    const { held } = found;
+    const taskPlan = planned().plans.get(found.task);
+    if (!taskPlan || taskPlan.unknown) return undefined;
     return held.members.flatMap(m => (m.after !== undefined && taskPlan.stay.has(m.after) ? [m.chunk] : []));
   };
   let held: Map<string, Set<string>> | undefined;
