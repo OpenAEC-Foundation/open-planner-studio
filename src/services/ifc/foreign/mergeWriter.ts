@@ -825,18 +825,25 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         return skip.get(m)?.has(rank) ?? false;
       };
       const after = before.filter(m => !(banned?.has(m)) && !held(m) && !(scheduleRel && notInSchedule.has(m)));
+      const guid = line.args[0]?.trim();
+      const reserved = line.type === PROCESS && task?.kind === 'task' && guid !== undefined ? departures.heldGuids(task.id) : undefined;
+      const fresh = (taken: boolean) => (taken ? ifcStr(ifcGuid128(`${guid}/${task!.id}/eigen`)) : line.args[0]);
       if (parts && parts.reduce((n, part) => n + part.count, 0) === after.length) {
         let from = 0;
-        const pieces = parts.map((part) => { const members = after.slice(from, from += part.count); return partArgs(line.args, pos.related, part.guid, members); });
+        const named = new Set(parts.map(part => part.guid));
+        const unnamed = fresh(named.has(guid) || reserved?.has(guid!) === true);
+        const pieces = parts.map((part) => { const members = after.slice(from, from += part.count); return partArgs(line.args, pos.related, part.guid ?? unnamed, members); });
         parted.set(line, pieces.slice(1).map(args => ({ id: 0, type: line.type, args, text: '', drop: false })));
         setArgs(line, pieces[0]);
         continue;
       }
-      if (after.length === before.length) continue;
+      const renamed = reserved?.has(guid!) === true;
+      if (after.length === before.length && !renamed) continue;
       if (after.length === 0) line.drop = true;
       else {
         const args = [...line.args];
         args[pos.related] = formatRefs(after);
+        if (renamed) args[0] = fresh(true);
         setArgs(line, args);
       }
     }
@@ -910,6 +917,26 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           return cal !== null && (!cal || cal === input.calendar.id) ? id : undefined;
         };
         const task = domainOf(relating);
+        const parts = type === PROCESS && task?.kind === 'task' ? departures.ownParts(task.id) : undefined;
+        if (parts) {
+          for (const r of rels) {
+            const guid = index.argTokens(r)?.[0]?.trim();
+            const line = own.find(o => !o.drop && o.args[0]?.trim() === guid);
+            const piece = slots.get(sid(r))!;
+            const table = slotTableNamed(piece.table);
+            if (!line || !table || !parts.some(part => part.guid === guid)) continue;
+            line.drop = true;
+            const writtenArgs = line.args.length === table.slots.length ? [...line.args] : table.slots.map(slot => piece.slots.get(slot.key) ?? '$');
+            writtenArgs[roles.relating] = `#${relatingOut}`;
+            writtenArgs[roles.related] = line.args[roles.related];
+            const carried: OwnLine = { id: nextId(), type: sourceEntity(table, piece, type), args: line.args.length === table.slots.length ? writtenArgs : [], text: '', drop: false };
+            setArgs(carried, sourceSlotArgs(table, piece, writtenArgs));
+            byId.set(carried.id, carried);
+            const list = inserted.get(line);
+            if (list) list.push(carried); else inserted.set(line, [carried]);
+          }
+          continue;
+        }
         if (before && type === PROCESS && task?.kind === 'task') {
           for (const r of rels) {
             for (const m of index.refsAt(r, roles.related)) {
@@ -1182,7 +1209,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
-    assignmentOrigin: built.origin, ownGone: departures.ownGone,
+    assignmentOrigin: built.origin, ownGone: departures.ownGone, processStays: departures.stays,
     // Fixronde 1 van #886: "de planner wijzigde dit" tegenover wat de app na het openen liet zien, met de invoer van de
     // planner (niet `domain`, waarin de bronvorm al staat).
     ...(source.opened ? { plannerChanged } : {}),
@@ -1326,7 +1353,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       changes: ruleChangesOnly(changes, rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes),
       objectOf: id => { const d = bySource.get(id); return d && isP(index.chunkOf(String(id))) ? `${d.kind}:${d.id}` : undefined; },
       gone: goneObjects(source, gone, bySource), present: seed => stepIds[seed] !== undefined,
-      carried: carriedRelations, membersOf: (key, type) => {
+      carried: carriedRelations.map(({ chunk, ...relation }) => (departures.stays(chunk)
+        ? { ...relation, members: relation.members.filter(m => stepIds[m] === undefined) } : relation)), membersOf: (key, type) => {
         const line = lineByGuid.get(`${type}|${key}`), roles = relationRoles(type);
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
@@ -1365,14 +1393,14 @@ function sourceViewOf(source: IfcSource, index: StepIndex, cls: Classification, 
 }
 
 function carriedRelationsOf(index: StepIndex, cls: Classification, sourceSlots: IfcSource['sourceSlots'],
-  bySource: ReadonlyMap<number, { kind: string; id: string }>): CarriedRelation[] {
+  bySource: ReadonlyMap<number, { kind: string; id: string }>): (CarriedRelation & { readonly chunk: number })[] {
   if (!sourceSlots) return [];
   const seed = (chunk: number) => { const d = chunk >= 0 ? bySource.get(Number(index.id(chunk))) : undefined; return d && `${d.kind}:${d.id}`; };
   return [...cls.foreignOrigin].flatMap(r => {
     const type = index.type(r), slots = sourceSlots.get(Number(index.id(r))), roles = relationRoles(type);
     if (cls.selection.inD[r] || !cls.inR[r] || !CARRIED_RELATIONS.has(type) || !slots || !roles) return [];
     const relating = seed(index.refAt(r, roles.relating)), key = slots.slots.get('globalId')?.trim();
-    return relating && key ? [{ key, type, relating, members: index.refsAt(r, roles.related).flatMap(m => seed(m) ?? []), slots }] : [];
+    return relating && key ? [{ key, type, relating, members: index.refsAt(r, roles.related).flatMap(m => seed(m) ?? []), slots, chunk: r }] : [];
   });
 }
 
@@ -1923,7 +1951,8 @@ function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Rea
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
-    const part = task === undefined ? undefined : departures.ownParts(task)?.find(p => p.guid === line.args[0]?.trim());
+    const parts = task === undefined ? undefined : departures.ownParts(task);
+    const part = parts?.find(p => p.guid === line.args[0]?.trim()) ?? parts?.find(p => p.guid === undefined);
     const slot = part?.slot ?? (task === undefined ? undefined : departures.ownSlot(task));
     if (slot === undefined || slot === insertAt - 0.5) { block.push(line); continue; }
     const target = Math.floor(slot);

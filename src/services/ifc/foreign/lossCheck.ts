@@ -233,6 +233,7 @@ export interface LossCheckInput {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
   readonly ownGone?: (chunk: number) => boolean;
+  readonly processStays?: (chunk: number) => readonly number[] | undefined;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -1026,6 +1027,8 @@ function expectedProcessMembers(input: LossCheckInput, r: number): number[] | un
   const relating = index.refAt(r, roles.relating);
   const task = relating >= 0 ? bySource.get(Number(index.id(relating))) : undefined;
   if (task?.kind !== 'task') return undefined;
+  const stays = input.processStays?.(r);
+  if (stays) return [...stays];
   const origin = input.assignmentOrigin;
   const kept: number[] = [];
   for (const m of index.refsAt(r, roles.related)) {
@@ -1200,7 +1203,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       covered.add(k2);
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
-      if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
+      if (k2 === 0 && at.startsWith("'") && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
@@ -1565,7 +1568,15 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
   const asgnB = byTask(pristine.assignments);
   diff('task', domain.tasks, pristine.tasks, t => asgnA.get(t.id), t => asgnB.get(t.id));
   const order = (list: readonly { taskId: string; resourceId: string }[]) => list.map(x => `${x.taskId}>${x.resourceId}`).join('\n');
-  if (order(domain.assignments) !== order(pristine.assignments)) keys.add('order:assignment');
+  if (order(domain.assignments) !== order(pristine.assignments)) {
+    keys.add('order:assignment');
+    const tasksInOrder = (list: readonly { taskId: string }[]) => [...new Set(list.map(x => x.taskId))];
+    const now = tasksInOrder(domain.assignments), was = tasksInOrder(pristine.assignments);
+    const inBoth = (list: readonly string[], other: readonly string[]) => { const there = new Set(other); return list.filter(t => there.has(t)); };
+    const previous = (list: readonly string[]) => new Map(list.map((t, i) => [t, i > 0 ? list[i - 1] : undefined]));
+    const before = previous(inBoth(was, now));
+    for (const [task, prior] of previous(inBoth(now, was))) if (before.get(task) !== prior) keys.add(`task:${task}#assignments`);
+  }
   diff('seq', domain.sequences, pristine.sequences);
   diff('res', domain.resources, pristine.resources);
   // De kalenders zoals de writer ze schrijft: de projectkalender, en de bibliotheek zonder de kopie onder het id van de

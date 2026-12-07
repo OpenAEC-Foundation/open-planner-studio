@@ -954,7 +954,7 @@ const R2 = `${VOLG}, ronde 2 van de bevindingen`;
       const tilers = assignmentOf(s, ROOF, 'Tilers').id;
       s.moveAssignment(tilers, taskId(s, 'Set up site'));
       s.moveAssignment(tilers, taskId(s, ROOF));
-    }, relations: [relations[0], relations[1], relations[2].replace('(#113)', '(#112,#113)')] },
+    }, relations: [relations[0], relations[1], relations[3], relations[2]] },
   ];
   for (const change of changes) {
     const at = `${label}: ${change.name}`;
@@ -967,6 +967,159 @@ const R2 = `${VOLG}, ronde 2 van de bevindingen`;
     eq(`${at}: #9001 blijft bytegelijk`, lineIn(new TextDecoder().decode(result.bytes), 9001), R9001);
     eq(`${at}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(await openForeign(result.bytes), ROOF), unitsOf(edited, ROOF));
   }
+}
+
+const RC = `${VOLG}, eigen relaties volgen de bewerkte volgorde`;
+const ONE_OWN_23 = epmWith([[ROOF_146, ROOF_146.replace('2jUD8BMK15MjbFnxgCIsLN', '2jUD8BMK15MjbFnxgCIsLNx')]]);
+const KEPT_OWN_23 = roofWith([156, 9003, 9010], [R9001, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS.replace('0Rv1620TrailingTiler01', '0Rv1620TrailingTilers01'),
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);"]);
+const LATE_150 = "#150=IFCRELASSIGNSTOPROCESS('0Rv1620MixedTiling0001',#6,$,$,(#113,#354),$,#75,$);";
+const LATE_150_OPS_GUID = LATE_150.replace('0Rv1620MixedTiling0001', () => '0w6XCAzuS7w$xlYl_2Jydq');
+const LATE_TILING = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9003,#9010));"], [MIXED_150[0], '']], [],
+  [R9001.replace('(#111,#354)', '(#112,#354)'), QUANTITY,
+    "#9003=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS.replace('(#113)', '(#110)'),
+    "#9010=IFCPROPERTYSINGLEVALUE('34SuBObt1dKPNSent0osWG#2',$,IFCTEXT('4|UNIFORM'),$);", LATE_150]);
+
+{
+  const cases: { label: string; source: Uint8Array; edit: (s: AppState) => void; check: (text: string, relations: readonly string[], source: readonly string[]) => void }[] = [
+    {
+      label: 'VP-24, eigen-plus-model.ifc met op het dak eigen #146, bewaard #9001 en direct na elkaar eigen #9004 (Tilers), #9005 (Plasterers) en #9012 (Bricklayers): Tilers naar Set up site en terug',
+      source: OWN_KEPT_THREE_OWN,
+      edit: (s) => {
+        const tilers = assignmentOf(s, ROOF, 'Tilers').id;
+        s.moveAssignment(tilers, taskId(s, 'Set up site'));
+        s.moveAssignment(tilers, taskId(s, ROOF));
+      },
+      check: (text, relations, source) => {
+        eq(`${RC}, VP-24: elke eigen relatie houdt haar GlobalId en haar leden, in de volgorde van de planner`, relations, [source[0], source[1], source[3], source[4], source[2]]);
+        eq(`${RC}, VP-24: #9001 blijft bytegelijk`, lineIn(text, 9001), R9001);
+      },
+    },
+    {
+      label: 'knownbug 2906, eigen-plus-model.ifc met eigen #146 met een GlobalId van 23 tekens: alleen de omschrijving van Set up site',
+      source: ONE_OWN_23,
+      edit: (s) => { s.updateTask(taskId(s, 'Set up site'), { description: 'Hekken' }); },
+      check: (_text, relations) => { eq(`${RC}, knownbug 2906: #146 krijgt het GlobalId van de writer`, relations, ['#146 2jUD8BMK15MjbFnxgCIsLN (#111) $']); },
+    },
+    {
+      label: 'knownbug 2906, eigen-plus-model.ifc met eigen #146 met een GlobalId van 23 tekens: Plasterers erbij op het dak',
+      source: ONE_OWN_23,
+      edit: (s) => { s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1); },
+      check: (_text, relations) => { eq(`${RC}, knownbug 2906, Plasterers erbij: #146 met het GlobalId van de writer en beide leden`, relations, ['#146 2jUD8BMK15MjbFnxgCIsLN (#111,#112) $']); },
+    },
+    {
+      label: 'knownbug 2907, #146 (Carpenters) en #9004 (Tilers) van CorpusModel rond de bewaarde #9001 (Carpenters met wand): Plasterers erbij',
+      source: FOREIGN_KEPT_FOREIGN,
+      edit: (s) => { s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1); },
+      check: (text, relations, source) => {
+        eq(`${RC}, knownbug 2907, Plasterers erbij: de relaties van CorpusModel en #9001 blijven, Plasterers in een nieuwe eigen relatie`,
+          [relations.slice(0, 3), relations.length, / \(#112\) \$$/.test(relations[3] ?? '') && !source.some(r => r.split(' ')[1] === relations[3].split(' ')[1])], [source, 4, true]);
+        eq(`${RC}, knownbug 2907, Plasterers erbij: #146 en #9004 bytegelijk`, [lineIn(text, 146), lineIn(text, 9004)],
+          [ROOF_146.replace(',#6,', ',#330,'), TRAILING_TILERS.replace(',#6,', ',#330,')]);
+      },
+    },
+    {
+      label: 'knownbug 2907, dezelfde bron: de Carpenters van 2 per dag gewist',
+      source: FOREIGN_KEPT_FOREIGN,
+      edit: (s) => { s.unassignResource(s.assignments.find(a => a.taskId === taskId(s, ROOF) && a.unitsPerDay === 2)!.id); },
+      check: (_text, relations, source) => { eq(`${RC}, knownbug 2907, Carpenters 2 gewist: #146 vervalt, #9001 en #9004 blijven`, relations, [source[1], source[2]]); },
+    },
+    {
+      label: 'knownbug 2907, dezelfde bron: de Carpenters van 0.5 per dag gewist',
+      source: FOREIGN_KEPT_FOREIGN,
+      edit: (s) => { s.unassignResource(s.assignments.find(a => a.taskId === taskId(s, ROOF) && a.unitsPerDay === 0.5)!.id); },
+      check: (_text, relations, source) => {
+        eq(`${RC}, knownbug 2907, Carpenters 0.5 gewist: alleen de Carpenters verlaat #9001`, relations, [source[0], source[1].replace('(#111,#354)', '(#354)'), source[2]]);
+      },
+    },
+    {
+      label: 'punt 5, eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 (Plasterers met wand) en eigen #9004 (Bricklayers), en Tiling alleen in de gemengde #150 aan het eind: alle toewijzingen van het dak naar Tiling en terug',
+      source: LATE_TILING,
+      edit: (s) => {
+        const ids = s.assignments.filter(a => a.taskId === taskId(s, ROOF)).map(a => a.id);
+        for (const id of ids) s.moveAssignment(id, taskId(s, 'Tiling'));
+        for (const id of ids) s.moveAssignment(id, taskId(s, ROOF));
+      },
+      check: (text, relations, source) => {
+        eq(`${RC}, punt 5: het dak komt na Tiling; Plasterers verlaat #9001, de eigen relaties houden hun GlobalId`,
+          relations, ['#9001 0Rv1620SecondCarpenter1 (#354) #9002', source[0].replace('(#111)', '(#111,#112)'), source[2]]);
+        eq(`${RC}, punt 5: #150 blijft bytegelijk`, lineIn(text, 150), LATE_150);
+      },
+    },
+    {
+      label: 'fuzz seed 8041 reeks 26, #146 (Carpenters) en #9004 (Tilers) van CorpusModel rond de bewaarde #9001 (Carpenters met wand): beide Carpenters gewist en Masonry crew erbij',
+      source: FOREIGN_KEPT_FOREIGN,
+      edit: (s) => {
+        for (const a of s.assignments.filter(x => x.taskId === taskId(s, ROOF) && x.resourceId === resourceId(s, 'Carpenters'))) s.unassignResource(a.id);
+        s.assignResource(taskId(s, ROOF), resourceId(s, 'Masonry crew'), 1);
+      },
+      check: (_text, relations, source) => {
+        const guids = new Set(source.map(r => r.split(' ')[1]));
+        eq(`${RC}, fuzz seed 8041 reeks 26: #146 vervalt, de Carpenters verlaat #9001, #9004 blijft, Masonry crew in een nieuwe eigen relatie met een eigen GlobalId`,
+          [relations.slice(0, 2), relations.length, / \(#109\) \$$/.test(relations[2] ?? '') && !guids.has(relations[2].split(' ')[1])],
+          [[source[1].replace('(#111,#354)', '(#354)'), source[2]], 3, true]);
+      },
+    },
+    {
+      label: 'punt 5 met de gemengde #150 onder het GlobalId dat OPS voor Tiling uitgeeft: Bricklayers erbij op Tiling',
+      source: new TextEncoder().encode(new TextDecoder().decode(LATE_TILING).replace(LATE_150, () => LATE_150_OPS_GUID)),
+      edit: (s) => { s.assignResource(taskId(s, 'Tiling'), resourceId(s, 'Bricklayers'), 1); },
+      check: (text) => {
+        eq(`${RC}, #150 onder het GlobalId van OPS: #150 blijft bytegelijk en Bricklayers krijgt een nieuwe eigen relatie met een ander GlobalId`,
+          [lineIn(text, 150), text.split("IFCRELASSIGNSTOPROCESS('0w6XCAzuS7w$xlYl_2Jydq'").length - 1], [LATE_150_OPS_GUID, 1]);
+      },
+    },
+    ...([[0.5, ['#146', '#9006', 'nieuw (#114)', '#9001 (#354)']], [3, ['#146', '#9001', 'nieuw (#114)']]] as const).map(([units, want]) => ({
+      label: `eigen #146 (Carpenters 2) en #9006 van CorpusModel (Carpenters 3) in het eigen blok, bewaard #9001 (Carpenters 0.5) en eigen #9004 (Tilers): de Carpenters van ${units} naar Extension foundations (nog zonder toewijzing) en Tilers wordt Painters`,
+      source: FOREIGN_NEXT_TO_OWN,
+      edit: (s: AppState) => {
+        s.moveAssignment(s.assignments.find(a => a.taskId === taskId(s, ROOF) && a.unitsPerDay === units)!.id, taskId(s, 'Extension foundations'));
+        s.unassignResource(assignmentOf(s, ROOF, 'Tilers').id);
+        s.assignResource(taskId(s, ROOF), resourceId(s, 'Painters'), 1);
+      },
+      check: (_text: string, relations: readonly string[], source: readonly string[]) => {
+        const named = (r: string) => {
+          const at = source.findIndex(x => x.split(' ')[1] === r.split(' ')[1]);
+          return at < 0 ? `nieuw ${r.slice(r.indexOf('('), r.indexOf(')') + 1)}` : r === source[at] ? r.split(' ')[0] : `${r.split(' ')[0]} ${r.slice(r.indexOf('('), r.indexOf(')') + 1)}`;
+        };
+        eq(`${RC}, Carpenters ${units} naar Extension foundations: elke relatie die een toewijzing houdt, houdt haar GlobalId, Painters in een nieuwe eigen relatie direct erachter`,
+          relations.map(named), [...want]);
+      },
+    })),
+  ];
+  const taskOrder = (d: Domain) => [...new Set(d.assignments.map(a => d.tasks.find(t => t.id === a.taskId)!.name))];
+  for (const c of cases) {
+    const label = `${RC}, ${c.label}`;
+    const o = await openForeign(c.source);
+    const edited: Domain = await storeEdit(cloneDomain(o), c.edit);
+    const result = await tryMerge(edited, o.ifcSource!);
+    eq(`${label}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(k => `${k.kind}: ${k.detail}`), 'geschreven');
+    if (!result.ok) continue;
+    c.check(new TextDecoder().decode(result.bytes), roofRelations(result.bytes), roofRelations(c.source));
+    const reopened = await openForeign(result.bytes);
+    eq(`${label}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, edited.tasks.map(t => unitsOf(reopened, t.name)), edited.tasks.map(t => unitsOf(edited, t.name)));
+    eq(`${label}: na heropenen dezelfde volgorde van de taken`, taskOrder(reopened), taskOrder(edited));
+  }
+}
+
+{
+  const label = `${RC}, eigen #146 (Carpenters 2) en #9006 van CorpusModel (Carpenters 3), bewaard #9001 en eigen #9004: de Carpenters van 3 wordt Painters, opslaan; Tilers van Tiling naar Plastering, opslaan`;
+  const session = await openInStore(FOREIGN_NEXT_TO_OWN);
+  const st = () => session.store.getState();
+  const save = async () => {
+    const { ifcSource, ...d } = session.snapshot(session.store);
+    const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+    session.store.setState((x) => { x.ifcSource = prepared.source as never; });
+    return roofRelations(prepared.bytes).map(r => r.split(' ').slice(1, 3).join(' '));
+  };
+  st().unassignResource(st().assignments.find(a => a.taskId === taskId(st(), ROOF) && a.unitsPerDay === 3)!.id);
+  st().assignResource(taskId(st(), ROOF), resourceId(st(), 'Painters'), 1);
+  const first = await save();
+  eq(`${label}: eerste opslag: #9006 vervalt, Painters komt bij Tilers in #9004`, first,
+    ['2jUD8BMK15MjbFnxgCIsLN (#111)', '0Rv1620SecondCarpenter1 (#111,#354)', '0Rv1620TrailingTiler01 (#113,#114)']);
+  st().moveAssignment(st().assignments.find(a => a.taskId === taskId(st(), 'Tiling'))!.id, taskId(st(), 'Plastering'));
+  eq(`${label}: tweede opslag: #9006 komt niet terug op de Carpenters van #146`, await save(), first);
 }
 
 function survivingRelations(bytes: Uint8Array, rows: View): string[] {
@@ -993,9 +1146,7 @@ function survivingRelations(bytes: Uint8Array, rows: View): string[] {
   return out;
 }
 
-const ALLOWED_REFUSALS = [
-  'gemengde-relatie: één eigen relatie kan de volgorde van de toewijzingen uit de bron niet nadoen',
-];
+const ALLOWED_REFUSALS: readonly string[] = [];
 
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -1063,6 +1214,10 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
   { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en direct na elkaar eigen #9004 en #9005', kept: [9001], bytes: OWN_KEPT_OWN_OWN },
   { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en direct na elkaar eigen #9004, #9005 en #9012', kept: [9001], bytes: OWN_KEPT_THREE_OWN },
   { name: 'eigen-plus-model.ifc met drie eigen relaties van het dak en twee van Tiling na elkaar in het eigen blok, en bewaarde #9001 en #9033 met eigen relaties erna', kept: [9001, 9033], bytes: OWN_GROUPS_TWO_TASKS },
+  { name: 'eigen-plus-model.ifc met #146 (Carpenters) en #9004 (Tilers) van CorpusModel rond de bewaarde #9001 (Carpenters met wand)', kept: [9001], bytes: FOREIGN_KEPT_FOREIGN },
+  { name: 'eigen-plus-model.ifc met eigen #146 en #9006 van CorpusModel (beide Carpenters) in het eigen blok, bewaard #9001 en eigen #9004', kept: [9001], bytes: FOREIGN_NEXT_TO_OWN },
+  { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en eigen #9004 met een GlobalId van 23 tekens', kept: [9001], bytes: KEPT_OWN_23 },
+  { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 (Plasterers) en eigen #9004 (Bricklayers), en Tiling alleen in de gemengde #150 aan het eind, onder het GlobalId dat OPS voor Tiling uitgeeft', kept: [9001, 150], bytes: new TextEncoder().encode(new TextDecoder().decode(LATE_TILING).replace(LATE_150, () => LATE_150_OPS_GUID)) },
   { name: 'bonsai-4d.ifc', kept: [120, 151], bytes: new TextEncoder().encode(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')) },
 ];
 
@@ -1152,6 +1307,7 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
           const written = new TextDecoder().decode(prepared.bytes);
           eq(`${label}: elke relatie met een toewijzing die bij haar taak blijft, houdt haar GlobalId`,
             base.filter((entry) => {
+              if (!/^[0-9A-Za-z_$]{22}$/.test(entry.slice(0, entry.indexOf(' ')))) return false;
               const task = entry.slice(entry.indexOf(' ') + 1, entry.indexOf(': '));
               return entry.slice(entry.indexOf(': ') + 2).split(',').some(id => present.has(`${task}: ${id}`))
                 && !written.includes(`IFCRELASSIGNSTOPROCESS('${entry.slice(0, entry.indexOf(' '))}'`);
