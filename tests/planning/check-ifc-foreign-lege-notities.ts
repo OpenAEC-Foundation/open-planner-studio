@@ -66,8 +66,8 @@ const lineOf = (text: string, id: number) => text.split('\n').find(line => line.
 const notesLines = (text: string) => text.split('\n').filter(line => line.includes("'OPS_TaskNotes'"));
 const relationsTo = (text: string, pset: string) => text.split('\n').filter(line => line.includes('IFCRELDEFINESBYPROPERTIES') && line.endsWith(`,${pset});`));
 const notesTask = (store: Store) => {
-  const s = store.getState(), id = Object.entries(s.ifcSource!.stepIds).find(([, step]) => step === 52)?.[0];
-  assert(id?.startsWith('task:'), 'de taak met de notitiepset');
+  const s = store.getState(), id = Object.entries(s.ifcSource!.stepIds).find(([, step]) => step === 52)?.[0] ?? '';
+  assert(id.startsWith('task:'), 'de taak met de notitiepset');
   return id.slice('task:'.length);
 };
 const snapshot = (store: Store) => buildWriteIFCInput(store.getState(), 'merge');

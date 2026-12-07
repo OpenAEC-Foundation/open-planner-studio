@@ -22,9 +22,6 @@
 //      (besluiten van Trias, 10 november 2026) de bronwaarden van (b) per soort slot (5h), de GlobalId van een eigen
 //      hulpstuk (besluit 1, 5i) en de drie smalle soorten lay-out, schrijfvelden en toevoegingen (besluit 3, 5f);
 //   6. de invarianten zelf: een uitvoer met een weggelaten, verschoven, verwisseld of gewijzigd vreemd stuk is rood.
-// Sinds fixronde 3 schrijft een eigen bestand van een oudere versie zonder wijziging: een slot dat de lezer niet draagt,
-// krijgt zijn bronwaarde terug (b), en een eigen hulpstuk mag een andere GlobalId krijgen. `settle` blijft voor de bronnen
-// van de proeven; voor een bestand dat al schrijft, verandert het niets.
 // Exit 0 = alles groen.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -644,9 +641,6 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
   }, /met 2 eigenaren/);
 }
 {
-  // De laatste notitie van de taak met een vreemd lid in OPS_TaskNotes wissen: de writer schrijft die pset dan niet, en
-  // de merge zet een pset met alleen het vreemde lid op dezelfde taak (met de GlobalId van de bron). Hier staat er één
-  // notitie in de bron.
   const bytes = await settle(enc.encode(new TextDecoder().decode(read('tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc'))
     .replace("IFCTEXT('[]')", `IFCTEXT('[{"id":"n1","text":"Bouwhek plaatsen","done":false}]')`)));
   const source = scanStep(bytes);

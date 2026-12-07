@@ -105,7 +105,6 @@ const d = cloneDomain(opened);
 }
 
 const saved = await tryMerge(d, source);
-// E23/E24: de lege notitielijst schrijft; dezelfde weigerfixture met een andere getypeerde weigering is rood; groepen volgen de uitkomst.
 {
   const { matchesRefusal, tallyGroup, TALLY_GROUPS } = await import('./ifcMergeTellingKern');
   const notesBytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc', import.meta.url)));
