@@ -16,7 +16,7 @@ import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 export type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
 export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
-import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
+import type { UnreadableOpsJson, XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
 import type { XerSourceArchive } from '@/services/xerSourceArchive';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark, ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
@@ -75,6 +75,7 @@ export interface DocumentPayload {
   xerArchiveIssue: XerArchiveIssue | null;
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
+  ifcUnreadableJson: readonly UnreadableOpsJson[] | null;
 }
 
 export interface RecoveryIfcxMark {
@@ -203,6 +204,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'xerArchiveIssue', get: (s) => s.xerArchiveIssue, set: (s, v) => { s.xerArchiveIssue = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerArchiveIssue ?? null }),
   field({ key: 'ifcGlobalIds', get: (s) => s.ifcGlobalIds, set: (s, v) => { s.ifcGlobalIds = v; }, fresh: () => null, snapshot: 'data', fromPayload: (p) => p.ifcGlobalIds ?? null }),
   field({ key: 'ifcLiteralCalendarIds', get: (s) => s.ifcLiteralCalendarIds, set: (s, v) => { s.ifcLiteralCalendarIds = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcLiteralCalendarIds ?? null }),
+  field({ key: 'ifcUnreadableJson', get: (s) => s.ifcUnreadableJson, set: (s, v) => { s.ifcUnreadableJson = v; }, fresh: () => null, snapshot: 'data', fromPayload: (p) => p.ifcUnreadableJson ?? null }),
 ];
 
 type CoveredKey = typeof DOCUMENT_FIELDS[number]['key'];

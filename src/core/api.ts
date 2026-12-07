@@ -14,6 +14,8 @@ export interface ScheduleWarning {
     | 'RELATION_IGNORED'
     | 'HAMMOCK_WITHOUT_FINISH_DRIVER'
     | 'XER_ARCHIVE_DROPPED'
+    | 'OPS_JSON_UNREADABLE'
+    | 'OPS_01_TEXT_AMBIGUOUS'
     | 'MINUTE_MODEL_CONVERTED';
   ids: string[];
   detail?: string;

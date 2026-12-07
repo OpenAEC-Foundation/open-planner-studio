@@ -54,7 +54,7 @@ export function writeTaskNameCandidate(
   const step = source.stepIds[ifcObjectSeed('task', task.id)];
   const chunk = index.chunkOf(String(step));
   const own = (piece: number, type: string) => piece >= 0 && verified.classification.classes[piece] === 1
-    && source.classes[piece] === 1 && index.type(piece) === type && !index.literalText(piece);
+    && source.classes[piece] === 1 && index.type(piece) === type;
   if (!own(chunk, 'IFCTASK') || verified.classification.selection.inD[chunk] !== 1
     || index.argCount(chunk) !== IFC_TASK_SLOTS.length || !hasOwnOrigin(index, chunk) || source.sourceSlots?.has(step)) {
     return { kind: 'existing-writer', reason: 'source' };
