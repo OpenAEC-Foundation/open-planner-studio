@@ -28,7 +28,7 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 
 **Resourcebibliotheek** — met welke resourcebibliotheek het project is gekoppeld. Keuze uit *geen bibliotheek (los project)*, je bestaande bibliotheken en *+ Nieuwe resourcebibliotheek…*. Standaard: in *Nieuw project* de standaardbibliotheek, in *Projectinstellingen* de huidige koppeling. Effect: zie [Een resourcebibliotheek gebruiken](docs://howto-resourcebibliotheek-gebruiken). Met *+ Nieuwe resourcebibliotheek…* typ je een naam in een veld eronder; de bibliotheek wordt pas gemaakt bij *Aanmaken* of *Toepassen*, dus annuleren laat niets achter. Een koppeling in *Projectinstellingen* wordt alleen gewijzigd als je dit veld zelf aanraakt.
 
-**Opdrachtgever/organisatie** — vrije tekst. Standaard: leeg. Effect: gaat mee in het IFC-bestand en staat als *Bedrijf:* in de kop van een rapport.
+**Bedrijf** — de organisatie die de planning maakt. Standaard: in *Nieuw project* het bedrijf uit de standaard huisstijl, anders leeg. Effect: gaat mee in het IFC-bestand en staat als *Bedrijf:* in de kop van een rapport en vooraan de eerste contactregel in de voet.
 
 **Startdatum** — het begin van het project. Standaard: in *Nieuw project* vandaag. Wat het veld doet, staat hieronder bij *Wat de startdatum doet*.
 
@@ -37,6 +37,8 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 **Standaardmaat voor nieuwe taken** — Keuze uit *Dagenmaat* en *Urenmaat*. Standaard: *Dagenmaat*. Onder het profiel *Primavera P6* of *Microsoft Project* staat hij vast op *Urenmaat*. Effect: zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen).
 
 **Rekenprofiel en reken-opties** — in *Projectinstellingen* het hele blok, in *Nieuw project* alleen de keuzelijst *Rekenprofiel* met *Primavera P6*, *Microsoft Project* en *Open Planner Studio*. Standaard: *Open Planner Studio*. Een profiel kiezen zet ook de standaardopties van dat profiel. Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).
+
+**Huisstijl: logo en contactgegevens** — een uitklapblok met *Adres* (een regel per adresregel), *Postcode*, *Plaats*, *Land*, *Telefoon*, *E-mail*, *Website* en *Logo*. Standaard: in *Nieuw project* een kopie van de standaard huisstijl uit [App-instellingen](docs://ref-instellingen), anders leeg. Effect: het logo staat in de kop van de Gantt-afdruk en de contactgegevens in de voet. De huisstijl hoort bij het project: hij gaat mee in het IFC-bestand en een wijziging hier verandert alleen dit project. In *Projectinstellingen* staan er twee knoppen bij: *Standaard van de app gebruiken* zet de standaard huisstijl in het formulier, *Als standaard van de app instellen* maakt de huisstijl van dit formulier de standaard voor nieuwe projecten. Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
 
 ## Alleen in Projectinstellingen
 
@@ -72,3 +74,4 @@ De startdatum is het anker van het project. Drie regels:
 - [Taken en mijlpalen toevoegen](docs://howto-taken-en-mijlpalen-toevoegen): beginnen met de eerste taken.
 - [Feestdagen genereren](docs://howto-feestdagen-genereren): de feestdagenset in detail.
 - [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen): opslaan voor een bouwmodel in IFC4.
+- [Een huisstijl instellen](docs://howto-huisstijl-instellen): logo en contactgegevens in het rapport.

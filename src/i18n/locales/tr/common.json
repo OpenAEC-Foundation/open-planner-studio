@@ -1030,7 +1030,6 @@
     "linkedCompany": "Kaynak kitaplığı",
     "noCompanyLinked": "yok (bağımsız proje)",
     "addNewOption": "+ Yeni kaynak kitaplığı…",
-    "clientOrg": "Müşteri/kurum",
     "companyView": "Kitaplık",
     "projectView": "Proje",
     "companyViewHint": "Bu, kitaplığı düzenler ve tüm projeler için geçerlidir — geri almanın dışında.",

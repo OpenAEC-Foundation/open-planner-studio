@@ -29,7 +29,6 @@
   "timelineColumns_many": "{{count}} pages",
   "timelineColumns_other": "{{count}} pages",
   "company": "Entreprise :",
-  "companyPlaceholder": "Nom de l'entreprise",
   "author": "Auteur :",
   "print": "Imprimer...",
   "exportPDF": "Exporter en PDF",
@@ -626,7 +625,6 @@
     },
     "headerFooter": {
       "company": "Nom de l'entreprise dans l'en-tête",
-      "companyHint": "Uniquement pour ce rapport. Les données du projet restent identiques.",
       "author": "Auteur (issu du projet)",
       "repeat": "Sur chaque page",
       "summaryEvery": "En-tête et pied de page sur chaque page",

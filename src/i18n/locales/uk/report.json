@@ -30,7 +30,6 @@
   "timelineColumns_many": "{{count}} сторінок",
   "timelineColumns_other": "{{count}} сторінки",
   "company": "Компанія:",
-  "companyPlaceholder": "Назва компанії",
   "author": "Автор:",
   "print": "Друкувати...",
   "exportPDF": "Експортувати PDF",
@@ -649,7 +648,6 @@
     },
     "headerFooter": {
       "company": "Назва компанії у верхньому колонтитулі",
-      "companyHint": "Лише для цього звіту. Дані проєкту залишаються без змін.",
       "author": "Автор (з проєкту)",
       "repeat": "На кожній сторінці",
       "summaryEvery": "Верхній і нижній колонтитул на кожній сторінці",

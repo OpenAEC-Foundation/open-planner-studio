@@ -4,7 +4,8 @@ export const OPS_PROFILE_VERSION = '1.0.0';
 export const CANADIAN_CALENDAR_PROFILE_VERSION = '1.1.0';
 export const MODEL_PROFILE_VERSION = '1.2.0';
 export const BASELINE_COST_PROFILE_VERSION = '1.3.0';
-export const LATEST_PROFILE_VERSION = BASELINE_COST_PROFILE_VERSION;
+export const HOUSE_STYLE_PROFILE_VERSION = '1.4.0';
+export const LATEST_PROFILE_VERSION = HOUSE_STYLE_PROFILE_VERSION;
 
 export function profileAtLeast(version: string | undefined, minimum: string): boolean {
   if (version === undefined) return false;

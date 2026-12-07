@@ -1,4 +1,5 @@
-import type { IfcSchemaId, Project, ProgressMode, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
+import type { IfcSchemaId, Project, ProgressMode, ProjectContact, ProjectLogo, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
+import { normalizeContact } from '@/utils/houseStyle';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
@@ -54,6 +55,8 @@ interface NewProjectOptions {
   description?: string;
   author?: string;
   company?: string;
+  contact?: ProjectContact;
+  logo?: ProjectLogo;
   startDate: string;
   endDate?: string;
   calendar: WorkCalendar;
@@ -377,6 +380,9 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       proj.description = opts.description ?? '';
       proj.author = opts.author ?? '';
       proj.company = opts.company ?? '';
+      const contact = normalizeContact(opts.contact);
+      if (contact) proj.contact = contact;
+      if (opts.logo) proj.logo = opts.logo;
       proj.startDate = opts.startDate || proj.startDate;
       proj.endDate = opts.endDate ?? '';
       proj.calendarId = opts.calendar.id;

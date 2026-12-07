@@ -51,6 +51,8 @@ import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { checkVoltooid } from './checkKit';
+import { TINY_PNG } from './houseStyleFixture';
+import { logoFromStored } from '@/utils/houseStyle';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -802,7 +804,13 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     const { store, snapshot } = await openInStore(bytes, `${file}.ifc`);
     const source = store.getState().ifcSource;
     if (!source?.foreign) { ok(`${file}: bron met vreemd deel`, false); break; }
-    const wanted = { author: `Auteur ronde ${round}`, company: `Bedrijf ronde ${round}` };
+    const wanted = {
+      author: `Auteur ronde ${round}`, company: `Bedrijf ronde ${round}`,
+      contact: round === 1
+        ? { addressLines: ['Straat 1', 'Gebouw B'], postalCode: '2611 AB', town: 'Delft', country: 'NL', phone: '+31 15 123', email: 'plan@example.nl' }
+        : { addressLines: ['Weg 2'], town: 'Gouda', website: 'https://example.nl' },
+      logo: round === 1 ? logoFromStored('image/png', TINY_PNG) : undefined,
+    };
     const patch = projectInfoPatch(store.getState().project, { ...store.getState().project, ...wanted });
     ok(`${file}, ronde ${round}: Projectgegevens past de wijziging toe`, store.getState().applyProjectInfo(patch, undefined).changed);
     eq(`${file}, ronde ${round}: Projectgegevens wijzigt beide velden`,
@@ -817,6 +825,8 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     const reopened = await openForeign(bytes, `${file}.ifc`);
     eq(`${file}, ronde ${round}: auteur en bedrijf na heropenen`,
       [reopened.project.author, reopened.project.company], [wanted.author, wanted.company]);
+    eq(`${file}, ronde ${round}: contactgegevens en logo na heropenen`,
+      [reopened.project.contact, reopened.project.logo?.data], [wanted.contact, wanted.logo?.data]);
     eq(`${file}, ronde ${round}: alle vreemde stukken blijven gelijk`, mergeProblems(original, bytes), []);
     const after = scanStep(bytes);
     const byId = new Map(Array.from({ length: after.count }, (_, i) => [after.id(i), i]));

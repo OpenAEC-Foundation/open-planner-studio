@@ -4,7 +4,7 @@ Elke instelling van de app: wat ze doet, wat de beginwaarde is, wat er verandert
 
 ## Waar vind je ze en hoe werken ze
 
-Het instellingenpaneel staat op drie plekken, en overal is het hetzelfde paneel: het tandwiel bovenin het venster, *Instellingen › Project › App-instellingen* en *Bestand › App-instellingen*. Links staan de groepen *Uiterlijk*, *Notatie*, *Tijdlijn*, *Werkruimte*, *Planning*, *Meldingen*, *Geavanceerd* en *Over de app*. Bij elke instelling hieronder opent de groepsnaam de instellingen op precies die instelling.
+Het instellingenpaneel staat op drie plekken, en overal is het hetzelfde paneel: het tandwiel bovenin het venster, *Instellingen › Project › App-instellingen* en *Bestand › App-instellingen*. Links staan de groepen *Uiterlijk*, *Notatie*, *Tijdlijn*, *Werkruimte*, *Planning*, *Huisstijl*, *Meldingen*, *Geavanceerd* en *Over de app*. Bij elke instelling hieronder opent de groepsnaam de instellingen op precies die instelling.
 
 **Zoeken.** Typ in de zoekbalk bovenaan een deel van de naam, een woord uit de uitleg of een term uit MS Project of P6, zoals *Task Type*. Je ziet dan de passende instellingen uit alle groepen, per groep onder een kop. In het venster staat de cursor meteen in de zoekbalk. / of Ctrl+F zet hem er weer in, en Escape wist de zoekterm. Een instelling die nu niets doet, zoals *Schermverdeling* buiten de modus *Positie*, staat bij zoeken uitgegrijsd, met de reden eronder.
 
@@ -74,6 +74,10 @@ Een wijziging werkt direct. Er is geen knop *Toepassen* en geen *Annuleren*.
 **Gemengde dag/uur-planning toestaan** — of je per taak de eenheid kiest. Standaard: aan. Effect: aan toont bij elke taak de keuzelijst *Duureenheid* naast de duur. Uit verbergt die keuzelijst. Waar: [Planning](settings://mixedDayHour). Zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen).
 
 **Dissolve bij een samenvattingstaak** — wat *Dissolve* doet met een samenvattingstaak. Keuze uit *De hele fase, met subtaken* en *Alleen de kopregel*. Standaard: *De hele fase, met subtaken*. Effect: de hele fase haalt de samenvattingstaak met al haar subtaken weg, zoals *Verwijderen*, en koppelt elke voorganger van buiten de fase aan elke opvolger buiten de fase. Alleen de kopregel haalt alleen de samenvattingstaak weg: haar subtaken schuiven een niveau omhoog, op haar plek, en haar eigen relaties gaan over naar de eerste en laatste subtaken, met hun type en vertraging. Waar: [Planning](settings://dissolveSummaryMode). Zie [Taken selecteren, verwijderen en ongedaan maken](docs://howto-taken-selecteren-verwijderen).
+
+## Huisstijl
+
+**Standaard huisstijl** — *Bedrijf*, *Adres*, *Postcode*, *Plaats*, *Land*, *Telefoon*, *E-mail*, *Website* en *Logo*. Standaard: leeg. Effect: elk nieuw project op dit apparaat krijgt een kopie. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand; een wijziging hier verandert bestaande projecten niet. Draait de app ingebed in een website, dan bewaart die website de standaard, zoals je andere instellingen. Waar: [Huisstijl](settings://houseStyle). Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
 
 ## Meldingen
 

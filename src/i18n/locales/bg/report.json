@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} страница",
   "timelineColumns_other": "{{count}} страници",
   "company": "Компания:",
-  "companyPlaceholder": "Име на компанията",
   "author": "Автор:",
   "print": "Отпечатай...",
   "exportPDF": "Експортирай PDF",
@@ -603,7 +602,6 @@
     },
     "headerFooter": {
       "company": "Име на фирмата в горния колонтитул",
-      "companyHint": "Само за този отчет. Данните на проекта остават същите.",
       "author": "Автор (от проекта)",
       "repeat": "На всяка страница",
       "summaryEvery": "Горен и долен колонтитул на всяка страница",

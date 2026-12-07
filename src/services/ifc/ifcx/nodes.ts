@@ -11,6 +11,7 @@ import { ASSIGNMENT_FIELDS, ASSIGNMENT_KEYS_CARRIED, ASSIGNMENT_SHARED_FIELDS } 
 import {
   BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELINE_TASK_KEYS_CARRIED, BASELINE_VALUE_1_0,
 } from './fields/baselineFields';
+import { HOUSE_STYLE_KEYS } from './fields/houseStyleFields';
 
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
@@ -147,11 +148,15 @@ export function isOwnAttributeName(name: string): name is IfcxAttributeName {
 export interface SchemaChoice {
   readonly canadianGeneration: boolean;
   readonly baselineCosts: boolean;
+  readonly houseStyle: boolean;
 }
+
+const DOCUMENT_VALUE_WITHOUT_HOUSE_STYLE = objectOf(membersOf(DOCUMENT_FIELDS.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key))));
 
 function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: SchemaChoice): IfcxValue {
   if (name === ATTRIBUTE.opsCalendar && !choice.canadianGeneration) return CALENDAR_VALUE_1_0;
   if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;
+  if (name === ATTRIBUTE.document && !choice.houseStyle) return DOCUMENT_VALUE_WITHOUT_HOUSE_STYLE;
   return value;
 }
 

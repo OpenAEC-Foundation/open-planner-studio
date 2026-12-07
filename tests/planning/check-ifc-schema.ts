@@ -15,6 +15,7 @@ import {
   RICH_NEGATIVE_TOTAL_FLOAT,
 } from './ifcSchemaFixture';
 import { checkVoltooid } from './checkKit';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -64,6 +65,13 @@ assert(noWorkDaysCalendar?.args[CALENDAR_SLOT.workingTimes]?.k === 'null',
 assert(edgeEntities.some(({ type, args }) => type === 'IFCRECURRENCEPATTERN'
   && args[0]?.k === 'enum' && args[0].v === 'WEEKLY' && args[7]?.k === 'null'),
   'kalenderrandgevallen: het weekpatroon van de uurkalender heeft geen tijdvakken');
+for (const schema of IFC_SCHEMAS) {
+  const styled = inSchema(buildEdgeCalendarProject(rich), schema);
+  const ifc = writeIFC({ ...styled, project: { ...styled.project, contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png') } });
+  checkFile(`huisstijl (${schema})`, ifc, seen, schema);
+  assert(/IFCORGANIZATION\([^\n]*,\(#\d+,#\d+\)\);/.test(ifc), `huisstijl (${schema}): testvoorwaarde — de organisatie draagt twee adressen`);
+  written.push([`schema-huisstijl-${schema}.ifc`, ifc]);
+}
 const xerIfc = writeIFC(buildXerSchemaProject());
 checkFile('XER-import met bronarchief', xerIfc, seen);
 written.push(['schema-xer-bronarchief.ifc', xerIfc]);

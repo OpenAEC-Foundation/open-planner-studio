@@ -327,17 +327,41 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-rs-popover]')).toHaveCount(0);
 
-  await page.locator('[data-rs-rail-step="headerFooter"]').click();
-  const company = page.locator('[data-rs-popover="headerFooter"] #rs-company');
-  await company.fill('');
-  await company.pressSequentially('abc');
-  await expect(company).toHaveValue('abc');
-  await expect(company).toBeFocused();
+  const headerStep = page.locator('[data-rs-rail-step="headerFooter"]');
+  const headerPopover = page.locator('[data-rs-popover="headerFooter"]');
+  await headerStep.click();
+  await expect(headerPopover.locator('[data-rs-segmented="logoPosition"]')).toHaveCount(0);
+  await headerPopover.locator('[data-rs-edit-house-style]').click();
+  const houseStyle = page.locator('[data-ops-project-house-style]');
+  await houseStyle.locator('summary').click();
+  const town = houseStyle.locator('[data-ops-house-style-field="town"]');
+  await town.pressSequentially('Delft');
+  await expect(town).toHaveValue('Delft');
+  await expect(town).toBeFocused();
+  await houseStyle.locator('[data-ops-house-style-logo-input]').setInputFiles({
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGM4ISf3HxkzoAsAAA81EBmbqAf0AAAAAElFTkSuQmCC', 'base64'),
+  });
+  await expect(houseStyle.locator('[data-ops-house-style-logo-preview]')).toBeVisible();
+  await page.locator('[data-ops-project-primary]').click();
+  await expect.poll(() => page.evaluate(() => {
+    const project = window.__OPS__!.store.getState().project;
+    return [project.contact?.town, project.logo?.mime, project.logo?.width];
+  })).toEqual(['Delft', 'image/png', 4]);
+  if (!(await headerPopover.isVisible())) await headerStep.click();
+  await expect(headerPopover.locator('[data-rs-house-style-contact]')).toHaveText('Delft');
+  await headerPopover.locator('[data-rs-segmented="logoPosition"] [data-rs-value="left"]').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').logoPosition)).toBe('left');
   await page.keyboard.press('Escape');
 
   const download = page.waitForEvent('download');
   await fab.click();
-  expect((await download).suggestedFilename()).toMatch(/^Rapportstudio-.+\.pdf$/);
+  const reportPdf = await download;
+  expect(reportPdf.suggestedFilename()).toMatch(/^Rapportstudio-.+\.pdf$/);
+  const reportPdfText = (await readFile(await reportPdf.path())).toString('latin1');
+  expect(reportPdfText).toMatch(/\/FontFile2/);
+  expect(reportPdfText).toMatch(/\/Subtype\s*\/Image/);
 
   await page.locator('[data-rs-sidebar-toggle="expand"]').click();
   await expect(page.locator('[data-rs-export]')).toBeVisible();

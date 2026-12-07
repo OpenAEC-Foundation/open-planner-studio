@@ -1462,7 +1462,6 @@
     "linkedCompany": "مكتبة الموارد",
     "noCompanyLinked": "بدون (مشروع مستقل)",
     "addNewOption": "+ مكتبة موارد جديدة…",
-    "clientOrg": "الجهة المالكة/المؤسسة",
     "companyView": "المكتبة",
     "projectView": "المشروع",
     "companyViewHint": "هذا يعدّل المكتبة وينطبق على جميع المشاريع — خارج نطاق التراجع.",

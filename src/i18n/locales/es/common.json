@@ -1138,7 +1138,6 @@
     "linkedCompany": "Biblioteca de recursos",
     "noCompanyLinked": "ninguna (proyecto independiente)",
     "addNewOption": "+ Nueva biblioteca de recursos…",
-    "clientOrg": "Cliente/organización",
     "companyView": "Biblioteca",
     "projectView": "Proyecto",
     "companyViewHint": "Esto edita la biblioteca y se aplica a todos los proyectos — fuera de deshacer.",

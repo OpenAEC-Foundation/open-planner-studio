@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} صفحه",
   "timelineColumns_other": "{{count}} صفحه",
   "company": "شرکت:",
-  "companyPlaceholder": "نام شرکت",
   "author": "نویسنده:",
   "print": "چاپ...",
   "exportPDF": "خروجی PDF",
@@ -604,7 +603,6 @@
     },
     "headerFooter": {
       "company": "نام شرکت در سربرگ",
-      "companyHint": "فقط برای این گزارش. اطلاعات پروژه همان می‌ماند.",
       "author": "نویسنده (از پروژه)",
       "repeat": "روی هر صفحه",
       "summaryEvery": "سربرگ و پابرگ روی هر صفحه",

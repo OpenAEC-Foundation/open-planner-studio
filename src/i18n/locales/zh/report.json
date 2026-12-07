@@ -27,7 +27,6 @@
   "reportFontFamilyLabel": "字体：",
   "timelineColumns_other": "{{count}} 页",
   "company": "公司：",
-  "companyPlaceholder": "公司名称",
   "author": "作者：",
   "print": "打印...",
   "exportPDF": "导出 PDF",
@@ -580,7 +579,6 @@
     },
     "headerFooter": {
       "company": "页眉中的公司名称",
-      "companyHint": "仅用于此报表。项目数据保持不变。",
       "author": "作者（来自项目）",
       "repeat": "每页都显示",
       "summaryEvery": "每页都显示页眉和页脚",

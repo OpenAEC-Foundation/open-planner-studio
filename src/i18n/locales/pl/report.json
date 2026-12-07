@@ -30,7 +30,6 @@
   "timelineColumns_many": "{{count}} stron",
   "timelineColumns_other": "{{count}} strony",
   "company": "Firma:",
-  "companyPlaceholder": "Nazwa firmy",
   "author": "Autor:",
   "print": "Drukuj...",
   "exportPDF": "Eksportuj PDF",
@@ -649,7 +648,6 @@
     },
     "headerFooter": {
       "company": "Nazwa firmy w nagłówku",
-      "companyHint": "Tylko dla tego raportu. Dane projektu pozostają bez zmian.",
       "author": "Autor (z projektu)",
       "repeat": "Na każdej stronie",
       "summaryEvery": "Nagłówek i stopka na każdej stronie",

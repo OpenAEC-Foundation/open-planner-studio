@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} oldal",
   "timelineColumns_other": "{{count}} oldal",
   "company": "Cég:",
-  "companyPlaceholder": "Cégnév",
   "author": "Szerző:",
   "print": "Nyomtatás...",
   "exportPDF": "PDF exportálás",
@@ -603,7 +602,6 @@
     },
     "headerFooter": {
       "company": "Cégnév a fejlécben",
-      "companyHint": "Csak ehhez a jelentéshez. A projektadatok nem változnak.",
       "author": "Szerző (a projektből)",
       "repeat": "Minden oldalon",
       "summaryEvery": "Fejléc és lábléc minden oldalon",

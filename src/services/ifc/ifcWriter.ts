@@ -36,6 +36,7 @@ import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { projectFileBase } from '@/utils/documents';
+import { normalizeContact } from '@/utils/houseStyle';
 import {
   XER_SOURCE_ARCHIVE_CHUNK_BYTES, XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT,
   XER_SOURCE_ARCHIVE_COMPACT_STORAGE_SCHEMA_VERSION, XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT,
@@ -63,6 +64,7 @@ import type { PerTaskWriteOptions } from './ifcPsets';
 
 export const WRITER_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCAPPLICATION', 'IFCOWNERHISTORY',
+  'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS',
   'IFCSIUNIT', 'IFCUNITASSIGNMENT', 'IFCCARTESIANPOINT', 'IFCAXIS2PLACEMENT3D', 'IFCGEOMETRICREPRESENTATIONCONTEXT',
   'IFCPROJECT', 'IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', 'IFCWORKTIME', 'IFCRECURRENCEPATTERN',
   'IFCTIMEPERIOD', 'IFCTASK', 'IFCTASKTIME', 'IFCRELSEQUENCE', 'IFCLAGTIME',
@@ -119,6 +121,31 @@ export function ifcGuid128(seed: string): string {
 
 function ifcRequiredStr(s: string): string {
   return s ? ifcStr(s) : "''";
+}
+
+function ifcLabelList(values: readonly (string | undefined)[]): string {
+  const present = values.filter((v): v is string => !!v);
+  return present.length > 0 ? `(${present.map(ifcStr).join(',')})` : '$';
+}
+
+function ifcOptionalStr(value: string | undefined): string {
+  return value ? ifcStr(value) : '$';
+}
+
+function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']): number[] {
+  const contact = normalizeContact(raw);
+  if (!contact) return [];
+  const ids: number[] = [];
+  const lines = contact.addressLines ?? [];
+  if (lines.length > 0 || contact.town || contact.postalCode || contact.country) {
+    ids.push(addLine(ctx, '_org_postal',
+      `IFCPOSTALADDRESS(.OFFICE.,$,$,$,${ifcLabelList(lines)},$,${ifcOptionalStr(contact.town)},$,${ifcOptionalStr(contact.postalCode)},${ifcOptionalStr(contact.country)})`));
+  }
+  if (contact.phone || contact.email || contact.website) {
+    ids.push(addLine(ctx, '_org_telecom',
+      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcLabelList([contact.phone])},$,$,${ifcLabelList([contact.email])},${ifcOptionalStr(contact.website)},$)`));
+  }
+  return ids;
 }
 
 export function ifcDateTime(iso: string): string {
@@ -523,7 +550,9 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   ].join('\n');
 
   const personId = addLine(ctx, '_person', `IFCPERSON($,${ifcRequiredStr(project.author)},$,$,$,$,$,$)`);
-  const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,$)`);
+  const addressIds = writeOrganizationAddresses(ctx, project.contact);
+  const orgAddresses = addressIds.length > 0 ? `(${addressIds.map(id => `#${id}`).join(',')})` : '$';
+  const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,${orgAddresses})`);
   const personOrgId = addLine(ctx, '_personorg', `IFCPERSONANDORGANIZATION(#${personId},#${orgId},$)`);
   let appId: number;
   if (merge?.appSourceId !== undefined) {
@@ -1251,6 +1280,12 @@ function writeStructure(
     }
     projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
+  }
+  if (project.logo) {
+    projSettingProps.push(addLine(ctx, '_ps_logoformat',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.LogoFormat)},$,IFCLABEL(${ifcStr(project.logo.mime)}),$)`));
+    projSettingProps.push(addLine(ctx, '_ps_logodata',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.LogoData)},$,IFCTEXT(${ifcStr(project.logo.data)}),$)`));
   }
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',

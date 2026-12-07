@@ -109,6 +109,8 @@ const PROJECT_VERDICTS = {
   p6ProjectCode: 'n/a',
   dependentProjectsFolder: 'n/a',
   anchorsFromOpenDocuments: 'n/a',
+  contact: 'n/a',
+  logo: 'n/a',
 } satisfies Record<keyof Project, MoveVerdict>;
 
 const RESOURCE_VERDICTS = {

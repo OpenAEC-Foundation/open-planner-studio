@@ -16,7 +16,8 @@ import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
-import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId } from '@/types/project';
+import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId, type ProjectContact } from '@/types/project';
+import { logoFromStored, normalizeContact } from '@/utils/houseStyle';
 import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type BoundedWorkingTime, type WorkTimeBands } from '@/types/calendar';
 import { DEFAULT_CALENDAR_ID, createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
@@ -1459,6 +1460,7 @@ function extractProject(
 
   let author = '';
   let company = '';
+  let contact: ProjectContact | undefined;
   const preferProjectOwner = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
   const ownOwner = (object: StepEntity | undefined): StepEntity | undefined => {
     const history = entityMap.get(parseRef(object?.args[1] ?? '') ?? '');
@@ -1474,7 +1476,10 @@ function extractProject(
       const person = entityMap.get(parseRef(po.args[0] || '') || '');
       if (person && person.type === 'IFCPERSON') author = ifcSlotText(person.args[1]);
       const org = entityMap.get(parseRef(po.args[1] || '') || '');
-      if (org && org.type === 'IFCORGANIZATION') company = ifcSlotText(org.args[1]);
+      if (org && org.type === 'IFCORGANIZATION') {
+        company = ifcSlotText(org.args[1]);
+        contact = organizationContact(org, entityMap);
+      }
     }
   }
   for (const set of settingsParty) {
@@ -1502,7 +1507,33 @@ function extractProject(
     modifiedAt: options.projectTimestampFallback?.modifiedAt ?? new Date().toISOString(),
     author,
     company,
+    ...(contact ? { contact } : {}),
   };
+}
+
+function stepTextList(token: string | undefined): string[] {
+  const raw = (token ?? '').trim();
+  if (!raw.startsWith('(') || !raw.endsWith(')')) return [];
+  return splitArgs(raw.slice(1, -1)).map(ifcSlotText).filter(Boolean);
+}
+
+function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>): ProjectContact | undefined {
+  const contact: ProjectContact = {};
+  for (const ref of parseRefs(org.args[4] ?? '')) {
+    const address = entityMap.get(ref);
+    if (address?.type === 'IFCPOSTALADDRESS') {
+      const lines = stepTextList(address.args[4]);
+      if (lines.length > 0 && !contact.addressLines) contact.addressLines = lines;
+      contact.town ??= ifcSlotText(address.args[6]) || undefined;
+      contact.postalCode ??= ifcSlotText(address.args[8]) || undefined;
+      contact.country ??= ifcSlotText(address.args[9]) || undefined;
+    } else if (address?.type === 'IFCTELECOMADDRESS') {
+      contact.phone ??= stepTextList(address.args[3])[0];
+      contact.email ??= stepTextList(address.args[6])[0];
+      contact.website ??= ifcSlotText(address.args[7]) || undefined;
+    }
+  }
+  return normalizeContact(contact);
 }
 
 function extractCalendar(entities: StepEntity[], entityMap: Map<string, StepEntity>): WorkCalendar {
@@ -2207,6 +2238,8 @@ function extractStructure(
     }
 
     if (psetName === PSET.ProjectSettings) {
+      let logoFormat: unknown;
+      let logoData: unknown;
       for (const prop of props) {
         if (prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
         const name = stripQuotes(prop.args[0] || '');
@@ -2245,12 +2278,18 @@ function extractStructure(
           if (typeof v === 'string' && v) project.dependentProjectsFolder = v;
         } else if (name === PROP.ProjectSettings.AnchorsFromOpenDocuments) {
           if (v === true) project.anchorsFromOpenDocuments = true;
+        } else if (name === PROP.ProjectSettings.LogoFormat) {
+          logoFormat = v;
+        } else if (name === PROP.ProjectSettings.LogoData) {
+          logoData = v;
         } else if (projectDataSets.has(pset.id) && name === PROP.ProjectSettings.ProjectName) {
           project.name = typeof v === 'string' ? v : '';
         } else if (projectDataSets.has(pset.id) && name === PROP.ProjectSettings.ProjectDescription) {
           project.description = typeof v === 'string' ? v : '';
         }
       }
+      const logo = logoFromStored(logoFormat, logoData);
+      if (logo) project.logo = logo;
       continue;
     }
 

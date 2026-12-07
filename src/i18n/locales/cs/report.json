@@ -30,7 +30,6 @@
   "timelineColumns_many": "{{count}} stránky",
   "timelineColumns_other": "{{count}} stránek",
   "company": "Společnost:",
-  "companyPlaceholder": "Název společnosti",
   "author": "Autor:",
   "print": "Tisknout...",
   "exportPDF": "Exportovat PDF",
@@ -649,7 +648,6 @@
     },
     "headerFooter": {
       "company": "Název společnosti v záhlaví",
-      "companyHint": "Jen pro tuto sestavu. Údaje projektu zůstanou stejné.",
       "author": "Autor (z projektu)",
       "repeat": "Na každé stránce",
       "summaryEvery": "Záhlaví a zápatí na každé stránce",

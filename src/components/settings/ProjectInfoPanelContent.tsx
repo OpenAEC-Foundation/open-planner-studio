@@ -15,7 +15,11 @@ import { hasValidProfileName, sameSettings, type SchedulingSettingsDraft } from 
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { defaultTaskMeasureLocked } from '@/state/newTaskMeasure';
 import { BUILT_IN_PROFILE_BRANDS, profileBrand } from '@/state/schedulingProfileNotice';
-import { projectIfcSchema, type IfcSchemaId } from '@/types/project';
+import { projectIfcSchema, type IfcSchemaId, type ProjectContact, type ProjectLogo } from '@/types/project';
+import { isEmptyHouseStyle, parseHouseStyle, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
+import { saveHouseStyle } from '@/utils/settingsStore';
+import { applySetting } from './applySetting';
+import { HouseStyleEditor } from './HouseStyleEditor';
 import { DEFAULT_WORK_RULE, WORK_RULES, type WorkRule } from '@/types/workRule';
 import { computeGenerateSpan, type HolidayGenParams } from '@/engine/calendar/generateCalendarHolidays';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
@@ -35,8 +39,10 @@ interface MetaDraft {
   defaultWorkRule: WorkRule;
   ifcSchema: IfcSchemaId;
   anchorsFromOpenDocuments: boolean;
+  contact: ProjectContact | undefined;
+  logo: ProjectLogo | undefined;
 }
-const META_KEYS = ['name', 'description', 'author', 'company', 'startDate', 'endDate', 'defaultTaskDurationUnit', 'defaultWorkRule', 'ifcSchema', 'anchorsFromOpenDocuments'] as const satisfies readonly (keyof MetaDraft)[];
+const META_KEYS = ['name', 'description', 'author', 'company', 'startDate', 'endDate', 'defaultTaskDurationUnit', 'defaultWorkRule', 'ifcSchema', 'anchorsFromOpenDocuments', 'contact', 'logo'] as const satisfies readonly (keyof MetaDraft)[];
 
 export interface ProjectInfoPanelContentHandle {
   submit: (options?: ProjectInfoSubmitOptions) => boolean;
@@ -72,10 +78,14 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const setUI = useAppStore(s => s.setUI);
     const applyProjectInfo = useAppStore(s => s.applyProjectInfo);
 
+    const appHouseStyle = useAppStore(s => s.ui.houseStyle);
     const [name, setName] = useState(isNew ? '' : project.name);
     const [description, setDescription] = useState(isNew ? '' : project.description);
     const [author, setAuthor] = useState(isNew ? '' : project.author);
-    const [company, setCompany] = useState(isNew ? '' : project.company);
+    const [company, setCompany] = useState(isNew ? appHouseStyle.company ?? '' : project.company);
+    const [contact, setContact] = useState<ProjectContact | undefined>(isNew ? appHouseStyle.contact : project.contact);
+    const [logo, setLogo] = useState<ProjectLogo | undefined>(isNew ? appHouseStyle.logo : project.logo);
+    const [houseStyleInitiallyOpen] = useState(() => !isEmptyHouseStyle({ contact, logo }));
     const [startDate, setStartDate] = useState(isNew ? localTodayIso() : project.startDate);
     const [endDate, setEndDate] = useState(isNew ? '' : project.endDate);
     const [defaultTaskDurationUnit, setDefaultTaskDurationUnit] = useState<'days' | 'hours'>(
@@ -119,6 +129,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       setDescription(p.description);
       setAuthor(p.author);
       setCompany(p.company);
+      setContact(p.contact);
+      setLogo(p.logo);
       setStartDate(p.startDate);
       setEndDate(p.endDate);
       setDefaultTaskDurationUnit(p.defaultTaskDurationUnit ?? 'days');
@@ -146,21 +158,24 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       defaultWorkRule: project.defaultWorkRule ?? DEFAULT_WORK_RULE,
       ifcSchema: projectIfcSchema({ ifcSchema: project.ifcSchema }),
       anchorsFromOpenDocuments: !!project.anchorsFromOpenDocuments,
+      contact: project.contact, logo: project.logo,
     }), [project.name, project.description, project.author, project.company, project.startDate, project.endDate,
-      project.defaultTaskDurationUnit, project.defaultWorkRule, project.ifcSchema, project.anchorsFromOpenDocuments]);
+      project.defaultTaskDurationUnit, project.defaultWorkRule, project.ifcSchema, project.anchorsFromOpenDocuments,
+      project.contact, project.logo]);
     const draftMeta = useMemo<MetaDraft>(
       () => ({
         name, description, author, company, startDate, endDate, defaultTaskDurationUnit, defaultWorkRule, ifcSchema,
-        anchorsFromOpenDocuments,
+        anchorsFromOpenDocuments, contact, logo,
       }),
       [name, description, author, company, startDate, endDate, defaultTaskDurationUnit, defaultWorkRule, ifcSchema,
-        anchorsFromOpenDocuments],
+        anchorsFromOpenDocuments, contact, logo],
     );
     const metaSetters = useMemo<Record<keyof MetaDraft, (value: never) => void>>(() => ({
       name: setName, description: setDescription, author: setAuthor, company: setCompany,
       startDate: setStartDate, endDate: setEndDate, defaultTaskDurationUnit: setDefaultTaskDurationUnit,
       defaultWorkRule: setDefaultWorkRule,
       ifcSchema: setIfcSchema, anchorsFromOpenDocuments: setAnchorsFromOpenDocuments,
+      contact: setContact, logo: setLogo,
     }), []);
     const [storeChangedUnderDraft, setStoreChangedUnderDraft] = useState(false);
 
@@ -242,7 +257,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           calendar.hoursPerDay = patch.hoursPerDay;
         }
         createNewProject({
-          name, description, author, company, startDate, endDate,
+          name, description, author, company, contact, logo, startDate, endDate,
           calendar,
           phaseNames: templatePhases(template, tMenu),
           defaultTaskDurationUnit: defaultTaskDurationUnit,
@@ -296,6 +311,14 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const templateOptions = PROJECT_TEMPLATES
       .filter(t => constructionMode || t.key === 'empty')
       .map(t => ({ value: t.key, label: templateLabel[t.key] }));
+
+    const draftHouseStyle: HouseStyle = { company, contact, logo };
+    const normalizedDraftHouseStyle = parseHouseStyle(draftHouseStyle) ?? {};
+    const applyHouseStyleDraft = (next: HouseStyle) => {
+      setCompany(next.company ?? '');
+      setContact(next.contact);
+      setLogo(next.logo);
+    };
 
     const handleCompanySelectChange = (value: string) => {
       if (value === NEW_COMPANY_OPTION) {
@@ -408,9 +431,30 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-text-secondary font-medium">{tCommon('companyLibrary.clientOrg')}</label>
-          <input value={company} onChange={e => setCompany(e.target.value)} className={inputCls} />
+          <label className="text-text-secondary font-medium">{tCommon('houseStyle.company')}</label>
+          <input value={company} onChange={e => setCompany(e.target.value)} className={inputCls} data-ops-project-company />
+          <p className="settings-hint">{tCommon('houseStyle.companyHint')}</p>
         </div>
+
+        <details className="flex flex-col gap-2" data-ops-project-house-style open={houseStyleInitiallyOpen}>
+          <summary className="text-text-secondary font-medium cursor-pointer">{tCommon('houseStyle.section')}</summary>
+          <div className="flex flex-col gap-3 pt-2">
+            <HouseStyleEditor value={draftHouseStyle} onChange={applyHouseStyleDraft} scope="project" />
+            {!isNew && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <button type="button" className="btn btn--secondary btn--sm" disabled={isEmptyHouseStyle(appHouseStyle) || sameHouseStyle(appHouseStyle, normalizedDraftHouseStyle)}
+                  onClick={() => applyHouseStyleDraft(appHouseStyle)} data-ops-house-style-use-default>
+                  {tCommon('houseStyle.useAppDefault')}
+                </button>
+                <button type="button" className="btn btn--secondary btn--sm" disabled={sameHouseStyle(appHouseStyle, normalizedDraftHouseStyle)}
+                  onClick={() => applySetting('houseStyle', normalizedDraftHouseStyle, saveHouseStyle)} data-ops-house-style-make-default>
+                  {tCommon('houseStyle.makeAppDefault')}
+                </button>
+              </div>
+            )}
+            <p className="settings-hint">{tCommon(isNew ? 'houseStyle.wizardHint' : 'houseStyle.projectHint')}</p>
+          </div>
+        </details>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">

@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand';
 import type { AppState } from '../appStore';
 import type { SettingId } from '@/utils/settingIds';
+import type { HouseStyle } from '@/utils/houseStyle';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 
 /**
@@ -886,6 +887,7 @@ export interface UIState {
   /** persisted (`ops-feedbackEmail`) — het optionele e-mailadres uit de feedbackdialoog, onthouden na
    *  een geslaagde melding. Geen paneelinstelling: het hoort bij het formulier zelf. */
   feedbackEmail: string;
+  houseStyle: HouseStyle;
   /** Session — het bewaarde feedbackconcept (soort, tekst, e-mail, screenshot + annotaties). Blijft
    *  staan na Esc/Annuleren/sluiten; leeg na een geslaagde verzending of *Leegmaken*. Bewust niet in
    *  het document en niet in localStorage. */

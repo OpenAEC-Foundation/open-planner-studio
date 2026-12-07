@@ -29,7 +29,6 @@
   "timelineColumns_few": "{{count}} стране",
   "timelineColumns_other": "{{count}} страна",
   "company": "Компанија:",
-  "companyPlaceholder": "Назив компаније",
   "author": "Аутор:",
   "print": "Штампај...",
   "exportPDF": "Извези PDF",
@@ -626,7 +625,6 @@
     },
     "headerFooter": {
       "company": "Назив предузећа у заглављу",
-      "companyHint": "Само за овај извештај. Подаци пројекта остају исти.",
       "author": "Аутор (из пројекта)",
       "repeat": "На свакој страници",
       "summaryEvery": "Заглавље и подножје на свакој страници",

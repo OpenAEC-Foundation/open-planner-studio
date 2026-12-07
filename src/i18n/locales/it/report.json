@@ -29,7 +29,6 @@
   "timelineColumns_many": "{{count}} pagine",
   "timelineColumns_other": "{{count}} pagine",
   "company": "Azienda:",
-  "companyPlaceholder": "Nome azienda",
   "author": "Autore:",
   "print": "Stampa...",
   "exportPDF": "Esporta PDF",
@@ -626,7 +625,6 @@
     },
     "headerFooter": {
       "company": "Nome azienda nell'intestazione",
-      "companyHint": "Solo per questo report. I dati del progetto restano invariati.",
       "author": "Autore (dal progetto)",
       "repeat": "Su ogni pagina",
       "summaryEvery": "Intestazione e piè di pagina su ogni pagina",

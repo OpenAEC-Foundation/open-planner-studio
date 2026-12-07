@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} pagina",
   "timelineColumns_other": "{{count}} pagina's",
   "company": "Bedrijf:",
-  "companyPlaceholder": "Bedrijfsnaam",
   "author": "Auteur:",
   "print": "Afdrukken...",
   "exportPDF": "Exporteer PDF",
@@ -638,14 +637,28 @@
       "gridPages_other": "{{count}} pagina's: {{cols}} naast elkaar, {{rows}} onder elkaar"
     },
     "headerFooter": {
-      "company": "Bedrijfsnaam in de kop",
-      "companyHint": "Alleen voor dit rapport. De projectgegevens blijven gelijk.",
+      "company": "Bedrijf",
       "author": "Auteur (uit het project)",
       "repeat": "Op elke pagina",
       "summaryEvery": "Kop en voet op elke pagina",
       "summaryHeaderOnly": "Kop op elke pagina, voet één keer",
       "summaryFooterOnly": "Voet op elke pagina, kop één keer",
-      "summaryOnce": "Kop en voet één keer"
+      "summaryOnce": "Kop en voet één keer",
+      "contact": "Contactgegevens",
+      "logo": "Logo",
+      "logoPosition": "Plaats van het logo",
+      "logoPositions": {
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "logoSize": "Grootte van het logo",
+      "logoSizes": {
+        "small": "Klein",
+        "medium": "Middel",
+        "large": "Groot"
+      },
+      "houseStyleHint": "Bedrijf, logo en contactgegevens komen uit het project.",
+      "editHouseStyle": "Huisstijl bewerken"
     },
     "export": {
       "button": "PDF exporteren",

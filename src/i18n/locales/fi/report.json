@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} sivu",
   "timelineColumns_other": "{{count}} sivua",
   "company": "Yritys:",
-  "companyPlaceholder": "Yrityksen nimi",
   "author": "Tekijä:",
   "print": "Tulosta...",
   "exportPDF": "Vie PDF",
@@ -603,7 +602,6 @@
     },
     "headerFooter": {
       "company": "Yrityksen nimi ylätunnisteessa",
-      "companyHint": "Vain tälle raportille. Projektitiedot pysyvät samoina.",
       "author": "Tekijä (projektista)",
       "repeat": "Joka sivulla",
       "summaryEvery": "Ylätunniste ja alatunniste joka sivulla",

@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_other": "{{count}} pages",
   "company": "Company:",
-  "companyPlaceholder": "Company name",
   "author": "Author:",
   "print": "Print...",
   "exportPDF": "Export PDF",
@@ -638,14 +637,28 @@
       "gridPages_other": "{{count}} pages: {{cols}} across, {{rows}} down"
     },
     "headerFooter": {
-      "company": "Company name in the header",
-      "companyHint": "Only for this report. The project data stays the same.",
+      "company": "Company",
       "author": "Author (from the project)",
       "repeat": "On every page",
       "summaryEvery": "Header and footer on every page",
       "summaryHeaderOnly": "Header on every page, footer once",
       "summaryFooterOnly": "Footer on every page, header once",
-      "summaryOnce": "Header and footer once"
+      "summaryOnce": "Header and footer once",
+      "contact": "Contact details",
+      "logo": "Logo",
+      "logoPosition": "Logo position",
+      "logoPositions": {
+        "left": "Left",
+        "right": "Right"
+      },
+      "logoSize": "Logo size",
+      "logoSizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "houseStyleHint": "Company, logo and contact details come from the project.",
+      "editHouseStyle": "Edit house style"
     },
     "export": {
       "button": "Export PDF",

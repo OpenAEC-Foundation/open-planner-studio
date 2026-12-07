@@ -1030,7 +1030,6 @@
     "linkedCompany": "Ressursbibliotek",
     "noCompanyLinked": "ingen bibliotek (frittstående prosjekt)",
     "addNewOption": "+ Legg til nytt ressursbibliotek…",
-    "clientOrg": "Oppdragsgiver/organisasjon",
     "companyView": "Bibliotek",
     "projectView": "Prosjekt",
     "companyViewHint": "Dette endrer biblioteket og gjelder alle prosjekter — kan ikke angres.",

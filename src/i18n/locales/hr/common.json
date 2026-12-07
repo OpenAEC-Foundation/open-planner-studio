@@ -1138,7 +1138,6 @@
     "linkedCompany": "Biblioteka resursa",
     "noCompanyLinked": "bez biblioteke (samostalan projekt)",
     "addNewOption": "+ Nova biblioteka resursa…",
-    "clientOrg": "Naručitelj/organizacija",
     "companyView": "Biblioteka",
     "projectView": "Projekt",
     "companyViewHint": "Ovo uređuje biblioteku i vrijedi za sve projekte. Ovo se ne može poništiti.",

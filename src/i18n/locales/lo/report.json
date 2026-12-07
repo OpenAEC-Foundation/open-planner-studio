@@ -27,7 +27,6 @@
   "reportFontFamilyLabel": "ຟອນ:",
   "timelineColumns_other": "{{count}} ໜ້າ",
   "company": "ບໍລິສັດ:",
-  "companyPlaceholder": "ຊື່ບໍລິສັດ",
   "author": "ຜູ້ສ້າງ:",
   "print": "ພິມ...",
   "exportPDF": "ສົ່ງອອກເປັນ PDF",
@@ -580,7 +579,6 @@
     },
     "headerFooter": {
       "company": "ຊື່ບໍລິສັດໃນຫົວ",
-      "companyHint": "ເຉພາະລາຍງານນີ້ເທົ່ານັ້ນ. ຂໍ້ມູນໂຄງການຍັງຄືເກົ່າ.",
       "author": "ຜູ້ຂຽນ (ຈາກໂຄງການ)",
       "repeat": "ທຸກໜ້າ",
       "summaryEvery": "ຫົວ ແລະ ທ້າຍໃນທຸກໜ້າ",

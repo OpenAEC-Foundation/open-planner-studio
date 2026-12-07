@@ -1030,7 +1030,6 @@
     "linkedCompany": "Resursbibliotek",
     "noCompanyLinked": "inget bibliotek (fristående projekt)",
     "addNewOption": "+ Nytt resursbibliotek…",
-    "clientOrg": "Beställare/organisation",
     "companyView": "Bibliotek",
     "projectView": "Projekt",
     "companyViewHint": "Detta redigerar biblioteket och gäller alla projekt — kan inte ångras.",

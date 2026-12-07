@@ -29,7 +29,6 @@
   "timelineColumns_few": "{{count}} pagini",
   "timelineColumns_other": "{{count}} de pagini",
   "company": "Companie:",
-  "companyPlaceholder": "Numele companiei",
   "author": "Autor:",
   "print": "Imprimare...",
   "exportPDF": "Exportare PDF",
@@ -626,7 +625,6 @@
     },
     "headerFooter": {
       "company": "Numele companiei în antet",
-      "companyHint": "Doar pentru acest raport. Datele proiectului rămân aceleași.",
       "author": "Autor (din proiect)",
       "repeat": "Pe fiecare pagină",
       "summaryEvery": "Antet și subsol pe fiecare pagină",

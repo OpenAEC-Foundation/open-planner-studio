@@ -32,7 +32,6 @@
   "timelineColumns_many": "{{count}} صفحة",
   "timelineColumns_other": "{{count}} صفحة",
   "company": "الشركة:",
-  "companyPlaceholder": "اسم الشركة",
   "author": "المؤلف:",
   "print": "طباعة...",
   "exportPDF": "تصدير PDF",
@@ -695,7 +694,6 @@
     },
     "headerFooter": {
       "company": "اسم الشركة في الرأس",
-      "companyHint": "لهذا التقرير فقط. تبقى بيانات المشروع كما هي.",
       "author": "المؤلف (من المشروع)",
       "repeat": "في كل صفحة",
       "summaryEvery": "الرأس والتذييل في كل صفحة",

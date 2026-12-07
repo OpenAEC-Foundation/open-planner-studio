@@ -115,6 +115,7 @@ console.log('── C. opslag');
 console.log('── D. de Gantt-afdruk en de PDF');
 const project = readIFC(readFileSync(join(ROOT, 'public/examples/03-kantoorgebouw-zuidas.ifc'), 'utf8'));
 const noopDraw = (): Draw2D => ({
+  drawImage() {},
   font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'alphabetic',
   setLineDash() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
   closePath() {}, fill() {}, stroke() {}, roundRect() {}, fillText() {},

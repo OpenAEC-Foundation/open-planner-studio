@@ -10,7 +10,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 **PDF exporteren** en **Exporteer PDF** — maken de PDF. Effect: er komt alleen een PDF; de app stuurt niets naar een printer. Is de planning verouderd, dan rekent de app eerst door. Geeft de berekening een fout, bijvoorbeeld door een kring in de relaties, dan maakt de knop geen bestand en toont hij de fout. Waar: *Rapport*, onderaan de zijbalk of de kolom *Rapportage*.
 
-**Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Alleen het veld *Bedrijfsnaam in de kop* van de Gantt-afdruk wordt niet bewaard.
+**Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Bedrijf, logo en contactgegevens horen wel bij het project: die pas je aan in *Projectinstellingen*.
 
 **Actuele planning.** De rapporten gebruiken de laatste berekening. Is de planning gewijzigd sinds die berekening, dan staat boven de tabelrapporten *De planning is gewijzigd sinds de laatste berekening — druk op Bereken (F5) voor actuele waarden.* Is er nog nooit gerekend, dan staat er *Nog niet berekend — druk op Bereken (F5) voor datums en speling.* Staat het project in de weergave *Datums zoals opgeslagen*, dan tonen de rapporten de datums uit het bronbestand en meldt een strook dat.
 
@@ -83,9 +83,11 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 ### Kop en voet
 
-**Bedrijfsnaam in de kop** — Standaard: het bedrijf uit de projectinstellingen. Effect: alleen de kop van het rapport; wat je hier overtypt, wordt niet bewaard.
+**Bedrijf**, **Auteur (uit het project)** en **Contactgegevens** — alleen lezen, uit *Projectinstellingen*. Effect: bedrijf en auteur staan in de kop. Zijn er contactgegevens, dan staan die in twee regels rechts in de voet, in plaats van *Open Planner Studio*. *Huisstijl bewerken* opent *Projectinstellingen*.
 
-**Auteur (uit het project)** — alleen lezen.
+**Plaats van het logo** — alleen als het project een logo heeft. Keuze uit *Links* en *Rechts*. Standaard: *Rechts*. Effect: rechts staat het logo in de hoek van de kop, in plaats van *Open Planner Studio*; links staat het vóór de projectnaam.
+
+**Grootte van het logo** — alleen als het project een logo heeft. Keuze uit *Klein*, *Middel* en *Groot*. Standaard: *Middel*. Effect: de hoogte van het logo in de kop. Bij *Groot* wordt de kop hoger. Een breed logo neemt hoogstens 40% van de kopbreedte.
 
 **Kop op elke pagina herhalen** — Standaard: aan. Effect: aan zet de paginakop op elke pagina; uit alleen op de eerste.
 

@@ -1,4 +1,5 @@
-import { resolveCornerRadii, type CornerRadii, type Draw2D, type TextAlign, type TextBaseline } from './draw2d';
+import { resolveCornerRadii, type CornerRadii, type Draw2D, type ReportImage, type TextAlign, type TextBaseline } from './draw2d';
+import { reportImageDataUrl } from './reportImages';
 import { isRtlReportFont, reportTextFont } from './reportFont';
 import { escapeXmlAttr, escapeXmlText } from '@/services/xmlInterchange';
 
@@ -13,7 +14,8 @@ export type SvgOp =
     k: 'path'; d: string; fill?: string; stroke?: string; lw?: number; dash?: string; b: Bounds;
     pts?: number[][];
   }
-  | { k: 'text'; x: number; y: number; text: string; font: number; fill: string; anchor: 'start' | 'middle' | 'end'; b: Bounds };
+  | { k: 'text'; x: number; y: number; text: string; font: number; fill: string; anchor: 'start' | 'middle' | 'end'; b: Bounds }
+  | { k: 'image'; x: number; y: number; w: number; h: number; href: string; b: Bounds };
 
 type Bounds = [number, number, number, number];
 
@@ -137,6 +139,11 @@ export class SvgRecordingDraw2D implements Draw2D {
     return { width: this.metrics.measure(text, this.font) };
   }
 
+  drawImage(image: ReportImage, x: number, y: number, w: number, h: number): void {
+    if (!(w > 0) || !(h > 0)) return;
+    this.ops.push({ k: 'image', x, y, w, h, href: reportImageDataUrl(image), b: [x, y, x + w, y + h] });
+  }
+
   private readonly fontSizes = new Map<string, number>();
   private fontSize(font: string): number {
     let size = this.fontSizes.get(font);
@@ -233,7 +240,7 @@ function polylines(d: string): Pt[][] | null {
 }
 
 export function clipOpToWindow(op: SvgOp, x0: number, y0: number, x1: number, y1: number): SvgOp | null {
-  if (op.k === 'text') return op;
+  if (op.k === 'text' || op.k === 'image') return op;
   const pad = CLIP_PAD_PX + (op.lw ?? 0);
   const lx = x0 - pad;
   const ly = y0 - pad;
@@ -421,6 +428,8 @@ export function opToSvg(op: SvgOp, classPrefix: FontClasses, rtl = false): strin
       return `<rect x="${n(op.x)}" y="${n(op.y)}" width="${n(op.w)}" height="${n(op.h)}"${paintAttrs(op)}/>`;
     case 'path':
       return `<path d="${op.d}"${paintAttrs(op)}/>`;
+    case 'image':
+      return `<image x="${n(op.x)}" y="${n(op.y)}" width="${n(op.w)}" height="${n(op.h)}" preserveAspectRatio="none" href="${escapeXmlAttr(op.href)}"/>`;
     case 'text': {
       const anchor = rtl && op.anchor !== 'middle' ? (op.anchor === 'start' ? 'end' : 'start') : op.anchor;
       return `<text class="${fontClassOf(classPrefix, op.font)}" x="${n(op.x)}" y="${n(op.y)}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`} fill="${escapeXmlAttr(op.fill)}">${escapeXmlText(op.text)}</text>`;

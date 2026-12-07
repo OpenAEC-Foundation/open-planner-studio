@@ -922,7 +922,6 @@
     "linkedCompany": "リソースライブラリ",
     "noCompanyLinked": "なし(単独プロジェクト)",
     "addNewOption": "+ 新しいリソースライブラリ…",
-    "clientOrg": "発注者/組織",
     "companyView": "ライブラリ",
     "projectView": "プロジェクト",
     "companyViewHint": "これはライブラリデータを編集し、すべてのプロジェクトに適用されます — 元に戻す操作の対象外です。",

@@ -541,7 +541,9 @@ interface Pairing {
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
  *  normalisatie `id`; een eigen owner history naast een gedeelde van de bron). */
-const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+const ADDRESS_TYPES = ['IFCPOSTALADDRESS', 'IFCTELECOMADDRESS'] as const;
+
+const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
 /**
  * Paar de P-stukken van de bron met `lines`. `exactAssignments(pset)`: mogen de properties van deze `OPS_Assignments` op
@@ -1695,6 +1697,8 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.Author]: ['author'],
   [PROP.ProjectSettings.Organization]: ['company'],
   [PROP.ProjectSettings.ProjectDataInSettings]: ['author', 'company'],
+  [PROP.ProjectSettings.LogoFormat]: ['logo'],
+  [PROP.ProjectSettings.LogoData]: ['logo'],
 };
 
 /**
@@ -1877,7 +1881,7 @@ function o1Context(input: LossCheckInput, p: Pairing, changed: ChangedScopes, ca
 }
 
 /** De keten van de owner history: auteur en bedrijf (`explainField`), voor elk object. */
-const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
 type ProjectExplainer = (ctx: O1Context, d: LossDiff, way: string) => string | false | undefined;
 
@@ -2679,6 +2683,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
     return f ? `projectveld ${f} (${name})` : undefined;
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
+  if ((ADDRESS_TYPES as readonly string[]).includes(type) && field('contact')) return 'contactgegevens';
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
   // met de naam van die code).
@@ -2699,6 +2704,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4 && field('contact')) return 'contactgegevens';
   return undefined;
 }
 

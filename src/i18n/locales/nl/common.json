@@ -664,7 +664,8 @@
       "planning": "Planning",
       "notices": "Meldingen",
       "advanced": "Geavanceerd",
-      "about": "Over de app"
+      "about": "Over de app",
+      "houseStyle": "Huisstijl"
     },
     "groupsNav": "Groepen van instellingen",
     "searchPlaceholder": "Zoek een instelling…",
@@ -722,8 +723,11 @@
       "version": "versie, update, bijwerken, wat is er nieuw",
       "tour": "rondleiding, uitleg, introductie, tour",
       "stats": "statistieken, downloads",
-      "benchmark": "benchmark, prestaties, snelheid"
-    }
+      "benchmark": "benchmark, prestaties, snelheid",
+      "houseStyle": "huisstijl logo bedrijf adres telefoon e-mail website contact rapport"
+    },
+    "houseStyle": "Standaard huisstijl",
+    "houseStyleHint": "Bedrijf, contactgegevens en logo die elk nieuw project op dit apparaat meekrijgt. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand."
   },
   "ai": {
     "start": "Bridge starten",
@@ -1096,7 +1100,6 @@
     "linkedCompany": "Resourcebibliotheek",
     "noCompanyLinked": "geen bibliotheek (los project)",
     "addNewOption": "+ Nieuwe resourcebibliotheek…",
-    "clientOrg": "Opdrachtgever/organisatie",
     "companyView": "Bibliotheek",
     "projectView": "Project",
     "companyViewHint": "Dit bewerkt de bibliotheek en geldt voor alle projecten — valt buiten ongedaan maken.",
@@ -2188,5 +2191,28 @@
     "bodyNew_other": "{{count}} IFC-gegevens buiten de planning verwijzen naar iets wat uit de planning is verwijderd. In het nieuwe bestand worden ze aangepast of verwijderd. Het bestand dat je opende, verandert niet.",
     "dontAskAgain": "Niet meer vragen",
     "dontAskAgainHint": "Weer aan te zetten in Instellingen → Meldingen."
+  },
+  "houseStyle": {
+    "section": "Huisstijl: logo en contactgegevens",
+    "company": "Bedrijf",
+    "companyHint": "De organisatie die de planning maakt. Staat in het rapport naast het logo en de contactgegevens.",
+    "addressLines": "Adres (een regel per adresregel)",
+    "postalCode": "Postcode",
+    "town": "Plaats",
+    "country": "Land",
+    "phone": "Telefoon",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Logo kiezen…",
+    "logoReplace": "Ander logo…",
+    "logoRemove": "Logo verwijderen",
+    "logoHint": "PNG of JPEG. Een SVG of ander beeld wordt omgezet naar PNG. Hoogstens 1200 pixels per zijde en 192 KB.",
+    "logoUnreadable": "Dit bestand is geen afbeelding die de app kan lezen. Kies een PNG, JPEG of SVG.",
+    "logoTooLarge": "Dit logo blijft ook verkleind groter dan 192 KB. Kies een eenvoudiger of kleiner beeld.",
+    "useAppDefault": "Standaard van de app gebruiken",
+    "makeAppDefault": "Als standaard van de app instellen",
+    "projectHint": "De huisstijl hoort bij dit project en reist mee in het bestand. Een wijziging hier verandert alleen dit project.",
+    "wizardHint": "Ingevuld met de standaard uit Instellingen → Huisstijl. Het nieuwe project krijgt een eigen kopie."
   }
 }

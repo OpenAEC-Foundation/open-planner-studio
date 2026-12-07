@@ -27,7 +27,6 @@
   "reportFontFamilyLabel": "フォント：",
   "timelineColumns_other": "{{count}} ページ",
   "company": "会社：",
-  "companyPlaceholder": "会社名",
   "author": "作成者：",
   "print": "印刷...",
   "exportPDF": "PDF エクスポート",
@@ -580,7 +579,6 @@
     },
     "headerFooter": {
       "company": "ヘッダーの会社名",
-      "companyHint": "このレポートにのみ適用されます。プロジェクトのデータは変わりません。",
       "author": "作成者（プロジェクトから）",
       "repeat": "各ページに表示",
       "summaryEvery": "ヘッダーとフッターを各ページに表示",

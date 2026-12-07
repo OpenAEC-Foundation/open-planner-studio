@@ -1030,7 +1030,6 @@
     "linkedCompany": "Erőforrástár",
     "noCompanyLinked": "nincs erőforrástár (önálló projekt)",
     "addNewOption": "+ Új erőforrástár…",
-    "clientOrg": "Megrendelő/szervezet",
     "companyView": "Erőforrástár",
     "projectView": "Projekt",
     "companyViewHint": "Ez az erőforrástárat szerkeszti, és az összes projektre hat — ez nem vonható vissza.",

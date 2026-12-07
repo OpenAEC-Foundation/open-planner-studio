@@ -257,7 +257,7 @@ const PROJECT_CANON = {
   name: KEEP,
   description: KEEP, startDate: KEEP, endDate: KEEP,
   calendarId: { as: 'calendar', get: (p: Project, k: Keys) => k.cal(p.calendarId) },
-  createdAt: KEEP, modifiedAt: KEEP, author: KEEP, company: KEEP,
+  createdAt: KEEP, modifiedAt: KEEP, author: KEEP, company: KEEP, contact: KEEP, logo: KEEP,
   wbsAutoNumber: KEEP, statusDate: KEEP, progressMode: KEEP,
   schedulingOptions: {
     get: (p: Project, k: Keys) => (p.schedulingOptions?.leveling?.resources
@@ -1766,6 +1766,36 @@ for (const schema of IFC_SCHEMAS) {
     const written = writeIFC(input);
     assert(JSON.stringify(calendarValues(readIFC(renumber(written)))) === JSON.stringify(calendarValues(readIFC(written))),
       `112: Unicode/quotes/reftekst en banden ${JSON.stringify(bands)} blijven behouden`);
+  }
+}
+
+{
+  const bare = { ...fixture, project: { ...fixture.project, contact: undefined, logo: undefined } };
+  const written = writeIFC(bare);
+  assert(!/IFCPOSTALADDRESS|IFCTELECOMADDRESS|'LogoData'/.test(written), 'huisstijl: zonder contact en logo schrijft de writer geen adres en geen logo');
+  assert(/IFCORGANIZATION\(\$,'Bouw BV',\$,\$,\$\);/.test(written), 'huisstijl: zonder contact blijft de organisatie zonder adressen');
+  const lines = written.split('\n');
+  const orgIndex = lines.findIndex(line => /=IFCORGANIZATION\(/.test(line));
+  const ids = lines.flatMap(line => /^#(\d+)=/.exec(line)?.[1] ?? []).map(Number);
+  const next = Math.max(...ids) + 1;
+  const foreignAddresses = [
+    `#${next}=IFCPOSTALADDRESS(.SITE.,'Bouwplaats',$,'Keet 3',('Kade 7','2e verdieping'),'Postbus 12','Rotterdam','Zuid-Holland','3011 AA','NL');`,
+    `#${next + 1}=IFCTELECOMADDRESS(.OFFICE.,$,$,('010 123 45 67','06 12345678'),('010 765 43 21'),$,('info@kade.nl'),'https://kade.nl');`,
+    `#${next + 2}=IFCPOSTALADDRESS(.HOME.,$,$,$,('Thuis 1'),$,'Utrecht',$,$,$);`,
+  ];
+  lines[orgIndex] = lines[orgIndex].replace(/,\$\);$/, `,(#${next},#${next + 1},#${next + 2}));`);
+  lines.splice(orgIndex, 0, ...foreignAddresses);
+  const foreign = readIFC(lines.join('\n'));
+  assert(JSON.stringify(foreign.project.contact) === JSON.stringify({
+    addressLines: ['Kade 7', '2e verdieping'], postalCode: '3011 AA', town: 'Rotterdam', country: 'NL',
+    phone: '010 123 45 67', email: 'info@kade.nl', website: 'https://kade.nl',
+  }), `huisstijl: adressen van een ander programma (IFC2X3-telecom zonder MessagingIDs) worden gelezen (${JSON.stringify(foreign.project.contact)})`);
+  const again = readIFC(writeIFC(foreign));
+  assert(JSON.stringify(again.project.contact) === JSON.stringify(foreign.project.contact), 'huisstijl: gelezen adressen gaan ongewijzigd een tweede ronde door');
+  for (const schema of IFC_SCHEMAS) {
+    const styled = readIFC(writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema } }));
+    assert(JSON.stringify([styled.project.contact, styled.project.logo]) === JSON.stringify([fixture.project.contact, fixture.project.logo]),
+      `huisstijl ${schema}: contact en logo komen terug`);
   }
 }
 

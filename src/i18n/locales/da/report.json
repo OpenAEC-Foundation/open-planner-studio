@@ -28,7 +28,6 @@
   "timelineColumns_one": "{{count}} side",
   "timelineColumns_other": "{{count}} sider",
   "company": "Virksomhed:",
-  "companyPlaceholder": "Virksomhedsnavn",
   "author": "Forfatter:",
   "print": "Udskriv...",
   "exportPDF": "Eksporter PDF",
@@ -603,7 +602,6 @@
     },
     "headerFooter": {
       "company": "Virksomhedsnavn i sidehovedet",
-      "companyHint": "Kun for denne rapport. Projektoplysningerne forbliver de samme.",
       "author": "Forfatter (fra projektet)",
       "repeat": "På hver side",
       "summaryEvery": "Sidehoved og sidefod på hver side",

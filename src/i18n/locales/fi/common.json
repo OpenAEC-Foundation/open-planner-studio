@@ -1030,7 +1030,6 @@
     "linkedCompany": "Kirjasto",
     "noCompanyLinked": "ei kirjastoa (erillinen projekti)",
     "addNewOption": "+ Uusi kirjasto…",
-    "clientOrg": "Tilaaja/organisaatio",
     "companyView": "Kirjasto",
     "projectView": "Projekti",
     "companyViewHint": "Tämä muokkaa kirjastoa ja koskee kaikkia projekteja. Tätä ei voi kumota.",

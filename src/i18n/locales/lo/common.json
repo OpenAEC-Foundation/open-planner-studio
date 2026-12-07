@@ -922,7 +922,6 @@
     "linkedCompany": "ຄັງຂໍ້ມູນ",
     "noCompanyLinked": "ບໍ່ມີ (ໂຄງການດ່ຽວ)",
     "addNewOption": "+ ຄັງຂໍ້ມູນໃໝ່…",
-    "clientOrg": "ລູກຄ້າ/ອົງກອນ",
     "companyView": "ຄັງຂໍ້ມູນ",
     "projectView": "ໂຄງການ",
     "companyViewHint": "ສິ່ງນີ້ຈະແກ້ໄຂຄັງຂໍ້ມູນ ແລະ ມີຜົນກັບທຸກໂຄງການ — ບໍ່ສາມາດຍົກເລີກຜ່ານ Undo ໄດ້.",

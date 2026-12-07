@@ -6,7 +6,8 @@ import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, diffCalendarD
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
-import type { Draw2D } from '@/services/pdf/draw2d';
+import type { Draw2D, ReportImage } from '@/services/pdf/draw2d';
+import type { ReportLogoPosition, ReportLogoSize } from '@/utils/houseStyle';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { printableWidthLogicalPx, timelineSheetWindows } from '@/services/print/tileLayout';
@@ -62,6 +63,15 @@ const ROW_HEIGHT = 24;
 const PROJECT_HEADER_HEIGHT = 64;
 const TIMELINE_HEADER_HEIGHT = 44;
 const FOOTER_HEIGHT = 50;
+
+const REPORT_LOGO_HEIGHT: Record<ReportLogoSize, number> = { small: 32, medium: 48, large: 72 };
+const HEADER_LOGO_MARGIN = 8;
+const HEADER_LOGO_MAX_WIDTH_SHARE = 0.4;
+const FOOTER_CONTACT_MAX_WIDTH_SHARE = 0.45;
+
+function headerLogoHeight(options: Pick<PrintOptions, 'logo' | 'logoSize'>): number {
+  return options.logo ? REPORT_LOGO_HEIGHT[options.logoSize ?? 'medium'] : 0;
+}
 
 const MAX_DAILY_GRID_STEPS = 5_000;
 const MAX_DAILY_WEEKEND_STEPS = 5_000;
@@ -519,13 +529,14 @@ function makeMetrics(
   columnWidths?: TableColumnWidths,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
   tableColumns?: readonly PrintTableColumn[],
+  logoHeight = 0,
 ): ReportMetrics {
   const pct = snapToChoice(REPORT_FONT_SCALES, reportFontScale ?? 100) ?? 100;
   const k = pct / 100;
   const cols = getColPositions(
     k, tableColumnSlots(tableColumns, showCompletion, assignmentColumns), taskNameColumnWidth, curveColumnWidth, columnWidths,
   );
-  const projectHeaderHeight = PROJECT_HEADER_HEIGHT * k;
+  const projectHeaderHeight = Math.max(PROJECT_HEADER_HEIGHT, logoHeight + 2 * HEADER_LOGO_MARGIN) * k;
   const timelineHeaderHeight = TIMELINE_HEADER_HEIGHT * k;
   return {
     k,
@@ -560,6 +571,10 @@ export interface PrintOptions {
   paperSize: PaperSize;
   orientation: 'landscape' | 'portrait';
   companyName: string;
+  logo?: ReportImage;
+  logoPosition?: ReportLogoPosition;
+  logoSize?: ReportLogoSize;
+  contactLines?: readonly string[];
   labels?: {
     noTasks: string;
     printed: string;
@@ -784,12 +799,12 @@ export function renderReport(
     options.orientation,
   );
   let assignmentColumns = !!options.assignmentColumns;
-  let m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, assignmentColumns, options.curveColumnWidth, options.columnWidths, options.fontFamily, options.tableColumns);
+  let m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, assignmentColumns, options.curveColumnWidth, options.columnWidths, options.fontFamily, options.tableColumns, headerLogoHeight(options));
   let assignmentColumnsDropped = false;
   if (assignmentColumns && m.tableWidth > printableWidth - minChartWidthPx(printableWidth)) {
     assignmentColumns = false;
     assignmentColumnsDropped = true;
-    m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, false, undefined, options.columnWidths, options.fontFamily, options.tableColumns);
+    m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, false, undefined, options.columnWidths, options.fontFamily, options.tableColumns, headerLogoHeight(options));
   }
 
   const printRows = buildPrintRows(tasks, options.rows, assignmentColumns ? options.rowAssignments : undefined);
@@ -1416,6 +1431,7 @@ export function measurePrintReport(
   let textAlign: import('@/services/pdf/draw2d').TextAlign = 'left';
   let textBaseline: import('@/services/pdf/draw2d').TextBaseline = 'alphabetic';
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return font; }, set font(value) { font = value; },
     get fillStyle() { return fillStyle; }, set fillStyle(value) { fillStyle = value; },
     get strokeStyle() { return strokeStyle; }, set strokeStyle(value) { strokeStyle = value; },
@@ -1451,25 +1467,48 @@ function drawProjectHeader(
   d2d.lineWidth = 1;
   d2d.strokeRect(0.5, 0.5, canvasWidth - 1, hh - 1);
 
-  const brandText = 'Open Planner Studio';
-  d2d.fillStyle = PRINT_COLORS.textSecondary;
-  d2d.font = m.font(8);
-  d2d.textBaseline = 'middle';
-  d2d.textAlign = 'right';
-  d2d.fillText(brandText, canvasWidth - pad, m.s(16));
-  const brandWidth = d2d.measureText(brandText).width;
+  let textLeft = pad;
+  let textRight = canvasWidth - pad;
+  let brandWidth: number | undefined;
+  const logo = options.logo;
+  if (logo) {
+    let logoH = m.s(headerLogoHeight(options));
+    let logoW = logoH * logo.width / logo.height;
+    const maxW = canvasWidth * HEADER_LOGO_MAX_WIDTH_SHARE;
+    if (logoW > maxW) {
+      logoH *= maxW / logoW;
+      logoW = maxW;
+    }
+    const logoY = (hh - logoH) / 2;
+    if (options.logoPosition === 'left') {
+      d2d.drawImage(logo, pad, logoY, logoW, logoH);
+      textLeft = pad + logoW + m.s(12);
+    } else {
+      d2d.drawImage(logo, canvasWidth - pad - logoW, logoY, logoW, logoH);
+      textRight = canvasWidth - pad - logoW - m.s(12);
+    }
+  }
+  if (!logo || options.logoPosition === 'left') {
+    const brandText = 'Open Planner Studio';
+    d2d.fillStyle = PRINT_COLORS.textSecondary;
+    d2d.font = m.font(8);
+    d2d.textBaseline = 'middle';
+    d2d.textAlign = 'right';
+    d2d.fillText(brandText, textRight, m.s(16));
+    brandWidth = d2d.measureText(brandText).width;
+  }
 
   d2d.fillStyle = PRINT_COLORS.text;
   d2d.font = m.font(14, true);
   d2d.textBaseline = 'middle';
   d2d.textAlign = 'left';
-  const nameMaxW = (canvasWidth - pad - brandWidth - m.s(12)) - pad;
-  d2d.fillText(ellipsize(d2d, projectName, nameMaxW), pad, m.s(16));
+  const nameMaxW = brandWidth === undefined ? textRight - textLeft : (textRight - brandWidth - m.s(12)) - textLeft;
+  d2d.fillText(ellipsize(d2d, projectName, nameMaxW), textLeft, m.s(16));
 
   d2d.font = m.font(9);
   d2d.fillStyle = PRINT_COLORS.textSecondary;
   const row2Y = m.s(34);
-  const rowMaxW = canvasWidth - 2 * pad;
+  const rowMaxW = logo ? textRight - textLeft : canvasWidth - 2 * pad;
 
   const companyLabel = options.companyName || '';
   const authorLabel = options.projectAuthor || '';
@@ -1481,7 +1520,7 @@ function drawProjectHeader(
   if (authorLabel) row2Text += (row2Text ? '  |  ' : '') + authorLabel;
   row2Text += (row2Text ? '  |  ' : '') + `${options.labels?.printed ?? 'Printed:'} ${printDate}`;
 
-  d2d.fillText(ellipsize(d2d, row2Text, rowMaxW), pad, row2Y);
+  d2d.fillText(ellipsize(d2d, row2Text, rowMaxW), textLeft, row2Y);
 
   const row3Y = m.s(48);
   const labels = options.labels;
@@ -1499,7 +1538,7 @@ function drawProjectHeader(
     row3Text += `  |  ${labels?.projectDuration ?? 'Duration:'} ${dur}${labels?.daySuffix ?? 'd'}`;
   }
 
-  d2d.fillText(ellipsize(d2d, row3Text, rowMaxW), pad, row3Y);
+  d2d.fillText(ellipsize(d2d, row3Text, rowMaxW), textLeft, row3Y);
 
   d2d.textAlign = 'left';
   d2d.textBaseline = 'alphabetic';
@@ -2005,16 +2044,28 @@ function drawFooter(
   d2d.fillText(dateText, pad, midY + m.s(8));
   const leftBlockRight = pad + Math.max(leftNameW, d2d.measureText(dateText).width);
 
-  const brandText = 'Open Planner Studio';
+  const contactLines = (options.contactLines ?? []).filter(Boolean).slice(0, 2);
   d2d.font = m.font(8);
-  const brandW = d2d.measureText(brandText).width;
-  const rightBlockLeft = layoutWidth - pad - brandW;
+  let rightBlockLeft: number;
+  if (contactLines.length > 0) {
+    const maxW = layoutWidth * FOOTER_CONTACT_MAX_WIDTH_SHARE;
+    const shown = contactLines.map(line => ellipsize(d2d, line, maxW));
+    rightBlockLeft = layoutWidth - pad - Math.max(...shown.map(line => d2d.measureText(line).width));
+    d2d.fillStyle = PRINT_COLORS.textSecondary;
+    d2d.textAlign = 'right';
+    d2d.textBaseline = 'middle';
+    shown.forEach((line, i) => d2d.fillText(line, layoutWidth - pad, midY + m.s(shown.length === 1 || i === 1 ? 8 : -8)));
+  } else {
+    const brandText = 'Open Planner Studio';
+    const brandW = d2d.measureText(brandText).width;
+    rightBlockLeft = layoutWidth - pad - brandW;
 
-  d2d.fillStyle = PRINT_COLORS.textSecondary;
-  d2d.textAlign = 'right';
-  d2d.textBaseline = 'middle';
-  d2d.font = m.font(8);
-  d2d.fillText(brandText, layoutWidth - pad, midY + m.s(8));
+    d2d.fillStyle = PRINT_COLORS.textSecondary;
+    d2d.textAlign = 'right';
+    d2d.textBaseline = 'middle';
+    d2d.font = m.font(8);
+    d2d.fillText(brandText, layoutWidth - pad, midY + m.s(8));
+  }
 
   if (options.showLegend) {
     const availLeft = leftBlockRight + m.s(16);
