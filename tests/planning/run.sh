@@ -855,6 +855,14 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
+  # #1560: het resource-bewijs vergelijkt de resources zelf, niet alleen via de writer. Bouwt zelf een esbuild-bundel met
+  # een fout in de gedeelde resource-emitter en hangt niet van de tijdzone af: één keer, buiten de tijdzonematrix.
+  IFCFOREIGNRESOURCESEMITTERCHECK="$DIR/.ifc-foreign-resources-emitter.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-resources-emitter.ts" "$IFCFOREIGNRESOURCESEMITTERCHECK"; then
+    node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
   # X6: RSRC/RSRCRATE/TASKRSRC, immutable retained bronrijen en het X4b-aliasingcontract.
   # De check is datumvrij en draait daarom slechts eenmaal buiten de tijdzonematrix.
   XERRESOURCESCHECK="$DIR/.xer-resources.mjs"
