@@ -61,7 +61,7 @@ Handig als je snel werkt met het toetsenbord en de WBS-nummers kent.
 
 1. Klik op de **+** rechts in de kop van de takenlijst (*Kolom toevoegen*) en kies onder *Relaties* de kolom *Voorgangers*. De kolom *Opvolgers* werkt hetzelfde.
 2. Klik in de kolom *Voorgangers* op de cel van de opvolger.
-3. Typ het WBS-nummer van de voorganger, een spatie en het type, bijvoorbeeld `2.6 FS`. Een lag zet je er direct achter: `2.6 FS+1d`. Meer voorgangers scheid je met een puntkomma of komma: `3.1 FS; 3.2 SS+2d`.
+3. Typ het WBS-nummer van de voorganger en het type, bijvoorbeeld `2.6 FS`; de spatie mag je weglaten (`2.6FS`). Een lag zet je er direct achter: `2.6 FS+1d`. Meer voorgangers scheid je met een puntkomma of komma: `3.1 FS; 3.2 SS+2d`.
 4. Druk op Enter.
 
 Wat je typt, vervangt de hele cel. Staan er al voorgangers in, typ die dan mee (zie de valkuilen). Druk je in de cel op Enter of F2 in plaats van te typen, dan opent een invoerveld dat de bestaande relaties laat staan: je zoekt er een taak op WBS-nummer of naam, en kiest per relatie het type en de lag.
