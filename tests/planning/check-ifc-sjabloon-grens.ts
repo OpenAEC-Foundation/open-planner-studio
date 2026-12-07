@@ -14,6 +14,7 @@ import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { parseOutLine, type OutLine } from '@/services/ifc/foreign/lossCheck';
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
+import { isCostResource } from '@/types/resource';
 import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { lossProbe, openForeign, tryMerge, cloneDomain } from './ifcMergeKern';
@@ -147,7 +148,7 @@ const stepIds = (text: string) => [...text.matchAll(/^#(\d+)=/gm)].map(m => Numb
 for (const [label, content] of [['vreemde rijen op #2147483646 en #2147483647', withBigRows],
   ['commentaar met #2147483600', GRENS.replace('#354=IFCWALL(', '/* #2147483600 */\n#354=IFCWALL(')]] as const) {
   const opened = await open(encode(content), true);
-  const resource = opened.store.getState().resources.find(r => r.type !== 'cost')!;
+  const resource = opened.store.getState().resources.find(r => !isCostResource(r))!;
   const rate = (resource.costPerHour ?? 0) + 7;
   opened.store.getState().updateResource(resource.id, { costPerHour: rate });
   const out = await save(opened);
