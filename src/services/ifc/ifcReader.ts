@@ -3632,7 +3632,9 @@ function orderTasksByOwnControl(
   if (!schedule) return;
   const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule.id && ownOriginSchedule(rel, entityMap));
   if (own.length !== 1) return;
-  const refs = parseRefs(own[0].args[4] || '');
+  const members = own[0].args[4] || '';
+  if (refsFollowKeys(members, taskStepIdMap.keys())) return;
+  const refs = parseRefs(members);
   if (refs.length !== tasks.length) return;
   const position = new Map<string, number>();
   for (const ref of refs) {
@@ -3642,6 +3644,20 @@ function orderTasksByOwnControl(
   }
   if (!tasks.every(task => position.has(task.id)) || tasks.every((task, i) => position.get(task.id) === i)) return;
   tasks.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+}
+
+function refsFollowKeys(list: string, keys: Iterator<string>): boolean {
+  let at = list.indexOf('#');
+  while (at >= 0) {
+    let end = at + 1;
+    while (isStepNameChar(list.charCodeAt(end))) end++;
+    if (end > at + 1) {
+      const next = keys.next();
+      if (next.done || next.value.length !== end - at - 1 || !list.startsWith(next.value, at + 1)) return false;
+    }
+    at = list.indexOf('#', end);
+  }
+  return keys.next().done === true;
 }
 
 function ownOriginSchedule(schedule: StepEntity | undefined, entityMap: ReadonlyMap<string, StepEntity>): boolean {
