@@ -1,6 +1,7 @@
 import type { FileRef } from '@/services/fileAccess/fileRef';
 import type { ForeignSourceFingerprint } from '@/services/ifc/foreign/foreignSourceMark';
 import { parseForeignSourceFingerprint } from '@/services/ifc/foreign/foreignSourceMark';
+import { ifcSourceByteLength } from '@/services/ifc/foreign/ifcSource';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 
 export interface RecoveryIfcSource extends ForeignSourceFingerprint {
@@ -21,7 +22,7 @@ export function recoveryIfcSourceFields(
   if (!enabled || !current?.foreign || source.foreignSourceMark?.sourceMissing) return {};
   const handle = source.foreignSourceMark?.handle;
   const isSaveTarget = target?.kind === 'handle' && target.handle === handle;
-  return { ifcSource: { sha256: current.sha256, byteLength: current.bytes.length, foreign: true,
+  return { ifcSource: { sha256: current.sha256, byteLength: ifcSourceByteLength(current), foreign: true,
     ...(handle ? (isSaveTarget ? { handle, handleIsSaveTarget: true } : { sourceHandle: handle }) : {}),
     ...(pendingSha256 ? { pendingSha256 } : {}),
   } };

@@ -440,7 +440,8 @@ vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vra
 de worker de uitvoerbuffers en de eventuele index over (`ifcSaveProtocol.ts`). Het bronbewijs hoort bij de precieze
 vastgelegde bron van een document. Alleen een documentopening houdt maximaal één openingsscan vast in de
 mergeworker. De openpoging geeft het ontvangstbewijs vrij bij afronding, tenzij de activatie-abonnee het overneemt
-voor die precieze bron. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
+voor die precieze bron. Een overgenomen scan blijft bij dat document voor de bewaakte merge tot de bron wisselt,
+het document wordt vergeten of gesloten, of de worker stopt. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
 zodra de bestandsplaatsing en de bronwissel gelukt
 zijn. Annuleren en een exportkopie houden het bevestigde bewijs in stand. Sluiten, vervangen en uitzetten van de vlag
 ruimen het bijbehorende bewijs op. Een inhoudelijke

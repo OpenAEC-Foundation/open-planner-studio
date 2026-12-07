@@ -51,6 +51,12 @@ function planningView(input: WriteIFCInput) {
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+function counts(ids: readonly string[]): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const id of ids) result.set(id, (result.get(id) ?? 0) + 1);
+  return result;
+}
+
 function keptHead(order: readonly string[], stay: readonly string[]): ReadonlySet<string> {
   const at = new Map(stay.map((id, k) => [id, k]));
   const kept = new Set<string>();
@@ -106,14 +112,14 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     if (groups.some(g => g.some(m => m.object.kind !== 'res'))) return { unknown: 'een D-lid is geen resource van de planning' };
     const before = was.assigned(task), after = now.assigned(task);
     if (same(before, after)) return unchangedPlace(kept, [...own].sort((a, b) => a - b), after);
-    const count = (list: readonly string[], id: string) => list.filter(x => x === id).length;
+    const beforeCount = counts(before), afterCount = counts(after);
     const stays: (typeof groups)[number][] = [];
     const away = new Set<number>();
     for (const group of groups) {
       const resources = group.map(m => m.object.id);
       if (new Set(resources).size !== resources.length) return { unknown: 'dezelfde resource staat meer dan eens in de relatie' };
-      const stay = group.filter(m => count(before, m.object.id) === count(after, m.object.id));
-      if (stay.some(m => count(after, m.object.id) !== 1)) return { unknown: 'een resource staat bij deze taak in meer dan één toewijzing' };
+      const stay = group.filter(m => beforeCount.get(m.object.id) === afterCount.get(m.object.id));
+      if (stay.some(m => afterCount.get(m.object.id) !== 1)) return { unknown: 'een resource staat bij deze taak in meer dan één toewijzing' };
       for (const m of group) if (!stay.includes(m)) away.add(m.chunk);
       stays.push(stay);
     }
@@ -180,7 +186,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     if (type === NESTS && relatingType === 'IFCTASK' && owner?.kind === 'task') {
       if (present.some(o => o.kind !== 'task')) return { unknown: 'een D-lid is geen taak van de planning' };
       if (same(was.children(owner.id), now.children(owner.id))) return NOTHING;
-      const moved = present.filter(o => now.parent(o) !== owner.id), stay = present.filter(o => !moved.includes(o));
+      const moved = present.filter(o => now.parent(o) !== owner.id), stay = present.filter(o => now.parent(o) === owner.id);
       const kept = keptTail(now.children(owner.id), stay.map(o => o.id));
       return leave(chunksOf([...moved, ...stay.filter(o => !kept.has(o.id))]));
     }

@@ -26,7 +26,8 @@ function idsPerPair(input: Assignments): Map<string, string[]> {
 export function assignmentOrigin(index: StepIndex, objects: Objects, domain: Assignments, opened: Assignments | undefined): AssignmentOrigin {
   const roles = relationRoles(PROCESS)!;
   const inSource = new Map<string, number>();
-  for (let r = 0; r < index.count; r++) {
+  const sourceLimit = objects.size ? index.count : 0;
+  for (let r = 0; r < sourceLimit; r++) {
     if (!index.isEntity(r) || index.type(r) !== PROCESS) continue;
     const relating = index.refAt(r, roles.relating);
     const task = relating >= 0 ? objects.get(Number(index.id(relating))) : undefined;
@@ -38,11 +39,12 @@ export function assignmentOrigin(index: StepIndex, objects: Objects, domain: Ass
       inSource.set(key, (inSource.get(key) ?? 0) + 1);
     }
   }
-  const now = idsPerPair(domain), before = opened ? idsPerPair(opened) : undefined;
+  let now: ReturnType<typeof idsPerPair> | undefined;
+  let before: ReturnType<typeof idsPerPair> | undefined;
   const same = (key: string) => {
-    const a = now.get(key) ?? [];
-    if (!before) return a.length === (inSource.get(key) ?? 0);
-    const b = new Set(before.get(key));
+    const a = (now ??= idsPerPair(domain)).get(key) ?? [];
+    if (!opened) return a.length === (inSource.get(key) ?? 0);
+    const b = new Set((before ??= idsPerPair(opened)).get(key));
     return a.length === b.size && a.every(id => b.has(id));
   };
   const decided = new Map<string, boolean>();
@@ -53,6 +55,6 @@ export function assignmentOrigin(index: StepIndex, objects: Objects, domain: Ass
       if (unclear === undefined) decided.set(key, unclear = (inSource.get(key) ?? 0) > 1 && !same(key));
       return unclear;
     },
-    remaining: (taskId, resourceId) => now.get(pairKey(taskId, resourceId))?.length ?? 0,
+    remaining: (taskId, resourceId) => (now ??= idsPerPair(domain)).get(pairKey(taskId, resourceId))?.length ?? 0,
   };
 }

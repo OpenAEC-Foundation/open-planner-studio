@@ -781,7 +781,7 @@ export const fileTools: McpToolDef[] = [
       if (lateBlocked) return lateBlocked;
       const tab = oneTab
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
-      if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
+      if (tab !== null) await switchToOpenDocument(ctx.app.store.getState(), tab);
       const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });

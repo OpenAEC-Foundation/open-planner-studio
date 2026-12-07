@@ -19,7 +19,7 @@ export type IfcOutput =
 export type IfcSaveJob =
   | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx' }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true;
-      readonly keepRenameCandidate?: true };
+      readonly keepRenameCandidate?: true; readonly placeThenPrepare?: true; readonly exportCopy?: true };
 
 export type IfcOutputCompute = ((job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>) & {
   finishRename?(document: string, source?: IfcSource, discardOnly?: IfcSource): void;

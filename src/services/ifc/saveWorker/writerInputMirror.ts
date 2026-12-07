@@ -1,6 +1,10 @@
 import { freeze } from 'immer';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
+import type { RetainedRawAppend } from '@/services/ifc/foreign/mergeWriter';
 import type { NativeRenameScope } from '@/services/ifc/foreign/mergeNativeRename';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
+import type { Classification } from '@/services/ifc/foreign/classify';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -557,12 +561,19 @@ export interface OpeningScan {
   readonly bytes: Uint8Array;
   readonly sha256: string;
   readonly index: StepIndex;
+  readonly classification: Classification;
   native?: NativeRenameScope | null;
+  readonly retainedAppend?: Promise<RetainedRawAppend | undefined>;
+  readonly authenticatedSource?: IfcSource;
+  readonly openingRename?: { readonly source: IfcSource; readonly index: import('@/services/ifc/foreign/mergeTaskNameVerification').RenameIndex };
 }
 
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
   readonly openings = new Map<number, OpeningScan>();
+  readonly sourceScans = new Map<string, OpeningScan>();
+  readonly pendingAppends = new Map<string, { readonly sha256: string;
+    readonly finish: () => Promise<{ appendSource: Omit<IfcSource, 'bytes' | 'opened'>; candidate: RenameIndex }> }>();
   override delete(document: string): boolean {
     this.partial.delete(document);
     return super.delete(document);
@@ -570,6 +581,8 @@ export class WorkerMirrors extends Map<string, MirroredInput> {
   override clear(): void {
     this.partial.clear();
     this.openings.clear();
+    this.sourceScans.clear();
+    this.pendingAppends.clear();
     super.clear();
   }
 }

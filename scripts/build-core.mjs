@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 import { assertNoIfcComparison } from './lib/ifc-comparison-bundle.mjs';
-import { forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
+import { assertNoIfcSaveOracle, forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { thirdPartyNotices } from './lib/third-party-notices.mjs';
@@ -46,6 +46,7 @@ if (leaks.length > 0) {
 }
 
 const coreCode = readFileSync(join(outDir, 'index.mjs'), 'utf8');
+assertNoIfcSaveOracle('index.mjs', coreCode);
 assertNoIfcComparison(coreCode, 'de kernbundel');
 
 const declarations = [['src/core/index.ts', 'index.d.ts'], ['src/core/api.ts', 'api.d.ts']];

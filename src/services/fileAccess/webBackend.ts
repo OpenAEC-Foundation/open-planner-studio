@@ -2,7 +2,7 @@ import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseB
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
 import { bytesReadFrom, handleStamp, placedOn, type StampOut } from './fileStamps';
-import { sourceTargetContentOfFile } from './sourceTargetContent';
+import { rememberHandleSnapshot, sourceTargetContentOfFile } from './sourceTargetContent';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -62,7 +62,9 @@ export function resetWebReadRefusalForTests(): void {
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
   if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
     const handle = ref?.kind === 'handle' ? ref.handle : null;
-    return { name: file.name, content: '', bytes: bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()), handle), ref };
+    const bytes = bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()), handle);
+    if (handle) rememberHandleSnapshot(bytes, file, handle);
+    return { name: file.name, content: '', bytes, ref };
   }
   return { name: file.name, content: await file.text(), ref };
 }
@@ -117,11 +119,11 @@ export async function handleWritePermissionWeb(handle: FileSystemFileHandle): Pr
 }
 
 export async function replaceHandleWithBytesWeb(
-  handle: FileSystemFileHandle, bytes: Uint8Array, stillSource: () => Promise<boolean>, refuseBeforePlace: RefuseBeforePlace,
+  handle: FileSystemFileHandle, bytes: Uint8Array | Blob, stillSource: () => Promise<boolean>, refuseBeforePlace: RefuseBeforePlace,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
   try {
-    await writable.write(bytes as BufferSource);
+    await writable.write(bytes as FileSystemWriteChunkType);
   } catch (error) {
     await writable.abort().catch(() => { });
     throw new ByteWriteError('write', error);
