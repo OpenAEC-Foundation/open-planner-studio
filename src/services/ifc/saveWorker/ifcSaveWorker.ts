@@ -312,7 +312,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
               : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
               : intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
               : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
-              : { calendars: { ...identity, edit: intent.edit } },
+              : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
+              : { projectSettings: { ...identity, edit: intent.edit } },
               data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
           }
         }
