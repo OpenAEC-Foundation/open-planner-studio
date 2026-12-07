@@ -537,6 +537,25 @@ export function keptRecordedHistory(source: StepIndex, sourceClasses: Classifica
   return kept;
 }
 
+export function releasedPinnedSets(source: StepIndex, sourceClasses: Classification, index: StepIndex,
+  classification: Classification): Set<number> {
+  const same = (s: number, i: number) => {
+    if (source.type(s) !== index.type(i)) return false;
+    const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
+    return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
+  };
+  const released = new Set<number>();
+  for (const s of sourceClasses.pinnedPsets) {
+    const i = index.chunkOf(source.id(s));
+    if (i < 0 || classification.classes[i] === 1 || !same(s, i)) continue;
+    const members = source.refsAt(s, 4).filter(m => sourceClasses.classes[m] === 1).map(m => [m, index.chunkOf(source.id(m))] as const);
+    if (members.some(([m, o]) => o < 0 || classification.classes[o] === 1 || !same(m, o))) continue;
+    released.add(i);
+    for (const [, o] of members) released.add(o);
+  }
+  return released;
+}
+
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
@@ -551,6 +570,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
   const keptHistory = keptRecordedHistory(source, sourceClasses, index, classification);
+  for (const i of releasedPinnedSets(source, sourceClasses, index, classification)) keptHistory.add(i);
   let actualCount = 0;
   for (let i = 0; i < index.count; i++) {
     if (keptHistory.has(i)) continue;

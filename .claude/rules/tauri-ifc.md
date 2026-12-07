@@ -239,13 +239,21 @@ Besluiten van het register en de descriptors per taak: `docs/adr/0420-ifc-eigen-
 Elke registerpset heeft één soort eigenaar (`PSET_OWNER_KIND` in `ifcPsets.ts`: project, live-schema, kalender,
 resource of taak), de soort waar de writer hem met een eigen relatie op zet. De indeling (`classify.ts`) noemt een
 `IfcRelDefinesByProperties` alleen R met precies één related van die soort; een registerpset aan een ander object is
-vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Voor project en live-schema leest de lezer
-per naam één pset: `readRegisterPset` kiest de eerste in bestandsvolgorde die aan het eerste `IfcProject` of het eerste
-live-schema hangt; `selectPlanning` (`registerPsets`) en de lezer (`registerPsetsRead`) gebruiken die ene functie, de
-lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit leest hij zoals main). Wijst een
-niet-R-stuk de gekozen pset aan, dan is hij vast (`pinnedPsets`): P, de merge houdt `#id` en GlobalId
-(`OWNER_PSET_KEYS` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`) en laat de eigen relatie van de writer vallen als
-de bron er geen had (`carriedPinnedRels`, ook in controle (c)). Proeven: de blokken "anders gerelateerde registerpset" in
+vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Eén keuze per eigenaar en naam geldt in
+lezer, indeling, vastzetten, id-plan, writer en uitvoercontrole (ontwerp §4.2, *Eén keuze per eigenaar en naam*). Voor
+project en live-schema kiest `readRegisterPset` per naam de eerste pset in bestandsvolgorde die aan het eerste
+`IfcProject` of het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
+(`registerPsets`) en de lezer (`registerPsetsRead`, ook voor `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`)
+gebruiken die ene functie, de lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit
+leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n`,
+`StepIndex.lastArgIsPlainRef`) met precies de eigenaar als related; elke andere is vreemd. Wijst een ander stuk dan die
+relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: P, de merge houdt `#id` en GlobalId
+(`registerPsetKeys` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`), vreemde leden gaan mee op de vaste pset zelf,
+en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
+(c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
+(`adoptedRelations`, merge en controle (c)); een vaste pset die de writer niet meer schrijft gaat met zijn bronbytes mee
+voor zijn vreemde aanwijzing (`releasedPinnedSets` in `mergeValidation.ts`). Proeven: `check-ifc-registerpset-keuze.ts`
+(de zeven gevallen van #1641 ronde 1 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
 `check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
 
 ### Losse services direct in `src/services/`

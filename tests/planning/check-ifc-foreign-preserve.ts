@@ -660,9 +660,19 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
   const twoRels = enc.encode(withLines(replaceLine(showcaseApp, '#1588=',
     "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"),
   ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);", "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"]));
-  await expectRefusal('een vreemd lid in een pset met twee eigen relaties, en een veld met zijn naam', twoRels, 'vreemd-lid', (d) => {
+  await expectRelease('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de projectnaam wijzigen', twoRels, (d) => {
+    d.project.name = 'Andere projectnaam';
+  }, [], (out) => {
+    ok('tweede relatie: de pset houdt haar vreemde lid', /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',[^\n]*#9002\)\);/.test(text(out)));
+    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes("\n#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"));
+  });
+  await expectRefusal('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de waarde van de eerste taak wijzigen', twoRels, 'gemengde-relatie', (d) => {
+    const task = d.tasks.find(t => t.name === 'Obtain building permit')!;
+    task.customFields = Object.fromEntries(Object.keys(task.customFields ?? {}).map(k => [k, 'nieuw']));
+  }, /#9004: de pset OPS_CustomFields van IFCTASK #60 veranderde/);
+  await expectRefusal('een vreemd lid in een pset met twee eigen relaties, en een veld met zijn naam', twoRels, 'uitvoer-controle', (d) => {
     d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
-  }, /met 2 eigenaren/);
+  }, /#9002 vervalt, maar geen verwijderd stuk laat het vervallen/);
 }
 {
   // De laatste notitie van de taak met een vreemd lid in OPS_TaskNotes wissen: de writer schrijft die pset dan niet, en

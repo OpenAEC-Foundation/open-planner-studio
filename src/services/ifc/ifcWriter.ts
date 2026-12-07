@@ -28,7 +28,7 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
@@ -728,6 +728,21 @@ export const OWNER_PSET_KEYS = {
 export const OWNER_PSET_KEYS_BY_NAME: ReadonlyMap<string, { readonly pset: string; readonly rel: string; readonly guid: string }> = new Map(
   (Object.keys(OWNER_PSET_KEYS) as (keyof typeof OWNER_PSET_KEYS)[]).map(key => [PSET[key], OWNER_PSET_KEYS[key]]),
 );
+
+const OBJECT_PSET_KEYS: ReadonlyMap<string, readonly [string, string]> = new Map([
+  [PSET.CustomFields, ['cf', 'pset_cf_']], [PSET.ActivityCodes, ['ac', 'pset_ac_']], [PSET.Assignments, ['asgn', 'pset_asgn_']],
+  [PSET.Timephased, ['tp', 'pset_tp_']], [PSET.DurationWalks, ['tpdw', 'pset_tpdw_']], [PSET.Resource, ['res', 'pset_res_']],
+  [PSET.Calendar, ['opscal', 'pset_opscal_']],
+]);
+
+export function registerPsetKeys(name: string, ownerId: string | undefined): { readonly pset: string; readonly rel: string; readonly guid: string } | undefined {
+  const fixed = OWNER_PSET_KEYS_BY_NAME.get(name);
+  if (fixed || ownerId === undefined) return fixed;
+  const desc = PER_TASK_PSET_BY_NAME.get(name);
+  if (desc) return { pset: `_pset_${name}_${ownerId}`, rel: `_rel_${name}_${ownerId}`, guid: desc.psetSeed + ownerId };
+  const keys = OBJECT_PSET_KEYS.get(name);
+  return keys && { pset: `_pset_${keys[0]}_${ownerId}`, rel: `_rel_${keys[0]}_${ownerId}`, guid: keys[1] + ownerId };
+}
 
 const CARRIED_OBJECT_LINE = /^#(\d+)=[A-Z0-9_]+\('([^']{22})',/;
 const CARRIED_PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',#\d+,'((?:[^']|'')*)',.*\(([#\d,]*)\)\);$/;

@@ -241,17 +241,21 @@ def ok(i):
     if T == 'IFCRELDECLARES': return r1(i, 4) in proj and all(ty.get(x) == 'IFCPROPERTYSETTEMPLATE' and name(x) in REG for x in rl(i, 5))
     if T == 'IFCRELDEFINESBYPROPERTIES':
         p, objs = r1(i, 5), rl(i, 4)
-        if p is None or ty.get(p) != 'IFCPROPERTYSET' or name(p) not in OWNER_KIND or len(objs) != 1: return False
+        if p is None or ty.get(p) != 'IFCPROPERTYSET' or p in owned_rel or not re.fullmatch(r'\s*#\d+\s*', args[i][5]): return False
+        if name(p) not in OWNER_KIND or len(objs) != 1: return False
         k, o = OWNER_KIND[name(p)], objs[0]
-        if k in owner_of: return o == owner_of[k] and chosen.get(name(p)) == p
-        return o in D and (ty[o] == 'IFCTASK' if k == 'task' else ty[o] in RES if k == 'resource' else ty[o] == 'IFCWORKCALENDAR')
+        if k in owner_of: own = o == owner_of[k] and chosen.get(name(p)) == p
+        else: own = o in D and (ty[o] == 'IFCTASK' if k == 'task' else ty[o] in RES if k == 'resource' else ty[o] == 'IFCWORKCALENDAR')
+        if own: owned_rel[p] = i
+        return own
     return False
-R = {i for i in ents if ty[i].startswith('IFCREL') and ok(i)}
+owned_rel = {}
+R = {i for i in sorted(ents, key=lambda i: pos[i]) if ty[i].startswith('IFCREL') and i not in D and ok(i)}
 # --- Stap 3: Own ---
 inbound = defaultdict(list)
 for i in ents:
     for x in refs[i]: inbound[x].append(i)
-pinned = {p for p in chosen.values() if any(x not in R for x in inbound[p])}
+pinned = {p for p in set(chosen.values()) | set(owned_rel) if any(x != owned_rel.get(p) for x in inbound[p])}
 Own, todo, vreemd_lid = set(), list(D | R) + list(chosen.values()), set()
 PROPS = ('IFCPROPERTYSINGLEVALUE', 'IFCPROPERTYENUMERATEDVALUE', 'IFCSIMPLEPROPERTYTEMPLATE')
 while todo:

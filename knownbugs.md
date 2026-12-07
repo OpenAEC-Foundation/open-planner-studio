@@ -5036,6 +5036,15 @@ en noem het in je rapport of PR-tekst.
       applicatie slaagt dezelfde stap. Op main (`9c2361ca9`) en op #1451 gelijk, gemeten met dezelfde proef op beide
       bomen (tweede pas van ronde 3 van #1451). — B
 
+2914. **Een nieuw eigen veld met de naam van een vreemd lid in een `OPS_CustomFields`-pset van een taak weigert de merge.**
+      Zet in de showcase `showcase-appartementencomplex.ifc` een vreemde `IFCPROPERTYSINGLEVALUE('VendorVeld',…)` in de
+      pset `OPS_CustomFields` van een taak (#1588), open met de flag `ifcForeignContent` aan, maak een eigen veld
+      `VendorVeld` en sla op: `prepareIfcWrite` weigert met `uitvoer-controle: wijzigingslijst: #9002 vervalt, maar geen
+      verwijderd stuk laat het vervallen`. Bij een vreemd lid in het template (`IFCPROPERTYSETTEMPLATE`) laat dezelfde
+      bewerking het lid wel vervallen (`check-ifc-foreign-preserve.ts`, "de planner maakt een veld met de naam van een
+      vreemd lid"). Op main (`c19a6f8bd`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen (fixronde 1 van
+      #1641). — B
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat

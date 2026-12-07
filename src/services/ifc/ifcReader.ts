@@ -2018,8 +2018,9 @@ function extractSequenceMeta(
   entityMap: Map<string, StepEntity>,
   liveTaskStepIds: ReadonlyMap<string, string>,
 ): { boundaryGuids: Set<string>; dayMeasureLags: Map<string, DayMeasureRecord>; exactMinuteLags: Map<string, ExactMinutesRecord> } {
+  const chosenOnly = registerPsetsByOwner.has(entities);
   const relevantScheduleIds = new Set<string>();
-  for (const entity of entities) {
+  for (const entity of chosenOnly ? [] : entities) {
     if (entity.type === 'IFCRELNESTS') {
       const scheduleId = parseRef(entity.args[4] || '');
       const schedule = scheduleId ? entityMap.get(scheduleId) : undefined;
@@ -2040,8 +2041,10 @@ function extractSequenceMeta(
   const accepted: Set<string>[] = [];
   const acceptedDayMeasure: Map<string, DayMeasureRecord>[] = [];
   const acceptedExactMinutes: Map<string, ExactMinutesRecord>[] = [];
-  for (const { pset: entity, objectRefs: owners } of propertySetRelations(entities, entityMap, PSET.Sequences)) {
-    if (owners.length !== 1 || !relevantScheduleIds.has(owners[0])) continue;
+  const sources = chosenOnly ? registerPsetsRead(entities, entityMap, PSET.Sequences).map(pset => ({ pset, objectRefs: [] as readonly string[] }))
+    : propertySetRelations(entities, entityMap, PSET.Sequences);
+  for (const { pset: entity, objectRefs: owners } of sources) {
+    if (!chosenOnly && (owners.length !== 1 || !relevantScheduleIds.has(owners[0]))) continue;
     for (const propRef of parseRefs(entity.args[4] || '')) {
       const prop = entityMap.get(propRef);
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
@@ -2177,13 +2180,7 @@ function extractStructure(
   const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
   const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
 
-  const readOnce = registerPsetsByOwner.has(entities) ? new Set<string>() : undefined;
-  for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
-    if (psetName === PSET.TaskIdentity) continue;
-    if (readOnce && isOnePerOwnerPset(psetName)) {
-      if (readOnce.has(pset.id) || !registerPsetsRead(entities, entityMap, psetName).includes(pset)) continue;
-      readOnce.add(pset.id);
-    }
+  const readSet = (pset: StepEntity, psetName: string, objectRefs: readonly string[]): void => {
     const props = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))
       .filter((p): p is StepEntity => !!p);
@@ -2198,7 +2195,7 @@ function extractStructure(
         const task = taskId ? taskById.get(taskId) : undefined;
         if (task) perTask.apply(task, singleValueProps);
       }
-      continue;
+      return;
     }
 
     if (psetName === PSET.Library) {
@@ -2212,7 +2209,7 @@ function extractStructure(
           } catch { }
         }
       }
-      continue;
+      return;
     }
 
     if (psetName === PSET.ProjectSettings) {
@@ -2260,10 +2257,10 @@ function extractStructure(
           project.description = typeof v === 'string' ? v : '';
         }
       }
-      continue;
+      return;
     }
 
-    if (psetName !== PSET.CustomFields && psetName !== PSET.ActivityCodes) continue;
+    if (psetName !== PSET.CustomFields && psetName !== PSET.ActivityCodes) return;
     for (const objRef of objectRefs) {
       const taskId = taskStepIdMap.get(objRef);
       const task = taskId ? taskById.get(taskId) : undefined;
@@ -2300,6 +2297,14 @@ function extractStructure(
         }
       }
     }
+  };
+  const chosenOnly = registerPsetsByOwner.has(entities);
+  for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
+    if (psetName === PSET.TaskIdentity || (chosenOnly && isOnePerOwnerPset(psetName))) continue;
+    readSet(pset, psetName, objectRefs);
+  }
+  if (chosenOnly) {
+    for (const name of [PSET.Library, PSET.ProjectSettings]) for (const pset of registerPsetsRead(entities, entityMap, name)) readSet(pset, name, []);
   }
 
   return { activityCodeTypes, customFieldDefs };

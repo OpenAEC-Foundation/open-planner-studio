@@ -245,6 +245,23 @@ export class StepIndex {
     return -1;
   }
 
+  lastArgIsPlainRef(i: number): boolean {
+    const b = this.#bytes;
+    const from = this.#entStart[i];
+    let k = this.#end[i] - 1;
+    const back = () => { while (k > from && (b[k] === 32 || b[k] === 9 || b[k] === 10 || b[k] === 13)) k--; };
+    back();
+    if (b[k] !== 59) return false;
+    k--; back();
+    if (b[k] !== CH_RPAREN) return false;
+    k--; back();
+    const last = k;
+    while (k > from && b[k] >= 48 && b[k] <= 57) k--;
+    if (k === last || b[k] !== 35) return false;
+    k--; back();
+    return b[k] === 44;
+  }
+
   argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
 
   cachePlanningArgs(classes: Uint8Array): void { this.#planningArgs = { classes, tokens: [] }; }
@@ -416,7 +433,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'argCount', 'lastArgIsPlainRef', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
   'cachePlanningArgs', 'matchingGlobalIds',
   'argTokens',
 ]);

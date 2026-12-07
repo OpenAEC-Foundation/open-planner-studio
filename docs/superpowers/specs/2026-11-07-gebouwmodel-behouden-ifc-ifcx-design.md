@@ -172,15 +172,31 @@ anders niet (`IfcRelSequence` is D, stap 1):
   een andere soort, of een relatie met meer dan één related, is geen R: de pset is dan een vreemd stuk dat byte-gelijk
   meegaat, en een extra relatie naar een eigen pset wordt A. Vroeger was elke registerpset aan elk D-object of het project
   R; de writer schreef zo'n pset daarna op zijn eigen object, en de merge weigerde (`niet-gedragen`, `niet-eenduidig`).
-- **Eén pset per eigenaar** (project en live-schema). De lezer leest per naam alleen de pset die
-  `readRegisterPset` kiest: de eerste in bestandsvolgorde die met een relatie (ook een met meer objecten) aan het eerste
-  `IfcProject` of het eerste live-schema hangt. De indeling (`selectPlanning` → `registerPsets`) en de lezer gebruiken die
-  ene functie. Een tweede pset met dezelfde naam is vreemd. Wordt de gekozen pset ook door een niet-R-stuk aangewezen (een
-  relatie met project en taak samen, een extra relatie naar een taak), dan is hij **vast**: P, de Ext-wandeling stopt
-  erbij, de merge houdt zijn `#id` en GlobalId (`pinnedPsets`, `WriterMergeIds.pinnedPsetGuids`) en werkt hem op zijn plek
-  bij; heeft hij geen eigen relatie meer, dan laat de merge de relatie van de writer vallen, want de bewaarde relatie
-  koppelt hem al aan het project. Controle (c) laat dezelfde relatie weg. De lezer volgt deze keuze alleen op de
-  bytes-route (flag aan); met de flag uit leest hij elke pset met de naam, zoals main.
+- **Eén keuze per eigenaar en naam** (fixronde 1 van #1641, 7 december 2026). Lezer, indeling, vastzetten, id-plan,
+  writer en uitvoercontrole gebruiken dezelfde keuze van pset én relatie:
+  - *Welke pset.* Voor het project en het live-schema kiest `readRegisterPset` per naam de eerste pset in
+    bestandsvolgorde die aan het eerste `IfcProject` of het eerste live-schema hangt, via elke vorm die de lezer kent:
+    een kale verwijzing of een `IfcPropertySetDefinitionSet`, ook in een relatie met meer objecten. De lezer leest op
+    de bytes-route precies die pset (ook `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`; bij `OPS_Sequences`
+    dus ook als meer bronnen dezelfde property hebben). Een tweede pset met dezelfde naam is vreemd.
+  - *Welke relatie.* Per pset is de eigen relatie de eerste `IfcRelDefinesByProperties` in bestandsvolgorde met een kale
+    verwijzing (`#n`) als laatste argument en precies één related: de gekozen eigenaar (project, live-schema) of een
+    D-object van de soort uit `PSET_OWNER_KIND` (kalender, resource, taak). Elke andere relatie naar die pset (een
+    tweede, een gewikkelde, een met meer objecten) is vreemd en gaat byte-gelijk mee.
+  - *Vast.* Wijst een ander stuk dan de eigen relatie de pset aan, dan is hij **vast**, voor elke soort eigenaar: P, de
+    Ext-wandeling stopt erbij, de merge houdt zijn `#id` en GlobalId (`pinnedPsets`, `WriterMergeIds.pinnedPsetGuids`)
+    en de writer schrijft zijn eigen inhoud op die plek (`registerPsetKeys` geeft per naam en eigenaar de sleutels).
+    Vreemde leden gaan mee op de vaste pset zelf; het aantal eigenaren telt alleen als de merge een vervangende pset
+    via de eigenaren zoekt. Een gemengde relatie naar een vaste pset vergelijkt de eigen pset van het andere object met
+    wat de vaste pset in de uitvoer draagt (de eigen properties van de gekozen eigenaar), niet met de vreemde leden.
+  - *Geen eigen relatie meer.* Heeft de vaste pset geen eigen relatie, dan laat de merge de relatie van de writer
+    vallen, want de bewaarde relatie koppelt hem al. Houdt een bewaarde gedeelde relatie na het wissen van een lid
+    alleen de eigenaar over, dan is zij de eigen relatie: merge en uitvoercontrole (c) beslissen dat met dezelfde
+    functie (`adoptedRelations`).
+  - *Niet meer geschreven.* Schrijft de writer een vaste pset niet meer (de laatste baseline gewist) en houdt hij een
+    vreemde aanwijzing, dan gaat hij met zijn bronbytes mee voor die aanwijzing en hangt hij niet meer aan het schema;
+    `releasedPinnedSets` laat de uitvoercontrole hem herkennen.
+  - Met de flag uit leest de lezer elke pset met de naam, zoals main.
 - **Register**: een gesloten lijst van de psets en templates die de writer echt schrijft en de lezer echt leest. De code
   haalt hem uit `ifcPsets.ts`; hij wordt niet overgetikt (een handlijst in de voorproef van ronde 5 had markers die geen
   pset zijn en miste `OPS_P6Progress`, `ifcPsets.ts:77, 707`). Een voorvoegsel `OPS_` alleen geeft geen schrijfrecht: een

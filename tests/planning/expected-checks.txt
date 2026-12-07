@@ -246,6 +246,7 @@ check-ifc-projectdatum-tijd.ts matrix
 check-ifc-property-relations.ts matrix
 check-ifc-pset-register.ts matrix
 check-ifc-real-values.ts matrix
+check-ifc-registerpset-keuze.ts matrix
 check-ifc-roundtrip.ts matrix
 check-ifc-saved-source.ts matrix
 check-ifc-scan-na-openen.ts matrix

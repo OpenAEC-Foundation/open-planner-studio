@@ -388,6 +388,8 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
 
   // ── Stap 2: R ──
   const inR = new Uint8Array(n);
+  const ownedRel = new Int32Array(n).fill(-1);
+  const ownedSets: number[] = [];
   const fitsPattern = (i: number): boolean => {
     switch (index.type(i)) {
       case 'IFCRELNESTS': {
@@ -412,12 +414,17 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
           .every(x => isType(x, 'IFCPROPERTYSETTEMPLATE') && TEMPLATE_NAMES.has(index.name(x) ?? ''));
       case 'IFCRELDEFINESBYPROPERTIES': {
         const pset = index.refAt(i, 5);
-        const kind = isType(pset, 'IFCPROPERTYSET') ? PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '') : undefined;
+        if (!isType(pset, 'IFCPROPERTYSET') || ownedRel[pset] >= 0 || !index.lastArgIsPlainRef(i)) return false;
+        const kind = PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '');
         const related = targetsAt(index, i, 4);
         if (kind === undefined || related.length !== 1) return false;
-        if (kind === 'project') return related[0] === selection.project && selection.registerPsets.get(index.name(pset) ?? '') === pset;
-        if (kind === 'schedule') return related[0] === selection.liveSchedules[0] && selection.registerPsets.get(index.name(pset) ?? '') === pset;
-        return ownerOfKind(related[0], kind);
+        const owned = kind === 'project' || kind === 'schedule'
+          ? related[0] === (kind === 'project' ? selection.project : selection.liveSchedules[0]) && selection.registerPsets.get(index.name(pset) ?? '') === pset
+          : ownerOfKind(related[0], kind);
+        if (!owned) return false;
+        ownedRel[pset] = i;
+        ownedSets.push(pset);
+        return true;
       }
       default:
         return false;
@@ -455,15 +462,21 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   const stack: number[] = [];
   const pinned = new Uint8Array(n);
   const pinnedPsets: number[] = [];
-  for (const pset of selection.registerPsets.values()) {
-    stack.push(pset);
+  const pin = (pset: number) => {
+    if (pinned[pset]) return;
     for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
-      if (inR[index.inSource(k)]) continue;
+      if (index.inSource(k) === ownedRel[pset]) continue;
       pinned[pset] = 1;
       pinnedPsets.push(pset);
-      break;
+      return;
     }
+  };
+  for (const pset of selection.registerPsets.values()) {
+    stack.push(pset);
+    pin(pset);
   }
+  for (const pset of ownedSets) pin(pset);
+  pinnedPsets.sort((a, b) => a - b);
   for (let i = 0; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
   while (stack.length > 0) {
     const x = stack.pop()!;
