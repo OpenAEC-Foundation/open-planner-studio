@@ -212,8 +212,8 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       const pending = pendingByDraft.get(state as object);
       if (pending) pending.edited = true;
       markDocumentEdited(state);
-      markSupersededJson(state);
       if (opts?.stale) markDateMutation(state);
+      markSupersededJson(state);
       runtime.finishUndoable(state);
     },
 

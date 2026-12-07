@@ -4,13 +4,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import v8 from 'node:v8';
-import { isDraft, produce } from 'immer';
+import { castDraft, current, isDraft, produce } from 'immer';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { readIFC, stepTextReadings } from '@/services/ifc/ifcReader';
 import {
-  carriedJsonArgs, carriedJsonDependencies, generatedJsonArgs, survivingUnreadableJsonWith, writeIFC, type WriteIFCInput,
+  carriedJsonArgs, carriedJsonDependencies, generatedJsonArgs, survivingUnreadableJsonWith, withRegeneratedJson, writeIFC,
+  type WriteIFCInput,
 } from '@/services/ifc/ifcWriter';
 import { PROP, PSET } from '@/services/ifc/ifcPsets';
+import { EXACT_FLOAT_PROP } from '@/services/ifc/dayMeasureIo';
 import { jsonValueEnd, jsonValueEnds } from '@/services/ifc/jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading } from '@/services/ifc/stepJsonMembers';
 import { unescapeStepQuotes } from '@/services/ifc/stepLexical';
@@ -18,6 +20,7 @@ import { decodeStepText } from '@/services/ifc/stepText';
 import { stepTextCoding } from '@/services/ifc/stepTextCoding';
 import type { CarriedOpsJson, UnreadableOpsJson } from '@/services/importTypes';
 import type { AppState } from '@/state/appStore';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { draftValue } from '@/state/immerDraft';
 import { markSupersededJson, primeSupersededJson } from '@/state/supersededJson';
 import type { Task } from '@/types/task';
@@ -191,6 +194,35 @@ const draftValues = produce({ a: { x: 1 }, b: { y: 2 }, list: [{ z: 3 }, { z: 4 
   eq('draftValue leest dezelfde waarde als de eigenschapsbeschrijving van Immer', pairs.every(([own, described]) => own === described), true);
 });
 eq('draftValue verandert niets aan het resultaat', [(draftValues.list as { z: number }[])[1].z, (draftValues.b as { y: number }).y, 'gone' in draftValues], [5, 6, false]);
+
+const recordedFloat = async () => {
+  const { content, other } = documentWith(120);
+  const { store, snapshot } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const owner = other[0];
+  const broken: CarriedOpsJson = {
+    owners: [`task:${owner}`], pset: PSET.Analysis, name: EXACT_FLOAT_PROP, followedBy: [],
+    args: [`'${EXACT_FLOAT_PROP}'`, '$', `IFCTEXT('{"TotalFloat":[1.5,')`, '$'],
+  };
+  store.setState(produce(store.getState(), draft => {
+    const s = draft as AppState;
+    s.tasks.find(task => task.id === owner)!.time.totalFloat = 1.5;
+    s.datesAsRecorded = true;
+    s.recordedDates = { times: {}, total: 0, shifted: 1, shiftedTaskIds: [owner], origin: 'ifc-own' };
+    const input = buildWriteIFCInput(current(s), 'merge') as unknown as WriteIFCInput;
+    const carried = [{ label: `taak (${EXACT_FLOAT_PROP})`, ids: [owner], values: [broken] }];
+    s.ifcUnreadableJson = castDraft(withRegeneratedJson({ ...input, ifcUnreadableJson: carried }) ?? null);
+  }));
+  const before = store.getState().ifcUnreadableJson;
+  const withheld = store.getState().datesAsRecorded;
+  store.getState().addTask({ name: 'Nieuwe taak' });
+  const after = store.getState();
+  const reference = survivingUnreadableJsonWith(before ?? undefined, true, generatedJsonArgs(snapshot(store) as unknown as WriteIFCInput));
+  return { withheld, cleared: !after.datesAsRecorded, marking: marks(after.ifcUnreadableJson), reference: marks(reference) };
+};
+const floatRun = await recordedFloat();
+eq('een bewerking die de vastgelegde datums loslaat markeert gedragen ExactFloat tegen de toestand zonder vastgelegde datums',
+  floatRun, { withheld: true, cleared: true, marking: floatRun.reference, reference: floatRun.reference });
+eq('de gedragen ExactFloat is dan vervangen', floatRun.reference.every(mark => mark.endsWith(':vervangen')) && floatRun.reference.length > 0, true);
 
 const marking = await draftsAfterMarking();
 eq('de markering maakt geen nieuwe drafts van taken of velden', marking.after, marking.before);
