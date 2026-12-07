@@ -58,6 +58,7 @@ import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
 import { checkVoltooid } from './checkKit';
+import { oudeKop } from './ifcOudeKop';
 import { settledAfterOpen, until } from './scanNaOpenen';
 
 async function main(): Promise<void> {
@@ -2140,7 +2141,7 @@ async function main(): Promise<void> {
     {
       const { scanForeignTargetBytes, scanForeignTargetBytesAsync, scanForeignTargetSource, scanForeignTargetBlob } =
         await import('@/services/ifc/foreign/targetForeignScan');
-      const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
+      const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelVerdict');
       const { IFC_FOREIGN_SCAN_MAX_BYTES } = await import('@/services/ifc/foreign/foreignScan');
       const { targetRefusal } = await import('@/services/fileAccess/foreignSourceTarget');
       type RunOptions = import('@/services/ifc/foreign/foreignScanRunner').ForeignScanRunOptions;
@@ -2186,6 +2187,7 @@ async function main(): Promise<void> {
         ['geen Worker', () => null],
       ] as const;
       const csv = enc.encode('Naam;Duur\nFundering;5\n');
+      const ops01 = fileBytes('tests/planning/fixtures/tekstcodering/v2026.9.0-voorbeeld-10-villa-wassenaar.ifc');
       const startsWithBom = (bytes: Uint8Array) => bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
       const cases: Array<{ name: string; bytes: Uint8Array; want?: Scan }> = [
         { name: 'eigen planning', bytes: showcase, want: 'no-model' },
@@ -2197,15 +2199,17 @@ async function main(): Promise<void> {
         { name: 'eigen planning met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...showcase]), want: 'unreadable' },
         { name: 'UTF-8-BOM, witruimte en commentaar vóór de kop, onleesbaar zoals main',
           bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...enc.encode(`\n  /* kop */ ${dec(showcase)}`)]), want: 'unreadable' },
+        { name: 'puur OPS 0.1-voorbeeld', bytes: ops01, want: 'no-model' },
+        { name: 'puur OPS 0.1-voorbeeld met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...ops01]), want: 'unreadable' },
         { name: 'CSV', bytes: csv, want: 'not-ifc' },
         // De STEP-scanner van de indeling weigert, de modelscan niet: 'unreadable' uit de indeling zelf.
         ...dataKopBestanden(dec(showcase), 'scannerWeigert').slice(0, 2)
           .map(([name, text]) => ({ name: `indeling weigert ${name}`, bytes: enc.encode(text), want: 'unreadable' as const })),
       ];
       for (const c of cases) {
-        const sync = scanForeignTargetBytes(c.bytes);
+        const sync = await scanForeignTargetBytes(c.bytes);
         eq(`9c ${c.name}: synchrone uitkomst`, sync, c.want);
-        const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
+        const classifies = await scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
         for (const [mode, createWorker] of modes) {
           // Korte grenzen alleen waar de modus erop wacht; 9d toetst de productiewaarde van de starttimer.
           const opts: RunOptions = { createWorker, startTimeoutMs: mode === 'stil' || mode === 'laat' ? 20 : 2_000,
@@ -2251,7 +2255,7 @@ async function main(): Promise<void> {
         const opened = segmentSource([]);
         const emptyStream = await scanForeignTargetSource(opened.source, { createWorker: () => fakeScanWorker('ok', stats) });
         eq('9c leeg of net aangemaakt doel: niets gelezen, geen Worker, dezelfde uitkomst als de synchrone weg, de stroom gesloten',
-          [empty, emptyStream, stats.workers - workers, opened.closed()], [scanForeignTargetBytes(new Uint8Array(0)), scanForeignTargetBytes(new Uint8Array(0)), 0, 1]);
+          [empty, emptyStream, stats.workers - workers, opened.closed()], [await scanForeignTargetBytes(new Uint8Array(0)), await scanForeignTargetBytes(new Uint8Array(0)), 0, 1]);
       }
       {
         const { handleStamp, plainTargetAt } = await import('@/services/fileAccess/fileStamps');
@@ -2300,8 +2304,8 @@ async function main(): Promise<void> {
       try {
         for (const c of cases) {
           const refusal = (scan: Scan) => (scan === 'model' || scan === 'foreign' || scan === 'unreadable' ? scan : null);
-          const want = refusal(scanForeignTargetBytes(c.bytes));
-          const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
+          const want = refusal(await scanForeignTargetBytes(c.bytes));
+          const classifies = await scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
           globalThis.Worker = class { constructor() { return fakeScanWorker('ok', stats); } } as unknown as typeof Worker;
           const workers = stats.workers;
           const classify = stats.classify;
@@ -2397,7 +2401,7 @@ async function main(): Promise<void> {
         const refusal = await save;
         await queued;
         eq('9d stille Worker: dezelfde weigering als zonder Worker, Worker gestopt, slot vrij',
-          [refusal, refusal === scanForeignTargetBytes(externalPset), stats.terminated - before, isProjectFileWriteBusy()], ['foreign', true, 1, false]);
+          [refusal, refusal === await scanForeignTargetBytes(externalPset), stats.terminated - before, isProjectFileWriteBusy()], ['foreign', true, 1, false]);
         ok(`9d stille Worker: weigering na de starttijd en ruim binnen een seconde erna (${Math.round(refusedAt)} ms)`,
           refusedAt >= FOREIGN_SCAN_START_TIMEOUT_MS - 5 && refusedAt < FOREIGN_SCAN_START_TIMEOUT_MS + 1000);
         console.log(`..  9d stille Worker: weigering na ${Math.round(refusedAt)} ms, volgende opslag na ${Math.round(queuedAt)} ms (starttijd ${FOREIGN_SCAN_START_TIMEOUT_MS} ms); gestart en stil: ${Math.round(afterStart)} ms`);
@@ -2469,7 +2473,15 @@ async function main(): Promise<void> {
       const { refusedWriteTarget } = await import('@/state/ifcForeignGuard');
       const scan = scanForeign(externalPset);
       ok('1c: de pset is volgens de open-scanner vreemd', scan.ok && scan.counts.V > 0);
-      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4]] as const) {
+      const oudFixture = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), 'utf8');
+      const oudModel = new TextEncoder().encode(oudeKop('Villa') + oudFixture.slice(oudFixture.indexOf('\nDATA;\n') + 7)
+        .replace("'Set up site'", "'Pad C:\\S\\'"));
+      eq('1c oud-model: oude kop, letterlijk pad op \\S\\ en een wand; de lezer weigert het als gebouwmodel',
+        (() => { try { readIFC(new TextDecoder().decode(oudModel)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
+      const oudModelCrlf = new TextEncoder().encode(new TextDecoder().decode(oudModel).replace(/\n/g, '\r\n'));
+      eq('1c oud-model-crlf: dezelfde oude kop met CRLF; de lezer weigert het als gebouwmodel',
+        (() => { try { readIFC(new TextDecoder().decode(oudModelCrlf)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
+      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4], ['oud-model', oudModel], ['oud-model-crlf', oudModelCrlf]] as const) {
         const target = join(dir, `${name}.ifc`);
         const alias = join(dir, `${name}-link.ifc`);
         writeFileSync(target, bytes);

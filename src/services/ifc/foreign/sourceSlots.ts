@@ -10,7 +10,7 @@ export const OWNED_BY_TABLE: ReadonlyMap<string, { readonly slot: string; readon
 ]);
 
 function pieceAt(index: StepIndex, chunk: number): SourcePieceSlots | undefined {
-  if (chunk < 0 || !index.isEntity(chunk) || index.literalText(chunk)) return undefined;
+  if (chunk < 0 || !index.isEntity(chunk)) return undefined;
   const args = index.argTokens(chunk);
   if (!args || args.some(token => token.includes('\uFFFD'))) return undefined;
   const entity = index.type(chunk);

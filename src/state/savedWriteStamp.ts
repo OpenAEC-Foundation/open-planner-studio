@@ -2,7 +2,8 @@ import { castDraft } from 'immer';
 import { foreignSourceMarkFor, type ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
-import type { XerImportMetadata } from '@/services/importTypes';
+import type { UnreadableOpsJson, XerImportMetadata } from '@/services/importTypes';
+import { survivingUnreadableJson, withoutSupersededJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { XerSourceArchive } from '@/services/xerSourceArchive';
 import type { DocumentFileFormat, TargetFingerprint } from './documentContract';
 
@@ -29,6 +30,7 @@ export interface SavedWriteTarget {
   foreignSourceMark: ForeignSourceMark | null;
   knownTargetFingerprint: TargetFingerprint | null;
   ifcGlobalIds: Record<string, string> | null;
+  ifcUnreadableJson: readonly UnreadableOpsJson[] | null;
   project: { ifcSchemaUnconfirmed?: string };
 }
 
@@ -67,4 +69,26 @@ export function applyPreparedSourceStamp(target: SavedWriteTarget, opts: Prepare
   target.ifcSource = castDraft(opts.prepared.source);
   if (opts.prepared.adoptedTaskGlobalIds) target.ifcGlobalIds = { ...target.ifcGlobalIds, ...opts.prepared.adoptedTaskGlobalIds };
   target.foreignSourceMark = foreignSourceMarkFor(opts.prepared.source, target);
+}
+
+export function preparedSourceStampKeepsSource(opts: PreparedSourceStampOptions): boolean {
+  return !opts.prepared && !opts.dropXerSource && !(opts.clearForeignMark && opts.foreignSourceMark);
+}
+
+export interface CarriedJsonStamp {
+  readonly from: readonly UnreadableOpsJson[] | null;
+  readonly to: readonly UnreadableOpsJson[] | null;
+}
+
+export function carriedJsonStamp(
+  from: readonly UnreadableOpsJson[] | null, inputFor: () => WriteIFCInput, keepsBaseline: () => boolean,
+): CarriedJsonStamp | undefined {
+  if (!from?.length) return undefined;
+  const marked = survivingUnreadableJson(inputFor(), true) ?? null;
+  const to = keepsBaseline() || !marked?.some(entry => entry.values.some(value => value.superseded)) ? marked : withoutSupersededJson(marked);
+  return to === from ? undefined : { from, to };
+}
+
+export function applyCarriedJsonStamp(target: SavedWriteTarget, stamp: CarriedJsonStamp | undefined): void {
+  if (stamp) target.ifcUnreadableJson = castDraft(stamp.to);
 }

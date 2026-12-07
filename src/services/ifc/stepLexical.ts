@@ -26,22 +26,6 @@ export function stepString(state: StepStringState, c: number, literal = false): 
   }
 }
 
-const STEP_SHIFT_APOSTROPHE_TAIL = [0x53, 0x5c, 0x27] as const;
-
-export function stepShiftApostropheAt(text: string | Uint8Array, at: number): boolean {
-  let i = at + 1;
-  for (const expected of STEP_SHIFT_APOSTROPHE_TAIL) {
-    let c = typeof text === 'string' ? text.charCodeAt(i) : text[i];
-    while (isStepControl(c)) {
-      i++;
-      c = typeof text === 'string' ? text.charCodeAt(i) : text[i];
-    }
-    if (c !== expected) return false;
-    i++;
-  }
-  return true;
-}
-
 export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
   let state = StepStringState.Text;
   let quote = -1;
@@ -68,21 +52,21 @@ export function skipStepComment(text: string, at: number): number {
   return text.length;
 }
 
-export function skipStepQuotedOrComment(text: string, at: number, literalStrings = false): number {
+export function skipStepQuotedOrComment(text: string, at: number, literal = false): number {
   if (text.charCodeAt(at) === 0x27) {
-    const end = stepStringEnd(text, at, literalStrings);
+    const end = stepStringEnd(text, at, literal);
     return end < 0 ? text.length : end + 1;
   }
   return skipStepComment(text, at);
 }
 
-export function stripStepComments(text: string, literalStrings = false): string {
+export function stripStepComments(text: string, literal = false): string {
   if (text.indexOf('/') < 0) return text;
   let out = '';
   let copiedFrom = 0;
   for (let i = 0; i < text.length;) {
     const c = text.charCodeAt(i);
-    if (c === 0x27) { i = skipStepQuotedOrComment(text, i, literalStrings); continue; }
+    if (c === 0x27) { i = skipStepQuotedOrComment(text, i, literal); continue; }
     const commentEnd = c === 0x2f ? skipStepComment(text, i) : -1;
     if (commentEnd >= 0) {
       out += text.slice(copiedFrom, i);
@@ -95,26 +79,35 @@ export function stripStepComments(text: string, literalStrings = false): string 
   return out + text.slice(copiedFrom);
 }
 
-export function unquoteStepToken(token: string | undefined, literalQuotes = true): string {
+function quotedBody(token: string | undefined): string | undefined {
+  const t = (token ?? '').trim();
+  return t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27 ? undefined : t.slice(1, -1);
+}
+
+export function unquoteStepToken(token: string | undefined): string {
   const t = (token ?? '').trim();
   if (t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27) return '';
   const body = t.slice(1, -1);
-  if (!body.includes("''")) return body;
-  return literalQuotes ? body.replace(/''/g, "'") : unescapeStepQuotes(body);
+  return body.includes("''") ? body.replace(/''/g, "'") : body;
 }
 
-export function stepText(token: string | undefined, literal = false, literalQuotes = literal): string {
-  const body = unquoteStepToken(token, literalQuotes);
-  return literal ? body : decodeStepText(body);
+export function stepBody(token: string | undefined): string {
+  const body = quotedBody(token);
+  if (body === undefined) return '';
+  return body.includes("''") ? unescapeStepQuotes(body) : body;
 }
 
-export function unescapeStepQuotes(body: string, literal = false): string {
+export function stepText(token: string | undefined): string {
+  return decodeStepText(stepBody(token));
+}
+
+export function unescapeStepQuotes(body: string): string {
   let out = '';
   let state = StepStringState.Text;
   for (const ch of body) {
     const c = ch.charCodeAt(0);
     if (!(state === StepStringState.Quote && c === 0x27)) out += ch;
-    state = stepString(state, c, literal);
+    state = stepString(state, c);
   }
   return out;
 }
