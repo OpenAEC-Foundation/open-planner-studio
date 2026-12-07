@@ -18,6 +18,7 @@ export interface DetachedRelation {
   readonly type: string;
   readonly relating: string;
   readonly members: readonly string[];
+  readonly rows?: readonly (string | null)[];
   readonly slots: SourcePieceSlots;
 }
 

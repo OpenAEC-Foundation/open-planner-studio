@@ -980,9 +980,99 @@ const LATE_TILING = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0H
   [R9001.replace('(#111,#354)', '(#112,#354)'), QUANTITY,
     "#9003=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS.replace('(#113)', '(#110)'),
     "#9010=IFCPROPERTYSINGLEVALUE('34SuBObt1dKPNSent0osWG#2',$,IFCTEXT('4|UNIFORM'),$);", LATE_150]);
+const R1637 = 'bevindingen ronde 1 van #1637';
+const MIXED_PLASTERERS = "#9001=IFCRELASSIGNSTOPROCESS('0Rv1637MixedPlaster001',#6,$,$,(#112,#354),$,#65,$);";
+const CORPUS_146 = ROOF_146.replace(',#6,', ',#330,');
+const CORPUS_ROOF_MIXED = roofWith([156, 9003], [MIXED_PLASTERERS, "#9003=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#1',$,IFCTEXT('0.5|UNIFORM'),$);"]);
+const CORPUS_ROOF_MIXED_SOURCE = new TextEncoder().encode(new TextDecoder().decode(CORPUS_ROOF_MIXED).replace(ROOF_146, () => CORPUS_146));
+const OWN_MIXED_OWN_OWN = roofWith([156, 9003, 9010, 9013], [MIXED_PLASTERERS,
+  "#9003=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS,
+  "#9012=IFCRELASSIGNSTOPROCESS('0Rv1622TrailingBrickla',#6,$,$,(#110),$,#65,$);",
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9013=IFCPROPERTYSINGLEVALUE('34SuBObt1dKPNSent0osWG#3',$,IFCTEXT('1.5|UNIFORM'),$);"]);
+const ONE_CORPUS = epmWith([[ROOF_146, CORPUS_146]]);
+const CORPUS_TILERS = "#9004=IFCRELASSIGNSTOPROCESS('0Rv1637CorpusTilers001',#330,$,$,(#113),$,#65,$);";
+const OWN_23_CORPUS = roofWith([156, 9010], [CORPUS_TILERS, "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);"]);
+const OWN_23_CORPUS_SOURCE = new TextEncoder().encode(new TextDecoder().decode(OWN_23_CORPUS).replace(ROOF_146, () => ROOF_146.replace('2jUD8BMK15MjbFnxgCIsLN', '2jUD8BMK15MjbFnxgCIsLNx')));
+const CORPUS_THREE = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9010,#9011));"],
+  [ROOF_146, "#146=IFCRELASSIGNSTOPROCESS('0Rv1637CorpusThree001',#330,$,$,(#111,#113,#112),$,#65,$);"]], [], [
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9011=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#2',$,IFCTEXT('3|UNIFORM'),$);"]);
+const CORPUS_TWO_AND_ONE = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9010,#9011));"],
+  [ROOF_146, "#146=IFCRELASSIGNSTOPROCESS('0Rv1637CorpusCarpTil01',#330,$,$,(#111,#113),$,#65,$);"]], [], [
+  "#9004=IFCRELASSIGNSTOPROCESS('0Rv1637CorpusPlast0001',#330,$,$,(#112),$,#65,$);",
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9011=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#2',$,IFCTEXT('3|UNIFORM'),$);"]);
+const CORPUS_TWO_ROOF = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9010));"],
+  [ROOF_146, CORPUS_146.replace('2jUD8BMK15MjbFnxgCIsLN', '0Rv1637CorpusCarpent01')]], [], [
+  CORPUS_TILERS, "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);"]);
+const FOUR_KEPT = epmWith([
+  MIXED_150,
+  ["#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));", "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9003));"],
+  ["#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153));", "#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153,#9020));"],
+  ["#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#0',$,IFCTEXT('2|UNIFORM'),$);", "#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('2|UNIFORM'),$);"],
+  ["#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#159));", "#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#9021,#159));"],
+], ["#9005=IFCRELASSIGNSTOPROCESS('0Rv1620FuzzRoofing00001',#6,$,$,(#112,#354),$,#69,$);"], [
+  "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);",
+  '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);',
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
+  "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);",
+  "#9020=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9021=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#0',$,IFCTEXT('3|UNIFORM'),$);",
+]);
+const awayAndBack = (s: AppState, resource: string) => {
+  const a = assignmentOf(s, ROOF, resource).id;
+  s.moveAssignment(a, taskId(s, 'Set up site'));
+  s.moveAssignment(a, taskId(s, ROOF));
+};
+const guidsOf = (text: string) => [...text.matchAll(/^#\d+=IFCRELASSIGNSTOPROCESS\('([^']*)',[^;]*?,\(([^)]*)\),/gm)].map(m => ({ guid: m[1], members: m[2] }));
 
 {
   const cases: { label: string; source: Uint8Array; edit: (s: AppState) => void; check: (text: string, relations: readonly string[], source: readonly string[]) => void }[] = [
+    {
+      label: `${R1637}, punt 1, #146 (Carpenters) van CorpusModel en Plasterers in de gemengde #9001: Carpenters van het dak gewist`,
+      source: CORPUS_ROOF_MIXED_SOURCE,
+      edit: (s) => { s.unassignResource(assignmentOf(s, ROOF, 'Carpenters').id); },
+      check: (text, relations) => {
+        eq(`${RC}, ${R1637}, punt 1: #146 vervalt, de gemengde #9001 blijft bytegelijk`, [relations, lineIn(text, 9001)], [['#9001 0Rv1637MixedPlaster001 (#112,#354) $'], MIXED_PLASTERERS]);
+      },
+    },
+    ...([
+      [['Plasterers', 'Carpenters', 'Bricklayers'], ['#9004 (#113)', '#9001 (#112,#354)', '#146 (#111)', '#9012 (#110)']],
+      [['Plasterers', 'Tilers', 'Carpenters'], ['#9012 (#110)', '#9001 (#112,#354)', '#9004 (#113)', '#146 (#111)']],
+    ] as const).map(([moves, want]) => ({
+      label: `${R1637}, punt 2, eigen #146 (Carpenters), de gemengde #9001 (Plasterers), eigen #9004 (Tilers) en eigen #9012 (Bricklayers): ${moves.join(', ')} naar Set up site en terug`,
+      source: OWN_MIXED_OWN_OWN,
+      edit: (s: AppState) => { for (const resource of moves) awayAndBack(s, resource); },
+      check: (text: string, relations: readonly string[], source: readonly string[]) => {
+        const named = (r: string) => `#${source.find(x => x.split(' ')[1] === r.split(' ')[1])?.split(' ')[0].slice(1)} ${r.slice(r.indexOf('('), r.indexOf(')') + 1)}`;
+        eq(`${RC}, ${R1637}, punt 2 (${moves.join(', ')}): elke relatie houdt haar GlobalId en minstens één lid, in de volgorde van de planner`,
+          [relations.map(named), guidsOf(text).filter(r => r.members.trim() === '').length], [[...want], 0]);
+      },
+    })),
+    {
+      label: `${R1637}, punt 4, het dak alleen in #146 (Carpenters) van CorpusModel: Carpenters gewist en weer toegewezen met 2 per dag`,
+      source: ONE_CORPUS,
+      edit: (s) => {
+        s.unassignResource(assignmentOf(s, ROOF, 'Carpenters').id);
+        s.assignResource(taskId(s, ROOF), resourceId(s, 'Carpenters'), 2);
+      },
+      check: (_text, relations) => {
+        eq(`${RC}, ${R1637}, punt 4: #146 vervalt met de oude toewijzing, de nieuwe staat in één eigen relatie met een eigen GlobalId`,
+          [relations.length, / \(#111\) \$$/.test(relations[0] ?? ''), relations[0]?.split(' ')[1] !== '2jUD8BMK15MjbFnxgCIsLN'], [1, true, true]);
+      },
+    },
+    ...([['alleen de omschrijving van Set up site', (s: AppState) => { s.updateTask(taskId(s, 'Set up site'), { description: 'Hekken' }); }, 2],
+      ['Plasterers erbij op het dak', (s: AppState) => { s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1); }, 3]] as const).map(([name, edit, count]) => ({
+      label: `${R1637}, punt 5, eigen #146 met een GlobalId van 23 tekens naast #9004 (Tilers) van CorpusModel: ${name}`,
+      source: OWN_23_CORPUS_SOURCE,
+      edit,
+      check: (text: string, relations: readonly string[]) => {
+        eq(`${RC}, ${R1637}, punt 5 (${name}): elk GlobalId van een toewijzingsrelatie is geldig, #9004 blijft bytegelijk`,
+          [guidsOf(text).filter(r => !/^[0-9A-Za-z_$]{22}$/.test(r.guid)), relations.length, lineIn(text, 9004)], [[], count, CORPUS_TILERS]);
+      },
+    })),
+
     {
       label: 'VP-24, eigen-plus-model.ifc met op het dak eigen #146, bewaard #9001 en direct na elkaar eigen #9004 (Tilers), #9005 (Plasterers) en #9012 (Bricklayers): Tilers naar Set up site en terug',
       source: OWN_KEPT_THREE_OWN,
@@ -1062,6 +1152,44 @@ const LATE_TILING = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0H
       },
     },
     {
+      label: 'fuzz seed 8041 reeks 28, #146 (Carpenters) en #9004 (Tilers) van CorpusModel rond de bewaarde #9001 (Carpenters met wand): Carpenters uit de bibliotheek en Tilers van het dak naar Build masonry walls',
+      source: FOREIGN_KEPT_FOREIGN,
+      edit: (s) => {
+        s.removeResource(resourceId(s, 'Carpenters'));
+        s.moveAssignment(assignmentOf(s, ROOF, 'Tilers').id, taskId(s, 'Build masonry walls'));
+      },
+      check: (_text, relations, source) => {
+        eq(`${RC}, fuzz seed 8041 reeks 28: #146 en #9004 vervallen zonder leden, #9001 houdt alleen de wand`, relations, [source[1].replace('(#111,#354)', '(#354)')]);
+      },
+    },
+    {
+      label: 'fuzz seed 8041 reeks 28, dezelfde bron: Carpenters en Tilers uit de bibliotheek, Plasterers op het dak',
+      source: FOREIGN_KEPT_FOREIGN,
+      edit: (s) => {
+        s.removeResource(resourceId(s, 'Carpenters'));
+        s.removeResource(resourceId(s, 'Tilers'));
+        s.assignResource(taskId(s, ROOF), resourceId(s, 'Plasterers'), 1);
+      },
+      check: (_text, relations, source) => {
+        const guids = new Set(source.map(r => r.split(' ')[1]));
+        const fresh = relations.filter(r => !guids.has(r.split(' ')[1]));
+        eq(`${RC}, fuzz seed 8041 reeks 28, Plasterers op het dak: #9001 houdt de wand, Plasterers in een nieuwe eigen relatie met een eigen GlobalId`,
+          [relations.length, relations.includes(source[1].replace('(#111,#354)', '(#354)')), fresh.length === 1 && / \(#112\) \$$/.test(fresh[0])], [2, true, true]);
+      },
+    },
+    {
+      label: 'fuzz seed 8041 reeks 39, eigen-plus-model.ifc met #9005, #150, #9001 en #9004 bewaard: Painters uit de bibliotheek en Bricklayers van Build masonry walls naar Painting',
+      source: FOUR_KEPT,
+      edit: (s) => {
+        s.removeResource(resourceId(s, 'Painters'));
+        s.moveAssignment(assignmentOf(s, 'Build masonry walls', 'Bricklayers').id, taskId(s, 'Painting'));
+      },
+      check: (text) => {
+        eq(`${RC}, fuzz seed 8041 reeks 39: de eigen #151 van Painting houdt haar GlobalId met Bricklayers, de bewaarde relaties van het dak blijven`,
+          [/^#\d+=IFCRELASSIGNSTOPROCESS\('2WL3GjdWAW4CZCtpKa7gjC',#\d+,\$,\$,\(#110\),\$,#77,\$\);$/m.test(text), lineIn(text, 9001)], [true, R9001]);
+      },
+    },
+    {
       label: 'punt 5 met de gemengde #150 onder het GlobalId dat OPS voor Tiling uitgeeft: Bricklayers erbij op Tiling',
       source: new TextEncoder().encode(new TextDecoder().decode(LATE_TILING).replace(LATE_150, () => LATE_150_OPS_GUID)),
       edit: (s) => { s.assignResource(taskId(s, 'Tiling'), resourceId(s, 'Bricklayers'), 1); },
@@ -1122,6 +1250,53 @@ const LATE_TILING = epmWith([[ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0H
   eq(`${label}: tweede opslag: #9006 komt niet terug op de Carpenters van #146`, await save(), first);
 }
 
+{
+  const carried = (text: string) => [...text.matchAll(/^#\d+=IFCRELASSIGNSTOPROCESS\('(0Rv1637[^']*)',(#\d+),\$,\$,\(([^)]*)\),\$,#\d+,\$\);$/gm)]
+    .map(m => `${m[1]} ${m[2]} (${m[3]})`);
+  const nameOf = (text: string, id: string) => text.match(new RegExp(`^#${id}=IFC\\w*RESOURCE\\('[^']*',[^,]*,'([^']*)'`, 'm'))?.[1] ?? `#${id}`;
+  const shown = (text: string) => carried(text).map(r => r.replace(/\(([^)]*)\)$/, (_m, list: string) => `(${list.split(',').map(id => nameOf(text, id.slice(1))).join(',')})`));
+  const sessions: { label: string; source: Uint8Array; edit: (s: AppState) => void }[] = [
+    { label: 'punt 3, het dak in #146 (Carpenters) en #9004 (Tilers) van CorpusModel: het dak gewist', source: CORPUS_TWO_ROOF, edit: (s) => { s.deleteTask(taskId(s, ROOF)); } },
+    ...['Carpenters', 'Tilers', 'Plasterers'].flatMap(resource => [
+      { label: `punt 3, het dak in #146 (Carpenters, Tilers, Plasterers) van CorpusModel: ${resource} van het dak gewist`, source: CORPUS_THREE,
+        edit: (s: AppState) => { s.unassignResource(assignmentOf(s, ROOF, resource).id); } },
+      { label: `punt 3, het dak in #146 (Carpenters, Tilers, Plasterers) van CorpusModel: ${resource} uit de bibliotheek`, source: CORPUS_THREE,
+        edit: (s: AppState) => { s.removeResource(resourceId(s, resource)); } },
+      { label: `punt 3, het dak in #146 (Carpenters, Tilers) en #9004 (Plasterers) van CorpusModel: ${resource} van het dak gewist`, source: CORPUS_TWO_AND_ONE,
+        edit: (s: AppState) => { s.unassignResource(assignmentOf(s, ROOF, resource).id); } },
+      { label: `punt 3, het dak in #146 (Carpenters, Tilers) en #9004 (Plasterers) van CorpusModel: ${resource} uit de bibliotheek`, source: CORPUS_TWO_AND_ONE,
+        edit: (s: AppState) => { s.removeResource(resourceId(s, resource)); } },
+    ]),
+    ...([['een geldig GlobalId', OWN_23_CORPUS], ['een GlobalId van 23 tekens', OWN_23_CORPUS_SOURCE]] as const).map(([guid, source]) => ({
+      label: `punt 3, eigen #146 (Carpenters) met ${guid} en #9004 (Tilers) van CorpusModel: Tilers van het dak gewist`, source,
+      edit: (s: AppState) => { s.unassignResource(assignmentOf(s, ROOF, 'Tilers').id); } })),
+  ];
+  for (const c of sessions) {
+    const label = `${RC}, ${R1637}, ${c.label}, opslaan, Ctrl+Z, opslaan`;
+    const session = await openInStore(c.source);
+    const st = () => session.store.getState();
+    const save = async (step: string) => {
+      const { ifcSource, ...d } = session.snapshot(session.store);
+      try {
+        const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+        session.store.setState((x) => { x.ifcSource = prepared.source as never; });
+        const reopened = await openForeign(prepared.bytes);
+        eq(`${label}, ${step}: na heropenen dezelfde toewijzingen`, (d as Domain).tasks.map(t => unitsOf(reopened, t.name)), (d as Domain).tasks.map(t => unitsOf(d as Domain, t.name)));
+        return new TextDecoder().decode(prepared.bytes);
+      } catch (e) {
+        eq(`${label}, ${step}: geschreven`, e instanceof MergeNeedsPhase2Error ? e.cases.map(k => `${k.kind}: ${k.detail}`) : String(e), 'geschreven');
+        return undefined;
+      }
+    };
+    const before = shown(new TextDecoder().decode(c.source));
+    c.edit(st());
+    if (await save('eerste opslag') === undefined) continue;
+    st().undo();
+    const text = await save('tweede opslag');
+    if (text !== undefined) eq(`${label}: elke relatie van CorpusModel komt terug met haar GlobalId, haar eigenaar en haar leden in de volgorde van de bron`, shown(text), before);
+  }
+}
+
 function survivingRelations(bytes: Uint8Array, rows: View): string[] {
   const text = new TextDecoder().decode(bytes);
   const nameOf = (id: string) => text.match(new RegExp(`^#${id}=IFC\\w+\\('[^']*',[^,]*,'((?:[^']|'')*)'`, 'm'))?.[1];
@@ -1166,20 +1341,7 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
   {
     name: 'eigen-plus-model.ifc met #9005, #150, #9001 en #9004 bewaard',
     kept: [9005, 150, 9001, 9004],
-    bytes: epmWith([
-      MIXED_150,
-      ["#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156));", "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9003));"],
-      ["#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153));", "#154=IFCPROPERTYSET('26EUCC2ORYjlLXgzsMT4U9',#6,'OPS_Assignments',$,(#152,#153,#9020));"],
-      ["#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#0',$,IFCTEXT('2|UNIFORM'),$);", "#159=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('2|UNIFORM'),$);"],
-      ["#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#159));", "#160=IFCPROPERTYSET('3V1cmgMBj5k26HP1lqno3R',#6,'OPS_Assignments',$,(#9021,#159));"],
-    ], ["#9005=IFCRELASSIGNSTOPROCESS('0Rv1620FuzzRoofing00001',#6,$,$,(#112,#354),$,#69,$);"], [
-      "#9001=IFCRELASSIGNSTOPROCESS('0Rv1620SecondCarpenter1',#6,$,$,(#111,#354),$,#65,#9002);",
-      '#9002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(12.5),#7);',
-      "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
-      "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620MasonryAfter9001',#6,$,$,(#113,#354),$,#63,$);",
-      "#9020=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
-      "#9021=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#0',$,IFCTEXT('3|UNIFORM'),$);",
-    ]),
+    bytes: FOUR_KEPT,
   },
   {
     name: 'bonsai-4d.ifc met #9100 van Wand B en #9101 van Stucwerk',
@@ -1219,6 +1381,12 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
   { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en eigen #9004 met een GlobalId van 23 tekens', kept: [9001], bytes: KEPT_OWN_23 },
   { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 (Plasterers) en eigen #9004 (Bricklayers), en Tiling alleen in de gemengde #150 aan het eind, onder het GlobalId dat OPS voor Tiling uitgeeft', kept: [9001, 150], bytes: new TextEncoder().encode(new TextDecoder().decode(LATE_TILING).replace(LATE_150, () => LATE_150_OPS_GUID)) },
   { name: 'bonsai-4d.ifc', kept: [120, 151], bytes: new TextEncoder().encode(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')) },
+  { name: 'eigen-plus-model.ifc met het dak in #146 (Carpenters) van CorpusModel en de gemengde #9001 (Plasterers)', kept: [9001], bytes: CORPUS_ROOF_MIXED_SOURCE },
+  { name: 'eigen-plus-model.ifc met het dak in eigen #146, de gemengde #9001, eigen #9004 en eigen #9012', kept: [9001], bytes: OWN_MIXED_OWN_OWN },
+  { name: 'eigen-plus-model.ifc met het dak alleen in #146 (Carpenters) van CorpusModel', kept: [], bytes: ONE_CORPUS },
+  { name: 'eigen-plus-model.ifc met eigen #146 met een GlobalId van 23 tekens naast #9004 (Tilers) van CorpusModel', kept: [], bytes: OWN_23_CORPUS_SOURCE },
+  { name: 'eigen-plus-model.ifc met het dak in #146 (Carpenters, Tilers, Plasterers) van CorpusModel', kept: [], bytes: CORPUS_THREE },
+  { name: 'eigen-plus-model.ifc met het dak in #146 (Carpenters, Tilers) en #9004 (Plasterers) van CorpusModel', kept: [], bytes: CORPUS_TWO_AND_ONE },
 ];
 
 {
@@ -1246,8 +1414,17 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
           if (undone === 0) return 'geen Ctrl+Y';
           s.redo(); undone--; return 'Ctrl+Y';
         }
+        if (tasks.length === 0 || s.resources.length === 0) return 'geen taak of resource';
         let step: string;
-        if (k < 0.32) {
+        if (k < 0.14) {
+          const task = pick(tasks);
+          s.deleteTask(task.id);
+          step = `${task.name} gewist`;
+        } else if (k < 0.16) {
+          const resource = pick(s.resources);
+          s.removeResource(resource.id);
+          step = `${resource.name} uit de bibliotheek`;
+        } else if (k < 0.32) {
           const task = pick(tasks);
           if (random() < 0.2) {
             const id = s.addResource({ name: `Nieuw${++extra}`, ...LABOR });

@@ -1,6 +1,8 @@
+import { ifcStr } from '../ifcPsets';
 import { relationRoles } from '../ifcSlotTables';
-import type { WriteIFCInput } from '../ifcWriter';
+import { ifcGuid128, type WriteIFCInput } from '../ifcWriter';
 import { hasOwnOrigin, type Classification } from './classify';
+import type { DetachedRelation } from './detachedTypes';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import type { StepIndex } from './stepScanner';
 
@@ -9,6 +11,7 @@ export interface PlanningChange {
   readonly before: WriteIFCInput;
   readonly after: WriteIFCInput;
   readonly byRank?: true;
+  readonly returning?: ReadonlyMap<string, DetachedRelation>;
 }
 
 export type Departure = {
@@ -24,8 +27,10 @@ export interface Departures {
   readonly ownSlot: (taskId: string) => number | undefined;
   readonly ownParts: (taskId: string) => readonly OwnPart[] | undefined;
   readonly ownGone: (relation: number) => boolean;
-  readonly stays: (relation: number) => readonly number[] | undefined;
+  readonly stays: (relation: number) => readonly (number | undefined)[] | undefined;
   readonly heldGuids: (taskId: string) => ReadonlySet<string> | undefined;
+  readonly departedRows: (relation: number) => readonly (string | null)[] | undefined;
+  readonly stayOf: (taskId: string) => ReadonlySet<string> | undefined;
 }
 
 type DepartureClasses = Pick<Classification, 'classes'> & { readonly selection: Pick<Classification['selection'], 'inD'> };
@@ -105,12 +110,18 @@ function rowMatcher(was: View, now: View, byRank: boolean): (task: string) => Re
 
 function buildPlanningContext(planning: PlanningChange) {
   const ids = planningIdentities(planning.before);
-  const objects = new Map<number, DomainObject>();
+  const objects = new Map<number, DomainObject>(), seedOf = new Map<number, string>();
   for (const [seed, stepId] of Object.entries(planning.stepIds)) {
     if (objects.has(stepId)) continue;
     const at = seed.indexOf(':'), kind = seed.slice(0, at), raw = seed.slice(at + 1);
     objects.set(stepId, { kind, id: kind === 'res' ? ids.resource.get(raw) ?? raw : kind === 'cal' ? ids.calendar.get(raw) ?? raw : raw });
+    seedOf.set(stepId, seed);
   }
+  let nowIds: ReturnType<typeof planningIdentities> | undefined;
+  const nowResource = (seed: string) => {
+    const raw = seed.slice(seed.indexOf(':') + 1);
+    return (nowIds ??= planningIdentities(planning.after)).resource.get(raw) ?? raw;
+  };
   const was = planningView(planning.before), now = planningView(planning.after);
   const matched = rowMatcher(was, now, planning.byRank === true);
   const beforeIds = new Map<string, Map<string, string[]>>();
@@ -125,7 +136,8 @@ function buildPlanningContext(planning: PlanningChange) {
     }
     return byResource;
   };
-  return { objects, was, now, matched, beforeIdsOf, plans: new WeakMap<StepIndex, WeakMap<DepartureClasses, AssignmentPlan>>() };
+  return { objects, seedOf, stepIds: planning.stepIds, nowResource, returning: planning.returning, was, now, matched, beforeIdsOf,
+    plans: new WeakMap<StepIndex, WeakMap<DepartureClasses, AssignmentPlan>>() };
 }
 
 type Context = ReturnType<typeof buildPlanningContext>;
@@ -137,17 +149,25 @@ function planningContext(planning: PlanningChange): Context {
   if (!byAfter) contexts.set(planning.before, byAfter = new WeakMap());
   let list = byAfter.get(planning.after);
   if (!list) byAfter.set(planning.after, list = []);
-  const found = list.find(e => e.planning.stepIds === planning.stepIds && e.planning.byRank === planning.byRank);
+  const found = list.find(e => e.planning.stepIds === planning.stepIds && e.planning.byRank === planning.byRank && e.planning.returning === planning.returning);
   if (found) return found.context;
   const context = buildPlanningContext(planning);
   list.push({ planning, context });
   return context;
 }
 
-interface HeldMember { readonly chunk: number; readonly step: number; readonly after: string | undefined }
-interface HeldRelation { readonly relation: number; readonly members: readonly HeldMember[]; readonly carried?: string }
+interface HeldMember { readonly chunk: number; readonly step: number; readonly after: string | undefined; readonly restored?: true }
+interface SourceRow { readonly before: string | undefined; readonly after: string | undefined }
+interface HeldRelation {
+  readonly relation: number;
+  readonly members: readonly HeldMember[];
+  readonly carried?: string;
+  readonly sourceRows?: readonly (SourceRow | undefined)[];
+}
 interface OwnRelation { readonly relation: number; readonly guid: string; readonly rows: (string | undefined)[] }
-interface TaskSource { readonly task: string; readonly kept: readonly HeldRelation[]; readonly own: readonly OwnRelation[]; readonly unknown?: string }
+interface TaskSource {
+  readonly task: string; readonly kept: readonly HeldRelation[]; readonly emptied: readonly HeldRelation[]; readonly own: readonly OwnRelation[]; readonly unknown?: string;
+}
 
 function processRelationsOf(index: StepIndex, task: number): number[] {
   const roles = relationRoles(PROCESS)!;
@@ -163,36 +183,63 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
   const roles = relationRoles(PROCESS)!;
   const relations = processRelationsOf(index, chunk);
   const inD = cls.selection.inD;
-  let owned = 0;
-  for (const r of relations) if (cls.classes[r] === 1) owned++;
-  if (owned === relations.length && owned < 2) return undefined;
+  if (relations.length === 0 || (relations.length === 1 && cls.classes[relations[0]] === 1 && hasOwnOrigin(index, relations[0]))) return undefined;
   const byResource = ctx.beforeIdsOf(task), match = ctx.matched(task);
-  const seen = new Map<string, number>(), kept: HeldRelation[] = [], own: OwnRelation[] = [];
+  const seen = new Map<string, number>(), kept: HeldRelation[] = [], emptied: HeldRelation[] = [], own: OwnRelation[] = [];
   let unknown: string | undefined;
   for (const r of relations) {
-    const foreign = cls.classes[r] !== 1, held = foreign || !hasOwnOrigin(index, r), members: HeldMember[] = [];
+    const foreign = cls.classes[r] !== 1, held = foreign || !hasOwnOrigin(index, r);
+    let members: HeldMember[] = [];
     const ownRows: (string | undefined)[] = [];
     const guid = index.argTokens(r)?.[0]?.trim() ?? '';
-    if (!held) own.push({ relation: r, guid, rows: ownRows });
+    if (!held) own.push({ relation: r, guid: GUID_TOKEN.test(guid) ? guid : ifcStr(ifcGuid128(`${guid}/${task}/eigen`)), rows: ownRows });
+    const sourceRows: (SourceRow | undefined)[] | undefined = held && !foreign ? [] : undefined;
+    const seeds: (string | undefined)[] = [];
     for (const m of index.refsAt(r, roles.related)) {
-      if (m < 0 || inD[m] !== 1) continue;
-      const step = Number(index.id(m)), o = ctx.objects.get(step);
-      if (!o) continue;
-      if (o.kind !== 'res') {
-        if (foreign && ctx.now.has(o)) unknown = 'een D-lid is geen resource van de planning';
+      const step = m < 0 || inD[m] !== 1 ? -1 : Number(index.id(m)), o = step < 0 ? undefined : ctx.objects.get(step);
+      if (!o || o.kind !== 'res') {
+        if (o && foreign && ctx.now.has(o)) unknown = 'een D-lid is geen resource van de planning';
+        sourceRows?.push(undefined);
         continue;
       }
       const rank = seen.get(o.id) ?? 0;
       seen.set(o.id, rank + 1);
       const before = byResource.get(o.id)?.[rank];
       const after = before === undefined || !ctx.now.has(o) ? undefined : match.get(before);
+      sourceRows?.push({ before, after });
       if (!held) ownRows.push(after);
-      else if (ctx.now.has(o)) members.push({ chunk: m, step, after });
+      else if (ctx.now.has(o)) { members.push({ chunk: m, step, after }); seeds.push(ctx.seedOf.get(step)); }
     }
-    if (members.length > 0) kept.push({ relation: r, members, ...(foreign ? {} : { carried: guid }) });
+    if (sourceRows) {
+      members = withRestored(ctx, task, guid, members, seeds, m => m.after,
+        (row, seed) => ({ chunk: -1, step: ctx.stepIds[seed] ?? -1, after: row, restored: true }));
+    }
+    if (members.length > 0) kept.push({ relation: r, members, ...(sourceRows ? { carried: guid, sourceRows } : {}) });
+    else if (sourceRows) emptied.push({ relation: r, members, carried: guid, sourceRows });
   }
-  if (kept.length === 0 && own.length < 2) return undefined;
-  return { task, kept, own, ...(unknown ? { unknown } : {}) };
+  if (kept.length === 0 && emptied.length === 0 && own.length < 2) return undefined;
+  return { task, kept, emptied, own, ...(unknown ? { unknown } : {}) };
+}
+
+const GUID_TOKEN = /^'[0-9A-Za-z_$]{22}'$/;
+
+function withRestored<T>(ctx: Context, task: string, guid: string, members: readonly T[], seeds: readonly (string | undefined)[],
+  rowOf: (m: T) => string | undefined, restored: (row: string, seed: string, resource: string) => T): T[] {
+  const back = ctx.returning?.get(guid);
+  if (!back?.rows) return [...members];
+  const rows = new Map(ctx.now.rows(task).map(r => [r.id, r.resource]));
+  for (const m of members) { const row = rowOf(m); if (row !== undefined) rows.delete(row); }
+  const out: T[] = [];
+  let p = 0;
+  back.members.forEach((seed, i) => {
+    if (p < members.length && seeds[p] === seed) { out.push(members[p++]); return; }
+    const row = back.rows![i], resource = ctx.nowResource(seed);
+    if (row === null || rows.get(row) !== resource) return;
+    rows.delete(row);
+    out.push(restored(row, seed, resource));
+  });
+  while (p < members.length) out.push(members[p++]);
+  return out;
 }
 
 interface Owner { readonly j: number; readonly k: number }
@@ -266,23 +313,17 @@ function runParts(runs: readonly Run[], ids: readonly string[], own: readonly Ow
   own.forEach((o, k) => { for (const id of o.rows) if (id !== undefined) origin.set(id, k); });
   const claimed = new Int32Array(own.length).fill(-1), start = new Int32Array(own.length);
   const claim = (k: number, r: number, i: number) => { claimed[k] = r; start[k] = i; };
-  const claimedBy = runs.map(() => 0);
   runs.forEach((run, r) => {
     const mine = new Set(run.members);
     for (let i = run.from; i < run.to; i++) {
       const k = origin.get(ids[i]);
-      if (k !== undefined && mine.has(k) && claimed[k] < 0) { claim(k, r, i); claimedBy[r]++; }
+      if (k !== undefined && mine.has(k) && claimed[k] < 0) claim(k, r, i);
     }
-  });
-  runs.forEach((run, r) => {
-    if (claimedBy[r] > 0) return;
-    const k = run.members.find(m => claimed[m] < 0);
-    if (k !== undefined) { claim(k, r, run.from); claimedBy[r]++; }
   });
   runs.forEach((run, r) => {
     for (let i = run.from; i < run.to; i++) {
       const k = origin.get(ids[i]);
-      if (k !== undefined && claimed[k] < 0) { claim(k, r, i); claimedBy[r]++; }
+      if (k !== undefined && claimed[k] < 0) claim(k, r, i);
     }
   });
   const byRun = runs.map((): OwnPart[] => []), lists = runs.map((): number[] => []);
@@ -296,7 +337,12 @@ function runParts(runs: readonly Run[], ids: readonly string[], own: readonly Ow
       list.forEach((k, j) => byRun[r].push({ guid: own[k].guid, count: (j + 1 < list.length ? start[list[j + 1]] : run.to) - (j === 0 ? run.from : start[k]), slot: run.slot }));
       return;
     }
-    if (list.length === 0) return;
+    if (list.length === 0) {
+      const pos = posOf(run.members[0]);
+      if (r === 0) firstPos = pos;
+      byRun[r].push({ guid: undefined, count: run.to - run.from, slot: slotOf(pos) });
+      return;
+    }
     const pos = list.map(k => (mine.has(k) ? posOf(k) : Infinity));
     for (let j = pos.length - 2; j >= 0; j--) pos[j] = Math.min(pos[j], pos[j + 1]);
     for (let j = 0; j < pos.length; j++) if (pos[j] === Infinity) pos[j] = j > 0 ? pos[j - 1] : posOf(run.members[0]);
@@ -428,7 +474,7 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
     const ownPos = (o: OwnRelation) => (inBlock(o.relation) ? block : o.relation);
     const at = (j: number) => posOf(source.kept[j]);
     const carried = source.kept.filter(k => k.carried !== undefined);
-    const parted = source.own.length > 1 || carried.length > 0;
+    const parted = source.own.length > 1 || carried.length > 0 || source.emptied.length > 0;
     const slotOf = (pos: number) => (pos === block ? block : pos - 0.5);
     const ownersFrom = (from: number) => {
       const owners = new Map<string, Owner>();
@@ -495,7 +541,7 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
     const stay = new Set([...rows.slice(0, a), ...rows.slice(b)].map(r => r.id));
     plans.set(task, { stay, ownSkip: skipOf(stay) });
     const split = source.own.length > 1 ? ownSplit(source.own, rows.slice(a, b)) : undefined;
-    if (carried.length > 0) {
+    if (carried.length > 0 || source.emptied.length > 0) {
       const keptParts = (from: number, to: number) => {
         const out: OwnPart[] = [];
         for (let i = from; i < to;) {
@@ -514,7 +560,11 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
       after: a > 0 && a < b ? at(list[a - 1]!.j) : -Infinity, before: a < b && b < rows.length ? at(list[b]!.j) : Infinity });
     if (first !== undefined) reached = first;
   }
-  for (const source of sources.values()) if (!plans.has(source.task)) plans.set(source.task, source.unknown ? { stay: new Set(), ownSkip: new Map(), unknown: source.unknown } : { stay: new Set(), ownSkip: new Map() });
+  for (const source of sources.values()) {
+    if (plans.has(source.task)) continue;
+    plans.set(source.task, source.unknown ? { stay: new Set(), ownSkip: new Map(), unknown: source.unknown } : { stay: new Set(), ownSkip: new Map() });
+    if (!source.unknown && (source.emptied.length > 0 || source.kept.some(k => k.carried !== undefined))) parts.set(source.task, []);
+  }
   const limit: number[] = new Array(placements.length + 1).fill(Infinity);
   for (let g = placements.length - 1; g >= 0; g--) {
     const p = placements[g];
@@ -537,7 +587,10 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
 }
 
 export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: PlanningChange | undefined): Departures {
-  if (!planning) return Object.assign(() => NOTHING, { ownSlot: () => undefined, ownParts: () => undefined, ownGone: () => false, stays: () => undefined, heldGuids: () => undefined });
+  if (!planning) {
+    return Object.assign(() => NOTHING, { ownSlot: () => undefined, ownParts: () => undefined, ownGone: () => false, stays: () => undefined, heldGuids: () => undefined,
+      departedRows: () => undefined, stayOf: () => undefined });
+  }
   const inD = cls.selection.inD;
   const ctx = planningContext(planning);
   const { objects, was, now } = ctx;
@@ -547,7 +600,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
   const heldAt = (relation: number) => {
     if (!keptAt) {
       keptAt = new Map();
-      for (const source of planned().sources.values()) for (const held of source.kept) keptAt.set(held.relation, { task: source.task, held });
+      for (const source of planned().sources.values()) for (const held of [...source.kept, ...source.emptied]) keptAt.set(held.relation, { task: source.task, held });
     }
     return keptAt.get(relation);
   };
@@ -587,6 +640,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
       if (!held) return { leave: new Set(), ownSkip: taskPlan.ownSkip };
       const fate = new Map<number, boolean[]>();
       for (const m of held.members) {
+        if (m.restored) continue;
         const stays = m.after !== undefined && taskPlan.stay.has(m.after);
         const list = fate.get(m.chunk);
         if (list) list.push(stays); else fate.set(m.chunk, [stays]);
@@ -600,13 +654,24 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     }
     return { unknown: `deze vorm kan pas in fase 2 (relating ${relatingType})` };
   };
-  const stays = (relation: number): readonly number[] | undefined => {
+  const carriedPlan = (relation: number) => {
     const found = heldAt(relation);
     if (found?.held.carried === undefined) return undefined;
-    const { held } = found;
     const taskPlan = planned().plans.get(found.task);
-    if (!taskPlan || taskPlan.unknown) return undefined;
-    return held.members.flatMap(m => (m.after !== undefined && taskPlan.stay.has(m.after) ? [m.chunk] : []));
+    return taskPlan && !taskPlan.unknown ? { held: found.held, stay: taskPlan.stay } : undefined;
+  };
+  const stays = (relation: number): readonly (number | undefined)[] | undefined => {
+    const found = carriedPlan(relation);
+    if (!found) return undefined;
+    const chunkOf = (m: HeldMember) => {
+      const chunk = !m.restored ? m.chunk : m.step < 0 ? -1 : index.chunkOf(m.step);
+      return chunk < 0 ? undefined : chunk;
+    };
+    return found.held.members.flatMap(m => (m.after !== undefined && found.stay.has(m.after) ? [chunkOf(m)] : []));
+  };
+  const departedRows = (relation: number): readonly (string | null)[] | undefined => {
+    const found = carriedPlan(relation);
+    return found?.held.sourceRows?.map(row => (row?.before === undefined || (row.after !== undefined && found.stay.has(row.after)) ? null : row.before));
   };
   let held: Map<string, Set<string>> | undefined;
   const heldGuids = (taskId: string): ReadonlySet<string> | undefined => {
@@ -629,7 +694,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     return held.get(taskId);
   };
   return Object.assign(departure, { ownSlot: (taskId: string) => planned().slots?.get(taskId), ownParts: (taskId: string) => planned().parts.get(taskId),
-    ownGone: (relation: number) => planned().gone.has(relation), stays, heldGuids });
+    ownGone: (relation: number) => planned().gone.has(relation), stays, heldGuids, departedRows, stayOf: (taskId: string) => planned().plans.get(taskId)?.stay });
 }
 
 export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepIds: PlanningChange['stepIds'], read: WriteIFCInput): Departures {
@@ -638,7 +703,8 @@ export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepId
     if (index.type(relation) !== PROCESS) return NOTHING;
     const d = departure(relation);
     return 'unknown' in d ? NOTHING : d;
-  }, { ownSlot: departure.ownSlot, ownParts: departure.ownParts, ownGone: departure.ownGone, stays: departure.stays, heldGuids: departure.heldGuids });
+  }, { ownSlot: departure.ownSlot, ownParts: departure.ownParts, ownGone: departure.ownGone, stays: departure.stays, heldGuids: departure.heldGuids,
+    departedRows: departure.departedRows, stayOf: departure.stayOf });
 }
 
 export function boundRowsChanged(index: StepIndex, cls: Pick<Classification, 'classes'>, stepIds: PlanningChange['stepIds'],
@@ -682,18 +748,25 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
     const seen = new Map<string, number>();
     for (const r of relations) {
       const key = bound(r);
-      const held = key !== undefined ? new Map<string, (string | undefined)[]>() : undefined;
+      const entries: { resource: string; row: string | undefined }[] = [], seeds: (string | undefined)[] = [];
       for (const m of source.refsAt(r, roles.related)) {
-        const res = m >= 0 ? ctx.objects.get(Number(source.id(m))) : undefined;
+        const step = m >= 0 ? Number(source.id(m)) : -1, res = step < 0 ? undefined : ctx.objects.get(step);
         if (res?.kind !== 'res') continue;
         const rank = seen.get(res.id) ?? 0;
         seen.set(res.id, rank + 1);
-        if (!held) continue;
-        const id = byResource.get(res.id)?.[rank], bound = id === undefined ? undefined : match.get(id);
-        const list = held.get(res.id);
-        if (list) list.push(bound); else held.set(res.id, [bound]);
+        if (key === undefined) continue;
+        const id = byResource.get(res.id)?.[rank];
+        entries.push({ resource: res.id, row: id === undefined ? undefined : match.get(id) });
+        seeds.push(ctx.seedOf.get(step));
       }
-      if (held?.size) expected.set(key!, held);
+      if (key === undefined) continue;
+      const merged = sourceClasses.classes[r] === 1 ? withRestored(ctx, o.id, key, entries, seeds, e => e.row, (row, _seed, resource) => ({ resource, row })) : entries;
+      const held = new Map<string, (string | undefined)[]>();
+      for (const { resource, row } of merged) {
+        const list = held.get(resource);
+        if (list) list.push(row); else held.set(resource, [row]);
+      }
+      if (held.size) expected.set(key, held);
     }
     if (expected.size === 0) continue;
     const nowIds = new Map<string, string[]>();

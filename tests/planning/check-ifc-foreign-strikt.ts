@@ -86,7 +86,8 @@ async function merge(label: string, bytes: Uint8Array, edit?: (d: Domain, o: Ope
     return { label, outcome: 'fout', kinds: [], details: [`${(e as Error).name}: ${(e as Error).message.slice(0, 160)}`] };
   }
   if (r.ok) {
-    const removesObjects = d.tasks.length < opened.tasks.length || d.resources.length < opened.resources.length || d.sequences.length < opened.sequences.length;
+    const gone = <T extends { id: string }>(was: readonly T[], now: readonly T[]) => { const ids = new Set(now.map(x => x.id)); return was.some(x => !ids.has(x.id)); };
+    const removesObjects = gone(opened.tasks, d.tasks) || gone(opened.resources, d.resources) || gone(opened.sequences, d.sequences);
     const problems = mergeProblems(bytes, r.bytes, removesObjects ? r.changes : []);
     if (problems.length > 0) return { label, outcome: 'fout', kinds: [], details: problems.slice(0, 3).map(p => `invariant: ${p}`), out: r.bytes };
     return { label, outcome: 'schrijft', kinds: [], details: [], out: r.bytes, shown: r.shown };

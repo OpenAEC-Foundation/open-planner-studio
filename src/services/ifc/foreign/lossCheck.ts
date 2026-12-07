@@ -242,7 +242,7 @@ export interface LossCheckInput {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
   readonly ownGone?: (chunk: number) => boolean;
-  readonly processStays?: (chunk: number) => readonly number[] | undefined;
+  readonly processStays?: (chunk: number) => readonly (number | undefined)[] | undefined;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -551,7 +551,7 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
 function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
-  gone?: (chunk: number) => boolean): Pairing {
+  gone?: (chunk: number) => boolean, goneObject?: (chunk: number) => boolean): Pairing {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -647,6 +647,12 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
     return relGuids.get(guid) === 1;
   };
+  const leftWithItsMembers = (r: number) => {
+    const related = relationRoles(index.type(r))?.related;
+    if (!goneObject || related === undefined) return false;
+    const members = index.refsAt(r, related);
+    return members.length > 0 && members.every(m => m >= 0 && inD[m] === 1 && goneObject(m));
+  };
   const guidOut = new Set<number>();
   const pairRelations = () => {
     const rest: [number, string][] = [];
@@ -665,7 +671,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
     for (const [r, key] of rest) {
       const candidates = outRels.get(key)!;
-      if (guidIsIdentity(r, index.globalId(r)) || gone?.(r)) continue;
+      if (guidIsIdentity(r, index.globalId(r)) || gone?.(r) || leftWithItsMembers(r)) continue;
       let candidate = firstFreeByKey.get(key) ?? 0;
       while (candidate < candidates.length && usedOut.has(candidates[candidate])) candidate++;
       firstFreeByKey.set(key, candidate);
@@ -706,6 +712,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         if (carried && !chain!.shared.has(t)) return false;
         const o = outIdOf(t);
         if (o !== undefined && inType.has(o) && !taken.has(o)) { taken.add(o); if (!inD[t] && isP(t)) pair(t, o); return false; }
+        if (o === undefined && inD[t] && isP(t) && goneObject?.(t)) return false;
         return o === undefined || carried || (!isP(t) && COPY_TYPES.has(index.type(t)));
       });
       let left = outOfType.filter(x => !taken.has(x));
@@ -829,7 +836,12 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact, input.ownGone);
+  const written = input.objects1 && new Set(input.objects1.values());
+  const goneObject = written && ((c: number) => {
+    const key = objectKey(input, c);
+    return key !== undefined && (key.startsWith('res:') || key.startsWith('task:')) && !written.has(key);
+  });
+  const paired = pairOutput(input, lines, exact, input.ownGone, goneObject);
   unstableLists(input, p0, paired);
   return paired;
 }
@@ -1028,7 +1040,7 @@ function mappedTables(input: LossCheckInput): ReadonlyMap<number, IfcSlotTable> 
   return tables;
 }
 
-function expectedProcessMembers(input: LossCheckInput, r: number): number[] | undefined {
+function expectedProcessMembers(input: LossCheckInput, r: number): (number | undefined)[] | undefined {
   const { index, bySource } = input;
   const roles = relationRoles('IFCRELASSIGNSTOPROCESS')!;
   const relating = index.refAt(r, roles.relating);
