@@ -100,6 +100,7 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
+import { STRUCTURE_KEYS, memberReadings, stepJsonMembers, stepJsonReading } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -2669,7 +2670,8 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
   // met de naam van die code).
   if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && psetNameOf(index, s) === PSET.StructureMeta
-    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))) return 'velden en codes';
+    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))
+    && keepsUnchangedStructureMembers(changed.keys, d.source, d.out)) return 'velden en codes';
   if (type === 'IFCPROPERTYSET' && arg === 4 && name === PSET.StructureMeta
     && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs')) && keepsEveryMember(ctx, s)) return 'velden en codes naast een onleesbare structuur';
   if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(stepText(index.argTokens(s)?.[0]))) {
@@ -2686,6 +2688,22 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
   return undefined;
+}
+
+function keepsUnchangedStructureMembers(changed: ReadonlySet<string>, source: string, out: string): boolean {
+  const body = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];
+  const sourceBody = body(source), outBody = body(out);
+  if (sourceBody === undefined || outBody === undefined) return false;
+  const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  const after = stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody);
+  if (!after) return sourceBody === outBody;
+  if (!before) {
+    const reading = stepJsonReading(sourceBody, STRUCTURE_KEYS);
+    return [...reading.unseen].every(key => changed.has(key)) && Object.entries(reading.values).every(([key, value]) => changed.has(key)
+      || after.some(kept => kept.key === key && memberReadings(kept).includes(JSON.stringify(value))));
+  }
+  return before.every(member => changed.has(member.key) || after.some(kept => kept.key === member.key
+    && (kept.raw === member.raw || memberReadings(kept).some(reading => memberReadings(member).includes(reading)))));
 }
 
 function keepsEveryMember(ctx: O1Context, pset: number): boolean {

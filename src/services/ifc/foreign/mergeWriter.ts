@@ -326,10 +326,37 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
   return true;
 }
 
+export interface StepIdGap {
+  readonly start: number;
+  readonly end: number;
+}
+
+export function freeStepIdGap(source: Pick<IfcSource, 'bytes' | 'detached'>): StepIdGap | undefined {
+  const used: number[] = [];
+  const { bytes } = source;
+  for (let k = bytes.indexOf(35); k >= 0; k = bytes.indexOf(35, k)) {
+    let v = 0, digits = 0;
+    for (k++; k < bytes.length; k++) {
+      const c = bytes[k];
+      if (c >= 48 && c <= 57) { digits++; if (v <= MAX_STEP_ID) v = v * 10 + c - 48; } else if (c >= 32 && c !== 127) break;
+    }
+    if (digits > 0 && v <= MAX_STEP_ID) used.push(v);
+  }
+  for (const [key, piece] of source.detached?.pieces ?? []) used.push(key, piece.at ?? 0);
+  used.push(0, MAX_STEP_ID + 1);
+  used.sort((a, b) => a - b);
+  let best: StepIdGap | undefined;
+  for (let i = 1; i < used.length; i++) {
+    const start = used[i - 1] + 1, end = used[i] - 1;
+    if (end >= start && (!best || end - start > best.end - best.start)) best = { start, end };
+  }
+  return best;
+}
+
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
 export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD' | 'workPlan'> },
   stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
-  bytes: Uint8Array): MergeIdPlan {
+  bytes: Uint8Array, gap?: StepIdGap): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
@@ -478,7 +505,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   for (const guid of sharedHeadGuid) baselineHeads.delete(guid);
   const sourceTaskGlobalIds = sharedSourceTaskGlobalIds(index, stepIds);
   const plan: WriterMergeIds = {
-    keep, firstId: maxNonP + 1, reserved, baselineHeads,
+    keep, firstId: gap?.start ?? maxNonP + 1, reserved, baselineHeads,
     ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
@@ -536,7 +563,25 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
  *  aan (c) geeft. */
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
   observe?: (restored: OwnOutputCheck) => void, options?: MergeWriteOptions): Promise<PreparedIfcWrite> {
+  try {
+    return await prepareIfcWriteIn(input, source, probe, observe, options);
+  } catch (error) {
+    const gap = error instanceof MergeNeedsPhase2Error && error.cases.length > 0 && error.cases.every(c => c.kind === 'id-te-groot')
+      ? freeStepIdGap(source) : undefined;
+    if (!gap) throw error;
+    return prepareIfcWriteIn(input, source, probe, observe, options, gap);
+  }
+}
+
+async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
+  observe: ((restored: OwnOutputCheck) => void) | undefined, options: MergeWriteOptions | undefined, gap?: StepIdGap): Promise<PreparedIfcWrite> {
   input = freeze(structuredClone(input), true);
+  const idLimit = gap?.end ?? MAX_STEP_ID;
+  const nextNewId = (ids: Iterable<number>, from: number) => {
+    let max = from - 1;
+    for (const id of ids) if (id > max && id <= idLimit && (!gap || id >= gap.start)) max = id;
+    return max + 1;
+  };
   if (!source.foreign) {
     const written = writeIFCWithChoices(input);
     const bytes = new TextEncoder().encode(written.content);
@@ -598,7 +643,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     });
   }
-  const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
+  const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes, gap);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
   const plan: WriterMergeIds = {
     ...ids.plan,
@@ -847,8 +892,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         if (d?.kind === 'res') return resources.has(resourceId(d.id)) ? resources.get(resourceId(d.id))!.calendarId : null;
         return null;
       };
-      let next = plan.firstId;
-      for (const line of lines) if (line.id >= next) next = line.id + 1;
+      let next = nextNewId(lines.map(line => line.id), plan.firstId);
       const nextId = () => { while (reserved.has(next)) next++; return next++; };
       const inserted = new Map<OwnLine | undefined, OwnLine[]>();
       for (const { type, relating, rels } of byRelating.values()) {
@@ -1014,7 +1058,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     }
 
     if (extraPsets.size > 0) {
-      let next = Math.max(plan.firstId - 1, ...lines.map(l => l.id)) + 1;
+      let next = nextNewId(lines.map(l => l.id), plan.firstId);
       const nextId = () => { while (reserved.has(next)) next++; return next++; };
       const ownerHistory = written.idMap.get('_owner');
       for (const extra of extraPsets.values()) {
@@ -1087,6 +1131,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   let highestSourceId = 0;
   for (const id of source.chunkIds) if (id > highestSourceId) highestSourceId = id;
   const firstFreeId = (ids: Iterable<number>) => {
+    if (gap) return nextNewId(ids, gap.start);
     let max = highestSourceId;
     for (const id of ids) if (id > max) max = id;
     for (const [key, piece] of source.detached?.pieces ?? []) max = Math.max(max, key, piece.at ?? 0);
@@ -1097,9 +1142,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const emitted = new Set<number>();
   for (const line of lines) if (!line.drop) emitted.add(line.id);
   // Een nieuw id boven de grens van de scanner: meteen weigeren, de verliesbewaking rekent dan niet meer.
-  const tooHigh = lines.find(l => !l.drop && l.id > MAX_STEP_ID);
+  const tooHigh = lines.find(l => !l.drop && l.id > idLimit);
   if (tooHigh) {
-    caseAt('id-te-groot', -1, `het nieuwe #${tooHigh.id} ligt boven ${MAX_STEP_ID}: de bron heeft buiten de eigen stukken een # met een getal tot ${plan.firstId - 1}`);
+    caseAt('id-te-groot', -1, gap ? `het nieuwe #${tooHigh.id} past niet in het grootste vrije bereik #${gap.start} tot en met #${gap.end}`
+      : `het nieuwe #${tooHigh.id} ligt boven ${MAX_STEP_ID}: de bron heeft buiten de eigen stukken een # met een getal tot ${plan.firstId - 1}`);
     throw new MergeNeedsPhase2Error(cases);
   }
   // Een vast id: een domeinobject uit `stepIds`, of de kop van een eigen baseline (`baselineHeads`).
@@ -1229,6 +1275,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     let nextLineId = firstFreeId(candidate.map(l => l.id));
     const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, () => nextLineId++);
     const back = renderedRestorations(returning, seed => stepIds[seed], firstFreeId(outLines.map(l => l.id)), sourceView);
+    const newAbove = nextLineId - 1 > idLimit || returning.some(piece => piece.at === undefined && (back.placed.get(piece.key) ?? 0) > idLimit);
+    if (newAbove) throw new MergeNeedsPhase2Error([{ kind: 'id-te-groot', detail: `een teruggezet stuk krijgt een #id boven #${idLimit}` }]);
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits, departures);

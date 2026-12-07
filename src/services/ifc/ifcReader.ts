@@ -38,7 +38,7 @@ import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, stepJsonReading } from './stepJsonMembers';
+import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from './stepJsonMembers';
 import { holdsOneValidDataSection, stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -446,6 +446,16 @@ function unreadableOpsJson(
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
   if (decoded.size === 0) return [];
+  let templates: ReturnType<typeof structureTemplates> | undefined;
+  const evidence = (): StructureEvidence => {
+    templates ??= structureTemplates(entities, entityMap);
+    return { activityCodeTypes: templates.codeTypes.map(t => ({ name: t.name, codes: t.codes })), customFieldDefs: templates.fields.map(f => f.name) };
+  };
+  const literalStructure = (psetName: string, name: string, parsed: unknown, rawArg: string | undefined): boolean => {
+    if (psetName !== PSET.StructureMeta || name !== 'structure' || parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
+    return body !== undefined && fittedStructure(parsed as Record<string, unknown>, body, evidence) !== parsed;
+  };
   for (let e = 0; e < entities.length; e++) {
     const pset = entities[e];
     if (pset.type !== 'IFCPROPERTYSET') continue;
@@ -461,18 +471,16 @@ function unreadableOpsJson(
       if (!jsonProps.has(name)) return;
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) return;
-      try {
-        JSON.parse(value);
-      } catch {
-        const following = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next);
-        const followedBy = following.map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
-        const companionKeys = [...new Set(following.filter(next => stripQuotes(next.args[0] || '') === name).flatMap(next => {
-          const text = parseTypedValue(next.args[2] || '');
-          const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
-          return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
-        }))];
-        broken.push({ pset, psetName, name, args, followedBy, companionKeys });
-      }
+      const parsed = parsedJson(value);
+      if (parsed.ok && !literalStructure(psetName, name, parsed.value, args[2])) return;
+      const following = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next);
+      const followedBy = following.map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
+      const companionKeys = [...new Set(following.filter(next => stripQuotes(next.args[0] || '') === name).flatMap(next => {
+        const text = parseTypedValue(next.args[2] || '');
+        const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
+        return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
+      }))];
+      broken.push({ pset, psetName, name, args, followedBy, companionKeys });
     });
   }
   if (broken.length === 0) return [];
@@ -2088,10 +2096,15 @@ interface IfcSchemaMarkers {
 
 const QUOTED_TYPED_VALUE = /^\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*$/;
 
-function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
+function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>,
+  evidence: () => StructureEvidence): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
   const whole = parsedJson(raw);
-  if (whole.ok) return whole.value !== null && typeof whole.value === 'object' ? whole.value as Record<string, unknown> : {};
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
+  if (whole.ok) {
+    if (whole.value === null || typeof whole.value !== 'object') return {};
+    return body === undefined || Array.isArray(whole.value) ? whole.value as Record<string, unknown>
+      : fittedStructure(whole.value as Record<string, unknown>, body, evidence);
+  }
   if (body === undefined) {
     const meta: Record<string, unknown> = {};
     for (const member of jsonMembers(raw) ?? []) {
@@ -2101,9 +2114,47 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
     }
     return meta;
   }
-  const reading = stepJsonReading(body, STRUCTURE_KEYS);
+  const reading = stepJsonReading(body, STRUCTURE_KEYS, evidence);
   for (const key of reading.unreadable) unreadable.add(key);
   return reading.values;
+}
+
+type StructureTemplate =
+  | { readonly kind: 'field'; readonly name: string; readonly measure: string }
+  | { readonly kind: 'code'; readonly name: string; readonly codes: readonly string[] };
+
+function structureTemplates(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
+  items: StructureTemplate[];
+  fields: Extract<StructureTemplate, { kind: 'field' }>[];
+  codeTypes: Extract<StructureTemplate, { kind: 'code' }>[];
+} {
+  const items: StructureTemplate[] = [];
+  for (const e of entities) {
+    if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
+    const setName = stripQuotes(e.args[2] || '');
+    for (const tmplRef of parseRefs(e.args[6] || '')) {
+      const tmpl = entityMap.get(tmplRef);
+      if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
+      const name = stripQuotes(tmpl.args[2] || '');
+      const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
+      if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
+        items.push({ kind: 'field', name, measure: stripQuotes(tmpl.args[5] || '').toLowerCase() });
+      } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
+        const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
+        const codes = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
+          ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''), true)
+              .map(v => parseTypedValue(v))
+              .filter((v): v is string => typeof v === 'string')
+          : [];
+        items.push({ kind: 'code', name, codes });
+      }
+    }
+  }
+  return {
+    items,
+    fields: items.filter((t): t is Extract<StructureTemplate, { kind: 'field' }> => t.kind === 'field'),
+    codeTypes: items.filter((t): t is Extract<StructureTemplate, { kind: 'code' }> => t.kind === 'code'),
+  };
 }
 
 function extractStructure(
@@ -2121,6 +2172,12 @@ function extractStructure(
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
+  let templates: ReturnType<typeof structureTemplates> | undefined;
+  const fromTemplates = () => templates ??= structureTemplates(entities, entityMap);
+  const evidence = (): StructureEvidence => ({
+    activityCodeTypes: fromTemplates().codeTypes.map(t => ({ name: t.name, codes: t.codes })),
+    customFieldDefs: fromTemplates().fields.map(f => f.name),
+  });
 
   for (const e of propertySetsNamed(entities, PSET.StructureMeta)) {
     for (const propRef of parseRefs(e.args[4] || '')) {
@@ -2128,7 +2185,7 @@ function extractStructure(
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers);
+      const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }
@@ -2145,27 +2202,12 @@ function extractStructure(
       used.add(id);
       return id;
     };
-    for (const e of entities) {
-      if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
-      const setName = stripQuotes(e.args[2] || '');
-      for (const tmplRef of parseRefs(e.args[6] || '')) {
-        const tmpl = entityMap.get(tmplRef);
-        if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
-        const name = stripQuotes(tmpl.args[2] || '');
-        const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
-        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) {
-          const measure = stripQuotes(tmpl.args[5] || '').toLowerCase();
-          customFieldDefs.push({ id: templateId('cfd', name), name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
-        } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE' && codesFromTemplates) {
-          const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
-          const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
-            ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''), true)
-                .map(v => parseTypedValue(v))
-                .filter((v): v is string => typeof v === 'string')
-                .map(code => ({ id: templateId('acv', `${name}\u0000${code}`), code }))
-            : [];
-          activityCodeTypes.push({ id: templateId('act', name), name, values });
-        }
+    for (const item of fromTemplates().items) {
+      if (item.kind === 'field' && fieldsFromTemplates) {
+        customFieldDefs.push({ id: templateId('cfd', item.name), name: item.name, type: MEASURE_TO_FIELD[item.measure] ?? 'text' });
+      } else if (item.kind === 'code' && codesFromTemplates) {
+        const values = item.codes.map(code => ({ id: templateId('acv', `${item.name}\u0000${code}`), code }));
+        activityCodeTypes.push({ id: templateId('act', item.name), name: item.name, values });
       }
     }
   }

@@ -274,9 +274,9 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   ok(`fixronde 8: na de verstopte wand #402 is het eerste nieuwe id ${afterWall}, verwacht boven 402`, Number.isFinite(afterWall) && afterWall > 402);
   const afterString = await firstNew(variants[3][1]);
   ok(`fixronde 8: na 'zie #999999' is het eerste nieuwe id ${afterString}, verwacht boven 999999`, Number.isFinite(afterString) && afterString > 999999);
-  // Een getal net onder de grens: de nieuwe regels passen er niet meer onder. De scanner weigert een groter id (knownbug
-  // 1007), dus de merge weigert getypeerd.
-  await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'id-te-groot', rewrite);
+  await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'schrijft', rewrite, once);
+  const belowLimit = await firstNew(before('/* #2147483600 */\n'));
+  ok(`fixronde 8: na '#2147483600' is het eerste nieuwe id ${belowLimit}, verwacht in het vrije bereik eronder`, Number.isFinite(belowLimit) && belowLimit > 402 && belowLimit < 2147483600);
 }
 
 // ── B2: een duur met dagen vóór T (knownbug 1027, opgelost met #871), en een duur met weken (knownbug 1028) ──

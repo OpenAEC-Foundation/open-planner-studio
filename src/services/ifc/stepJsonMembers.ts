@@ -182,6 +182,11 @@ export function stepJsonMembers(body: string, keys?: ReadonlySet<string>): StepJ
   }));
 }
 
+export interface StructureEvidence {
+  readonly activityCodeTypes: readonly { readonly name: string; readonly codes: readonly string[] }[];
+  readonly customFieldDefs: readonly string[];
+}
+
 export interface StepJsonReading {
   readonly members: readonly StepJsonMember[] | undefined;
   readonly values: Readonly<Record<string, unknown>>;
@@ -198,14 +203,65 @@ function standardStrings(value: unknown): unknown {
   return value;
 }
 
-export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCTURE_KEYS): StepJsonReading {
+const textOf = (value: unknown, key: string): unknown => isObject(value) ? value[key] : undefined;
+
+function structureShape(key: string, value: unknown): string | undefined {
+  if (!Array.isArray(value)) return undefined;
+  if (key === 'customFieldDefs') return JSON.stringify(value.map(def => textOf(def, 'name')));
+  if (key !== 'activityCodeTypes') return undefined;
+  return JSON.stringify(value.map(type => {
+    const values = textOf(type, 'values');
+    return { name: textOf(type, 'name'), codes: Array.isArray(values) ? values.map(v => textOf(v, 'code')) : [] };
+  }));
+}
+
+function evidenceShape(key: string, evidence: StructureEvidence): string | undefined {
+  if (key === 'customFieldDefs') return JSON.stringify(evidence.customFieldDefs);
+  if (key === 'activityCodeTypes') return JSON.stringify(evidence.activityCodeTypes.map(t => ({ name: t.name, codes: t.codes })));
+  return undefined;
+}
+
+function fitted(key: string, primary: unknown, alternative: unknown, evidence: () => StructureEvidence): unknown {
+  const shape = structureShape(key, alternative);
+  if (shape === undefined || shape === structureShape(key, primary)) return primary;
+  const expected = evidenceShape(key, evidence());
+  return shape === expected ? alternative : primary;
+}
+
+function literalMember(raw: string): unknown {
+  if (!raw.includes('\\')) return undefined;
+  const parsed = parsedJson(`{${unescapeStepQuotes(raw)}}`);
+  return parsed.ok && isObject(parsed.value) ? Object.values(parsed.value)[0] : undefined;
+}
+
+export function memberReadings(member: StepJsonMember): string[] {
+  const readings = member.readable ? [member.value, literalMember(member.raw)] : [standardStrings(member.literal), member.literal];
+  return readings.filter(value => value !== undefined).map(value => JSON.stringify(value));
+}
+
+export function fittedStructure(values: Record<string, unknown>, body: string, evidence: () => StructureEvidence,
+  keys: ReadonlySet<string> = STRUCTURE_KEYS): Record<string, unknown> {
+  if (!body.includes('\\')) return values;
+  const literal = parsedJson(unescapeStepQuotes(body));
+  if (!literal.ok || !isObject(literal.value)) return values;
+  let out = values;
+  for (const key of keys) {
+    if (!(key in values) || !(key in literal.value)) continue;
+    const value = fitted(key, values[key], literal.value[key], evidence);
+    if (value !== values[key]) out = { ...out, [key]: value };
+  }
+  return out;
+}
+
+export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCTURE_KEYS, evidence?: () => StructureEvidence): StepJsonReading {
   const values: Record<string, unknown> = {};
   const unreadable = new Set<string>();
   const members = stepJsonMembers(body, keys) ?? stepJsonMembers(body);
   if (members) {
     for (const member of members) {
       if (!keys.has(member.key)) continue;
-      values[member.key] = member.readable ? member.value : standardStrings(member.literal);
+      const primary = member.readable ? member.value : standardStrings(member.literal);
+      values[member.key] = evidence ? fitted(member.key, primary, member.readable ? literalMember(member.raw) : member.literal, evidence) : primary;
       if (!member.readable) unreadable.add(member.key);
     }
     return { members, values, unreadable, unseen: new Set() };
@@ -219,12 +275,13 @@ export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCT
   }
   const literal = parsedJson(unescapeStepQuotes(body));
   const whole = literal.ok && isObject(literal.value) ? literal.value : undefined;
+  if (evidence && whole) for (const key of Object.keys(values)) if (key in whole) values[key] = fitted(key, values[key], whole[key], evidence);
   const unseen = new Set<string>();
   for (const key of standard ? [...unreadable] : keys) {
     if (key in values) continue;
     if (whole && !(key in whole)) continue;
     unreadable.add(key);
-    if (whole) values[key] = standardStrings(whole[key]);
+    if (whole) values[key] = evidence ? fitted(key, standardStrings(whole[key]), whole[key], evidence) : standardStrings(whole[key]);
     else unseen.add(key);
   }
   return { members: undefined, values, unreadable, unseen };
