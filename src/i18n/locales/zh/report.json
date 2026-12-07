@@ -194,7 +194,16 @@
       "includeCompleted": "包含已完成任务",
       "wbsLevel": "层级:",
       "wbsLevelAll": "完整 WBS",
-      "includeActivities": "显示活动"
+      "includeActivities": "显示活动",
+      "taskSource": "任务:",
+      "taskSourceAll": "全部任务",
+      "taskSourceView": "同视图",
+      "taskSourceViewText": "使用你当前 Gantt 图的筛选条件。",
+      "taskSourceLayout": "布局: {{name}}",
+      "taskSourceLayoutUnresolved": "布局（尚未读取）",
+      "weighting": "权重:",
+      "weighting_workDays": "工作日",
+      "weighting_cost": "成本"
     },
     "periodPresets": {
       "nextWeek": "下一周",
@@ -393,9 +402,13 @@
     },
     "progressCurve": {
       "title": "进度曲线",
+      "costSubtitle": "按成本加权",
       "kpiComplete": "已完成",
       "kpiPlanned_baseline": "计划的 {{value}}",
       "kpiPlanned_current": "计划的 {{value}}（当前计划）",
+      "kpiEarnedCost": "已完成成本（估算）",
+      "kpiCostDetail": "计划 {{planned}}",
+      "totalCost": "总成本",
       "kpiLate": "延迟",
       "kpiLateCritical": "其中关键：{{value}}",
       "kpiNegativeFloat": "负浮时",
@@ -407,15 +420,38 @@
       "noMilestone": "没有未完成的里程碑",
       "chartLabel": "累计进度的 S 曲线",
       "seriesPlanned": "计划的（基线）",
+      "seriesPlannedEstimate": "计划（基线，估算）",
       "seriesActual": "实际",
+      "seriesActualEstimate": "实际（估算）",
       "seriesEarly": "最早日期",
       "band": "目标带：从最早到最晚日期",
+      "bandCredits": "目标带: 最早日期与最晚日期的成本",
       "actualFootnote": "实际曲线为估算值：每个任务从实际开始日期到当前完成度线性计算。",
+      "costActualFootnote": "实际值根据你输入的完成百分比估算: 每项任务按该完成度对应的成本份额计算，并按工时记录的方式在时间上分布，从实际开始到状态日期或实际完成日期。",
+      "costFootnote": "100% = 当前总成本（{{total}}）。",
+      "costBaselineSavedFootnote": "计划值遵循保存基线时一并保存的成本分布；之后对计划的修改不会改变这条线。",
+      "costBaselineEstimateFootnote": "计划值是估算: 该基线未保存成本分布（较早的或导入的基线）。每项任务的当前成本平均分布在已保存的开始与完成之间的工作时间内。请重新保存基线以获得精确曲线。",
+      "creditBandFootnote": "本项目包含信用金额。因此目标带显示两种成本情景: 所有任务按最早日期，以及所有任务按最晚日期。没有延期的计划也可能落在带外，例如信用提前发生而工作延后。因此低于带的实际值不一定表示延期。",
       "emptyChart": "没有带工期的任务：无法绘制曲线。",
+      "noCostChart": "本项目没有成本: 无法绘制成本曲线。",
+      "costNotPositiveChart": "成本合计为零或负数: 无法绘制成本曲线。",
+      "costNearZeroChart": "成本合计接近零: 过于接近零，无法绘制成本曲线。",
       "noBaselineNote": "没有激活的基线：没有计划曲线。计划的值来自当前计划。",
       "noProgressNote": "尚未输入进度：实际曲线为 0%。",
+      "noCostNote": "本项目没有成本。请为资源设置小时费率，或分配一个带金额的成本资源；或在权重中选择: 工作日。",
+      "costNotPositiveNote": "本项目的成本合计为 {{total}}: 负费率（信用金额）完全抵消或超过了正成本。因此没有可用的 100%，也就没有成本曲线。请在权重中选择: 工作日，或检查负费率。",
+      "costNearZeroNote": "本项目的成本合计为 {{total}}: 负费率（信用金额）几乎完全抵消了正成本。该合计过于接近零，无法绘制成本曲线。请在权重中选择: 工作日，或检查负费率。",
+      "noCostKpi": "无成本",
+      "costNotPositiveKpi": "成本为零或负数",
+      "costNearZeroKpi": "成本过于接近零",
       "riskHeading": "风险任务：延迟或负浮时",
       "riskEmpty": "没有延迟任务，也没有负浮时。"
+    },
+    "taskSource": {
+      "noteView": "{{total}} 项活动中显示 {{shown}} 项，已按视图筛选。",
+      "noteLayout": "{{total}} 项活动中显示 {{shown}} 项，已按布局‘{{name}}’筛选。",
+      "held_loading": "正在读取本报表的布局。报表和 PDF 将在其筛选条件确定后生成。",
+      "held_unreadable": "无法读取布局，因此本报表的筛选条件未知。请在任务: 下选择全部任务或其他来源，或稍后重新打开报表。"
     }
   },
   "reportFontFamily": {
@@ -650,6 +686,23 @@
       "postscriptOutlines": "PostScript 轮廓（.otf）；PDF 导出暂时还不能包含这些",
       "noRegular": "只有斜体，没有常规体",
       "unreadable": "不是可读取的字体文件"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "美国 (ANSI)",
+      "arch": "美国建筑 (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} 毫米",
+      "in": "{{width}} × {{height}} 英寸"
     }
   }
 }

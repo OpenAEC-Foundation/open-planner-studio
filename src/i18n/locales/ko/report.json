@@ -194,7 +194,16 @@
       "includeCompleted": "완료된 작업 포함",
       "wbsLevel": "수준:",
       "wbsLevelAll": "전체 WBS",
-      "includeActivities": "활동 표시"
+      "includeActivities": "활동 표시",
+      "taskSource": "작업:",
+      "taskSourceAll": "모든 작업",
+      "taskSourceView": "보기와 동일",
+      "taskSourceViewText": "현재 Gantt 차트의 필터가 적용됩니다.",
+      "taskSourceLayout": "레이아웃: {{name}}",
+      "taskSourceLayoutUnresolved": "레이아웃 (아직 읽지 않음)",
+      "weighting": "가중치:",
+      "weighting_workDays": "근무일",
+      "weighting_cost": "비용"
     },
     "periodPresets": {
       "nextWeek": "다음 주",
@@ -393,9 +402,13 @@
     },
     "progressCurve": {
       "title": "진행률 곡선",
+      "costSubtitle": "비용 기준 가중",
       "kpiComplete": "완료",
       "kpiPlanned_baseline": "계획 {{value}}",
       "kpiPlanned_current": "계획 {{value}} (현재 일정)",
+      "kpiEarnedCost": "획득 비용 (추정)",
+      "kpiCostDetail": "계획 {{planned}}",
+      "totalCost": "총 비용",
       "kpiLate": "지연",
       "kpiLateCritical": "그중 주공정: {{value}}",
       "kpiNegativeFloat": "음수 여유",
@@ -407,15 +420,38 @@
       "noMilestone": "열린 마일스톤 없음",
       "chartLabel": "누적 진행률의 S-곡선",
       "seriesPlanned": "계획 (기준선)",
+      "seriesPlannedEstimate": "계획 (기준선, 추정)",
       "seriesActual": "실제",
+      "seriesActualEstimate": "실제 (추정)",
       "seriesEarly": "이른 날짜",
       "band": "목표 구간: 이른 날짜부터 늦은 날짜까지",
+      "bandCredits": "목표 범위: 가장 이른 날짜와 가장 늦은 날짜의 비용",
       "actualFootnote": "실제 곡선은 근사값입니다: 작업마다 실제 시작부터 현재 완료율까지 선형으로 계산합니다.",
+      "costActualFootnote": "실제는 입력된 완료율에서 추정한 값입니다. 작업별로, 그 완료 시점의 비용 몫을 작업에 기록된 대로 시간에 걸쳐 나눕니다. 실제 시작부터 상태 날짜 또는 실제 완료까지입니다.",
+      "costFootnote": "100% = 현재 총 비용({{total}}).",
+      "costBaselineSavedFootnote": "계획은 기준선을 저장할 때 보존된 비용 분배를 따릅니다. 이후 일정 변경은 이 선을 바꾸지 않습니다.",
+      "costBaselineEstimateFootnote": "계획은 추정값입니다. 이 기준선에는 저장된 비용 분배가 없습니다(이전 버전이거나 가져온 기준선). 작업별 현재 비용은 저장된 시작과 완료 사이의 근무 시간에 고르게 나뉩니다. 정확한 선을 원하면 기준선을 다시 저장하세요.",
+      "creditBandFootnote": "이 프로젝트에는 크레딧 금액이 있습니다. 그러면 목표 범위는 두 가지 비용 시나리오를 보여 줍니다. 모든 작업을 가장 이른 날짜에 둔 경우와 가장 늦은 날짜에 둔 경우입니다. 지연이 없는 일정도 이 범위를 벗어날 수 있습니다. 예를 들어 크레딧이 일찍 발생하고 작업이 늦게 이루어질 때입니다. 따라서 범위 아래의 실제 값이 반드시 지연을 뜻하지는 않습니다.",
       "emptyChart": "기간이 있는 작업이 없습니다: 그릴 곡선이 없습니다.",
+      "noCostChart": "이 프로젝트에는 비용이 없습니다. 그릴 비용 곡선이 없습니다.",
+      "costNotPositiveChart": "비용의 합계가 0 이하입니다. 그릴 비용 곡선이 없습니다.",
+      "costNearZeroChart": "비용의 합계가 거의 0입니다. 비용 곡선을 그리기에는 0에 너무 가깝습니다.",
       "noBaselineNote": "활성 기준선이 없습니다: 계획 곡선이 없습니다. 계획 값은 현재 일정에서 가져옵니다.",
       "noProgressNote": "아직 진행률이 입력되지 않았습니다: 실제 곡선은 0%입니다.",
+      "noCostNote": "이 프로젝트에는 비용이 없습니다. 리소스에 시간당 단가를 입력하거나, 금액이 있는 비용 리소스를 할당하거나, 가중치: 근무일을 선택하세요.",
+      "costNotPositiveNote": "이 프로젝트의 비용 합계는 {{total}}입니다. 음수 단가(크레딧)가 양의 비용을 완전히 상쇄하거나 초과합니다. 그러면 사용할 수 있는 100%가 없어 비용 곡선도 없습니다. 가중치: 근무일을 선택하거나 음수 단가를 확인하세요.",
+      "costNearZeroNote": "이 프로젝트의 비용 합계는 {{total}}입니다. 음수 단가(크레딧)가 양의 비용을 거의 완전히 상쇄합니다. 그 합계는 비용 곡선을 그리기에 0에 너무 가깝습니다. 가중치: 근무일을 선택하거나 음수 단가를 확인하세요.",
+      "noCostKpi": "비용 없음",
+      "costNotPositiveKpi": "비용 0 이하",
+      "costNearZeroKpi": "비용이 0에 너무 가까움",
       "riskHeading": "위험 작업: 지연 또는 음수 여유",
       "riskEmpty": "지연된 작업과 음수 여유가 없습니다."
+    },
+    "taskSource": {
+      "noteView": "{{total}}개 작업 중 {{shown}}개를 보기와 동일하게 필터링했습니다.",
+      "noteLayout": "{{total}}개 작업 중 {{shown}}개를 레이아웃 ‘{{name}}’으로 필터링했습니다.",
+      "held_loading": "이 보고서의 레이아웃을 아직 읽는 중입니다. 필터가 확인되는 대로 보고서와 PDF가 이어서 준비됩니다.",
+      "held_unreadable": "레이아웃을 읽을 수 없어 이 보고서의 필터를 알 수 없습니다. 작업: 항목에서 모든 작업 또는 다른 원본을 선택하거나, 나중에 보고서를 다시 여세요."
     }
   },
   "reportFontFamily": {
@@ -650,6 +686,23 @@
       "postscriptOutlines": "PostScript 외곽선(.otf)입니다. PDF 내보내기가 아직 이런 외곽선을 포함할 수 없습니다",
       "noRegular": "기울임꼴만 있고 일반 글꼴이 없습니다",
       "unreadable": "읽을 수 있는 글꼴 파일이 아닙니다"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "미국 (ANSI)",
+      "arch": "미국 건축 (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} 인치"
     }
   }
 }

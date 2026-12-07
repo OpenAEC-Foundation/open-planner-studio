@@ -196,7 +196,16 @@
       "includeCompleted": "Tamamlanan görevleri dahil et",
       "wbsLevel": "Seviye:",
       "wbsLevelAll": "Tam WBS",
-      "includeActivities": "Aktiviteleri göster"
+      "includeActivities": "Aktiviteleri göster",
+      "taskSource": "Görevler:",
+      "taskSourceAll": "Tüm görevler",
+      "taskSourceView": "Görünümdeki gibi",
+      "taskSourceViewText": "Mevcut Gantt diyagramınızın filtresiyle.",
+      "taskSourceLayout": "Düzen: {{name}}",
+      "taskSourceLayoutUnresolved": "Düzen (henüz okunmadı)",
+      "weighting": "Ağırlıklandırma:",
+      "weighting_workDays": "İş günleri",
+      "weighting_cost": "Maliyet"
     },
     "periodPresets": {
       "nextWeek": "Gelecek hafta",
@@ -395,9 +404,13 @@
     },
     "progressCurve": {
       "title": "İlerleme eğrisi",
+      "costSubtitle": "Maliyete göre ağırlıklandırılmış",
       "kpiComplete": "Tamamlandı",
       "kpiPlanned_baseline": "planlanmış {{value}}",
       "kpiPlanned_current": "planlanmış {{value}} (mevcut planlama)",
+      "kpiEarnedCost": "Kazanılan maliyet (tahmini)",
+      "kpiCostDetail": "planlanmış {{planned}}",
+      "totalCost": "Toplam maliyet",
       "kpiLate": "Gecikmiş",
       "kpiLateCritical": "bunlardan kritik: {{value}}",
       "kpiNegativeFloat": "Negatif bolluk",
@@ -411,15 +424,38 @@
       "noMilestone": "açık kilometre taşı yok",
       "chartLabel": "Birikimli ilerlemenin S-eğrisi",
       "seriesPlanned": "Planlanmış (temel plan)",
+      "seriesPlannedEstimate": "Planlanmış (temel plan, tahmini)",
       "seriesActual": "Gerçek",
+      "seriesActualEstimate": "Gerçek (tahmini)",
       "seriesEarly": "En erken tarihler",
       "band": "Hedef aralık: en erken ile geç tarihler arası",
+      "bandCredits": "Hedef bant: erken tarihlerde ve geç tarihlerde maliyet",
       "actualFootnote": "Gerçek eğri yaklaşıktır: her görev için gerçek başlangıçtan mevcut tamamlanmaya kadar doğrusal ilerler.",
+      "costActualFootnote": "Gerçek, girilen tamamlanma yüzdesinden bir tahmindir: görev başına, o tamamlanmadaki maliyetin payı; iş, kaydedildiği gibi zamana yayılmış, gerçek başlangıçtan durum tarihine veya gerçek bitişe kadar.",
+      "costFootnote": "%100 = geçerli toplam maliyet ({{total}}).",
+      "costBaselineSavedFootnote": "Planlanmış, temel plan kaydedilirken saklanan maliyet dağılımını izler; planlamadaki sonraki değişiklikler bu çizgiyi değiştirmez.",
+      "costBaselineEstimateFootnote": "Planlanmış bir tahmindir: bu temel plan bir maliyet dağılımı saklamaz (eski ya da içe aktarılmış bir temel plan). Görev başına geçerli maliyet, saklanan başlangıç ile saklanan bitiş arasındaki çalışma saatlerine eşit biçimde yayılır. Kesin bir çizgi için temel planı yeniden kaydedin.",
+      "creditBandFootnote": "Bu projede kredi tutarları var. Hedef bant o zaman iki maliyet senaryosu gösterir: tüm görevler erken tarihlerinde ve tüm görevler geç tarihlerinde. Gecikmesiz bir planlama bunun dışında kalabilir, örneğin bir kredi erken düştüğünde ama iş geç yapıldığında. Bu durumda bandın altında gerçek, mutlaka gecikme anlamına gelmez.",
       "emptyChart": "Süresi olan görev yok: çizilecek bir eğri yok.",
+      "noCostChart": "Bu projenin maliyeti yok: çizilecek bir maliyet eğrisi yok.",
+      "costNotPositiveChart": "Maliyetler toplamda sıfır veya daha az: çizilecek bir maliyet eğrisi yok.",
+      "costNearZeroChart": "Maliyetler toplamda neredeyse sıfır: maliyet eğrisi çizmek için sıfıra çok yakın.",
       "noBaselineNote": "Etkin temel plan yok: planlanmış eğri yok. Planlanmış değerler mevcut planlamadan alınır.",
       "noProgressNote": "Henüz ilerleme girilmedi: gerçek eğri %0'da.",
+      "noCostNote": "Bu projenin maliyeti yok. Kaynaklara saatlik ücret verin ya da bir maliyet kaynağını bir tutarla atayın, veya Ağırlıklandırma: “İş günleri” seçin.",
+      "costNotPositiveNote": "Bu projenin maliyetleri toplamda {{total}} eder: negatif ücretler (krediler) pozitif maliyetleri tamamen iptal eder ya da aşar. Kullanılabilir bir %100 olmadığı için maliyet eğrisi yok. Ağırlıklandırma: “İş günleri” seçin ya da negatif ücretleri kontrol edin.",
+      "costNearZeroNote": "Bu projenin maliyetleri toplamda {{total}} eder: negatif ücretler (krediler) pozitif maliyetleri neredeyse tamamen iptal eder. Bu toplam, maliyet eğrisi çizmek için sıfıra çok yakın. Ağırlıklandırma: “İş günleri” seçin ya da negatif ücretleri kontrol edin.",
+      "noCostKpi": "maliyet yok",
+      "costNotPositiveKpi": "maliyet sıfır veya negatif",
+      "costNearZeroKpi": "maliyet sıfıra çok yakın",
       "riskHeading": "Riskli görevler: gecikmiş veya negatif bolluk",
       "riskEmpty": "Gecikmiş görev yok ve negatif bolluk yok."
+    },
+    "taskSource": {
+      "noteView": "{{total}} görevin {{shown}} tanesi, görünümdeki gibi filtrelendi.",
+      "noteLayout": "{{total}} görevin {{shown}} tanesi, ‘{{name}}’ düzeniyle filtrelendi.",
+      "held_loading": "Bu raporun düzeni hâlâ okunuyor. Filtre bilinir bilinmez rapor ve PDF devam eder.",
+      "held_unreadable": "Düzenler okunamadı, bu nedenle bu raporun filtresi bilinmiyor. Görevler: altında Tüm görevler ya da başka bir kaynak seçin, ya da raporu daha sonra yeniden açın."
     }
   },
   "reportFontFamily": {
@@ -676,6 +712,23 @@
       "postscriptOutlines": "PostScript anahatları (.otf); PDF dışa aktarımı bunları henüz içeremiyor",
       "noRegular": "yalnızca italik; normal biçim yok",
       "unreadable": "okunabilir bir yazı tipi dosyası değil"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "ABD (ANSI)",
+      "arch": "ABD mimari (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} inç"
     }
   }
 }

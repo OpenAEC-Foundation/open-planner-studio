@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Kısıtlama girmeden önce bir kısıtlama türü belirleyin.",
       "constraintHardUnavailable": "Sert bir kısıt, tarihli bir kısıtlama türü gerektirir.",
       "hammockUnavailable": "Bu görev hamak görevi olamaz.",
+      "manualSchedulingSummary": "Bir özet görev, alt görevlerini izler ve elle planlanamaz. Altındaki görevleri elle planlanan olarak ayarlayın.",
+      "manualSchedulingHammock": "Bir hamak, ilişkilerini izler ve elle planlanamaz.",
       "activityCode": "Bu etkinlik kodundan bir değer seçin.",
       "activityCodeAmbiguous": "Bu etkinlik kodu değeri birden çok kez geçiyor. Listeden seçin.",
       "activityCodeTypeNotFound": "Bu etkinlik kodu artık mevcut değil.",
@@ -269,6 +271,12 @@
       "pin": "Sabitle",
       "unpin": "Sabitlemeyi kaldır",
       "autoFit": "Otomatik sığdır",
+      "sortColumn": "{{column}} sütununa göre sıralayın (Shift+tıklama bir düzey ekler)",
+      "sortAscending": "Artan sıralayın",
+      "sortDescending": "Azalan sıralayın",
+      "clearSort": "Bu sütundaki sıralamayı temizleyin",
+      "sortRankAscending": "Sıralama düzeyi {{level}}, artan",
+      "sortRankDescending": "Sıralama düzeyi {{level}}, azalan",
       "search": "Ara",
       "searchResults": "Arama sonuçları",
       "noResults": "Sonuç yok"
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planlanan çapa tarihi — hesaplanan başlangıç, planlama mantığından kaynaklanır.",
     "duration": "Süre (gün)",
     "constraint": "Kısıtlama",
+    "summaryConstraintWarning": "Bir özet görevdeki kısıtlamalar ve son tarihler hesaplamaya dahil edilmez. Faz tarihlerini ve planlamayı elle kontrol edin.",
     "constraintDate": "Kısıtlama tarihi",
     "hardPin": "Zorunlu (sabitleme mantığı)",
     "hardPinTip": "Yalnızca MSO/MFO için — tarihi sıkı biçimde sabitler ve ilişki mantığını geçersiz kılar (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Birincil ve ikincil kısıtlama aynı tarafı sınırlayamaz."
     },
     "hammock": "Hamak (türetilmiş süre)",
+    "manuallyScheduled": "Elle planlanan",
+    "manuallyScheduledHint": "Başlangıç ve bitiş olduğu gibi kalır: ilişkiler, kısıtlamalar ve takvim bu görevi taşımaz. Ardıl görevler yine de bu tarihleri izler.",
     "hammockDerivedHint": "Türetilmiş süre — başlangıç ve bitiş driver'ı arasındaki aralık (salt okunur).",
     "startDriver": "Başlangıç driver'ı",
     "finishDriver": "Bitiş driver'ı",
@@ -551,6 +562,13 @@
       "leveling": "dengeleme",
       "unitDays": "iş günü",
       "unitHours": "saat"
+    },
+    "elementLinks": {
+      "linked_one": "{{count}} yapı elemanına bağlı",
+      "linked_other": "{{count}} yapı elemanına bağlı",
+      "notFound_one": "Bunların {{count}} tanesi bu dosyada bulunamadı",
+      "notFound_other": "Bunların {{count}} tanesi bu dosyada bulunamadı",
+      "unchecked": "Yapı elemanı bağlantıları kontrol edilmedi."
     }
   },
   "relations": {
@@ -756,5 +774,16 @@
     "successor": "Oradaki ardıl",
     "predecessor": "Oradaki öncül",
     "anchor": "{{date}} tarihini kullanır"
+  },
+  "dateMarkers": {
+    "actualStart": "Gerçek başlangıç, ilerleme olarak girildi",
+    "actualFinish": "Gerçek bitiş, ilerleme olarak girildi",
+    "constraint": "Bu tarihte kısıtlama: {{type}}, {{date}}",
+    "legend": "A = gerçek tarih · * = kısıtlama"
+  },
+  "barDates": {
+    "range": "{{start}} – {{finish}}",
+    "from": "{{start}} tarihinden itibaren",
+    "until": "{{finish}} tarihine kadar"
   }
 }

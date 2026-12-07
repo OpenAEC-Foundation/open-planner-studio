@@ -198,7 +198,16 @@
       "includeCompleted": "Includi attività completate",
       "wbsLevel": "Livello:",
       "wbsLevelAll": "WBS completa",
-      "includeActivities": "Mostra attività"
+      "includeActivities": "Mostra attività",
+      "taskSource": "Attività:",
+      "taskSourceAll": "Tutte le attività",
+      "taskSourceView": "Come la vista",
+      "taskSourceViewText": "Con il filtro del tuo diagramma Gantt attuale.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (non ancora letto)",
+      "weighting": "Ponderazione:",
+      "weighting_workDays": "Giorni lavorativi",
+      "weighting_cost": "Costi"
     },
     "periodPresets": {
       "nextWeek": "Prossima settimana",
@@ -397,9 +406,13 @@
     },
     "progressCurve": {
       "title": "Curva di avanzamento",
+      "costSubtitle": "Ponderato per costo",
       "kpiComplete": "Completato",
       "kpiPlanned_baseline": "pianificato {{value}}",
       "kpiPlanned_current": "pianificato {{value}} (pianificazione attuale)",
+      "kpiEarnedCost": "Costo maturato (stima)",
+      "kpiCostDetail": "pianificato {{planned}}",
+      "totalCost": "Costo totale",
       "kpiLate": "In ritardo",
       "kpiLateCritical": "di cui critiche: {{value}}",
       "kpiNegativeFloat": "Margine negativo",
@@ -415,15 +428,38 @@
       "noMilestone": "nessun cardine aperto",
       "chartLabel": "Curva a S dell'avanzamento cumulato",
       "seriesPlanned": "Pianificato (baseline)",
+      "seriesPlannedEstimate": "Pianificato (baseline, stima)",
       "seriesActual": "Effettivo",
+      "seriesActualEstimate": "Effettivo (stima)",
       "seriesEarly": "Date più precoci",
       "band": "Banda obiettivo: date più precoci e più tarde",
+      "bandCredits": "Banda obiettivo: costo sulle date più anticipate e sulle date più tarde",
       "actualFootnote": "La curva effettiva è una stima: per attività, lineare dall'inizio effettivo fino al completamento attuale.",
+      "costActualFootnote": "Effettivo è una stima dalla percentuale di avanzamento inserita: per attività, la quota del costo a quel completamento, distribuita nel tempo come è registrato il lavoro, dall'inizio effettivo alla data di stato o alla fine effettiva.",
+      "costFootnote": "100% = il costo totale attuale ({{total}}).",
+      "costBaselineSavedFootnote": "Pianificato segue la distribuzione dei costi salvata con la baseline; le modifiche successive alla pianificazione non cambiano quella linea.",
+      "costBaselineEstimateFootnote": "Pianificato è una stima: questa baseline non conserva una distribuzione dei costi (una baseline più vecchia o importata). Per attività, i costi attuali sono distribuiti in modo uniforme sugli orari di lavoro tra l'inizio e la fine salvati. Salva di nuovo la baseline per una linea esatta.",
+      "creditBandFootnote": "Questo progetto ha importi di credito. La banda obiettivo mostra allora due scenari di costo: tutte le attività sulle loro date più anticipate e tutte le attività sulle loro date più tarde. Una pianificazione senza ritardo può cadere al di fuori, per esempio quando un credito cade presto e il lavoro tardi. Effettivo sotto la banda non significa quindi necessariamente ritardo.",
       "emptyChart": "Nessuna attività con una durata: non c'è nessuna curva da disegnare.",
+      "noCostChart": "Questo progetto non ha costi: non c'è una curva dei costi da disegnare.",
+      "costNotPositiveChart": "I costi sommano zero o meno: non c'è una curva dei costi da disegnare.",
+      "costNearZeroChart": "I costi sommano quasi zero: troppo vicino a zero per disegnare una curva dei costi.",
       "noBaselineNote": "Nessuna baseline attiva: non c'è una curva pianificata. Il pianificato viene dalla pianificazione attuale.",
       "noProgressNote": "Non è ancora stato inserito alcun avanzamento: la curva effettiva è allo 0%.",
+      "noCostNote": "Questo progetto non ha costi. Assegna alle risorse una tariffa oraria oppure assegna una risorsa di costo con un importo, o scegli in Ponderazione: Giorni lavorativi.",
+      "costNotPositiveNote": "I costi di questo progetto sommano a {{total}}: le tariffe negative (crediti) annullano del tutto i costi positivi o li superano. Non c'è quindi un 100% utilizzabile e quindi nessuna curva dei costi. Scegli in Ponderazione: Giorni lavorativi, oppure controlla le tariffe negative.",
+      "costNearZeroNote": "I costi di questo progetto sommano a {{total}}: le tariffe negative (crediti) annullano quasi del tutto i costi positivi. Quel totale è troppo vicino a zero per disegnare una curva dei costi. Scegli in Ponderazione: Giorni lavorativi, oppure controlla le tariffe negative.",
+      "noCostKpi": "nessun costo",
+      "costNotPositiveKpi": "costo zero o negativo",
+      "costNearZeroKpi": "costo troppo vicino a zero",
       "riskHeading": "Attività a rischio: in ritardo o con margine negativo",
       "riskEmpty": "Nessuna attività in ritardo e nessun margine negativo."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} di {{total}} attività, filtrate come la vista.",
+      "noteLayout": "{{shown}} di {{total}} attività, filtrate con il layout ‘{{name}}’.",
+      "held_loading": "Il layout di questo report è ancora in lettura. Il report e il PDF seguono non appena il filtro è noto.",
+      "held_unreadable": "I layout non si sono potuti leggere, quindi il filtro di questo report è sconosciuto. Scegli Tutte le attività o un'altra fonte sotto Attività:, oppure apri di nuovo il report più tardi."
     }
   },
   "reportFontFamily": {
@@ -702,6 +738,23 @@
       "postscriptOutlines": "contorni PostScript (.otf); l'esportazione PDF non può ancora contenerli",
       "noRegular": "solo corsivo, nessuno stile normale",
       "unreadable": "non è un file di carattere leggibile"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA architettonico (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} pollici"
     }
   }
 }

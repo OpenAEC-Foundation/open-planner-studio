@@ -198,7 +198,16 @@
       "includeCompleted": "Incluir tarefas concluídas",
       "wbsLevel": "Nível:",
       "wbsLevelAll": "WBS completa",
-      "includeActivities": "Mostrar atividades"
+      "includeActivities": "Mostrar atividades",
+      "taskSource": "Tarefas:",
+      "taskSourceAll": "Todas as tarefas",
+      "taskSourceView": "Como a vista",
+      "taskSourceViewText": "Com o filtro do seu diagrama de Gantt atual.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (ainda não lido)",
+      "weighting": "Ponderação:",
+      "weighting_workDays": "Dias úteis",
+      "weighting_cost": "Custo"
     },
     "periodPresets": {
       "nextWeek": "Próxima semana",
@@ -397,9 +406,13 @@
     },
     "progressCurve": {
       "title": "Curva de progresso",
+      "costSubtitle": "Ponderado pelo custo",
       "kpiComplete": "Concluído",
       "kpiPlanned_baseline": "planeado {{value}}",
       "kpiPlanned_current": "planeado {{value}} (planeamento atual)",
+      "kpiEarnedCost": "Custo ganho (estimativa)",
+      "kpiCostDetail": "planeado {{planned}}",
+      "totalCost": "Custo total",
       "kpiLate": "Em atraso",
       "kpiLateCritical": "das quais críticas: {{value}}",
       "kpiNegativeFloat": "Folga negativa",
@@ -415,15 +428,38 @@
       "noMilestone": "nenhum marco em aberto",
       "chartLabel": "Curva em S do progresso acumulado",
       "seriesPlanned": "Planeado (linha de base)",
+      "seriesPlannedEstimate": "Planeado (linha de base, estimativa)",
       "seriesActual": "Real",
+      "seriesActualEstimate": "Real (estimativa)",
       "seriesEarly": "Datas mais cedo",
       "band": "Zona-alvo: datas mais cedo a datas mais tardias",
+      "bandCredits": "Faixa-alvo: custo nas datas mais cedo e nas datas mais tardias",
       "actualFootnote": "A curva real é uma estimativa: por tarefa, de forma linear, desde o início real até à conclusão atual.",
+      "costActualFootnote": "O real é uma estimativa a partir do percentual de avanço introduzido: por tarefa, a parte do custo nessa conclusão, distribuída no tempo conforme o trabalho está registado, desde o início real até à data de estado ou ao fim real.",
+      "costFootnote": "100% = o custo total atual ({{total}}).",
+      "costBaselineSavedFootnote": "O planeado segue a distribuição de custos guardada com a linha de base; alterações posteriores ao planeamento não mudam essa linha.",
+      "costBaselineEstimateFootnote": "O planeado é uma estimativa: esta linha de base não guarda uma distribuição de custos (uma linha de base mais antiga ou importada). Por tarefa, o custo atual está distribuído de forma uniforme pelo tempo de trabalho entre o início e o fim guardados. Volte a guardar a linha de base para obter uma linha exata.",
+      "creditBandFootnote": "Este projeto tem valores de crédito. A faixa-alvo mostra então dois cenários de custo: todas as tarefas nas datas mais cedo e todas as tarefas nas datas mais tardias. Um planeamento sem atraso pode ficar fora dela, por exemplo quando um crédito cai cedo e o trabalho cai tarde. Real abaixo da faixa não significa necessariamente atraso.",
       "emptyChart": "Sem tarefas com duração: não há curva a desenhar.",
+      "noCostChart": "Este projeto não tem custos: não há curva de custos para desenhar.",
+      "costNotPositiveChart": "Os custos somam zero ou menos: não há curva de custos para desenhar.",
+      "costNearZeroChart": "Os custos somam quase zero: próximo demais de zero para desenhar uma curva de custos.",
       "noBaselineNote": "Sem linha de base ativa: não há curva planeada. O valor planeado vem do planeamento atual.",
       "noProgressNote": "Ainda não foi introduzido progresso: a curva real está em 0%.",
+      "noCostNote": "Este projeto não tem custos. Atribua aos recursos uma tarifa horária ou um recurso de custo com montante, ou escolha em Ponderação: Dias úteis.",
+      "costNotPositiveNote": "Os custos deste projeto somam {{total}}: tarifas negativas (créditos) anulam por completo os custos positivos ou são maiores do que eles. Não há então um 100% utilizável e, portanto, nenhuma curva de custos. Escolha em Ponderação: Dias úteis, ou verifique as tarifas negativas.",
+      "costNearZeroNote": "Os custos deste projeto somam {{total}}: tarifas negativas (créditos) anulam quase por completo os custos positivos. Esse total está próximo demais de zero para desenhar uma curva de custos. Escolha em Ponderação: Dias úteis, ou verifique as tarifas negativas.",
+      "noCostKpi": "sem custos",
+      "costNotPositiveKpi": "custo zero ou negativo",
+      "costNearZeroKpi": "custo próximo de zero",
       "riskHeading": "Tarefas em risco: em atraso ou folga negativa",
       "riskEmpty": "Nenhuma tarefa em atraso e nenhuma folga negativa."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} de {{total}} tarefas, filtradas como a vista.",
+      "noteLayout": "{{shown}} de {{total}} tarefas, filtradas com o layout ‘{{name}}’.",
+      "held_loading": "O layout deste relatório ainda está a ser lido. O relatório e o PDF seguem assim que o filtro for conhecido.",
+      "held_unreadable": "Não foi possível ler os layouts, por isso o filtro deste relatório é desconhecido. Escolha em Tarefas: Todas as tarefas ou outra origem, ou volte a abrir o relatório mais tarde."
     }
   },
   "reportFontFamily": {
@@ -702,6 +738,23 @@
       "postscriptOutlines": "contornos PostScript (.otf); a exportação para PDF ainda não os pode incluir",
       "noRegular": "apenas itálico, sem estilo normal",
       "unreadable": "não é um ficheiro de tipo de letra legível"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "EUA (ANSI)",
+      "arch": "EUA arquitetónico (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} pol"
     }
   }
 }

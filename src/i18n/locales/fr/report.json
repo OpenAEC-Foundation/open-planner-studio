@@ -198,7 +198,16 @@
       "includeCompleted": "Inclure les tâches terminées",
       "wbsLevel": "Niveau :",
       "wbsLevelAll": "WBS complet",
-      "includeActivities": "Afficher les activités"
+      "includeActivities": "Afficher les activités",
+      "taskSource": "Tâches :",
+      "taskSourceAll": "Toutes les tâches",
+      "taskSourceView": "Comme la vue",
+      "taskSourceViewText": "Avec le filtre de votre diagramme de Gantt actuel.",
+      "taskSourceLayout": "Disposition : {{name}}",
+      "taskSourceLayoutUnresolved": "Disposition (pas encore lue)",
+      "weighting": "Pondération :",
+      "weighting_workDays": "Jours ouvrés",
+      "weighting_cost": "Coût"
     },
     "periodPresets": {
       "nextWeek": "Semaine prochaine",
@@ -397,9 +406,13 @@
     },
     "progressCurve": {
       "title": "Courbe d'avancement",
+      "costSubtitle": "Pondéré par coût",
       "kpiComplete": "Terminé",
       "kpiPlanned_baseline": "planifié {{value}}",
       "kpiPlanned_current": "planifié {{value}} (planning actuel)",
+      "kpiEarnedCost": "Coût acquis (estimation)",
+      "kpiCostDetail": "planifié {{planned}}",
+      "totalCost": "Coût total",
       "kpiLate": "En retard",
       "kpiLateCritical": "dont critiques : {{value}}",
       "kpiNegativeFloat": "Marge négative",
@@ -415,15 +428,38 @@
       "noMilestone": "aucun jalon ouvert",
       "chartLabel": "Courbe en S de l'avancement cumulé",
       "seriesPlanned": "Planifié (référence)",
+      "seriesPlannedEstimate": "Planifié (référence, estimation)",
       "seriesActual": "Réel",
+      "seriesActualEstimate": "Réel (estimation)",
       "seriesEarly": "Dates au plus tôt",
       "band": "Bande cible : dates au plus tôt à dates au plus tard",
+      "bandCredits": "Bande cible : coût aux dates au plus tôt et aux dates au plus tard",
       "actualFootnote": "La courbe réelle est une estimation : par tâche, linéaire du début réel à l'avancement actuel.",
+      "costActualFootnote": "Le réel est une estimation à partir du pourcentage d'avancement saisi : par tâche, la part du coût à cet avancement, répartie dans le temps selon le travail enregistré, du début réel jusqu'à la date d'état ou la fin réelle.",
+      "costFootnote": "100 % = le coût total actuel ({{total}}).",
+      "costBaselineSavedFootnote": "Le planifié suit la répartition des coûts enregistrée avec la référence ; les modifications ultérieures du planning ne changent pas cette ligne.",
+      "costBaselineEstimateFootnote": "Le planifié est une estimation : cette référence ne contient pas de répartition des coûts (une référence plus ancienne ou importée). Par tâche, le coût actuel est réparti uniformément sur les horaires de travail entre le début et la fin enregistrés. Réenregistrez la référence pour obtenir une ligne exacte.",
+      "creditBandFootnote": "Ce projet comporte des montants de crédit. La bande cible montre alors deux scénarios de coût : toutes les tâches aux dates au plus tôt, et toutes les tâches aux dates au plus tard. Un planning sans retard peut se situer en dehors de la bande, par exemple lorsqu'un crédit tombe tôt et que le travail tombe tard. Un réel sous la bande ne signifie donc pas forcément un retard.",
       "emptyChart": "Aucune tâche avec une durée : aucune courbe à tracer.",
+      "noCostChart": "Ce projet n'a pas de coûts : il n'y a pas de courbe de coût à tracer.",
+      "costNotPositiveChart": "Les coûts totalisent zéro ou moins : il n'y a pas de courbe de coût à tracer.",
+      "costNearZeroChart": "Les coûts totalisent presque zéro : trop proche de zéro pour tracer une courbe de coût.",
       "noBaselineNote": "Aucune référence active : il n'y a pas de courbe planifiée. Les valeurs planifiées viennent du planning actuel.",
       "noProgressNote": "Aucun avancement saisi pour l'instant : la courbe réelle est à 0 %.",
+      "noCostNote": "Ce projet n'a pas de coûts. Attribuez un tarif horaire aux ressources ou affectez une ressource de coût avec un montant, ou choisissez Pondération : Jours ouvrés.",
+      "costNotPositiveNote": "Les coûts de ce projet totalisent {{total}} : les tarifs négatifs (crédits) annulent entièrement les coûts positifs ou les dépassent. Il n'y a alors pas de 100 % exploitable, donc pas de courbe de coût. Choisissez Pondération : Jours ouvrés, ou vérifiez les tarifs négatifs.",
+      "costNearZeroNote": "Les coûts de ce projet totalisent {{total}} : les tarifs négatifs (crédits) annulent presque entièrement les coûts positifs. Ce total est trop proche de zéro pour tracer une courbe de coût. Choisissez Pondération : Jours ouvrés, ou vérifiez les tarifs négatifs.",
+      "noCostKpi": "pas de coûts",
+      "costNotPositiveKpi": "coûts nuls ou négatifs",
+      "costNearZeroKpi": "coûts trop proches de zéro",
       "riskHeading": "Tâches à risque : en retard ou marge négative",
       "riskEmpty": "Aucune tâche en retard et aucune marge négative."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} tâches sur {{total}}, filtrées comme la vue.",
+      "noteLayout": "{{shown}} tâches sur {{total}}, filtrées avec la disposition « {{name}} ».",
+      "held_loading": "La disposition de ce rapport est encore en cours de lecture. Le rapport et le PDF suivent dès que son filtre est connu.",
+      "held_unreadable": "Les dispositions n'ont pas pu être lues, le filtre de ce rapport est donc inconnu. Choisissez Toutes les tâches ou une autre source sous Tâches :, ou rouvrez le rapport plus tard."
     }
   },
   "reportFontFamily": {
@@ -702,6 +738,23 @@
       "postscriptOutlines": "contours PostScript (.otf) ; l’export PDF ne peut pas encore les contenir",
       "noRegular": "italique uniquement, pas de style normal",
       "unreadable": "fichier de police illisible"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "US (ANSI)",
+      "arch": "US architectural (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} po"
     }
   }
 }
