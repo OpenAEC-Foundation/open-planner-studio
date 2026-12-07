@@ -9,9 +9,13 @@ interface ImmerDraftState {
   readonly base_: object;
 }
 
+export function draftTarget(value: unknown): unknown {
+  const state = (value as { readonly [IMMER_STATE]?: ImmerDraftState } | null | undefined)?.[IMMER_STATE];
+  return state ? state.copy_ ?? state.base_ : value;
+}
+
 export function draftValue(parent: unknown, key: PropertyKey): unknown {
-  const state = (parent as { readonly [IMMER_STATE]?: ImmerDraftState } | null | undefined)?.[IMMER_STATE];
-  return ((state ? state.copy_ ?? state.base_ : parent) as Record<PropertyKey, unknown>)[key];
+  return (draftTarget(parent) as Record<PropertyKey, unknown>)[key];
 }
 
 function isAppStateDraft(state: AppState): state is AppState & Draft<AppState> {

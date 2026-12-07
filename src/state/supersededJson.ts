@@ -4,13 +4,19 @@ import { carriedJsonArgs, carriedJsonDependencies, survivingUnreadableJsonWith, 
 import type { UnreadableOpsJson } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { AppState } from './appStore';
-import { currentAppState, draftValue as peek } from './immerDraft';
+import { currentAppState, draftTarget, draftValue as peek } from './immerDraft';
 
 interface Reads {
-  readonly fields: ReadonlyMap<keyof AppState, unknown>;
+  readonly fields: readonly unknown[];
   readonly tasks: unknown;
   readonly allTasks: boolean;
-  readonly slots: ReadonlyMap<number, SlotRead>;
+  readonly slots: readonly SlotCheck[];
+}
+
+interface SlotCheck {
+  readonly at: number;
+  readonly task: unknown;
+  readonly keys: readonly unknown[];
 }
 
 interface SlotRead {
@@ -84,25 +90,41 @@ class StateSource implements CarriedJsonSource {
   reads(): Reads | undefined {
     const draftTasks = isDraft(this.raw);
     if (this.allTasks && draftTasks) return undefined;
-    for (const raw of this.fields.values()) if (isDraft(raw)) return undefined;
-    for (const read of this.slots.values()) for (const raw of read.keys.values()) if (isDraft(raw)) return undefined;
-    const slots = new Map<number, SlotRead>();
-    for (const [at, read] of this.slots) slots.set(at, isDraft(read.task) ? { task: NOT_READ, keys: read.keys } : read);
-    return { fields: this.fields, tasks: draftTasks ? NOT_READ : this.raw, allTasks: this.allTasks, slots };
+    const fields: unknown[] = [];
+    for (const [key, raw] of this.fields) {
+      if (isDraft(raw)) return undefined;
+      fields.push(key, raw);
+    }
+    const slots: SlotCheck[] = [];
+    for (const [at, read] of this.slots) {
+      const keys: unknown[] = [];
+      for (const [key, raw] of read.keys) {
+        if (isDraft(raw)) return undefined;
+        keys.push(key, raw);
+      }
+      slots.push({ at, task: isDraft(read.task) ? NOT_READ : read.task, keys });
+    }
+    return { fields, tasks: draftTasks ? NOT_READ : this.raw, allTasks: this.allTasks, slots };
   }
 }
 
-function unchanged(state: AppState, reads: Reads): boolean {
-  for (const [key, raw] of reads.fields) if (peek(state, key) !== raw) return false;
-  if (!reads.allTasks && reads.slots.size === 0) return true;
-  const tasks = peek(state, 'tasks');
+function unchanged(root: Record<PropertyKey, unknown>, reads: Reads): boolean {
+  const fields = reads.fields;
+  for (let i = 0; i < fields.length; i += 2) if (root[fields[i] as PropertyKey] !== fields[i + 1]) return false;
+  const slots = reads.slots;
+  if (!reads.allTasks && slots.length === 0) return true;
+  const tasks = root.tasks;
   if (tasks === reads.tasks) return true;
   if (reads.allTasks) return false;
-  for (const [at, read] of reads.slots) {
-    const task = peek(tasks, at);
-    if (task === read.task) continue;
-    if (task === undefined || read.task === undefined) return false;
-    for (const [key, raw] of read.keys) if (peek(task, key) !== raw) return false;
+  const list = draftTarget(tasks) as readonly unknown[];
+  for (let s = 0; s < slots.length; s++) {
+    const slot = slots[s];
+    const task = list[slot.at];
+    if (task === slot.task) continue;
+    if (task === undefined || slot.task === undefined) return false;
+    const own = draftTarget(task) as Record<PropertyKey, unknown>;
+    const keys = slot.keys;
+    for (let i = 0; i < keys.length; i += 2) if (own[keys[i] as PropertyKey] !== keys[i + 1]) return false;
   }
   return true;
 }
@@ -122,10 +144,12 @@ export function primeSupersededJson(state: AppState): void {
 }
 
 function settleSupersededJson(state: AppState, write: boolean): void {
-  const entries = settled(peek(state, 'ifcUnreadableJson') as AppState['ifcUnreadableJson']);
+  const root = draftTarget(state) as Record<PropertyKey, unknown>;
+  const raw = root.ifcUnreadableJson as AppState['ifcUnreadableJson'];
+  const reads = raw ? unchangedSince.get(raw) : undefined;
+  if (reads && unchanged(root, reads)) return;
+  const entries = settled(raw);
   if (!entries?.some(entry => entry.values.some(value => !value.superseded))) return;
-  const reads = unchangedSince.get(entries);
-  if (reads && unchanged(state, reads)) return;
   const source = new StateSource(state);
   const dependencies: unknown[] = [];
   let whole = false;
