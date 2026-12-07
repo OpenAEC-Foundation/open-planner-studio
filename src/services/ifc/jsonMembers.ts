@@ -19,7 +19,15 @@ function stringEnd(text: string, i: number): number {
   return -1;
 }
 
+export const jsonValueScan = { chars: 0 };
+
 export function jsonValueEnd(text: string, i: number): number {
+  const end = valueEnd(text, i);
+  jsonValueScan.chars += (end < 0 ? text.length : end + 1) - i;
+  return end;
+}
+
+function valueEnd(text: string, i: number): number {
   let depth = 0;
   for (let k = i; k < text.length; k++) {
     const c = text[k];
@@ -43,6 +51,7 @@ const QUOTE = 0x22, BACKSLASH = 0x5c, COMMA = 0x2c, OPEN_BRACE = 0x7b, OPEN_BRAC
 
 export function jsonValueEnds(text: string): Int32Array {
   const n = text.length;
+  jsonValueScan.chars += n;
   const close = new Int32Array(n + 2).fill(-1);
   const nested = new Int32Array(n + 2).fill(-1);
   const end = new Int32Array(n + 2).fill(-1);

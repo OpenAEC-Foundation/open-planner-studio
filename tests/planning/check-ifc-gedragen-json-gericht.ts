@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { performance } from 'node:perf_hooks';
 import v8 from 'node:v8';
 import { castDraft, current, isDraft, produce } from 'immer';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
@@ -13,7 +12,7 @@ import {
 } from '@/services/ifc/ifcWriter';
 import { PROP, PSET } from '@/services/ifc/ifcPsets';
 import { EXACT_FLOAT_PROP } from '@/services/ifc/dayMeasureIo';
-import { jsonValueEnd, jsonValueEnds } from '@/services/ifc/jsonMembers';
+import { jsonValueEnd, jsonValueEnds, jsonValueScan } from '@/services/ifc/jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading } from '@/services/ifc/stepJsonMembers';
 import { unescapeStepQuotes } from '@/services/ifc/stepLexical';
 import { decodeStepText } from '@/services/ifc/stepText';
@@ -294,16 +293,20 @@ for (let t = 0; t < 3000; t++) {
   if (!scanned.every((end, i) => ends[i] === end)) eq(`jsonValueEnds gelijk aan jsonValueEnd voor ${JSON.stringify(s)}`, [...ends.slice(0, s.length + 1)], scanned);
 }
 checks++;
-const split = (members: number) => {
+for (const members of [2000, 15000, 60000]) {
   const body = '{' + Array.from({ length: members }, () => '"k":"a\\\\"').join(',') + '}';
-  const started = performance.now();
-  const reading = stepJsonReading(body, STRUCTURE_KEYS);
-  return { ms: performance.now() - started, reading };
-};
-split(2000);
-const quarter = split(15000), whole = quarter.ms < 1500 ? split(60000) : { ms: Infinity };
-eq(`60000 leden splitsen in ${whole.ms.toFixed(0)} ms (15000 in ${quarter.ms.toFixed(0)} ms) blijft lineair`,
-  whole.ms < 3000 && whole.ms < 8 * Math.max(quarter.ms, 20), true);
+  const parse = JSON.parse;
+  let parsed = 0;
+  JSON.parse = ((text: string, reviver?: Parameters<typeof JSON.parse>[1]) => { parsed += text.length; return parse(text, reviver) as unknown; }) as typeof JSON.parse;
+  const scanned = jsonValueScan.chars;
+  try {
+    stepJsonReading(body, STRUCTURE_KEYS);
+  } finally {
+    JSON.parse = parse;
+  }
+  const work = { scanned: jsonValueScan.chars - scanned, parsed, length: body.length };
+  eq(`${members} leden splitsen leest elk teken een vast aantal keer (${JSON.stringify(work)})`, work.scanned <= 8 * body.length && work.parsed <= body.length, true);
+}
 
 const ifcFiles = (dir: string): string[] => readdirSync(dir).flatMap(name => {
   const path = join(dir, name);
