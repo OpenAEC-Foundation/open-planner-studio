@@ -79,7 +79,7 @@ import { useAppStore } from '@/state/appStore';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
-import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
+import { isGridCopyText, liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { buildImportLabels } from '@/i18n/importLabels';
@@ -174,6 +174,7 @@ function askActualStartAndRetry(
     const value = error.value as { statusDate: string; latest: string };
     return task ? [{ taskId: task.id, taskName: task.name, statusDate: value.statusDate, latest: value.latest }] : [];
   });
+  if (items.length !== errors.length) return false;
   void askActualStart(items).then((answers) => {
     if (!answers) return;
     const withStarts: GridIntent[] = [...intents, ...items.map((item): CellEditIntent => ({
@@ -1302,37 +1303,37 @@ export function TaskGridSurface({
           copyTasks(undefined, copied.value.text);
         }}
         onPaste={event => {
+          if (!event.clipboardData.types.includes('text/plain')) return;
           if (!finishEditing()) return;
           const text = event.clipboardData.getData('text/plain');
-          if (pastesGridTaskCopy(useAppStore.getState().taskClipboard, text, activeDocumentId)) {
+          const taskClipboard = useAppStore.getState().taskClipboard;
+          if (pastesGridTaskCopy(taskClipboard, text, activeDocumentId)) {
             event.preventDefault();
             pasteTasks();
             return;
           }
           const exactLags = readTaskGridExactLags(event.clipboardData.getData(EXACT_LAG_CLIPBOARD_TYPE), text);
-          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true, exactLags });
+          const planned = planTaskGridPaste(text, clipboardEnvironment(), {
+            skipReadOnlyCells: true, exactLags, finalLineBreakEndsBlock: !isGridCopyText(taskClipboard, text),
+          });
           if (!planned.ok) {
             setSurfaceError(validationMessage(planned.errors[0], 'taskGrid.validation.pasteNotPossible'));
             return;
           }
           event.preventDefault();
-          if (planned.value.newTaskIds) {
+          const newTaskIds = planned.value.newTaskIds ?? [];
+          const run = (intents: readonly GridIntent[]): GridResult<void, readonly CellValidationError[]> => {
             const created = runGridMutationWithNewTasks(
-              [planned.value], planned.value.newTaskIds,
-              tTask('defaultTask', { defaultValue: 'Nieuwe taak' }), progressEntryOptions(),
+              intents, newTaskIds, tTask('defaultTask', { defaultValue: 'Nieuwe taak' }), progressEntryOptions(),
             );
-            if (!created.ok) {
-              setSurfaceError(validationMessage(created.errors[0], 'taskGrid.validation.pasteFailed'));
-              return;
-            }
+            if (!created.ok) return created;
             setSurfaceError(null);
-            selectTasks([...created.value], false, created.value[0]);
-            return;
-          }
-          const result = runGridMutation([planned.value], progressEntryOptions());
+            if (created.value.length > 0) selectTasks([...created.value], false, created.value[0]);
+            return { ok: true, value: undefined };
+          };
+          const result = run([planned.value]);
           if (!result.ok && !askActualStartAndRetry(
-            [planned.value], result.errors,
-            retryIntents => runGridMutation(retryIntents, progressEntryOptions()),
+            [planned.value], result.errors, run,
             error => setSurfaceError(validationMessage(error, 'taskGrid.validation.pasteFailed')),
           )) {
             setSurfaceError(validationMessage(result.errors[0], 'taskGrid.validation.pasteFailed'));

@@ -42,6 +42,10 @@ export interface TaskClipboard {
 
 const sameClipboardText = (text: string) => text.replace(/\r\n/g, '\n');
 
+export function isGridCopyText(clip: TaskClipboard | null, text: string): boolean {
+  return !!clip?.fromGrid && clip.fromGrid.text === sameClipboardText(text);
+}
+
 export function pastesGridTaskCopy(clip: TaskClipboard | null, text: string, documentId: string): boolean {
   return !!clip?.fromGrid && clip.fromGrid.documentId !== documentId
     && clip.fromGrid.text === sameClipboardText(text);

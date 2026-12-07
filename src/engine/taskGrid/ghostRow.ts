@@ -13,9 +13,10 @@ export function isGhostTaskId(id: string | null | undefined): boolean {
   return id === GHOST_TASK_ID;
 }
 
-export function lastTaskRow(rows: readonly ViewRow[]): Extract<ViewRow, { kind: 'task' }> | null {
+export function lastTaskRow(rows: readonly ViewRow[]): { task: Task; depth: number } | null {
   for (let index = rows.length - 1; index >= 0; index--) {
     const row = rows[index];
+    if (row.kind === 'milestones' && row.tasks.length > 0) return { task: row.tasks[row.tasks.length - 1], depth: row.depth };
     if (row.kind === 'task' && !isGhostTaskId(row.task.id)) return row;
   }
   return null;

@@ -64,6 +64,10 @@ import {
   type StartConstraintChange,
 } from '@/engine/startEditConstraint';
 
+export const WRITABILITY_CONTROLLER_COLUMN_IDS: ReadonlySet<string> = new Set([
+  'task.isMilestone', 'task.isHammock', 'task.manuallyScheduled', 'task.constraint.type', 'task.constraint2.type',
+]);
+
 const TASK_TYPES: readonly TaskType[] = [
   'CONSTRUCTION', 'INSTALLATION', 'DEMOLITION', 'LOGISTIC', 'ATTENDANCE',
   'MOVE', 'RENOVATION', 'MAINTENANCE', 'USERDEFINED',

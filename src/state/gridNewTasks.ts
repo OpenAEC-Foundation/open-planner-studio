@@ -86,7 +86,13 @@ export function runGridMutationWithNewTasks(
   }, newTaskIds.length === 1 ? 'Taak toevoegen' : 'Taken toevoegen');
   if (!result.ok) {
     useAppStore.getState().recomputeViewRows();
-    return result;
+    const placeholders = new Map(created.map((id, index) => [id, newTaskIds[index]] as const));
+    return {
+      ok: false,
+      errors: result.errors.map(error => (error.taskId && placeholders.has(error.taskId)
+        ? { ...error, taskId: placeholders.get(error.taskId) }
+        : error)),
+    };
   }
   return { ok: true, value: created };
 }
