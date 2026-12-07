@@ -5047,12 +5047,6 @@ en noem het in je rapport of PR-tekst.
      of schrijf dat de vlag niet waar is. Alleen commentaar; het gedrag klopt.
      Vastgesteld bij de onafhankelijke broncontrole van PR #698. — B
 
-1712. **De tutorial over resources noemt mogelijk nog de oude plek van *Taaktypes gebruiken*.**
-      Sinds #942 staat die instelling in de groep *Planning* (Engels: *Scheduling*) van de
-      app-instellingen. De stapscript-test (`tests/browser/tutorials/tut-5.ts`, stap `werkregel`) is
-      bijgewerkt, maar de tekst van tutorial 5 staat in de tutorials-extensie, buiten deze repo, en is
-      niet nagelopen. Richting: de tekst daar controleren op "tabblad Planning" / "Planning tab". — S
-
 1880. **VERVOLG (#992): de Spaanse Help noemt de nieuwe keuze Bolivia nog niet.** Het aanwezige Spaanse
       artikel `public/docs/es/howto-feestdagen-genereren.md` toont de oude landenlijst. De Help kiest dit
       artikel boven de bijgewerkte Engelse versie. Bevestigd in reviewronde 1. Werk het bij via de
