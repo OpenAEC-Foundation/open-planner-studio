@@ -356,8 +356,9 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const { source: base, index: layout } = retained.planning;
     const { scan: scanned } = tellendeOpeningsscan(base);
     const original = scanned.index;
+    const writtenAt = new Date();
     const projected = projectOwnedInput(base, layout, layout.taskStructure!, original, catalog,
-      { properties: new Map(), taskIds: new Set() }, new Date())!;
+      { properties: new Map(), taskIds: new Set() }, writtenAt)!;
     const relation = projected.emitted.get('_rel_structmeta');
     const wall = Array.from({ length: original.count }, (_, part) => part).find(part => original.type(part) === 'IFCWALL');
     assert.ok(typeof relation === 'number' && wall !== undefined);
@@ -366,7 +367,7 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     } : row);
     assert.notDeepEqual(malicious, projected.rows);
     assert.equal(await placeVerifiedOwnedRows(base, layout, original, catalog,
-      { ...projected, rows: malicious }, 'planning', false), undefined, 'Een structuurset mag niet naar een vreemd modelobject wijzen.');
+      { ...projected, rows: malicious }, 'planning', false, writtenAt), undefined, 'Een structuurset mag niet naar een vreemd modelobject wijzen.');
   } finally { stopActivation(); worker.dispose(); }
 }
 
@@ -535,12 +536,13 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
       args[1] = '#5';
       assert.equal(index.type(index.chunkOf(5)), 'IFCOWNERHISTORY');
       assert.notEqual(next.classes[index.chunkOf(5)], 1);
+      const writtenAt = new Date();
       const projection = projectOwnedInput(next, certified, certified.taskStructure!, index, edited,
-        { properties: new Map(), taskIds: new Set() }, new Date())!;
+        { properties: new Map(), taskIds: new Set() }, writtenAt)!;
       const id = Number(index.id(original));
       const rows = projection.rows.map(row => row === original || typeof row !== 'number' && row.id === id
         ? { id, line: '#' + id + '=IFCTASK(' + args.join(',') + ');' } : row);
-      assert.ok(!await placeVerifiedOwnedRows(next, certified, index, edited, { ...projection, rows }, 'task-structure', false),
+      assert.ok(!await placeVerifiedOwnedRows(next, certified, index, edited, { ...projection, rows }, 'task-structure', false, writtenAt),
         'Een nieuw grensdoel mag niet worden ingevoegd');
     }
     console.log('OK modelopslag ' + action);
