@@ -1125,6 +1125,10 @@
   white-space: nowrap;
 }
 
+.task-grid-relation-detail {
+  white-space: pre;
+}
+
 .task-grid-relation-icon {
   display: inline-flex;
   align-items: center;
