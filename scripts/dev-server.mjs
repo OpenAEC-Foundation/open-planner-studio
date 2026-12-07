@@ -2,8 +2,6 @@
 // Browser-dev-launcher: wijst deze worktree een vaste poort toe, bewaakt tegen
 // dubbelstart, stempelt launch.json, en spawnt vite op die poort.
 import { spawn } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { worktreeRoot, worktreeSlug, allocatePort } from './dev-port.mjs';
 import { acquireGuardLock } from './dev-lock.mjs';
@@ -17,7 +15,7 @@ if (!root) {
   process.exit(1);
 }
 const slug = worktreeSlug(root);
-const vite = printOnly ? null : nodeBin(join(dirname(fileURLToPath(import.meta.url)), '..'), 'vite/bin/vite.js');
+const vite = printOnly ? null : nodeBin(root, 'vite');
 
 // Geneste start onder tauri-dev: die heeft al toegewezen + het slot geclaimd.
 const guarded = Boolean(process.env.OPS_DEV_GUARDED);

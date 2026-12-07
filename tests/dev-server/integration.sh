@@ -70,6 +70,7 @@ pass "browserlane isoleert twee worktrees en behoudt hun devmarkers (A=$BA, B=$B
 # De bewaakte browser-testserver houdt zijn eigen guard vast, stuurt SIGTERM
 # door naar de child, retourneert diens echte exitcode en maakt de guard vrij.
 mkdir -p "$TMP/wt-a/node_modules/vite/bin"
+printf '%s\n' '{"bin":{"vite":"bin/vite.js"}}' >"$TMP/wt-a/node_modules/vite/package.json" || fail "kon fake Vite-manifest niet maken"
 node --input-type=module -e '
   import { writeFileSync } from "node:fs";
   writeFileSync(process.argv[1], `#!/usr/bin/env node

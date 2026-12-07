@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { runBrowserTests } from '../../scripts/run-browser-tests.mjs';
@@ -11,6 +12,7 @@ function runnerFixture(t, name) {
   const root = join(temp, name);
   const cli = join(root, 'node_modules', '@playwright', 'test', 'cli.js');
   mkdirSync(dirname(cli), { recursive: true });
+  writeFileSync(join(dirname(cli), 'package.json'), JSON.stringify({ bin: { playwright: 'cli.js' } }));
   writeFileSync(cli, '');
   return { root, cli };
 }
@@ -91,4 +93,52 @@ test('een geslaagde headless launch volstaat zonder full-Chromiumpad', async (t)
   });
 
   assert.equal(exitCode, 0);
+});
+
+function launcherFixture(t, scripts) {
+  const parent = mkdtempSync(join(tmpdir(), 'ops-launcher-'));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const root = join(parent, 'nested worktree');
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  for (const script of ['node-bin', 'dev-port', 'dev-lock', ...scripts]) {
+    copyFileSync(new URL(`../../scripts/${script}.mjs`, import.meta.url), join(root, 'scripts', `${script}.mjs`));
+  }
+  execFileSync('git', ['init', '-q', root]);
+  return { parent, root };
+}
+
+test('Vite en Tauri starten onder Node met de CLI uit de bovenliggende npm-installatie', (t) => {
+  const { parent, root } = launcherFixture(t, ['dev-server', 'tauri-dev']);
+  const launch = 'console.log(JSON.stringify({ args: process.argv.slice(2), port: process.env.OPS_DEV_PORT, guarded: process.env.OPS_DEV_GUARDED }));';
+  for (const [pkg, bin] of [['vite', 'vite'], ['@tauri-apps/cli', 'tauri']]) {
+    const dir = join(parent, 'node_modules', pkg);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ bin: { [bin]: 'entry.cjs' } }));
+    writeFileSync(join(dir, 'entry.cjs'), launch);
+  }
+  const env = { ...process.env };
+  delete env.OPS_DEV_GUARDED;
+  const run = name => {
+    const stdout = execFileSync(process.execPath, [`scripts/${name}.mjs`], { cwd: root, env, encoding: 'utf8' });
+    return JSON.parse(stdout.trim().split('\n').at(-1));
+  };
+  const vite = run('dev-server');
+  assert.match(vite.port, /^\d+$/);
+  assert.deepEqual(vite.args, []);
+  const tauri = run('tauri-dev');
+  assert.equal(tauri.port, vite.port);
+  assert.equal(tauri.guarded, '1');
+  assert.deepEqual(tauri.args.slice(0, 2), ['dev', '--config']);
+  assert.equal(tauri.args.length, 3);
+  assert.deepEqual(JSON.parse(tauri.args[2]), { build: { devUrl: `http://localhost:${vite.port}` } });
+});
+
+test('browsertests en README-screenshots vragen om npm ci als Playwright ontbreekt', (t) => {
+  const { root } = launcherFixture(t, ['run-browser-tests', 'browser-shards', 'generate-readme-screenshots']);
+  for (const [script, ...args] of [['run-browser-tests', '--list'], ['generate-readme-screenshots']]) {
+    const result = spawnSync(process.execPath, [`scripts/${script}.mjs`, ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /@playwright\/test.*npm ci/);
+    assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND/);
+  }
 });

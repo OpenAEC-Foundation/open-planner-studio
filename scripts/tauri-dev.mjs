@@ -10,8 +10,6 @@
  * OPS_DEV_INSTANCE isoleert de recovery-auto-save per worktree (zie src/App.tsx).
  */
 import { spawn } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { worktreeRoot, worktreeSlug, allocatePort } from './dev-port.mjs';
 import { acquireGuardLock } from './dev-lock.mjs';
@@ -23,7 +21,7 @@ if (!root) {
   process.exit(1);
 }
 const instance = worktreeSlug(root);
-const tauri = nodeBin(join(dirname(fileURLToPath(import.meta.url)), '..'), '@tauri-apps/cli/tauri.js');
+const tauri = nodeBin(root, '@tauri-apps/cli', 'tauri');
 const port = await allocatePort(root);
 
 let releaseGuard;

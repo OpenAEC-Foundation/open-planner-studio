@@ -18,7 +18,7 @@ if (!root) {
   process.exit(1);
 }
 
-const vite = nodeBin(root, 'vite/bin/vite.js');
+const vite = nodeBin(root, 'vite');
 
 let releaseGuard;
 try {

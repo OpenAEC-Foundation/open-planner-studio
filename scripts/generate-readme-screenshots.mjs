@@ -21,9 +21,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
 import { acquireNamedGuardLock } from './dev-lock.mjs';
-import { nodeBin } from './node-bin.mjs';
+import { loadPlaywright, nodeBin } from './node-bin.mjs';
 import { allocateNamedPort, worktreeRoot, worktreeSlug } from './dev-port.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -50,7 +49,7 @@ const wantStills = !flag('--demo-only');
 async function startVite() {
   const wtRoot = worktreeRoot() ?? root;
   const port = await allocateNamedPort(wtRoot, 'browser');
-  const vite = nodeBin(root, 'vite/bin/vite.js');
+  const vite = nodeBin(root, 'vite');
   const release = acquireNamedGuardLock(wtRoot, port, 'browser');
   const child = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: root,
@@ -334,6 +333,10 @@ async function demoLinkAndRecalc(page, pause) {
 
 // ---------------------------------------------------------------- main
 
+const { chromium } = await loadPlaywright(root).catch(error => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
 mkdirSync(OUT, { recursive: true });
 const failures = [];
 const externalUrl = argValue('--url');
