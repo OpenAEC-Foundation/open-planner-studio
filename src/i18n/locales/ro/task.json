@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Setați mai întâi un tip de restricție înainte de a introduce o dată de restricție.",
       "constraintHardUnavailable": "O restricție strictă necesită un tip de restricție cu o dată.",
       "hammockUnavailable": "Această activitate nu poate deveni activitate hamac.",
+      "manualSchedulingSummary": "O activitate rezumat urmează subactivitățile sale și nu poate fi planificată manual. Setați activitățile de sub ea pe planificat manual.",
+      "manualSchedulingHammock": "Un hamac urmează dependențele sale și nu poate fi planificat manual.",
       "activityCode": "Alegeți o valoare din acest cod de activitate.",
       "activityCodeAmbiguous": "Această valoare de cod de activitate apare de mai multe ori. Alegeți-o din listă.",
       "activityCodeTypeNotFound": "Acest cod de activitate nu mai există.",
@@ -269,6 +271,12 @@
       "pin": "Fixare",
       "unpin": "Eliberare",
       "autoFit": "Potrivire automată",
+      "sortColumn": "Sortare după {{column}} (Shift+clic adaugă un nivel)",
+      "sortAscending": "Sortare crescătoare",
+      "sortDescending": "Sortare descrescătoare",
+      "clearSort": "Ștergere sortare pe această coloană",
+      "sortRankAscending": "Nivel de sortare {{level}}, crescător",
+      "sortRankDescending": "Nivel de sortare {{level}}, descrescător",
       "search": "Căutare",
       "searchResults": "Rezultatele căutării",
       "noResults": "Niciun rezultat"
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Dată de ancorare planificată — începutul calculat rezultă din logica de planificare.",
     "duration": "Durată (zile)",
     "constraint": "Restricție",
+    "summaryConstraintWarning": "Restricțiile și termenele limită ale unei activități rezumat nu sunt incluse în calcul. Verificați manual datele fazei și planificarea.",
     "constraintDate": "Data restricției",
     "hardPin": "Obligatoriu (logica de fixare)",
     "hardPinTip": "Doar pentru MSO/MFO — fixează data strict și înlocuiește logica dependențelor (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "Restricția primară și cea secundară nu pot limita aceeași parte."
     },
     "hammock": "Hamac (durată derivată)",
+    "manuallyScheduled": "Planificat manual",
+    "manuallyScheduledHint": "Începutul și sfârșitul rămân pe loc: dependențele, restricțiile și calendarul nu deplasează această activitate. Succesorii urmează totuși datele ei.",
     "hammockDerivedHint": "Durată derivată — intervalul dintre legătura determinantă pentru început și cea pentru sfârșit (doar în citire).",
     "startDriver": "Legătură determinantă pentru început",
     "finishDriver": "Legătură determinantă pentru sfârșit",
@@ -561,6 +572,15 @@
       "leveling": "redistribuire",
       "unitDays": "zile lucrătoare",
       "unitHours": "ore"
+    },
+    "elementLinks": {
+      "linked_one": "Legat de {{count}} element de construcție",
+      "linked_few": "Legat de {{count}} elemente de construcție",
+      "linked_other": "Legat de {{count}} de elemente de construcție",
+      "notFound_one": "{{count}} dintre ele nu a fost găsit în acest fișier",
+      "notFound_few": "{{count}} dintre ele nu au fost găsite în acest fișier",
+      "notFound_other": "{{count}} dintre ele nu au fost găsite în acest fișier",
+      "unchecked": "Legăturile cu elementele de construcție nu au fost verificate."
     }
   },
   "relations": {
@@ -779,5 +799,16 @@
     "successor": "Succesor acolo",
     "predecessor": "Predecesor acolo",
     "anchor": "folosește {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Început efectiv, introdus ca progres",
+    "actualFinish": "Sfârșit efectiv, introdus ca progres",
+    "constraint": "Restricție pe această dată: {{type}}, {{date}}",
+    "legend": "A = dată reală · * = restricție"
+  },
+  "barDates": {
+    "range": "{{start}} până la {{finish}}",
+    "from": "de la {{start}}",
+    "until": "până la {{finish}}"
   }
 }

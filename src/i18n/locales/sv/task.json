@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Ange först en restriktionstyp innan du anger ett restriktionsdatum.",
       "constraintHardUnavailable": "En hård restriktion kräver en restriktionstyp med ett datum.",
       "hammockUnavailable": "Den här uppgiften kan inte bli en hängmattauppgift.",
+      "manualSchedulingSummary": "En sammanfattningsuppgift följer sina underuppgifter och kan inte vara manuellt schemalagd. Ställ in uppgifterna under den på manuellt schemalagda.",
+      "manualSchedulingHammock": "En hängmatta följer sina samband och kan inte vara manuellt schemalagd.",
       "activityCode": "Välj ett värde från den här uppgiftskoden.",
       "activityCodeAmbiguous": "Det här värdet för uppgiftskoden förekommer mer än en gång. Välj det i listan.",
       "activityCodeTypeNotFound": "Den här uppgiftskoden finns inte längre.",
@@ -269,6 +271,12 @@
       "pin": "Fäst",
       "unpin": "Lossa",
       "autoFit": "Anpassa automatiskt",
+      "sortColumn": "Sortera efter {{column}} (Skift+klick lägger till en nivå)",
+      "sortAscending": "Sortera stigande",
+      "sortDescending": "Sortera fallande",
+      "clearSort": "Rensa sortering på den här kolumnen",
+      "sortRankAscending": "Sorteringsnivå {{level}}, stigande",
+      "sortRankDescending": "Sorteringsnivå {{level}}, fallande",
       "search": "Sök",
       "searchResults": "Sökresultat",
       "noResults": "Inga resultat"
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planerat ankardatum. Den beräknade starten följer av tidsplanslogiken.",
     "duration": "Varaktighet (dagar)",
     "constraint": "Restriktion",
+    "summaryConstraintWarning": "Restriktioner och måldatum på en sammanfattningsuppgift tas inte med i beräkningen. Kontrollera fasdatumen och tidsplanen manuellt.",
     "constraintDate": "Restriktionsdatum",
     "hardPin": "Obligatorisk (pinlogik)",
     "hardPinTip": "Endast vid MSO/MFO. Fäster datumet hårt och åsidosätter sambandslogiken (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primär och sekundär får inte begränsa samma sida."
     },
     "hammock": "Hängmatta (härledd varaktighet)",
+    "manuallyScheduled": "Manuellt schemalagd",
+    "manuallyScheduledHint": "Start och slut står kvar: samband, restriktioner och kalendern flyttar inte den här uppgiften. Efterföljande uppgifter följer ändå dess datum.",
     "hammockDerivedHint": "Härledd varaktighet: spannet mellan startdrivande och slutdrivande samband (skrivskyddat).",
     "startDriver": "Startdrivande samband",
     "finishDriver": "Slutdrivande samband",
@@ -551,6 +562,13 @@
       "leveling": "utjämning",
       "unitDays": "arbetsdagar",
       "unitHours": "timmar"
+    },
+    "elementLinks": {
+      "linked_one": "Kopplad till {{count}} byggelement",
+      "linked_other": "Kopplad till {{count}} byggelement",
+      "notFound_one": "{{count}} av dem hittades inte i den här filen",
+      "notFound_other": "{{count}} av dem hittades inte i den här filen",
+      "unchecked": "Kopplingarna är inte kontrollerade."
     }
   },
   "relations": {
@@ -756,5 +774,16 @@
     "successor": "Efterföljande där",
     "predecessor": "Föregående där",
     "anchor": "räknar med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Verklig start, angiven som framdrift",
+    "actualFinish": "Verkligt slut, angivet som framdrift",
+    "constraint": "Restriktion på det här datumet: {{type}}, {{date}}",
+    "legend": "A = verkligt datum · * = restriktion"
+  },
+  "barDates": {
+    "range": "{{start}} till {{finish}}",
+    "from": "från {{start}}",
+    "until": "till {{finish}}"
   }
 }
