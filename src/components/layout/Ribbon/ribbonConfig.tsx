@@ -3,8 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore, type AppState } from '@/state/appStore';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { hasDerivedDuration } from '@/utils/durationUnitChange';
-import type { TaskDurationUnit } from '@/types/task';
 import { COMMANDS, hasEditableSelection } from '@/state/commands';
 import { useCommandBinding } from './useCommandBinding';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
@@ -16,7 +14,7 @@ import { BaselineOverlaySplitButton } from './BaselineOverlaySplitButton';
 import { applySetting } from '@/components/settings/applySetting';
 import { saveShowBarDates } from '@/utils/settingsStore';
 import {
-  BaselinesProgressGroupContent, MilestoneDropdown, RelationDropdown, TemplatesDropdown, RecentFilesDropdown,
+  BaselinesProgressGroupContent, DurationUnitDropdown, MilestoneDropdown, RelationDropdown, TemplatesDropdown, RecentFilesDropdown,
   ScreenColorsPopoverButton,
   ExportDropdown, ResourceAssignDropdown, LayoutGroupContent, PresentationGroupContent,
   TimeScaleGroupContent, DisplayGroupContent, OverallocationIndicator, IfcInfo,
@@ -376,54 +374,14 @@ function scheduleModeButton(manual: boolean): RibbonButtonSpec {
 
 const scheduleModeGroup: RibbonGroupSpec = {
   id: 'scheduleMode', labelKey: 'menu:ribbon.scheduleMode',
-  items: [{ kind: 'stack', id: 'scheduleModeStack', items: [scheduleModeButton(true), scheduleModeButton(false)] }],
-};
-
-function selectionDurationUnit(s: AppState): TaskDurationUnit | 'mixed' | null {
-  if (s.selectedTaskIds.length === 0) return null;
-  const selected = new Set(s.selectedTaskIds);
-  let unit: TaskDurationUnit | null = null;
-  for (const task of s.tasks) {
-    if (!selected.has(task.id) || hasDerivedDuration(task)) continue;
-    if (unit !== null && unit !== task.time.durationUnit) return 'mixed';
-    unit = task.time.durationUnit;
-  }
-  return unit;
-}
-
-function durationUnitButton(unit: TaskDurationUnit): RibbonButtonSpec {
-  const days = unit === 'days';
-  return {
-    kind: 'small',
-    id: days ? 'durationUnitDays' : 'durationUnitHours',
-    icon: <Icon id={days ? 'input.date-picker' : 'planning.status-date'} size={16} />,
-    labelKey: days ? 'menu:ribbon.durationUnitDays' : 'menu:ribbon.durationUnitHours',
-    use: () => {
-      const { t } = useTranslation('menu');
-      const editable = useAppStore(hasEditableSelection);
-      const allInUnit = useAppStore(s => selectionDurationUnit(s) === unit);
-      return {
-        title: editable ? t(days ? 'ribbon.durationUnitDaysTitle' : 'ribbon.durationUnitHoursTitle') : t('ribbon.durationUnitNoSelection'),
-        disabled: !editable,
-        active: editable && allInUnit,
-        onClick: () => {
-          const s = useAppStore.getState();
-          s.setTasksDurationUnit(s.selectedTaskIds, unit);
-        },
-      };
-    },
-  };
-}
-
-const durationUnitGroup: RibbonGroupSpec = {
-  id: 'durationUnit', labelKey: 'menu:ribbon.durationUnit',
-  items: [{ kind: 'stack', id: 'durationUnitStack', items: [durationUnitButton('days'), durationUnitButton('hours')] }],
+  items: [{ kind: 'stack', id: 'scheduleModeStack', items: [
+    scheduleModeButton(true), scheduleModeButton(false), { kind: 'component', id: 'durationUnit', Component: DurationUnitDropdown },
+  ] }],
 };
 
 const planningTab: RibbonTabConfig = [
   { id: 'schedule', labelKey: 'menu:ribbon.schedule', items: [calcButton, moveProjectButton, warningsPanelButton, scheduleShiftPanelButton] },
   scheduleModeGroup,
-  durationUnitGroup,
   {
     id: 'relations', labelKey: 'menu:ribbon.relations',
     items: [relationDropdownItem, splitTaskButton],

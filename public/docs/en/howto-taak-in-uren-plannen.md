@@ -27,10 +27,10 @@ This shows the *Duration unit* selector. Without the selector, you can still typ
 ### Convert several tasks at once
 
 1. Select the tasks in the Gantt chart or the table. Ctrl+A selects all visible tasks. Expand the phases first, otherwise their subtasks are left out.
-2. Right-click one of the selected tasks and choose *Duration unit › Days* or *Duration unit › Hours*. Or, on the ribbon, choose *Planning › Duration unit* and click **In days** or **In hours**.
+2. Right-click one of the selected tasks and choose *Duration unit › Days* or *Duration unit › Hours*. Or, on the ribbon, choose *Planning › Scheduling mode › Duration* and then **In days** or **In hours**.
 3. Press **Calculate** (F5).
 
-The app converts each task as the *Duration unit* selector does, with the working time per day of the task's own calendar: 3 days on an 8-hour calendar become `24h`, 2.5 days on a 6-hour calendar `15h`. *Undo* reverts the whole conversion in one step. The app skips phases, hammocks and zero-duration milestones, because their duration follows from other tasks. A notification says how many tasks were converted and what was skipped. Without a selection the ribbon buttons are disabled.
+The app converts each task as the *Duration unit* selector does, with the working time per day of the task's own calendar: 3 days on an 8-hour calendar become `24h`, 2.5 days on a 6-hour calendar `15h`. *Undo* reverts the whole conversion in one step. The app skips phases, hammocks and zero-duration milestones, because their duration follows from other tasks. A notification says how many tasks were converted and what was skipped. Without a selection the ribbon button *Duration* is disabled.
 
 ### Default new tasks to hours
 

@@ -163,19 +163,18 @@ test('handmatig plannen en duureenheid: rechtsklik op een selectie met fase, lin
   await page.keyboard.press('Control+z');
   await expect.poll(() => unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
 
-  const daysButton = page.locator('[data-ops-ribbon-item="durationUnitDays"]');
-  const hoursButton = page.locator('[data-ops-ribbon-item="durationUnitHours"]');
+  const durationButton = page.locator('[data-ops-ribbon-item="durationUnit"]');
   await selectRow(page, A);
-  await expect(daysButton).toHaveClass(/\bactive\b/);
-  await hoursButton.click();
+  await durationButton.click();
+  await page.getByRole('button', { name: 'In hours', exact: true }).click();
   await expect.poll(() => unitOf(A)).toEqual({ unit: 'hours', days: 8, minutes: 3840 });
-  await expect(hoursButton).toHaveClass(/\bactive\b/);
-  await daysButton.click();
+  await durationButton.click();
+  await page.getByRole('button', { name: 'In days', exact: true }).click();
   await expect.poll(() => unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
 
   await page.evaluate(() => window.__OPS__!.store.getState().deselectAll());
-  await expect(daysButton).toHaveAttribute('aria-disabled', 'true');
-  await expect(daysButton).toHaveAttribute('title', 'First select the tasks whose duration unit you want to convert.');
+  await expect(durationButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(durationButton).toHaveAttribute('title', 'First select the tasks whose duration unit you want to convert.');
 });
 
 const dialog = (page: Page) => page.locator('[data-ops-phase-dialog]');

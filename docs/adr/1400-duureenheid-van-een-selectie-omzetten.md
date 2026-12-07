@@ -2,7 +2,7 @@
 
 Issue #1565, besluit eigenaar 7 december 2026: één actie zet de duureenheid van alle geselecteerde taken tegelijk om
 naar dagen of naar uren. Ze staat in het contextmenu van Gantt en takenlijst (*Duureenheid › Dagen/Uren*) en op het
-lint (*Planning › Duureenheid*, **In dagen** en **In uren**). De store-actie is `setTasksDurationUnit`; de beslissing
+lint (*Planning › Planningswijze › Duur*, met **In dagen** en **In uren**). De store-actie is `setTasksDurationUnit`; de beslissing
 per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitChange.ts`, die ook de keuzelijst
 *Duureenheid* in het paneel gebruikt.
 
@@ -23,7 +23,11 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
   taken geven een informatiemelding met het aantal; wat overgeslagen is staat als regels eronder. Is er niets omgezet
   terwijl iets overgeslagen is, dan is het een weigering (`refusalNotice`). Een taak die al de gevraagde eenheid had,
   telt niet mee.
-- **Geen selectie, geen actie.** De lintknoppen staan uit met de uitleg dat je eerst taken selecteert; het contextmenu
+- **Een keuzelijst in de stapel van Planningswijze, geen eigen groep.** Een eigen groep met twee knoppen maakte het
+  tabblad Planning bij 900 tot 1000 px zo breed dat de knoppen van de eerste groep (Bereken) mini werden
+  (`ribbon-status-date-time.spec.ts`). Als derde item in de stapel van *Planningswijze* kost *Duur* geen breedte, en
+  de eenheid hoort bij de manier waarop een taak gepland wordt.
+- **Geen selectie, geen actie.** De lintknop *Duur* staat uit met de uitleg dat je eerst taken selecteert; het contextmenu
   werkt op de selectie als de aangeklikte taak erin zit, anders op die ene taak (`contextMenuOutlineScope`). Zo zet de
   actie nooit stil het hele project om.
 - **Ook zonder *Gemengde dag/uur-planning toestaan*.** Die instelling verbergt alleen de keuzelijst in het paneel. Een

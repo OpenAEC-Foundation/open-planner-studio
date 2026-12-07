@@ -59,6 +59,8 @@ import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { useDisclosure } from '@/hooks/useDisclosure';
+import { hasEditableSelection } from '@/state/commands';
+import type { TaskDurationUnit } from '@/types/task';
 
 export function BaselinesProgressGroupContent() {
   const { t: tMenu } = useTranslation('menu');
@@ -544,6 +546,41 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
         </button>
       )}
     </div>
+  );
+}
+
+export function DurationUnitDropdown() {
+  const { t: tMenu } = useTranslation('menu');
+  const [open, { close, toggle }] = useDisclosure();
+  const editable = useAppStore(hasEditableSelection);
+
+  const convert = (unit: TaskDurationUnit) => {
+    const state = useAppStore.getState();
+    state.setTasksDurationUnit(state.selectedTaskIds, unit);
+    close();
+  };
+
+  return (
+    <Popover
+      open={open && editable}
+      onClose={() => close()}
+      panelStyle={{ zIndex: 1000, minWidth: 200, padding: '4px 0' }}
+      trigger={
+        <button
+          className={editable ? 'ribbon-btn small' : 'ribbon-btn small disabled'}
+          data-ops-ribbon-item="durationUnit"
+          aria-disabled={editable ? undefined : true}
+          title={tMenu(editable ? 'ribbon.durationUnitTitle' : 'ribbon.durationUnitNoSelection')}
+          onClick={editable ? () => toggle() : undefined}
+        >
+          <span className="ribbon-btn-icon"><Icon id="input.date-picker" size={16} /></span>
+          <span className="ribbon-btn-label">{tMenu('ribbon.durationUnit')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
+        </button>
+      }
+    >
+      <RibbonMenuItem title={tMenu('ribbon.durationUnitDaysTitle')} onClick={() => convert('days')}>{tMenu('ribbon.durationUnitDays')}</RibbonMenuItem>
+      <RibbonMenuItem title={tMenu('ribbon.durationUnitHoursTitle')} onClick={() => convert('hours')}>{tMenu('ribbon.durationUnitHours')}</RibbonMenuItem>
+    </Popover>
   );
 }
 
