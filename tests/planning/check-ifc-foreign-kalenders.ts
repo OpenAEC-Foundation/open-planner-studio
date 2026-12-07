@@ -163,7 +163,7 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       const changed = projection.rows.find(row => typeof row !== 'number' && row.line.includes('IFCRELASSIGNSTOCONTROL'));
       assert.ok(changed && typeof changed !== 'number');
       const rows = projection.rows.map(row => row === changed ? { ...changed, line: changed.line.replace(/,#\d+\);$/, ',#190000);') } : row);
-      assert.equal(await placeVerifiedOwnedRows(provedSource, cached, index, input, { ...projection, rows }, 'calendars', false), undefined);
+      assert.equal(await placeVerifiedOwnedRows(provedSource, cached, index, input, { ...projection, rows }, 'calendars', false, date), undefined);
     }
     assert.ok(await activation.proof(), scenario);
     const output = await worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, before.activeDocumentId);

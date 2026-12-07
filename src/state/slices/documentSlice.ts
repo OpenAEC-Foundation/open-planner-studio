@@ -2,7 +2,8 @@ import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
-import { sourceScanOf, type SourceScan } from '../documentSource';
+import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
+import { copyTitle, openProjectNames } from '../copyTitle';
 import type { AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
 import {
@@ -206,28 +207,6 @@ function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryD
   });
 }
 
-const VARIANT_RE = /^(.*) \(variant (\d+)\)$/;
-function variantBaseName(name: string): string {
-  const m = VARIANT_RE.exec(name);
-  return m ? m[1] : name;
-}
-
-function nextVariantName(sourceName: string, openNames: string[]): string {
-  const base = variantBaseName(sourceName);
-  const used = new Set<number>();
-  for (const nm of openNames) {
-    const m = VARIANT_RE.exec(nm);
-    if (m && m[1] === base) used.add(parseInt(m[2], 10));
-  }
-  let n = 2;
-  while (used.has(n)) n++;
-  return `${base} (variant ${n})`;
-}
-
-function openProjectNames(s: AppState): string[] {
-  return s.documents.map((d) => (d.id === s.activeDocumentId ? s.project.name : d.payload!.project.name));
-}
-
 function saveWaitWithNotice(setShown: (shown: boolean) => void): () => Promise<void> | null {
   let waiters = 0;
   return () => {
@@ -271,7 +250,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     runtime.resetUndoCoalescing();
     const source = get();
     const src = capturePayload(source);
-    const copyName = name ?? (src.project.name ? nextVariantName(src.project.name, openProjectNames(source)) : '');
+    const copyName = name ?? copyTitle(src.project.name, openProjectNames(source));
     const newId = generateId('doc');
 
     const copy: DocumentPayload = {
@@ -324,6 +303,11 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const activation = materializeLibraryBoundary({
       payload: copy, companies: source.companies, pools: source.pools, mode: 'silent-switch',
     });
+    const pendingScan = sourceScanOf(source, source.activeDocumentId);
+    if (pendingScan) {
+      rememberCopy(source, pendingScan, source.activeDocumentId, newId, { filePath: null, siteFileId: null, fileHandle: null },
+        name === undefined ? copyName : null);
+    }
 
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);

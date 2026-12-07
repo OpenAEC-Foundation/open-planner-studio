@@ -196,7 +196,16 @@
       "includeCompleted": "Abgeschlossene Vorgänge einbeziehen",
       "wbsLevel": "Ebene:",
       "wbsLevelAll": "Vollständiger PSP",
-      "includeActivities": "Vorgänge anzeigen"
+      "includeActivities": "Vorgänge anzeigen",
+      "taskSource": "Vorgänge:",
+      "taskSourceAll": "Alle Vorgänge",
+      "taskSourceView": "Wie die Ansicht",
+      "taskSourceViewText": "Mit dem Filter Ihres aktuellen Gantt-Diagramms.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (noch nicht gelesen)",
+      "weighting": "Gewichtung:",
+      "weighting_workDays": "Arbeitstage",
+      "weighting_cost": "Kosten"
     },
     "periodPresets": {
       "nextWeek": "Nächste Woche",
@@ -395,9 +404,13 @@
     },
     "progressCurve": {
       "title": "Fortschrittskurve",
+      "costSubtitle": "Gewichtet nach Kosten",
       "kpiComplete": "Abgeschlossen",
       "kpiPlanned_baseline": "geplant {{value}}",
       "kpiPlanned_current": "geplant {{value}} (aktueller Terminplan)",
+      "kpiEarnedCost": "Erarbeitete Kosten (Schätzung)",
+      "kpiCostDetail": "geplant {{planned}}",
+      "totalCost": "Gesamtkosten",
       "kpiLate": "Verspätet",
       "kpiLateCritical": "davon kritisch: {{value}}",
       "kpiNegativeFloat": "Negativer Puffer",
@@ -411,15 +424,38 @@
       "noMilestone": "kein offener Meilenstein",
       "chartLabel": "S-Kurve des kumulierten Fortschritts",
       "seriesPlanned": "Geplant (Baseline)",
+      "seriesPlannedEstimate": "Geplant (Baseline, Schätzung)",
       "seriesActual": "Ist",
+      "seriesActualEstimate": "Ist (Schätzung)",
       "seriesEarly": "Früheste Termine",
       "band": "Zielband: früheste bis späte Termine",
+      "bandCredits": "Zielband: Kosten bei frühesten und bei späten Terminen",
       "actualFootnote": "Die Ist-Kurve ist angenähert: pro Vorgang linear vom Ist-Anfang bis zur aktuellen Fertigstellung.",
+      "costActualFootnote": "Die Ist-Werte sind eine Schätzung aus dem eingegebenen Fertigstellungsgrad (%): pro Vorgang der Kostenanteil bei dieser Fertigstellung, verteilt über die Zeit wie die Arbeit gebucht ist, vom Ist-Anfang bis zum Statusdatum oder zum Ist-Ende.",
+      "costFootnote": "100 % = die aktuellen Gesamtkosten ({{total}}).",
+      "costBaselineSavedFootnote": "Geplant folgt der Kostenverteilung, die beim Speichern der Baseline gesichert wurde; spätere Änderungen am Terminplan ändern diese Linie nicht.",
+      "costBaselineEstimateFootnote": "Geplant ist eine Schätzung: Diese Baseline speichert keine Kostenverteilung (eine ältere oder importierte Baseline). Pro Vorgang sind die aktuellen Kosten gleichmäßig über die Arbeitszeit zwischen dem gespeicherten Anfang und Ende verteilt. Speichern Sie die Baseline erneut für eine genaue Linie.",
+      "creditBandFootnote": "Dieses Projekt hat Gutschriften. Das Zielband zeigt dann zwei Kostenszenarien: alle Vorgänge zu ihren frühesten Terminen und alle Vorgänge zu ihren späten Terminen. Ein Terminplan ohne Verzug kann außerhalb davon liegen, etwa wenn eine Gutschrift früh fällt und die Arbeit spät. Liegen die Ist-Werte unterhalb des Bandes, bedeutet das dann nicht unbedingt Verzug.",
       "emptyChart": "Keine Vorgänge mit einer Dauer: Es gibt keine Kurve zu zeichnen.",
+      "noCostChart": "Dieses Projekt hat keine Kosten: Es gibt keine Kostenkurve zu zeichnen.",
+      "costNotPositiveChart": "Die Kosten ergeben in der Summe null oder weniger: Es gibt keine Kostenkurve zu zeichnen.",
+      "costNearZeroChart": "Die Kosten ergeben in der Summe nahezu null: zu nah an null, um eine Kostenkurve zu zeichnen.",
       "noBaselineNote": "Keine aktive Baseline: Es gibt keine geplante Kurve. Die geplante Kurve stammt aus dem aktuellen Terminplan.",
       "noProgressNote": "Noch kein Fortschritt eingetragen: Die Ist-Kurve liegt bei 0 %.",
+      "noCostNote": "Dieses Projekt hat keine Kosten. Geben Sie Ressourcen einen Stundentarif oder weisen Sie eine Kostenressource mit einem Betrag zu, oder wählen Sie bei Gewichtung: Arbeitstage.",
+      "costNotPositiveNote": "Die Kosten dieses Projekts ergeben in der Summe {{total}}: Negative Tarife (Gutschriften) heben die positiven Kosten vollständig auf oder übersteigen sie. Es gibt dann keine brauchbare 100 % und damit keine Kostenkurve. Wählen Sie bei Gewichtung: Arbeitstage oder prüfen Sie die negativen Tarife.",
+      "costNearZeroNote": "Die Kosten dieses Projekts ergeben in der Summe {{total}}: Negative Tarife (Gutschriften) heben die positiven Kosten fast vollständig auf. Diese Summe liegt zu nah an null, um eine Kostenkurve zu zeichnen. Wählen Sie bei Gewichtung: Arbeitstage oder prüfen Sie die negativen Tarife.",
+      "noCostKpi": "keine Kosten",
+      "costNotPositiveKpi": "Kosten null oder negativ",
+      "costNearZeroKpi": "Kosten zu nah an null",
       "riskHeading": "Gefährdete Vorgänge: verspätet oder negativer Puffer",
       "riskEmpty": "Keine verspäteten Vorgänge und kein negativer Puffer."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} von {{total}} Vorgängen, gefiltert wie die Ansicht.",
+      "noteLayout": "{{shown}} von {{total}} Vorgängen, gefiltert mit dem Layout „{{name}}“.",
+      "held_loading": "Das Layout dieses Berichts wird noch gelesen. Bericht und PDF folgen, sobald der Filter bekannt ist.",
+      "held_unreadable": "Die Layouts konnten nicht gelesen werden, daher ist der Filter dieses Berichts unbekannt. Wählen Sie bei Vorgänge: Alle Vorgänge oder eine andere Quelle, oder öffnen Sie den Bericht später erneut."
     }
   },
   "reportFontFamily": {
@@ -534,7 +570,7 @@
       "onBars": "Auf den Balken",
       "names": "Vorgangsnamen an den Balken",
       "dates": "Datumsangaben an den Balken",
-      "datesSub": "Startdatum links, Enddatum rechts vom Balken",
+      "datesSub": "Eine Beschriftung pro Balken: Name | Beginn bis Ende, im Balken, wenn es passt, sonst dahinter",
       "completion": "Fortschritt im Balken",
       "completionSub": "Der fertige Teil, dunkel im Balken",
       "criticalSub": "Kritische Beziehungslinien in Rot; die Legende zeigt den kritischen Pfad. Die Farbe der Balken wählen Sie unter „Balkenfarben“.",
@@ -676,6 +712,23 @@
       "postscriptOutlines": "PostScript-Konturen (.otf); der PDF-Export kann diese noch nicht enthalten",
       "noRegular": "nur kursiv, kein normaler Schnitt",
       "unreadable": "keine lesbare Schriftdatei"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "US (ANSI)",
+      "arch": "US-Architektur (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} Zoll"
     }
   }
 }
