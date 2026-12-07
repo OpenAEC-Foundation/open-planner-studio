@@ -88,7 +88,7 @@ const KEPT_ON_REREAD = {
   scheduleStale: false, recordedDates: false, datesAsRecorded: false, minuteModelPending: false, baselines: false,
   activeBaselineId: false, comparedBaselineIds: false, knownTargetFingerprint: false, fileFormat: false, isDirty: false,
   xerImportMetadata: false, xerSourceArchive: false, xerSourceProjectId: false, ifcSource: false, ifcxReferences: false,
-  foreignSourceMark: false, importPristine: false, xerArchiveIssue: false, ifcGlobalIds: false, ifcLiteralCalendarIds: false,
+  foreignSourceMark: false, importPristine: false, xerArchiveIssue: false, ifcGlobalIds: false, ifcLiteralCalendarIds: false, ifcUnreadableJson: false,
   selectedTaskIds: true, activeTaskId: true, view: true, collapsedTaskIds: true, filePath: true, fileHandle: true,
   siteFileId: true, siteFileVersion: true, autoSaveToFile: true, taskTypesVisible: true,
 } as const satisfies Record<keyof DocumentPayload, boolean>;

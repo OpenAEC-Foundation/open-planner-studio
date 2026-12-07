@@ -198,6 +198,8 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       copy(start, end + 1);
     } else {
       const { id, line } = row;
+      const replaced = original.chunkOf(id);
+      if (replaced >= 0 && source.classes[replaced] !== 1) return undefined;
       const bytes = encode.encode(line + '\n');
       placements.original[at] = -1;
       written.set(at, { id, start: length - 1, end: length + bytes.length - 1 });
@@ -220,8 +222,12 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const { index, oldToNew } = placed;
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);
-  classes.fill(1, layout.first, foreignAt);
+  for (let part = layout.first; part < foreignAt; part++) {
+    const kept = placements.original[part];
+    classes[part] = kept < 0 ? 1 : source.classes[kept];
+  }
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
+  const inOwnedSection = (part: number) => part >= layout.first && part < foreignAt;
   const newRoots = new Set<string>();
   for (const { id } of written.values()) {
     const part = index.chunkOf(id);
@@ -239,14 +245,14 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       }
     }
     for (let r = index.outStart(part); r < index.outEnd(part); r++) {
-      if (classes[index.outTarget(r)] !== 1) return undefined;
+      if (!inOwnedSection(index.outTarget(r))) return undefined;
     }
     if (index.type(part) === 'IFCPROPERTYSINGLEVALUE' && index.name(part) === PROP.Calendar.WorkingExceptionIds) {
       const args = index.argTokens(part);
       const ids = args && stepIdsInWriterText({ id, type: index.type(part), args });
       if (!ids || ids.some(id => {
         const target = index.chunkOf(id);
-        return classes[target] !== 1 || index.type(target) !== 'IFCWORKTIME';
+        return !inOwnedSection(target) || index.type(target) !== 'IFCWORKTIME';
       })) return undefined;
     }
   }

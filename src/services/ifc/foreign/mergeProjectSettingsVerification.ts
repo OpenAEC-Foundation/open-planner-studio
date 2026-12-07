@@ -52,14 +52,14 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
   return pieces.sort((a, b) => a.start - b.start);
 }
 
-function writtenText(token: string, literalQuotes: boolean, typed?: 'IFCTEXT'): string | undefined {
+function writtenText(token: string, typed?: 'IFCTEXT'): string | undefined {
   let text = token;
   if (typed) {
     if (!text.startsWith(`${typed}(`) || !text.endsWith(')')) return undefined;
     text = text.slice(typed.length + 1, -1);
   }
   if (text === '$') return typed ? undefined : '';
-  return text.length >= 2 && text.startsWith("'") && text.endsWith("'") ? indexedIfcSlotText(text, literalQuotes) : undefined;
+  return text.length >= 2 && text.startsWith("'") && text.endsWith("'") ? indexedIfcSlotText(text) : undefined;
 }
 
 export function matchesWrittenProjectText(index: StepIndex, cached: RenameIndex, before: WriteIFCInput, after: WriteIFCInput,
@@ -73,7 +73,7 @@ export function matchesWrittenProjectText(index: StepIndex, cached: RenameIndex,
   const expect = (part: number, position: number, changed: boolean, text: string, typed?: 'IFCTEXT') => {
     if (!changed) return true;
     const token = read(part)?.[position];
-    if (token === undefined || writtenText(token, index.entityLiteralQuotes(part), typed) !== text) return false;
+    if (token === undefined || writtenText(token, typed) !== text) return false;
     addWrittenSlot(slots, part, position, token);
     return true;
   };

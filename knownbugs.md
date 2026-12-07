@@ -3647,7 +3647,10 @@ en noem het in je rapport of PR-tekst.
      `review-916-sol/lange-auteur-wand-tweede-sectie-bron.ifc`, SHA-256
      `b824f45f24cd49caa2fb427036062d8da680c35f08434ae16357a303b9e8e482`; de open-proef reconstrueert exact die bytes
      en bewaakt beide flagstanden. Geen uitbreiding van de kopherkenning of wijziging van de tekstlezer. Hoort bij
-     1054/1061; de oorspronkelijke VERVOLG kwam uit de review van #916 (Sol, ronde 3). — B
+     1054/1061; de oorspronkelijke VERVOLG kwam uit de review van #916 (Sol, ronde 3). Sinds ronde 2 van de review
+     van #1451 weigert een herkende oude kop (hoogstens 64 KiB) met zo'n wand ook met de flag uit, als gebouwmodel,
+     zoals main hetzelfde bestand met de wand in de eerste sectie weigert; alleen de niet herkende kop van dit
+     bestand opent nog als op main. — B
 
 1042. **VERVOLG: een mijlpaal met `P2DT0H` krijgt een duur, met `P2D` niet.** `src/services/ifc/ifcReader.ts:1620`
      (`applyTaskTimeRecords`, #871) zet de duur met de dagen erbij opnieuw, nadat de lezer hem voor een mijlpaal op nul
@@ -5017,6 +5020,21 @@ en noem het in je rapport of PR-tekst.
       vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`), dus alleen voor een
       document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
       Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
+
+2813. **De merge weigert een planning van een ander pakket waarin een taak aan een OPS 0.1-history hangt, zodra een andere taak
+      wijzigt.** `prepareIfcWrite` (`foreign/mergeWriter.ts`) gooit `merge-needs-phase2` `niet-gedragen` op die taak
+      (`recordedFields`): de writer schrijft haar als eigen OPS-taak met alle rekenvelden, terwijl (b) in `planRestores`
+      (`lossCheck.ts`) de lege `IfcTaskTime`-slots van de bron terugzet. Gezien met de opzet van review 13 van #1451 (Bonsai,
+      #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
+      Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
+
+2913. **Na het ongedaan maken van de omzetting naar minuten weigert de merge de opslag van een bestand met een tweede `IfcApplication`.**
+      Open `tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc` met een extra regel
+      `IFCAPPLICATION(#4,'2026','Revit','REVIT')` en de flag `ifcForeignContent` aan, maak de geschiedenisstap
+      "Omzetting naar minuten" van het openen ongedaan en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2:
+      eigen-uitvoer` (de eigen groep `OPS_Project` leest niet terug tot wat de writer ervan maakt). Zonder de tweede
+      applicatie slaagt dezelfde stap. Op main (`9c2361ca9`) en op #1451 gelijk, gemeten met dezelfde proef op beide
+      bomen (tweede pas van ronde 3 van #1451). — B
 
 ## Rondleiding, Help en extensie-gidsen
 
@@ -7989,10 +8007,10 @@ en noem het in je rapport of PR-tekst.
 
 2448. **Na het wissen in een eigen bestand met model blijft de dubbele `IfcApplication` OPS staan als de bewaarde OPS-applicatie in de bron de letterlijke tekstmarker `'0.1'` heeft.**
       In een bestand van een oude versie (zoals `tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc`) staat de
-      bewaarde OPS-applicatie met `Version '0.1'`. Die marker is geen releaseversie maar de tekstcodering van de schrijver:
-      `'0.1'` leest de lezer als letterlijke tekst, `'0.2'` als STEP-escaped tekst (`ifcPsets.ts`, `stepScanner.ts`,
-      `ifcReader.ts`). Hergebruik van dat record zou de nieuwe owner history op letterlijke tekst zetten terwijl de writer
-      escaped schrijft, dus de merge schrijft eigen `'0.2'`-records en het bestand houdt twee `ApplicationIdentifier 'OPS'`
+      bewaarde OPS-applicatie met `Version '0.1'`. Die marker was de tekstcodering van de schrijver; sinds fixronde 14 van
+      #1451 leest elke lezer alle tekst als gewone STEP, maar de merge hergebruikt alleen een applicatie met
+      `OPS_APP_VERSION` (`mergeWriter.ts`, het zoeken naar een dubbele applicatie). Een oudere app leest een `'0.1'`-record
+      nog letterlijk; daarom schrijft de merge eigen `'0.2'`-records en houdt het bestand twee `ApplicationIdentifier 'OPS'`
       (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
       `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
       tekst en haar marker samen migreren naar `'0.2'`. — B
@@ -8002,3 +8020,35 @@ en noem het in je rapport of PR-tekst.
       hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
+
+2905. **Ctrl+Z direct na het openen van een bestand met model, dan opslaan: de merge weigert met `eigen-uitvoer`.**
+      Openen van `tests/fixtures/ifc-foreign/bonsai-4d.ifc` met `ifcForeignContent` aan zet de omzetting naar het
+      minutenmodel als stap die Ctrl+Z terugdraait (`minuteModelPending` gaat van `false` naar `true`, de taaktijden
+      terug naar de vorm van vóór de omzetting). Opslaan daarna weigert met `eigen-uitvoer`: "de eigen groep OPS_Project
+      leest niet terug tot wat de writer ervan maakt". Gezien met de fuzz van de toewijzingsvolgorde (#804, vervolg op
+      #1620) op main `9c2361ca9` en op de branch; het hangt niet af van toewijzingen. Richting: de merge laat een
+      document met `minuteModelPending` de vorm van de bron houden, of Ctrl+Z gaat niet terug vóór de omzetting. — B
+
+2906. **Een eigen toewijzingsrelatie met een ongeldig GlobalId weigert elke opslag op de merge-route (`niet-gedragen`).**
+      Een `IFCRELASSIGNSTOPROCESS` met OPS als programma in de eigenaarsgeschiedenis en een GlobalId van 23 tekens
+      (`'0Rv1620TrailingTilers01'`) krijgt bij opslaan van de writer een nieuw GlobalId. `ownAuxGuid` in `lossCheck.ts`
+      laat die wissel alleen door als beide tokens geldige GUID's van 22 tekens zijn, dus de verliescontrole weigert, ook
+      na een wijziging van een andere taak. Gezien met een proef op main `9c2361ca9` en op #1622; OPS schrijft zelf geen
+      ongeldig GlobalId, het komt alleen uit een met de hand bewerkt bestand. Richting: een eigen hulpstuk met een
+      ongeldig GlobalId telt als stuk zonder vast id, of het bestand weigert al bij openen met een duidelijke reden. — B
+
+2907. **Toewijzingsrelaties van een ander programma met dezelfde resource twee keer bij een taak: na een gewijzigde lijst weigert de merge met `niet-eenduidig`.**
+      Bron: `eigen-plus-model.ifc` met op het dak #146 (Carpenters) en #9004 (Tilers) met de eigenaarsgeschiedenis van
+      CorpusModel, en de bewaarde gemengde #9001 (Carpenters met Wand B). Ongewijzigd schrijft de merge (#1622); verandert
+      er iets aan de toewijzingen van het dak, dan weigert `foreignRelations` in `mergeWriter.ts` met "staat bij IFCTASK #65
+      in meer dan één toewijzing, en welke de planner wijzigde, is niet vast te stellen". `assignmentOrigin` telt per paar
+      taak–resource en kent de binding per id uit de planning bij openen niet, die `departures.ts` wel gebruikt. Gezien met
+      de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
+      vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B
+
+2912. **`mijlpalenreeks.spec.ts:20` hapert op Shift-klik na F2 en Esc.** Stap 115 verwacht na Esc en een Shift-klik op
+      `Fundering` de selectie `Fundering` + `Keuring wapening`, maar krijgt soms alleen `Fundering`: het Shift-beginpunt
+      ging verloren (zelfde route als 1875). Op `1b795fc2e` rood in browserrun 47736732205 (twee pogingen) en groen in
+      47744196129 op dezelfde commit; groen op `b792ed7bb` (47730866265, 47741694979) en op main (vrijdagrun 47425438230).
+      De code onder de test is in die commits gelijk: een nieuw project zonder gedragen JSON, waar de markering meteen
+      stopt. Gezien in de zesde pas van ronde 3 van #1451. — S

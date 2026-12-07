@@ -18,12 +18,16 @@ haakdiepte), het einde van de datasectie en het splitsen van argumenten. Toets: 
   commentaar of een kopstring met een echt regeleinde (`check-step-strings.ts` 9f tot en met 9k).
 - Regeleinden worden niet genormaliseerd: een globale vervanging van `\r\n` door `\n` veranderde ook de tekst binnen
   strings. Toets: `check-ifc-crlf.ts`.
-- Of de strings STEP-gecodeerd zijn, staat bij *Tekst in IFC is STEP-gecodeerd* in `.claude/rules/tauri-ifc.md`.
-  Een bestand met `OPS_`-psets maar zonder `IFCAPPLICATION` van OPS telt daarbij als oud eigen bestand en wordt
-  letterlijk gelezen. Een bestand dat de grammatica niet kan lezen (`stepFileGrammar`, `failed`) houdt de tolerante
-  oude quotelezing.
+- Elke string is STEP-gecodeerd, ook in een oud eigen bestand (*Tekst in IFC is STEP-gecodeerd* in
+  `.claude/rules/tauri-ifc.md`). Een bestand dat de grammatica niet kan lezen (`stepFileGrammar`, `failed`) leest de
+  entiteitslus met dezelfde gewone stringgrenzen.
 - De doelcontrole (`foreign/targetModelScan.ts`) gebruikt dezelfde vinder voor de datasectie en volgt het weghalen
   van commentaar en de entiteitslus van `parseSTEP` als stroom, voor de bestanden die zij volgens die regels leest.
   Wie die regels hier wijzigt, wijzigt ze daar ook; `check-ifc-target-model-scan.ts` vergelijkt beide. De doelcontrole
   is bewust strenger dan de lezer: een bestand van een ander programma dat breekt of meer dan één datasectie heeft,
   weigert zij als `unreadable`, terwijl `readIFC` alleen de eerste datasectie leest en het bestand opent.
+  Een eigen bestand met de oude kop dat breekt of meer dan één datasectie heeft, beslist zij niet zelf (#1451): de
+  stroomscan meldt `irregular`, en `targetModelVerdict.ts` leest het hele bestand en vraagt `ifcBuildingModelVerdict`
+  uit `ifcReader.ts` (lui geladen, zodat de lezer niet in de app-chunk of de opslagworker komt). Dat is `readIFC`
+  zelf: `model` bij de modelweigering, `no-model` als het bestand opent, `unreadable` bij een andere weigering. Zo kan een oude 0.1-planning met een letterlijk pad op `\S\` en een wand niet als
+  `no-model` door de doelcontrole.

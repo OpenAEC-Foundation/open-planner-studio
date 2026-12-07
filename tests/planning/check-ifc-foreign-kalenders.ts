@@ -19,7 +19,7 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { idPlanScan, matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedCalendars } = await import('@/services/ifc/foreign/mergeCalendarVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -91,7 +91,10 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     const intent = taskSaveIntent(source.opened!, input);
     assert.ok(intent?.kind === 'calendars', `${scenario}: bewerkingsintentie`);
     const provedSource = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
+    if (scenario !== 'taakkalender-bewaakte-weigering') assert.ok(await activation.proof(), scenario);
+    const planBefore = { ...idPlanScan };
     const fast = await writeVerifiedCalendars(provedSource, cached, intent.edit, date);
+    const planWork = { taskGlobalIds: idPlanScan.taskGlobalIds - planBefore.taskGlobalIds, hashSearches: idPlanScan.hashSearches - planBefore.hashSearches };
     if (scenario === 'taakkalender-bewaakte-weigering') {
       assert.equal(fast, undefined);
       await assert.rejects(prepareIfcWrite(input, source), { code: 'merge-needs-phase2' });
@@ -103,7 +106,11 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       assert.equal(fast.prepared.source.chunkIds, source.chunkIds, `De kalenderwijziging behoudt de oorspronkelijke STEP-index: ${JSON.stringify({
         project: intent.edit.calendar?.id, bibliotheek: intent.edit.library?.changed.map(value => value.id), taken: intent.edit.tasks.length,
       })}`);
+      assert.deepEqual(planWork, { taskGlobalIds: 0, hashSearches: 0 },
+        'Een kalenderopslag die elk STEP-id hergebruikt, zoekt geen ID-grens in de ruwe bytes en leest geen taak-GlobalIds.');
     }
+    const taskSeeds = Object.keys(source.stepIds).filter(seed => seed.startsWith('task:')).length;
+    assert.ok(planWork.taskGlobalIds === 0 || planWork.taskGlobalIds === taskSeeds, `${scenario}: hooguit één ID-plan per opslag (${planWork.taskGlobalIds})`);
     if (scenario === 'werktijd-met-pauze') assert.equal(fast.prepared.source.stepIds, source.stepIds, 'Alleen de kalendersectie wordt geprojecteerd');
     const expected = guarded.bytes, actual = fast.prepared.bytes;
     const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
@@ -166,6 +173,144 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     console.log(`OK kalender ${scenario}: worker, bewaakte writer, herlezen en STEP-topologie`);
   } finally { stopActivation(); worker.dispose(); }
 }
+
+async function openCalendarFixture(fileBytes: Uint8Array) {
+  reseed(804);
+  const port = new InProcessWorker();
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+  const activation = await followActivation(store, worker);
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: fileBytes, ref: null });
+  await settledAfterOpen(store);
+  const before = store.getState(), source = before.ifcSource!;
+  const calendar = before.calendars.find(candidate => candidate.name === extra.name)!;
+  const save = (input: ReturnType<typeof buildWriteIFCInput>) =>
+    worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, before.activeDocumentId);
+  const close = () => { activation.stop(); worker.dispose(); };
+  return { store, port, activation, before, source, calendar, cached: nativeRenameIndex(source), save, close,
+    proved: { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const };
+}
+
+const nativeIndex = scanForeignStep(encode.encode(native));
+const toetsCalendar = Array.from({ length: nativeIndex.count }, (_, part) => part)
+  .find(part => nativeIndex.type(part) === 'IFCWORKCALENDAR' && nativeIndex.argTokens(part)?.[2] === `'${extra.name}'`)!;
+const periodOf = (part: number): number => {
+  if (nativeIndex.type(part) === 'IFCTIMEPERIOD') return part;
+  for (let ref = nativeIndex.outStart(part); ref < nativeIndex.outEnd(part); ref++) {
+    const found = periodOf(nativeIndex.outTarget(ref));
+    if (found >= 0) return found;
+  }
+  return -1;
+};
+const sharedPeriod = Number(nativeIndex.id(periodOf(toetsCalendar)));
+const sharedRelation = relation.replace(`(#${stepTask})`, `(#${stepTask},#${sharedPeriod})`);
+const sharedBytes = encode.encode(native.replace(/ENDSEC;\nEND-ISO/, sharedRelation + 'ENDSEC;\nEND-ISO'));
+{
+  const opened = await openCalendarFixture(sharedBytes);
+  try {
+    const { store, before, source, calendar, cached } = opened;
+    assert.equal(source.classes[scanForeignStep(source.bytes).chunkOf(sharedPeriod)], 2, 'De periode is gedeelde context');
+    assert.ok(cached && await opened.activation.proof());
+    const modified = before.calendars.map(value => withCanonicalHolidayEnds(value === calendar
+      ? { ...value, workStartHour: calendar.workStartHour + 1, workEndHour: calendar.workEndHour + 1 } : value));
+    assert.equal(before.commitCalendarLibrary(modified, before.project.calendarId), true);
+    store.getState().runCPM({ withinEvent: true });
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const intent = taskSaveIntent(source.opened!, input);
+    assert.ok(intent?.kind === 'calendars');
+    assert.equal(await writeVerifiedCalendars(opened.proved, cached, intent.edit, date) === undefined, true,
+      'Een kalenderbewijs mag een gedeelde periode niet herschrijven.');
+    await assert.rejects(prepareIfcWrite(input, source), { code: 'merge-needs-phase2' });
+    await assert.rejects(opened.save(input), { code: 'merge-needs-phase2' });
+    assert.ok(opened.port.requests.some(request => 'calendars' in request));
+  } finally { opened.close(); }
+}
+{
+  const opened = await openCalendarFixture(sharedBytes);
+  try {
+    const { store, before, calendar, cached } = opened;
+    assert.ok(cached && await opened.activation.proof());
+    before.updateResource(before.resources[0].id, { calendarId: calendar.id });
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const output = await opened.save(input);
+    assert.equal(output.prepared?.source.renameProof?.checked, 'calendars');
+    const saved = output.prepared!.source;
+    assert.equal(saved.classes[scanForeignStep(saved.bytes).chunkOf(sharedPeriod)], 2,
+      'Na een bewezen opslag blijft de gedeelde periode gedeelde context.');
+    const next = await prepareIfcWrite(input, saved);
+    assert.equal((await readIfcBytes(next.bytes)).resources[0].calendarId, calendar.id);
+  } finally { opened.close(); }
+}
+console.log('OK kalenders: een gedeelde periode gaat naar de bewaakte merge en blijft gedeelde context na een bewezen opslag');
+
+const exception = { name: 'Extra werk', startDate: '2026-03-07', endDate: '2026-03-07', bands: [{ start: 540, end: 660 }] };
+for (const hidden of ['tab', 'commentaar'] as const) {
+  const hiddenId = 190019;
+  const tail = hidden === 'tab'
+    ? `/* verborgen *\t/#${hiddenId}=IFCWORKTIME('Verborgen',$,$,$,$,$);/* einde */`
+    : `/* #${hiddenId}=IFCWORKTIME('Verborgen',$,$,$,$,$); */`;
+  const fileBytes = encode.encode(native.replace(/ENDSEC;\nEND-ISO/, relation.trimEnd() + tail + '\nENDSEC;\nEND-ISO'));
+  const opened = await openCalendarFixture(fileBytes);
+  try {
+    const { store, before, calendar } = opened;
+    await opened.activation.proof();
+    before.updateCalendar(calendar.id, { workingExceptions: [exception] });
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const output = await opened.save(input);
+    const bytes = output.prepared!.bytes, text = decode.decode(bytes);
+    const declared = text.match(new RegExp(`#${hiddenId}\\s*=`, 'g'))?.length ?? 0;
+    if (hidden === 'tab') {
+      assert.notEqual(output.prepared?.source.renameProof?.checked, 'calendars',
+        'Een record achter een sluitteken met een tab is voor de scanner een record, zoals voor de lezer.');
+      assert.equal(declared, 1, `#${hiddenId} staat één keer in het bestand`);
+      assert.ok(scanForeignStep(bytes).chunkOf(hiddenId) >= 0);
+    } else {
+      assert.equal(output.prepared?.source.renameProof?.checked, 'calendars');
+      assert.equal(declared, 1, `Een nieuw kalenderrecord krijgt geen nummer dat al in behouden bytes staat (#${hiddenId})`);
+    }
+    const reopened = await readIfcBytes(bytes);
+    assert.deepEqual(reopened.resourceCalendars?.find(value => value.id === calendar.id)?.workingExceptions?.map(value => value.name), [exception.name]);
+  } finally { opened.close(); }
+}
+console.log('OK kalenders: nieuwe kalenderrecords nemen geen nummer uit behouden bytes, ook niet achter een sluitteken met een tab');
+
+for (const edit of ['vrijdag', 'feestdag', 'werkuren'] as const) {
+  const opened = await openCalendarFixture(bytes);
+  const decodeText = TextDecoder.prototype.decode;
+  try {
+    const { store, before, source, cached } = opened;
+    assert.ok(cached && await opened.activation.proof());
+    const project = before.calendars.find(value => value.id === before.project.calendarId)!;
+    const changed = edit === 'vrijdag' ? { ...project, workDays: project.workDays.filter(day => day !== 5) }
+      : edit === 'feestdag' ? { ...project, holidays: [...project.holidays, { name: 'Extra vrij', startDate: before.project.startDate!.slice(0, 10), endDate: before.project.startDate!.slice(0, 10) }] }
+      : { ...project, workStartHour: project.workStartHour + 1, workEndHour: project.workEndHour + 1 };
+    assert.equal(before.commitCalendarLibrary(before.calendars.map(value => withCanonicalHolidayEnds(value === project ? changed : value)),
+      before.project.calendarId), true);
+    store.getState().runCPM({ withinEvent: true });
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const intent = taskSaveIntent(source.opened!, input);
+    assert.ok(intent?.kind === 'calendars', edit);
+    assert.ok(intent.edit.tasks.length > 0, edit);
+    let wholeSource = 0;
+    TextDecoder.prototype.decode = function (this: TextDecoder, ...args: Parameters<TextDecoder['decode']>) {
+      const [input] = args;
+      if (input && 'byteLength' in input && input.byteLength >= source.bytes.length) wholeSource++;
+      return decodeText.apply(this, args);
+    };
+    const fast = await writeVerifiedCalendars(opened.proved, cached, intent.edit, date);
+    TextDecoder.prototype.decode = decodeText;
+    assert.equal(fast === undefined, true, edit);
+    assert.equal(wholeSource, 0, `${edit}: de kalenderroute weigert op de taaktijden zonder de hele eigen sectie te projecteren`);
+    const output = await opened.save(input);
+    assert.equal(output.prepared?.source.renameProof?.checked, 'full', edit);
+    assert.deepEqual((await readIfcBytes(output.prepared!.bytes)).calendar, (await readIfcBytes((await prepareIfcWrite(input, source)).bytes)).calendar, edit);
+  } finally {
+    TextDecoder.prototype.decode = decodeText;
+    opened.close();
+  }
+}
+console.log('OK kalenders: projectkalender met nieuwe taaktijden gaat zonder volledige projectie naar de bewaakte merge');
 
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-kalenders-'));
 const filepath = join(directory, 'kalender.ifc');
