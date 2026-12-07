@@ -4,6 +4,9 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
+import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { Snapshot } from './snapshot';
 
 export const RESOURCE_LOAD_NEUTRAL_TASK_KEYS: ReadonlySet<keyof Task> = new Set<keyof Task>([
   'name', 'description', 'wbsCode', 'color', 'activityCodes', 'customFields', 'notes', 'externalLinks', 'deadline', 'priority',
@@ -40,4 +43,13 @@ export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: R
     }
   }
   return true;
+}
+
+export function resourceLoadFor(
+  previous: ResourceLoadInputs, load: ResourceLoadResult | null,
+  next: Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>,
+): ResourceLoadResult | null {
+  if (load !== null && resourceLoadInputsUnchanged(previous, next)) return load;
+  return computeReliableResourceLoad(next.cpmResult, next.resources, next.assignments, next.tasks, next.calendar, next.calendars,
+    effectiveSchedulingOptions(next.project), next.project.statusDate);
 }

@@ -13,6 +13,7 @@ const CONFLICT = Symbol('conflict');
 type Merged = unknown | typeof CONFLICT;
 
 const MERGED_PER_PROPERTY: ReadonlySet<keyof Snapshot> = new Set<keyof Snapshot>(['project', 'calendar']);
+const TOUCH_STAMPS: ReadonlySet<string> = new Set(['modifiedAt']);
 
 function sameDeep(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -36,7 +37,7 @@ function sameDeep(a: unknown, b: unknown): boolean {
   return leftKeys.length === keys(right).length && leftKeys.every(key => sameDeep(left[key], right[key]));
 }
 
-const sortedKeys = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+export const sortedKeys = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(Object.entries(value).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)))
   : value;
 
@@ -83,6 +84,10 @@ function mergeValue(
   const names = new Set([...Object.keys(user), ...bases.flatMap(entry => [entry.was, entry.is].filter(isPlainObject).flatMap(Object.keys))]);
   for (const name of names) {
     const inner = bases.map(entry => ({ base: entry.base, was: field(entry.was, name), is: field(entry.is, name) }));
+    if (TOUCH_STAMPS.has(name) && inner.every(entry => !sameDeep(user[name], entry.was))) {
+      if (user[name] !== undefined) merged[name] = user[name];
+      continue;
+    }
     const value = mergeValue(user[name], inner, prefer,
       base => sameRead(name, inner.find(entry => entry.base === base)!.was, inner.find(entry => entry.base === base)!.is),
       false, outcome);

@@ -405,15 +405,20 @@ nog op zijn vastgelegde doel staat (`onOpenedTarget`). Bij openen legt de app pe
 en `rememberOpened` in `documentSource.ts`): de ruwe lezing, de stand na de openingsstappen (de minutenomzetting), de plek
 van die openingsstap in de geschiedenis, het doel en de meldingen die het openen gaf of ophoogde (op objectidentiteit, dus
 ook een samengevoegde melding met hetzelfde id); daarvoor reserveert elke opening met een scan één volgnummer, ook zonder
-omzetting. Een kopie tijdens de scan (`duplicateDocument`) krijgt een eigen vastlegging (`rememberCopy`): dezelfde
-lezingen, geen openingsstap, als doel geen bestand, en de lezing waarop het origineel op dat moment stond. De herlezing
-krijgt de gegenereerde `createdAt`/`modifiedAt` van de eerste lezing als terugval (`projectTimestampFallback`), zodat een
-bestand zonder die velden geen verschil tussen de lezingen geeft. Kreeg het document sinds openen
+omzetting, en de resourcebelasting na openen. Een kopie tijdens de scan (`duplicateDocument`) krijgt een eigen vastlegging
+(`rememberCopy`): dezelfde lezingen, geen openingsstap, als doel geen bestand, de lezing waarop het origineel op dat moment
+stond, en of de app de naam van de kopie maakte (`copiedTitle`, met de naam waarvan ze is afgeleid; een kopie van zo'n kopie
+gaat terug naar dezelfde naam). Een gemaakte naam is geen bewerking: `rebaseCopiedTitle` zet de afgeleide naam om en maakt
+de variantnaam opnieuw (`copyTitle` in `copyTitle.ts`) als de gefilterde lezing een andere projectnaam geeft; een naam die
+de gebruiker gaf is een gewone bewerking. De route maakt vóór de eerste lezing één tijdstempel en geeft die als terugval
+(`projectTimestampFallback`) aan elke lezing van dat bestand, de eerste en de gefilterde, zodat een tijd uit een record dat
+de scan weglaat niet in de gefilterde lezing belandt. Kreeg het document sinds openen
 niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
 lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
 van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
 waarde van de gebruiker; waar ze verschillen en de gebruiker nog de oude lezing heeft, komt de nieuwe; heeft de gebruiker
 zo'n veld zelf veranderd, dan is dat een conflict, behalve `project` en `calendar`, die per eigenschap samengaan.
+`project.modifiedAt` is een aanraakstempel: heeft de gebruiker het project bewerkt, dan blijft zijn tijd, zonder conflict.
 Toewijzingen tellen gelijk zonder hun gegenereerde id's. Een gemengde uitkomst zet `scheduleStale`. Van welke lezing de
 gebruiker uitgaat, volgt uit de openingsstap (`userLineage`): toegepast, dan de stand na openen; ongedaan gemaakt, dan staat
 de huidige stand op de ruwe lezing, terwijl de latere stappen in de geschiedenis op de stand na openen zijn gemaakt. Is de
@@ -424,7 +429,11 @@ conflict.
 stand, en houdt de latere stappen van de gebruiker in hun volgorde; daarna snoeit ze zoals elke nieuwe stap
 (`pruneSessionHistory`: 100 per document en het bytebudget). Ongedaan maken, opnieuw en F5 vóór de scan blijven zo werken;
 heeft F5 een verschuivingsrapport met Ongedaan maken en blijft de berekening, dan krijgt het rapport de omgezette stand
-vóór en na (`rebaseScheduleShift` in `scheduleShift.ts`). De meldingen van de nieuwe lezing die het openen nog niet gaf gaan één keer uit, ook als meer tabbladen de scan
+vóór en na en de belasting vóór (`rebasedScheduleShift` en `rebaseScheduleShift` in `scheduleShift.ts`). Elke belasting gaat
+door één regel: is het nog de belasting van na openen (de app rekent haar na een taakbewerking niet opnieuw uit), dan wordt
+het die van de gefilterde lezing na openen; anders rekent `resourceLoadFor` (`resourceLoadReuse.ts`) haar opnieuw uit zodra
+haar invoer veranderde. De meldingen van de nieuwe lezing die het openen nog niet gaf gaan één keer uit (`noticeSignature`: alles wat de melding
+toont, ook de details van een rekenfout zoals het kringpad), ook als meer tabbladen de scan
 dragen, en voor het actieve document haar hostgebeurtenissen (`projectLoaded`, `scheduleCalculated`), met de aantallen van
 het gepubliceerde document. Een conflict laat de bewerking staan, zet de bron op ontbrekend
 en meldt `notifications.ifcForeignRereadConflict` (Opslaan als kan). De vastlegging hoort bij de scan: vervangt iemand de

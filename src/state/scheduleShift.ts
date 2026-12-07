@@ -91,11 +91,22 @@ export function clearScheduleShift(s: { scheduleShift: ScheduleShift | null }): 
   s.scheduleShift = null;
 }
 
+export type RebasedScheduleShift = Pick<ScheduleShift, 'before' | 'beforeResourceLoad'>;
+
+export function rebasedScheduleShift(
+  shift: ScheduleShift, rebase: (snapshot: Snapshot) => Snapshot | null,
+  rebaseLoad: (previous: Snapshot, load: ResourceLoadResult | null, next: Snapshot) => ResourceLoadResult | null,
+): RebasedScheduleShift | null {
+  const before = rebase(shift.before);
+  return before && { before, beforeResourceLoad: rebaseLoad(shift.before, shift.beforeResourceLoad, before) };
+}
+
 export function rebaseScheduleShift(
-  s: { scheduleShift: ScheduleShift | null }, documentId: string, before: Snapshot, after: Snapshot,
+  s: { scheduleShift: ScheduleShift | null }, documentId: string, rebased: RebasedScheduleShift, after: Snapshot,
 ): void {
   if (!s.scheduleShift || s.scheduleShift.documentId !== documentId) return;
-  s.scheduleShift.before = before;
+  s.scheduleShift.before = rebased.before;
+  s.scheduleShift.beforeResourceLoad = rebased.beforeResourceLoad;
   s.scheduleShift.after = after;
 }
 

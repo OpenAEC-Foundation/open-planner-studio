@@ -8,7 +8,8 @@ import { createSnapshot, snapshotOfPayload, type Snapshot } from './snapshot';
 import { sameValue } from '@/utils/sameValue';
 import type { DocumentDataHistoryDelta, OpeningPosition, SessionHistoryEvent } from './sessionHistory';
 import type { NotifyInput } from './slices/types';
-import type { ReadBase } from './openingReread';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { sortedKeys, type ReadBase } from './openingReread';
 
 export interface SourceScanTarget {
   readonly filePath: string | null;
@@ -48,13 +49,20 @@ export function reopenedAsleep<P>(entry: { payload: P | null; sourceScan?: Sourc
   delete entry.sourceScan;
 }
 
+export interface CopiedTitle {
+  readonly generated: string;
+  readonly from: string;
+}
+
 export interface OpenedDocument {
   readonly dirty: boolean;
   readonly history: string;
   readonly effective: Snapshot;
   readonly raw: Snapshot;
+  readonly load: ResourceLoadResult | null;
   readonly opening: OpeningPosition | null;
   readonly copiedLineage: ReadBase | null;
+  readonly copiedTitle: CopiedTitle | null;
   readonly target: SourceScanTarget;
   readonly notices: ReadonlySet<string>;
 }
@@ -77,8 +85,10 @@ const dataDeltaOf = (event: SessionHistoryEvent, documentId: string) => event.de
 const dataHistoryOf = (state: Pick<AppState, 'historyEvents'>, documentId: string): string => state.historyEvents
   .filter(event => dataDeltaOf(event, documentId)).map(event => `${event.id}:${event.state}`).join(' ');
 
-export const noticeSignature = (notice: Pick<NotifyInput, 'messageKey' | 'params' | 'numberParams'>): string =>
-  JSON.stringify([notice.messageKey, notice.params ?? null, notice.numberParams ?? null]);
+export const noticeSignature = (notice: NotifyInput): string => JSON.stringify([
+  notice.severity, notice.messageKey, notice.params ?? null, notice.numberParams ?? null, notice.detail ?? null,
+  notice.detailKey ?? null, notice.detailParams ?? null, notice.detailLines ?? null,
+], sortedKeys);
 
 type DocumentFields = Pick<DocumentPayload, 'isDirty' | 'filePath' | 'siteFileId' | 'fileHandle'>;
 
@@ -96,8 +106,10 @@ export function openedDocument(state: AppState, documentId: string, openingSeque
     history: dataHistoryOf(state, documentId),
     effective,
     raw: (opening && dataDeltaOf(opening, documentId)?.before) ?? effective,
+    load: state.resourceLoadResult,
     opening: { eventId: opening?.id ?? null, sequence: openingSequence },
     copiedLineage: null,
+    copiedTitle: null,
     target,
     notices: new Set(),
   };
@@ -121,12 +133,38 @@ export function userLineage(state: Pick<AppState, 'historyEvents'>, opened: Open
   return { live: event.state === 'applied' ? 'opened' : 'raw', history: 'opened' };
 }
 
-export function rememberCopy(state: AppState, scan: SourceScan, fromId: string, copyId: string, target: SourceScanTarget): void {
+export function rememberCopy(
+  state: AppState, scan: SourceScan, fromId: string, copyId: string, target: SourceScanTarget, generatedTitle: string | null,
+): void {
   const from = openedFor(scan, fromId);
   if (!from) return;
+  const sourceTitle = liveSnapshotOf(state, fromId)?.project.name ?? '';
+  const copiedTitle = generatedTitle === null ? null : {
+    generated: generatedTitle,
+    from: from.copiedTitle && sourceTitle === from.copiedTitle.generated ? from.copiedTitle.from : sourceTitle,
+  };
   rememberOpened(scan, copyId, {
-    ...from, dirty: true, history: '', opening: null, copiedLineage: userLineage(state, from).live, target,
+    ...from, dirty: true, history: '', opening: null, copiedLineage: userLineage(state, from).live, copiedTitle, target,
   });
+}
+
+const withTitle = (snapshot: Snapshot, name: string): Snapshot => ({ ...snapshot, project: { ...snapshot.project, name } });
+
+export function rebaseCopiedTitle<L>(
+  rebase: (snapshot: Snapshot, lineage: L) => Snapshot | null, title: CopiedTitle | null, regenerate: (from: string) => string,
+): (snapshot: Snapshot, lineage: L) => Snapshot | null {
+  if (!title) return rebase;
+  const done = new Map<L, Map<Snapshot, Snapshot | null>>();
+  return (snapshot, lineage) => {
+    if (snapshot.project.name !== title.generated) return rebase(snapshot, lineage);
+    let byLineage = done.get(lineage);
+    if (!byLineage) done.set(lineage, byLineage = new Map());
+    if (byLineage.has(snapshot)) return byLineage.get(snapshot)!;
+    const next = rebase(withTitle(snapshot, title.from), lineage);
+    const out = next && withTitle(next, next.project.name === title.from ? title.generated : regenerate(next.project.name));
+    byLineage.set(snapshot, out);
+    return out;
+  };
 }
 
 export function onOpenedTarget(state: AppState, opened: OpenedDocument, documentId: string): boolean {

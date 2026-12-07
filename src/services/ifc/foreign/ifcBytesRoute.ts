@@ -92,12 +92,12 @@ export async function readIfcBytes(bytes: Uint8Array, labels: ImportLabels = {},
  * geen eigen kopherkenning of reparatie toe. */
 async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
-  knownScan?: ForeignScanOutcome, coding?: StepTextCoding, ahead?: TextAhead,
+  knownScan?: ForeignScanOutcome, coding?: StepTextCoding, ahead?: TextAhead, projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>,
 ): Promise<IfcBytesRead> {
   const text = ahead?.text ?? new TextDecoder('utf-8').decode(bytes);
   const textCoding = coding ?? stepTextCoding(text);
   const result = await readIFCWithXerReconstruction(text, labels, {
-    ...xerOptions(opts), ...grammarFor(ahead, text), stepTextCoding: textCoding,
+    ...xerOptions(opts), ...grammarFor(ahead, text), projectTimestampFallback, stepTextCoding: textCoding,
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
@@ -151,6 +151,7 @@ export interface ReadBeforeScan {
 
 export async function readBeforeScan(
   ahead: TextAhead, labels: ImportLabels, opts: IfcBytesRouteOptions, textCoding = stepTextCoding(ahead.text),
+  projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>,
 ): Promise<ReadBeforeScan | undefined> {
   const grammar = ahead.grammar;
   if (listsTextReadings(textCoding) || grammar.state !== 'valid' || !grammar.holdsInstances) return undefined;
@@ -161,7 +162,7 @@ export async function readBeforeScan(
   const scanFactsOut: { value?: () => ReaderScanFacts } = {};
   try {
     const { ifcPlanningRepairRecords: planningRepairRecords, ...result } = await readIFCWithXerReconstruction(ahead.text, labels, {
-      ...xerOptions(opts), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut, stepTextCoding: textCoding,
+      ...xerOptions(opts), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut, stepTextCoding: textCoding,
       planningRepairRecords: true, ...planningRepairChoices(() => ahead.bytes),
     });
     const derive = scanFactsOut.value;
@@ -253,12 +254,13 @@ export async function readIfcBytesDetailed(
   const ahead = readAhead(bytes, likely !== 'standaard');
   let textCoding = aheadTextCoding(ahead);
   const literal = readsLiteralText(textCoding);
-  let early = await readBeforeScan(ahead, labels, opts, textCoding);
+  const generatedAt = new Date().toISOString();
+  const projectTimestampFallback = { createdAt: generatedAt, modifiedAt: generatedAt };
+  let early = await readBeforeScan(ahead, labels, opts, textCoding, projectTimestampFallback);
   if (opts.deferScan && early && !literal) {
     const deferred = early;
-    const { createdAt, modifiedAt } = deferred.result.project;
     const reread = (scan: OpenedForeignScan) => readScannedIfc(bytes, scan, labels, opts, textCoding, ahead, undefined, () => receipt?.sha256,
-      { createdAt, modifiedAt });
+      projectTimestampFallback);
     const pendingIfcSource = pendingSource(bytes, () => settleAfterOpen(bytes, ahead, deferred, scanning(false), reread).then(settlement => {
       if (settlement.kind !== 'ready' || !settlement.source?.foreign) release();
       return settlement;
@@ -273,8 +275,8 @@ export async function readIfcBytesDetailed(
       early = undefined;
       scan = await scanning(false);
     }
-    if (literal && scan.ok && scan.standardBoundariesDiffer) return await currentRoute(bytes, labels, opts, { kind: 'ops-0.1' }, scan, textCoding, ahead);
-    const read = await readScannedIfc(bytes, scan, labels, opts, textCoding, ahead, early, () => receipt?.sha256);
+    if (literal && scan.ok && scan.standardBoundariesDiffer) return await currentRoute(bytes, labels, opts, { kind: 'ops-0.1' }, scan, textCoding, ahead, projectTimestampFallback);
+    const read = await readScannedIfc(bytes, scan, labels, opts, textCoding, ahead, early, () => receipt?.sha256, projectTimestampFallback);
     retained = read.result.ifcSource?.foreign === true;
     return read;
   } finally {
@@ -287,7 +289,7 @@ async function readScannedIfc(
   ahead: TextAhead, early: ReadBeforeScan | undefined, scannedSha256: () => string | undefined,
   projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>,
 ): Promise<IfcBytesRead> {
-  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding, ahead);
+  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding, ahead, projectTimestampFallback);
 
   const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const reused = usableGrammar(ahead, readerText);
@@ -297,7 +299,7 @@ async function readScannedIfc(
   const schemaName = readFileSchemaName(readerText);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     if (!reused) grammar.releaseInstances();
-    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, textCoding, ahead);
+    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, textCoding, ahead, projectTimestampFallback);
   }
 
   const foreignObjectCount = foreignCount(scan);
@@ -315,7 +317,7 @@ async function readScannedIfc(
     });
   const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);
   const mismatch = selectionMismatch(scan, stepIds, result.project.id);
-  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, textCoding);
+  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, textCoding, undefined, projectTimestampFallback);
 
   const ifcSource = sourceFromScan({
     bytes, sha256: scannedSha256() ?? await precomputeSha256(bytes), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,

@@ -43,7 +43,8 @@ import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQ
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import {
-  liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rememberOpened, reopenedAsleep, rereadKeepingLive,
+  liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rebaseCopiedTitle, rememberOpened, reopenedAsleep,
+  rereadKeepingLive,
   setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
 } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
@@ -65,9 +66,10 @@ import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, typ
 import { ensureUniqueImportIds } from '@/services/importNormalize';
 import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type DocumentPayload, type TargetFingerprint } from '../../documentContract';
 import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot';
-import { canUndoScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
-import { computeReliableResourceLoad } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { canUndoScheduleShift, rebasedScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
+import { resourceLoadFor } from '../../resourceLoadReuse';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { copyTitle, openProjectNames } from '../../copyTitle';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
@@ -653,7 +655,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     const fresh = opening[0] ?? null;
     const freshDelta = fresh?.deltas[0]?.kind === 'document-data' ? fresh.deltas[0] : null;
     const rereadSnapshot = snapshotOfPayload(out.payload);
-    const rebase = rereadRebase({ raw: opened.raw, opened: opened.effective }, { raw: freshDelta?.before ?? rereadSnapshot, opened: rereadSnapshot });
+    const rebase = rebaseCopiedTitle(
+      rereadRebase({ raw: opened.raw, opened: opened.effective }, { raw: freshDelta?.before ?? rereadSnapshot, opened: rereadSnapshot }),
+      opened.copiedTitle, title => copyTitle(title, openProjectNames(app, documentId)),
+    );
     const lineage = userLineage(app, opened);
     const current = rebase(liveSnapshot, lineage.live);
     const rebased = new Map<Snapshot, Snapshot>();
@@ -664,17 +669,18 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     }
     if (!current) return 'conflict';
     const shift = active && app.scheduleShift?.documentId === documentId && canUndoScheduleShift(app) ? app.scheduleShift : null;
-    const shiftBefore = shift && rebase(shift.before, lineage.live);
-    if (shift && !shiftBefore) return 'conflict';
+    const rebaseLoad = (previous: Snapshot, load: ResourceLoadResult | null, next: Snapshot) => (load !== null && load === opened.load
+      ? out.payload.resourceLoadResult : resourceLoadFor(previous, load, next));
+    const shiftRebased = shift && rebasedScheduleShift(shift, snapshot => rebase(snapshot, lineage.live), rebaseLoad);
+    if (shift && !shiftRebased) return 'conflict';
     const kept = rereadKeepingLive(live, out.payload);
     const payload: DocumentPayload = untouchedSinceOpen(app, documentId, opened) ? kept : {
       ...kept, ...current,
       isDirty: live.isDirty || kept.isDirty,
       importPristine: live.importPristine && kept.importPristine,
-      resourceLoadResult: computeReliableResourceLoad(current.cpmResult, current.resources, current.assignments, current.tasks,
-        current.calendar, current.calendars, effectiveSchedulingOptions(current.project), current.project.statusDate),
+      resourceLoadResult: rebaseLoad(liveSnapshot, live.resourceLoadResult, current),
     };
-    const shiftSurvives = !!shift && !!shiftBefore && payload.cpmResult === live.cpmResult;
+    const shiftSurvives = !!shiftRebased && payload.cpmResult === live.cpmResult;
     let applied = false;
     set((s) => {
       const entry = s.documents.find(document => document.id === documentId);
@@ -690,7 +696,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     if (!applied) return 'failed';
     if (shiftSurvives) {
       const published = createSnapshot(get());
-      set((s) => { rebaseScheduleShift(s, documentId, shiftBefore, published); });
+      set((s) => { rebaseScheduleShift(s, documentId, shiftRebased, published); });
     }
     if (active) get().recomputeViewRows();
     for (const notice of out.notices) {
