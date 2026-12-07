@@ -5664,6 +5664,13 @@ en noem het in je rapport of PR-tekst.
 
 ## Tests
 
+2908. **`check-tabblad-schijfversie.ts` kan in één tijdzone rood worden op de tik na Ctrl+S.**
+     Het geval "vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na
+     Ctrl+S leest de volgende Ctrl+S het doel niet" telde in CI één doellezing (`1 !== 0`), alleen in
+     `TZ Pacific/Midway`; de andere vier zones en de run zonder zone waren groen. Run 47679520417, job
+     146177062590 (#1561 op 9f7cdc205, die dit pad niet raakt); de herhaalde job in dezelfde run was groen.
+     Vermoedelijk haalt een trage runner de tik-grens niet. Oorzaak niet vastgesteld. — S
+
 720. **Ook een wijziging aan een ander scenario in `table-editor.spec.ts` start de taakselectiemeting.**
      De workflow filtert op het hele testbestand en meet vervolgens één toetsenroute. Vervolg: beperk
      de trigger tot wijzigingen die de gemeten route raken. Bevestigd in de review van #1011 (Sol 6.2 xhigh). — B
