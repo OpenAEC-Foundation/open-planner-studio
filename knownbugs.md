@@ -7995,7 +7995,7 @@ en noem het in je rapport of PR-tekst.
       hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
-2905. **Opslaan weigert na het ongedaan maken van de minutenomzetting bij openen van een bestand met model.**
+2914. **Opslaan weigert na het ongedaan maken van de minutenomzetting bij openen van een bestand met model.**
       Open `r7sol-vreemd-lid-bij-notitie.ifc` met `TimeModel` `MINUTES-0` (vlag `ifcForeignContent` aan), laat de scan
       klaar zijn en maak de omzetting naar minuten ongedaan (Ctrl+Z): Ctrl+S geeft `notifications.ifcForeignMergeRefused`
       en schrijft niets. Het document staat dan weer op de opgenomen datums (`datesAsRecorded`), en die stand bewaart de
