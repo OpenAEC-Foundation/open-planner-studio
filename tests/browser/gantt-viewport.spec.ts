@@ -139,6 +139,27 @@ test('Gantt viewport: Ctrl+0 past de hele projectspan en reset Y', async ({ page
   const last = await barPoint(page, ids.at(-1)!);
   expect(first.x).toBeGreaterThanOrEqual(bounds.x);
   expect(last.x).toBeLessThanOrEqual(bounds.x + bounds.width);
+
+  const fitted = await state(page);
+  const statusZoom = (control: 'out' | 'in' | 'fit') => page.locator(`[data-tour-anchor="status-bar"] [data-ops-status-zoom="${control}"]`);
+  await page.locator('[data-ops-ribbon-tab="planning"]').click();
+  await statusZoom('in').click();
+  await statusZoom('in').click();
+  await expect.poll(() => state(page).then(s => s.view.zoom)).toBeGreaterThan(fitted.view.zoom);
+  const zoomedIn = (await state(page)).view.zoom;
+  await statusZoom('out').click();
+  await expect.poll(() => state(page).then(s => s.view.zoom)).toBeLessThan(zoomedIn);
+  await page.evaluate(() => window.__OPS__!.store.getState().setScroll(900, 260));
+  await expect.poll(() => state(page).then(s => s.view.scrollY)).toBeGreaterThan(0);
+
+  await statusZoom('fit').click();
+  await expect.poll(() => state(page).then(s => [s.view.zoom, s.view.viewStartDate, s.view.scrollX, s.view.scrollY]))
+    .toEqual([fitted.view.zoom, fitted.view.viewStartDate, fitted.view.scrollX, fitted.view.scrollY]);
+
+  await page.locator('[data-ops-ribbon-tab="table"]').click();
+  for (const control of ['out', 'in', 'fit'] as const) await expect(statusZoom(control)).toBeDisabled();
+  await page.locator('[data-ops-ribbon-tab="start"]').click();
+  for (const control of ['out', 'in', 'fit'] as const) await expect(statusZoom(control)).toBeEnabled();
 });
 
 test('Gantt viewport: inzoomen tegen de rechtergrens houdt het punt onder de cursor vast', async ({ page, ops: _ops }) => {
