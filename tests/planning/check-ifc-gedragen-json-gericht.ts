@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
+import v8 from 'node:v8';
 import { isDraft, produce } from 'immer';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { readIFC, stepTextReadings } from '@/services/ifc/ifcReader';
@@ -218,6 +219,49 @@ for (const file of ['public/examples', 'tests/fixtures/ifc-foreign', 'tests/plan
     eq(`${file}: de korte lezing is gelijk aan de volledige`, stepTextReadings(variant, variant, true), stepTextReadings(variant, variant, false));
   }
 }
+
+const allocated = (fn: () => unknown): number => {
+  const profiler = new v8.GCProfiler();
+  const before = v8.getHeapStatistics().used_heap_size;
+  profiler.start();
+  fn();
+  const after = v8.getHeapStatistics().used_heap_size;
+  let total = 0, last = before;
+  for (const gc of profiler.stop()?.statistics ?? []) {
+    total += gc.beforeGC.heapStatistics.usedHeapSize - last;
+    last = gc.afterGC.heapStatistics.usedHeapSize;
+  }
+  return total + after - last;
+};
+const mb = (bytes: number) => (bytes / 1e6).toFixed(2);
+const big = generateBenchmarkProject(3000, { seed: 0x5eed }) as unknown as WriteIFCInput;
+const noted = new Set(big.tasks.filter(task => task.childIds.length === 0).slice(1, 4).map(task => task.id));
+const bigText = writeIFC({
+  ...big,
+  tasks: big.tasks.map(task => (noted.has(task.id) ? { ...task, notes: [{ id: 'n0', text: 'C:\\map\\', done: false }] } : task)),
+  activityCodeTypes: [{ id: 'act-0', name: 'Fase', values: [{ id: 'v0', code: 'RUW', description: 'C:\\Site', color: '#aabbcc' }] }],
+});
+const pureOld = bigText
+  .replace(/(IFCPROPERTYSINGLEVALUE\('(?:structure|Notes)',\$,IFCTEXT\(')((?:[^']|'')*)('\),\$\))/g,
+    (_, open: string, body: string, close: string) => open + decodeStepText(unescapeStepQuotes(body)).replace(/'/g, "''") + close)
+  .replace(/IFCAPPLICATION\((#\d+),'[^']*','Open Planner Studio','OPS'\)/, (_, org: string) => `IFCAPPLICATION(${org},'0.1','Open Planner Studio','OPS')`);
+const mixedOld = pureOld.replace(/ENDSEC;(?![\s\S]*ENDSEC;)/, "#99001=IFCAPPLICATION(#4,'2026','Revit','REVIT');\nENDSEC;");
+eq('de codering van het pure en het gemengde 0.1-bestand', [stepTextCoding(pureOld), stepTextCoding(mixedOld)], ['ops-0.1', 'gemengd']);
+const mixedRead = readIFC(mixedOld);
+eq('het gemengde bestand geeft beide meldingen', [mixedRead.ifcUnreadableJson?.length, mixedRead.ifcTextReadings?.length], [4, 4]);
+for (let round = 0; round < 5; round++) { readIFC(mixedOld); readIFC(pureOld); stepTextReadings(mixedOld, mixedOld, true); }
+const readingBytes = allocated(() => stepTextReadings(mixedOld, mixedOld, true));
+const mapSets = (fn: () => unknown): number => {
+  const set = Map.prototype.set;
+  let calls = 0;
+  Map.prototype.set = function counted<K, V>(this: Map<K, V>, key: K, value: V) { calls++; return set.call(this, key, value) as Map<K, V>; };
+  try { fn(); } finally { Map.prototype.set = set; }
+  return calls;
+};
+const mixedSets = mapSets(() => readIFC(mixedOld)), pureSets = mapSets(() => readIFC(pureOld));
+eq(`de tekstlezingen van een gemengd 0.1-bestand met 3000 taken maken ${mb(readingBytes)} MB afval`, readingBytes < 1e6, true);
+eq(`de onleesbare JSON van het gemengde bestand vraagt geen kaart per taak of propertyset: ${mixedSets - pureSets} keer Map.set meer dan het pure bestand`,
+  mixedSets - pureSets < 300, true);
 
 for (const failure of failures.slice(0, 20)) console.error(`XX ${failure}`);
 if (failures.length > 0) {

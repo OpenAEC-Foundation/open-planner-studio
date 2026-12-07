@@ -399,13 +399,16 @@ export function readIFC(
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
   const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, () => {
-    const seedByStep = new Map<string, string>([
-      ...[...taskStepIdMap].map(([step, id]) => [step, ifcObjectSeed('task', id)] as const),
-      ...[...resourceStepIdMap].map(([step, id]) => [step, ifcObjectSeed('res', id)] as const),
-    ]);
-    const seedByGuid = new Map(Object.entries(guidLog).map(([seed, guid]) => [guid, seed]));
-    return (object: StepEntity) => object.type === 'IFCPROJECT' ? ifcObjectSeed('proj', project.id)
-      : seedByStep.get(object.id) ?? seedByGuid.get(ifcSlotText(object.args[0]));
+    let seedByGuid: Map<string, string> | undefined;
+    return (object: StepEntity) => {
+      if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
+      const resource = resourceStepIdMap.get(object.id);
+      if (resource !== undefined) return ifcObjectSeed('res', resource);
+      const task = taskStepIdMap.get(object.id);
+      if (task !== undefined) return ifcObjectSeed('task', task);
+      seedByGuid ??= new Map(Object.entries(guidLog).map(([seed, guid]) => [guid, seed]));
+      return seedByGuid.get(ifcSlotText(object.args[0]));
+    };
   });
   return {
     project, calendar, tasks, sequences, resources, assignments,
@@ -443,7 +446,8 @@ function unreadableOpsJson(
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
   if (decoded.size === 0) return [];
-  for (const pset of entities) {
+  for (let e = 0; e < entities.length; e++) {
+    const pset = entities[e];
     if (pset.type !== 'IFCPROPERTYSET') continue;
     const psetName = stripQuotes(pset.args[2] || '');
     const jsonProps = OPS_JSON_PROPS.get(psetName);
@@ -472,15 +476,17 @@ function unreadableOpsJson(
     });
   }
   if (broken.length === 0) return [];
-  const owners = new Map<string, StepEntity[]>();
+  const owners = new Map<string, StepEntity[]>(broken.map(({ pset }) => [pset.id, []]));
   const index = propertySets(entities, entityMap);
-  for (const { pset, objectRefs } of [...index.all, ...index.wrapped]) {
-    const objects = owners.get(pset.id) ?? [];
-    for (const ref of objectRefs) {
-      const object = entityMap.get(ref);
-      if (object) objects.push(object);
+  for (const relations of [index.all, index.wrapped]) {
+    for (let r = 0; r < relations.length; r++) {
+      const objects = owners.get(relations[r].pset.id);
+      if (!objects) continue;
+      for (const ref of relations[r].objectRefs) {
+        const object = entityMap.get(ref);
+        if (object) objects.push(object);
+      }
     }
-    owners.set(pset.id, objects);
   }
   const appSeedOf = appSeeds();
   const unreadable = new Map<string, { ids: Set<string>; values: CarriedOpsJson[] }>();
@@ -1282,7 +1288,10 @@ function decodeQuotedSegments(arg: string): string {
   return out;
 }
 
-const RECORD_MARKS = /['\/;]/g;
+function nextAt(text: string, mark: string, from: number): number {
+  const at = text.indexOf(mark, from);
+  return at < 0 ? text.length : at;
+}
 
 function textWithBackslashRecords(text: string): string | undefined {
   const dataAt = indexOfDataSection(text);
@@ -1292,12 +1301,14 @@ function textWithBackslashRecords(text: string): string | undefined {
   let pending = -1;
   let backslash = text.indexOf('\\', recordStart);
   let end = text.indexOf(CLASSIC_DATA_END, recordStart);
+  let quote = -1, slash = -1, semi = -1;
   for (let i = recordStart; ;) {
-    RECORD_MARKS.lastIndex = i;
-    const mark = RECORD_MARKS.exec(text);
-    if (end >= 0 && (!mark || end < mark.index)) break;
-    if (!mark) return undefined;
-    const at = mark.index;
+    if (quote < i) quote = nextAt(text, "'", i);
+    if (slash < i) slash = nextAt(text, '/', i);
+    if (semi < i) semi = nextAt(text, ';', i);
+    const at = Math.min(quote, slash, semi);
+    if (end >= 0 && end < at) break;
+    if (at === text.length) return undefined;
     const c = text.charCodeAt(at);
     if (c === CH_SEMI) {
       if (pending >= 0) records.push(text.slice(pending, at + 1));
