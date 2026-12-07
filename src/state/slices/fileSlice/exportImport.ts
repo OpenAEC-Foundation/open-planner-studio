@@ -65,7 +65,7 @@ import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, typ
 import { ensureUniqueImportIds } from '@/services/importNormalize';
 import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type DocumentPayload, type TargetFingerprint } from '../../documentContract';
 import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot';
-import { canUndoScheduleShift } from '../../scheduleShift';
+import { canUndoScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
 import { computeReliableResourceLoad } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
@@ -690,11 +690,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     if (!applied) return 'failed';
     if (shiftSurvives) {
       const published = createSnapshot(get());
-      set((s) => {
-        if (!s.scheduleShift || s.scheduleShift.documentId !== documentId) return;
-        s.scheduleShift.before = castDraft(shiftBefore);
-        s.scheduleShift.after = castDraft(published);
-      });
+      set((s) => { rebaseScheduleShift(s, documentId, shiftBefore, published); });
     }
     if (active) get().recomputeViewRows();
     for (const notice of out.notices) {

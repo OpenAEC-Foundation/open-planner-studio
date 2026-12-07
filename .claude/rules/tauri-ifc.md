@@ -424,7 +424,7 @@ conflict.
 stand, en houdt de latere stappen van de gebruiker in hun volgorde; daarna snoeit ze zoals elke nieuwe stap
 (`pruneSessionHistory`: 100 per document en het bytebudget). Ongedaan maken, opnieuw en F5 vóór de scan blijven zo werken;
 heeft F5 een verschuivingsrapport met Ongedaan maken en blijft de berekening, dan krijgt het rapport de omgezette stand
-vóór en na. De meldingen van de nieuwe lezing die het openen nog niet gaf gaan één keer uit, ook als meer tabbladen de scan
+vóór en na (`rebaseScheduleShift` in `scheduleShift.ts`). De meldingen van de nieuwe lezing die het openen nog niet gaf gaan één keer uit, ook als meer tabbladen de scan
 dragen, en voor het actieve document haar hostgebeurtenissen (`projectLoaded`, `scheduleCalculated`), met de aantallen van
 het gepubliceerde document. Een conflict laat de bewerking staan, zet de bron op ontbrekend
 en meldt `notifications.ifcForeignRereadConflict` (Opslaan als kan). De vastlegging hoort bij de scan: vervangt iemand de

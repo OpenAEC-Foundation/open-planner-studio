@@ -91,6 +91,14 @@ export function clearScheduleShift(s: { scheduleShift: ScheduleShift | null }): 
   s.scheduleShift = null;
 }
 
+export function rebaseScheduleShift(
+  s: { scheduleShift: ScheduleShift | null }, documentId: string, before: Snapshot, after: Snapshot,
+): void {
+  if (!s.scheduleShift || s.scheduleShift.documentId !== documentId) return;
+  s.scheduleShift.before = before;
+  s.scheduleShift.after = after;
+}
+
 export function dismissScheduleShiftNotification(s: { ui: Pick<UIState, 'notifications'> }): void {
   s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
 }
