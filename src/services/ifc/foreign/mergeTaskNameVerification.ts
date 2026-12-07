@@ -9,7 +9,7 @@ import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
 import type { TaskRename } from './mergeEditIntent';
-import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
+import { orderedRewrites, preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 
@@ -296,13 +296,13 @@ export function matchesWrittenClock(index: StepIndex, cached: RenameIndex, read:
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
   input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'task-time' | 'relations' | 'calendars' | 'project-settings', verifyIntent: (read: WrittenStepArgs) => boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
-  return completeStepWrite(source, index, cached, input, writeTaskNameRanges(source.bytes, pieces), pieces, checkedAs, verifyIntent);
+  return completeStepWrite(source, index, cached, input, undefined, pieces, checkedAs, verifyIntent);
 }
 
 type StepRewriteKind = 'rename' | 'task-time' | 'relations' | 'calendars' | 'project-settings';
 
 async function completeStepWrite(source: IfcSource, index: StepIndex, cached: RenameIndex, input: WriteIFCInput,
-  bytes: Uint8Array, pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind, verifyIntent: (read: WrittenStepArgs) => boolean):
+  bytes: Uint8Array | undefined, pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind, verifyIntent: (read: WrittenStepArgs) => boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const classification = { classes: source.classes, selection: cached.selection };
   const checked = await checkedStepRewrites(source, index, classification, bytes, input, cached.literalCalendarIds, pieces, checkedAs, verifyIntent, cached);
@@ -320,12 +320,14 @@ export function checkedRename(source: IfcSource, index: StepIndex, classificatio
   return required && checkedStepRewrites(source, index, classification, bytes, input, literalCalendarIds, required, 'rename', () => true);
 }
 
-async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
+async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, candidate: Uint8Array | undefined,
   input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind,
   verifyIntent: (read: WrittenStepArgs) => boolean, cached?: RenameIndex):
   Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
-    || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+    || !(candidate ? preservesTaskNameRanges(source.bytes, candidate, pieces) : orderedRewrites(source.bytes.length, pieces))
+    || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+  const bytes = candidate ?? writeTaskNameRanges(source.bytes, pieces);
   const shifts = new Int32Array(pieces.length + 1);
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
