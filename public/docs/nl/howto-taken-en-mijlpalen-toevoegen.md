@@ -29,6 +29,18 @@ Onder de laatste taak in de takenlijst staat altijd een grijze regel *Nieuwe taa
 
 Vul je in de grijze regel alleen een duur of een datum in, dan heet de taak *Nieuwe taak*. Ga je weg zonder iets in te vullen, dan gebeurt er niets: geen taak en geen stap in *Ongedaan*. Het aanmaken en de eerste waarde zijn samen één stap in *Ongedaan*. De grijze regel staat er alleen als de takenlijst niet gefilterd, gegroepeerd of gesorteerd is.
 
+### Rijen plakken uit Excel of een andere lijst
+
+Staan je taken al in een spreadsheet of een andere lijst, dan plak je ze in één keer als nieuwe taken.
+
+1. Kopieer de rijen, één taak per rij. Neem geen kopregel mee: de app kijkt niet naar koppen, dus een kopregel wordt ook een taak.
+2. Klik in de takenlijst of op het tabblad *Tabel* in de grijze regel *Nieuwe taak*, in de kolom waar de eerste kolom van je rijen in moet. Begint elke rij met de naam, klik dan in de kolom *Naam*.
+3. Druk op Ctrl+V (op een Mac ⌘+V). Elke rij wordt een nieuwe taak onderaan de lijst, in dezelfde volgorde, op hetzelfde niveau als de taak erboven. De nieuwe taken zijn daarna geselecteerd.
+
+De kolommen van je rijen vullen de kolommen van de tabel zoals je ze op het scherm ziet, van links naar rechts vanaf de cel waarin je klikte. Zet de kolommen van de tabel dus zo nodig eerst in dezelfde volgorde als je rijen. Een kolom die je niet zelf kunt invullen, zoals een berekende kolom of *WBS* als de app de nummering bijhoudt, slaat de app over: de waarde voor die kolom vervalt en de kolommen erna schuiven niet op. Een cel als `3.1 Vorprojekt` in de kolom *Naam* wordt in zijn geheel de naam. Een duur lees je zoals je hem typt, bijvoorbeeld `5d`, een datum in de datumnotatie uit je instellingen, bijvoorbeeld `31.03.27` of `31-03-2027`.
+
+Klik je in een bestaande taak en heb je meer rijen dan er vanaf die taak in de lijst staan, dan vult de app de bestaande taken en maakt hij van de rest nieuwe taken onderaan. Wat je in de grijze regel plakt, maakt de app precies zo als een taak die je daar typt. Het plakken is één stap in *Ongedaan*. Kan één cel niet, bijvoorbeeld omdat een duur niet te lezen is, dan plakt de app niets en zegt hij wat er mis is. Net als de grijze regel werkt dit alleen als de lijst niet gefilterd, gegroepeerd of gesorteerd is.
+
 ### Met de rechtermuisknop op lege ruimte
 
 Klik met de rechtermuisknop op lege ruimte: in de takenlijst onder de laatste taak, of in de Gantt naast of onder de balken. Kies *Nieuwe taak* of *Mijlpaal toevoegen*. De taak komt onderaan de lijst. In de Gantt begint hij op de datum waar je klikte. In de takenlijst gaat de naamcel meteen open om te typen.
@@ -73,7 +85,7 @@ Zet je het weer uit, dan blijft het een gewone taak met duur 0: vul zelf een duu
 
 De kopie heeft dezelfde naam, dezelfde datums en dezelfde voortgang. Hij komt als zustertaak van de geselecteerde taak (bij meer taken: de eerst aangeklikte), onderaan bij die zusters. Is er niets geselecteerd, dan komt hij onderaan de lijst. De gekopieerde taken zijn daarna geselecteerd, de WBS-codes (het nummer van elke taak in de boom, zoals 1.2; zie [Structuur aanpassen](docs://howto-structuur-aanpassen)) worden opnieuw bepaald en de planning is verouderd.
 
-Het klembord geldt voor de hele app, dus je kunt ook in een ander document plakken. Dat kan ook vanuit de kolommen links van de Gantt of de *Tabel*: klik in een cel van de taak, druk op Ctrl+C, klik in de andere planning in een cel en druk op Ctrl+V. In dezelfde planning plakt Ctrl+V in de kolommen alleen de celwaarden. Wat daar niet bestaat, zoals een taakkalender, een eigen werksoort, een activity code of een eigen veld, maakt de app leeg en hij meldt dat.
+Het klembord geldt voor de hele app, dus je kunt ook in een ander document plakken. Dat kan ook vanuit de kolommen links van de Gantt of de *Tabel*: klik in een cel van de taak, druk op Ctrl+C, klik in de andere planning in een cel en druk op Ctrl+V. In dezelfde planning plakt Ctrl+V in de kolommen alleen de celwaarden; in de grijze regel *Nieuwe taak* worden het nieuwe taken (zie *Rijen plakken uit Excel of een andere lijst*). Wat daar niet bestaat, zoals een taakkalender, een eigen werksoort, een activity code of een eigen veld, maakt de app leeg en hij meldt dat.
 
 ### Daarna
 
@@ -88,6 +100,8 @@ Een nieuwe taak verandert nog niets aan de andere datums. De statusbalk meldt *V
 **Een subtaak onder een taak met resource-toewijzingen.** De taak wordt een samenvattingstaak, en die draagt zelf geen toewijzingen. De app verplaatst de toewijzingen naar de nieuwe subtaak en meldt dat. Kan dat niet, bijvoorbeeld omdat je *Mijlpaal toevoegen* koos en een mijlpaal geen toewijzingen mag dragen, dan voegt de app niets toe en zegt hij waarom.
 
 **Een subtaak onder een mijlpaal.** De mijlpaal wordt een samenvattingstaak en de app haalt de mijlpaalmarkering eraf, met een melding.
+
+**Begin én einde in dezelfde geplakte rij.** De tabel telt een geplakt einde vanaf het begin dat ze op dat moment toont, niet vanaf het begin in dezelfde rij. Dat getoonde begin verandert pas na **Bereken** (F5), dus de duur klopt dan niet. Plak daarom de naam, de duur en het begin, laat het einde weg en druk daarna op F5: het einde volgt dan uit de duur.
 
 **Mijlpaal aan bij een samenvattingstaak of een taak met toewijzingen.** De app weigert dat en zegt waarom. Bij toewijzingen: verwijder die eerst.
 

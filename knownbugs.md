@@ -1787,6 +1787,14 @@ en noem het in je rapport of PR-tekst.
      eigen `format`, dus `readonlyColumn`/`editableColumn` vallen terug op `formatScalar`: een waarde van 2,5 dag staat
      als `2.5`, zonder `d`, zonder het decimaalteken van de taal en zonder de instelling *Duurweergave*. Gezien bij de
      audit voor #1288, alleen in de code gelezen. Voorstel: dezelfde duurformatter als de kolom *Duur*. — S
+3100. **A pasted or typed finish is measured from the shown start, not from a start set in the same edit.** In
+     `applyScheduleEdit` (`src/engine/taskGrid/taskEditPlan.ts`) the `task.time.finish` branch derives the duration from
+     `shownStart(task)`, which reads the computed start. A `task.time.start` write in the same paste row only sets
+     `scheduleStart` (and an SNET), so the computed start stays until F5. Pasting `X<TAB>5d<TAB>31.03.27<TAB>06.04.27`
+     onto a task starting 07-12-2026 gives start 31-03-2027 but duration 83d instead of 5d; the same happens on an
+     existing row and when typing start and then finish without recalculating. Replayed in Node for #1625. The guide
+     `howto-taken-en-mijlpalen-toevoegen` advises pasting name, duration and start and pressing F5. Proposal: let the
+     finish branch measure from a start typed earlier in the same edit (plumbed through `planTaskCellEdits`). — B
 
 ## Kalenders
 

@@ -29,6 +29,18 @@ Below the last task in the task list there is always a grey *New task* row. It i
 
 If you only fill in a duration or a date on the grey row, the task is called *New task*. If you leave without filling in anything, nothing happens: no task and no step in *Undo*. Creating the task and its first value are one step in *Undo* together. The grey row is only there when the task list is not filtered, grouped or sorted.
 
+### Pasting rows from Excel or another list
+
+If your tasks are already in a spreadsheet or another list, you paste them as new tasks in one go.
+
+1. Copy the rows, one task per row. Leave out the header row: the app does not look at headers, so a header row becomes a task too.
+2. In the task list or on the *Table* tab, click the grey *New task* row, in the column where the first column of your rows should go. If each row starts with the name, click in the *Name* column.
+3. Press Ctrl+V (on a Mac ⌘+V). Each row becomes a new task at the bottom of the list, in the same order, at the same level as the task above it. The new tasks are selected afterwards.
+
+The columns of your rows fill the columns of the table as you see them on screen, from left to right starting at the cell you clicked. So if needed, first put the table's columns in the same order as your rows. A column you cannot fill in yourself, such as a calculated column or *WBS* when the app keeps the numbering, the app skips: the value for that column is dropped and the columns after it do not shift. A cell such as `3.1 Vorprojekt` in the *Name* column becomes the name as a whole. A duration is read as you would type it, for example `5d`, a date in the date notation from your settings, for example `31.03.27` or `31-03-2027`.
+
+If you click in an existing task and have more rows than there are tasks in the list from that task down, the app fills the existing tasks and turns the rest into new tasks at the bottom. What you paste on the grey row, the app creates exactly like a task you type there. Pasting is one step in *Undo*. If one cell cannot be pasted, for example because a duration cannot be read, the app pastes nothing and tells you what is wrong. Like the grey row, this only works when the list is not filtered, grouped or sorted.
+
 ### With the right mouse button on empty space
 
 Right-click on empty space: in the task list below the last task, or in the Gantt next to or below the bars. Choose *New task* or *Add milestone*. The task goes to the bottom of the list. In the Gantt it starts on the date where you clicked. In the task list the name cell opens right away so you can type.
@@ -73,7 +85,7 @@ If you turn it off again, it stays an ordinary task with duration 0: enter a dur
 
 The copy has the same name, the same dates and the same progress. It goes in as a sibling of the selected task (with several: the one you clicked first), at the bottom among those siblings. If nothing is selected, it goes at the bottom of the list. The copied tasks are selected afterwards, the WBS codes (each task's number in the tree, such as 1.2; see [Adjusting the structure](docs://howto-structuur-aanpassen)) are determined again and the schedule is out of date.
 
-The clipboard is shared by the whole app, so you can also paste into another document. That also works from the columns to the left of the Gantt or in the *Table*: click a cell of the task, press Ctrl+C, click a cell in the other plan and press Ctrl+V. In the same plan, Ctrl+V in the columns pastes only the cell values. What does not exist there, such as a task calendar, a custom work category, an activity code or a custom field, the app clears and tells you.
+The clipboard is shared by the whole app, so you can also paste into another document. That also works from the columns to the left of the Gantt or in the *Table*: click a cell of the task, press Ctrl+C, click a cell in the other plan and press Ctrl+V. In the same plan, Ctrl+V in the columns pastes only the cell values; on the grey *New task* row they become new tasks (see *Pasting rows from Excel or another list*). What does not exist there, such as a task calendar, a custom work category, an activity code or a custom field, the app clears and tells you.
 
 ### Afterwards
 
@@ -88,6 +100,8 @@ A new task does not change the other dates yet. The status bar says *Out of date
 **A subtask under a task with resource assignments.** The task becomes a summary task, and a summary task carries no assignments itself. The app moves the assignments to the new subtask and tells you. If that is not possible, for example because you chose *Add milestone* and a milestone cannot carry assignments, the app adds nothing and says why.
 
 **A subtask under a milestone.** The milestone becomes a summary task and the app removes the milestone flag, with a message.
+
+**Start and finish in the same pasted row.** The table measures a pasted finish from the start it shows at that moment, not from the start in the same row. That shown start only changes after **Calculate** (F5), so the duration is then wrong. Paste the name, the duration and the start instead, leave out the finish and press F5 afterwards: the finish then follows from the duration.
 
 **Milestone on for a summary task or a task with assignments.** The app refuses and says why. With assignments: remove them first.
 

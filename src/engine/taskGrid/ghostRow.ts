@@ -32,12 +32,27 @@ export function intentsTouchGhost(intents: readonly GridIntent[]): boolean {
     : isGhostTaskId(intent.taskId));
 }
 
-function retargetWrite(write: GridWriteIntent, taskId: string): GridWriteIntent {
-  return isGhostTaskId(write.taskId) ? { ...write, taskId } : write;
+export function newRowTaskId(index: number): string {
+  return index === 0 ? GHOST_TASK_ID : `${GHOST_TASK_ID}-${index + 1}`;
 }
 
-export function retargetGhostIntents(intents: readonly GridIntent[], taskId: string): GridIntent[] {
+export function newRowKey(index: number): string {
+  return index === 0 ? GHOST_ROW_KEY : `${GHOST_ROW_KEY}-${index + 1}`;
+}
+
+function retargetWrite(write: GridWriteIntent, taskIds: ReadonlyMap<string, string>): GridWriteIntent {
+  const taskId = taskIds.get(write.taskId);
+  return taskId ? { ...write, taskId } : write;
+}
+
+export function retargetNewRowIntents(intents: readonly GridIntent[], taskIds: ReadonlyMap<string, string>): GridIntent[] {
   return intents.map(intent => intent.kind === 'paste'
-    ? { ...intent, writes: intent.writes.map(write => retargetWrite(write, taskId)) }
-    : retargetWrite(intent, taskId));
+    ? {
+      ...intent,
+      writes: intent.writes.map(write => retargetWrite(write, taskIds)),
+      ...(intent.skippedReadOnlyTaskIds
+        ? { skippedReadOnlyTaskIds: intent.skippedReadOnlyTaskIds.map(id => taskIds.get(id) ?? id) }
+        : {}),
+    }
+    : retargetWrite(intent, taskIds));
 }

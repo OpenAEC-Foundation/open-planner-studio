@@ -527,6 +527,7 @@ check-task-grid-columns.ts matrix
 check-task-grid-dom-budget.ts matrix
 check-task-grid-editors.ts matrix
 check-task-grid-i18n.ts matrix
+check-task-grid-paste-new-tasks.ts matrix
 check-task-grid-paste-performance.ts los
 check-task-grid-performance.ts los
 check-task-grid-preferences.ts matrix
