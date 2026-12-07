@@ -191,6 +191,13 @@ export interface StepJsonReading {
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+function standardStrings(value: unknown): unknown {
+  if (typeof value === 'string') return decodeStepText(value);
+  if (Array.isArray(value)) return value.map(standardStrings);
+  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([key, inner]) => [decodeStepText(key), standardStrings(inner)]));
+  return value;
+}
+
 export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCTURE_KEYS): StepJsonReading {
   const values: Record<string, unknown> = {};
   const unreadable = new Set<string>();
@@ -198,7 +205,7 @@ export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCT
   if (members) {
     for (const member of members) {
       if (!keys.has(member.key)) continue;
-      values[member.key] = member.readable ? member.value : member.literal;
+      values[member.key] = member.readable ? member.value : standardStrings(member.literal);
       if (!member.readable) unreadable.add(member.key);
     }
     return { members, values, unreadable, unseen: new Set() };
@@ -217,7 +224,7 @@ export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCT
     if (key in values) continue;
     if (whole && !(key in whole)) continue;
     unreadable.add(key);
-    if (whole) values[key] = whole[key];
+    if (whole) values[key] = standardStrings(whole[key]);
     else unseen.add(key);
   }
   return { members: undefined, values, unreadable, unseen };

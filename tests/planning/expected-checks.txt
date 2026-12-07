@@ -254,6 +254,7 @@ check-ifc-source-slot-write.ts matrix
 check-ifc-source-slots.ts matrix
 check-ifc-step-encoding.ts matrix
 check-ifc-structuur-leden.ts matrix
+check-ifc-structuur-namen.ts matrix
 check-ifc-target-model-scan.ts matrix
 check-ifc-tekstcodering-grammatica.ts matrix
 check-ifc-tekstcodering.ts matrix
