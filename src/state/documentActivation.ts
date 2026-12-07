@@ -324,18 +324,22 @@ export function applyRecordedDatesOnLoad(
   if (!allowed) return;
   const { recorded, sourceFormat } = allowed;
   const shiftedIds = prepared.cpmResult?.error ? undefined : shiftedTaskIds(prepared.tasks, recorded.times);
-  const origin = parsed.recordedTimesOrigin;
-  const autoEnter = shiftedIds !== undefined && shiftedIds.length > 0 && (
-    isFreshImportOrigin(origin)
-    || ((origin === 'ifc-own' || origin === 'xer-archive')
-      && (prepared.importPristine === true || parsed.recordedSourceFormat !== undefined))
-  );
-  if (!(restoredMode ?? autoEnter)) return;
+  if (!(restoredMode ?? entersRecordedModeOnOpen(parsed, prepared, recorded.times, shiftedIds))) return;
   prepared.recordedDates = {
     ...recorded, ...(shiftedIds ? { shifted: shiftedIds.length, shiftedTaskIds: shiftedIds } : {}), origin: parsed.recordedTimesOrigin, sourceFormat,
   };
   enterRecordedDatesMode(prepared, recorded.times);
   if (sourceFormat !== undefined) prepared.minuteModelPending = false;
+}
+
+function entersRecordedModeOnOpen(parsed: RecordedSourceInput, prepared: DocumentPayload,
+  times: Record<string, RecordedTime>, shiftedIds: string[] | undefined): boolean {
+  const origin = parsed.recordedTimesOrigin;
+  const own = origin === 'ifc-own' || origin === 'xer-archive';
+  const savedInMode = own && parsed.recordedSourceFormat !== undefined;
+  if (!isFreshImportOrigin(origin) && !savedInMode && !(own && prepared.importPristine === true)) return false;
+  if (shiftedIds) return shiftedIds.length > 0;
+  return savedInMode || shiftedTaskIds(prepared.tasks, times).length > 0;
 }
 
 function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, RecordedTime>): void {

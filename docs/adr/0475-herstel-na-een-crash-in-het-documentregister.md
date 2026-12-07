@@ -38,7 +38,8 @@ een kandidaat die niet voor te bereiden is, houdt de rest niet tegen.
   zijn invoer niet.
 - Een slapend document met `datesAsRecorded` gaat door dezelfde code als het actieve (`restoredPayload`, ADR 0831):
   berekenen, dan `applyRecordedDatesOnLoad` met `restoredMode`. Is er een vastlegging die `captureAllowed` toelaat, dan
-  komt de modus terug: `recordedDates` met `shifted`, de datums uit de vastlegging op de taken, een `cpmResult` daaruit
+  komt de modus terug: `recordedDates` (met `shifted` alleen na een geslaagde berekening; mislukt die door een
+  kringverwijzing, dan blijven `shifted` en `shiftedTaskIds` weg, ADR 0831), de datums uit de vastlegging op de taken, een `cpmResult` daaruit
   (`applyRecordedTimesToTasks`), `scheduleStale: false`, en bij een bekend bronformaat `minuteModelPending: false`.
   Zonder zo'n vastlegging blijft het document berekend zonder modus. Zonder deze stap kwam een document met
   vastlegging terug met de opgeslagen datums in `task.time`, zonder modus en met `scheduleStale`, en rekende Automatisch

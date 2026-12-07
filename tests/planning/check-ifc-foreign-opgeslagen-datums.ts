@@ -68,11 +68,16 @@ async function importedThenSaved(parsed: ImportResult): Promise<Uint8Array> {
   return withWall(writeIFC(buildWriteIFCInput(store.getState(), 'merge')));
 }
 
-function xerWithEarlyDates(): ImportResult {
-  const text = readFileSync(join(root, 'tests/browser/fixtures/xer/zonder-bijzonderheden.xer'), 'utf8')
+function xerWithEarlyDates(successor = false): ImportResult {
+  const plain = readFileSync(join(root, 'tests/browser/fixtures/xer/zonder-bijzonderheden.xer'), 'utf8')
     .replace('\ttarget_start_date\ttarget_end_date\r\n', '\ttarget_start_date\ttarget_end_date\tearly_start_date\tearly_end_date\r\n')
     .replace('\t2026-06-01 08:00\t2026-06-12 16:00\r\n', '\t2026-06-01 08:00\t2026-06-12 16:00\t2026-06-02 08:00\t2026-06-15 16:00\r\n');
+  const text = successor ? plain.replace('%E\r\n', [
+    '%R\tT3\tP1\tC1\tA300\tOpvolger\tTT_Task\tDT_FixedDrtn\tTK_NotStart\t80\t80\t2026-06-15 08:00\t2026-06-26 16:00\t2026-06-16 08:00\t2026-06-29 16:00',
+    '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tproj_id\tpred_proj_id\tpred_type\tlag_hr_cnt',
+    '%R\tR1\tT3\tT2\tP1\tP1\tPR_FS\t0', '%E', ''].join('\r\n')) : plain;
   assert(text.includes('early_start_date') && text.includes('2026-06-15 16:00'), 'de proef zette vroege datums in de XER');
+  assert(!successor || text.includes('TASKPRED'), 'de proef zette een opvolger in de XER');
   const read = readXER(enc.encode(text));
   const result = isMultiDocumentImport(read) ? read.results[0] : read;
   assert(result.xerSourceArchive, 'de XER-planning heeft een bronarchief');
@@ -657,6 +662,12 @@ function withLine(text: string, line: (id: number) => string): string {
   const max = Math.max(...[...text.matchAll(/^#(\d+)=/gm)].map(m => Number(m[1])));
   return text.replace(/ENDSEC;\s*END-ISO/, `${line(max + 1)}\nENDSEC;\nEND-ISO`);
 }
+function withReversedSequence(text: string): string {
+  const sequence = text.split('\n').find(l => /^#\d+=IFCRELSEQUENCE\(/.test(l));
+  assert(sequence, 'een relatie om om te keren');
+  const [guid, owner, , , relating, related, ...rest] = sequence.slice(sequence.indexOf('(') + 1, sequence.lastIndexOf(')')).split(',');
+  return withLine(text, id => `#${id}=IFCRELSEQUENCE(${guid.slice(0, -2)}Zz',${owner},$,$,${related},${relating},${rest.join(',')});`);
+}
 const r7Old = () => read(R7).replace("IFCLABEL('MINUTES-1')", "IFCLABEL('MINUTES-0')")
   .replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'");
 const withoutEmptyNotes = (text: string) => text.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n');
@@ -786,9 +797,7 @@ await check('crashherstel in de modus met een kringverwijzing: actief en op de a
   const s = store.getState();
   assert.equal(s.datesAsRecorded, true, 'ongedaan: de opgenomen datums');
   const snapshot = serializeRecoverySnapshot(s);
-  const sequence = snapshot.split('\n').find(l => /^#\d+=IFCRELSEQUENCE\(/.test(l))!;
-  const [guid, owner, , , relating, related, ...rest] = sequence.slice(sequence.indexOf('(') + 1, sequence.lastIndexOf(')')).split(',');
-  const cyclic = withLine(snapshot, id => `#${id}=IFCRELSEQUENCE(${guid.slice(0, -2)}Zz',${owner},$,$,${related},${relating},${rest.join(',')});`);
+  const cyclic = withReversedSequence(snapshot);
   const recovered = await readRecoveryDocument({ id: 'herstel', ifc: cyclic, filePath: null,
     isDirty: true, datesAsRecorded: true, mtime: null }, new Map(), false);
   const other = await readRecoveryDocument({ id: 'ander', ifc: snapshot, filePath: null,
@@ -803,6 +812,53 @@ await check('crashherstel in de modus met een kringverwijzing: actief en op de a
     assert.equal(r.datesAsRecorded, true, `${label}: in de modus`);
     assert.deepEqual([r.recordedDates?.shifted, r.recordedDates?.shiftedTaskIds], [undefined, undefined], `${label}: geen telling`);
     assert.deepEqual(shown(app), shown(store), `${label}: de vastgelegde datums`);
+  }
+});
+
+await check('omzetting ongedaan van een verzameltaak zonder ScheduleDuration: de berekende duur blijft, opslaan schrijft geen nul', async () => {
+  const name = '1. Voorbereiding';
+  const durationOf = (store: Store) => {
+    const time = store.getState().tasks.find(t => t.name === name)!.time;
+    return [time.scheduleDuration, time.durationUnit, time.durationMinutes];
+  };
+  const { store } = await openInStore(withSlot(read(VILLA), name, TASKTIME_SLOT.scheduleDuration, '$'), 'bron.ifc');
+  assert.equal(store.getState().historyEvents.filter(e => e.label === 'Omzetting naar minuten').length, 1, 'de omzettingsstap');
+  const calculated = durationOf(store);
+  assert(Number(calculated[0]) > 0, 'de berekende duur is geen nul');
+  store.getState().undo();
+  assert.equal(store.getState().datesAsRecorded, true, 'ongedaan: de opgenomen datums');
+  assert.deepEqual(durationOf(store), calculated, 'ongedaan: de berekende duur');
+  const saved = dec.decode(await savedOutput(store));
+  const slot = taskTimeArgs(saved, name).args[TASKTIME_SLOT.scheduleDuration];
+  const written = slot === '$' ? undefined : parseIfcDuration(slot.slice(1, -1));
+  assert(!written || written.days > 0 || (written.timeMinutes ?? 0) > 0, `geen expliciete nul: ${slot}`);
+  const { store: reopened } = await openInStore(enc.encode(saved), 'bron.ifc');
+  assert.equal(reopened.getState().datesAsRecorded, true, 'heropend in de modus');
+  assert.deepEqual(shownWithDuration(reopened), shownWithDuration(store));
+});
+
+await check('een bestand in de modus met een kringverwijzing: heropenen herstelt de modus uit de markering en de vastlegging, zonder telling', async () => {
+  const xer = dec.decode(await importedThenSaved(xerWithEarlyDates(true)));
+  const name = 'Normaal';
+  assert.equal(taskTimeArgs(xer, name).args[TASKTIME_SLOT.earlyStart], "'2026-06-02T08:00:00'", 'in de bron zeggen slot en archief 2 juni');
+  const own = dec.decode(await recordedExample());
+  const cases = [
+    ['XER-bronarchief, het slot zegt 1 juni (de proef van de review)', withSlot(xer, name, TASKTIME_SLOT.earlyStart, "'2026-06-01T08:00:00'"), '2026-06-02T08:00'],
+    ['XER-bronarchief, slot en archief gelijk', enc.encode(xer), '2026-06-02T08:00'],
+    ['eigen IFC met MSPDI-herkomst', enc.encode(own), undefined],
+  ] as const;
+  for (const [label, source, start] of cases) {
+    const text = withReversedSequence(dec.decode(source));
+    const store = await opened(enc.encode(text));
+    const s = store.getState();
+    assert.equal(s.datesAsRecorded, true, `${label}: heropend in de modus`);
+    assert.deepEqual([s.recordedDates?.shifted, s.recordedDates?.shiftedTaskIds], [undefined, undefined], `${label}: geen telling`);
+    const plain = await opened(source);
+    assert.equal(plain.getState().datesAsRecorded, true, `${label}: zonder kring in de modus`);
+    assert.deepEqual(shown(store), shown(plain), `${label}: de vastgelegde datums`);
+    if (start) assert.equal(s.tasks.find(t => t.name === name)!.time.earlyStart, start, `${label}: de datum uit het archief`);
+    store.getState().runCPM();
+    assert(store.getState().cpmResult?.error, `${label}: herberekenen faalt op de kring`);
   }
 });
 

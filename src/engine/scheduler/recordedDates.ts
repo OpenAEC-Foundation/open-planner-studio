@@ -35,6 +35,19 @@ export function captureSpanDuration(task: Task): RecordedTime['spanDuration'] {
     durationMinutes: task.time.durationMinutes };
 }
 
+export function recordedModeBase(tasks: readonly Task[], solved: readonly Task[], times: Record<string, RecordedTime>): Task[] {
+  const byId = new Map(solved.map(t => [t.id, t]));
+  return tasks.map((task) => {
+    const calculated = byId.get(task.id);
+    const rec = times[task.id];
+    if (calculated && !rec) return { ...task, time: { ...calculated.time }, status: calculated.status };
+    if (calculated && rec && !rec.spanDuration && hasSpanDuration(task)) {
+      return { ...task, time: { ...task.time, ...captureSpanDuration(calculated) } };
+    }
+    return { ...task, time: { ...task.time } };
+  });
+}
+
 type _Expect<T extends true> = T;
 type _IsNever<T> = [T] extends [never] ? true : false;
 type _RecordedTimeOngedekt = Exclude<keyof TaskTimeComputed, keyof RecordedTime | 'earlyStart' | 'earlyFinish'>;

@@ -4,7 +4,7 @@ import { snapshotOfPayload } from './snapshot';
 import { recordSessionHistoryDeltas } from './sessionHistory';
 import type { DocumentPayload } from './documentContract';
 import type { RecordedDates, RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
-import { applyRecordedTimesToTasks, captureSpanDuration, hasSpanDuration, shiftedTaskIds } from '@/engine/scheduler/recordedDates';
+import { applyRecordedTimesToTasks, captureSpanDuration, hasSpanDuration, recordedModeBase, shiftedTaskIds } from '@/engine/scheduler/recordedDates';
 import { DayClockCache, normalizeTaskDate, taskDateContext } from './migrations/minuteModel';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { parseInstant } from '@/utils/dateUtils';
@@ -55,15 +55,12 @@ export function minuteModelTransition(input: DocumentPayload, computed: Document
   const shifted = shiftedTaskIds(computed.tasks, normalized.times);
   const after = { ...computed, minuteModelPending: false };
   if (shifted.length === 0) return { before: input, after, shifted, maxWorkdays: 0 };
-  const byId = new Map(computed.tasks.map(t => [t.id, t]));
-  const tasks = input.tasks.map((task) => {
-    const solved = normalized.times[task.id] ? undefined : byId.get(task.id);
-    return solved ? { ...task, time: { ...solved.time }, status: solved.status } : { ...task, time: { ...task.time } };
-  });
+  const tasks = recordedModeBase(input.tasks, computed.tasks, normalized.times);
   const cpmResult = applyRecordedTimesToTasks(tasks, normalized.times, input.calendar, input.calendars);
   const before: DocumentPayload = { ...input, tasks, cpmResult, scheduleStale: false, datesAsRecorded: true, minuteModelPending: false,
     recordedDates: { ...normalized, shifted: shifted.length, shiftedTaskIds: shifted, origin: captured.origin ?? 'ifc-own', sourceFormat: captured.sourceFormat ?? 'ifc' } };
   const clocks = new DayClockCache(input.calendar, input.calendars);
+  const byId = new Map(computed.tasks.map(t => [t.id, t]));
   let maxWorkdays = 0;
   for (const id of shifted) {
     const task = byId.get(id)!;
