@@ -13,7 +13,6 @@ import { createSnapshot } from '@/state/snapshot';
 import { canUndoScheduleShift } from '@/state/scheduleShift';
 import type { SchedulingProfile } from '@/types/project';
 import type { ImportResult } from '@/services/importTypes';
-import { sameValue } from '@/utils/sameValue';
 import { scheduleErrorMessage } from '@/i18n/scheduleErrors';
 import { sourceScanPending, untilAllSourcesSettled } from '@/state/documentSource';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
@@ -39,13 +38,16 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
-function check(name: string, ok: boolean, detail = '') {
-  if (ok) { passed++; console.log(`OK  ${name}`); } else { failed++; console.error(`XX  ${name}${detail ? `: ${detail}` : ''}`); }
-}
-const watchdog = setTimeout(() => {
-  console.error('XX  de check hangt: na 60 s nog niet klaar, een afnemer wacht op een scan die nooit komt');
+const hangs = () => setTimeout(() => {
+  console.error('XX  de check hangt: 60 s geen voortgang, een afnemer wacht op een scan die nooit komt');
   process.exit(1);
 }, 60_000);
+let watchdog = hangs();
+function check(name: string, ok: boolean, detail = '') {
+  clearTimeout(watchdog);
+  watchdog = hangs();
+  if (ok) { passed++; console.log(`OK  ${name}`); } else { failed++; console.error(`XX  ${name}${detail ? `: ${detail}` : ''}`); }
+}
 
 const FOREIGN = new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-project-owner/vreemde-eerste-eigenaar.ifc')));
 const FOREIGN_MARK = 'Auteur van ander programma';
