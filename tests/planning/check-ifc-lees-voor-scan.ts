@@ -5,7 +5,8 @@ import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 import { IfcForeignOpenError, readAhead, readBeforeScan, readFitsScan, readIfcBytesDetailed, SCAN_WORKER_START_WAIT_MS, type ReadBeforeScan } from '@/services/ifc/foreign/ifcBytesRoute';
 import { isDeepStrictEqual } from 'node:util';
-import { readerOptions, scanForeign, type ForeignScanResult } from '@/services/ifc/foreign/foreignScan';
+import { readerOptions, scanForeign, scanForeignToOpenLiterally, type ForeignScanResult } from '@/services/ifc/foreign/foreignScan';
+import { lexedStepTextCoding, textCodingLexPasses } from '@/services/ifc/stepTextCoding';
 import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
@@ -33,6 +34,23 @@ function starvedStartWorker(): ForeignScanWorker {
     },
   } as ForeignScanWorker;
   return worker;
+}
+
+function countingWorker(requests: string[]): () => ForeignScanWorker {
+  return () => {
+    const worker = {
+      onmessage: null, onerror: null, onmessageerror: null,
+      terminate: () => {},
+      postMessage: (request: ForeignScanWorkerRequest) => {
+        if ('bytes' in request) requests.push(request.literal ? 'letterlijk' : 'gewoon');
+        const answer = (response: ForeignScanWorkerResponse) => setTimeout(() => {
+          (worker.onmessage as ((event: MessageEvent<unknown>) => void) | null)?.({ data: response } as MessageEvent<unknown>);
+        }, 0);
+        createForeignScanHandler(answer)(structuredClone(request));
+      },
+    } as ForeignScanWorker;
+    return worker;
+  };
 }
 
 const route = await withScanWorker({ createWorker: starvedStartWorker, startTimeoutMs: 20 },
@@ -145,6 +163,14 @@ async function deferredAgainstWaiting(bytes: Uint8Array): Promise<string> {
   reseed(0x804);
   const deferred = await readIfcBytesDetailed(bytes, {}, { createWorker: () => null, deferScan: true });
   const { pendingIfcSource, ...shown } = deferred.result;
+  if (!pendingIfcSource && lexedStepTextCoding(bytes) === 'ops-0.1') {
+    literalWaits++;
+    if (!('result' in (waiting as object))) return `de wachtende route faalt: ${String(waiting)}`;
+    const { ifcSource: waitedSource, ...waited } = (waiting as Awaited<ReturnType<typeof readIfcBytesDetailed>>).result;
+    const { ifcSource: shownSource, ...opened } = shown;
+    if (comparable(opened) !== comparable(waited)) return `andere lezing ${firstDifference(JSON.parse(comparable(opened)), JSON.parse(comparable(waited)))}`;
+    return isDeepStrictEqual(shownSource, waitedSource) ? '' : 'andere bron dan de wachtende route';
+  }
   if (!pendingIfcSource) return 'opent niet vóór de scan';
   if (deferred.result.ifcSource) return 'heeft al een bron vóór de scan';
   reseed(0x804);
@@ -163,6 +189,7 @@ async function deferredAgainstWaiting(bytes: Uint8Array): Promise<string> {
   return isDeepStrictEqual(settled.source ?? undefined, ifcSource) ? '' : 'andere bron na de scan';
 }
 let rereads = 0;
+let literalWaits = 0;
 
 const deferralMismatches: string[] = [];
 const files = [join(repo, 'public/examples'), join(repo, 'tests')].flatMap(ifcFiles).sort();
@@ -178,7 +205,6 @@ for (const path of files) {
   const fromScan = readerOptions(scan);
   const facts = read.facts();
   if (!sameSet(facts.planningTaskStepIds, fromScan.planningTaskStepIds)) mismatches.push(`${name}: planningstaken`);
-  if (text.includes('\\') && !sameSet(facts.literalStepIds, fromScan.literalStepIds)) mismatches.push(`${name}: letterlijke tekst`);
   if (scan.counts.V === 0) {
     const reference = await referenceRead(text, scan);
     if (comparable(read.result) !== comparable(reference.result)) mismatches.push(`${name}: lezing ${firstDifference(JSON.parse(comparable(read.result)), JSON.parse(comparable(reference.result)))}`);
@@ -186,7 +212,7 @@ for (const path of files) {
     if (scan.counts.C + scan.counts.A > 0 && inOrder(read.unusedAssignmentKeysOut) !== inOrder(reference.unusedAssignmentKeysOut)) {
       mismatches.push(`${name}: ongebruikte sleutels`);
     }
-    if (!readFitsScan(read, scan, text)) mismatches.push(`${name}: past niet bij de scan`);
+    if (!readFitsScan(read, scan)) mismatches.push(`${name}: past niet bij de scan`);
   }
   const deferral = await deferredAgainstWaiting(bytes);
   if (deferral) deferralMismatches.push(`${name}: ${deferral}`);
@@ -197,6 +223,8 @@ check(`de afgeleide feiten en de lezing vóór de scan zijn gelijk aan die met d
   mismatches.length === 0 && proven >= 60, mismatches.join(' | ') || `${proven} bewezen`);
 check(`openen zonder op de scan te wachten geeft dezelfde lezing en na de scan dezelfde bron of weigering (${proven} bestanden)`,
   deferralMismatches.length === 0 && proven >= 60, deferralMismatches.join(' | '));
+check(`een 0.1-bestand leest vooruit en wacht bij uitgesteld openen toch op de scan, met de lezing en bron van de wachtende route (${literalWaits} bestanden)`,
+  deferralMismatches.length === 0 && literalWaits >= 10, `${literalWaits} bestanden`);
 
 const example = new Uint8Array(readFileSync(join(repo, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
 const exampleText = new TextDecoder().decode(example);
@@ -219,16 +247,47 @@ const fallbacks: [string, Uint8Array][] = [
   ['een eigen bestand plus model', new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc')))],
   ['een mislukte grammatica', encode(exampleText.replace('DATA;', 'DATA;\n#1=IFCX(\'open;'))],
   ['projectgegevens in de instellingen', new Uint8Array(readFileSync(join(repo, 'tests/planning/fixtures/projectnaam-in-settings/03-kantoorgebouw-zuidas.ifc')))],
-  ['een eigen applicatie 0.1', encode(exampleText.replace("IFCAPPLICATION(#4,'0.2',", "IFCAPPLICATION(#4,'0.1',"))],
+  ['een gemengd 0.1-bestand', encode(exampleText.replace("IFCAPPLICATION(#4,'0.2',", "IFCAPPLICATION(#4,'0.1',")
+    .replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, "#90003=IFCAPPLICATION(#4,'2026','Revit','REVIT');\nENDSEC;\nEND-ISO-10303-21;\n"))],
 ];
 for (const [label, bytes] of fallbacks) {
   const { early: read } = await early(bytes);
   check(`geen lezing vóór de scan bij ${label}`, read === undefined);
 }
-const ownOld = exampleText.replace("IFCAPPLICATION(#4,'0.2',", "IFCAPPLICATION(#4,'0.1',");
-const ownOldFacts = await readIFCWithXerReconstruction(ownOld, {}, { scanFactsOut: {} }).then(() => 'gelezen', (error: unknown) => error);
-check('de lezer leidt de letterlijke tekst van een eigen 0.1-bestand niet zelf af, ook zonder grammatica',
-  ownOldFacts instanceof ReaderScanFactsUnknown, String(ownOldFacts));
+const ownOld = exampleText.replace("IFCAPPLICATION(#4,'0.2',", "IFCAPPLICATION(#4,'0.1',")
+  .replace("'Set up site'", "'Pad C:\\map\\bestand'");
+{
+  const bytes = encode(ownOld);
+  const factsOut: { value?: () => { planningTaskStepIds: ReadonlySet<string> } } = {};
+  await readIFCWithXerReconstruction(ownOld, {}, { scanFactsOut: factsOut });
+  const literalScan = scanForeignToOpenLiterally(bytes);
+  check('de lezer leidt de planningstaken van een eigen 0.1-bestand zelf af, gelijk aan de letterlijke scan',
+    lexedStepTextCoding(bytes) === 'ops-0.1' && literalScan.ok && !!factsOut.value
+      && sameSet(factsOut.value().planningTaskStepIds, readerOptions(literalScan).planningTaskStepIds));
+  const { early: ownEarly } = await early(bytes);
+  check('een eigen 0.1-bestand leest vooruit', ownEarly !== undefined);
+  for (const [label, file] of [['puur', bytes], ['gemengd', fallbacks[fallbacks.length - 1][1]]] as const) {
+    const requests: string[] = [];
+    const passes = textCodingLexPasses.count;
+    reseed(0x804);
+    const opened = await readIfcBytesDetailed(file, {}, { createWorker: countingWorker(requests), deferScan: true });
+    const scans = label === 'puur' ? 'letterlijk' : 'gewoon';
+    check(`een ${label} 0.1-bestand opent met één scan (${scans}), zonder lex vooraf en met een bron`,
+      requests.join() === scans && textCodingLexPasses.count === passes && !!opened.result.ifcSource && !opened.result.pendingIfcSource,
+      `${requests.join()} lex=${textCodingLexPasses.count - passes} bron=${!!opened.result.ifcSource}`);
+  }
+  const foreignOld = encode(ownOld.replace("'Pad C:\\map\\bestand'", "'\\\\server\\map'")
+    .replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, "#90004=IFCPERSON($,'Vreemd',$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n"));
+  const foreignScan = scanForeignToOpenLiterally(foreignOld);
+  const requests: string[] = [];
+  reseed(0x804);
+  const opened = await readIfcBytesDetailed(foreignOld, {}, { createWorker: countingWorker(requests), deferScan: true });
+  const names = opened.result.tasks.map(task => task.name);
+  check('een 0.1-bestand met een vreemd deel in de letterlijke lezing: een tweede, gewone scan en de gemengde lezing',
+    lexedStepTextCoding(foreignOld) === 'ops-0.1' && foreignScan.ok && foreignScan.counts.C + foreignScan.counts.A + foreignScan.counts.V > 0
+      && requests.join() === 'letterlijk,gewoon' && opened.result.ifcSource?.foreign === true && names.includes('\\server\\map'),
+    `${requests.join()} vreemd=${opened.result.ifcSource?.foreign} namen=${names.filter(name => name.includes('server')).join()}`);
+}
 const projectData = new TextDecoder().decode(readFileSync(join(repo, 'tests/planning/fixtures/projectnaam-in-settings/03-kantoorgebouw-zuidas.ifc')));
 const projectDataFacts = await readIFCWithXerReconstruction(projectData, {}, { scanFactsOut: {} }).then(() => 'gelezen', (error: unknown) => error);
 check('de lezer leidt de planningstaken niet zelf af met projectgegevens in de instellingen',
@@ -278,19 +337,10 @@ const exampleScan = scanForeign(example);
 const { early: exampleRead } = await early(example);
 if (!exampleScan.ok || !exampleRead) check('het voorbeeld wordt vooruit gelezen', false);
 else {
-  check('het voorbeeld past bij zijn scan', readFitsScan(exampleRead, exampleScan, exampleText));
-  check('een scan met V-delen past niet', !readFitsScan(exampleRead, { ...exampleScan, counts: { ...exampleScan.counts, V: 1 } }, exampleText));
+  check('het voorbeeld past bij zijn scan', readFitsScan(exampleRead, exampleScan));
+  check('een scan met V-delen past niet', !readFitsScan(exampleRead, { ...exampleScan, counts: { ...exampleScan.counts, V: 1 } }));
   const fewer = { ...exampleScan, selection: { ...exampleScan.selection, tasks: exampleScan.selection.tasks.slice(1) } };
-  check('een scan met een andere selectie van taken past niet', !readFitsScan(exampleRead, fewer, exampleText));
-  const literal = new Uint8Array(exampleScan.literal.length).fill(1);
-  const other = { ...exampleScan, literal };
-  check('andere letterlijke tekst past wel zonder backslash in de tekst', readFitsScan(exampleRead, other, exampleText) === !exampleText.includes('\\'));
-  check('andere letterlijke tekst past niet met een backslash in de tekst', !readFitsScan(exampleRead, other, `${exampleText}\\`));
-  const otherQuotes = { ...exampleScan, literalQuotes: !exampleScan.literalQuotes };
-  check('een scan met een andere tekstgrensmodus past wel zonder backslash in de tekst', readFitsScan(exampleRead, otherQuotes, exampleText) === !exampleText.includes('\\'));
-  check('een scan met een andere tekstgrensmodus past niet met een backslash in de tekst', !readFitsScan(exampleRead, otherQuotes, `${exampleText}\\`));
-  const overrides = { ...exampleScan, literalQuoteOverrides: Int32Array.of(exampleScan.selection.tasks[0]) };
-  check('een scan met per entiteit afwijkende tekstgrenzen past niet met een backslash in de tekst', !readFitsScan(exampleRead, overrides, `${exampleText}\\`));
+  check('een scan met een andere selectie van taken past niet', !readFitsScan(exampleRead, fewer));
   const shifted = encode(exampleText.replace("'Set up site'", "'Pad C:\\S\\'"));
   const shiftedText = new TextDecoder().decode(shifted);
   const { early: shiftedEarly } = await early(shifted);
@@ -299,10 +349,8 @@ else {
   const shiftedDeferred = await readIfcBytesDetailed(shifted, {}, { createWorker: () => null, deferScan: true });
   const shiftedReference = shiftedScan.ok ? await referenceRead(shiftedText, shiftedScan) : undefined;
   const { ifcSource: shiftedSource, pendingIfcSource: shiftedPending, ...shiftedResult } = shiftedDeferred.result;
-  const shiftedFacts = await readIFCWithXerReconstruction(shiftedText, {}, { scanFactsOut: {} }).then(() => 'gelezen', (error: unknown) => error);
-  check('met een verschoven apostrof leidt de lezer de letterlijke tekst niet zelf af', shiftedFacts instanceof ReaderScanFactsUnknown, String(shiftedFacts));
   const shiftedAhead = readAhead(shifted);
-  console.log(`..  verschoven apostrof: grammatica ${shiftedAhead.grammar.state}, letterlijke tekst ${shiftedAhead.grammar.literalStrings}`);
+  check('met een verschoven apostrof faalt de grammatica van het vooruit lezen op de gewone tekstgrenzen', shiftedAhead.grammar.state === 'failed', shiftedAhead.grammar.state);
   check('met een verschoven apostrof leest de lezer niet vooruit en opent de route via de scan, ook als ze de scan niet hoeft af te wachten',
     shiftedText !== exampleText && shiftedEarly === undefined && !shiftedDeferred.fallback && !!shiftedSource && shiftedPending === undefined
       && !!shiftedReference && comparable(shiftedResult) === comparable(shiftedReference.result),

@@ -277,7 +277,7 @@ interface HeadlessIfcRead {
 
 async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): Promise<HeadlessIfcRead> {
   const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
-  const check = textWriteCheck(text);
+  const check = await textWriteCheck(text);
   if (typeof check !== 'function') {
     const kept = await keptForeignContent({ name, bytes });
     if (kept) return { parsed: kept, unkept: () => null };
@@ -853,6 +853,22 @@ export const fileTools: McpToolDef[] = [
             `${documents.length === 1 ? '' : 's'} as ${documents.length} document` +
             `${documents.length === 1 ? '' : 's'}. Saving writes IFC.`,
           );
+        }
+        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcUnreadableJson ?? []).map(entry => entry.label);
+        if (unreadableJson.length > 0) {
+          const one = unreadableJson.length === 1;
+          notices.push(`${unreadableJson.length} stored OPS value${one ? '' : 's'} in this IFC file could not be read: ` +
+            `${unreadableJson.join('; ')}. The schedule does not use ${one ? 'it' : 'them'}; saving keeps ${one ? 'it' : 'them'} unchanged ` +
+            'in the file until the value is set again. The file probably comes from Open Planner Studio 0.1, which did not yet write ' +
+            'text as standard STEP. Tell the user.');
+        }
+        const readings = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcTextReadings ?? []);
+        if (readings.length > 0) {
+          notices.push(`${readings.length} text${readings.length === 1 ? '' : 's'} in this IFC file read${readings.length === 1 ? 's' : ''} differently ` +
+            'than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so ' +
+            `${readings.length === 1 ? 'it is' : 'they are'} read as standard STEP: ` +
+            readings.map(r => `${r.record}, field ${r.field}: ${r.boundary ? 'standard STEP does not end this text at its closing quote, so it is read with the OPS 0.1 boundary as' : 'read as'} "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
+            '. Tell the user and ask them to check these texts.');
         }
         if (format !== 'IFC') {
           notices.push('The document has NO save target yet: saving writes IFC, so the source file is not overwritten — the user chooses a path when saving.');

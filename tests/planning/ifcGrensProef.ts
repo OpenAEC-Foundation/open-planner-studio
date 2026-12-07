@@ -128,20 +128,27 @@ if (mode === 'web') {
   const pset = await open(psetBytes);
   eq('openen, vreemde pset boven de drempel: opent met zijn bron en de waarschuwing zonder timer', [pset.getState().ifcSource?.sha256 ?? null, warnings(pset)], [sha(psetBytes), LARGE]);
 
-  const literal = String.raw`Planning \X2\00E9\X0\ deel`;
-  const mixedText = plan.replace("'Start of refurbishment'", `'${literal}'`)
+  const encoded = String.raw`Planning \X2\00E9\X0\ deel`;
+  const decoded = 'Planning é deel';
+  const mixedText = plan.replace("'Start of refurbishment'", `'${encoded}'`)
     .replace(/(#47=IFCTASK\('[^']+',)#6,/, '$1#9002,')
     .replace(/\nENDSEC;\s*END-ISO-10303-21;/,
       "\n#9001=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');\n#9002=IFCOWNERHISTORY(#3,#9001,$,.NOCHANGE.,$,$,$,1793014266);\nENDSEC;\nEND-ISO-10303-21;");
-  assert(mixedText.includes(literal) && mixedText.includes('#9002,'), 'de gemengde proeftekst is niet opgebouwd');
+  assert(mixedText.includes(encoded) && mixedText.includes('#9002,'), 'de gemengde proeftekst is niet opgebouwd');
   const mixed = pad(mixedText, GRENS + 1);
   const scan = scanForeign(mixed);
   eq('gemengd: alleen eigen stukken (P)', scan.ok ? scan.counts.C + scan.counts.A + scan.counts.V : 'scanfout', 0);
   const plain = await open(mixed, 'gemengd.ifc');
   const names = (store: Store) => store.getState().tasks.map(t => t.name);
-  eq('gemengd boven de drempel: opent zonder vastgehouden bron en zonder waarschuwing, de letterlijke naam van OPS 0.1 blijft (zoals main)',
-    [plain.getState().ifcSource, plain.getState().tasks.length, names(plain).filter(n => n === literal).length, notices(plain)],
-    [null, 20, 1, []]);
+  const READINGS_KEY = 'notifications.ifcTextReadings';
+  const readings = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === READINGS_KEY);
+  eq('gemengd boven de drempel: opent zonder vastgehouden bron, de naam van OPS 0.1 leest als gewone STEP, één melding met de vier afwijkende teksten (besluit 5)',
+    [plain.getState().ifcSource, plain.getState().tasks.length, names(plain).filter(n => n === decoded).length, notices(plain)],
+    [null, 20, 1, [[READINGS_KEY, { count: 4 }]]]);
+  const lines = readings(plain)[0]?.detailLines?.map(l => l.params as { record: string; standard: string; literal: string }) ?? [];
+  eq('gemengd: de melding noemt vier teksten, waaronder de taaknaam met beide lezingen',
+    [lines.length, lines.some(l => l.standard === decoded && l.literal === encoded)], [4, true]);
+  const openNotice = readings(plain)[0];
   let written = '';
   // De webroute kiest de bestandskiezer alleen als `showOpenFilePicker` bestaat (`hasFSA`).
   Reflect.set(window, 'showOpenFilePicker', async () => []);
@@ -155,10 +162,11 @@ if (mode === 'web') {
     }),
   }));
   await plain.getState().saveFileAs();
-  eq('gemengd: Opslaan als zonder melding', notices(plain), []);
+  eq('gemengd: Opslaan als geeft geen nieuwe melding; alleen die van het openen staat er', [notices(plain), readings(plain)[0] === openNotice],
+    [[[READINGS_KEY, { count: 4 }]], true]);
   const reopened = await open(enc.encode(written), 'kopie.ifc');
   eq('gemengd: na Opslaan als en heropenen dezelfde taaknamen', names(reopened), names(plain));
-  eq('gemengd: de heropende kopie draagt de letterlijke naam', [written.length > 0, names(reopened).includes(literal)], [true, true]);
+  eq('gemengd: de heropende kopie draagt dezelfde naam', [written.length > 0, names(reopened).includes(decoded)], [true, true]);
 
   files.set('model.ifc', over);
   {

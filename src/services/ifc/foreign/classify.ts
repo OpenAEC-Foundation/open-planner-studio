@@ -18,6 +18,8 @@
  * P-stuk, V = de rest.
  */
 import type { StepIndex } from './stepScanner';
+import { parsedJson } from '../jsonMembers';
+import { STRUCTURE_KEYS, stepJsonReading } from '../stepJsonMembers';
 import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
@@ -277,40 +279,45 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
-  let sawCodes = false;
-  let sawFields = false;
+  const unreadable = new Set<string>();
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET' || index.name(i) !== PSET.StructureMeta) continue;
     for (const prop of index.refsAt(i, 4)) {
       if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = index.propertyText(prop);
       if (raw === undefined) continue;
-      try {
-        const meta = JSON.parse(raw) as { activityCodeTypes?: unknown; customFieldDefs?: unknown };
-        if (Array.isArray(meta.activityCodeTypes)) {
-          sawCodes = meta.activityCodeTypes.length > 0;
-          codeTypes = meta.activityCodeTypes.map((t: unknown) => {
-            const o = (t && typeof t === 'object' ? t : {}) as { name?: unknown; values?: unknown };
-            const values = Array.isArray(o.values) ? o.values : [];
-            return {
-              name: typeof o.name === 'string' ? o.name : '',
-              codes: values.map((v: unknown) => (v && typeof v === 'object' ? (v as { code?: unknown }).code : undefined))
-                .filter((c): c is string => typeof c === 'string'),
-            };
-          });
-        }
-        if (Array.isArray(meta.customFieldDefs)) {
-          sawFields = meta.customFieldDefs.length > 0;
-          fieldNames = meta.customFieldDefs
-            .map((d: unknown) => (d && typeof d === 'object' ? (d as { name?: unknown }).name : undefined))
-            .filter((x): x is string => typeof x === 'string');
-        }
-      } catch { /* corrupte meta: terugval op de templates, zoals de lezer */ }
+      const whole = parsedJson(raw);
+      let meta: { activityCodeTypes?: unknown; customFieldDefs?: unknown } = {};
+      if (whole.ok) {
+        if (whole.value !== null && typeof whole.value === 'object') meta = whole.value as typeof meta;
+      } else {
+        const body = /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(index.argTokens(prop)?.[2]?.trim() ?? '')?.[1];
+        if (body === undefined) continue;
+        const reading = stepJsonReading(body, STRUCTURE_KEYS);
+        for (const key of reading.unreadable) unreadable.add(key);
+        meta = reading.values;
+      }
+      if (Array.isArray(meta.activityCodeTypes)) {
+        codeTypes = meta.activityCodeTypes.map((t: unknown) => {
+          const o = (t && typeof t === 'object' ? t : {}) as { name?: unknown; values?: unknown };
+          const values = Array.isArray(o.values) ? o.values : [];
+          return {
+            name: typeof o.name === 'string' ? o.name : '',
+            codes: values.map((v: unknown) => (v && typeof v === 'object' ? (v as { code?: unknown }).code : undefined))
+              .filter((c): c is string => typeof c === 'string'),
+          };
+        });
+      }
+      if (Array.isArray(meta.customFieldDefs)) {
+        fieldNames = meta.customFieldDefs
+          .map((d: unknown) => (d && typeof d === 'object' ? (d as { name?: unknown }).name : undefined))
+          .filter((x): x is string => typeof x === 'string');
+      }
     }
   }
-  if (!sawCodes && !sawFields) {
-    codeTypes = [];
-    fieldNames = [];
+  const codesFromTemplates = codeTypes.length === 0 && (fieldNames.length === 0 || unreadable.has('activityCodeTypes'));
+  const fieldsFromTemplates = fieldNames.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
+  if (codesFromTemplates || fieldsFromTemplates) {
     for (let i = 0; i < index.count; i++) {
       if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
       const setName = index.name(i);
@@ -318,8 +325,8 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
         if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
         const name = index.name(tmpl) ?? '';
         const templateType = index.templateType(tmpl);
-        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') fieldNames.push(name);
-        else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
+        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) fieldNames.push(name);
+        else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE' && codesFromTemplates) {
           const en = index.refAt(tmpl, 7);
           const codes = en >= 0 && index.type(en) === 'IFCPROPERTYENUMERATION' ? index.enumValues(en) ?? [] : [];
           codeTypes.push({ name, codes });
@@ -327,7 +334,6 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
       }
     }
   }
-  // `new Map(...)` per naam: de laatste wint, zoals `typeByName` in de lezer.
   return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 

@@ -1858,7 +1858,7 @@ for (const [label, content, scan] of FOREIGN_TARGETS) {
   await check(`keuze 4: Opslaan als over een bestaand bestand met ${label}: vervangen, geen melding, het document volgt`, async () => {
     const c = await opened();
     try {
-      assert.equal(scanForeignTargetBytes(content), scan, 'het doel bevat zelf een vreemd deel');
+      assert.equal(await scanForeignTargetBytes(content), scan, 'het doel bevat zelf een vreemd deel');
       const target = otherFile(c, content);
       renameTask(c, 'Planning over de kopie van vorige week');
       clearNotices(c);
@@ -1925,7 +1925,7 @@ for (const [label, content] of FOREIGN_TARGETS) {
       assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
       assert.deepEqual([s.filePath, s.isDirty], [p.target, false], 'het nieuwe pad, schoon');
       assert(readFileSync(p.target).toString('latin1').includes('Gewone planning over een modelbestand'), 'het bestand is vervangen');
-      assert.equal(scanForeignTargetBytes(new Uint8Array(readFileSync(p.target))), 'no-model', 'zonder het vreemde deel van het oude bestand');
+      assert.equal(await scanForeignTargetBytes(new Uint8Array(readFileSync(p.target))), 'no-model', 'zonder het vreemde deel van het oude bestand');
       assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === p.target), 'Recent');
       assert.deepEqual(readdirSync(p.dir).sort(), ['ander.ifc', 'model.ifc'], 'geen hulpbestand');
     });
@@ -1957,7 +1957,7 @@ const notesFile = new Uint8Array(Buffer.from('Notities bij het project, geen IFC
 await check('fixronde 1: Opslaan als met een gebouwmodel over notities.ifc (leesbaar, geen IFC): vervangen langs de veilige vervanging', async () => {
   const c = await opened();
   try {
-    assert.equal(scanForeignTargetBytes(notesFile), 'not-ifc');
+    assert.equal(await scanForeignTargetBytes(notesFile), 'not-ifc');
     const target = otherFile(c, notesFile, 'notities.ifc');
     clearNotices(c);
     const from = ipc.calls.length;
@@ -1996,7 +1996,7 @@ for (const [label, content, fails] of [['zonder DATA-sectie', withoutData, false
     const target = otherFile(c, content);
     const restore = fails ? readFailsOn(target.path) : () => {};
     try {
-      if (!fails) assert.equal(scanForeignTargetBytes(content), 'unreadable');
+      if (!fails) assert.equal(await scanForeignTargetBytes(content), 'unreadable');
       clearNotices(c);
       const source = c.store.getState().ifcSource, from = ipc.calls.length;
       await saveAsTo(c.store, target.path);
@@ -2050,7 +2050,7 @@ await check('fixronde 1, A: gewone planning, flag aan, Opslaan als over een hard
 await check('fixronde 1, A: gewone planning, flag aan, Opslaan als over een modelbestand dat ná de kiezer een andere versie kreeg: niets vervangen', async () => {
   const p = await plainWithTarget(true, otherWithModel);
   const next = new Uint8Array([...otherWithModel, 10]);
-  assert.equal(scanForeignTargetBytes(next), 'model');
+  assert.equal(await scanForeignTargetBytes(next), 'model');
   let swapped = false;
   ipc.faults.beforeOpen = path => {
     if (swapped || !path.startsWith(p.dir) || !path.endsWith('.ops-save.tmp')) return;

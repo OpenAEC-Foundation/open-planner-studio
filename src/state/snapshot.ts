@@ -15,7 +15,7 @@ export type Snapshot = Pick<
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
   | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes' | 'cpmResult'
   | 'scheduleStale' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'recordedDates' | 'datesAsRecorded'
-  | 'minuteModelPending' | 'ifcGlobalIds' | 'ifcxReferences'
+  | 'minuteModelPending' | 'ifcGlobalIds' | 'ifcxReferences' | 'ifcUnreadableJson'
 >;
 
 type SnapshotRoleKey = Extract<typeof DOCUMENT_FIELDS[number], { snapshot: 'data' | 'derived' }>['key'];
@@ -60,6 +60,7 @@ export function migrateSnapshot(raw: Snapshot): Snapshot {
     customTaskTypes: raw.customTaskTypes ?? [],
     ifcGlobalIds: raw.ifcGlobalIds ?? null,
     ifcxReferences: raw.ifcxReferences ?? null,
+    ifcUnreadableJson: raw.ifcUnreadableJson ?? null,
     cpmResult: raw.cpmResult ?? null,
     scheduleStale: raw.scheduleStale ?? false,
     baselines: raw.baselines ?? [],
