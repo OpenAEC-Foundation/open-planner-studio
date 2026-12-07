@@ -117,7 +117,7 @@ export function ifcGuid128(seed: string): string {
   return out;
 }
 
-function ifcRequiredStr(s: string): string {
+export function ifcRequiredStr(s: string): string {
   return s ? ifcStr(s) : "''";
 }
 

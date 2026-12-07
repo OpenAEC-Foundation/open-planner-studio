@@ -40,6 +40,11 @@
     "milestoneTitle": "Nuevo hito",
     "relationTitle": "Añadir relación",
     "schedule": "Programación",
+    "scheduleMode": "Modo de planificación",
+    "manualSchedule": "Manual",
+    "autoSchedule": "Automático",
+    "manualScheduleTitle": "Planificar manualmente las tareas seleccionadas: conservan su inicio y fin actuales.",
+    "autoScheduleTitle": "Volver a planificar automáticamente las tareas seleccionadas: las relaciones, las restricciones y el calendario determinan sus fechas.",
     "calculate": "Calcular",
     "calculateTitle": "Ejecutar CPM (F5)",
     "zoom": "Zoom",
@@ -498,5 +503,12 @@
     "cut": "Cortar",
     "fullscreen": "Alternar pantalla completa",
     "bringAllToFront": "Traer todo al frente"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tipo de archivo",
+      "fileTypeHint": "Para usar otro tipo de archivo, elija Archivo → Guardar como en la aplicación de escritorio.",
+      "schemaForIfcx": "IFCX no tiene esquema IFC. Este esquema se aplica si guarda más adelante la planificación como IFC."
+    }
   }
 }
