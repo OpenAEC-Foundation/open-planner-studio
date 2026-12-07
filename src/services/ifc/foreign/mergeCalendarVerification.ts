@@ -128,9 +128,13 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
       if (retained.length) reuse.set(role, retained);
     }
   }
-  let high = Math.max(recovery.nextId - 1, mergeProjectedIdPlan(source, index, cached, after.project.calendarId).firstId - 1);
+  let high = recovery.nextId - 1;
   for (const id of source.chunkIds) if (id > high) high = id;
-  const projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, high + 1, reuse, cached.literalCalendarIds);
+  let projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, high + 1, reuse, cached.literalCalendarIds);
+  if (projected.lines.some(line => Number(line.slice(1, line.indexOf('='))) > high)) {
+    const bound = mergeProjectedIdPlan(source, index, cached, after.project.calendarId).firstId - 1;
+    if (bound > high) projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, bound + 1, reuse, cached.literalCalendarIds);
+  }
   const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
   if (!clock) return undefined;
   return calendarSlots(source, index, cached, ordered, projected.lines, clock)

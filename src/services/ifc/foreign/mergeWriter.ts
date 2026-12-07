@@ -307,6 +307,8 @@ function recordsChange(args: readonly string[]): boolean {
   return (action !== '$' && action !== '.NOCHANGE.') || args[4].trim() !== '$' || /^#\d+$/.test(args[5].trim()) || /^#\d+$/.test(args[6].trim());
 }
 
+export const idPlanScan = { taskGlobalIds: 0, hashSearches: 0 };
+
 /**
  * Het hoogste getal na een `#` in `bytes[start, end)`, overal: ook in commentaar en in strings, en stuurtekens tellen niet
  * mee (fixronde 8 van #867, knownbug 1100). Volgens de norm vallen stuurtekens overal weg; dan is `/* a *⏎/ #402=…;` geen
@@ -314,6 +316,7 @@ function recordsChange(args: readonly string[]): boolean {
  * telt niet: de writer geeft geen id boven die grens uit, dus het kan niet botsen. Eén doorloop, zonder kopie.
  */
 function highestHashNumber(bytes: Uint8Array, start: number, end: number): number {
+  idPlanScan.hashSearches++;
   let max = 0;
   for (let k = bytes.indexOf(35, start); k >= 0 && k < end; k = bytes.indexOf(35, k)) {
     let v = 0;
@@ -504,6 +507,7 @@ function sharedSourceTaskGlobalIds(index: StepIndex, stepIds: Readonly<Record<st
   const tasksPerGlobalId = new Map<string, number>();
   for (const [seed, stepId] of Object.entries(stepIds)) {
     if (!seed.startsWith('task:')) continue;
+    idPlanScan.taskGlobalIds++;
     const chunk = index.chunkOf(String(stepId));
     const guid = chunk >= 0 && index.type(chunk) === 'IFCTASK' ? index.decodedGlobalId(chunk) : undefined;
     if (!guid) continue;

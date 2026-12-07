@@ -19,7 +19,7 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { idPlanScan, matchesPlacedPlanning, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedCalendars } = await import('@/services/ifc/foreign/mergeCalendarVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -91,7 +91,10 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     const intent = taskSaveIntent(source.opened!, input);
     assert.ok(intent?.kind === 'calendars', `${scenario}: bewerkingsintentie`);
     const provedSource = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
+    if (scenario !== 'taakkalender-bewaakte-weigering') assert.ok(await activation.proof(), scenario);
+    const planBefore = { ...idPlanScan };
     const fast = await writeVerifiedCalendars(provedSource, cached, intent.edit, date);
+    const planWork = { taskGlobalIds: idPlanScan.taskGlobalIds - planBefore.taskGlobalIds, hashSearches: idPlanScan.hashSearches - planBefore.hashSearches };
     if (scenario === 'taakkalender-bewaakte-weigering') {
       assert.equal(fast, undefined);
       await assert.rejects(prepareIfcWrite(input, source), { code: 'merge-needs-phase2' });
@@ -103,7 +106,11 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
       assert.equal(fast.prepared.source.chunkIds, source.chunkIds, `De kalenderwijziging behoudt de oorspronkelijke STEP-index: ${JSON.stringify({
         project: intent.edit.calendar?.id, bibliotheek: intent.edit.library?.changed.map(value => value.id), taken: intent.edit.tasks.length,
       })}`);
+      assert.deepEqual(planWork, { taskGlobalIds: 0, hashSearches: 0 },
+        'Een kalenderopslag die elk STEP-id hergebruikt, zoekt geen ID-grens in de ruwe bytes en leest geen taak-GlobalIds.');
     }
+    const taskSeeds = Object.keys(source.stepIds).filter(seed => seed.startsWith('task:')).length;
+    assert.ok(planWork.taskGlobalIds === 0 || planWork.taskGlobalIds === taskSeeds, `${scenario}: hooguit één ID-plan per opslag (${planWork.taskGlobalIds})`);
     if (scenario === 'werktijd-met-pauze') assert.equal(fast.prepared.source.stepIds, source.stepIds, 'Alleen de kalendersectie wordt geprojecteerd');
     const expected = guarded.bytes, actual = fast.prepared.bytes;
     const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
