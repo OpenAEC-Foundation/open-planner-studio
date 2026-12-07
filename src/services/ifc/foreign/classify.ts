@@ -22,7 +22,7 @@ import { parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading } from '../stepJsonMembers';
 import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
-import { isBaselineWorkControl } from '../ifcWorkControlSlots';
+import { isBaselineWorkControl, lostPredefinedType, workControlSlots } from '../ifcWorkControlSlots';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
 
@@ -115,6 +115,29 @@ export function hasOwnOrigin(index: StepIndex, i: number): boolean {
   if (oh < 0 || index.type(oh) !== 'IFCOWNERHISTORY') return false;
   const app = index.refAt(oh, 1);
   return app >= 0 && index.application(app)?.identifier === 'OPS';
+}
+
+export function isOwnBaselineHead(index: StepIndex, i: number): boolean {
+  if (index.type(i) !== 'IFCWORKSCHEDULE') return false;
+  const tokens = index.argTokens(i) ?? [];
+  if (tokens[workControlSlots(tokens).predefinedType]?.trim() === '.BASELINE.') return true;
+  return lostPredefinedType(tokens) && hasOwnOrigin(index, i) && readerLiveSchedule(index) !== i;
+}
+
+const liveSchedules = new WeakMap<StepIndex, number>();
+
+function readerLiveSchedule(index: StepIndex): number {
+  let live = liveSchedules.get(index);
+  if (live !== undefined) return live;
+  live = -1;
+  for (let i = 0; i < index.count; i++) {
+    if (index.isEntity(i) && index.type(i) === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(index.argTokens(i) ?? [])) {
+      live = i;
+      break;
+    }
+  }
+  liveSchedules.set(index, live);
+  return live;
 }
 
 /** Is dit werkschema een baseline? Op het slot `PredefinedType` (`workControlSlots`), zoals de lezer. */

@@ -875,7 +875,8 @@ export const fileTools: McpToolDef[] = [
         if (repaired.length > 0) {
           notices.push(`${repaired.length} calendar exception${repaired.length === 1 ? '' : 's'} in this IFC file read${repaired.length === 1 ? 's' : ''} as working: ` +
             `${repaired.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
-            'no longer pointed to those exceptions; an exception with working times therefore counts as working. Saving writes the references again. Tell the user.');
+            'no longer pointed to those exceptions; an exception that the file gives working hours, its own or the normal ones, therefore counts as working. ' +
+            'Saving after a change to the schedule writes the references again. Tell the user.');
         }
         if (format !== 'IFC') {
           notices.push('The document has NO save target yet: saving writes IFC, so the source file is not overwritten — the user chooses a path when saving.');

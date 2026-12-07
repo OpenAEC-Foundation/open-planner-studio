@@ -44,9 +44,9 @@ import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWi
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
-import { lostPredefinedType, workCalendarSlots } from '../ifcWorkControlSlots';
+import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { classify, isOwnBaselineHead, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -485,8 +485,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   for (let i = 0; i < n; i++) {
     if (!inD[i] || !index.isEntity(i) || index.type(i) !== 'IFCWORKSCHEDULE') continue;
     const guid = index.globalId(i);
-    const tokens = index.argTokens(i);
-    if (!guid || !(tokens?.includes('.BASELINE.') || (tokens && lostPredefinedType(tokens) && hasOwnOrigin(index, i)))) continue;
+    if (!guid || !isOwnBaselineHead(index, i)) continue;
     if (baselineHeads.has(guid)) sharedHeadGuid.add(guid);
     baselineHeads.set(guid, sid(i));
   }

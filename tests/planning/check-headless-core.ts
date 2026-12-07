@@ -386,6 +386,28 @@ async function main(): Promise<void> {
     ok('7g een voorbeeldbestand meldt geen OPS_JSON_UNREADABLE', !example.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE'));
   }
 
+  {
+    const merged = readFileSync(join(root, 'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc'));
+    const planningOnly = merged.toString('latin1').split('\n').filter(line => !/^#(?:6=IFCSITE|8=IFCWALL)\(/.test(line)).join('\n');
+    const { store } = await openInStore(new Uint8Array(merged), 'samengevoegd.ifc', { ifcForeignContent: true });
+    const app = store.getState();
+    const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired');
+    const calendarIds = ['Construction calendar NL', 'Tweeploegen'].map(name => [app.calendar, ...app.calendars].find(c => c.name === name)?.id);
+    const expected = [{ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: calendarIds, detail: notice[0]?.params?.items }];
+    ok('7h de app meldt de herstelde werkende uitzonderingen van het samengevoegde bestand',
+      notice.length === 1 && notice[0].params?.items === 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)',
+      JSON.stringify(notice.map(n => n.params)));
+    for (const [route, doc] of [['bytes', await openIfcBytes(new Uint8Array(merged))], ['tekst', await openIfc(planningOnly)]] as const) {
+      ok(`7h ${route}: openWarnings noemt de herstelde werkende uitzonderingen zoals de app`,
+        JSON.stringify(doc.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(expected), JSON.stringify(doc.openWarnings));
+      ok(`7h ${route}: schedule() houdt de waarschuwing`,
+        JSON.stringify(doc.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(expected));
+    }
+    const resolving = await openIfc(planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
+    ok('7h kloppende ids: geen WORKING_EXCEPTIONS_REPAIRED', !resolving.openWarnings.some(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED'),
+      JSON.stringify(resolving.openWarnings));
+  }
+
   // T3: tekst-API zonder bytesbehoud mag vreemde psets niet stil uit de uitvoer laten verdwijnen.
   {
     const own = readFileSync(files[0], 'utf8');

@@ -55,6 +55,7 @@ export interface IfcTextReading {
 }
 
 export interface IfcWorkingExceptionRepair {
+  readonly calendarId: string;
   readonly calendar: string;
   readonly exceptions: readonly string[];
 }

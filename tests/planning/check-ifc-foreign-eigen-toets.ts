@@ -266,6 +266,31 @@ async function main(): Promise<void> {
           line(291).endsWith('.BASELINE.);'), line(292).endsWith('.BASELINE.);')],
         [true, true, true, true]);
     }
+    for (const [name, id, guid] of [['Baseline plan', 291, '1rKTaAQ$sqPWfCcKB3mLl7'], ['Herplanning', 292, '34DXuqOTBWGzES5VqfQMVa']] as const) {
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, baseline ${name} hernoemen`, merged,
+        se(s => s.renameBaseline(s.baselines.find(b => b.name === name)!.id, `${name} hernoemd`)), 'schrijft');
+      if (!o.ok) continue;
+      const head = new TextDecoder().decode(o.bytes).split('\n').find(l => l.startsWith(`#${id}=`)) ?? '';
+      eq(`ifc-arity-oude-writer-merged, baseline ${name} hernoemen: de kop houdt id en GlobalId, met de nieuwe naam en PredefinedType`,
+        [head.startsWith(`#${id}=IFCWORKSCHEDULE('${guid}',#14,'${name} hernoemd',`), head.endsWith('.BASELINE.);')], [true, true]);
+    }
+    {
+      const { o } = await one('buiten de groepen: ifc-arity-oude-writer-merged, zonder bewerking', merged, d => d, 'schrijft');
+      ok('ifc-arity-oude-writer-merged, zonder bewerking: de bronbytes, met de verouderde lijsten', o.ok && sameBytes(o.bytes, merged));
+    }
+    const text = latin1(merged);
+    const variant = (label: string, changed: string) => { assert(changed !== text, label); return bytesOf(changed); };
+    const ids = (bytes: Uint8Array) => latin1(bytes).split('\n').filter(l => l.includes("'WorkingExceptionIds'")).map(l => /IFCTEXT\('([^']*)'\)/.exec(l)?.[1]);
+    const lineOf = (bytes: Uint8Array, id: number) => latin1(bytes).split('\n').find(l => l.startsWith(`#${id}=`));
+    const swapped = variant('id 37 en 265 gewisseld', text.replace(/#(37|265)(?![0-9])/g, (_, n: string) => n === '37' ? '#265' : '#37'));
+    const normal = variant('gewone uren', text.replace(/^#283=IFCRECURRENCEPATTERN\(\.DAILY\.,\$,\$,\$,\$,\$,\$,\(#282\)\);$/m, '#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,$);'));
+    for (const [label, bytes] of [['een verouderd id op een feestdag', swapped], ['werkende uitzondering met de gewone uren', normal]] as const) {
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, ${label}, projectbeschrijving`, bytes, beschrijving, 'schrijft');
+      if (!o.ok) continue;
+      eq(`ifc-arity-oude-writer-merged, ${label}: WorkingExceptionIds noemt alleen de werkende uitzonderingen`, ids(o.bytes), ['["284"]', '["358"]']);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de uitzondering en haar patroon bytegelijk`,
+        [lineOf(o.bytes, 283), lineOf(o.bytes, 284)], [lineOf(bytes, 283), lineOf(bytes, 284)]);
+    }
   }
 
   // ── 1. De gevallen van 7c en 7d, op de eigen bron, het kantoorvoorbeeld met een wand en de oude eigen bron ──

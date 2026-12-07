@@ -1012,15 +1012,18 @@ WorkingExceptionIds blijft voor oudere lezers en voor het lezen van oude, niet-v
 bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verouderde nummers.
 Al eerder samengevoegde oude bestanden zonder V1 (IfcOpenShell MergeProjects nummerde de entiteiten
 om en liet WorkingExceptionIds staan, knownbug 1108) lezen met één regel
-(`staleWorkingExceptionIds` in `src/services/ifc/workingExceptionIds.ts`): verwijst de lijst naar een
-nummer dat niet bij de uitzonderingen van die kalender hoort, dan is een uitzondering met werktijden
-een werkende uitzondering. Kloppen alle nummers, of is de lijst leeg, dan leest de kalender zoals op
-main. De lezer geeft de herstelde uitzonderingen terug (`ifcWorkingExceptionRepairs`); openen meldt
-ze (`notifications.ifcWorkingExceptionsRepaired`, in MCP de `notice` van `planner_import_schedule`).
-Een opslag met een bewerking schrijft de lijst met de huidige nummers; de verliescontrole accepteert
-dat alleen als de bronlijst verouderd was, elke uitzondering die de bronlijst wel aanwees erin staat
-en alleen uitzonderingen van dezelfde kalender erin staan. Een ongewijzigde opslag geeft de bronbytes
-terug. Externe wijzigingen aan naam,
+(`workingExceptionIdsNeedRepair` in `src/services/ifc/workingExceptionIds.ts`): de lijst klopt als elk
+nummer een uitzondering van die kalender aanwijst die de oude writer als werkend schreef, met een
+dagelijks herhalingspatroon (met eigen perioden, of zonder perioden voor de gewone uren). Wijst een
+nummer buiten de kalender, of valt het op een feestdag (zonder patroon), dan is de lijst verouderd en
+is elke uitzondering met een dagelijks patroon werkend en elke andere een feestdag. Kloppen alle
+nummers, of is de lijst leeg, dan leest de kalender zoals op main. De lezer geeft de herstelde
+uitzonderingen per kalender terug (`ifcWorkingExceptionRepairs`); openen meldt ze
+(`notifications.ifcWorkingExceptionsRepaired`, in MCP de `notice` van `planner_import_schedule`, in de
+headless kern de waarschuwing `WORKING_EXCEPTIONS_REPAIRED`). Een opslag met een bewerking schrijft de
+lijst met de huidige nummers; de verliescontrole accepteert dat alleen als de bronlijst volgens
+dezelfde regel verouderd was, en dan alleen precies de werkende uitzonderingen van die kalender in
+de volgorde van de kalender. Een ongewijzigde opslag geeft de bronbytes terug. Externe wijzigingen aan naam,
 datums of banden vereisen bijwerken van de metadata; deze fix garandeert vernummering, niet
 herkenning na willekeurige inhoudswijzigingen. De regressietest vernummert alle echte refs
 zonder strings aan te raken; dit is geen uitgevoerde IfcOpenShell MergeProjects-run.

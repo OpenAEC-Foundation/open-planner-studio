@@ -86,7 +86,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import { seedScalarBands } from '@/utils/effectiveWorkTime';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
-import { staleWorkingExceptionIds } from './workingExceptionIds';
+import { workingExceptionIdsNeedRepair } from './workingExceptionIds';
 import {
   canonicalizeBands, clockToMinutes, firstBlockedDay, getCalendarBands, hasNonAnchorTime,
   isoDurationToMinutes, isSubDayMinutes, promoteHourCalendar, promoteHourCalendars,
@@ -277,7 +277,6 @@ export function readIFC(
   const { tasks, taskById, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds } = extractTasks(
     taskEntities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
   );
-  orderTasksByOwnControl(tasks, entities, controlEntities, entityMap, taskStepIdMap);
   if (scanFactsOut) {
     scanFactsOut.value = () => ({ planningTaskStepIds: new Set(taskStepIdMap.keys()) });
   }
@@ -287,6 +286,7 @@ export function readIFC(
   const stepLog: StepLog | undefined = options.stepIdsOut ? {} : undefined;
 
   const nesting = extractNesting(nestEntities, taskById, taskStepIdMap, options, repairPlanning);
+  orderTasksByNests(tasks, entities, nestEntities, controlEntities, entityMap, taskById, taskStepIdMap);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
   extractResourceMeta(entities, entityMap, resources, resourceStepIdMap, resourceGuidMap);
   extractCrewNesting(nestEntities, resources, resourceStepIdMap);
@@ -404,7 +404,7 @@ export function readIFC(
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
   const ifcWorkingExceptionRepairs = [...new Set([calendar, ...resourceCalendars])].flatMap(cal => {
     const exceptions = repairedWorkingExceptions.get(cal);
-    return exceptions ? [{ calendar: cal.name, exceptions }] : [];
+    return exceptions ? [{ calendarId: cal.id, calendar: cal.name, exceptions }] : [];
   });
   const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, () => {
     let seedByGuid: Map<string, string> | undefined;
@@ -2761,6 +2761,12 @@ const declaredScalarCalendars = new WeakSet<WorkCalendar>();
 const literalTimeCalendars = new WeakSet<WorkCalendar>();
 const repairedWorkingExceptions = new WeakMap<WorkCalendar, readonly string[]>();
 
+function dailyRecurrenceException(wt: StepEntity | undefined, entityMap: ReadonlyMap<string, StepEntity>): boolean {
+  if (wt?.type !== 'IFCWORKTIME') return false;
+  const recurrence = entityMap.get(parseRef(wt.args[3] || '') ?? '');
+  return recurrence?.type === 'IFCRECURRENCEPATTERN' && recurrence.args[0] === '.DAILY.';
+}
+
 function extractCalendarExceptionMetadata(
   calStepId: string,
   entities: StepEntity[],
@@ -3114,7 +3120,7 @@ function buildCalendarFromEntity(
   const workingExceptionIds = calendarExceptionMetadata.workingExceptionIds;
   const exceptionRefs = parseRefs(cal.args[calSlots.exceptionTimes] || '');
   const staleIds = calendarExceptionMetadata.workingExceptionKeys === undefined && workingExceptionIds !== undefined
-    && staleWorkingExceptionIds(workingExceptionIds, exceptionRefs);
+    && workingExceptionIdsNeedRepair(workingExceptionIds, exceptionRefs, ref => dailyRecurrenceException(entityMap.get(ref), entityMap));
   const repaired: string[] = [];
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
@@ -3148,7 +3154,7 @@ function buildCalendarFromEntity(
       ? recurrence?.type === 'IFCRECURRENCEPATTERN' && recurrence.args[0] === '.DAILY.'
         && (stableKeys.has(calendarExceptionKey(identity))
           || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
-      : workingExceptionIds?.has(ref) || (staleIds && bands.length > 0);
+      : staleIds ? dailyRecurrenceException(wt, entityMap) : workingExceptionIds?.has(ref);
     if (isWorking && staleIds && !workingExceptionIds?.has(ref)) repaired.push(identity.name || 'Werkende uitzondering');
     if (!isWorking) {
       if (calendar.boundedWorkingTimes && excRecRef
@@ -3623,27 +3629,58 @@ function settingsCarryProjectData(entities: StepEntity[], entityMap: ReadonlyMap
   return false;
 }
 
-function orderTasksByOwnControl(
-  tasks: Task[], entities: readonly StepEntity[], controlEntities: readonly StepEntity[],
-  entityMap: ReadonlyMap<string, StepEntity>, taskStepIdMap: ReadonlyMap<string, string>,
+function orderTasksByNests(
+  tasks: Task[], entities: readonly StepEntity[], nestEntities: readonly StepEntity[], controlEntities: readonly StepEntity[],
+  entityMap: ReadonlyMap<string, StepEntity>, taskById: ReadonlyMap<string, Task>, taskStepIdMap: ReadonlyMap<string, string>,
 ): void {
   if (tasks.length < 2 || controlEntities.length === 0) return;
-  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args));
-  if (!schedule) return;
-  const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule.id && ownOriginSchedule(rel, entityMap));
-  if (own.length !== 1) return;
-  const members = own[0].args[4] || '';
-  if (refsFollowKeys(members, taskStepIdMap.keys())) return;
-  const refs = parseRefs(members);
-  if (refs.length !== tasks.length) return;
-  const position = new Map<string, number>();
-  for (const ref of refs) {
-    const id = taskStepIdMap.get(ref);
-    if (id === undefined || position.has(id)) return;
-    position.set(id, position.size);
+  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args))?.id;
+  const rootIds: string[] = [];
+  const listed = new Set<string>();
+  for (const nest of nestEntities) {
+    if (schedule === undefined || parseRef(nest.args[4] || '') !== schedule) continue;
+    for (const ref of parseRefs(nest.args[5] || '')) {
+      const id = taskStepIdMap.get(ref);
+      if (id === undefined || listed.has(id) || taskById.get(id)?.parentId) continue;
+      listed.add(id);
+      rootIds.push(id);
+    }
   }
-  if (!tasks.every(task => position.has(task.id)) || tasks.every((task, i) => position.get(task.id) === i)) return;
-  tasks.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+  const seen = new Map<string, number>();
+  let root = 0;
+  let follows = true;
+  for (const task of tasks) {
+    if (!task.parentId) {
+      if (listed.has(task.id) && rootIds[root++] !== task.id) { follows = false; break; }
+      continue;
+    }
+    const k = seen.get(task.parentId) ?? 0;
+    if (taskById.get(task.parentId)?.childIds[k] !== task.id) { follows = false; break; }
+    seen.set(task.parentId, k + 1);
+  }
+  if (follows) return;
+  const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule && ownOriginSchedule(rel, entityMap));
+  if (own.length !== 1 || refsFollowKeys(own[0].args[4] || '', taskStepIdMap.keys())) return;
+  root = 0;
+  const roots = tasks.filter(task => !task.parentId).map(task => listed.has(task.id) ? taskById.get(rootIds[root++])! : task);
+  const ordered: Task[] = [];
+  const placed = new Set<string>();
+  const place = (top: Task) => {
+    const stack = [top];
+    while (stack.length > 0) {
+      const task = stack.pop()!;
+      if (placed.has(task.id)) continue;
+      placed.add(task.id);
+      ordered.push(task);
+      for (let i = task.childIds.length - 1; i >= 0; i--) {
+        const child = taskById.get(task.childIds[i]);
+        if (child) stack.push(child);
+      }
+    }
+  };
+  for (const task of roots) place(task);
+  for (const task of tasks) place(task);
+  for (let i = 0; i < ordered.length; i++) tasks[i] = ordered[i];
 }
 
 function refsFollowKeys(list: string, keys: Iterator<string>): boolean {
