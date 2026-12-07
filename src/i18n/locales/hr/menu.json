@@ -40,6 +40,11 @@
     "milestoneTitle": "Nova kontrolna točka",
     "relationTitle": "Dodaj ovisnost",
     "schedule": "Raspored",
+    "scheduleMode": "Način rasporeda",
+    "manualSchedule": "Ručno",
+    "autoSchedule": "Automatski",
+    "manualScheduleTitle": "Odabrani zadaci ručno se raspoređuju: zadržat će trenutačni početak i završetak.",
+    "autoScheduleTitle": "Odabrani zadaci ponovno se raspoređuju automatski: ovisnosti, ograničenja i kalendar određuju njihove datume.",
     "calculate": "Izračunaj",
     "calculateTitle": "Izračunaj CPM (F5)",
     "zoom": "Zumiranje",
@@ -498,5 +503,12 @@
     "cut": "Izreži",
     "fullscreen": "Cijeli zaslon",
     "bringAllToFront": "Sve u prvi plan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Vrsta datoteke",
+      "fileTypeHint": "Drugu vrstu datoteke odaberite u desktop-aplikaciji putem Datoteka → Spremi kao.",
+      "schemaForIfcx": "IFCX nema IFC shemu. Ova shema vrijedi kad raspored kasnije spremite kao IFC."
+    }
   }
 }
