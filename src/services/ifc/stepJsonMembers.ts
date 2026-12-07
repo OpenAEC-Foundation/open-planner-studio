@@ -205,19 +205,21 @@ function standardStrings(value: unknown): unknown {
 
 const textOf = (value: unknown, key: string): unknown => isObject(value) ? value[key] : undefined;
 
+const unordered = (items: readonly unknown[]): string => JSON.stringify(items.map(item => JSON.stringify(item)).sort());
+
 function structureShape(key: string, value: unknown): string | undefined {
   if (!Array.isArray(value)) return undefined;
-  if (key === 'customFieldDefs') return JSON.stringify(value.map(def => textOf(def, 'name')));
+  if (key === 'customFieldDefs') return unordered(value.map(def => textOf(def, 'name')));
   if (key !== 'activityCodeTypes') return undefined;
-  return JSON.stringify(value.map(type => {
+  return unordered(value.map(type => {
     const values = textOf(type, 'values');
     return { name: textOf(type, 'name'), codes: Array.isArray(values) ? values.map(v => textOf(v, 'code')) : [] };
   }));
 }
 
 function evidenceShape(key: string, evidence: StructureEvidence): string | undefined {
-  if (key === 'customFieldDefs') return JSON.stringify(evidence.customFieldDefs);
-  if (key === 'activityCodeTypes') return JSON.stringify(evidence.activityCodeTypes.map(t => ({ name: t.name, codes: t.codes })));
+  if (key === 'customFieldDefs') return unordered(evidence.customFieldDefs);
+  if (key === 'activityCodeTypes') return unordered(evidence.activityCodeTypes.map(t => ({ name: t.name, codes: t.codes })));
   return undefined;
 }
 
@@ -232,6 +234,13 @@ function literalMember(raw: string): unknown {
   if (!raw.includes('\\')) return undefined;
   const parsed = parsedJson(`{${unescapeStepQuotes(raw)}}`);
   return parsed.ok && isObject(parsed.value) ? Object.values(parsed.value)[0] : undefined;
+}
+
+export function readsLiterally(member: StepJsonMember, planning: unknown): boolean {
+  if (!member.readable) return false;
+  const literal = literalMember(member.raw);
+  const shape = literal === undefined ? undefined : structureShape(member.key, literal);
+  return shape !== undefined && shape !== structureShape(member.key, member.value) && shape === structureShape(member.key, planning);
 }
 
 export function memberReadings(member: StepJsonMember): string[] {

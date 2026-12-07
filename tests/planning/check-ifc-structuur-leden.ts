@@ -4,14 +4,21 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asciiJson } from '@/services/ifc/ifcPsets';
 import { readIFC } from '@/services/ifc/ifcReader';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import { parsedJson } from '@/services/ifc/jsonMembers';
 import { unescapeStepQuotes } from '@/services/ifc/stepLexical';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { stepTextCoding } from '@/services/ifc/stepTextCoding';
+import { buildWriteIFCInput } from '@/services/documentData';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
+import { parseOutLine, type OutLine } from '@/services/ifc/foreign/lossCheck';
+import { classify } from '@/services/ifc/foreign/classify';
+import { scanStep } from '@/services/ifc/foreign/stepScanner';
+import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
+import { lossProbe, openForeign, tryMerge, cloneDomain } from './ifcMergeKern';
 import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -36,14 +43,22 @@ function ops01File(content: string): string {
   ["#99001=IFCAPPLICATION(#4,'2026','Revit','REVIT');"]);
 }
 
-let seed = 777;
-const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
-const word = (special: number) => {
-  let out = '';
-  for (let i = 1 + Math.floor(random() * 6); i > 0; i--) out += random() < special ? pick(['"', '\\', "'"]) : pick(['a', 'B', ' ', '-', '1', 'ü']);
-  return out.trim() || 'x';
-};
+function structureFile(activityCodeTypes: ActivityCodeType[], customFieldDefs: CustomFieldDef[]): string {
+  return ops01File(writeIFC({ ...BRON, tasks: BRON.tasks.map(t => ({ ...t, activityCodes: undefined, customFields: undefined })), activityCodeTypes, customFieldDefs }));
+}
+
+function generator(start: number, specials: readonly string[], weight: number) {
+  let seed = start;
+  const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+  const word = (special: number) => {
+    let out = '';
+    for (let i = 1 + Math.floor(random() * 6); i > 0; i--) out += random() < special * weight ? pick(specials) : pick(['a', 'B', ' ', '-', '1', 'ü']);
+    return out.trim() || 'x';
+  };
+  return { random, pick, word };
+}
+const { random, pick, word } = generator(777, ['"', '\\', "'"], 1);
 const ops01 = (json: string) => asciiJson(json).replace(/'/g, "''");
 const readable = (json: string) => parsedJson(decodeStepText(asciiJson(json))).ok;
 const VELDEN = ['Quote "field"', 'Nieuw veld', 'C:\\map\\', "O'Neil"];
@@ -60,7 +75,7 @@ function sample(): Sample | undefined {
   const first = pick(VELDEN);
   const json = JSON.stringify({ activityCodeTypes, customFieldDefs });
   if (readable(json)) return undefined;
-  const content = ops01File(writeIFC({ ...BRON, tasks: BRON.tasks.map(t => ({ ...t, activityCodes: undefined, customFields: undefined })), activityCodeTypes, customFieldDefs }));
+  const content = structureFile(activityCodeTypes, customFieldDefs);
   return {
     content,
     codes: ops01(`"activityCodeTypes":${JSON.stringify(activityCodeTypes)}`),
@@ -139,9 +154,167 @@ for (let tries = 0; stats.samples < SAMPLES; tries++) {
 }
 console.log(`${stats.samples} onleesbare structuren (codes onleesbaar: ${stats.codesUnreadable}, velden onleesbaar: ${stats.fieldsUnreadable}, een tekst die op een backslash eindigt: ${stats.backslashBeforeQuote}), elk met beide flags`);
 for (const failure of failures.slice(0, 8)) console.error(`XX ${failure}`);
-if (failures.length > 0) {
-  console.error(`XX ${failures.length} van ${stats.samples * 2} monsters verliezen een gedragen lid`);
-  process.exit(1);
+if (failures.length > 0) console.error(`XX ${failures.length} van ${stats.samples * 2} monsters verliezen een gedragen lid`);
+else console.log('OK elk gedragen lid overleeft twee opslagen, met beide flags');
+
+let misses = 0;
+const ok = (label: string, pass: boolean, detail = '') => {
+  if (pass) console.log(`OK ${label}`);
+  else { misses++; console.log(`XX ${label}${detail ? `: ${detail}` : ''}`); }
+};
+const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const openBytes = (bytes: Uint8Array, foreign: boolean) => openInStore(bytes, 'plan.ifc', { ifcForeignContent: foreign });
+const noticed = (o: Opened) => noticedUnreadableJson(o.store.getState().ifcUnreadableJson).length;
+const fieldNames = (o: Opened) => o.store.getState().customFieldDefs.map(d => d.name);
+const codeNames = (o: Opened) => o.store.getState().activityCodeTypes.map(t => [t.name, t.values.map(v => v.code)]);
+
+async function save(o: Opened): Promise<Uint8Array | string> {
+  const state = o.store.getState();
+  try {
+    const out = await prepareIfcOutput(state as never, buildWriteIFCInput(state, 'merge'));
+    return out.prepared ? out.prepared.bytes : encode(out.content!);
+  } catch (error) {
+    if (error instanceof MergeNeedsPhase2Error) return error.message;
+    throw error;
+  }
 }
-console.log('OK elk gedragen lid overleeft twee opslagen, met beide flags');
+
+async function templateCase(label: string, content: string, first: string, kept: readonly string[] = []) {
+  assert.equal(stepTextCoding(content), 'gemengd', `${label}: gemengd`);
+  const opened = await openBytes(encode(content), true);
+  const names = fieldNames(opened), codes = codeNames(opened), notices = noticed(opened);
+  opened.store.getState().addCustomField(first, 'text');
+  const once = await save(opened);
+  if (typeof once === 'string') { ok(`${label}: de eerste opslag schrijft`, false, once); return; }
+  for (const text of kept) ok(`${label}: de eerste opslag houdt ${text}`, structureRecords(decode(once)).includes(text), structureRecords(decode(once)));
+  for (const flag of [true, false]) {
+    const back = await openBytes(once, flag);
+    ok(`${label}: na de eerste opslag, flag ${flag ? 'aan' : 'uit'}: velden`, JSON.stringify(fieldNames(back)) === JSON.stringify([...names, first]), JSON.stringify(fieldNames(back)));
+    ok(`${label}: na de eerste opslag, flag ${flag ? 'aan' : 'uit'}: codes`, JSON.stringify(codeNames(back)) === JSON.stringify(codes), JSON.stringify(codeNames(back)));
+    ok(`${label}: na de eerste opslag, flag ${flag ? 'aan' : 'uit'}: geen nieuwe melding`, noticed(back) <= notices, `${noticed(back)} tegen ${notices}`);
+  }
+  const again = await openBytes(once, true);
+  again.store.getState().addCustomField('Tweede veld', 'text');
+  const twice = await save(again);
+  if (typeof twice === 'string') { ok(`${label}: de tweede opslag schrijft`, false, twice); return; }
+  for (const text of kept) ok(`${label}: de tweede opslag houdt ${text}`, structureRecords(decode(twice)).includes(text), structureRecords(decode(twice)));
+  const last = await openBytes(twice, true);
+  ok(`${label}: na de tweede opslag: velden en codes`, JSON.stringify([fieldNames(last), codeNames(last)])
+    === JSON.stringify([[...names, first, 'Tweede veld'], codes]), JSON.stringify([fieldNames(last), codeNames(last)]));
+}
+
+const TWO = '\\\\';
+const explicit: [string, ActivityCodeType[], CustomFieldDef[], string][] = [
+  ['codetype met twee backslashes, heel record standaard leesbaar', [{ id: 'act-0', name: TWO, values: [{ id: 'act-0-v0', code: `A${TWO}B`, description: 'd', color: '#ff0000' }] }],
+    [{ id: 'cfd-0', name: 'Veld', type: 'text' }], 'Nieuw veld'],
+  ['codetype met twee backslashes, standaard leesbaar', [{ id: 'act-0', name: TWO, values: [] }],
+    [{ id: 'cfd-0', name: '\\S\\\\S\\ü', type: 'text' }, { id: 'cfd-1', name: 'üüa', type: 'text' }], "O'Neil"],
+  ['code met \\S\\ achter een ü, alleen letterlijk leesbaar', [{ id: 'act-0', name: '-B1ü"', values: [
+    { id: 'act-0-v0', code: 'a', description: '1B\\\\""', color: '#ff0000' }, { id: 'act-0-v1', code: '1B-ü\\S\\ü', description: '-"', color: '#ff0000' }] }],
+  [{ id: 'cfd-0', name: 'üü--,B', type: 'text' }, { id: 'cfd-1', name: ',1', type: 'text' }], 'Nieuw veld'],
+  ['veldnaam C:\\map\\ en een code die op een backslash eindigt', [{ id: 'act-0', name: 'Fase', values: [
+    { id: 'act-0-v0', code: 'RUW', description: 'C:\\Site\\', color: '#aabbcc' }] }],
+  [{ id: 'cfd-0', name: 'C:\\map\\', type: 'text' }], 'Quote "field"'],
+];
+for (const [label, codes, fields, first] of explicit) {
+  await templateCase(`sjabloon: ${label}`, structureFile(codes, fields), first);
+}
+
+{
+  const g = generator(4242, ['"', '\\', "'", '\\\\', '\\S\\', '}', ','], 2);
+  let samples = 0;
+  for (let tries = 0; samples < 40; tries++) {
+    assert(tries < 2000, 'genoeg onleesbare sjabloonmonsters');
+    const used = new Set<string>();
+    const unique = (special: number) => { let name = g.word(special); while (used.has(name)) name += '1'; used.add(name); return name; };
+    const activityCodeTypes: ActivityCodeType[] = Array.from({ length: 1 + Math.floor(g.random() * 3) }, (_, i) => ({
+      id: `act-${i}`, name: unique(0.15),
+      values: Array.from({ length: Math.floor(g.random() * 3) }, (_, k) => ({ id: `act-${i}-v${k}`, code: unique(0.05), description: g.word(0.15), color: '#ff0000' })),
+    }));
+    const customFieldDefs: CustomFieldDef[] = Array.from({ length: Math.floor(g.random() * 3) }, (_, i) => ({ id: `cfd-${i}`, name: unique(0.15), type: 'text' }));
+    const first = g.pick(VELDEN);
+    if (readable(JSON.stringify({ activityCodeTypes, customFieldDefs }))) continue;
+    samples++;
+    await templateCase(`sjabloon: monster ${samples}`, structureFile(activityCodeTypes, customFieldDefs), first);
+  }
+}
+
+const OTHER = '"other":{"x":1}';
+const withOther = (content: string) => content.replace(STRUCTURE, (_, open: string, body: string, close: string) => `${open}{${OTHER},${body.slice(1)}${close}`);
+for (const [label, codes, fields, kept] of [
+  ['een onbekend lid naast codes die alleen letterlijk passen', [{ id: 'act-0', name: TWO, values: [{ id: 'act-0-v0', code: `A${TWO}B`, description: 'd', color: '#ff0000' }] }],
+    [{ id: 'cfd-0', name: 'Veld', type: 'text' }], [OTHER, `"name":"${TWO}${TWO}"`]],
+  ['een onbekend lid naast velden die alleen letterlijk passen', [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'd', color: '#ff0000' }] }],
+    [{ id: 'cfd-0', name: TWO, type: 'text' }], []],
+] as [string, ActivityCodeType[], CustomFieldDef[], string[]][]) {
+  const content = withOther(structureFile(codes, fields));
+  assert(structureRecords(content).includes(OTHER), `${label}: het onbekende lid staat erin`);
+  await templateCase(`sjabloon: ${label}`, content, 'Nieuw veld', kept);
+}
+
+{
+  const content = structureFile([{ id: 'act-0', name: 'Fase', values: [] }],
+    [{ id: 'cfd-0', name: TWO, type: 'text' }, { id: 'cfd-1', name: 'Veld', type: 'text' }]);
+  const set = /(IFCPROPERTYSETTEMPLATE\('[^']*',#\d+,'OPS_CustomFields',\$,\.PSET_OCCURRENCEDRIVEN\.,'IfcTask',\()(#\d+),(#\d+)\)/.exec(content);
+  assert(set, 'de sjabloonset van de velden met twee leden');
+  const reversed = content.replace(set[0], `${set[1]}${set[3]},${set[2]})`);
+  const opened = await openBytes(encode(reversed), true);
+  ok('sjabloon: omgekeerde sjabloonset: de velden in JSON-volgorde, met twee backslashes', JSON.stringify(fieldNames(opened)) === JSON.stringify([TWO, 'Veld']), JSON.stringify(fieldNames(opened)));
+  await templateCase('sjabloon: omgekeerde sjabloonset', reversed, 'Nieuw veld');
+}
+
+{
+  const content = structureFile([{ id: 'act-0', name: TWO, values: [{ id: 'act-0-v0', code: 'A', description: 'd', color: '#ff0000' }] },
+    { id: 'act-1', name: 'Fase', values: [] }], [{ id: 'cfd-0', name: 'Veld', type: 'text' }]);
+  const set = /(IFCPROPERTYSETTEMPLATE\('[^']*',#\d+,'OPS_ActivityCodes',\$,\.PSET_OCCURRENCEDRIVEN\.,'IfcTask',\()(#\d+),(#\d+)\)/.exec(content);
+  assert(set, 'de sjabloonset van de codes met twee leden');
+  const opened = await openBytes(encode(content.replace(set[0], `${set[1]}${set[3]},${set[2]})`)), true);
+  const codes = codeNames(opened);
+  ok('sjabloon: omgekeerde codeset: de codetypen in JSON-volgorde, met twee backslashes', JSON.stringify(codes) === JSON.stringify([[TWO, ['A']], ['Fase', []]]), JSON.stringify(codes));
+  opened.store.getState().addActivityCodeType('Nieuwe code');
+  const once = await save(opened);
+  if (typeof once === 'string') ok('sjabloon: omgekeerde codeset: een codetype erbij schrijft', false, once);
+  else {
+    const back = await openBytes(once, true);
+    ok('sjabloon: omgekeerde codeset: na heropenen', JSON.stringify(codeNames(back)) === JSON.stringify([...codes, ['Nieuwe code', []]]), JSON.stringify(codeNames(back)));
+  }
+}
+
+{
+  const COUNT = 200_000;
+  const lines = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');", "FILE_NAME('x.ifc','2026-01-01T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4X3_ADD2'));", 'ENDSEC;', 'DATA;'];
+  lines.push(`#1=IFCPROPERTYSETTEMPLATE('0000000000000000000001',$,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(${Array.from({ length: COUNT }, (_, k) => `#${k + 2}`).join(',')}));`);
+  for (let k = 0; k < COUNT; k++) lines.push(`#${k + 2}=IFCSIMPLEPROPERTYTEMPLATE('0000000000000000000002',$,'F${k}',$,.P_SINGLEVALUE.,'IfcText',$,$,$,$,$,$);`);
+  lines.push('ENDSEC;', 'END-ISO-10303-21;');
+  let error = '';
+  try { classify(scanStep(encode(lines.join('\n')))); } catch (e) { error = `${(e as Error).name}: ${(e as Error).message}`; }
+  ok(`sjabloon: ${COUNT} veldsjablonen zonder structuur-JSON: de classificatie loopt`, error === '', error);
+}
+
+{
+  const content = structureFile([{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'C:\\Site\\', color: '#aabbcc' }] }],
+    [{ id: 'cfd-0', name: 'Veld', type: 'text' }]);
+  const source = await openForeign(encode(content));
+  const edited = cloneDomain(source);
+  edited.customFieldDefs = [...(edited.customFieldDefs ?? []), { id: 'cfd-nieuw', name: 'Nieuw', type: 'text' }];
+  const merged = await tryMerge(edited, source.ifcSource!);
+  assert(merged.ok, 'de merge schrijft het nieuwe veld');
+  const lines = (bytes: Uint8Array) => decode(bytes).split('\n').map(line => parseOutLine(line.replace(/\r$/, ''))).filter((l): l is OutLine => !!l);
+  const probe = await lossProbe(source.ifcSource!.bytes, edited, merged.bytes);
+  const structureId = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('structure'/m.exec(content)![1];
+  const structureChunk = probe.index.chunkOf(structureId);
+  assert(structureChunk >= 0, 'het structuurrecord van de bron');
+  ok('structuurregel: de echte uitvoer houdt het structuurrecord', !probe.run(lines(merged.bytes), edited).includes(structureChunk), probe.details.join('; '));
+  const written = decode(merged.bytes);
+  const structure = /IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\('((?:[^']|'')*)'\),\$\)/.exec(written);
+  assert(structure && structure[1].includes('"activityCodeTypes"'), 'de structuur draagt de codes');
+  const withoutCodes = written.replace(structure[0], structure[0].replace(/"activityCodeTypes":\[[\s\S]*?\]\}\],/, ''));
+  assert.notEqual(withoutCodes, written, 'de nagebootste fout laat het lid met de codes vallen');
+  ok('structuurregel: een weggevallen gedragen lid weigert op het structuurrecord', probe.run(lines(encode(withoutCodes)), edited).includes(structureChunk));
+  const renamedCodes = written.replace(structure[0], structure[0].replace('"name":"Fase"', '"name":"Anders"'));
+  assert.notEqual(renamedCodes, written, 'de nagebootste fout verandert het lid met de codes');
+  ok('structuurregel: een veranderd gedragen lid weigert op het structuurrecord', probe.run(lines(encode(renamedCodes)), edited).includes(structureChunk));
+}
+
+if (failures.length > 0 || misses > 0) process.exit(1);
 checkVoltooid();

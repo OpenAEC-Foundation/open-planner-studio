@@ -100,7 +100,7 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
-import { STRUCTURE_KEYS, memberReadings, stepJsonMembers, stepJsonReading } from '../stepJsonMembers';
+import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -118,6 +118,7 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
+import { freshRange, nextFreshId, type StepIdRange } from './freshStepIds';
 import type { MergePhase2Kind } from './mergePhase2Kind';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
@@ -465,6 +466,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
+      if (dropsCarriedStructureMember(ctx, d)) { say(d, true); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
@@ -835,7 +837,7 @@ export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap
  * er gaan geen bronregels letterlijk terug. De werkelijke uitvoercontrole beslist daarna.
  */
 export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readonly OutLine[],
-  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0))): readonly OutLine[] {
+  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0)), gap?: StepIdRange): readonly OutLine[] {
   const { index, cls, fixed } = input;
   const ids = new Map<number, number>();
   const guids = new Map<number, string>();
@@ -852,9 +854,9 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   }
   // Alleen nieuwe/ongepaarde regels krijgen een nieuw nummer. Geen daarvan raakt een bron-id;
   // ook niet wanneer de kale writer dat nummer toevallig al voor een ander stuk gebruikte.
-  let next = 0;
-  for (let s = 0; s < index.count; s++) if (index.isEntity(s)) next = Math.max(next, Number(index.id(s)));
-  for (const line of lines) next = Math.max(next, line.id);
+  let highest = 0;
+  for (let s = 0; s < index.count; s++) if (index.isEntity(s)) highest = Math.max(highest, Number(index.id(s)));
+  let next = nextFreshId(freshRange(gap, highest + 1), lines.map(line => line.id)) - 1;
   for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : ++next);
   const remap = (id: number) => ids.get(id) ?? id;
   let changed = false;
@@ -1132,16 +1134,27 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
-  const sameMembers = (s: number, a: string, b: string): boolean => {
+  const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
     const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
-    let j = 0;
-    for (const x of xs) {
-      while (j < ys.length && !same(s, x, ys[j], false)) j++;
-      if (j === ys.length) return false;
-      hit.add(j);
-      j++;
+    if (unordered) {
+      const at = new Map<number, number>();
+      ys.forEach((y, k) => { if (!at.has(refOf(y))) at.set(refOf(y), k); });
+      for (const x of xs) {
+        const ref = x.trim();
+        const k = ref.startsWith('#') ? allowed(index.chunkOf(ref.slice(1))).map(o => at.get(o)).find(c => c !== undefined && !hit.has(c)) : undefined;
+        if (k === undefined) return false;
+        hit.add(k);
+      }
+    } else {
+      let j = 0;
+      for (const x of xs) {
+        while (j < ys.length && !same(s, x, ys[j], false)) j++;
+        if (j === ys.length) return false;
+        hit.add(j);
+        j++;
+      }
     }
     if (xs.length === 0) return a === b;
     if (ys.length === xs.length) return true;
@@ -1150,7 +1163,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     return ys.every((y, k) => {
       if (hit.has(k)) return true;
       const line = out.get(refOf(y));
-      return !!line && !names.has(outDecode(line.args[0] ?? ''));
+      return !!line && !names.has(outDecode(line.args[unordered ? 2 : 0] ?? ''));
     });
   };
 
@@ -1203,6 +1216,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
         : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(at, bt)
@@ -2697,9 +2711,27 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   return undefined;
 }
 
+function dropsCarriedStructureMember(ctx: O1Context, d: LossDiff): boolean {
+  const { index, domain, pristine } = ctx.input;
+  if (d.whole !== undefined ? d.whole !== 'ontbreekt' : d.arg !== 2) return false;
+  if (index.type(d.chunk) !== 'IFCPROPERTYSINGLEVALUE' || index.name(d.chunk) !== PROP.StructureMeta.structure
+    || psetNameOf(index, d.chunk) !== PSET.StructureMeta) return false;
+  if (!(domain.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
+    && value.name === PROP.StructureMeta.structure))) return false;
+  const sourceBody = structureBody(index.argTokens(d.chunk)?.[2] ?? '');
+  const before = sourceBody === undefined ? undefined : stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  if (!before) return false;
+  const outBody = d.whole === undefined ? structureBody(d.out) : undefined;
+  const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
+  const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
+  return before.some(member => STRUCTURE_KEYS.has(member.key) && !ctx.changed.keys.has(member.key)
+    && (!member.readable || readsLiterally(member, planning[member.key])) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
+}
+
+const structureBody = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];
+
 function keepsUnchangedStructureMembers(changed: ReadonlySet<string>, source: string, out: string): boolean {
-  const body = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];
-  const sourceBody = body(source), outBody = body(out);
+  const sourceBody = structureBody(source), outBody = structureBody(out);
   if (sourceBody === undefined || outBody === undefined) return false;
   const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
   const after = stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody);

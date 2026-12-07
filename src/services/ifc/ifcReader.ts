@@ -39,6 +39,7 @@ import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './ste
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from './stepJsonMembers';
+import { pushAll } from '@/utils/pushAll';
 import { holdsOneValidDataSection, stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -539,7 +540,7 @@ function collectTaskGlobalIds(
   tasksPerGlobalId?.forEach(tasks => {
     if (tasks.length < 2) return;
     tasks.sort((a, b) => Number(a.stepId) - Number(b.stepId));
-    (conflicts ??= []).push(...tasks.slice(1));
+    pushAll(conflicts ??= [], tasks.slice(1));
   });
   return conflicts?.sort((a, b) => Number(a.stepId) - Number(b.stepId));
 }
@@ -3680,15 +3681,15 @@ function baselineTreeOutsideLive(
       const relating = parseRef(e.args[4] || '');
       if (!relating) continue;
       const related = parseRefs(e.args[5] || '');
-      if (baselineSchedIds.has(relating)) baselineRoots.push(...related);
-      else if (liveSchedIds.has(relating)) liveRoots.push(...related);
+      if (baselineSchedIds.has(relating)) pushAll(baselineRoots, related);
+      else if (liveSchedIds.has(relating)) pushAll(liveRoots, related);
       else nestedUnder.set(relating, [...(nestedUnder.get(relating) ?? []), ...related]);
     } else if (e.type === 'IFCRELASSIGNSTOCONTROL') {
       const control = parseRef(e.args[6] || '');
       if (!control) continue;
       const related = parseRefs(e.args[4] || '');
-      if (baselineSchedIds.has(control)) baselineRoots.push(...related);
-      else if (liveSchedIds.has(control)) liveRoots.push(...related);
+      if (baselineSchedIds.has(control)) pushAll(baselineRoots, related);
+      else if (liveSchedIds.has(control)) pushAll(liveRoots, related);
     }
   }
   const tree = (roots: string[]): Set<string> => {
@@ -3698,7 +3699,7 @@ function baselineTreeOutsideLive(
       const id = todo.pop()!;
       if (seen.has(id)) continue;
       seen.add(id);
-      todo.push(...(nestedUnder.get(id) ?? []));
+      pushAll(todo, nestedUnder.get(id) ?? []);
     }
     return seen;
   };

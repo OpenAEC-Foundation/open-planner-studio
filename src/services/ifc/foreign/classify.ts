@@ -23,6 +23,7 @@ import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidenc
 import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
+import { pushAll } from '@/utils/pushAll';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
 
@@ -96,12 +97,6 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set(OWN_TEMPLATE_NAMES);
 const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
 
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
-/** Zet alle elementen van `src` achter `dst`. Geen `dst.push(...src)`: dat loopt bij een brede relatie (130.000 leden en
- *  meer) vast op de grens van de call stack (`RangeError`; review van #863, Sol en Terra). */
-function pushAll(dst: number[], src: readonly number[]): void {
-  for (let k = 0; k < src.length; k++) dst.push(src[k]);
-}
-
 function targetsAt(index: StepIndex, i: number, arg: number): number[] {
   const out: number[] = [];
   for (let k = index.outStart(i); k < index.outEnd(i); k++) if (index.outArg(k) === arg) out.push(index.outTarget(k));
@@ -343,8 +338,8 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
   }
   const codesFromTemplates = codeTypes.length === 0 && (fieldNames.length === 0 || unreadable.has('activityCodeTypes'));
   const fieldsFromTemplates = fieldNames.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
-  if (codesFromTemplates) codeTypes.push(...fromTemplates().codeTypes);
-  if (fieldsFromTemplates) fieldNames.push(...fromTemplates().fieldNames);
+  if (codesFromTemplates) pushAll(codeTypes, fromTemplates().codeTypes);
+  if (fieldsFromTemplates) pushAll(fieldNames, fromTemplates().fieldNames);
   return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 

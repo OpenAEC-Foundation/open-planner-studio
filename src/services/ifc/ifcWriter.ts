@@ -30,7 +30,7 @@ import {
 } from './ifcConstants';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
+import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -955,7 +955,7 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
       continue;
     }
     out.push(member.raw);
-    if (!member.readable && STRUCTURE_KEYS.has(member.key)) unreadableKept = true;
+    if (STRUCTURE_KEYS.has(member.key) && (!member.readable || readsLiterally(member, before[member.key]))) unreadableKept = true;
   }
   if (!unreadableKept) return { kind: 'replaced' };
   for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
