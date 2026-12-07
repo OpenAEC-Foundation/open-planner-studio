@@ -8,7 +8,9 @@ import { TASK_FIELDS, TASK_KEYS_CARRIED, TASK_SHARED_FIELDS, TASK_TIME_KEYS_CARR
 import { SEQUENCE_FIELDS, SEQUENCE_KEYS_CARRIED, SEQUENCE_SHARED_FIELDS } from './fields/sequenceFields';
 import { RESOURCE_FIELDS, RESOURCE_KEYS_CARRIED, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
 import { ASSIGNMENT_FIELDS, ASSIGNMENT_KEYS_CARRIED, ASSIGNMENT_SHARED_FIELDS } from './fields/assignmentFields';
-import { BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELINE_TASK_KEYS_CARRIED } from './fields/baselineFields';
+import {
+  BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELINE_TASK_KEYS_CARRIED, BASELINE_VALUE_1_0,
+} from './fields/baselineFields';
 
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
@@ -104,20 +106,23 @@ export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
 
+export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings'];
+
 const MODEL_KEYS = {
   project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, resourceCalendars: true,
   activityCodeTypes: true, customFieldDefs: true, customTaskTypes: true, baselines: true, activeBaselineId: true,
   comparedBaselineIds: true, libraryPool: true, timeModel: true, milestonesAtDayEnd: true, sourceScheduleNotes: true,
   recordedFields: true, recordedTimes: true, recordedTimesOrigin: true, importPristine: true, ifcGlobalIds: true,
-  baselineOrphanGuids: true, ifcLiteralCalendarIds: true, recordedSourceFormat: true, suggestedProfileId: true, xer: true,
-  xerOrigin: true, xerSourceArchive: true, ifcSource: true, ifcLegacySchemaLoss: true, recoveryForeignSource: true,
+  baselineOrphanGuids: true, baselineRawOrphanTaskGuids: true, ifcLiteralCalendarIds: true, recordedSourceFormat: true, suggestedProfileId: true, xer: true,
+  xerOrigin: true, xerSourceArchive: true, ifcSource: true, pendingIfcSource: true, ifcLegacySchemaLoss: true, ifcUnreadableJson: true, ifcTextReadings: true, recoveryForeignSource: true,
   xerSourceProjectId: true, xerArchiveIssue: true, xerMissingPlannedStarts: true, p6xmlReport: true, msProjectReport: true,
   minuteModelPending: true, withheldTaskTimeFields: true, xerSourceArchiveStorage: true,
+  ifcPlanningRepairs: true,
 } as const satisfies Record<ModelKey, true>;
 
 export const ALL_MODEL_KEYS = Object.keys(MODEL_KEYS) as ModelKey[];
 
-const CARRIED_MODEL_KEYS = new Set<ModelKey>([...NODES.flatMap(node => node.modelKeys), ...PATH_MODEL_KEYS, ...LOAD_BOUNDARY_MODEL_KEYS]);
+const CARRIED_MODEL_KEYS = new Set<ModelKey>([...NODES.flatMap(node => node.modelKeys), ...PATH_MODEL_KEYS, ...LOAD_BOUNDARY_MODEL_KEYS, ...OPEN_NOTICE_MODEL_KEYS]);
 
 export const STEP_WRITER_INPUT_NOT_CARRIED: readonly ModelKey[] = ALL_MODEL_KEYS.filter(key => !CARRIED_MODEL_KEYS.has(key));
 
@@ -139,11 +144,22 @@ export function isOwnAttributeName(name: string): name is IfcxAttributeName {
   return OWN_ATTRIBUTE_VALUES.has(name as IfcxAttributeName);
 }
 
-export function ownSchemas(used: ReadonlySet<string>, canadianGeneration: boolean): Record<string, { value: Record<string, unknown> }> {
+export interface SchemaChoice {
+  readonly canadianGeneration: boolean;
+  readonly baselineCosts: boolean;
+}
+
+function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: SchemaChoice): IfcxValue {
+  if (name === ATTRIBUTE.opsCalendar && !choice.canadianGeneration) return CALENDAR_VALUE_1_0;
+  if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;
+  return value;
+}
+
+export function ownSchemas(used: ReadonlySet<string>, choice: SchemaChoice): Record<string, { value: Record<string, unknown> }> {
   const schemas: Record<string, { value: Record<string, unknown> }> = {};
   for (const [name, value] of OWN_ATTRIBUTE_VALUES) {
     if (!used.has(name)) continue;
-    const definition = name === ATTRIBUTE.opsCalendar && !canadianGeneration ? CALENDAR_VALUE_1_0 : value;
+    const definition = definitionFor(name, value, choice);
     schemas[name] = { value: ifc5ValueDescription(definition) };
   }
   return schemas;

@@ -86,7 +86,7 @@ export const PROP = {
     'InternalProjectId', 'wbsAutoNumber', 'DefaultTaskDurationUnit', 'DefaultWorkRule', 'StatusDate', 'ProgressMode',
     'ProjectStartDate', 'ProjectEndDate', 'CreatedAt', 'ModifiedAt', 'CompanyId', 'CompanyName', 'IfcSchemaConfirmed',
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
-    'ProjectName', 'ProjectDescription', 'Author', 'Organization',
+    'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings',
   ),
   StructureMeta: propNames('structure'),
   TaskTypes: propNames('TaskTypes'),
@@ -109,11 +109,33 @@ export const PROP = {
   Calendar: propNames(
     'LiteralTimes', 'RuleSetId', 'Region', 'BreakChoice', 'GeneratedFromYear', 'GeneratedToYear', 'LibraryOrigin',
     'HoursPerDay', 'WorkStartHour', 'WorkEndHour', 'SimpleBreakStart', 'SimpleBreakDuration', 'IsHourCalendar',
-    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
+    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'LegacyWorkTimeIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
   ),
   Library: propNames('pool'),
   Project: propNames('TimeModel'),
 } as const satisfies { readonly [K in keyof typeof PSET]: Readonly<Record<string, string>> };
+
+export const OPS_JSON_PROPS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([
+  [PSET.ExternalLink, new Set([PROP.ExternalLink.Links])],
+  [PSET.TaskNotes, new Set([PROP.TaskNotes.Notes])],
+  [PSET.Analysis, new Set([EXACT_FLOAT_PROP])],
+  [PSET.Splits, new Set([PROP.Splits.Splits])],
+  [PSET.DurationWalks, new Set([PROP.DurationWalks.DurationWalks])],
+  [PSET.Contours, new Set([PROP.Contours.Contours])],
+  [PSET.WorkRule, new Set([DAY_MEASURE_DURATIONS_PROP, EXACT_MINUTES_PROP])],
+  [PSET.StructureMeta, new Set([PROP.StructureMeta.structure])],
+  [PSET.TaskTypes, new Set([PROP.TaskTypes.TaskTypes])],
+  [PSET.Resource, new Set([PROP.Resource.LibraryOrigin])],
+  [PSET.Timephased, new Set([PROP.Timephased.Windows])],
+  [PSET.Baselines, new Set([PROP.Baselines.Baselines, PROP.Baselines.ComparedBaselineIds, PROP.Baselines.TaskGuids])],
+  [PSET.SchedulingOptions, new Set([PROP.SchedulingOptions.SchedulingOptions])],
+  [PSET.SchedulingProfile, new Set([PROP.SchedulingProfile.SchedulingProfile])],
+  [PSET.Sequences, new Set([PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids, DAY_MEASURE_LAGS_PROP, EXACT_MINUTE_LAGS_PROP])],
+  [PSET.Calendar, new Set([
+    PROP.Calendar.LibraryOrigin, PROP.Calendar.WorkingExceptionKeysV1, PROP.Calendar.WorkingExceptionIds, PROP.Calendar.P6NonWorkPenaltyDates,
+  ])],
+  [PSET.Library, new Set([PROP.Library.pool])],
+]);
 
 export const XER_ARCHIVE_CHUNK = { bytes: 'ByteChunk', diagnostics: 'DiagnosticsChunk' } as const;
 export type XerArchiveChunkPrefix = typeof XER_ARCHIVE_CHUNK[keyof typeof XER_ARCHIVE_CHUNK];
@@ -163,7 +185,6 @@ export function readIfcDate(rawArg: string, value: string, legacy: (v: string) =
 }
 
 export const OPS_APP_VERSION = '0.2';
-export const OPS_LEGACY_LITERAL_APP_VERSION = '0.1';
 
 const STEP_PLAIN = /^[\x20-\x26\x28-\x5B\x5D-\x7E]*$/;
 const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');

@@ -16,6 +16,9 @@ import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyProjectPatch } from '../projectPatch';
+import { sourceScanPending } from '../documentSource';
+import { replaceBaselines, replaceCalendarAt, replaceResources, replaceTasks } from '../collectionFields';
+import { clearLibraryBoundarySignals } from '../documentActivation';
 import { applyIfcSchemaChoice, splitIfcSchemaPatch } from '../ifcSchemaChoice';
 import { markDocumentUnsaved } from '../documentEdited';
 import {
@@ -102,6 +105,7 @@ export interface ProjectSlice {
   xerArchiveIssue: XerArchiveIssue | null;
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
+  ifcUnreadableJson: import('../documentContract').DocumentPayload['ifcUnreadableJson'];
   setProject: (project: Partial<Project>) => void;
   setIfcSchema: (schema: IfcSchemaId) => boolean;
   setWbsAutoNumber: (on: boolean) => void;
@@ -159,11 +163,12 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   xerArchiveIssue: null,
   ifcGlobalIds: null,
   ifcLiteralCalendarIds: null,
+  ifcUnreadableJson: null,
 
   setIfcSchema: (schema) => {
     let changed = false;
     set((s) => {
-      changed = applyIfcSchemaChoice(s.project, schema, s.ifcSource);
+      changed = !sourceScanPending(s) && applyIfcSchemaChoice(s.project, schema, s.ifcSource);
       if (changed) markDocumentUnsaved(s);
     });
     return changed;
@@ -174,13 +179,12 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     if (schema) get().setIfcSchema(schema);
     let clampedAnchors = 0;
     let measureChanged = false;
-    set((s) => {
-      if (!projectChanges(s.project, updates)) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!projectChanges(s.project, updates)) return false;
       const outcome = applyProjectPatch(s, updates);
       clampedAnchors = outcome.clampedAnchors;
       measureChanged = outcome.measureChangedTaskIds.length > 0;
-      runtime.finishMutation(s, { stale: 'startDate' in updates || measureChanged });
+      return { stale: 'startDate' in updates || measureChanged };
     });
     if (measureChanged) {
       get().recomputeResourceLoad();
@@ -199,31 +203,26 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   },
 
   setWbsAutoNumber: (on) =>
-    set((s) => {
-      if (!!s.project.wbsAutoNumber === on) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!!s.project.wbsAutoNumber === on) return false;
       s.project.wbsAutoNumber = on;
       if (on) applyWbsNumbering(s.tasks);
-      runtime.finishMutation(s);
     }),
 
   setCalendar: (calendar) =>
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.calendars.findIndex((c) => c.id === calendar.id);
-      if (sameValue(s.calendar, calendar) && (idx < 0 || sameValue(s.calendars[idx], calendar))) return;
-      runtime.beginUndoable(s);
+      if (sameValue(s.calendar, calendar) && (idx < 0 || sameValue(s.calendars[idx], calendar))) return false;
       s.calendar = calendar;
-      if (idx >= 0) s.calendars[idx] = calendar;
-      runtime.finishMutation(s, { stale: true });
-    }),
+      if (idx >= 0) replaceCalendarAt(s, idx, calendar);
+    }, { stale: true }),
 
   setProjectCalendar: (id) => {
     let changed = 0;
     let lost = 0;
-    set((s) => {
-      if (!s.calendars.some((c) => c.id === id)) return;
-      if (s.project.calendarId === id) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.calendars.some((c) => c.id === id)) return false;
+      if (s.project.calendarId === id) return false;
       const byTask = assignmentsByTask(s.assignments);
       const affected = tasksFollowingProjectCalendar(s).map((task) => ({ task, before: captureCalendarChange(task, byTask.get(task.id) ?? [], s) }));
       s.project.calendarId = id;
@@ -233,8 +232,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         if (settled.durationChanged) changed++;
         if (settled.timephasedLost) lost++;
       }
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (changed > 0) notifyWorkRuleDurationsChanged(get().notify, changed);
     if (lost > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lost);
   },
@@ -245,40 +243,34 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     }),
 
   setStatusDate: (date) =>
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const next = date || undefined;
-      if (s.project.statusDate === next) return;
-      runtime.beginUndoable(s, { coalesceKey: 'project.statusDate' });
+      if (s.project.statusDate === next) return false;
       if (next) s.project.statusDate = next;
       else delete s.project.statusDate;
       s.project.modifiedAt = new Date().toISOString();
-      runtime.finishMutation(s, { stale: true });
-    }),
+    }, { coalesceKey: 'project.statusDate', stale: true }),
 
   setProgressMode: (mode) =>
-    set((s) => {
-      if (s.project.progressMode === mode) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (s.project.progressMode === mode) return false;
       s.project.progressMode = mode;
       s.project.modifiedAt = new Date().toISOString();
-      runtime.finishMutation(s, { stale: true });
-    }),
+    }, { stale: true }),
 
   moveProject: (newStartDate, opts) => {
     let out: MoveProjectResult = { moved: false, deltaDays: 0, taskCount: 0 };
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const delta = computeMoveDelta(s.project.startDate, newStartDate);
-      if (!Number.isFinite(delta) || delta === 0) return;
-      runtime.beginUndoable(s);
+      if (!Number.isFinite(delta) || delta === 0) return false;
       s.project = shiftProjectDates(s.project, delta);
       s.project.startDate = newStartDate;
       s.project.modifiedAt = new Date().toISOString();
-      s.tasks = s.tasks.map((t) => shiftTask(t, delta));
-      s.resources = s.resources.map((r) => shiftResource(r, delta));
-      if (opts?.shiftBaselines) s.baselines = s.baselines.map((b) => shiftBaseline(b, delta));
-      runtime.finishMutation(s, { stale: true });
+      replaceTasks(s, s.tasks.map((t) => shiftTask(t, delta)));
+      replaceResources(s, s.resources.map((r) => shiftResource(r, delta)));
+      if (opts?.shiftBaselines) replaceBaselines(s, s.baselines.map((b) => shiftBaseline(b, delta)));
       out = { moved: true, deltaDays: delta, taskCount: s.tasks.length };
-    });
+    }, { stale: true });
     if (out.moved) {
       get().runCPM({ withinEvent: true });
       get().requestFitToProject();
@@ -363,8 +355,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
       replaceDocumentContent(s, s.activeDocumentId);
       hydratePayload(s, freshPayload());
-      s.ui.showLibraryLinkDialog = false;
-      s.ui.libraryRefreshNotice = null;
+      clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
     });
@@ -422,8 +413,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       payload.isDirty = opts.phaseNames.length > 0;
       payload.view.viewStartDate = proj.startDate;
       hydratePayload(s, payload);
-      s.ui.showLibraryLinkDialog = false;
-      s.ui.libraryRefreshNotice = null;
+      clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
     });

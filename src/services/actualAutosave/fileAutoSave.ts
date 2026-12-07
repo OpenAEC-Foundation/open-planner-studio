@@ -14,27 +14,32 @@ import { rememberLiteralCalendarsWritten } from '@/state/savedLiteralCalendars';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
 import { buildWriteIFCInput, sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '@/state/documentSaveState';
-import { computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute } from '@/state/prepareIfcOutput';
+import {
+  computeForDocument, computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput,
+  type IfcOutputCompute,
+} from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, outputFormat } from '@/state/ifcxGuard';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 import {
-  canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRef, saveTargetRef, saveToRefWithoutPrompt, sourceTargetContent,
+  canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRefSync, saveTargetRef, saveToRefWithoutPrompt, sourceTargetContent,
   writeTargetReaders, type FileRef,
 } from '@/services/fileAccess';
 import {
   isManualProjectFileWriteQueued, runAutoSaveTickWrite, runYieldingProjectFileWrite, trackAutoSaveWithQuestion, type YieldingTurn,
 } from '@/services/fileAccess/writeCoordinator';
 import { pendingReplaceFor, tauriReplaceRecords } from '@/services/fileAccess/replaceRecords';
+import { fingerprintPlaced, type StampOut } from '@/services/fileAccess/fileStamps';
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
-import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
+import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
-import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { sourceScanPending } from '@/state/documentSource';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename } from '@/utils/filePath';
 import { isBlockedByDialog } from '@/state/dialogStack';
@@ -106,7 +111,7 @@ export function createFileAutoSaveController(deps: {
       if (decision.refusal && !decision.foreignChangesApproved) continue;
       const payload = id === state.activeDocumentId ? state : entry.payload;
       const ref = payload && saveTargetRef(payload);
-      if (!ref || !sameFileRef(decision.ref, ref) || decision.content !== (entry.content ?? 0)) targetDecisions.delete(id);
+      if (!ref || !sameFileRefSync(decision.ref, ref) || decision.content !== (entry.content ?? 0)) targetDecisions.delete(id);
     }
     // Met de flag uit (en niets meer bij te houden) geen werk per wijziging: de app doet wat hij vóór stap 8 deed.
     if (tracked.size === 0 && !ifcForeignContentEnabled(state.ui.featureFlags)) return;
@@ -135,7 +140,7 @@ export function createFileAutoSaveController(deps: {
   const targetDecisions = new Map<string, AutoSaveTargetDecision>();
   const decisionFor = (document: DocumentContentRef, ref: FileRef): AutoSaveTargetDecision => {
     const previous = targetDecisions.get(document.id);
-    if (previous && previous.content === document.content && sameFileRef(previous.ref, ref)) return previous;
+    if (previous && previous.content === document.content && sameFileRefSync(previous.ref, ref)) return previous;
     const decision = { ref, content: document.content, foreignChangesApproved: false };
     targetDecisions.set(document.id, decision);
     return decision;
@@ -171,6 +176,7 @@ export function createFileAutoSaveController(deps: {
   const writeModel = async (candidate: ActualAutoSaveCandidate): Promise<ActualAutoSaveWrite> => {
     let started = false;
     let outcome: ActualAutoSaveWrite | undefined;
+    let staged: PreparedIfcWrite | undefined;
     try {
       const step = await runYieldingProjectFileWrite<ModelRound>(async turn => {
         // Fixronde 2 van de review van #1033: het ritme geldt op het moment van de beurt, niet alleen bij het kiezen. Typte de
@@ -181,16 +187,17 @@ export function createFileAutoSaveController(deps: {
         // ze op haar beurt wachtte, dan telt dat ook als geweken (opnieuw na de volgende rustperiode).
         rhythm.roundStarted(candidate.id);
         started = true;
-        return turn.yielded.aborted ? 'yielded' : modelRound(candidate, turn);
+        return turn.yielded.aborted ? 'yielded' : modelRound(candidate, turn, prepared => { staged = prepared; });
       }, () => 'refused');
       outcome = typeof step === 'object' ? await step.afterQuestion : step;
       return outcome;
     } finally {
+      if (staged) deps.compute?.finishRename?.(candidate.id, undefined, staged.source);
       if (started) rhythm.roundEnded(candidate.id, outcome === true ? 'written' : outcome === 'yielded' ? 'yielded' : 'other');
     }
   };
 
-  const modelRound = async (candidate: ActualAutoSaveCandidate, turn: YieldingTurn): Promise<ModelRound> => {
+  const modelRound = async (candidate: ActualAutoSaveCandidate, turn: YieldingTurn, stage: (prepared: PreparedIfcWrite) => void): Promise<ModelRound> => {
     const { yielded } = turn;
     const current = payloadOf(candidate.id);
     if (!current) return false;
@@ -208,7 +215,7 @@ export function createFileAutoSaveController(deps: {
       const now = payloadOf(candidate.id);
       if (changed() || !now) return 'stale';
       const target = saveTargetRef(now);
-      if (!target || !sameFileRef(target, ref)) return 'stale';
+      if (!target || !sameFileRefSync(target, ref)) return 'stale';
       if (!modelDocument(getState(), now)) return 'refused';
       const reason = await refusedWriteTarget(getState(), ref, targetDeps, { documentId: candidate.id, source });
       if (reason) {
@@ -234,14 +241,15 @@ export function createFileAutoSaveController(deps: {
     let output: IfcOutput;
     try {
       output = await prepareIfcOutput({ ...current, ui: getState().ui }, buildWriteIFCInput(current, 'merge'), undefined,
-        job => compute(job, yielded));
+        job => compute(job.kind === 'merge' ? { ...job, keepRenameCandidate: true } : job, yielded, candidate.id));
     } catch (error) {
       // Geweken tijdens het rekenen: de worker stopte op ons verzoek. Geen fout en geen melding.
       if (yielded.aborted) return 'yielded';
       throw error;
     }
-    if (yielded.aborted) return 'yielded';
     const { prepared } = output;
+    if (prepared) stage(prepared);
+    if (yielded.aborted) return 'yielded';
     if (!prepared) return 'refused';
     const after = await guard();
     if (after) return after;
@@ -329,7 +337,7 @@ export function createFileAutoSaveController(deps: {
         const live = payloadOf(candidate.id);
         const target = live && saveTargetRef(live);
         return targetDecisions.get(candidate.id) !== decision || changed() || !live || !target
-          || !sameFileRef(target, ref) || !sameIFCSource(current, live)
+          || !sameFileRefSync(target, ref) || !sameIFCSource(current, live)
           || !deps.enabled() || !live.isDirty || !takesPart(candidate.id, live) || !modelDocument(getState(), live);
       };
       return runYieldingProjectFileWrite<ActualAutoSaveWrite>(async nextTurn => {
@@ -351,7 +359,7 @@ export function createFileAutoSaveController(deps: {
   const settleRefusal = (id: string, payload: DocumentPayload, ref: FileRef | null) => {
     const decision = targetDecisions.get(id);
     const refused = decision?.refusal;
-    if (refused && (!payload.isDirty || !ref || !sameFileRef(decision.ref, ref) || payload.ifcSource !== refused.source
+    if (refused && (!payload.isDirty || !ref || !sameFileRefSync(decision.ref, ref) || payload.ifcSource !== refused.source
       || (refused.known !== null && guardedKnownTarget({ featureFlags: getState().ui.featureFlags, format: payload.fileFormat, known: payload.knownTargetFingerprint }, ref) !== refused.known))) {
       delete decision.refusal;
       if (!decision.foreignChangesApproved) targetDecisions.delete(id);
@@ -451,6 +459,7 @@ export function createFileAutoSaveController(deps: {
       // dus OPNIEUW onder de exclusieve lock, vóór het voorbereiden.
       const current = getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
       if (!current) return false;
+      if (sourceScanPending(getState(), candidate.id)) return 'stale';
       // Fixronde 4 van de review van #1033: een tik die achter een modelronde wachtte, toetst bij zijn beurt of zijn document
       // nog meedoet (dezelfde toets als bij de keuze), nog gewijzigd is en nog hetzelfde doel heeft. Zette de planner
       // Automatisch opslaan intussen uit, dan schrijft hij niets en meldt hij niets. Fixronde 5: synchroon, zonder wachten
@@ -458,7 +467,7 @@ export function createFileAutoSaveController(deps: {
       const target = autoSaveRef(current);
       const start = candidate.start ?? knownTargetOf(candidate.id);
       if (!deps.enabled() || !current.isDirty || !plainTakesPart(candidate.id, current, start.featureFlags)
-        || !target || !sameFileRef(target, candidate.ref!)) return 'refused';
+        || !target || !sameFileRefSync(target, candidate.ref!)) return 'refused';
       const document = { id: candidate.id, content: candidate.content };
       if (!sameDocumentContent(getState(), document)) return 'stale';
       if (candidate.source.ifcSource !== current.ifcSource || !sameIFCSource(candidate.source, current)) return 'stale';
@@ -470,7 +479,8 @@ export function createFileAutoSaveController(deps: {
       const at = { getOpenDocumentPayloads: () => getState().getOpenDocumentPayloads(), ui };
       const ownVersion = guardedKnownTarget(start, candidate.ref!);
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
-      const output = await prepareDocumentWrite({ ...current, ui }, buildWriteIFCInput(current, 'merge'), format, deps.compute).catch((error: unknown) => {
+      const output = await prepareDocumentWrite({ ...current, ui }, buildWriteIFCInput(current, 'merge'), format,
+        computeForDocument(deps.compute, candidate.id)).catch((error: unknown) => {
         if (error instanceof IfcxWriteRefusedError) ifcxRefusedSource.set(candidate.id, current);
         throw error;
       });
@@ -478,47 +488,70 @@ export function createFileAutoSaveController(deps: {
       // #804 fixronde 2: dezelfde doelcontrole als Opslaan, onder dezelfde lock. Fixronde 1 van #1027 (review Sol): ná het
       // rekenen, vlak vóór het schrijven, zoals Ctrl+S: een gebouwmodel dat tijdens het rekenen op het doel verscheen,
       // wordt niet overschreven. Eén doelscan; daarna beslist alleen nog de synchrone inhoudscontrole hieronder.
-      const ownWritten = writtenKnownTarget(start, candidate.ref!);
+      const ownVerified = verifiedKnownTarget(start, candidate.ref!, current.ifcSource);
       const bomData = ownBomVersion ? withUtf8Bom(output.bytes ?? output.content) : null;
-      const bomHashing = bomData && output.sha256 !== undefined ? writtenFingerprint(ui.featureFlags, format, output, bomData) : null;
+      const bomHashing = bomData && output.bytes !== undefined ? writtenFingerprint(ui.featureFlags, format, output, bomData)?.() ?? null : null;
       const writeDeps: WriteTargetDeps = {
         ...targetDeps, ...(format === 'ifcx' ? { writesIfcx: true, classifyIfcx: deps.classifyIfcx, knownVersion: !!ownVersion } : {}),
         ...(ownBomVersion ? { ownBomVersion } : {}),
       };
-      let reason = ownWritten ? contentLeftToKnownTarget(await refusedTargetIdentity(at, candidate.ref!, writeDeps))
+      let reason = ownVerified ? contentLeftToKnownTarget(await refusedTargetIdentity(at, candidate.ref!, writeDeps))
         : await refusedWriteTarget(at, candidate.ref!, writeDeps);
-      const stable = !reason && !!ownWritten && await stillWrittenKnownTarget(ownWritten, candidate.ref!);
-      if (!reason && ownWritten && !stable) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
-      if (reason) {
-        refuseTarget(candidate.id, candidate.ref!, current.ifcSource, null);
-        if (!targetNotified.has(candidate.id)) {
-          targetNotified.add(candidate.id);
-          getState().notify(reason === 'unreadable-target'
-            ? IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE : IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE);
+      let stable = false;
+      const settling = !reason && ownVerified && candidate.ref!.kind !== 'site'
+        ? stillWrittenKnownTarget(ownVerified, candidate.ref!).then(same => { stable = same; }, () => undefined) : null;
+      const refusedTarget = async (): Promise<boolean> => {
+        if (!reason && ownVerified) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
+        if (reason) {
+          refuseTarget(candidate.id, candidate.ref!, current.ifcSource, null);
+          if (!targetNotified.has(candidate.id)) {
+            targetNotified.add(candidate.id);
+            getState().notify(reason === 'unreadable-target'
+              ? IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE : IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE);
+          }
+          return true;
         }
-        return 'refused';
-      }
-      const known = stable ? null : guardedKnownTarget(start, candidate.ref!);
-      if (known && await changedKnownTarget(() => start, known, candidate.ref!)) {
-        stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, known);
-        return 'refused';
-      }
+        const known = guardedKnownTarget(start, candidate.ref!);
+        if (known && await changedKnownTarget(() => start, known, candidate.ref!)) {
+          stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, known);
+          return true;
+        }
+        return false;
+      };
+      if (!settling && (reason || guardedKnownTarget(start, candidate.ref!)) && await refusedTarget()) return 'refused';
       rememberLiteralCalendarsWritten(current, output.literalCalendarIds);
       // Knownbug 1896: de laatste controle, vlak vóór de hernoeming of `close()`: hoort de ronde nog bij deze inhoud?
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
-      const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
-      let written: Awaited<ReturnType<typeof saveToRefWithoutPrompt>>;
-      try {
-        written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, contentReplaced);
-      } catch (error) {
-        if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);
-        throw error;
+      const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(ui.featureFlags, format, output, bomData))
+        : writtenFingerprint(ui.featureFlags, format, output);
+      const place = async (pending: Promise<void> | null) => {
+        const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
+        let unsettled = false;
+        const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
+        try {
+          const written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, refuse, placed);
+          return { written, placed, unsettled };
+        } catch (error) {
+          if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);
+          throw error;
+        } finally {
+          if (pending) await pending;
+        }
+      };
+      let round = await place(settling);
+      if (round.unsettled) {
+        if (await refusedTarget()) return 'refused';
+        if (contentReplaced()) return 'stale';
+        round = await place(null);
       }
+      const { written, placed } = round;
       if (replaced) return 'stale';
       if (!written) return false;
+      const hashing = fingerprintLater?.() ?? null;
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+      fingerprintPlaced(fingerprint, placed);
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.
       getState().markAutoSaveVersionSaved(document, current, undefined, fingerprint);
       return true;

@@ -1,91 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '@/components/icons';
-import { Dialog, DialogHelpButton } from '@/components/common/Dialog';
+import { Dialog } from '@/components/common/Dialog';
 import type { ExternalLink } from '@/types/task';
 import { externalSourceSide, sourceAnchorDate } from '@/engine/externalLinks';
 import type { ExternalSourceRead } from '@/state/externalSource';
-import { formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { externalLagOf, formatExternalLagShort, parseExternalLagInput, sameExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import { isHourModeCalendar } from '@/types/calendar';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import { buildImportLabels } from '@/i18n/importLabels';
-import { EXTERNAL_LINKS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { isTauri } from '@/utils/platform';
 import { siteStorageAvailable, type SiteFileInfo } from '@/services/fileAccess/siteHost';
-import { rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
+import {
+  ExternalLinkDialogFooter,
+  ExternalLinkDialogHeader,
+  ExternalSourceSection,
+  ManualLinkForm,
+  RelationFields,
+  buildManualExternalLinkSubmission,
+  externalAnchorInputValue,
+  externalLinkDialogDocumentIsCurrent,
+  type Direction,
+  type PickedSourceFile,
+  type RelType,
+} from './externalLink';
 
-type Direction = ExternalLink['direction'];
-type RelType = ExternalLink['relType'];
-
-/** Waarde voor native date/datetime-local zonder een bestaande canonieke ankerwaarde te muteren. */
-export function externalAnchorInputValue(value: string, hourMode: boolean): string {
-  if (!value) return '';
-  if (!hourMode) return value.slice(0, 10);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T00:00`;
-  const minute = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/.exec(value);
-  return minute?.[1] ?? value;
-}
-
-/** Een open dialoog mag nooit naar een ander document schrijven, ook niet als beide documenten
- * toevallig dezelfde taak-id bevatten. */
-export function externalLinkDialogDocumentIsCurrent(
-  openedDocumentId: string,
-  currentDocumentId: string,
-): boolean {
-  return openedDocumentId === currentDocumentId;
-}
-
-interface ManualExternalLinkSubmission {
-  existing?: ExternalLink;
-  direction: Direction;
-  relType: RelType;
-  lag: Pick<ExternalLink, 'lagDays' | 'lagMinutes'>;
-  projectId: string;
-  taskId: string;
-  taskName: string;
-  anchor: string;
-  anchorTouched: boolean;
-}
-
-/** Bouwt de handmatige submitwaarde zonder oude bronvelden stil door een nieuwe identiteit te mengen. */
-export function buildManualExternalLinkSubmission({
-  existing, direction, relType, lag, projectId, taskId, taskName, anchor, anchorTouched,
-}: ManualExternalLinkSubmission): Omit<ExternalLink, 'id'> {
-  const normalizedProjectId = projectId.trim();
-  const normalizedTaskId = taskId.trim();
-  const normalizedTaskName = taskName.trim();
-  const sameIdentity = existing?.sourceRef.projectId === normalizedProjectId
-    && existing.sourceRef.taskId === normalizedTaskId;
-  const sourceRef: ExternalLink['sourceRef'] = sameIdentity && existing
-    ? {
-        projectId: normalizedProjectId,
-        ...(existing.sourceRef.projectName ? { projectName: existing.sourceRef.projectName } : {}),
-        taskId: normalizedTaskId,
-        ...(normalizedTaskName ? { taskName: normalizedTaskName } : {}),
-        ...(existing.sourceRef.filePath ? { filePath: existing.sourceRef.filePath } : {}),
-        ...(existing.sourceRef.siteFileId ? { siteFileId: existing.sourceRef.siteFileId } : {}),
-      }
-    : {
-        projectId: normalizedProjectId,
-        taskId: normalizedTaskId,
-        ...(normalizedTaskName ? { taskName: normalizedTaskName } : {}),
-      };
-  // De herkomst (keuze 4) hoort bij het anker: blijft het anker uit de bron staan, dan blijft ook zijn
-  // herkomst. Vult de planner zelf een anker in, dan komt het niet meer uit een versie van de bron.
-  const keepProvenance = !!existing && sameIdentity && !anchorTouched;
-  return {
-    direction, relType, ...lag,
-    anchorDate: existing && !anchorTouched
-      ? (sameIdentity ? existing.anchorDate : '')
-      : anchor,
-    sourceRef,
-    sourceMissing: sameIdentity && existing ? existing.sourceMissing : true,
-    ...(keepProvenance && existing.sourceVersion !== undefined ? { sourceVersion: existing.sourceVersion } : {}),
-    ...(keepProvenance && existing.anchorReadAt !== undefined ? { anchorReadAt: existing.anchorReadAt } : {}),
-  };
-}
+export { buildManualExternalLinkSubmission, externalAnchorInputValue, externalLinkDialogDocumentIsCurrent };
 
 /**
  * Externe (cross-project) koppeling toevoegen. Twee routes in één dialoog:
@@ -149,9 +91,13 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
 
   const [direction, setDirection] = useState<Direction>(existing?.direction ?? 'predecessor');
   const [relType, setRelType] = useState<RelType>(existing?.relType ?? 'FS');
-  const [lag, setLag] = useState<string>(
-    existing ? formatExternalLagShort(existing, parseableHourSuffix(tCommon('duration.suffixHour'))) : '0d',
+  const lagShown = useLagShown();
+  const [initialLagText] = useState<string>(
+    () => (existing
+      ? formatExternalLagShort(existing, parseableHourSuffix(tCommon('duration.suffixHour')), lagShown.external(taskId))
+      : '0d'),
   );
+  const [lag, setLag] = useState<string>(initialLagText);
   const existingRecentPath = existing?.sourceRef.filePath
     && recent.some(file => file.path === existing.sourceRef.filePath);
   const [manual, setManual] = useState<boolean>(() => !existingRecentPath && !(siteMode && existing?.sourceRef.siteFileId));
@@ -169,7 +115,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const [readSource, setSource] = useState<ExternalSourceRead | null>(null);
   const [sourceTaskId, setSourceTaskId] = useState<string>('');
   // Een bestand dat de planner in de browser koos: al gelezen, zonder pad, met het handvat (Chromium).
-  const [picked, setPicked] = useState<{ source: ExternalSourceRead; handle: FileSystemFileHandle | null } | null>(null);
+  const [picked, setPicked] = useState<PickedSourceFile | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [chooseFailed, setChooseFailed] = useState(false);
   // Een project op de site (stap 1.9): het site-id en de gelezen bron.
@@ -193,7 +139,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
         return;
       }
       if (chosen.kind === 'file') {
-        setPicked({ source: chosen.source, handle: chosen.handle });
+        setPicked(chosen);
         setSourceTaskId(chosen.source.tasks.some(task => task.id === existing?.sourceRef.taskId)
           ? existing!.sourceRef.taskId
           : chosen.source.tasks[0]?.id ?? '');
@@ -227,6 +173,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     // Een andere keuze: de vorige bron geldt niet meer (review #859 ronde 1). Anders bleef *Koppeling toevoegen*
     // met de vorige bron, taak en het vorige anker beschikbaar zolang de nieuwe bron gelezen werd.
     setSource(null);
+    if (picked) { setLoading(false); return; }
     if (manual || !sourceFile) { setSourceTaskId(''); setLoading(false); return; }
     setLoading(true);
     void parseExternalSource(sourceFile, buildImportLabels(tCommon)).then((res) => {
@@ -241,7 +188,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [existing, manual, openedDocumentId, parseExternalSource, sourceFile, tCommon]);
+  }, [existing, manual, openedDocumentId, parseExternalSource, picked, sourceFile, tCommon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -281,7 +228,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   // start; voor een externe opvolger de laatst toelaatbare datum van de brontaak.
   const anchorPreview = srcTask ? sourceAnchorDate({ direction, relType }, srcTask, source ?? undefined) : manualAnchor;
 
-  const parsedLag = parseExternalLagInput(lag);
+  const parsedLag = existing && sameExternalLagInput(lag, initialLagText) ? externalLagOf(existing) : parseExternalLagInput(lag);
   const originalSide = existing ? externalSourceSide(existing.direction, existing.relType) : null;
   const sideChanged = originalSide !== null && originalSide !== externalSourceSide(direction, relType);
   const manualIdentityChanged = !!existing
@@ -331,7 +278,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       if (!existing || !updateExternalLink(taskId, linkId, link)) return false;
     } else addExternalLink(taskId, link);
     // Chromium: het handvat onder het project-id van de bron, voor later verversen en het vangnet.
-    if (!manual && picked?.handle) void rememberExternalSourceHandle(picked.source.projectId, picked.handle);
+    if (!manual && picked) void picked.rememberHandle();
     onClose();
     return true;
   };
@@ -343,22 +290,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[460px] max-h-[88vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-testid': 'external-link-dialog' }}
     >
-        {/* Kop */}
-        <div className="flex items-center justify-between px-4" style={{ minHeight: 44, borderBottom: '1px solid var(--theme-border)' }}>
-          <span className="ui-card-header flex items-center gap-2"><Icon id="planning.external-relation" size={14} />{t('externalLinks.dialogTitle')}</span>
-          <span className="flex items-center gap-1">
-          {/* ?-knop: altijd eerst Opslaan / Annuleren / Terug — een nieuwe koppeling bestaat pas na Opslaan. */}
-          <DialogHelpButton help={{ articleId: EXTERNAL_LINKS_HELP_ARTICLE_ID, confirmLeave: { onSave: submit } }} onClose={onClose} />
-          <button
-            onClick={onClose}
-            className="text-text-muted hover:text-text-primary"
-            aria-label={tCommon('close')}
-            title={tCommon('close')}
-          >
-            <Icon id="ui.close" size={16} />
-          </button>
-          </span>
-        </div>
+        <ExternalLinkDialogHeader onClose={onClose} submit={submit} />
 
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-small leading-4">
           {/* Bron vs handmatig */}
@@ -378,142 +310,58 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
           </div>
 
           {!manual && (
-            <>
-              {recent.length > 0 && (
-                <label className="flex flex-col gap-1">
-                  <span className="text-text-muted">{t('externalLinks.pickRecent')}</span>
-                  <select
-                    className="input"
-                    value={picked ? '' : sourceFile}
-                    onChange={(e) => { setPicked(null); setChooseFailed(false); setSourceFile(e.target.value); }}
-                  >
-                    <option value="">—</option>
-                    {recent.map((r) => <option key={r.id} value={r.path}>{r.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {siteMode && (
-                <label className="flex flex-col gap-1">
-                  <span className="text-text-muted">{t('externalLinks.siteProjectPick')}</span>
-                  <select
-                    className="input"
-                    value={siteFileId}
-                    onChange={(e) => setSiteFileId(e.target.value)}
-                    disabled={siteFiles === undefined}
-                    data-ops-external-site-source
-                  >
-                    <option value="">—</option>
-                    {siteOptions.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {siteMode && siteFiles === null && (
-                <span className="!text-small" style={{ color: 'var(--error)' }} role="alert">{t('externalLinks.siteListFailed')}</span>
-              )}
-              {siteMode && siteFiles !== undefined && siteFiles !== null && siteOptions.length === 0 && (
-                <span className="!text-small text-text-muted">{t('externalLinks.siteNoProjects')}</span>
-              )}
-              {siteReadFailed && (
-                <span className="!text-small" style={{ color: 'var(--error)' }} role="alert">{t('externalLinks.chooseSourceFailed')}</span>
-              )}
-              {canChooseFile && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    onClick={chooseFile}
-                    disabled={choosing}
-                    data-ops-external-source-choose
-                  >{t('externalLinks.chooseSourceFile')}</button>
-                  {picked && <span className="truncate" data-ops-external-source-chosen>{picked.source.fileName ?? picked.source.projectName}</span>}
-                </div>
-              )}
-              {chooseFailed && (
-                <span className="!text-small" style={{ color: 'var(--error)' }} role="alert">{t('externalLinks.chooseSourceFailed')}</span>
-              )}
-              <p className="!text-small text-text-muted flex items-center gap-1"><Icon id="status.info" size={11} />{t('externalLinks.readOnlyNote')}</p>
-              {(loading || choosing || siteLoading) && <span className="text-text-muted">{t('externalLinks.loadingTasks')}</span>}
-              {source && (
-                <label className="flex flex-col gap-1">
-                  <span className="text-text-muted">{t('externalLinks.sourceTask')}</span>
-                  <select className="input" value={sourceTaskId} onChange={(e) => setSourceTaskId(e.target.value)}>
-                    {source.tasks.map((tk) => <option key={tk.id} value={tk.id}>{tk.wbsCode ? tk.wbsCode + ' ' : ''}{tk.name}</option>)}
-                  </select>
-                </label>
-              )}
-            </>
+            <ExternalSourceSection
+              recent={recent}
+              picked={picked}
+              sourceFile={sourceFile}
+              onSelectRecent={(path) => { setPicked(null); setChooseFailed(false); setSourceFile(path); }}
+              siteMode={siteMode}
+              siteFileId={siteFileId}
+              onSiteFileIdChange={setSiteFileId}
+              siteFiles={siteFiles}
+              siteOptions={siteOptions}
+              siteReadFailed={siteReadFailed}
+              canChooseFile={canChooseFile}
+              choosing={choosing}
+              onChooseFile={chooseFile}
+              chooseFailed={chooseFailed}
+              loading={loading}
+              siteLoading={siteLoading}
+              source={source}
+              sourceTaskId={sourceTaskId}
+              onSourceTaskIdChange={setSourceTaskId}
+            />
           )}
 
           {manual && (
-            <>
-              <p className="!text-small text-text-muted">{t('externalLinks.manualHint')}</p>
-              <label className="flex flex-col gap-1">
-                <span className="text-text-muted">{t('externalLinks.projectId')}</span>
-                <input className="input" value={manualProjectId} onChange={(e) => setManualProjectId(e.target.value)} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-text-muted">{t('externalLinks.taskId')}</span>
-                <input className="input" value={manualTaskId} onChange={(e) => setManualTaskId(e.target.value)} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-text-muted">{t('externalLinks.taskName')}</span>
-                <input className="input" value={manualTaskName} onChange={(e) => setManualTaskName(e.target.value)} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-text-muted">{t('externalLinks.anchorDate')}</span>
-                <input
-                  className="input"
-                  type={hourMode ? 'datetime-local' : 'date'}
-                  value={manualAnchor}
-                  // Native datevelden in sommige webviews publiceren hun afgeronde ISO-waarde via
-                  // `input` en pas later (of niet) via `change`. Beide routes zijn idempotent en
-                  // houden dezelfde gecontroleerde React-state bij.
-                  onInput={(e) => updateManualAnchor(e.currentTarget.value)}
-                  onChange={(e) => updateManualAnchor(e.currentTarget.value)}
-                />
-                {sideChanged && !manualAnchorTouched && (
-                  <span className="!text-small" style={{ color: 'var(--warning, #d97706)' }}>
-                    {t('externalLinks.chooseNewAnchorAfterSideChange')}
-                  </span>
-                )}
-              </label>
-            </>
+            <ManualLinkForm
+              manualProjectId={manualProjectId}
+              manualTaskId={manualTaskId}
+              manualTaskName={manualTaskName}
+              manualAnchor={manualAnchor}
+              hourMode={hourMode}
+              sideChanged={sideChanged}
+              manualAnchorTouched={manualAnchorTouched}
+              onProjectIdChange={setManualProjectId}
+              onTaskIdChange={setManualTaskId}
+              onTaskNameChange={setManualTaskName}
+              onAnchorChange={updateManualAnchor}
+            />
           )}
 
-          {/* Richting / relType / lag (voor beide routes) */}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-text-muted">{t('externalLinks.direction')}</span>
-              <select className="input" value={direction} onChange={(e) => setDirection(e.target.value as Direction)}>
-                <option value="predecessor">{t('externalLinks.directionPredecessor')}</option>
-                <option value="successor">{t('externalLinks.directionSuccessor')}</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-text-muted">{t('externalLinks.relType')}</span>
-              <select className="input" value={relType} onChange={(e) => setRelType(e.target.value as RelType)}>
-                {(['FS', 'SS', 'FF', 'SF'] as RelType[]).map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </label>
-          </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-text-muted">{t('externalLinks.lag')}</span>
-            <input className="input !w-24" type="text" value={lag} onChange={(e) => setLag(e.target.value)} placeholder={t('externalLinks.lagPlaceholder')} />
-          </label>
-
-          {anchorPreview && !manual && (
-            <div className="!text-body text-text-dim">{t('externalLinks.anchorDate')}: <b>{anchorPreview}</b></div>
-          )}
+          <RelationFields
+            direction={direction}
+            relType={relType}
+            lag={lag}
+            anchorPreview={anchorPreview}
+            manual={manual}
+            onDirectionChange={setDirection}
+            onRelTypeChange={setRelType}
+            onLagChange={setLag}
+          />
         </div>
 
-        {/* Voet */}
-        <div className="flex justify-end gap-2 px-4 py-3" style={{ borderTop: '1px solid var(--theme-border)' }}>
-          <button className="btn btn--sm" onClick={onClose}>{t('externalLinks.cancel')}</button>
-          <button className="btn btn--sm btn--primary" onClick={submit} disabled={!canAdd} data-testid="external-link-add"
-            style={!canAdd ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-            {existing ? tCommon('save', { defaultValue: 'Opslaan' }) : t('externalLinks.add')}
-          </button>
-        </div>
+        <ExternalLinkDialogFooter onClose={onClose} onSubmit={submit} canAdd={canAdd} isExisting={!!existing} />
     </Dialog>
   );
 }

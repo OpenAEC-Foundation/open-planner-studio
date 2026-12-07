@@ -1,4 +1,5 @@
 import { StepStringState, isStepControl, stepString } from '../stepLexical';
+import { isStepNameChar, isStepSpaceChar, toUpperAscii } from '../stepCharClasses';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { STEP_HEADER, StepDataSectionFinder, startsWithStepHeader } from '../stepDataSection';
 import { OLD_OWN_HEADER_PREFIX_MAX, recognizeOldOwnHeader } from '../oldOwnHeader';
@@ -6,6 +7,7 @@ import { StepFileGrammar } from '../stepFileGrammar';
 import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, isModelTypeHash } from '../stepModelTypes';
 
 export type TargetModelScan = 'model' | 'no-model' | 'not-ifc' | 'unreadable';
+export type TargetStreamScan = TargetModelScan | 'irregular';
 
 export interface TargetSource {
   next(): Promise<Uint8Array | null>;
@@ -13,7 +15,7 @@ export interface TargetSource {
   close?(): Promise<void> | void;
 }
 
-export type TargetScanStep = { readonly result: TargetModelScan } | { readonly seek: number } | null;
+export type TargetScanStep = { readonly result: TargetStreamScan } | { readonly seek: number } | null;
 
 const QUOTE = 0x27;
 const SLASH = 0x2f;
@@ -41,14 +43,9 @@ CODE_PLAIN[HASH] = 0;
 CODE_PLAIN[0x45] = 0;
 const ENDSEC = Array.from('ENDSEC;', c => c.charCodeAt(0));
 const WORD = new Uint8Array(256);
-for (let b = 0; b < 256; b++) {
-  if ((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b === 0x5f) WORD[b] = 1;
-}
+for (let b = 0; b < 256; b++) if (isStepNameChar(b)) WORD[b] = 1;
 const EMPTY = new Uint8Array(0);
 const DATA_SEMI_LENGTH = 5;
-const upper = (b: number) => (b >= 0x61 && b <= 0x7a ? b - 0x20 : b);
-const isWord = (b: number) => WORD[b] === 1;
-const isSpace = (b: number) => b === 0x20 || (b >= 0x09 && b <= 0x0d);
 const text = (buf: Uint8Array, length: number) => String.fromCharCode.apply(null, buf.subarray(0, length) as unknown as number[]);
 
 function isModelType(buf: Uint8Array, length: number, hash: number): boolean {
@@ -64,7 +61,7 @@ const enum Loop { Code, Str, StrQuote, Entity }
 const enum Ent { Id0, Id, SpaceId, Eq, Type, SpaceType, Args, ArgStr, ArgStrQuote, ArgSlash, ArgComment, ArgCommentStar, End }
 
 export class TargetModelScanner {
-  private result: TargetModelScan | null = null;
+  private result: TargetStreamScan | null = null;
   private chunks: Uint8Array[] = [];
   private bases: number[] = [];
   private first = 0;
@@ -89,9 +86,6 @@ export class TargetModelScanner {
   private phase = Phase.Find;
   private readonly grammar = new StepFileGrammar(true);
   private readonly finder = new StepDataSectionFinder(true);
-  private readonly literalFinder = new StepDataSectionFinder(true, true);
-  private literalEnd = -1;
-  private literalStrings = false;
   private mainEnd = -1;
   private prefix = new Uint8Array(256);
   private prefixLength = 0;
@@ -99,6 +93,7 @@ export class TargetModelScanner {
   private ops: boolean | null = null;
   private modelPending = false;
   private unreadablePending = false;
+  private irregularPending = false;
   private strip = Strip.Code;
   private stringState = StepStringState.Text;
   private slashAt = 0;
@@ -114,7 +109,7 @@ export class TargetModelScanner {
   private typeLength = 0;
   private typeHash = MODEL_TYPE_FNV_OFFSET;
 
-  get done(): TargetModelScan | null { return this.result; }
+  get done(): TargetStreamScan | null { return this.result; }
 
   push(chunk: Uint8Array): TargetScanStep {
     if (this.result !== null) return { result: this.result };
@@ -232,15 +227,13 @@ export class TargetModelScanner {
       this.headByte(b);
       if (this.result !== null) return false;
     }
-    if (this.literalFinder.step(b, abs) && this.literalEnd < 0) this.literalEnd = abs + 1;
     const hit = this.finder.step(b, abs);
     if (hit && this.mainEnd < 0) this.mainEnd = abs + 1;
     return hit;
   }
 
   private get lineEnd(): number {
-    const finder = this.grammar.failed || this.grammar.literalStrings ? this.literalFinder : this.finder;
-    return finder.anchored < 0 ? -1 : finder.anchored + DATA_SEMI_LENGTH;
+    return this.finder.anchored < 0 ? -1 : this.finder.anchored + DATA_SEMI_LENGTH;
   }
 
   private headOnly(chunk: Uint8Array, start: number, base: number): void {
@@ -271,7 +264,7 @@ export class TargetModelScanner {
       }
     }
     if (this.exact === Exact.Space) {
-      if (isSpace(b)) return;
+      if (isStepSpaceChar(b)) return;
       this.exact = Exact.Collect;
     }
     this.probe[this.probeLength++] = b;
@@ -307,7 +300,7 @@ export class TargetModelScanner {
       case First.Keyword:
         break;
     }
-    if (upper(b) !== HEADER[this.firstLength]) { this.firstDone(false); return; }
+    if (toUpperAscii(b) !== HEADER[this.firstLength]) { this.firstDone(false); return; }
     if (++this.firstLength === HEADER.length) this.firstDone(true);
   }
 
@@ -324,6 +317,7 @@ export class TargetModelScanner {
     if (!this.headOk) this.result = 'not-ifc';
     else if (this.modelPending) this.result = 'model';
     else if (this.unreadablePending) this.result = 'unreadable';
+    else if (this.irregularPending) this.result = 'irregular';
   }
 
   private finishHead(): void {
@@ -370,25 +364,20 @@ export class TargetModelScanner {
 
   private brokenFile(atEof: boolean, next: number): boolean {
     if (this.ops === null && atEof) this.recognizeOwnHead(true);
-    if (this.ops === false) { this.unreadable(); this.pos = next; return true; }
     if (this.ops === null) return false;
-    return this.followMain(atEof, false);
+    if (this.ops) this.irregular();
+    else this.unreadable();
+    this.pos = next;
+    return true;
   }
 
-  private followMain(atEof: boolean, valid: boolean): boolean {
-    this.literalStrings = this.grammar.failed || this.grammar.literalStrings;
-    const dataEnd = this.ownDataEnd >= 0 ? this.ownDataEnd : this.literalStrings ? this.literalEnd : this.mainEnd;
-    const end = dataEnd >= 0 ? dataEnd : atEof ? this.lineEnd : -1;
-    if (end < 0) {
-      if (!atEof) return false;
-      if (valid) this.result = 'no-model';
-      else this.unreadable();
-      return true;
-    }
+  private followMain(): void {
+    const dataEnd = this.ownDataEnd >= 0 ? this.ownDataEnd : this.mainEnd;
+    const end = dataEnd >= 0 ? dataEnd : this.lineEnd;
+    if (end < 0) { this.result = 'no-model'; return; }
     this.startData();
     this.moveTo(end);
     this.jumped = false;
-    return true;
   }
 
   private recognizeOwnHead(atEof: boolean): void {
@@ -402,6 +391,12 @@ export class TargetModelScanner {
   private unreadable(): void {
     if (this.headOk === true) { this.result = 'unreadable'; return; }
     this.unreadablePending = true;
+    this.phase = Phase.Wait;
+  }
+
+  private irregular(): void {
+    if (this.headOk === true) { this.result = 'irregular'; return; }
+    this.irregularPending = true;
     this.phase = Phase.Wait;
   }
 
@@ -419,10 +414,11 @@ export class TargetModelScanner {
     }
     if (this.modelPending) { this.result = 'model'; return false; }
     if (this.unreadablePending) { this.result = 'unreadable'; return false; }
+    if (this.irregularPending) { this.result = 'irregular'; return false; }
     if (this.phase === Phase.Find) {
       if (!this.grammar.failed && this.grammar.end(this.pos) === 'valid' && this.grammar.dataSections <= 1) {
         if (this.grammar.dataSections === 0) { this.result = 'unreadable'; return false; }
-        this.followMain(true, true);
+        this.followMain();
         return this.result === null;
       }
       this.brokenFile(true, this.pos);
@@ -472,7 +468,7 @@ export class TargetModelScanner {
           for (; i < n; i++) {
             const b = chunk[i];
             if (WORD[b] === 0) break;
-            const v = b >= 0x61 ? b - 0x20 : b;
+            const v = toUpperAscii(b);
             hash = Math.imul(hash ^ v, MODEL_TYPE_FNV_PRIME);
             if (length < TYPE_MAX) this.type[length] = v;
             length++;
@@ -516,7 +512,7 @@ export class TargetModelScanner {
         this.dataByte(b, abs);
         return;
       case Strip.Str:
-        this.stringState = stepString(this.stringState, b, this.literalStrings);
+        this.stringState = stepString(this.stringState, b);
         if (this.stringState !== StepStringState.End) return;
         this.strip = Strip.Code;
         this.unit(QUOTE, abs);
@@ -578,23 +574,23 @@ export class TargetModelScanner {
   private entityUnit(u: number): void {
     switch (this.ent) {
       case Ent.Id0:
-        if (isWord(u)) { this.ent = Ent.Id; return; }
+        if (WORD[u] === 1) { this.ent = Ent.Id; return; }
         this.entityFailed();
         return;
       case Ent.Id:
-        if (isWord(u)) return;
-        if (isSpace(u)) { this.ent = Ent.SpaceId; return; }
+        if (WORD[u] === 1) return;
+        if (isStepSpaceChar(u)) { this.ent = Ent.SpaceId; return; }
         if (u === EQ) { this.ent = Ent.Eq; return; }
         this.entityFailed();
         return;
       case Ent.SpaceId:
-        if (isSpace(u)) return;
+        if (isStepSpaceChar(u)) return;
         if (u === EQ) { this.ent = Ent.Eq; return; }
         this.entityFailed();
         return;
       case Ent.Eq:
-        if (isSpace(u)) return;
-        if (isWord(u)) { this.ent = Ent.Type; this.pushType(u); return; }
+        if (isStepSpaceChar(u)) return;
+        if (WORD[u] === 1) { this.ent = Ent.Type; this.pushType(u); return; }
         if (u === OPEN) {
           this.complex = true;
           this.ent = Ent.Args;
@@ -605,13 +601,13 @@ export class TargetModelScanner {
         this.entityFailed();
         return;
       case Ent.Type:
-        if (isWord(u)) { this.pushType(u); return; }
-        if (isSpace(u)) { this.ent = Ent.SpaceType; return; }
+        if (WORD[u] === 1) { this.pushType(u); return; }
+        if (isStepSpaceChar(u)) { this.ent = Ent.SpaceType; return; }
         if (u === OPEN) { this.ent = Ent.Args; this.depth = 1; return; }
         this.entityFailed();
         return;
       case Ent.SpaceType:
-        if (isSpace(u)) return;
+        if (isStepSpaceChar(u)) return;
         if (u === OPEN) { this.ent = Ent.Args; this.depth = 1; return; }
         this.entityFailed();
         return;
@@ -639,7 +635,7 @@ export class TargetModelScanner {
         else if (u !== STAR) this.ent = Ent.ArgComment;
         return;
       case Ent.End:
-        if (isSpace(u)) return;
+        if (isStepSpaceChar(u)) return;
         if (u === SEMI) { this.entityDone(); return; }
         this.entityFailed();
         return;
@@ -667,10 +663,10 @@ export class TargetModelScanner {
       return;
     }
     if (!this.complex || this.depth !== 1) return;
-    if (isWord(u)) {
+    if (WORD[u] === 1) {
       if (this.name !== 1) { this.name = 1; this.resetType(); }
       this.pushType(u);
-    } else if (isSpace(u)) {
+    } else if (isStepSpaceChar(u)) {
       if (this.name === 1) this.name = 2;
     } else {
       this.name = 0;
@@ -678,7 +674,7 @@ export class TargetModelScanner {
   }
 
   private pushType(u: number): void {
-    const v = upper(u);
+    const v = toUpperAscii(u);
     this.typeHash = Math.imul(this.typeHash ^ v, MODEL_TYPE_FNV_PRIME);
     if (this.typeLength < TYPE_MAX) this.type[this.typeLength] = v;
     this.typeLength++;
@@ -717,7 +713,7 @@ export function targetScanPush(): (chunk: Uint8Array | null) => TargetScanStep {
 export async function driveTargetScan(
   source: Pick<TargetSource, 'next' | 'seek'>,
   push: (chunk: Uint8Array | null) => TargetScanStep | Promise<TargetScanStep>,
-): Promise<TargetModelScan> {
+): Promise<TargetStreamScan> {
   for (;;) {
     const step = await push(await source.next());
     if (step === null) continue;
@@ -726,25 +722,7 @@ export async function driveTargetScan(
   }
 }
 
-export async function scanTargetSource(source: TargetSource): Promise<TargetModelScan> {
-  try {
-    return await driveTargetScan(source, targetScanPush());
-  } finally {
-    await source.close?.();
-  }
-}
-
-export function scanTargetBlob(blob: Blob): Promise<TargetModelScan> {
-  let reader = blob.stream().getReader();
-  const cancel = async () => { try { await reader.cancel(); } catch { } };
-  return scanTargetSource({
-    next: async () => { const r = await reader.read(); return r.done ? null : r.value; },
-    seek: async (offset) => { await cancel(); reader = blob.slice(offset).stream().getReader(); },
-    close: cancel,
-  });
-}
-
-export function scanTargetBytes(bytes: Uint8Array): TargetModelScan {
+export function streamScanBytes(bytes: Uint8Array): TargetStreamScan {
   const scanner = new TargetModelScanner();
   let step = scanner.push(bytes);
   for (;;) {

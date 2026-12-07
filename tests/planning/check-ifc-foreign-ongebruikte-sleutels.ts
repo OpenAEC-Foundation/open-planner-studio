@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installDeterminism } from './ifcPariteitKern';
-import { cloneDomain, mergeProblems, openForeign, settle, type Domain, type Opened } from './ifcMergeKern';
+import { cloneDomain, mergeProblems, openForeign, openForeignRaw, settle, type Domain, type Opened } from './ifcMergeKern';
 import { storeEdit } from './ifcAppRoute';
 import { checkMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -281,10 +281,10 @@ if (kept) {
   ok('flag uit (de route van main): de gewone writer geeft met de ongebruikte sleutels dezelfde bytes als zonder', plainWith === plainWithout);
   ok(`flag uit (de route van main): de ongebruikte sleutels vallen weg, zoals op main (${show(assignmentKeysOf(latin1(plainWith), TASK_GUID))})`,
     show(assignmentKeysOf(latin1(plainWith), TASK_GUID)) === show([own0, own1]));
-  const flagOn = await openForeign(latin1(withKeys));
-  ok('flag aan zonder vreemd deel: geen vreemd deel, dus de gewone writer (knownbug 2210)', flagOn.ifcSource?.foreign === false);
-  ok(`review 2: flag aan zonder vreemd deel: de bron heeft geen lijst ongebruikte sleutels, zoals op main (${show(flagOn.ifcSource?.unusedKeys)})`,
-    flagOn.ifcSource !== undefined && !('unusedKeys' in flagOn.ifcSource));
+  const flagOn = await openForeign(latin1(withKeys)), flagOnSource = (await openForeignRaw(latin1(withKeys))).ifcSource;
+  ok('flag aan zonder vreemd deel: geen vreemd deel, dus de gewone writer (knownbug 2210)', flagOn.ifcSource === undefined && flagOnSource?.foreign === false);
+  ok(`review 2: flag aan zonder vreemd deel: de bron heeft geen lijst ongebruikte sleutels, zoals op main (${show(flagOnSource?.unusedKeys)})`,
+    flagOnSource !== undefined && !('unusedKeys' in flagOnSource));
 }
 
 {

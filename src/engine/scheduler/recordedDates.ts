@@ -85,6 +85,8 @@ export interface RecordedDatesState extends RecordedDates {
   sourceFormat?: 'xer' | 'p6xml' | 'mspdi' | 'mpp' | 'ifc';
 }
 
+export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
+
 export function captureRecordedDates(
   tasks: Task[],
   recordedFields: Record<string, readonly (keyof TaskTimeComputed | keyof TaskTimeInput)[]> | undefined,

@@ -29,7 +29,8 @@ argumenten draaien gewoon door.
 | Bestand | Dekt |
 |---|---|
 | `check-library-ops.ts` | zuivere bibliotheekoperaties (CRUD op library-items) |
-| `check-library-slice.ts` | `librarySlice`-store-acties |
+| `check-library-slice.ts` | `librarySlice`-store-acties (incl. issue #76: injected rejectende save) |
+| `check-library-save-failure.ts` | default browser-save-pad (`saveLibrary` → `idbPutOrThrow`) met een fake IDB wier write faalt: de fout propageert, `persistLibrary` logt + meldt `librarySaveFailed` (ADR 0170) |
 | `check-demo-library.ts` | de meegeleverde demobibliotheek |
 | `check-projectinfo-guard.ts` | guard rond projectinfo/bibliotheekbinding |
 | `check-pool-ifc.ts` | pool-IFC-export/-import |

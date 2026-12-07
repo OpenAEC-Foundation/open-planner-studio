@@ -43,7 +43,8 @@ import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
 import { PER_TASK_PSETS, PSET } from '@/services/ifc/ifcPsets';
 import { recognizeOldOwnHeader } from '@/services/ifc/oldOwnHeader';
 import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/stepDataSection';
-import { scanTargetBytes, TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { readerModelVerdict, scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
 import { checkVoltooid } from './checkKit';
@@ -509,7 +510,8 @@ function compareSelection(label: string, s: Scanned, read: ImportResult): void {
   const sel = s.cls.selection;
   const idx = s.index;
   const g = read.ifcGlobalIds ?? {};
-  const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v).sort();
+  const repairedFrom = new Map((read.ifcPlanningRepairs ?? []).flatMap(r => r.kind === 'globalId' ? [[r.to, r.from] as const] : []));
+  const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => repairedFrom.get(v) ?? v).sort();
   const own = (xs: readonly number[]) => xs.map(i => idx.globalId(i) ?? '').filter(x => x !== '').sort();
   const got = {
     taken: read.tasks.length, taakGuids: guids('task:'), resources: read.resources.length, resourceGuids: guids('res:'),
@@ -807,14 +809,14 @@ if (WITH_PYTHON) {
     for (let i = 0; i < text.length; i++) if (finder.step(text.charCodeAt(i), i)) return i - 4;
     return finder.anchored;
   };
-  const targetInChunks = (bytes: Uint8Array, size: number) => {
+  const targetInChunks = async (bytes: Uint8Array, size: number) => {
     const scanner = new TargetModelScanner();
     let at = 0;
     for (let guard = 0; guard < bytes.length * 3; guard++) {
       let step: TargetScanStep;
       if (at < bytes.length) { const end = Math.min(at + size, bytes.length); step = scanner.push(bytes.subarray(at, end)); at = end; }
       else step = scanner.end();
-      if (step && 'result' in step) return step.result;
+      if (step && 'result' in step) return step.result === 'irregular' ? await readerModelVerdict(bytes) : step.result;
       if (step && 'seek' in step) at = step.seek;
     }
     throw new Error('doelcontrole komt niet tot een uitkomst');
@@ -829,9 +831,9 @@ if (WITH_PYTHON) {
     eq(`${label}: tekstgrens`, indexOfStepDataSection(text), withinLimit ? h.length - 6 : mainDataStart(text));
     eq(`${label}: bytegrens`, recognized && recognized !== 'main' ? recognized.dataStart : undefined, withinLimit ? enc.encode(h).length - 6 : undefined);
     eq(`${label}: scan`, scanForeign(bytes).ok, withinLimit);
-    eq(`${label}: doel zonder model`, scanTargetBytes(bytes), withinLimit ? 'no-model' : 'unreadable');
+    eq(`${label}: doel zonder model`, await scanTargetBytes(bytes), withinLimit ? 'no-model' : 'unreadable');
     const withWall = enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
-    for (const size of [1, 7, 65536, withWall.length]) eq(`${label}: wand bij ${size} B`, targetInChunks(withWall, size), withinLimit ? 'model' : 'unreadable');
+    for (const size of [1, 7, 65536, withWall.length]) eq(`${label}: wand bij ${size} B`, await targetInChunks(withWall, size), withinLimit ? 'model' : 'unreadable');
   }
   // #916 fixronde 2: vrije tekst mag geen entiteiten of extra veldscheiding verbergen.
   for (const unsafe of ["X';ENDSEC;DATA;#999999=IFCWALL( 'x' ,$);ENDSEC;/*", "A' , 'extra", "A' ) extra", "A( 'extra", "A, 'extra"]) {
@@ -852,9 +854,9 @@ if (WITH_PYTHON) {
     ok(`fix2 grens ${unicode}/${delta}: herkenning volgens main`, delta <= 0 ? recognized !== null && recognized !== undefined : recognized === null);
     eq(`fix2 grens ${unicode}/${delta}: tekst en bytes dezelfde grens`, !!recognizeOldOwnHeader(text), !!recognized);
     for (const size of [1, 7, 65536, text.length]) {
-      eq(`fix2 grens ${unicode}/${delta}: doel zonder model ${size}`, targetInChunks(enc.encode(text), size), delta <= 0 ? 'no-model' : 'unreadable');
+      eq(`fix2 grens ${unicode}/${delta}: doel zonder model ${size}`, await targetInChunks(enc.encode(text), size), delta <= 0 ? 'no-model' : 'unreadable');
       const withWall = h + body.replace('ENDSEC;', wall + 'ENDSEC;');
-      eq(`fix2 grens ${unicode}/${delta}: doel met model ${size}`, targetInChunks(enc.encode(withWall), size), delta <= 0 ? 'model' : 'unreadable');
+      eq(`fix2 grens ${unicode}/${delta}: doel met model ${size}`, await targetInChunks(enc.encode(withWall), size), delta <= 0 ? 'model' : 'unreadable');
     }
   }
   const badHeader = header("O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf');
@@ -881,15 +883,33 @@ if (WITH_PYTHON) {
     ['schema-regel', h => h.replace('FILE_SCHEMA', 'FILE_SCHEMa')],
     ['ENDSEC', h => h.replace('ENDSEC;', 'ENDSEC ;')],
     ['DATA', h => h.replace('\nDATA;\n', '\nDATA ;\n')],
-    ['CRLF', h => h.replace(/\n/g, '\r\n')],
   ];
+  const lineEnds: Array<[string, (h: string) => string]> = [
+    ['CRLF', h => h.replace(/\n/g, '\r\n')],
+    ['gemengde regeleinden', h => { let k = 0; return h.replace(/\n/g, () => (k++ % 2 ? '\r\n' : '\n')); }],
+  ];
+  for (const [label, eol] of lineEnds) {
+    const lf = badHeader + body;
+    const text = eol(badHeader) + body;
+    const fieldsOf = (t: string) => { const r = recognizeOldOwnHeader(t); return r && r !== 'main' ? r.fields.map(([a, b]) => t.slice(a, b)) : r; };
+    const got = recognizeOldOwnHeader(text);
+    eq(`oude kop ${label}: herkend zoals met LF`, fieldsOf(text), fieldsOf(lf));
+    ok(`oude kop ${label}: DATA na de vaste kopregels`, !!got && got !== 'main' && text.startsWith('DATA;', got.dataStart));
+    eq(`oude kop ${label}: lezer begint bij die DATA`, indexOfStepDataSection(text), got && got !== 'main' ? got.dataStart : -1);
+    eq(`oude kop ${label}: scan zoals met LF`, scanForeign(enc.encode(text)).ok, scanForeign(enc.encode(lf)).ok);
+    eq(`oude kop ${label}: doel zoals met LF`, await scanTargetBytes(enc.encode(text)), await scanTargetBytes(enc.encode(lf)));
+    const withWall = (h: string) => enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
+    for (const size of [1, 7, 65536]) {
+      eq(`oude kop ${label}: wand bij ${size} B zoals met LF`, await targetInChunks(withWall(eol(badHeader)), size), await targetInChunks(withWall(badHeader), size));
+    }
+  }
   for (const [label, mutate] of headerMutations) {
     const rejected = scanForeign(enc.encode(mutate(badHeader) + body));
     ok(`oude kop vast deel ${label}: kapotte vreemde kop blijft geweigerd`, !rejected.ok);
     const mutatedText = mutate(badHeader) + body;
     eq(`oude kop vast deel ${label}: geen herkenning`, recognizeOldOwnHeader(mutatedText), null);
     eq(`oude kop vast deel ${label}: lezer precies main`, indexOfStepDataSection(mutatedText), mainDataStart(mutatedText));
-    eq(`oude kop vast deel ${label}: doel weigert`, scanTargetBytes(enc.encode(mutatedText)), label === 'ISO' ? 'not-ifc' : 'unreadable');
+    eq(`oude kop vast deel ${label}: doel weigert`, await scanTargetBytes(enc.encode(mutatedText)), label === 'ISO' ? 'not-ifc' : 'unreadable');
     // Bij een goed leesbare kop blijft uitsluitend de gewone strenge uitkomst gelden.
     const good = enc.encode(mutate(header('Naam', 'Auteur', 'Bedrijf')) + body);
     const strict = scanOrError(good);
@@ -905,7 +925,7 @@ if (WITH_PYTHON) {
     const text = '\ufeff' + badHeader + body;
     eq('oude kop met BOM: de tekstherkenning zelf is ongewijzigd', recognizeOldOwnHeader(text), null);
     eq('oude kop met BOM: lezer precies main', indexOfStepDataSection(text), mainDataStart(text));
-    eq('oude kop met BOM: het doel blijft onleesbaar', scanTargetBytes(enc.encode(text)), 'unreadable');
+    eq('oude kop met BOM: het doel blijft onleesbaar', await scanTargetBytes(enc.encode(text)), 'unreadable');
   }
   // Elk vast teken afzonderlijk: ook interpunctie/whitespace is deel van het gemeten sjabloon.
   const variableParts = ["O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf', '2026-01-15T12:00:00'];
@@ -916,7 +936,7 @@ if (WITH_PYTHON) {
     const text = new TextDecoder().decode(mutated);
     eq(`oude kop vast teken ${i}: geen herkenning`, recognizeOldOwnHeader(mutated), null);
     eq(`oude kop vast teken ${i}: lezer precies main`, indexOfStepDataSection(text), mainDataStart(text));
-    const target = scanTargetBytes(mutated);
+    const target = await scanTargetBytes(mutated);
     ok(`oude kop vast teken ${i}: doel geeft geen vrijbrief`, target === 'unreadable' || target === 'not-ifc');
     const strict = scanOrError(mutated);
     const actual = scanForeign(mutated);
@@ -937,7 +957,7 @@ if (WITH_PYTHON) {
     const strict = scanOrError(bytes);
     if (strict instanceof StepScanError) ok(`onveilig veld ${field}/${JSON.stringify(bad)}: scan weigert`, !scanForeign(bytes).ok);
     else eq('onveilig veld: gewone strenge uitkomst blijft', scanForeign(bytes), foreignScanFrom(strict, classify(strict), bytes));
-    eq('onveilig veld: doel volgt main bij geweigerde vrije tekst', scanTargetBytes(enc.encode(text)), rejected === 'main' ? 'no-model' : 'unreadable');
+    eq('onveilig veld: doel volgt main bij geweigerde vrije tekst', await scanTargetBytes(enc.encode(text)), rejected === 'main' ? 'no-model' : 'unreadable');
   }
   for (const badBody of [body.replace('IFCPERSON(', 'IFCPERSON(' + "'"), body.replace('END-ISO-10303-21;', ''),
     body + "#99003=IFCWALL('x');", body.replace('ENDSEC;', "#99004=IFCWALL('zonder einde\nENDSEC;")]) {

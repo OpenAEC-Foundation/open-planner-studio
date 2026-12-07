@@ -8,7 +8,7 @@ import { BEGIN, EIND, inWeekendstop, volgRun, verslagTekst, wachtOpReview } from
 import {
   ciCheck, controleerOrigin, gewijzigdePaden, isAfgeschreven, kiesKandidaat, lever, vervolgRun, originTags, release, teksten, vergelijk, vervangBlok, wachtOpReparatie, website, websiteBlokkenLive, zetCijfers,
 } from '../../scripts/release/stappen.mjs';
-import { claudeArgs, maakContext, neemSlot } from '../../scripts/release/run.mjs';
+import { maakContext, neemSlot } from '../../scripts/release/run.mjs';
 import { execFileSync } from 'node:child_process';
 
 const REPO = 'OpenAEC-Foundation/open-planner-studio';
@@ -376,11 +376,16 @@ test('release: nieuwe commits en een rode main-CI na de rerun stopt vóór de we
   assert.deepEqual(spoor.acts, []);
 });
 
-test('release (droog): nieuwe commits en groene main: de eerste schrijfstap is de werkplek', () => {
+test('release (droog): wacht op de pushrun voor de exacte main-SHA vóór de werkplek', () => {
   const groen = run({ id: 60, head_sha: SHA_MAIN, head_branch: 'main' });
-  const gh = [...GH_BASIS, ...uitgeleverd(), [/workflows\/ci\.yml\/runs/, { workflow_runs: [groen] }], [/actions\/runs\/60$/, groen]];
-  const { ctx } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP, droog: true });
+  const oudereRun = run({ id: 59, head_sha: SHA_TAG, head_branch: 'main' });
+  let queries = 0;
+  const gh = [...GH_BASIS, ...uitgeleverd(),
+    [/workflows\/ci\.yml\/runs/, () => ({ workflow_runs: ++queries === 1 ? [oudereRun] : [oudereRun, groen] })],
+    [/actions\/runs\/60$/, groen]];
+  const { ctx, klok } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP, droog: true });
   assert.throws(() => release(ctx), e => e instanceof DroogStop && e.stap === 'werkplek release-werk maken');
+  assert.equal(klok.t - MAANDAG_0900, 60_000);
 });
 
 test('verslag: het script schrijft alleen zijn eigen blok en vult zijn regels aan', () => {
@@ -459,14 +464,29 @@ test('slot: één run tegelijk; een dood proces laat geen slot achter', () => {
   }
 });
 
-test('claude -p: Opus 5.5 high, zonder vragen, met alleen de genoemde tools', () => {
-  const args = claudeArgs('doe het', { tools: ['Read', 'Bash'], toegestaan: ['Read', 'Bash(git log:*)'] });
-  const waarde = vlag => args[args.indexOf(vlag) + 1];
-  assert.equal(waarde('--model'), 'claude-opus-5-5');
-  assert.equal(waarde('--effort'), 'high');
-  assert.equal(waarde('--permission-mode'), 'dontAsk');
-  assert.equal(waarde('--tools'), 'Read,Bash');
-  assert.deepEqual(args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--strict-mcp-config')), ['Read', 'Bash(git log:*)']);
+test('claude -p: Opus 5.5 high, zonder vragen, alleen de genoemde tools, en een opdracht groter dan één argument', () => {
+  const map = mkdtempSync(join(tmpdir(), 'ops-claude-'));
+  const pad = process.env.PATH;
+  try {
+    writeFileSync(join(map, 'claude'), `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const waarde = vlag => args[args.indexOf(vlag) + 1];
+let invoer = '';
+process.stdin.on('data', d => { invoer += d; }).on('end', () => {
+  const tools = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--strict-mcp-config')).join(' ');
+  const result = [waarde('--model'), waarde('--effort'), waarde('--permission-mode'), waarde('--tools'), tools, invoer.length].join('|');
+  process.stdout.write(JSON.stringify({ subtype: 'success', result, total_cost_usd: 0 }));
+});
+`, { mode: 0o755 });
+    process.env.PATH = `${map}:${pad}`;
+    const ctx = maakContext({ droog: false, scriptRoot: map, root: map, log: () => {} });
+    const opdracht = 'x'.repeat(300 * 1024);
+    const antwoord = ctx.claude(opdracht, { cwd: map, tools: ['Read', 'Bash'], toegestaan: ['Read', 'Bash(git log:*)'] });
+    assert.deepEqual(antwoord, { ok: true, result: `claude-opus-5-5|high|dontAsk|Read,Bash|Read Bash(git log:*)|${opdracht.length}`, kosten: 0 });
+  } finally {
+    process.env.PATH = pad;
+    rmSync(map, { recursive: true, force: true });
+  }
 });
 
 test('release-PR: wacht op een groene review en stopt bij een nee', () => {

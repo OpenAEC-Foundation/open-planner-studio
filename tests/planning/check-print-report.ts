@@ -3,9 +3,11 @@ import {
   measureTableColumnWidths, AUTO_COLUMN_MIN_WIDTH,
   NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MIN, NAME_COLUMN_AUTO_MAX,
 } from '@/services/print/printPreview';
-import { computeTileLayout, footerLayoutWidthFor, PAPER_PT } from '@/services/print/tileLayout';
+import { computeTileLayout, footerLayoutWidthFor } from '@/services/print/tileLayout';
+import { PAPER_PT } from '@/services/print/paperSizes';
 import { fitColumnsToHeaders, makeSectionedRenderReport, makeTableRenderReport } from '@/services/pdf/pdfTable';
 import { drawCurveChart, layoutCurveChart } from '@/services/pdf/pdfCurveChart';
+import { wrapText } from '@/engine/renderer/textFit';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task, TaskTime } from '@/types/task';
@@ -343,7 +345,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   for (const { paperSize, orientation, timelineColumns } of paperCases) {
     const { dims } = record([long], [], cal, baseOptions({ paperSize, orientation, timelineColumns }));
     const layout = computeTileLayout({
-      paperSize: paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1', orientation, mode: 'fit-width',
+      paperSize, orientation, mode: 'fit-width',
       logicalWidth: dims.width, logicalHeight: dims.height, frozenColumnWidthPx: dims.tableWidth, timelineColumns,
     });
     physicalTableWidths.push(dims.tableWidth * layout.scale);
@@ -356,7 +358,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(physicalTableWidths.every(width => Math.abs(width - physicalTableWidths[0]) < 0.000_001),
     `#74 alle papier-/tijdlijncombinaties: tabel houdt gelijke fysieke breedte (got ${physicalTableWidths.join(' / ')})`);
   const manualLayout = computeTileLayout({
-    paperSize: 'a3', orientation: 'landscape', mode: 'actual',
+    paperSize: 'A3', orientation: 'landscape', mode: 'actual',
     logicalWidth: 720, logicalHeight: 900, frozenColumnWidthPx: logicalTableWidth,
   });
   ok(Math.abs(manualLayout.scale - 0.75) < 0.000_001,
@@ -366,11 +368,11 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
 }
 
 {
-  const a2 = PAPER_PT.a2;
-  ok(a2.width === PAPER_PT.a3.height && a2.height === PAPER_PT.a1.width,
+  const a2 = PAPER_PT.A2;
+  ok(a2.width === PAPER_PT.A3.height && a2.height === PAPER_PT.A1.width,
     `#83 A2 gebruikt de gedeelde ISO-afmetingen (got ${a2.width}×${a2.height} pt)`);
   {
-    const base = { paperSize: 'a4' as const, orientation: 'portrait' as const, mode: 'fit-width' as const, logicalWidth: 800, logicalHeight: 3000, frozenColumnWidthPx: 0 };
+    const base = { paperSize: 'A4' as const, orientation: 'portrait' as const, mode: 'fit-width' as const, logicalWidth: 800, logicalHeight: 3000, frozenColumnWidthPx: 0 };
     const plain = computeTileLayout(base);
     const pageSrcH = plain.printH / plain.scale;
     const rowBreaks: number[] = [];
@@ -417,7 +419,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     const set = new Set(dims.breakOffsets);
     for (const repeat of [0, dims.headerHeight]) {
       const layout = computeTileLayout({
-        paperSize: 'a4', orientation: 'landscape', mode: 'fit-width',
+        paperSize: 'A4', orientation: 'landscape', mode: 'fit-width',
         logicalWidth: dims.width, logicalHeight: dims.height, frozenColumnWidthPx: dims.tableWidth,
         repeatHeaderHeightPx: repeat, breakOffsetsPx: dims.breakOffsets,
       });
@@ -446,7 +448,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     const allowed = new Set(forced.breakOffsets);
     ok((forced.forcedBreakOffsets ?? []).every(y => allowed.has(y)), 'elke gedwongen positie is ook een toegestane rijgrens');
     const tile = {
-      paperSize: 'a4' as const, orientation: 'landscape' as const, mode: 'fit-width' as const,
+      paperSize: 'A4' as const, orientation: 'landscape' as const, mode: 'fit-width' as const,
       logicalWidth: forced.width, logicalHeight: forced.height, frozenColumnWidthPx: forced.tableWidth,
       repeatHeaderHeightPx: forced.headerHeight, breakOffsetsPx: forced.breakOffsets,
     };
@@ -487,7 +489,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       ok(JSON.stringify(record(FIX_TASKS, [], cal, fixed)) === JSON.stringify(record(FIX_TASKS, [], cal, { ...fixed, timeWindow: undefined })),
         'zonder venster byte-identiek');
 
-      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10' }) });
+      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10', scheduleDuration: 0 }) });
       const low = record([ms, T_CRIT], [], cal, { ...fixed, customZoom: 4, timeWindow: win });
       const ld = low.dims;
       const inBodyPt = (y: number) => y >= ld.headerHeight && y < ld.height - ld.footerHeight;
@@ -602,7 +604,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     const scaled = measurePrintReport(many, [], cal, 'Voet', baseOptions({ reportFontScale: 125 }));
     ok(Math.abs(scaled.footerHeight! - dims.footerHeight! * 1.25) < 1e-9, 'de voethoogte schaalt met de rapport-lettergrootte');
     const tile = {
-      paperSize: 'a4' as const, orientation: 'landscape' as const, mode: 'fit-width' as const,
+      paperSize: 'A4' as const, orientation: 'landscape' as const, mode: 'fit-width' as const,
       logicalWidth: dims.width, logicalHeight: dims.height, frozenColumnWidthPx: dims.tableWidth,
       repeatHeaderHeightPx: dims.headerHeight, breakOffsetsPx: dims.breakOffsets,
     };
@@ -698,7 +700,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     })(() => stub);
     ok((dims.breakOffsets?.length ?? 0) >= 340, 'gesectioneerde render levert een breekpositie per rij');
     const layout = computeTileLayout({
-      paperSize: 'a4', orientation: 'portrait', mode: 'fit-width',
+      paperSize: 'A4', orientation: 'portrait', mode: 'fit-width',
       logicalWidth: dims.width, logicalHeight: dims.height, frozenColumnWidthPx: 0, breakOffsetsPx: dims.breakOffsets,
     });
     const set = new Set(dims.breakOffsets);
@@ -732,7 +734,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       title: 'T', summary: [], sections: [{ columns, rows: rows.slice(0, 3) }],
       kpis: [{ label: 'Gereed', value: '40%', detail: 'gepland 50%' }, { label: 'Te laat', value: '2' }],
       chart: { spec: {
-        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnote: 'benaderd',
+        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnotes: ['benaderd', '100% = de totale kosten (160)'],
         series: [{ key: 'actual', label: 'Werkelijk', color: '#D97706', points: curvePts.slice(0, 2) }],
         band: { key: 'band', label: 'Doelband', color: '#10B981', upper: curvePts, lower: curvePts },
         marker: { day: '2026-09-15', label: 'Statusdatum', color: '#DC2626' },
@@ -741,7 +743,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     })(() => recStub);
     ok(withChart.width >= 760, `voortgangscurve: rapport minstens grafiekbreed (got ${withChart.width})`);
     ok((withChart.breakOffsets?.[0] ?? 0) > 36 + 66 + 280, `voortgangscurve: eerste breekpositie ligt onder de grafiek (got ${withChart.breakOffsets?.[0]})`);
-    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', 'sep 2026', '100%']) {
+    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', '100% = de totale kosten (160)', 'sep 2026', '100%']) {
       ok(lines.includes(want), `voortgangscurve: PDF tekent "${want}"`);
     }
     const strokes: string[] = [];
@@ -755,15 +757,37 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     ok(flat.band?.edges.length === 2 && flat.band.edges[0].length === curvePts.length, 'voortgangscurve: band heeft twee randen');
     drawCurveChart(strokeStub, flat, 0, 0, 'Inter');
     ok(strokes.filter(c => c === '#10B981').length === 2, `voortgangscurve: PDF tekent beide bandranden bij nul speling (got ${strokes.join(',')})`);
+    const caveat = 'Dit project heeft creditbedragen. De doelband toont dan twee kostenscenario\'s: alle taken op hun vroegste data, en alle taken op hun laatste data. Een planning zonder vertraging kan daarbuiten vallen, bijvoorbeeld als een creditering vroeg valt en het werk laat. Werkelijk onder de band betekent dan niet per se vertraging.';
+    const longNote = `${caveat} ${caveat}`;
+    const drawn = (lineList: readonly string[]) => lineList.join(' ').replace(/\s+/g, ' ');
+    for (const [label, notes, footnotes] of [['notitie', [longNote], ['kort']], ['voetnoot', [], ['kort', caveat]]] as const) {
+      const wrapLines: string[] = [];
+      const wrapStub: Draw2D = { ...stub, fillText: (t: string) => { wrapLines.push(t); } };
+      const single = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [], chart: { spec: { ...flatSpec, footnotes: ['kort'] } },
+      }, meterPdf)(() => stub);
+      const wrapped = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [...notes], chart: { spec: { ...flatSpec, footnotes: [...footnotes] } },
+      }, meterPdf)(() => wrapStub);
+      const text = notes.length > 0 ? longNote : caveat;
+      ok(drawn(wrapLines).includes(text), `lange ${label}: PDF tekent de hele tekst (got ${JSON.stringify(wrapLines.filter(l => l.length > 20))})`);
+      ok(!wrapLines.some(l => l.endsWith('…')), `lange ${label}: geen regel afgekapt`);
+      ok(wrapLines.every(l => meterPdf(l) <= wrapped.width), `lange ${label}: elke regel past in de breedte ${wrapped.width}`);
+      ok(wrapped.height > single.height + 2 * 18, `lange ${label}: het rapport groeit met de extra regels (${single.height} → ${wrapped.height})`);
+    }
+    const unspaced = '项目'.repeat(150);
+    const unspacedLines = wrapText({ measureText: (t: string) => ({ width: meterPdf(t) }) }, unspaced, 200);
+    ok(unspacedLines.join('') === unspaced && unspacedLines.length > 1 && unspacedLines.every(l => meterPdf(l) <= 200),
+      `tekst zonder spaties breekt per teken (got ${unspacedLines.length} regels)`);
     const noChart = makeSectionedRenderReport({ title: 'T', summary: [], sections: [], chart: { emptyText: 'geen curve' } })(() => recStub);
     ok(lines.includes('geen curve') && noChart.height < 120, 'voortgangscurve: zonder curve alleen de lege-staattekst');
   }
 
   const portrait = computeTileLayout({
-    paperSize: 'a2', orientation: 'portrait', mode: 'fit-width', logicalWidth: 900, logicalHeight: 1200,
+    paperSize: 'A2', orientation: 'portrait', mode: 'fit-width', logicalWidth: 900, logicalHeight: 1200,
   });
   const landscape = computeTileLayout({
-    paperSize: 'a2', orientation: 'landscape', mode: 'fit-width', logicalWidth: 900, logicalHeight: 1200,
+    paperSize: 'A2', orientation: 'landscape', mode: 'fit-width', logicalWidth: 900, logicalHeight: 1200,
   });
   ok(portrait.pageWidthPt === a2.width && portrait.pageHeightPt === a2.height,
     '#83 A2-portret behoudt de gedeelde papierafmetingen');

@@ -14,7 +14,7 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearOwnRecovery, clearRecovery, loadRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites, isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
@@ -23,6 +23,7 @@ import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import * as recoverySource from '@/state/recoverySourceDocument';
+import { untilAllSourcesSettled } from '@/state/documentSource';
 import * as featureFlags from '@/utils/featureFlags';
 import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
@@ -79,7 +80,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
         return serializer.serialize(...args);
       } };
     } },
-    '@/services/recovery/recoveryTickQueue': { createRecoveryTickQueue },
+    '@/services/asyncUtil': { createTickQueue },
     '@/services/recovery/recoveryFlush': { registerRecoveryClear, registerRecoveryFlush },
     // Knownbug 1131 stap 1: een lopende vervanging vraagt een ronde, ook in een schone sessie.
     '@/services/recovery/recoveryPendingSource': { hasPendingIfcSource },
@@ -89,6 +90,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     '@/services/actualAutosave/fileAutoSave': {},
     '@/services/actualAutosave/fileAutoSaveTimers': {},
     '@/state/textEntryActivity': {},
+    '@/state/documentSource': { untilAllSourcesSettled },
     '@/services/fileAccess/writeCoordinator': {},
     '@/state/recoveryManifestNotice': { notifyRecoveryError },
     // #804 1c: dezelfde momentopname en flagpoort als de echte hook.

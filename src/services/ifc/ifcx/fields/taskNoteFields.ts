@@ -2,7 +2,7 @@ import type { ExternalLink, ExternalSourceRef, Task, TaskNote } from '@/types/ta
 import { arrayOf, BOOLEAN, objectOf, REAL, TEXT, type IfcxField, type IfcxMember } from '../fieldTable';
 import { enumOfTable, optional, required } from './passthroughFields';
 import { taskField } from './taskScheduleFields';
-import type { TaskReadTarget, TaskWriteSource } from './taskFields';
+import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
 
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;
 

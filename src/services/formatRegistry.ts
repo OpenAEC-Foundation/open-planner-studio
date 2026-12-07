@@ -5,8 +5,9 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readCSV } from '@/services/csv/csvReader';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
-import type { FileFilter, FileRef } from '@/services/fileAccess';
+import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
+import { openStarted } from '@/services/fileAccess/fileStamps';
 import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 
 export interface FormatInput { name: string; text?: string; bytes?: Uint8Array }
@@ -23,6 +24,8 @@ interface ReadFormat {
 export interface FormatReadOptions {
   ifcBytes?: boolean;
   ifcx?: boolean;
+  deferForeignScan?: boolean;
+  scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
 
 export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
@@ -98,15 +101,20 @@ const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
     if (!opts?.ifcBytes) return readIFCWithXerReconstruction(i.text ?? '', labels);
-    return i.bytes ? readIfcViaBytesRoute(i.bytes, labels) : readIfcFromText(i.text ?? '', labels, opts);
+    return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
 
 async function readIfcViaBytesRoute(
-  bytes: Uint8Array, labels?: ImportLabels, options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> = {},
+  bytes: Uint8Array, labels?: ImportLabels,
+  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan'> = {},
 ): Promise<ImportResult> {
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
-  return readIfcBytes(bytes, labels, options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {});
+  return readIfcBytes(bytes, labels, {
+    ...(options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {}),
+    ...(options.scanIfcForSave ? { scanIfcForSave: options.scanIfcForSave } : {}),
+    ...(options.deferForeignScan ? { deferScan: true } : {}),
+  });
 }
 
 export function readIfcFromText(
@@ -193,6 +201,7 @@ export function allReadFormats(): readonly ReadFormat[] {
 }
 
 export function parseOpenedFile(input: FormatInput, labels?: ImportLabels, opts?: FormatReadOptions): Promise<OpenedImport> {
+  openStarted();
   return readFormatForFile(input.name, opts).read(input, labels, opts);
 }
 
@@ -202,6 +211,7 @@ export interface FormatIO {
 }
 
 export async function readFormatInput(name: string, io: FormatIO, opts?: FormatReadOptions): Promise<FormatInput> {
+  openStarted();
   return readsAsBytes(name, opts) ? { name, bytes: await io.readFile(name) } : { name, text: await io.readTextFile(name) };
 }
 

@@ -11,6 +11,7 @@ import type { RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { storeIfcxReferences } from '@/services/recovery/recoveryIfcx';
 import { recentIdForHandle } from '@/services/fileAccess/recentFiles';
+import { saveTargetRef } from '@/services/fileAccess';
 
 /** De momentopname voor de hook: actuele bronmetadata, nooit een hash uit de serialisatiecache. */
 export function recoverySourceDocument(id: string, payload: DocumentPayload, enabled: boolean, withIfcx = false): RecoverySourceDocument {
@@ -22,10 +23,10 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
     // Een inmiddels gewone planning (bijvoorbeeld een opgeslagen backup) heeft geen modelbron
     // meer nodig. Expliciet sourceMissing: false bewaart juist de doelbescherming van 9e;
     // oude manifesten/flag uit houden hun bestaande bron-ontbreekt-gedrag.
-    source: enabled && payload.ifcSource && !payload.ifcSource.foreign && payload.foreignSourceMark?.sourceMissing === undefined
-      ? { ...payload, foreignSourceMark: null } : payload,
+    source: enabled && (payload.ifcSource ? !payload.ifcSource.foreign : payload.knownTargetFingerprint?.plainStep === true)
+      && payload.foreignSourceMark?.sourceMissing === undefined ? { ...payload, foreignSourceMark: null } : payload,
     ...recoverySaveTarget(payload),
-    ...recoveryIfcSourceFields(payload, enabled, pendingIfcSourceSha256(id)),
+    ...recoveryIfcSourceFields(payload, saveTargetRef(payload), enabled, pendingIfcSourceSha256(id)),
     ...(enabled && !isTauri() && payload.ifcSource?.foreign && !payload.foreignSourceMark?.sourceMissing
       && (payload.siteFileId || !payload.foreignSourceMark?.handle) ? { sourceCopy: {
         bytes: payload.ifcSource.bytes, siteFileId: payload.siteFileId, siteFileVersion: payload.siteFileVersion,

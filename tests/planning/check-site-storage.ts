@@ -27,6 +27,8 @@
 
 // ── Omgeving: window, document, IndexedDB en sessionStorage ──────────────────────────────────────
 // Eerst de globals, dan pas de app-modules (die lezen sommige globals bij het laden).
+import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
+
 type AnyRecord = Record<string, unknown>;
 const g = globalThis as unknown as AnyRecord;
 const win: AnyRecord = {};
@@ -50,6 +52,7 @@ g.sessionStorage = {
   setItem: (k: string, v: string) => { session.set(k, v); },
   removeItem: (k: string) => { session.delete(k); },
 };
+installTestRecoverySession();
 g.localStorage = {
   getItem: () => null, setItem: () => undefined, removeItem: () => undefined,
 };
@@ -151,7 +154,7 @@ const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
 const { readIFC } = await import('@/services/ifc/ifcReader');
 const { recoveryInputFromParsed } = await import('@/state/documentContract');
-type FileRef = import('@/services/fileAccess').FileRef;
+type FileRef = import('@/services/fileAccess/fileAccessTypes').FileRef;
 type SiteStorage = import('@/services/fileAccess/siteHost').SiteStorage;
 type SiteFileInfo = import('@/services/fileAccess/siteHost').SiteFileInfo;
 

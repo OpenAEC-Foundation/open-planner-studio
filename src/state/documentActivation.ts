@@ -22,6 +22,8 @@ import {
   classifyResourceOnOpen,
 } from '@/services/library';
 import { markScheduleStale } from './transaction';
+import { applyDerivedResults } from './viewRows';
+import type { UIState } from './slices/types';
 import type { DocumentPayload } from './documentContract';
 import { isFreshImportOrigin } from './documentContract';
 import { promoteProjectCalendarToLibrary, syncProjectCalendar } from './syncProjectCalendar';
@@ -54,6 +56,30 @@ export interface DocumentActivationMaterialization {
   signals: LibraryBoundarySignals;
   workRuleSettle: CalendarLibrarySettle;
   invalidateRedoScope: boolean;
+}
+
+interface ActivationResultsState {
+  viewRows: ViewRow[];
+  resourceLoadResult: ResourceLoadResult | null;
+  ui: Pick<UIState, 'showLibraryLinkDialog' | 'libraryRefreshNotice'>;
+}
+
+export function applyActivationSignals(
+  s: Pick<ActivationResultsState, 'ui'>,
+  signals: Pick<LibraryBoundarySignals, 'showLibraryLinkDialog' | 'libraryRefreshNotice'>,
+): void {
+  s.ui.showLibraryLinkDialog = signals.showLibraryLinkDialog;
+  s.ui.libraryRefreshNotice = signals.libraryRefreshNotice;
+}
+
+export function applyActivationResults(s: ActivationResultsState, activation: DocumentActivationMaterialization): void {
+  applyDerivedResults(s, activation);
+  applyActivationSignals(s, activation.signals);
+}
+
+export function clearLibraryBoundarySignals(s: Pick<ActivationResultsState, 'ui'>): void {
+  s.ui.showLibraryLinkDialog = false;
+  s.ui.libraryRefreshNotice = null;
 }
 
 function activationPayload(payload: Readonly<DocumentPayload>): DocumentPayload {
@@ -112,8 +138,10 @@ export function materializeBehindOnlyRefresh(input: {
   const calendars = payload.calendars.map(calendar => {
     if (calendar.libraryOrigin?.companyId !== pool.companyId) return calendar;
     if (classifyCalendarOnOpen(calendar, pool) !== 'behind') return calendar;
+    const updated = applyCalendarUpdate(calendar, pool);
+    if (updated === calendar) return calendar;
     calendarsChanged++;
-    return applyCalendarUpdate(calendar, pool);
+    return updated;
   });
   if (calendarsChanged > 0) {
     const previous = { calendars: payload.calendars, calendar: payload.calendar, project: payload.project, resources: payload.resources };
@@ -213,6 +241,7 @@ export function materializeLibraryBoundary(input: {
     refreshed.payload.calendar,
     refreshed.payload.calendars,
     effectiveSchedulingOptions(refreshed.payload.project),
+    refreshed.payload.project.statusDate,
   );
   refreshed.payload.resourceLoadResult = resourceLoadResult;
   return {

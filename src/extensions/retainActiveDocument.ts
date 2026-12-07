@@ -20,7 +20,7 @@ export const TASK_SOURCE_FIELDS = [
 ] as const satisfies readonly (keyof Task)[];
 export const SEQUENCE_SOURCE_FIELDS = ['p6StartAtPredecessorFinishBoundary'] as const satisfies readonly (keyof Sequence)[];
 export const CALENDAR_SOURCE_FIELDS = [
-  'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState', 'generation', 'ifcTimePeriods',
+  'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState', 'generation', 'ifcTimePeriods', 'boundedWorkingTimes',
 ] as const satisfies readonly (keyof WorkCalendar)[];
 export const ASSIGNMENT_SOURCE_FIELDS = ['plannedUnitsPerDay'] as const satisfies readonly (keyof ResourceAssignment)[];
 
@@ -51,7 +51,7 @@ function mergeCustomTaskTypes(
 
 type ActiveDocument = Pick<AppState,
   'project' | 'tasks' | 'sequences' | 'assignments' | 'customTaskTypes' | 'calendars' | 'baselines' | 'activeBaselineId' | 'activityCodeTypes' | 'customFieldDefs' | 'ifcGlobalIds'
-  | 'ifcLiteralCalendarIds' | 'xerImportMetadata'>;
+  | 'ifcLiteralCalendarIds' | 'ifcUnreadableJson' | 'xerImportMetadata'>;
 
 export function retainActiveDocument(loaded: ImportResult, active: ActiveDocument): ImportResult {
 
@@ -93,6 +93,7 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
     customTaskTypes: mergeCustomTaskTypes(loaded.customTaskTypes ?? [], active.customTaskTypes),
     ...(active.ifcGlobalIds ? { ifcGlobalIds: active.ifcGlobalIds } : {}),
     ...(active.ifcLiteralCalendarIds ? { ifcLiteralCalendarIds: active.ifcLiteralCalendarIds } : {}),
+    ...(active.ifcUnreadableJson ? { ifcUnreadableJson: active.ifcUnreadableJson } : {}),
   });
 }
 

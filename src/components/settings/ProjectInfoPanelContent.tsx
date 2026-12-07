@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { sourceScanPending } from '@/state/documentSource';
 import { ifcxEnabled } from '@/utils/featureFlags';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
@@ -62,7 +63,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const { t: tTask } = useTranslation('task');
     const project = useAppStore(s => s.project);
     const ifcSource = useAppStore(s => s.ifcSource);
-    const schemaLocked = !isNew && hasForeignContent(ifcSource);
+    const scanPending = useAppStore(s => sourceScanPending(s));
+    const schemaLocked = !isNew && (hasForeignContent(ifcSource) || scanPending);
     const fileFormat = useAppStore(s => (ifcxEnabled(s.ui.featureFlags) ? s.fileFormat : null));
     const activeDocumentId = useAppStore(s => s.activeDocumentId);
     const activeRibbonTab = useAppStore(s => s.ui.activeRibbonTab);
@@ -477,8 +479,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
             <Select
               aria-label={tMenu('projectInfo.ifcSchema.label')}
               disabled={schemaLocked}
-              value={schemaLocked ? ifcSource!.schemaName : ifcSchema}
-              valueLabel={schemaLocked ? ifcSource!.schemaName : undefined}
+              value={schemaLocked ? ifcSource?.schemaName ?? ifcSchema : ifcSchema}
+              valueLabel={schemaLocked ? ifcSource?.schemaName ?? ifcSchema : undefined}
               onChange={value => setIfcSchema(value as IfcSchemaId)}
               options={[
                 { value: 'IFC4X3_ADD2', label: tMenu('projectInfo.ifcSchema.optionIfc4x3Add2') },

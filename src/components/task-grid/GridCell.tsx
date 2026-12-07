@@ -99,6 +99,7 @@ export function GridCell({
         </span>
       )}
       <span className="task-grid-cell-content" {...{ [GRID_CLIP_ATTRIBUTE]: 'true' }}>{model.content ?? model.text}</span>
+      {model.adornment}
       {model.statusText && <span className="sr-only">{model.statusText}</span>}
       {model.error && <span id={model.error.id} className="sr-only">{model.error.message}</span>}
     </div>

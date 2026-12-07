@@ -1,6 +1,6 @@
 import type { Draw2D } from './draw2d';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { ellipsize } from '@/engine/renderer/textFit';
+import { ellipsize, wrapText } from '@/engine/renderer/textFit';
 import { DEFAULT_REPORT_FONT_STACK } from './reportFont';
 import {
   CURVE_CHART_FOOTNOTE_HEIGHT, CURVE_CHART_HEIGHT, CURVE_CHART_LEGEND_HEIGHT, CURVE_CHART_WIDTH, type CurveChartSpec,
@@ -9,11 +9,16 @@ import {
 
 type PdfTableAlign = 'left' | 'right' | 'center';
 
+export interface PdfCellMarker {
+  glyph: string;
+}
+
 export interface PdfTableColumn<Row> {
   header: string;
   width: number;
   align: PdfTableAlign;
   text(row: Row): string;
+  marker?(row: Row): PdfCellMarker | undefined;
   color?(row: Row): string | undefined;
   bold?(row: Row): boolean;
   indent?(row: Row): number;
@@ -41,6 +46,7 @@ export interface PdfSectionedReportSpec {
   kpis?: PdfReportKpi[];
   chart?: { spec?: CurveChartSpec; emptyText?: string };
   sections: PdfReportSection[];
+  footnote?: string;
 }
 
 export interface PdfReportKpi {
@@ -63,6 +69,8 @@ const COLORS = {
 const TITLE_FONT_SIZE = 15;
 const HEADER_FONT_SIZE = 11;
 const BODY_FONT_SIZE = 11;
+const MARKER_FONT_SIZE = 9;
+const MARKER_GAP = 2;
 const CELL_PAD_X = 8;
 const ROW_HEIGHT = 26;
 const HEADER_HEIGHT = 30;
@@ -84,14 +92,35 @@ function columnHeaderFont(fontStack: string): string {
   return `bold ${HEADER_FONT_SIZE}px ${fontStack}`;
 }
 
+function markerFont(fontStack: string): string {
+  return `bold ${MARKER_FONT_SIZE}px ${fontStack}`;
+}
+
+function markedCellWidth<Row>(col: PdfTableColumn<Row>, rows: readonly Row[], measure: MeasureText, fontStack: string): number {
+  if (!col.marker) return 0;
+  const bodyFont = `${BODY_FONT_SIZE}px ${fontStack}`;
+  let widest = 0;
+  for (const row of rows) {
+    const marker = col.marker(row);
+    if (!marker) continue;
+    const width = measure(col.text(row), bodyFont) + MARKER_GAP + measure(marker.glyph, markerFont(fontStack));
+    widest = Math.max(widest, width);
+  }
+  return widest > 0 ? Math.ceil(widest + 2 * CELL_PAD_X + 1) : 0;
+}
+
 export function fitColumnsToHeaders<Row>(
   columns: PdfTableColumn<Row>[],
   measure: MeasureText,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
+  rows: readonly Row[] = [],
 ): PdfTableColumn<Row>[] {
   const headerFont = columnHeaderFont(fontStack);
   return columns.map(col => {
-    const needed = Math.ceil(measure(col.header, headerFont) + 2 * CELL_PAD_X + 1);
+    const needed = Math.max(
+      Math.ceil(measure(col.header, headerFont) + 2 * CELL_PAD_X + 1),
+      markedCellWidth(col, rows, measure, fontStack),
+    );
     return needed > col.width ? { ...col, width: needed } : col;
   });
 }
@@ -104,6 +133,34 @@ function cellX(align: PdfTableAlign, colX: number, colW: number): number {
 
 function tableHeight(rowCount: number): number {
   return HEADER_HEIGHT + Math.max(1, rowCount) * ROW_HEIGHT;
+}
+
+function drawMarkedCell<Row>(
+  d2d: Draw2D,
+  col: PdfTableColumn<Row>,
+  colX: number,
+  midY: number,
+  text: string,
+  marker: PdfCellMarker,
+  color: string,
+  bold: boolean,
+  fontStack: string,
+): void {
+  d2d.font = markerFont(fontStack);
+  const markerWidth = d2d.measureText(marker.glyph).width;
+  d2d.font = `${bold ? 'bold ' : ''}${BODY_FONT_SIZE}px ${fontStack}`;
+  const shown = ellipsize(d2d, text, col.width - 2 * CELL_PAD_X - markerWidth - MARKER_GAP);
+  const textWidth = d2d.measureText(shown).width;
+  const total = textWidth + MARKER_GAP + markerWidth;
+  const left = col.align === 'left' ? colX + CELL_PAD_X
+    : col.align === 'right' ? colX + col.width - CELL_PAD_X - total
+    : colX + (col.width - total) / 2;
+  d2d.textAlign = 'left';
+  d2d.fillStyle = color;
+  d2d.fillText(shown, left, midY);
+  d2d.font = markerFont(fontStack);
+  d2d.fillStyle = COLORS.textMuted;
+  d2d.fillText(marker.glyph, left + textWidth + MARKER_GAP, midY);
 }
 
 function drawTable<Row>(
@@ -156,8 +213,13 @@ function drawTable<Row>(
         d2d.textAlign = col.align;
         d2d.textBaseline = 'middle';
         const indent = col.align === 'left' ? Math.max(0, col.indent?.(row) ?? 0) : 0;
-        const avail = col.width - 2 * CELL_PAD_X - indent;
-        d2d.fillText(ellipsize(d2d, col.text(row), avail), cellX(col.align, cx, col.width) + indent, midY);
+        const marker = col.marker?.(row);
+        if (marker) {
+          drawMarkedCell(d2d, col, cx, midY, col.text(row), marker, color, bold, fontStack);
+        } else {
+          const avail = col.width - 2 * CELL_PAD_X - indent;
+          d2d.fillText(ellipsize(d2d, col.text(row), avail), cellX(col.align, cx, col.width) + indent, midY);
+        }
         cx += col.width;
       }
       d2d.strokeStyle = COLORS.rowBorder;
@@ -178,7 +240,7 @@ export function makeTableRenderReport<Row>(
   measure?: MeasureText,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
 ): (makeDraw2D: (w: number, h: number) => Draw2D) => RenderReportResult {
-  const columns = measure ? fitColumnsToHeaders(spec.columns, measure, fontStack) : spec.columns;
+  const columns = measure ? fitColumnsToHeaders(spec.columns, measure, fontStack, spec.rows) : spec.columns;
   return (makeDraw2D) => {
     const tableWidth = columns.reduce((sum, c) => sum + c.width, 0);
     const titleH = spec.title ? TITLE_HEIGHT : 0;
@@ -216,23 +278,30 @@ export function makeSectionedRenderReport(
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
 ): (makeDraw2D: (w: number, h: number) => Draw2D) => RenderReportResult {
   const sections = measure
-    ? spec.sections.map(s => ({ ...s, columns: fitColumnsToHeaders(s.columns, measure, fontStack) }))
+    ? spec.sections.map(s => ({ ...s, columns: fitColumnsToHeaders(s.columns, measure, fontStack, s.rows) }))
     : spec.sections;
   return (makeDraw2D) => {
     const sectionWidths = sections.map(s => s.columns.reduce((sum, c) => sum + c.width, 0));
     const width = Math.max(SUMMARY_COLUMN_WIDTH, ...sectionWidths, spec.chart ? CURVE_CHART_WIDTH : 0);
     const kpis = spec.kpis ?? [];
     const kpiH = kpis.length > 0 ? KPI_HEIGHT + BLOCK_GAP : 0;
+    const noteFont = `${BODY_FONT_SIZE}px ${fontStack}`;
+    const footnoteFont = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+    const linesOf = (texts: readonly string[], font: string): string[] => (measure
+      ? texts.flatMap(text => wrapText({ measureText: s => ({ width: measure(s, font) }) }, text, width))
+      : [...texts]);
     const chartSpec = spec.chart?.spec;
+    const footnotes = linesOf(chartSpec?.footnotes ?? [], footnoteFont);
     const chartH = !spec.chart ? 0
-      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + (chartSpec.footnote ? CURVE_CHART_FOOTNOTE_HEIGHT : 0) + BLOCK_GAP
+      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + footnotes.length * CURVE_CHART_FOOTNOTE_HEIGHT + BLOCK_GAP
       : SUBTITLE_HEIGHT + BLOCK_GAP;
     const subtitleH = spec.subtitle ? SUBTITLE_HEIGHT : 0;
-    const notes = spec.notes ?? [];
+    const notes = linesOf(spec.notes ?? [], noteFont);
     const notesH = notes.length * SUBTITLE_HEIGHT;
     const summaryLines = Math.ceil(spec.summary.length / 2);
     const summaryH = summaryLines > 0 ? summaryLines * SUMMARY_LINE_HEIGHT + SUMMARY_GAP : 0;
-    let height = TITLE_HEIGHT + subtitleH + notesH + summaryH + kpiH + chartH;
+    const footnoteH = spec.footnote ? SUBTITLE_HEIGHT : 0;
+    let height = TITLE_HEIGHT + subtitleH + notesH + summaryH + kpiH + chartH + footnoteH;
     for (const s of sections) {
       height += (s.heading ? SECTION_HEADING_HEIGHT : 0) + tableHeight(s.rows.length) + SECTION_GAP;
     }
@@ -257,7 +326,7 @@ export function makeSectionedRenderReport(
     }
     for (const note of notes) {
       d2d.fillStyle = COLORS.note;
-      d2d.font = `${BODY_FONT_SIZE}px ${fontStack}`;
+      d2d.font = noteFont;
       d2d.textBaseline = 'middle';
       d2d.fillText(ellipsize(d2d, note, width), 0, y + SUBTITLE_HEIGHT / 2);
       y += SUBTITLE_HEIGHT;
@@ -314,12 +383,12 @@ export function makeSectionedRenderReport(
         y += CURVE_CHART_HEIGHT;
         drawCurveLegend(d2d, chartSpec, 0, y, width, fontStack, COLORS.text);
         y += CURVE_CHART_LEGEND_HEIGHT;
-        if (chartSpec.footnote) {
+        for (const footnote of footnotes) {
           d2d.fillStyle = COLORS.textMuted;
-          d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+          d2d.font = footnoteFont;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
-          d2d.fillText(ellipsize(d2d, chartSpec.footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);
+          d2d.fillText(ellipsize(d2d, footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);
           y += CURVE_CHART_FOOTNOTE_HEIGHT;
         }
       } else {
@@ -335,6 +404,7 @@ export function makeSectionedRenderReport(
 
     const breakOffsets: number[] = [];
     if (spec.summary.length > 0 || spec.subtitle || notes.length > 0 || kpis.length > 0 || spec.chart) breakOffsets.push(y);
+    let lastRowTop = y;
     for (const s of sections) {
       if (s.heading) {
         d2d.fillStyle = COLORS.text;
@@ -345,8 +415,18 @@ export function makeSectionedRenderReport(
         y += SECTION_HEADING_HEIGHT;
       }
       y = drawTable(d2d, y, s.columns, s.rows, s.emptyText, fontStack, breakOffsets);
+      lastRowTop = y - ROW_HEIGHT;
       y += SECTION_GAP;
       breakOffsets.push(y);
+    }
+    if (spec.footnote) {
+      while (breakOffsets.length > 0 && breakOffsets[breakOffsets.length - 1] > lastRowTop) breakOffsets.pop();
+      d2d.fillStyle = COLORS.textMuted;
+      d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+      d2d.textAlign = 'left';
+      d2d.textBaseline = 'middle';
+      d2d.fillText(ellipsize(d2d, spec.footnote, width), 0, y + SUBTITLE_HEIGHT / 2);
+      y += SUBTITLE_HEIGHT;
     }
 
     d2d.textAlign = 'left';

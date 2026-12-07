@@ -18,7 +18,7 @@ import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
 import { HEADER_VALUE } from '@/services/ifc/ifcx/ownAttributes';
-import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
+import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
 import { IDENTITY_KINDS, intendedGlobalIds, type PlanningModel } from '@/services/ifc/ifcx/identity';
 import { unsupportedContent } from '@/services/ifc/ifcx/unsupportedContent';
 import { TASK_TIME_FIELDS } from '@/services/ifc/ifcx/fields/taskFields';
@@ -395,10 +395,10 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
 });
 
 const NOT_CARRIED_YET = [
-  'libraryPool', 'sourceScheduleNotes', 'recordedTimes',
-  'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'ifcLegacySchemaLoss', 'recoveryForeignSource',
+  'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
+  'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
   'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
-  'xerSourceArchiveStorage',
+  'xerSourceArchiveStorage', 'ifcPlanningRepairs',
 ];
 
 function stepAssignmentIds(step: ImportResult): string[] {
@@ -438,6 +438,7 @@ test('R1 volledig: elk veld dat de STEP-lezer naast het model teruggeeft, is ing
     assert.ok(carried.has(key as never), `${key} hoort bij een node`);
   }
   assert.deepEqual(LOAD_BOUNDARY_MODEL_KEYS, ['milestonesAtDayEnd'], 'de laadgrens verbruikt de hint; de planning van het bestand heeft haar niet');
+  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
   for (const input of [d7Plan(), maximalPlan()]) assert.ok(!('milestonesAtDayEnd' in readIfcx(encode(writeIfcx(input, CLOCK)))));
 });
 
@@ -912,7 +913,7 @@ function maximalPlan(): WriteIFCInput {
   const milestoneRow = row('eindmijlpaal', 4, { start: moment(4, '16:00'), duration: 0, isMilestone: true, milestoneKind: 'FINISH' });
   const baselines: Baseline[] = [
     { id: 'bl-contract', name: 'Contract', createdAt: '2027-05-01T08:00:00.000Z', sourceProjectId: 'p6-project',
-      tasks: [row('binnen-een-dag', 1, { sourceTaskId: 'A1000', sourceTaskCode: 'A-1000' }), milestoneRow, row('weg', 8)],
+      tasks: [row('binnen-een-dag', 1, { sourceTaskId: 'A1000', sourceTaskCode: 'A-1000', costCurve: { from: moment(1, '07:00'), points: [0, 0, 240, 412.5, 300, 412.5, 540, 1250.75] } }), milestoneRow, row('weg', 8)],
       projectEnd: moment(9, '16:00'), projectDuration: 7 },
     { id: 'bl-herplanning', name: 'Herplanning', createdAt: '2027-05-15T08:00:00.000Z', tasks: [milestoneRow, row('vol', 2)],
       projectEnd: moment(10, '16:00'), projectDuration: 8 },
@@ -1258,7 +1259,7 @@ const STEP_CASES: readonly StepCase[] = [
     return withTask(plan, 'fase', task => ({ ...task, childIds: [...task.childIds, 'bestaat-niet'] }));
   } },
   { name: 'ronde 1: een kind dat haar ouder niet noemt', input: () => withTask(withPhase(appPlan()), 'handmatig', task => ({ ...task, parentId: null })) },
-  { name: 'ronde 1: een kring in de ouders', input: () => {
+  { name: 'ronde 1: een kring in de ouders', refusedBy: { code: 'inconsistent', rule: 'R0' }, input: () => {
     const plan = appPlan();
     return withTask(withTask(plan, 'binnen-een-dag', task => ({ ...task, parentId: 'einde-middernacht', childIds: ['einde-middernacht'] })),
       'einde-middernacht', task => ({ ...task, parentId: 'binnen-een-dag', childIds: ['binnen-een-dag'] }));
@@ -1955,7 +1956,8 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   }
   const reader = sources.get('ifcxReader.ts')!, writer = sources.get('ifcxWriter.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
-  assert.match(reader, /if \(checked\) assertOwnProjection\(text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed\);\n\s+return read;/);
+  assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
+  assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
   assert.match(writer, /const planning = filePlanning\(given\);\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
   assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
   assert.match(writer, /selfCheckDifferences\(planning, reread\)/);

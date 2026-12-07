@@ -1,15 +1,14 @@
 import { plainWriteLiteralCalendarIds, writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
-import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import type { DocumentFileFormat } from './documentContract';
+import type { DocumentFileFormat } from './documentContractTypes';
 import { versionGuarded } from './versionGuard';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import type { FileData } from '@/services/fileAccess';
-import type { TargetFingerprint } from './documentContract';
+import type { FileData } from '@/services/fileAccess/fileAccessTypes';
+import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
 
@@ -18,10 +17,19 @@ export type IfcOutput =
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
-  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
-  | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
+  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx' }
+  | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true;
+      readonly keepRenameCandidate?: true };
 
-export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal) => Promise<IfcOutput>;
+export type IfcOutputCompute = ((job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>) & {
+  finishRename?(document: string, source?: IfcSource, discardOnly?: IfcSource): void;
+  waitForOpening?(document: string, job: IfcSaveJob): Promise<boolean> | undefined;
+  stopWaitingForOpening?(document?: string): void;
+};
+
+export function computeForDocument(compute: IfcOutputCompute | undefined, document: string): IfcOutputCompute | undefined {
+  return compute && ((job, stop) => compute(job, stop, document));
+}
 
 async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
   const { writeIfcx } = await import('@/services/ifc/ifcx');
@@ -30,11 +38,13 @@ async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
 
 export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> {
   if (job.kind === 'writer') return job.format === 'ifcx' ? writeIfcxOutput(job.input) : writeIFCWithChoices(job.input);
-  const prepared = await prepareIfcWrite(job.input, job.source);
+  const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+  const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined,
+    job.checkRename && { checkRename: true });
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
 }
 
-type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
+type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
 export function documentSaveCompute(
@@ -42,23 +52,25 @@ export function documentSaveCompute(
 ): IfcOutputCompute {
   if (format === 'ifcx') {
     if (!worker) return () => Promise.reject(new IfcSaveWorkerError('not-started', 'IFCX rekent alleen in de opslagworker.'));
-    return (job, stop) => worker(job.kind === 'writer' ? { ...job, hashBytes: true, format } : job, stop);
+    return (job, stop) => worker(job.kind === 'writer' ? { ...job, format } : job, stop);
   }
   const compute = worker ?? computeIfcOutputHere;
   if (!ifcForeignContentEnabled(featureFlags)) return compute;
-  return (job, stop) => compute(job.kind === 'writer' ? { ...job, hashBytes: true } : job, stop);
+  return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);
 }
 
 export function writtenFingerprint(
   featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
   if (output.prepared || !versionGuarded(featureFlags, format)) return null;
-  const data = written ?? output.bytes ?? output.content;
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-  const byteLength = bytes.byteLength, bom = bomMark(bytes);
-  const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
-  return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
-    : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
+  return () => {
+    const data = written ?? output.bytes ?? output.content;
+    const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+    const byteLength = bytes.byteLength, bom = bomMark(bytes);
+    const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
+    return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
+      : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
+  };
 }
 
 export function bomMark(bytes: Uint8Array): { readonly utf8Bom?: true } {
@@ -93,6 +105,11 @@ export function prepareDocumentWrite(
     documentSaveCompute(state.ui.featureFlags, worker, format));
 }
 
+export function encodedOnce(output: IfcOutput): IfcOutput {
+  if (output.prepared || output.bytes !== undefined) return output;
+  return { ...output, bytes: new TextEncoder().encode(output.content) };
+}
+
 export function planOnlyQuestionApplies(
   state: Parameters<typeof ifcFullWriteBlocked>[0] & Pick<IFCSaveSource, 'ifcxReferences'>, reason: PlanOnlyReason,
 ): boolean {
@@ -116,5 +133,5 @@ export async function prepareIfcOutput(
   if (ifcFullWriteBlocked(state)) throw new IfcWriteBlockedError();
   if (!hasForeignContent(state.ifcSource)) return compute({ kind: 'writer', input });
   if (input.writeMode !== 'merge') throw new IfcWriteBlockedError();
-  return compute({ kind: 'merge', input, source: state.ifcSource! });
+  return compute({ kind: 'merge', input, source: state.ifcSource!, checkRename: true });
 }

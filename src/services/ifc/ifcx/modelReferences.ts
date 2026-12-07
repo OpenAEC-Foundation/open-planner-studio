@@ -1,4 +1,4 @@
-import type { ElementLink, TaskElementLinks } from '../foreign/elementLinks';
+import type { ElementLink, TaskElementLinks } from '../foreign/elementLinkTypes';
 import { arrayOf, checkValue, objectOf, type IfcxValue } from './fieldTable';
 import { IfcxWriteRefusedError } from './ifcxErrors';
 import { ATTRIBUTE } from './profile';

@@ -10,6 +10,7 @@ import {
 import type { AppState } from '../appStore';
 import { markDateMutation } from '../scheduleStale';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { markSupersededJson } from '../supersededJson';
 import { emitExtensionEvent, type HostEventName } from '@/services/extensionEvents';
 import type { RecomputedRemainingWork } from '@/engine/work/workRuleApply';
 import { createPendingTextEdits, type PendingTextEdits } from '../pendingTextEdits';
@@ -26,8 +27,21 @@ export interface StoreRuntimeOptions {
   emitHostEvents?: boolean;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
+  scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
   ifcxClassify?: IfcxClassify;
 }
+
+export interface MutateOptions {
+  stale?: boolean;
+  coalesceKey?: string;
+  label?: string;
+  begin?: boolean;
+  finish?: boolean;
+}
+
+export type StoreMutator = (state: AppState) => void | false | { stale?: boolean };
+
+export type MutateSet = (fn: (state: AppState) => void) => void;
 
 interface ActiveMcpLease extends McpTransactionLease {
   timephasedLossTaskIds: Set<string>;
@@ -55,6 +69,7 @@ export interface StoreRuntime {
   beginUndoable(state: AppState, opts?: { coalesceKey?: string; label?: string }): void;
   finishUndoable(state: AppState, opts?: { nonEdit?: true }): SessionHistoryEvent | null;
   finishMutation(state: AppState, opts?: { stale?: boolean }): void;
+  mutate(set: MutateSet, mutator: StoreMutator, opts?: MutateOptions): void;
   refreshLatestDocumentDataHistoryAfter(state: AppState): boolean;
   recordDocumentDataHistory(
     state: AppState,
@@ -65,6 +80,7 @@ export interface StoreRuntime {
   resetUndoCoalescing(): void;
   finishPendingTextEdits(): void;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
+  readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
   openHistorySession(): string;
   endHistorySession(key: string): void;
@@ -197,7 +213,31 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       if (pending) pending.edited = true;
       markDocumentEdited(state);
       if (opts?.stale) markDateMutation(state);
+      markSupersededJson(state);
       runtime.finishUndoable(state);
+    },
+
+    mutate(set, mutator, opts) {
+      set((s) => {
+        const began = opts?.begin !== false;
+        if (began) runtime.beginUndoable(s, { coalesceKey: opts?.coalesceKey, label: opts?.label });
+        const result = mutator(s);
+        if (result === false) {
+          if (began) {
+            const pending = pendingByDraft.get(s as object);
+            if (pending) {
+              if (pending.depth > 1) pending.depth--;
+              else pendingByDraft.delete(s as object);
+            }
+            mutationSeq--;
+          }
+          return;
+        }
+        if (opts?.finish === false) return;
+        runtime.finishMutation(s, {
+          stale: opts?.stale ?? (typeof result === 'object' ? result.stale : undefined),
+        });
+      });
     },
 
     refreshLatestDocumentDataHistoryAfter(state) {
@@ -234,6 +274,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       pendingTextEdits.finish();
     },
     ifcSaveCompute: opts?.ifcSaveCompute,
+    scanIfcForSave: opts?.scanIfcForSave,
     ifcxClassify: opts?.ifcxClassify,
     resetUndoCoalescing() {
       coalesce = null;

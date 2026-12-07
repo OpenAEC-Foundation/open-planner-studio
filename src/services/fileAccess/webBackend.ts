@@ -1,6 +1,8 @@
-import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
+import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './fileAccessTypes';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
+import { bytesReadFrom, handleStamp, placedOn, type StampOut } from './fileStamps';
+import { sourceTargetContentOfFile } from './sourceTargetContent';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -59,7 +61,8 @@ export function resetWebReadRefusalForTests(): void {
 
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
   if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
-    return { name: file.name, content: '', bytes: new Uint8Array(await file.arrayBuffer()), ref };
+    const handle = ref?.kind === 'handle' ? ref.handle : null;
+    return { name: file.name, content: '', bytes: bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()), handle), ref };
   }
   return { name: file.name, content: await file.text(), ref };
 }
@@ -217,6 +220,7 @@ export async function saveDataDialogWeb(
       });
       if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
       if (!(await writeThroughHandle(handle, data, opts?.refuseBeforePlace))) return null;
+      if (opts?.stampOut) verifiedHandleStamp(opts.stampOut, handle, data);
       return { ref: { kind: 'handle', handle }, name: handle.name };
     } catch (err) {
       if (isAbort(err)) return null;
@@ -234,6 +238,7 @@ async function writeThroughHandle(
 ): Promise<boolean> {
   const writable = await handle.createWritable();
   await writable.write(data as FileSystemWriteChunkType);
+  if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
   if (refuseBeforePlace?.()) {
     await writable.abort().catch(() => { });
     return false;
@@ -248,15 +253,29 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
   return (await handle.requestPermission?.(opts)) === 'granted';
 }
 
+function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: FileData): void {
+  let file: File | undefined;
+  placedOn(out, {
+    stamp: async () => handleStamp(file = await handle.getFile()),
+    holds: async expected => await sourceTargetContentOfFile(file ?? await handle.getFile(), expected) === 'same',
+    ...(out.from === undefined ? {} : { writtenBetween: { from: out.from, to: Date.now() } }),
+  }, data);
+}
+
+const stampAfterWrite = (handle: FileSystemFileHandle, data: FileData, written: boolean, stampOut?: StampOut | null): boolean => {
+  if (written && stampOut) verifiedHandleStamp(stampOut, handle, data);
+  return written;
+};
+
 export async function saveToRefWeb(
-  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false, stampOut?: StampOut | null,
 ): Promise<boolean> {
   if (ref.kind !== 'handle') return false;
   if (platformRefusesWrites) return false;
   const { handle } = ref;
   try {
     if (!writeGranted && !(await readwriteGranted(handle))) return false;
-    return await writeThroughHandle(handle, data, refuseBeforePlace);
+    return stampAfterWrite(handle, data, await writeThroughHandle(handle, data, refuseBeforePlace), stampOut);
   } catch (err) {
     if (!isAbort(err) && !isPlatformRefusal(err)) throw err;
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;
@@ -273,10 +292,12 @@ export async function canWriteToRefWithoutPromptWeb(ref: FileRef): Promise<boole
   }
 }
 
-export async function saveToRefWithoutPromptWeb(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export async function saveToRefWithoutPromptWeb(
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
+): Promise<boolean> {
   if (!await canWriteToRefWithoutPromptWeb(ref) || ref.kind !== 'handle') return false;
   try {
-    return await writeThroughHandle(ref.handle, data, refuseBeforePlace);
+    return stampAfterWrite(ref.handle, data, await writeThroughHandle(ref.handle, data, refuseBeforePlace), stampOut);
   } catch (err) {
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;
     return false;
@@ -299,5 +320,5 @@ export function readFromRefWeb(ref: FileRef): Promise<string | null> {
 }
 
 export function readBytesFromRefWeb(ref: FileRef): Promise<Uint8Array | null> {
-  return readRefWeb(ref, async (file) => new Uint8Array(await file.arrayBuffer()));
+  return readRefWeb(ref, async (file) => bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()), ref.kind === 'handle' ? ref.handle : null));
 }

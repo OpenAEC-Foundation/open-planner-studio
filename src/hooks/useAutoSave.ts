@@ -5,14 +5,15 @@ import { appStoreContext, useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { clearOwnRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
+import { clearOwnRecovery, recoveryHandoffPending, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { scheduleFileAutoSave } from '@/services/actualAutosave/fileAutoSaveTimers';
 import { onTextEntry } from '@/state/textEntryActivity';
+import { untilAllSourcesSettled } from '@/state/documentSource';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 
 // Auto-save GETHROTTLED op ~10 s (bewust geen debounce): bij een reeks wijzigingen
@@ -46,14 +47,15 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       // De browser weigert IndexedDB (sandbox-iframe zonder `allow-same-origin`, issue #582): er is
       // geen plek voor een snapshot. Sla de hele ronde over, ook de IFC-serialisatie.
       if (recoveryStorageUnavailable()) return;
-      const state = useAppStore.getState();
-      const docs = state.getOpenDocumentPayloads();
+      const { state, docs } = useAppStore.getState().settledOpenDocuments();
+      if (!enabled()) return;
       // Een verse, volledig schone sessie hoeft geen crashsnapshot te maken. Vanaf de eerste
       // echte save blijven actieve-tab- en metadatawijzigingen echter wél bewaard, ook als geen
       // document op dat moment dirty is. `isDirty` is dus hoogstens een eerste-eligibilityflag,
       // nooit de identiteit van IFC-inhoud.
       // Een lopende vervanging (knownbug 1131) wacht op haar manifest, ook in een schone sessie.
-      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource() && !retryIfcxRound) return;
+      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource()
+        && !retryIfcxRound && !recoveryHandoffPending()) return;
       try {
         // Vergelijk de echte IFC-bronvelden (Immer-referenties) en niet `isDirty`: zo krijgt één
         // taakbewerking één volledige IFC-upsert, terwijl een actieve-tabwissel manifest-only is.
@@ -91,7 +93,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       }
     };
 
-    const runAutoSave = createRecoveryTickQueue(saveRound, enabled);
+    const runAutoSave = createTickQueue(saveRound, enabled);
 
     // Throttle: plan hoogstens één save per interval. `lastSaveAt = 0` laat de eerste wijziging
     // na het laden meteen een snapshot krijgen; daarna wacht een save tot het interval sinds de
@@ -101,7 +103,12 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     let lastSaveAt = 0;
     // Directe ronde op verzoek (updater vóór `relaunch`): wacht een lopende save af en schrijft
     // daarna de actuele staat, buiten de throttle om.
-    const unregisterFlush = registerRecoveryFlush(runAutoSave);
+    const unregisterFlush = registerRecoveryFlush(() => untilAllSourcesSettled(useAppStore.getState).then(runAutoSave), documentId => {
+      if (!enabled() || recoveryStorageUnavailable()) return;
+      const state = useAppStore.getState();
+      recoveryDelta.prefetchOrdinary(documentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
+        recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags), ifcxEnabled(state.ui.featureFlags))), serializer.serialize);
+    });
     // Schone exit (`useAppCloseGuard`): wissen in dezelfde volgorde als de rondes, en daarna geldt er geen opgeslagen basis
     // meer. Gaat het venster toch niet dicht, dan schrijft de hervatte ronde alles opnieuw (knownbug 1819).
     const unregisterClear = registerRecoveryClear(() => recoveryDelta.runExclusive(async () => {

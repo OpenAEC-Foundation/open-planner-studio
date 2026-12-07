@@ -6,10 +6,14 @@ import type { TaskAssignmentResourceKind } from '@/types/taskGrid';
 import { subtreeCollector } from '@/state/taskTree';
 import { generateId } from '@/utils/id';
 import { baseList } from '@/state/immerDraft';
+import { rememberSelectionAnchor, setGridActiveRowKey, setSelectionAnchor } from '../uiFields';
 import {
   assignInsertedWbsCodes, insertRemappedRelations, normalizeInsertedBranch, notifyAssignmentsSkipped, notifyReferencesCleared,
   notifyRelationsSkipped,
 } from '@/state/insertedBranch';
+import { appendTasks } from '@/state/collectionFields';
+import { appendChildLinks } from '@/state/taskTree';
+import { appendAssignments } from '@/state/assignmentMutations';
 import {
   milestonesInDrawnOrder,
   normalizeTaskRowCursor,
@@ -83,9 +87,7 @@ export function liveSelectionAnchor(s: AnchorState): StoredSelectionAnchor | nul
 }
 
 function rememberAnchor(s: AnchorState, anchor: SelectionAnchor | null, selection: readonly string[]): void {
-  s.ui.selectionAnchor = anchor
-    ? { rowKey: anchor.rowKey, taskIds: [...anchor.taskIds], selection }
-    : null;
+  rememberSelectionAnchor(s, anchor, selection);
 }
 
 type ShiftState = AnchorState & {
@@ -131,7 +133,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const anchor = range ? shiftAnchor(s) : null;
       const rangeIds = anchor ? shiftRange(s.viewRows, anchor, id, clicked, row?.rowKey) : null;
       s.activeTaskId = id;
-      if (row?.rowKey !== undefined) s.ui.gridActiveRowKey = row.rowKey;
+      if (row?.rowKey !== undefined) setGridActiveRowKey(s, row.rowKey);
       if (anchor && rangeIds) {
         const next = [...rangeIds];
         s.selectedTaskIds = next;
@@ -150,7 +152,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
     set((s) => {
       s.selectedTaskIds = [];
       s.activeTaskId = null;
-      s.ui.selectionAnchor = null;
+      setSelectionAnchor(s, null);
     }),
 
   selectAllTasks: () =>
@@ -209,11 +211,10 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
     let skippedRelations: string[] = [];
     let clearedReferences = 0;
     let skippedAssignments = 0;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const clip = s.taskClipboard;
-      if (!clip || clip.tasks.length === 0) return;
+      if (!clip || clip.tasks.length === 0) return false;
 
-      runtime.beginUndoable(s);
 
       const copiedIds = new Set(clip.tasks.map(t => t.id));
       const targetById = new Map(s.resources.map(r => [r.id, r] as const));
@@ -243,6 +244,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const idMap = new Map<string, string>();
       for (const t of clip.tasks) idMap.set(t.id, generateId('task'));
 
+      const inserted: Task[] = [];
       for (const src of clip.tasks) {
         const newId = idMap.get(src.id)!;
         const parentInClip = !!src.parentId && copiedIds.has(src.parentId);
@@ -255,23 +257,19 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
           childIds: src.childIds.filter(c => copiedIds.has(c)).map(c => idMap.get(c)!),
           resourceIds: src.resourceIds.filter(r => targetById.has(r) && !skippedResourceIds.get(src.id)?.has(r)),
         };
-        s.tasks.push(task);
+        inserted.push(task);
       }
+      appendTasks(s, inserted);
 
-      if (targetParentId) {
-        const parent = s.tasks.find(t => t.id === targetParentId);
-        if (parent) parent.childIds.push(...newRootIds);
-      }
+      if (targetParentId) appendChildLinks(s, targetParentId, newRootIds);
 
       skippedRelations = insertRemappedRelations(s, clip.sequences, idMap);
 
-      for (const a of fitting) {
-        s.assignments.push({
-          ...a,
-          id: generateId('asgn'),
-          taskId: idMap.get(a.taskId)!,
-        });
-      }
+      appendAssignments(s, fitting.map(a => ({
+        ...a,
+        id: generateId('asgn'),
+        taskId: idMap.get(a.taskId)!,
+      })));
 
       clearedReferences = normalizeInsertedBranch(s, idMap.values());
 
@@ -279,8 +277,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
 
       s.selectedTaskIds = newRootIds;
       s.activeTaskId = newRootIds[0] ?? null;
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     notifyRelationsSkipped(get().notify, skippedRelations, 'relations-skipped-on-paste');
     notifyReferencesCleared(get().notify, clearedReferences);

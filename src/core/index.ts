@@ -2,10 +2,10 @@ import { errorText } from '@/utils/errors';
 import { createAppStoreContext, type AppState } from '@/state/appStoreFactory';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcOutput, type IfcOutput } from '@/state/prepareIfcOutput';
@@ -59,7 +59,7 @@ export async function openIfc(text: string): Promise<PlannerDocument> {
     throw new PlannerCoreError('IFC_READ_FAILED', `Could not read IFC: ${errorText(err)}`);
   }
   const opened = openParsed(parsed);
-  const check = textWriteCheck(body);
+  const check = await textWriteCheck(body);
   const atOpen = opened.state();
   let refusal: TextWriteRefusal | null | undefined = typeof check === 'function' ? undefined : check;
   const toIfc = (): string => {
@@ -137,6 +137,16 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   const importWarnings: ScheduleWarning[] = parsed.xerArchiveIssue
     ? [{ code: 'XER_ARCHIVE_DROPPED', ids: [], detail: parsed.xerArchiveIssue.code }]
     : [];
+  const unreadableJson = noticedUnreadableJson(parsed.ifcUnreadableJson);
+  if (unreadableJson.length > 0) {
+    importWarnings.push({ code: 'OPS_JSON_UNREADABLE', ids: [...new Set(unreadableJson.flatMap(entry => entry.ids))],
+      detail: unreadableJson.map(entry => entry.label).join('; ') });
+  }
+  const readings = parsed.ifcTextReadings ?? [];
+  if (readings.length > 0) {
+    importWarnings.push({ code: 'OPS_01_TEXT_AMBIGUOUS', ids: [...new Set(readings.map(entry => entry.record))],
+      detail: readings.map(entry => `${entry.record} ${entry.field}${entry.boundary ? ' (boundary)' : ''}: ${JSON.stringify(entry.standard)} / ${JSON.stringify(entry.literal)}`).join('; ') });
+  }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });
   if (featureFlags) ctx.store.setState(s => { s.ui.featureFlags = { ...featureFlags }; });

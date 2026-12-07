@@ -21,6 +21,7 @@ import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
 import { StepScanError, scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
+import { keptRecordedHistory } from '@/services/ifc/foreign/mergeValidation';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignChange } from '@/services/ifc/foreign/changeList';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
@@ -152,7 +153,7 @@ const latin1Text = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length
 const latin1Bytes = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
 
 /** De uitkomst van één merge: de bytes, of de weigering met haar gevallen. Een andere fout gooit door. */
-export type MergeOutcome = { ok: true; bytes: Uint8Array; shown: Domain; changes: readonly ForeignChange[] }
+export type MergeOutcome = { ok: true; bytes: Uint8Array; shown: Domain; saved: Domain; changes: readonly ForeignChange[] }
   | { ok: false; kinds: string[]; error: MergeNeedsPhase2Error };
 export async function tryMerge(d: Domain, source: IfcSource): Promise<MergeOutcome> {
   try {
@@ -163,7 +164,9 @@ export async function tryMerge(d: Domain, source: IfcSource): Promise<MergeOutco
       return result;
     });
     if (!shown) throw new Error('merge gaf geen planning aan de naad');
-    return { ok: true, bytes: prepared.bytes, shown, changes: prepared.foreignChanges ?? [] };
+    const adopted = prepared.adoptedTaskGlobalIds;
+    const saved = adopted ? { ...d, ifcGlobalIds: { ...d.ifcGlobalIds, ...adopted } } : d;
+    return { ok: true, bytes: prepared.bytes, shown, saved, changes: prepared.foreignChanges ?? [] };
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) return { ok: false, kinds: [...new Set(e.cases.map(c => c.kind))].sort(), error: e };
     throw e;
@@ -213,8 +216,9 @@ export function mergeProblems(source: Uint8Array, out: Uint8Array, changes: read
     if (j < last) problems.push(`#${id} (${si.type(i)}) staat op een andere plek in de volgorde`);
     last = Math.max(last, j);
   }
+  const keptHistory = keptRecordedHistory(si, sc, oi, oc);
   for (let j = 0; j < oi.count; j++) {
-    if (!oi.isEntity(j) || sourceNonP.has(oi.id(j)) || oc.classes[j] === 1) continue;
+    if (!oi.isEntity(j) || sourceNonP.has(oi.id(j)) || oc.classes[j] === 1 || keptHistory.has(j)) continue;
     const back = restored.get(oi.id(j));
     if (back) {
       if (!sameBytes(back, out.subarray(oi.entityStart(j), oi.end(j)))) problems.push(`#${oi.id(j)} (${oi.type(j)}) is teruggezet, maar niet met de bytes van de wijzigingslijst`);
@@ -551,6 +555,7 @@ export async function lossProbe(bytes: Uint8Array, input: Domain, output: Uint8A
   for (const l of o1) if (l.type === 'IFCWORKSCHEDULE' && l.args[13] === '.BASELINE.') objects1.set(l.id, 'baselines');
   const pristine = await pristineDomain(index, cls, source);
   const own: Partial<ReturnType<typeof openedOwnGroups>> = toets && source.opened ? openedOwnGroups(index, cls, plan.plan, pristine, source.opened, source.stepIds, new Date()) : {};
+  const details: string[] = [];
   const run = (o1Lines: OutLine[], edited = input, lines0 = o0, explained?: (chunk: number, why: string) => void) => {
     const found: number[] = [];
     const domain = sourceFormWhereUnchanged(edited, source.opened, pristine).input;
@@ -561,8 +566,8 @@ export async function lossProbe(bytes: Uint8Array, input: Domain, output: Uint8A
       owner0: ownOwnerHistory(o0), owner1: ownOwnerHistory(o1, new Set(o0.map(l => l.id))),
       ...own,
       ...(explained ? { explainedO1: (d: { chunk: number }, why: string) => explained(d.chunk, why) } : {}),
-    }, f => found.push(f.chunk));
+    }, f => { found.push(f.chunk); details.push(f.detail); });
     return found;
   };
-  return { index, o0, o1, run, opened, ownGroups: own.ownGroups };
+  return { index, o0, o1, run, details, opened, ownGroups: own.ownGroups };
 }

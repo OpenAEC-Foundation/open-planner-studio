@@ -22,7 +22,7 @@ import { useAppStore } from '@/state/appStore';
 import { MAX_NOTIFICATIONS } from '@/state/slices/uiSlice';
 import { durationBelowDoneWorkNotice } from '@/state/progressEntryNotice';
 import { startEditNotifications } from '@/state/startConstraintNotice';
-import { milestoneRefusalNotices, phaseRefusalNotice } from '@/state/structuralTransition';
+import { manualSchedulingRefusalNotices, milestoneRefusalNotices, phaseRefusalNotice } from '@/state/structuralTransition';
 import { notifyHierarchyCycle } from '@/state/hierarchyRelationNotice';
 import { createRelationWithFeedback } from '@/state/relationActions';
 import { REFUSED_NAMES_SHOWN } from '@/state/refusalNotice';
@@ -64,6 +64,15 @@ const describe = { tasks: [], resources: [], assignments: [] };
 eq('1g phaseRefusedNoAssignableChild', kind(phaseRefusalNotice(describe, { kind: 'noAssignableChild', phaseId: 'p' })), RED);
 eq('1h phaseRefusedDuplicateResource',
   kind(phaseRefusalNotice(describe, { kind: 'duplicateResource', phaseId: 'p', childId: 'c', resourceId: 'r' })), RED);
+eq('1i manualSchedulingRefusedSummary + Hammock + Many',
+  [
+    ...manualSchedulingRefusalNotices([{ id: 'f', name: 'F', refusal: 'summary' }, { id: 'h', name: 'H', refusal: 'hammock' }]),
+    ...manualSchedulingRefusalNotices([{ id: 'f', name: 'F', refusal: 'summary' }, { id: 'g', name: 'G', refusal: 'summary' }]),
+  ].map(n => [n.messageKey, kind(n)]),
+  [
+    ['notifications.manualSchedulingRefusedSummary', RED], ['notifications.manualSchedulingRefusedHammock', RED],
+    ['notifications.manualSchedulingRefusedSummaryMany', RED],
+  ]);
 const captured: NotifyInput[] = [];
 notifyHierarchyCycle({ tasks: [], notify: (n) => captured.push(n) }, ['a', 'b', 'a']);
 eq('1i hierarchyCycle', [captured[0]?.messageKey, kind(captured[0])], ['notifications.hierarchyCycle', RED]);
@@ -166,6 +175,8 @@ const REFUSAL_KEYS = [
   'startBlockedByConstraint', 'startBlockedByConstraintNoDate', 'startBlockedByConstraintMany',
   'dragStartIsActual', 'dragDatesAreActual', 'milestoneRefusedAssignments', 'milestoneRefusedSummary',
   'milestoneRefusedAssignmentsMany', 'milestoneRefusedSummaryMany',
+  'manualSchedulingRefusedSummary', 'manualSchedulingRefusedSummaryMany',
+  'manualSchedulingRefusedHammock', 'manualSchedulingRefusedHammockMany',
   'phaseRefusedNoAssignableChild', 'phaseRefusedDuplicateResource', 'taskEditRevertBlocked', 'pasteSkippedReadOnly',
   'relationsSkippedOnInsert', 'relationsSkippedOnDissolve', 'schedulingTemplateLimit', 'phaseQuestionOutdated', 'ambiguousThousands',
   'ifcForeignSaveBlocked', 'ifcForeignSourceMissing', 'ifcForeignSourceMissingFlagOff',
@@ -185,6 +196,8 @@ const NOT_A_REFUSAL: Record<string, string> = {
   mppInvalidContainer: 'echte importfout (ongeldige bestandsstructuur), geen documentgebonden bewerkingsweigering',
   ifcForeignOpenSchema: 'echte importfout (onbekend schema met vreemde inhoud); er is geen document geactiveerd',
   ifcForeignOpenUnsafe: 'echte importfout (inhoud niet veilig in te delen); er is geen document geactiveerd',
+  ifcForeignScanAfterOpen: 'detailregel onder dezelfde importfout als ifcForeignOpenUnsafe/-Schema, als de scan pas na openen weigert; het document blijft open met een ontbrekende bron',
+  ifcAssignmentWindowsConflict: 'echte importfout (werkvensters niet eenduidig toe te wijzen); er is geen document geactiveerd',
   extensionInstallFailed: 'app-globale installatiefout (bijv. ongeldig bestand of opslag); geen documentgebonden weigering',
   extHelpProjectOpenFailed: 'storing (bestand niet te openen), echte fout',
   siteSaveConflict: 'opslaan geweigerd door de site: data staat op het spel, blijft een echte fout die nooit weggeduwd wordt',
@@ -207,7 +220,7 @@ const NOT_A_REFUSAL: Record<string, string> = {
   p6xmlImportUnassignedActivities: 'openingsmelding bij import (eigenaarsbesluit: niet rood)',
   // Importverslag MS Project (#391): detailregels onder een openingsmelding, zoals P6 XML.
   ...Object.fromEntries(['Baselines', 'ExtraBaselines', 'BaselineWorkCost', 'AssignmentBaselineDates', 'CustomFields', 'Notes', 'Hyperlinks', 'FixedCosts', 'ResourceRates',
-    'Subprojects', 'ExternalTasks', 'ManualTasks', 'LevelingDelays', 'InactiveTasks', 'CriticalSlack']
+    'Subprojects', 'ExternalTasks', 'ManualTasks', 'ManualScheduleTexts', 'LevelingDelays', 'InactiveTasks', 'CriticalSlack']
     .map(c => [`msProjectLost${c}`, 'openingsmelding bij import (eigenaarsbesluit: niet rood)'])),
   notAppliedTaskNames: 'detailregel onder een weigering', notAppliedTaskNamesMore: 'detailregel onder een weigering',
   refusedRelationNames: 'detailregel onder een weigering', refusedRelationNamesMore: 'detailregel onder een weigering',

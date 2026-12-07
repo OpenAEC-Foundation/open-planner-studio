@@ -119,7 +119,7 @@ async function main(): Promise<void> {
       'p6ProjectCode',
       'dependentProjectsFolder',
       'anchorsFromOpenDocuments'] as readonly string[],
-    calendar: ['generation', 'libraryOrigin', 'p6NonWorkPenaltyDatesState', 'ifcTimePeriods'] as readonly string[],
+    calendar: ['generation', 'libraryOrigin', 'p6NonWorkPenaltyDatesState', 'ifcTimePeriods', 'boundedWorkingTimes'] as readonly string[],
     resource: ['availability', 'libraryOrigin'] as readonly string[],
     task: [] as readonly string[],
     taskTime: ['totalFloatMinutes', 'freeFloatMinutes', 'progressBeforeRecalculation'] as readonly string[],
@@ -259,6 +259,7 @@ async function main(): Promise<void> {
     workTime: { byWeekday: { 1: [{ start: 420, end: 960 }], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] } },
     shift: 'SECOND',
     workingExceptions: [{ name: 'Inhaaldag', startDate: '2026-06-06', endDate: '2026-06-06' }],
+    boundedWorkingTimes: [],
     ifcTimePeriods: [],
     p6Source: 'XER',
     p6NonWorkPenaltyDates: ['2026-06-07'],
@@ -464,7 +465,7 @@ async function main(): Promise<void> {
     const doc = { ...useAppStore.getState(), assignments: [a] };
     const loaded = fromExtImportResult({
       project: toExtProject(doc.project), calendar: toExtCalendar(doc.calendar),
-      tasks: [], sequences: [], resources: [], assignments: [toExtAssignment(a)],
+      tasks: [toExtTask(VOL_TASK)], sequences: [], resources: [toExtResource(VOL_RESOURCE)], assignments: [toExtAssignment(a)],
     });
     return retainActiveDocument(loaded, doc).assignments.find((x) => x.id === a.id);
   }

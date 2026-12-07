@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
+import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { buildImportLabels } from '@/i18n/importLabels';
@@ -29,6 +30,7 @@ export function IFCPanel() {
   const minuteModelPending = useAppStore(s => s.minuteModelPending);
   const ifcGlobalIds = useAppStore(s => s.ifcGlobalIds);
   const ifcLiteralCalendarIds = useAppStore(s => s.ifcLiteralCalendarIds);
+  const ifcUnreadableJson = useAppStore(s => s.ifcUnreadableJson);
   const ifcSource = useAppStore(s => s.ifcSource);
   const applyProjectEdit = useAppStore(s => s.applyProjectEdit);
   const foreignContent = useAppStore(s => ifcSaveBlocked(s));
@@ -38,9 +40,9 @@ export function IFCPanel() {
     return writeIFC(buildWriteIFCInput({
       project, calendar, tasks, sequences, resources, assignments,
       activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource,
+      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
     }, 'planOnly'));
-  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource]);
+  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
 
   const [content, setContent] = useState(generated);
   const [dirty, setDirty] = useState(false);
@@ -49,11 +51,11 @@ export function IFCPanel() {
     const ifc = writeIFC(buildWriteIFCInput({
       project, calendar, tasks, sequences, resources, assignments,
       activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource,
+      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
     }, 'planOnly'));
     setContent(ifc);
     setDirty(false);
-  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource]);
+  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
 
   const handleApply = useCallback(() => {
     void (async () => {
@@ -64,7 +66,7 @@ export function IFCPanel() {
         const archiveNotice = withXerArchiveIssueNotice(undefined, [data.xerArchiveIssue]);
         if (archiveNotice) notify(archiveNotice);
       } catch (err) {
-        notify({
+        notify(ifcAssignmentWindowsNotice(err) ?? {
           severity: 'error',
           messageKey: 'notifications.ifcParseFailed',
           detail: (err as Error).message,

@@ -11,7 +11,7 @@ import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
 import { documentContentOf, type DocumentContentRef } from '../../documentSaveState';
 import { refusalNotice } from '@/state/refusalNotice';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import {
@@ -20,7 +20,7 @@ import {
 import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import {
   EXPORT_TARGET_OPEN_DOCUMENT_NOTICE, EXPORT_TARGET_OPEN_IN_TAB_NOTICE, EXPORT_TARGET_OWN_FILE_NOTICE,
-  IFC_FOREIGN_MERGE_REFUSED_NOTICE, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
+  IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
   exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
@@ -93,19 +93,22 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   const writerData = (write: Extract<IfcOutput, { readonly content: string }>): FileData => write.bytes ?? write.content;
   const prepareAppIfcWrite = async (
     state: AppState, input: IFCWriteInput, planOnly?: PlanOnlyConfirmation, format?: DocumentFileFormat,
-    worker: IfcOutputCompute | undefined = runtime.ifcSaveCompute,
+    worker: IfcOutputCompute | undefined = runtime.ifcSaveCompute, notify: AppState['notify'] = notice => get().notify(notice),
   ): Promise<IfcOutput | null> => {
     try {
       return await (format ? prepareDocumentOutput(state, input, format, worker, planOnly)
         : prepareIfcOutput(state, input, planOnly, worker));
     }
     catch (error) {
-      if (error instanceof IfcWriteBlockedError) get().notify(ifcWriteBlockedNotice(state));
-      else if (error instanceof MergeNeedsPhase2Error) get().notify(IFC_FOREIGN_MERGE_REFUSED_NOTICE);
-      else if (error instanceof IfcxWriteRefusedError) get().notify(ifcxWriteRefusedNotice(error));
+      if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
+      else if (error instanceof MergeNeedsPhase2Error) {
+        const source = state.ifcSource, records = source?.planningRepairRecords;
+        notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
+      }
+      else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
       else if (error instanceof IfcSaveWorkerError) {
         console.error('De opslagworker faalde:', error);
-        get().notify(IFC_SAVE_WORKER_FAILED_NOTICE);
+        notify(IFC_SAVE_WORKER_FAILED_NOTICE);
       } else throw error;
       return null;
     }

@@ -1125,7 +1125,9 @@ test('import_schedule (#804, knownbug 1957): een pad dat al open is ⇒ met de f
     const kantoorId = first.documentId as string;
     assertEq(first.alreadyOpen, undefined, 'de eerste import is gewoon een import');
     assertEq(S().knownTargetFingerprint, null, 'buiten de desktopapp is een pad geen opslagdoel: het tabblad kent zijn versie niet');
-    const known = { sha256: S().ifcSource!.sha256, byteLength: S().ifcSource!.bytes.byteLength, origin: 'opened' as const };
+    assertEq(S().ifcSource, null, 'een gewone planning houdt geen bron vast');
+    const read = new TextEncoder().encode(ifc);
+    const known = { sha256: createHash('sha256').update(read).digest('hex'), byteLength: read.byteLength, origin: 'opened' as const };
     useAppStore.setState((st) => { st.knownTargetFingerprint = known; });
     S().addTask({ name: 'Onopgeslagen werk' });
     const work = { tasks: S().tasks.map(t => t.name), isDirty: S().isDirty };
@@ -1266,7 +1268,7 @@ test('export_ifc: weigert een document met een vreemd deel, en import_schedule l
   fakeFs.scanTarget = async (p) => {
     scanned.push(p);
     const bytes = binFiles.get(p) ?? (files.has(p) ? new TextEncoder().encode(files.get(p)!) : undefined);
-    return bytes ? scanForeignTargetBytes(bytes) : null;
+    return bytes ? await scanForeignTargetBytes(bytes) : null;
   };
   resetToSingleEmptyDocument();
   loadSmallProject('Met model');
@@ -1621,7 +1623,7 @@ test('export_ifc: volledige bytes, exclusief nieuw doel, bron en document intact
   };
   fs.scanTarget = async p => {
     const data = binFiles.get(p) ?? (files.has(p) ? new TextEncoder().encode(files.get(p)!) : null);
-    return data ? scanForeignTargetBytes(data) : null;
+    return data ? await scanForeignTargetBytes(data) : null;
   };
   const hash = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
   useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
@@ -1726,7 +1728,7 @@ test('export_ifc: na het wissen van een taak met een koppeling van een ander pro
   };
   fs.scanTarget = async p => {
     const data = binFiles.get(p) ?? (files.has(p) ? new TextEncoder().encode(files.get(p)!) : null);
-    return data ? scanForeignTargetBytes(data) : null;
+    return data ? await scanForeignTargetBytes(data) : null;
   };
   useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   try {

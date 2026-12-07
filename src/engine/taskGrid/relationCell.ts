@@ -12,7 +12,7 @@ import type {
 } from '@/engine/taskGrid/relationPlan';
 import type { CellValidationError, GridResult, TaskColumnContext } from '@/types/taskGrid';
 import type { ExternalLink, Task } from '@/types/task';
-import { formatLagShort } from '@/utils/lagFormat';
+import { formatLagShort, type LagShownUnit } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 
 const INTERNAL_TYPES = ['FS', 'SS', 'FF', 'SF'] as const;
@@ -131,6 +131,10 @@ export function buildRelationCellItems(input: {
   context: TaskColumnContext;
 }): readonly RelationCellItem[] {
   const hourSuffix = parseableHourSuffix(input.context.labelForText?.('duration.suffixHour'));
+  const display = input.context.durationDisplay ?? 'auto';
+  const shownWith = (hoursPerDay: number | undefined): LagShownUnit | undefined => (
+    display === 'auto' ? undefined : { display, hoursPerDay: hoursPerDay ?? Number.NaN }
+  );
   return input.entries.map((entry, index): RelationCellItem => {
     if (entry.kind === 'external') {
       const clipboardText = formatExternalRelationClipboard(input.ownerTaskId, entry.link, hourSuffix);
@@ -145,7 +149,9 @@ export function buildRelationCellItems(input: {
         kind: 'external',
         relationId: entry.link.id,
         direction: input.direction,
-        label: formatExternalRelationVisible(entry.link, hourSuffix),
+        label: formatExternalRelationVisible(
+          entry.link, hourSuffix, shownWith(input.context.externalLagHoursPerDay?.(input.ownerTaskId)),
+        ),
         clipboardText,
         otherTaskId: entry.otherTaskId,
         driving: false,
@@ -162,8 +168,9 @@ export function buildRelationCellItems(input: {
 
     const otherTask = input.context.tasksById.get(entry.otherTaskId);
     const relType = shortType(entry);
-    const lagText = formatLagShort(entry.sequence, hourSuffix);
-    const label = `${otherTask?.wbsCode ?? entry.otherTaskId} ${relType}${lagText}`;
+    const lagText = formatLagShort(entry.sequence, hourSuffix, shownWith(input.context.lagHoursPerDay?.(entry.sequence)));
+    const reference = `${otherTask?.wbsCode ?? entry.otherTaskId} ${relType}`;
+    const label = `${reference}${lagText}`;
     const analysis = input.context.relationIndex.analysisBySequenceId.get(entry.sequence.id);
     return {
       key: `internal:${entry.sequence.id}`,
@@ -171,7 +178,7 @@ export function buildRelationCellItems(input: {
       relationId: entry.sequence.id,
       direction: input.direction,
       label,
-      clipboardText: label,
+      clipboardText: `${reference}${formatLagShort(entry.sequence, hourSuffix)}`,
       otherTaskId: entry.otherTaskId,
       otherTask,
       driving: analysis?.driving,
@@ -184,6 +191,7 @@ export function buildRelationCellItems(input: {
         taskId: otherTask?.id,
         relType,
         lagText,
+        shownLagText: lagText,
         relationId: entry.sequence.id,
         source: sourceFor(index, 0, label.length, label),
       },

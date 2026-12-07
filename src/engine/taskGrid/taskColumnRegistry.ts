@@ -43,7 +43,7 @@ import {
   type RelationCellItem,
 } from '@/engine/taskGrid/relationCell';
 import { isParsedRelationTokenArray } from '@/engine/taskGrid/relationPlan';
-import { parseDuration as parseDurationMinutes, parseableHourSuffix } from '@/utils/durationFormat';
+import { parseDuration as parseDurationMinutes, parseableHourSuffix, type DurationSuffixes } from '@/utils/durationFormat';
 import {
   formatTaskDurationInput,
   parseTaskDurationInput,
@@ -58,7 +58,7 @@ import {
 } from '@/utils/taskDuration';
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
 import { isFiniteNumber } from '@/utils/guards';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import { formatReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 
 export const TASK_COLUMN_CATEGORY_ORDER: readonly TaskColumnCategory[] = [
@@ -392,7 +392,7 @@ const validateScheduledTaskDuration: Validator = value =>
     : failure('duration', value);
 
 function scheduledTaskDurationText(task: Task, ctx: TaskColumnContext): string {
-  const hourSuffix = parseableHourSuffix(ctx.labelForText?.('duration.suffixHour'), 'h');
+  const hourSuffix = parseableHourSuffix(gridDurationFormat(ctx).suffixes.hour, 'h');
   if (task.time.durationUnit === 'hours') return `${formatTaskDurationInput(task)}${hourSuffix}`;
   const input = durationInputContext(task, ctx);
   if (!input.dayMeasure) {
@@ -401,14 +401,25 @@ function scheduledTaskDurationText(task: Task, ctx: TaskColumnContext): string {
   return `${formatTaskDurationInput(task)}d`;
 }
 
+export function matchesScheduledDurationDisplay(value: unknown, task: Task, ctx: TaskColumnContext): boolean {
+  const parsed = parseScheduledTaskDuration(scheduledTaskDurationText(task, ctx), task, ctx);
+  return parsed.ok && canonicalGridJson(parsed.value) === canonicalGridJson(value);
+}
+
 function scheduledTaskDurationEditText(task: Task, ctx: TaskColumnContext): string {
   const input = durationInputContext(task, ctx);
   return localizeDecimalPoint(formatTaskDurationInput(task, { shownUnit: input.shownUnit, hoursPerDay: input.hoursPerDay }), ctx.numberLocale);
 }
 
-function gridDurationFormat(ctx: TaskColumnContext): DurationTextFormat {
+type GridDurationFormat = DurationTextFormat & { suffixes: DurationSuffixes };
+
+const gridDurationFormats = new WeakMap<TaskColumnContext, GridDurationFormat>();
+
+function gridDurationFormat(ctx: TaskColumnContext): GridDurationFormat {
+  const shared = gridDurationFormats.get(ctx);
+  if (shared) return shared;
   const label = (key: string, fallback: string) => ctx.labelForText?.(key) ?? fallback;
-  return {
+  const format: GridDurationFormat = {
     display: ctx.durationDisplay,
     suffixes: {
       day: label('duration.suffixDay', 'd'),
@@ -417,6 +428,8 @@ function gridDurationFormat(ctx: TaskColumnContext): DurationTextFormat {
     },
     locale: ctx.numberLocale,
   };
+  gridDurationFormats.set(ctx, format);
+  return format;
 }
 
 function durationCellText(task: Task, ctx: TaskColumnContext): string {
@@ -751,34 +764,72 @@ function unitsText(unitsPerDay: number, locale: string | undefined): string {
   return formatReportNumber(unitsPerDay, locale);
 }
 
-const parseAssignmentWork: Parser = (text, task, ctx) => {
+type AssignmentWorkBeforePaste = {
+  task: Task;
+  context: TaskColumnContext;
+  workByResource: ReadonlyMap<string, number | undefined>;
+};
+
+export function parseAssignmentWork(
+  text: string, task: Task, ctx: TaskColumnContext, beforePaste?: AssignmentWorkBeforePaste,
+): ReturnType<Parser> {
   const structured = structuredClipboardPayload(text, ASSIGNMENT_CLIPBOARD_MARKER);
-  if (!structured.ok || structured.value !== undefined) return structured;
+  if (!structured.ok) return structured;
+  if (structured.value !== undefined) return success(withoutUnchangedWork(structured.value, beforePaste));
   const pairs = assignmentPairs(text);
   if (pairs.length === 0) return failure('assignmentWork', text);
   const result = assignmentWorkTokens(task, ctx);
+  const pasted: TaskAssignmentToken[] = [];
   const tokenByAssignmentId = new Map(result.map(token => [token.assignmentId, token] as const));
   const seen = new Set<string>();
   for (const pair of pairs) {
     const separator = pair.lastIndexOf(':');
     if (separator <= 0) return failure('assignmentWork', pair);
-    const resolved = resolveAssignment(pair.slice(0, separator).trim(), task, ctx);
+    const reference = pair.slice(0, separator).trim();
     const typed = pair.slice(separator + 1).trim();
     const hours = Number(typed.replace(',', '.'));
+    const validHours = Number.isFinite(hours) && hours > 0;
+    const priorResolution = beforePaste && resolveAssignment(reference, beforePaste.task, beforePaste.context);
+    const prior = priorResolution?.ok ? priorResolution.value : undefined;
+    if (prior) {
+      const shown = beforePaste?.workByResource.get(prior.resourceId);
+      if (shown !== undefined && Number.isFinite(hours) && hours >= 0
+        && (typed === workHoursText(shown, ctx.numberLocale) || Math.round(hours * 60) === shown)) {
+        if (seen.has(prior.id)) return failure('assignmentDuplicateId', prior.id);
+        seen.add(prior.id);
+        continue;
+      }
+      if (isCostAssignment(prior, ctx) && (typed === '—' || typed === '-')) continue;
+    }
+    const resolved = resolveAssignment(prior?.id ?? reference, task, ctx);
     if (!resolved.ok) return resolved;
     if (isCostAssignment(resolved.value, ctx)) {
       if (typed === '—' || typed === '-') continue;
       return failure('assignmentCostResource', pair);
     }
-    if (!Number.isFinite(hours) || hours <= 0) return failure('assignmentWork', pair);
+    if (!validHours) return failure('assignmentWork', pair);
     if (seen.has(resolved.value.id)) return failure('assignmentDuplicateId', resolved.value.id);
     seen.add(resolved.value.id);
     const token = tokenByAssignmentId.get(resolved.value.id)!;
-    if (typed === workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) continue;
-    token.remainingWorkMinutes = Math.round(hours * 60);
+    if (typed !== workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) {
+      token.remainingWorkMinutes = Math.round(hours * 60);
+    }
+    if (beforePaste) pasted.push(token);
   }
-  return success(result);
-};
+  return success(beforePaste ? pasted : result);
+}
+
+function withoutUnchangedWork(value: unknown, beforePaste: AssignmentWorkBeforePaste | undefined): unknown {
+  if (!beforePaste || !Array.isArray(value)) return value;
+  return value.map(raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const token = raw as Partial<TaskAssignmentToken>;
+    if (typeof token.resourceId !== 'string' || token.remainingWorkMinutes === undefined
+      || token.remainingWorkMinutes !== beforePaste.workByResource.get(token.resourceId)) return raw;
+    const { remainingWorkMinutes: _unchanged, ...rest } = token;
+    return rest;
+  });
+}
 
 function validateAssignmentWorkTokens(value: unknown, task: Task, ctx: TaskColumnContext): GridResult<unknown, readonly CellValidationError[]> {
   const base = validateAssignmentTokens(value, task, ctx, 'assignmentWork');
@@ -868,7 +919,7 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
       format: (value, _task, ctx) => compactArraySummary(value, 'taskGrid.columns.timephasedContours', ctx),
       copy: task => canonicalGridJson(task.timephasedContours ?? []),
     }),
-    readonlyColumn({ id: 'task.manuallyScheduled', labelKey: 'taskGrid.columns.manuallyScheduled', category: 'technical', valueKind: 'boolean', read: task => task.manuallyScheduled }),
+    editableColumn({ id: 'task.manuallyScheduled', labelKey: 'taskGrid.columns.manuallyScheduled', category: 'planning', valueKind: 'boolean', editorKind: 'boolean', route: 'task-schedule', read: task => isManuallyScheduled(task), readOnly: task => manualSchedulingRefusal(task, true) !== null, readOnlyReason: task => manualSchedulingRefusalCode(task), parse: parseBoolean, validate: validateBoolean }),
     readonlyColumn({ id: 'task.mspTaskType', labelKey: 'taskGrid.columns.mspTaskType', category: 'technical', valueKind: 'enum', read: task => task.mspTaskType }),
     readonlyColumn({ id: 'task.effortDriven', labelKey: 'taskGrid.columns.effortDriven', category: 'technical', valueKind: 'boolean', read: task => task.effortDriven }),
     editableColumn({ id: 'task.workRule', labelKey: 'taskGrid.columns.workRule', category: 'planning', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('workRule', WORK_RULES, true), route: 'task-field', available: ctx => ctx.taskTypesUnlocked === true, read: task => (task.isMilestone || task.childIds.length > 0 || task.isHammock === true ? undefined : task.workRule), readOnly: task => task.isMilestone || task.childIds.length > 0 || task.isHammock === true, parse: enumParser(WORK_RULES, true), validate: enumValidator(WORK_RULES, true) }),
@@ -921,6 +972,11 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
   return columns;
 }
 
+function manualSchedulingRefusalCode(task: Task): string | undefined {
+  const refusal = manualSchedulingRefusal(task, true);
+  return refusal ? MANUAL_SCHEDULING_REFUSAL_CODES[refusal] : undefined;
+}
+
 function derivedDatesTask(task: Task): boolean {
   return !isManuallyScheduled(task) && (task.childIds.length > 0 || task.isHammock === true);
 }
@@ -961,7 +1017,7 @@ function fixedTimeColumns(): TaskColumnDescriptor[] {
     editableColumn({ id: 'task.time.actualStart', labelKey: 'taskGrid.columns.actualStart', category: 'progress', valueKind: 'datetime', editorKind: 'datetime', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualStart, parse: parseDate, validate: validateDate }),
     editableColumn({ id: 'task.time.actualFinish', labelKey: 'taskGrid.columns.actualFinish', category: 'progress', valueKind: 'datetime', editorKind: 'datetime', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualFinish, parse: parseDate, validate: validateDate }),
     editableColumn({ id: 'task.time.actualDuration', labelKey: 'taskGrid.columns.actualDuration', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualDuration, parse: parseTaskDuration, validate: validateOptionalDuration }),
-    editableColumn({ id: 'task.time.remainingTime', labelKey: 'taskGrid.columns.remainingTime', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.remainingTime, format: (_value, task, ctx) => formatRemainingDurationText(task, gridDurationFormat(ctx)), parse: parseTaskDuration, validate: validateOptionalDuration }),
+    editableColumn({ id: 'task.time.remainingTime', labelKey: 'taskGrid.columns.remainingTime', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.remainingTime, format: (_value, task, ctx) => formatRemainingDurationText(task, effectiveHoursPerDay(task, ctx), gridDurationFormat(ctx)), parse: parseTaskDuration, validate: validateOptionalDuration }),
     readonlyColumn({ id: 'task.time.remainingMinutes', labelKey: 'taskGrid.columns.remainingMinutes', category: 'technical', valueKind: 'number', read: task => task.time.remainingMinutes }),
     editableColumn({ id: 'task.time.completion', labelKey: 'taskGrid.columns.completion', category: 'progress', valueKind: 'number', editorKind: 'percentage', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.completion, format: value => typeof value === 'number' ? `${Math.round(value * 10000) / 100}%` : '—', copy: task => `${Math.round(task.time.completion * 10000) / 100}%`, parse: parsePercentage, validate: validatePercentage }),
   ];

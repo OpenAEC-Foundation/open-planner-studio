@@ -5,9 +5,18 @@ import type { NotifyInput } from '../slices/types';
 
 type AppStoreContextFactory = (opts?: StoreRuntimeOptions) => AppStoreContext;
 let contextFactory: AppStoreContextFactory | null = null;
+let loadContextFactory: (() => Promise<unknown>) | undefined;
 
 export function bindScratchDocumentContextFactory(factory: AppStoreContextFactory): void {
   contextFactory = factory;
+}
+
+export function bindScratchDocumentContextLoader(load: () => Promise<unknown>): void {
+  loadContextFactory = load;
+}
+
+export function loadScratchDocumentContextFactory(): Promise<unknown> | undefined {
+  if (!contextFactory) return loadContextFactory?.();
 }
 
 export function createScratchDocumentContext(): AppStoreContext {
@@ -17,6 +26,7 @@ export function createScratchDocumentContext(): AppStoreContext {
 
 interface ScratchRunResult<T> {
   payload: DocumentPayload;
+  history: AppState['historyEvents'];
   result: T | undefined;
   notifications: NotifyInput[];
   ok: boolean;
@@ -43,6 +53,7 @@ export function runInScratchDocument<T>(
   payload: DocumentPayload,
   fn: (state: AppState) => T,
   docId?: string,
+  seed?: (s: AppState) => void,
 ): ScratchRunResult<T> {
   const ctx = createScratchDocumentContext();
   ctx.store.setState((s) => {
@@ -51,6 +62,7 @@ export function runInScratchDocument<T>(
       s.documents = [{ id: docId, payload: null }];
       s.activeDocumentId = docId;
     }
+    seed?.(s);
   });
   let result: T | undefined;
   let ok = true;
@@ -64,6 +76,7 @@ export function runInScratchDocument<T>(
   const notifications = harvestNotifications(ctx.store);
   return {
     payload: ok ? capturePayload(ctx.store.getState()) : payload,
+    history: ok ? ctx.store.getState().historyEvents : [],
     result,
     notifications,
     ok,

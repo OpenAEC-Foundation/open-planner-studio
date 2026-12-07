@@ -1,7 +1,7 @@
 import { errorText } from '@/utils/errors';
 import type { McpToolDef, McpToolResult } from '../contracts';
 import { ScopeEscapeError } from '../fileScopeError';
-import { refreshFromSources, type ExternalSourceDoc } from '@/engine/externalLinks';
+import type { ExternalSourceDoc } from '@/engine/externalLinks';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import { readExternalSource } from '@/state/externalSource';
 import { appForeignContentRoute, checkScope, fileToolDeps, type McpFileFs } from './fileTools';
@@ -30,6 +30,7 @@ export const externalLinkTools: McpToolDef[] = [
       const blocked = guardNonTransactional(ctx);
       if (blocked) return blocked;
       const start = ctx.app.store.getState();
+      const refresh = start.beginExternalSourceRefresh();
 
       const paths = new Map<string, string>();
       let manualLinks = 0;
@@ -55,8 +56,7 @@ export const externalLinkTools: McpToolDef[] = [
       const home = await fs.homeDir();
       const sources: ExternalSourceDoc[] = [];
       const report: SourceReport[] = [];
-      const readPaths = new Set<string>();
-      for (const [normalized, filePath] of paths) {
+      for (const filePath of paths.values()) {
         const scope = checkScope(home, filePath);
         if (!scope.ok) {
           report.push({ path: filePath, status: 'outOfScope', reason: scope.reason });
@@ -68,14 +68,20 @@ export const externalLinkTools: McpToolDef[] = [
             report.push({ path: filePath, status: 'outOfScope', reason: escaped });
             continue;
           }
+          const observe = refresh.observe();
           const version = await fs.stat(scope.path).then(info => info.mtime?.toISOString(), () => undefined);
           const read = await readExternalSource(filePath, {
             readTextFile: () => fs.readTextFile(scope.path),
             readFile: () => fs.readFile(scope.path),
           }, undefined, { ...readOptionsFor(ctx.app.store.getState().ui.featureFlags), ifcBytes: appForeignContentRoute(ctx) });
           const source = { ...read, ...(version ? { version } : {}), readAt: new Date().toISOString() };
+          observe(source);
+          if (read.ifcPlanningRepairs) {
+            const { ifcPlanningRepairNotice } = await import('@/state/ifcPlanningRepairNotice');
+            const repair = ifcPlanningRepairNotice(read.ifcPlanningRepairs);
+            if (repair) ctx.app.store.getState().notify(repair);
+          }
           sources.push(source);
-          readPaths.add(normalized);
           report.push({ path: filePath, status: 'read', projectName: source.projectName });
         } catch (e) {
           report.push({
@@ -86,11 +92,11 @@ export const externalLinkTools: McpToolDef[] = [
         }
       }
 
-      let documentId = null as string | null;
-      const res = await runMutateTool(ctx, 'mutate', () => {
+      let publication: ReturnType<typeof refresh.prepareBatch> | undefined;
+      return runMutateTool(ctx, 'mutate', () => {
         const s = ctx.app.store.getState();
-        documentId = s.activeDocumentId;
-        const result = refreshFromSources(s.tasks, sources, readPaths);
+        publication = refresh.prepareBatch(s.tasks, sources);
+        const { result } = publication;
         const changes: Array<{ taskId: string; taskName: string; linkId: string; anchorBefore: string; anchorAfter: string; sourceMissing: boolean }> = [];
         if (result.changed) {
           const beforeById = new Map(s.tasks.map(task => [task.id, task] as const));
@@ -121,9 +127,9 @@ export const externalLinkTools: McpToolDef[] = [
             changes,
           },
         };
-      });
-      if (res.ok && documentId !== null) ctx.app.store.getState().dropExternalSourceUpdates(documentId, readPaths);
-      return res;
+      }, { afterTransaction: () => {
+        if (publication) refresh.publish(publication.accepted, publication.result.matchedLinks);
+      } });
     },
   },
 ];

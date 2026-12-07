@@ -161,7 +161,7 @@ schemavraag, de vraag vóór het opslaan, "alleen de planning" bij een ontbreken
 (knownbug 2390). Wat het niet kan: knownbug 2389. Proef: de blokken "omzetten", "hetzelfde type" en "de extensie" in
 `check-ifcx-app.ts`; Projectinstellingen in `ifc-schema.spec.ts`.
 
-**Tekst in IFC is STEP-gecodeerd** (audit 2026-09-26). Elke stringliteral gaat door `ifcStr` → `encodeStepText` (`ifcPsets.ts`): alleen afdrukbaar ASCII letterlijk, `'` → `''`, `\` → `\\`, de rest `\X2\…\X0\` / `\X4\…\X0\`. Schrijf nooit een literal met de hand (`'${x}'`) behalve voor vaste ASCII (datums, tijden). `IFCAPPLICATION.Version` is een formaatteken, geen appversie: vanaf `'0.2'` (`OPS_APP_VERSION`) decodeert `readIFC` de strings (`decodeStepText`), net als bij elk bestand van een ander pakket; een eigen bestand met `'0.1'` schreef letterlijk en wordt ongedecodeerd gelezen (anders breekt een `\\` in een JSON-pset). De voorbeelden in `public/examples/` zijn sinds audit 2026-09-26 opnieuw gegenereerd (`'0.2'`); het oude letterlijke formaat toetst `check-ifc-step-encoding` met een eigen fixture. JSON-psets gaan via `ifcJson`/`asciiJson` (niet-ASCII als JSON-`\uXXXX`, dan pas STEP-gecodeerd), eigenaarsbesluit 2026-09-28: een app van vóór `'0.2'` leest letterlijk en gooide een pset met `\X2\` erin als ongeldige JSON helemaal weg (alle baselines); zo blijft het blok daar geldig en verliest die oude versie alleen nog een pset met `"` of `\` in een waarde. Nieuwe JSON-psets dus nooit met kale `ifcStr(JSON.stringify(…))`. Toets: `check-ifc-step-encoding`.
+**Tekst in IFC is STEP-gecodeerd** (audit 2026-09-26). Elke stringliteral gaat door `ifcStr` → `encodeStepText` (`ifcPsets.ts`): alleen afdrukbaar ASCII letterlijk, `'` → `''`, `\` → `\\`, de rest `\X2\…\X0\` / `\X4\…\X0\`. Schrijf nooit een literal met de hand (`'${x}'`) behalve voor vaste ASCII (datums, tijden). `IFCAPPLICATION.Version` `'0.2'` (`OPS_APP_VERSION`) blijft het formaatteken van de writer. Een eigen bestand met `'0.1'` (februari–september 2026) schreef tekst letterlijk: `'` als `''`, een backslash als zichzelf. Lezen gaat per bestand, niet per record (eigenaarsbesluit 5, 2026-12-05): `stepTextCoding` (`stepTextCoding.ts`) deelt het bestand één keer in, en de lezer, de bytes-route en de doelcontrole gebruiken die ene uitkomst. `ops-0.1` (alleen OPS 0.1 schreef het; met de flag ook geen vreemd deel volgens de scan) leest letterlijk, precies zoals main (`stepString`/`stepStringEnd`/`indexOfStepDataSection` met `literal`); opslaan schrijft 0.2 en verandert geen tekst. `standaard` (0.2 of een ander programma) en `gemengd` (0.1-inhoud die ook door een ander programma ging) lezen als gewone ISO 10303-21 (`stepLexical.ts`). Bij `gemengd` geeft `readIFC` `ifcTextReadings` (record, veld, beide lezingen) voor elke tekst waarvan de twee lezingen verschillen; de app meldt ze (`notifications.ifcTextReadings`), MCP noemt ze in de `notice` van `planner_import_schedule`, de kern en de HTTP-API geven `OPS_01_TEXT_AMBIGUOUS`. De regel, het bewijs uit git en de twijfelgevallen: `docs/ifc-round-trip.md`, *Tekstcodering per bestand*. Toetsen: `check-ifc-tekstcodering.ts`, `check-ifc-step-encoding.ts`. JSON-psets gaan via `ifcJson`/`asciiJson` (niet-ASCII als JSON-`\uXXXX`, dan pas STEP-gecodeerd), eigenaarsbesluit 2026-09-28: een app van vóór `'0.2'` leest letterlijk en gooide een pset met `\X2\` erin als ongeldige JSON helemaal weg (alle baselines); zo blijft het blok daar geldig en verliest die oude versie alleen nog een pset met `"` of `\` in een waarde. Nieuwe JSON-psets dus nooit met kale `ifcStr(JSON.stringify(…))`. Toets: `check-ifc-step-encoding`.
 
 **GlobalIds** (audit 2026-09-26). Eén uitgiftepunt: `guidOf` in `ifcWriter.ts`, voor objecten via `objectGuid(ctx, soort, id)` met seed `ifcObjectSeed(soort, id)` (`task:`, `res:`, `cal:`, `seq:`, `proj:`): uit XER kunnen taak, relatie en kalender hetzelfde kale getal als id dragen, en zonder soort deelden ze een GlobalId. Elk object uit een ingelezen IFC houdt zijn GlobalId uit dat bestand: `readIFC` levert `ifcGlobalIds` (seed → GlobalId), dat reist als documentveld mee en `buildWriteIFCInput` geeft het aan de writer. Nieuwe objecten krijgen `ifcGuid128(seed)`: 128 bits, IFC-vorm, deterministisch (dus bij elk opslaan gelijk). Hulpentiteiten (`guidOf`: psets, rels, werkschema's) en de projectkalender (`cal-default`, in elk project hetzelfde id) hashen met het project-id als zout (`auxSalt`), zodat twee projecten geen GlobalId delen; geen lezer rekent die na. Id's: taken via OPS_TaskIdentity of `task-ifc-<GlobalId>`; resources, bibliotheekkalenders en relaties via `stableIdFromGuid` (`res-ifc-`, `rescal-ifc-`, `seq-ifc-<GlobalId>`, dubbel ⇒ `-dup-N`), dus gelijk bij elk openen; de projectkalender blijft `cal-default`. Een in de app gemaakt object krijgt bij het eerste heropenen zo nog één keer een ander id; verwijzingen daarnaar in JSON (contour, nivelleren) lopen via `mappedResourceId` (zelfde id, anders `ifcGuid128`, anders de oude 32-bits `ifcGuid` voor bestanden van vóór deze wijziging). Toets: `check-ifc-globalid`.
 
@@ -186,11 +186,39 @@ complexe instantie leest niemand, zoals voorheen. De grammatica geeft de positie
 een validatiefout of wanneer het opnamebudget is bereikt. De bron telt voor twee bytes per UTF-16-code-eenheid.
 Van 256 MiB voor bron en index samen kan maximaal 80 MiB naar `Uint32Array`-blokken. Als de bron het budget vult,
 verzamelt de grammatica vanaf het begin geen instanties. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
-het over bij een validatiefout, het bereiken van de grens, letterlijke strings (OPS 0.1), een URI in de data of als
+het over bij een validatiefout, het bereiken van de grens, een URI in de data of als
 het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole
 (`targetModelScan.ts`) voedt dezelfde grammatica byte voor byte met `step()`; `run()` heeft eigen snelle lussen
-die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
+die exact hetzelfde oordeel geven. Breekt de grammatica in een eigen bestand met de oude kop (of heeft het meer datasecties), dan
+meldt de scanner `irregular` en beslist de lezer: `targetModelVerdict.ts` leest het hele bestand en roept
+`ifcBuildingModelVerdict` (`ifcReader.ts`, met een dynamische import) aan: `readIFC` zelf, met `model` bij de
+modelweigering, `no-model` als het opent en `unreadable` bij een andere weigering (#1451). Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
 het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
+
+Herstel bij openen (knownbug 2257, besluit 4 van de eigenaar op 2026-12-05: keuze A). Buiten twee conflictvormen
+(twee taken met dezelfde GlobalId, en een kind in de kinderlijsten van twee `IFCRELNESTS`) leest en schrijft de app
+zoals op main. Binnen die vormen herstelt de lezer alleen de planning die de app toont; interne taak-id's blijven.
+De taak met het laagste STEP-nummer houdt de gedeelde GlobalId, een volgende krijgt `replacementTaskGlobalId`; de merge
+houdt de STEP-nummers van de bron, dus een andere volgorde in de planning ruilt de GlobalIds niet. Bij twee ouders wint een nest
+met naam of beschrijving of een nest waarnaar een ander record verwijst (`planningRepairChoices` in
+`src/services/ifc/foreign/planningRepairChoices.ts`); daarna `resolveAcyclicParents`, dat eerst een ander kind
+verplaatst voordat het een beschermd nest leeg zou maken. Elke STEP-leesroute gebruikt dezelfde keuzes uit de volledige
+bronbytes: openen (`ifcBytesRoute.ts`), de herleestoets van de merge (`pristineFromScan`) en de tekstroutes via
+`readIFCWithXerReconstruction`. Kan een tekstroute de bron niet scannen (een scannergrens zoals `id-te-groot`), dan kiest de
+lezer uit de records die hij zelf al las, zoals op main; de bytesroute en de merge houden de strikte scan. Het bronbestand blijft de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes
+terug, en de merge keurt een wijziging alleen goed met de gewone controles van main, zonder uitzondering voor herstel.
+Weigert de merge een document met herstel, dan noemt `notifications.ifcRepairedMergeRefused` de STEP-records van het
+conflict (`IfcSource.planningRepairRecords`) met de actie *Planning apart opslaan*: `exportAs('ifc', { withoutBuildingModel: true })`,
+dus de bevestigde export zonder gebouwmodel; het IFC-bestand blijft bytegelijk. De actie draagt het document-id en de sha256
+van de bron die weigerde (`savePlanningSeparatelyFits`): bij een ander actief document of een andere bronversie toont
+`NotificationHost` de knop niet en voert hij niets uit. Na een geslaagde merge neemt de nieuwe bron de records over uit de
+herlezing van de uitvoer, dus alleen van conflicten die nog in het geschreven bestand staan. Toets: `check-ifc-opening-repairs.ts`.
+Taken die in de bron een GlobalId delen (vergeleken na STEP-decodering, zoals de lezer), houden in het model die GlobalId: de merge geeft ze aan de writer mee
+(`WriterMergeIds.sourceTaskGlobalIds`), zodat het herstel nooit in de modelbytes komt. Verdwijnt het conflict (een van de
+twee taken gewist), dan geeft de herlezing van de uitvoer een andere GlobalId in de getoonde planning; de merge neemt die
+over (`PreparedIfcWrite.adoptedTaskGlobalIds`) en de store na een geslaagde opslag ook; zo ook een sessie die bij
+crashherstel de gedeelde GlobalIds bewaarde.
+Toetsen: `check-ifc-foreign-preserve.ts`, `check-testmachine-804.ts` (R12.1) en `check-recovery-gedeelde-globalids.ts`.
 
 ### De IFC-writer (`ifcWriter.ts`)
 
@@ -333,9 +361,74 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 `check-ifc-document-save.ts` en de stap met `bonsai-4d.ifc` in `settings-tabs.spec.ts`.
 
 **De opslagworker** (#804 stap 4 tot en met 6, `src/services/ifc/saveWorker/`) rekent wat `prepareIfcOutput` rekent (de
-gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt hem; na elk antwoord op een merge (een
-uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (knownbug 1936: een worker houdt het afval
-van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De gemounte app bezit één client (`appStore.ts`) en
+gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt zijn worker. Een gecontroleerde merge
+gebruikt een eigen worker, die na zijn antwoord de tijdelijke bronkopie vrijgeeft (knownbug 1936, bij 157 MB ongeveer 2 GB
+op de desktop). Het bevestigde hernoembewijs blijft bij de versie van de bron in de client. Met dat bewijs gaat een
+bewerking die alleen een taaknaam, taaktijden, de taakstructuur (volgorde, ouder, toevoegen, verwijderen), de relaties
+(toevoegen, verwijderen, type, vertraging) of de resources en toewijzingen (toevoegen, verwijderen, velden, verplaatsen,
+verdeling) raakt (`taskSaveIntent`) eerst als `rename`, `taskTimes`, `taskStructure`, `relations` of `resources` naar de
+mergeworker, maar alleen als het bewijs die soort kan schrijven (`proofCanWrite`: taakspannen of structuurindeling,
+eigenschappen en herstelplan; voor relaties structuurindeling en herstelplan). Een bewijs
+uit een bewaakte opslag heeft die niet; dan gaat alleen de bewaakte merge, zonder tweede kopie van de bron. De worker
+schrijft alleen de eigen rijen opnieuw en toetst ze tegen de bewerking; de taakstructuur leest daarvoor de geplaatste
+planning terug (`matchesPlacedPlanning`: de leden van elke geplaatste IFCRELNESTS onder werkschema en taak staan in de bedoelde
+volgorde; een hoofdtaak in een tweede werkschema hoort niet in de eigen nest, het lidmaatschap toetst de canon; de
+planningcanon plus een directe vergelijking van taakvolgorde, ouder, kinderen en WBS-code en van de relaties op volgorde
+(GlobalId, voorganger, opvolger, type, vertraging en eenheid), buiten de writer om; bij `resources` ook de resources op
+volgorde en per taak de toewijzingen op volgorde, alle velden, zonder het toewijzings-id dat de lezer opnieuw afleidt; op hun
+werkelijke waarde: een weggelaten verdeling is `UNIFORM`, beschikbaarheidsstappen staan op datum). Bij `resources` houden
+de herschreven eigen property sets, hun relaties, ploegnesten en toewijzingsrijen de GlobalId van hun bronrij (de rolkaart
+van het bewijs). De bewerking `resources` draagt de volgorde van resources en toewijzingen mee: een nieuwe of verplaatste rij
+reist met de id van haar voorganger in de lijst van de planner (`placed`; de rest blijft op zijn plek, de langste stijgende
+reeks), zodat een toewijzing die `moveAssignment` achter de toewijzingen van haar nieuwe taak zet (#1620) via het bewijs gaat.
+Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCRELASSIGNSTORESOURCE-rijen
+(`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
+bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
+eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
+dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
+één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
+voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
+herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
+pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht
+(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint; Opslaan, Opslaan als,
+Exporteren, de MCP-export (`planner_export_ifc`) en een expliciete herstelronde (`flushRecoveryNow`, via
+`untilAllSourcesSettled`) starten hem meteen. Opslaan en exporteren wachten alleen op
+de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
+(MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
+vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
+`replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
+(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
+(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
+lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
+volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
+hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
+worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
+hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
+tabblad sloot terwijl de job nog wachtte), dan vergeten client en worker de spiegel van dat document na de job. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
+wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
+de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
+begrensd deel precies één keer, hooguit 20.000 knopen en 1.048.576 bytes per bericht (`IFC_INPUT_SLICE`), geteld als
+het slechtste geval van de V8-serializer per soort waarde: een tekst of recordsleutel 2 bytes per UTF-16-eenheid plus
+zijn kop, een bytereeks de bytes die de kopie meeneemt, een getal 9 bytes, een record 7, een lijst 17 plus 6 per plek,
+een Map of Set 7; ruimte voor de envelop van het bericht en het document-id blijft vrij. Een deel dat past, gaat in zijn geheel; een groter deel wordt geopend, zodat lange teksten,
+recordsleutels, bytereeksen, lijsten, records, Maps en Sets in begrensde stukken gaan. De worker voegt de brokken samen tot zijn gedeeltelijke invoer
+(`ValueBuilder`) en neemt de spiegel pas over bij het laatste brok; een brok buiten de volgorde laat de spiegel van dat
+document vallen. De basis post één brok per rustmoment. Een writerverzoek gaat verder met dezelfde cursor, waar de basis
+bleef (hij wacht niet op een antwoord, de worker verwerkt berichten op volgorde), post de rest met een pauze tussen de
+brokken (`scheduler.yield`, anders een beurt via `MessageChannel`) en stuurt daarna de job tegen de voltooide
+overdracht. Een verzoek op een volledige spiegel stuurt het verschil in de job, en verstuurt het op dezelfde manier in
+brokken als het niet in één bericht past. Exporteren → IFC (ook met de resourcebibliotheek) geeft het actieve document
+mee, dus gebruikt de spiegel van dat document en stuurt de velden die alleen de export heeft als verschil; de regels voor
+bestand en vastleggen blijven die van de export. Een verzoek zonder document gebruikt een eenmalige scope die daarna
+vergeten wordt. Sterft de worker vóór `started` terwijl brokken uitgaan, dan valt het verzoek terug zoals bij een startfout. Bij
+`mirrorMissing` begint de overdracht één keer opnieuw bij niets. Het verschil gaat op
+referentie (Immer houdt ongewijzigde data), ook binnen een gewijzigd element (een hernoemde basislijn stuurt zijn rijen
+niet opnieuw). Lijsten gaan als reeksen hergebruikte indexen plus de gewijzigde elementen, gekoppeld aan het oude element
+op dezelfde plek (één ingevoegde of weggehaalde gewone waarde schuift de rest niet mee), records als sleutel-waardeparen
+(eigen sleutels als `__proto__` blijven eigen sleutels). De worker bouwt de volledige invoer terug, diep bevroren, en
+draait de writer ongewijzigd. De gemounte app bezit één client (`appStore.ts`) en
 geeft de berekenfunctie onvoorwaardelijk door, via `StoreRuntimeOptions.ifcSaveCompute`: de gewone writer en de merge
 rekenen in de worker voor Ctrl+S (ook *Opslaan* in de sluitvraag), Opslaan als, Exporteren → IFC, de export met de
 resourcebibliotheek en Automatisch opslaan naar het bestand. Headless-, scratch- en testcontexten, het crashherstel en
@@ -346,24 +439,44 @@ startte niet). De gewone writer houdt zijn recht op overschrijven (`saveFileDial
 opslag); `saveNewBytesDialog` blijft de exclusieve route van de merge. Met de flag `ifcForeignContent` vraagt een
 documentopslag (Ctrl+S, Opslaan als, Automatisch opslaan; geen export) in de writer-job ook de SHA-256 van de bytes
 (`hashBytes`, `documentSaveCompute`); het antwoord draagt dan `sha256` en `resultFits` eist hem, en weigert hem zonder
-vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie, terug de uitvoerbuffers overgedragen (`ifcSaveProtocol.ts`); een inhoudelijke
+vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vraag (de versie op het eigen doel, `state.md`). Heen gaat de bron als kopie. Terug draagt
+de worker de uitvoerbuffers en de eventuele index over (`ifcSaveProtocol.ts`). Het bronbewijs hoort bij de precieze
+vastgelegde bron van een document. Alleen een documentopening houdt maximaal één openingsscan vast in de
+mergeworker. De openpoging geeft het ontvangstbewijs vrij bij afronding, tenzij de activatie-abonnee het overneemt
+voor die precieze bron. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
+zodra de bestandsplaatsing en de bronwissel gelukt
+zijn. Annuleren en een exportkopie houden het bevestigde bewijs in stand. Sluiten, vervangen en uitzetten van de vlag
+ruimen het bijbehorende bewijs op. Een inhoudelijke
 fout komt aan als dezelfde foutsoort, een transportfout als `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). Meldt de
 worker geen `started` binnen de vaste starttijd (10 s, voor elke worker dezelfde), dan startte hij niet. Een gewoon verzoek
 rekent dan op de hoofdthread, zoals op main, en gewone verzoeken blijven daar de rest van de sessie; staat de flag de hele
-sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug 2025): na een eerdere
-merge in dezelfde sessie (flag aan, ook een weigering) is die worker gestopt: na een antwoord van een mergeworker kan het
+sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug 2025): wanneer een eerdere
+merge in dezelfde sessie (flag aan, ook een weigering) de worker heeft gestopt, kan het
 volgende gewone verzoek een verse worker starten, zolang de gewone route nog beschikbaar is, waar main de gestarte
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
-rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
+rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. Een start- of rekentijd telt alleen als verlopen
+wanneer de timer hoogstens 250 ms te laat afging (`MAIN_THREAD_BUSY_MS` in `workerTransport.ts`); was de hoofdthread
+langer bezet, bijvoorbeeld met een lange lezing bij openen, dan begint de wachttijd één keer opnieuw; gaat ook die timer te laat af, dan geldt de tijd als verlopen. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`
 zonder React, de modules uit `STUBBED` als stub). Bewijs: `check-save-worker.ts` (bytes, fouten, levensduur),
 `check-ifc-document-save.ts` (de routes met een geïnjecteerde worker: typen, tweede Ctrl+S, tabbladwissel, fouten),
 `save-worker-production.spec.ts` (de worker uit de echte productieconfiguratie, met zijn modules, ook dynamisch) en
-`settings-tabs.spec.ts` (de app start de worker zelf bij een echte Ctrl+S, met een model en met een gewoon bestand). De
+`settings-tabs.spec.ts` (de app geeft de worker vóór de eerste opslag een basis en rekent daarin bij een echte Ctrl+S,
+met een model en met een gewoon bestand) en `check-save-worker-spiegel.ts` (het verschilprotocol: na elke bewerking
+bytegelijk aan een volledige write, de grootte van een kleine bewerking, eigen sleutels, herstart en fout, brokken
+begrensd in knopen en in gemeten bytes met lange teksten, CJK-teksten en -sleutels, een sleutel groter dan een brok,
+bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging, een opslag vóór het eerste brok en na
+één brok, een opslag zonder document, een behouden XER-archief zonder bericht boven 1 MiB, IFCX met 12.000 koppelingen
+(ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
+een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving (ook als het planningstabblad
+al weer actief is), Exporteren → IFC via de spiegel, een gesloten tabblad, een export die wacht terwijl zijn tabblad
+sluit, een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten, en een basis die op de scan na het openen
+volgt; `settings-tabs.spec.ts` legt elk
+uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.
 
@@ -424,8 +537,9 @@ een gewiste baseline in de plaats van een blijvende, weigeren ook bij gelijke in
 weesrij de GlobalId die de lezer ervoor aannam (knownbug 1702), anders gaf hij na heropenen een nieuwe hash en was
 `OPS_Baselines` daarna niet meer gedragen. Die waarde komt uit de lezing van de bron zelf: `extractBaselines` zet per rij
 zonder levende taak de GlobalId waarmee hij haar zocht in `ImportResult.baselineOrphanGuids`, en de merge neemt die over
-(`assumedRowGuid` en `withOrphanRowGuids` in `foreign/sourceForm.ts`), zonder eigen afleiding. Het veld is geen documentveld:
-`payloadFromImport` neemt het niet over. Alleen verwijzingen buiten tekst naar een eigen regel of het `IfcProject` tellen: een vreemd lid
+(`assumedRowGuid` en `withOrphanRowGuids` in `foreign/sourceForm.ts`), zonder eigen afleiding. Een ruwe niet-tekstuele waarde uit
+`TaskGuids` gaat via `baselineRawOrphanTaskGuids` naar de STEP-merge en haar uitvoercontrole. IFCX `removedTasks` gebruikt
+alleen de tekstwaarden uit `baselineOrphanGuids`. `payloadFromImport` neemt beide velden niet over. Alleen verwijzingen buiten tekst naar een eigen regel of het `IfcProject` tellen: een vreemd lid
 van een pset, template of relatie niet. Een pset of `IfcRelDeclares` met een niet-lege ledenlijst van uitsluitend
 vreemde leden (die de merge schrijft om ze te bewaren) is geen groep; een lege lijst of minstens één eigen lid wel. Een slot dat (b) terugzette, toetst (c) apart (hieronder, per slot). Niet getoetst: een groep waarin (c) zo'n slot niet eenduidig aanwijst, en de bronbytes zelf.
 Een verschil weigert met `eigen-uitvoer`. De controle kan alleen extra weigeren. Proef: `check-ifc-foreign-eigen-uitvoer.ts`.
@@ -548,8 +662,7 @@ bron-`#id`; de `IfcTaskTime` van een taak en de `IfcLagTime` van een relatie sta
 alleen bij een directe verwijzing met het id zoals het er staat (zoals de lezer: een lijst of een voorloopnul geeft geen
 taaktijd en geen `owned`).
 `foreign/sourceSlots.ts` leest ze met het register (`slotTableOf` in `ifcSlotTables.ts`: per bronregel precies één
-tabel, een werkschema op `isBaselineWorkControl`). Een stuk in een oude lay-out of met de oude letterlijke codering
-(§4.9) krijgt geen tokens. Alleen op twee plekken: bij openen van een bron met een vreemd deel (`scanForeignToOpen`, ook
+tabel, een werkschema op `isBaselineWorkControl`). Een stuk in een oude lay-out krijgt geen tokens. Alleen op twee plekken: bij openen van een bron met een vreemd deel (`scanForeignToOpen`, ook
 in de Worker) en voor de bron die de writer teruggeeft (`writtenSource` in `mergeWriter.ts`: alleen de regels die de
 writer schreef, met een owner history van een ander programma). Een bron zonder vreemd deel heeft het veld niet, zoals op
 main; de doelcontrole, de headless routes en de interne scans van de merge verzamelen niets. De scanrunner en de
@@ -587,7 +700,7 @@ IfcRoot telt daar niet mee, en `checkedOutput` toetst elke gekozen verwijzing op
 naar een bewaard stuk houdt bij het hernummeren haar token (ook `#00107`). Een stuk met een token dat niet verliesvrij
 te lezen is (een rauwe Latin-1-byte), komt niet in de kaart. De nieuwe bron na een opslag neemt haar klassen uit de
 uitvoerscan en toetst dat precies de geschreven regels P zijn. `vreemde-herkomst` blijft voor wat de
-kaart niet draagt: een oude lay-out, de oude letterlijke codering, een vorm buiten het register (een
+kaart niet draagt: een oude lay-out, een vorm buiten het register (een
 `IfcLaborResource` met 10 argumenten) en een `IfcRelDeclares` of `IfcRelDefinesByProperties` van een ander programma
 (knownbug 2233). `entiteittype` blijft als de planner het type van een resource wijzigt. Proef:
 `check-ifc-source-slot-write.ts` (de regel en de rest per slot over het hele register).
@@ -605,9 +718,10 @@ een verwijzingsslot van een stuk uit de kaart dat twee verwijzers deelt, weigert
 (`sharedHelpers` in `prepareIfcWrite`; knownbug 2369); een opslag zonder wijziging in de planning (ook na ongedaan maken)
 komt daar niet: de merge geeft dan de bronbytes terug (`planningCanon` gelijk aan wat de app na openen liet zien). De
 volgorde telt per geordend slot: de kinderen van een `IfcRelNests` blijven in hun volgorde, behalve bij de ouder waar de
-planner ze versleepte. Een nieuwe toewijzingsrelatie staat in de uitvoer na de bewaarde toewijzingsrelaties van de taken
-die in het domein vóór haar taak staan (`assignmentPlacement` in `mergeWriter.ts`), zodat herlezen de toewijzingen in de
-volgorde van de planner geeft; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
+planner ze versleepte. Een nieuwe toewijzingsrelatie staat in de uitvoer op de plek die `departuresOf` voor haar taak
+berekent (`ownSlot`, hieronder; `assignmentPlacement` in `mergeWriter.ts` zet haar daar alleen neer): in het eigen blok
+als dat kan, en anders zo vroeg mogelijk na het eerste voorkomen (een bewaarde of een eigen toewijzingsrelatie) van elke
+taak die in het domein vóór haar taak staat; zo geeft herlezen de toewijzingen in de volgorde van de planner; die volgorde tussen taken is zichtbaar (de optelvolgorde van belasting en van de totalen per
 resource in MCP, `getAssignments` voor extensies, de UID's van MSPDI). Proef: `check-ifc-foreign-regel-c.ts` bouwt de verwijzingsgraaf
 van bron en uitvoer (`tests/planning/ifcRegelC.ts`) over twaalf bronnen en elke bewerking op elke plek waar ze kan; de
 pinproef gebruikt dezelfde toets.
@@ -639,15 +753,67 @@ die leden eruit en schrijft hun plek of koppeling in een eigen relatie; controle
 `mergeValidation.ts`) eist dat de uitvoer precies die leden mist, niet meer en niet minder, ook bij een stuk dat niet op
 de wijzigingslijst staat (review ronde 2 van #1262: eerst een toestemming, nu een exacte uitkomst). Per vorm vertrekt een
 lid als zijn eigen koppeling veranderde: Nests onder een taak (andere ouder), Nests onder een schema (geen wortel meer),
-Process onder een taak (het aantal toewijzingen van die resource bij de taak veranderde), Control onder een kalender
+Process onder een taak (de toewijzing die het lid droeg, staat niet meer op die plek bij de taak), Control onder een kalender
 (andere kalender) en een bewaarde Nests buiten D (andere ouder). De gedeelde pset (b, stap 5) gaat zoals op main: bij
 gelijke waarden blijft de gedeelde relatie bytegelijk en vervalt de eigen pset, bij andere waarden weigert de writer met
-`gemengde-relatie` (knownbug 2385; besluit van Trias na review ronde 3). Bij Nests en Process onder een taak vertrekt een gebleven lid
+`gemengde-relatie` (knownbug 2385; besluit van Trias na review ronde 3). Bij Nests onder een taak vertrekt een gebleven lid
 ook als de volgorde het onmogelijk maakt: de lezer leest de eigen relatie vóór de gemengde, dus alleen de langste staart
-van de kinderen of toewijzingen van het domein die in dezelfde volgorde in de bronrelatie staat, kan blijven
-(`keptTail`; die kijkt per relatie, knownbug 2386). Is die lijst ongewijzigd, dan vertrekt niemand: de bron had die vorm al. Kan de functie het niet eenduidig
-zeggen (een D-lid van een andere soort, dezelfde resource twee keer in één relatie, of een gebleven resource met meer dan
-één toewijzing bij een gewijzigde lijst), dan weigert de writer met `gemengde-relatie`. Aggregates onder het werkplan en
+van de kinderen van het domein die in dezelfde volgorde in de bronrelatie staat, kan blijven (`keptTail`; die kijkt per
+relatie, knownbug 2386). Bij Process onder een taak rekent één plan (`assignmentPlan`, fixronde 1 tot 3 van #1620 en de
+vervolg-PR) per taak tegelijk uit wie blijft, wie vertrekt en waar de eigen relatie komt. Het bindt elke toewijzing aan
+haar identiteit: de rij van de planning bij openen (`source.opened`) met hetzelfde id en dezelfde resource, en zonder
+`opened` (een bron die niet via de app werd geopend) op rang per resource (`byRank`). Per taak zoekt het in de
+toewijzingen van het domein het langste begin en het langste eind die in dezelfde volgorde in de bewaarde relaties van
+de taak staan, met de eigen relatie ertussen (`bestSplit`); wie daarbuiten valt, vertrekt naar de eigen relatie. De
+lezer bouwt de toewijzingen in bestandsvolgorde, dus het plan loopt de taken af in de volgorde waarin het domein ze voor
+het eerst noemt en onthoudt de eerste plek van elke eerdere taak: een bewaarde relatie die daarvóór staat, kan geen eerste
+voorkomen meer zijn, en haar leden vertrekken (een toewijzing gewist en opnieuw gegeven, of weg en terug verplaatst).
+Een tweede ronde kiest per taak de plek van de eigen relatie: het eigen blok als dat tussen de grenzen van de taak past,
+anders net na het vorige eerste voorkomen en vóór de eerste plek van elke latere taak. Die plek staat op de `Departures`
+als `ownSlot`, en `assignmentPlacement` zet de eigen relaties alleen daar neer: vertrek en plek komen uit één
+berekening. Zo blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing
+achteraan zet. De eigen relatie laat precies de voorkomens weg die in bewaarde relaties blijven (`ownSkip`, per resource
+het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge met dezelfde regel (`sourceDepartures`).
+Heeft een taak in de bron meer dan één eigen toewijzingsrelatie, dan houdt elke eigen relatie haar GlobalId (`ownParts`
+op de `Departures`, `ownSplit`): de writer verdeelt de eigen toewijzingen van de taak in volgorde over de eigen
+bronrelaties (een toewijzing gaat naar de relatie waar ze in de bron stond, een nieuwe sluit aan bij de vorige), en een
+eigen relatie zonder toewijzingen vervalt. Is de lijst gewijzigd en houdt een verdeling over de eigen relaties op hun
+plek in de bron, met de bewaarde relaties ertussen, meer toewijzingen in een bewaarde relatie dan één eigen deel tussen
+een begin en een eind, dan kiest het plan die verdeling (`spreadOverContainers`: per rij de beste container, eigen
+relaties zonder bewaarde ertussen tellen als één groep; `slot` per deel zoals bij een ongewijzigde lijst). Bij het
+schrijven verdeelt `groupParts` de rijen van een groep weer over haar eigen relaties: zoveel mogelijk rijen blijven in
+de relatie waar ze in de bron stonden (langste niet-dalende reeks in de volgorde van de relaties in de bron), een rij
+daarbuiten of een nieuwe rij sluit aan bij de vorige. Zo houdt elke eigen relatie die nog
+toewijzingen heeft haar GlobalId, en blijft ze bytegelijk als haar toewijzingen gelijk zijn. `bestSplit` loopt
+lineair: past de hele lijst, dan stopt het direct, anders schuiven begin en eind samen op. `check-resource-volgorde-breed.ts`
+bewaakt dat langs de route: bewaakt opslaan en heropenen van één taak met 2000 en 8000 resources in twee gemengde
+relaties, met het werk geteld in functieaanroepen (V8 precise coverage), groeit hoogstens 4,2 keer. De verliescontrole paart
+relaties eerst op GlobalId (`pairRelations`); een toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een
+andere bronrelatie dragen, heeft geen tegenhanger meer, en een eigen relatie waarvan in de bewerkte planning geen
+toewijzing meer bestaat (`ownGone` op de `Departures`, alleen bij meer eigen relaties) paart in O1 niet op de eerste vrije
+kandidaat: ze is verwijderd, en de nieuwe relatie staat los.
+Is de lijst van een taak ongewijzigd en kan één eigen relatie de volgorde uit de bron niet nadoen (twee eigen relaties
+vóór en na een bewaarde), of heeft de taak meer eigen relaties, dan blijft elke eigen relatie op haar plek in de bron
+(`slot` per deel; in het eigen blok als ze daar stond) en blijven de bewaarde relaties van de taak heel: een bewerking
+elders, of van de hoeveelheden van de taak, schrijft altijd. Staat zo'n relatie op naam van een ander programma, dan
+neemt `foreignRelations` haar leden eerst uit het deel met hetzelfde GlobalId en zet haar daar neer; bij een gewijzigde
+lijst houdt zo'n taak de oude route (één eigen relatie, knownbug 2907). Alleen als de eerste plek van de taak vóór die
+van een eerdere taak zou komen, weigert de writer met `gemengde-relatie`, net als bij een D-lid van een andere soort. Staat
+dezelfde resource meer dan eens in één bewaarde relatie, dan verlaat precies het voorkomen dat vertrekt de relatie
+(`leaveAt` op de `Departure`, per resource het rangnummer in de relatie; `trimmedAt` in de uitkomst van de regel, en
+`withoutReferences` en `withoutRemovedMembers` knippen alleen dat voorkomen). Na het schrijven
+controleert `assignmentBindingProblems` (in `checkedBytes`) per bewaarde relatie en per resource dat de toewijzingen die
+ze na herlezen draagt, dezelfde identiteiten zijn als in de bron (een deelreeks van wat ze hield, dus hetzelfde item van
+`OPS_Assignments`); anders weigert de merge met `toewijzing-verschoven` in plaats van te slagen met een verschoven
+`QuantityInProcess`. Geeft de merge de bronbytes terug (geen wijziging in de planning), dan toetst die controle tegen de
+planning bij openen. Dat mag alleen als ook de ids van de toewijzingen gelijk zijn bij elke taak met een bewaarde of meer
+dan één toewijzingsrelatie (`boundRowsChanged`): een gewiste en opnieuw gegeven toewijzing is een nieuwe en gaat door de
+volle merge, zodat een latere opslag niets anders schrijft. De bindingscontrole zoekt de ids per resource één keer per
+taak op. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over zeven
+bronnen, ook een met twee eigen relaties rond een bewaarde, een met een resource twee keer in een bewaarde relatie, een
+met twee eigen relaties waarvan één een ander GlobalId heeft en `bonsai-4d.ifc`; na elke reeks volgt een opslag met
+alleen een omschrijving, waarin elke bewaarde relatie blijft zoals de vorige opslag haar schreef. Elke opslag schrijft
+met elke binding behouden, of weigert met de reden `gemengde-relatie` hierboven. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als
 eigen veld of code zou lezen, vervalt (`readAsOwnMembers`). `withLeaving` voegt dit bij de uitkomst van
 `applyForeignRule`: één wijzigingslijst, één telling (§4.7); een relatie zonder leden vervalt. Een vervallen vreemd lid
@@ -705,16 +871,69 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
-de eerste owner history. Aanwezige `Author`/`Organization` in `OPS_ProjectSettings` winnen, ook bewust leeg. Die twee
-velden worden op één plek gelezen; naam/beschrijving blijven hun bestaande pset-regel houden. Met de flag uit blijft
-de eerste owner history leidend, ook als die van een ander programma is (Trias 13 november 2026, knownbug 1022).
+de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
+`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
+`Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge
+(`projectSettingsChoice`): de merge-writer schrijft naast `Author`/`Organization` altijd `ProjectDataInSettings` =
+`IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder
+dat merkteken blijft de eerste owner history leidend, zoals op main, ook als die van een ander programma is (Trias 13
+november 2026, knownbug 1022). `ProjectName`/`ProjectDescription` komen met de flag uit alleen uit een set met het
+merkteken die ook die twee draagt. Een bewerkt record op een OPS-0.1-history houdt die history, net als een record op
+een 0.2-history. Een meegevoerde history die geen veld verandert, staat met de bytes van de bron in de uitvoer; de
+uitvoercontrole vergelijkt haar op tokens.
+
+De tekstcodering is er één per bestand (eigenaarsbesluit 5, 2026-12-05; zie *Tekst in IFC is STEP-gecodeerd*). De
+quotegrenzen per record van #1520 (`resolveEntityQuotes`) en de weigering `onduidelijke-tekstgrenzen` zijn weg. Met de flag
+scant `readIfcBytesDetailed` een 0.1-bestand eerst op de standaard omgezette bytes (`standardStepBytes`). OPS 0.1 schreef
+nooit een vreemd record: ziet die scan een vreemd deel, dan is het bestand `gemengd` (`foreignSourceTextCoding`) en
+gaat het door de gewone bytes-route met bron, normlezing en de melding. Weigert die scan, dan weigert openen getypeerd
+(terugval `scanner`). Zonder vreemd deel krijgt het zoals op main een bron zonder vreemd deel (scan op de oorspronkelijke
+bytes) en leest de lezer letterlijk; weigert alleen die tweede scan of ziet hij een vreemd deel, dan opent het zonder
+bron (terugval `ops-0.1`). De herlezingen van de merge en de verliescontrole lezen een bron met vreemd deel nooit
+letterlijk (`foreignSourceTextCoding`). Het lezen vóór de scan en de uitgestelde scan van #1540 krijgen dezelfde
+codering: `readBeforeScan` leest met de codering van de route, leest een `ops-0.1`-bestand nooit vooruit (de lezer weigert
+dan ook `scanFactsOut`), en de enige feiten die het vooruit lezen met de scan vergelijkt zijn de planningstaken
+(`factsFitScan`); de scan kent geen letterlijke stukken meer. Een herlezing na de scan (`reread`, V-delen weggelaten) leest
+met dezelfde codering en herstelt tekstgrenzen zelf, net als de eerste lezing; `ifcUnreadableJson` komt dan uit de
+herlezing (`KEPT_ON_REREAD`). Een stuk op een OPS 0.1-history in een gemengd bestand is een
+gewoon eigen of vreemd stuk; de bronslots bewaren zijn tokens byte-gelijk. De ketenpassen van de
+merge (`shareChainRecords`, `dropReleased`) lopen over de argumenten van de regel (`refsInLine`), dus STEP-commentaar in
+een regel telt niet als verwijzing. Een kapot bestand leest de entiteitslus van main met de grenzen van zijn codering, in de lezer en in de doelcontrole
+(de stroomscan van het doel blijft op gewone grenzen, zoals main voor de huidige kop). Een wand die alleen de letterlijke
+lezing als instantie ziet, maakt het bestand `gemengd`; de gewone lezing ziet hem dan in een string
+(`check-ifc-lexical-boundaries.ts`, "oude 0.1-padnaam op \S\").
+OPS-JSON die de normdecodering onleesbaar maakt (een gemengd bestand met 0.1-JSON die `\"` en `\\` letterlijk schreef;
+alleen waarden waarvan de ruwe tekst een backslash had, de rest leest in beide lezingen gelijk), valt niet stil weg: `OPS_JSON_PROPS` (`ifcPsets.ts`) noemt elke OPS-property met een JSON-waarde, `readIFC` geeft elke
+onleesbare als `ifcUnreadableJson` (`label` `<objectnaam> (<property>)` en de app-id's van de objecten) terug, en het
+openen meldt ze blijvend (`notifications.ifcUnreadableJson`; in MCP `planner_import_schedule` als `notice`; in de
+headless kern en de HTTP-API als waarschuwing `OPS_JSON_UNREADABLE` in `openWarnings`). De planning gebruikt zo'n
+waarde niet (behalve een `structure`-lid dat letterlijk leest, hieronder), maar opslaan neemt haar byte-gelijk mee: `ifcUnreadableJson` is een documentveld met per waarde het
+oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in de merge) zet het terug in de pset van
+dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
+`structure` gaat per JSON-lid (`memberwiseCarried`, lezer `structureMembers`): een nieuw eigen veld laat de
+onleesbare codes staan. Lezer, writer en de classificatie van de merge (`structureNames`) delen één lezing,
+`stepJsonReading` (`stepJsonMembers.ts`): leden verankerd op de bekende sleutels, anders op elke sleutel zonder backslash
+(iteratief, lineair in het aantal leden), elk lid met de lezing die het begrenst. Een lid dat alleen letterlijk leest,
+krijgt de planning letterlijk, zoals main (omschrijving, kleur en id van codes blijven zichtbaar en gaan bij een wijziging
+volledig mee); het origineel blijft byte-gelijk zolang de planner dat lid niet zet, en zo'n structuur staat niet in de
+melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige ledengrens leest de lezer het hele record
+letterlijk als dat kan; een sleutel zonder enige lezing (`unseen`) houdt het origineel byte-gelijk, met erna een tweede
+`structure`-property met alleen de leden die de planner zette (de lezer neemt de laatste leesbare en onthoudt die sleutels
+als `companionKeys`). Het origineel laat los zodra de planner elke sleutel zonder lezing zette, ook over sessies heen.
+`ifcUnreadableJson` heeft snapshotrol `data`: de gedragen waarde en de markering volgen ongedaan maken en opnieuw.
+`markSupersededJson` (`state/supersededJson.ts`, vanuit `finishMutation`) zet de markering `superseded` al in de stap die
+de waarde vervangt; vervangen en daarna wissen houdt de oude waarde dus weg, met en zonder herstel na een crash. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
+markering `superseded` in het document: niet geschreven, en de verliescontrole verklaart er het ontbreken van haar
+bronrecords mee (`replacedCarriedRecord`), bij een ledenlijst alleen voor de leden die echt verdwenen.
+IFCX weigert zolang er zo'n waarde is. Een nieuwe JSON-property hoort in dat register; `check-ifc-ops-json.ts` eist dat
+voor elk bestand in de repo en toetst per registerregel opslaan en heropenen.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 
 ### Oude eigen kop, scan en datasectie (#804)
 
 `oldOwnHeader.ts` naast `stepDataSection.ts` herkent één letterlijk gemeten sjabloon van de 17 tags v2026.2.0 t/m
-v2026.7.12 (ook `2026.7.12`): LF, IFC4X3, SchedulingView, geldige datum zonder fracties/zone, vaste OPS-naam/versie.
+v2026.7.12 (ook `2026.7.12`): LF (per regel ook CRLF), IFC4X3, SchedulingView, geldige datum zonder fracties/zone, vaste OPS-naam/versie.
 Vanaf v2026.7.13 beschermde de writer de vrije velden. Drie gebruikers delen deze herkenning: de C/A/V-scan
 (`foreign/oldOwnHeader.ts`, pas na een strenge scanfout), de doelcontrole als stroom en de datasectievinder voor
 `readIFC`. De eerste maskeert alleen de drie vrije velden op een even lange zelfstandige kopie, ook bij Node-buffers.
@@ -771,13 +990,29 @@ neemt alleen `path`/`handle`. Proef: `check-file-ifc-bytes.ts`.
 
 ### Ctrl+S op het eigen bestand via de handle (#804, knownbug 1131 stap 2)
 
-Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument`). Vóór de
-merge: de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`), de schrijftoestemming
-(`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768) en `sourceTargetContent` (anders
-`ifcForeignTargetChanged`/`ifcForeignTargetGone`). Dan één merge (`prepareIfcOutput`, `'merge'`) en binnen
-`replaceWithRecoveryPending`: `replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()`, schrijft de buffer
-in één `write`, vraagt vlak vóór `close()` opnieuw `sourceTargetContent` (verschil ⇒ `abort()`, het bestand blijft ongemoeid) en
-sluit. Daarna `commitSavedDocument` met `prepared`. `'not-recorded'` ⇒ niet schrijven, `ifcForeignReplaceNotRecorded`
+Alleen de browser, alleen met de flag aan, voor Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument`). Eerst
+de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, zie `state.md`). Daarna lopen tegelijk: de
+schrijftoestemming (`handleWritePermission`; geweigerd ⇒ de download, zoals bij een gewoon bestand, en met een gebouwmodel (`hasBuildingModel`) zonder commit: het document blijft gewijzigd en `ifcForeignDownloadCopy` noemt de kopie, knownbug 1768),
+de eerste `sourceTargetContent` (bij `unreadable` één tweede lezing) en de voorbereiding van de merge
+(`prepareDocumentWrite`, `'merge'`, met een `AbortSignal`). De voorbereiding legt haar uitkomst, fout of melding
+(zoals `ifcForeignMergeRefused`) meteen vast en meldt niets zelf; pas als het doel gelijk blijkt, gaan die melding en
+fout door. Is het doel niet meer de bron, dan eindigt de poging meteen met `ifcForeignTargetChanged`/`ifcForeignTargetGone`:
+de voorbereiding krijgt `abort()` en haar uitkomst vervalt zonder melding; de melding wacht er niet op. Faalt de
+toestemming of de lezing zelf, dan krijgt de voorbereiding ook `abort()`. Levert de voorbereiding een bewezen kandidaat
+met herstelplan en zonder vreemde wijzigingen, dan begint de plaatsing al vóór de doelbeslissing: `replaceWithRecoveryPending`
+legt het herstel vast, maar `createWritable()` wacht op de beslissing (`mayStage`: doel gelijk en de doelcontrole slaagt).
+Haar meldingen gaan, net als die van de voorbereiding, naar de vastgehouden lijst; een geweigerde plaatsing eindigt als
+`stopped` zonder eigen melding. Bij een gewijzigd doel wacht de poging een begonnen plaatsing af en laat haar uitkomst
+vallen. Met meer dan één tabblad begint de herstelsnapshot van de andere tabbladen tegelijk
+(`prepareRecoveryForReplacement` → `prefetchOrdinary`, alleen gewone documenten). Dan binnen `replaceWithRecoveryPending`:
+`replaceHandleWithBytes` (`webBackend.ts`) opent `createWritable()` en schrijft de buffer in één `write`. Met een bewezen
+kandidaat (`renameProof` `rename`, `task-time`, `task-structure`, `relations` of `resources`, `stageBeforeRecovery`) vult dat de
+tijdelijke stroom terwijl het herstel nog wordt vastgelegd (`flushRecoveryNow`); de vastlegging is bevestigd zodra de
+herstelronde de kandidaat vastlegt (`confirmRecordedPending`), ook als de ronde nog loopt. Zonder zo'n kandidaat begint het
+pas als het herstel vastligt. Vóór `close()` moeten
+twee controles slagen, in deze volgorde: de bevestiging dat het herstel vastligt (anders `abort()` en
+`'not-recorded'`) en een tweede `sourceTargetContent` (verschil ⇒ `abort()`, het bestand blijft ongemoeid); daarna
+`refuseBeforePlace`. Pas dan `close()`, dat het doel vervangt, en `commitSavedDocument` met `prepared`. `'not-recorded'` ⇒ niet schrijven, `ifcForeignReplaceNotRecorded`
 (1764); een schrijf- of sluitfout ⇒ `ifcForeignReplaceFailed`; het document blijft dan zoals het was. Een wijziging
 door een ander programma tussen de tweede controle en `close()` gaat verloren (ontwerp §4.15; de beschrijving van de
 flag noemt het). Een pad (desktop) gaat via de vervanging hieronder (stap 5b).

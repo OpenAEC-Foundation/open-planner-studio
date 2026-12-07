@@ -15,7 +15,7 @@ import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/re
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearRecovery, loadRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { checkRecoveryUpdateFlush, checkUpdaterFinalPhase } from './recoveryUpdateChecks';
 import { checkVoltooid } from './checkKit';
@@ -48,6 +48,19 @@ async function main(): Promise<void> {
   const parity = (source: IFCSaveSource, actual: string | { ifc: string }) => assert.equal(normalize(typeof actual === 'string' ? actual : actual.ifc), normalize(
     writeIFC({ ...buildWriteIFCInput(source, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference' }),
   ));
+
+  for (const latest of [old, newer]) {
+    const tracker = new RecoveryDeltaTracker(), inputs: IFCSaveSource[] = [];
+    const serialize = async (source: IFCSaveSource) => {
+      inputs.push(source);
+      return serializeRecoverySnapshot(source);
+    };
+    tracker.prefetchOrdinary('vervanging', [doc(old)], serialize);
+    const recovery = await tracker.prepareAsync('a', [doc(latest)], serialize);
+    assert.ok(recovery?.upserts[0]);
+    parity(latest, recovery.upserts[0].ifc);
+    assert.equal(inputs.length, latest === old ? 1 : 2, 'Hergebruik alleen een ongewijzigde momentopname.');
+  }
 
   class Transport implements RecoveryWorker {
     onmessage: Worker['onmessage'] = null;
@@ -94,6 +107,28 @@ async function main(): Promise<void> {
   assert.equal(starts, 1, 'dezelfde worker wordt hergebruikt');
   client.dispose();
   assert.equal(transport.terminated, true);
+
+  const restarted: Transport[] = [];
+  const cancellable = createRecoverySnapshotSerializer(() => {
+    const transport = new Transport();
+    restarted.push(transport);
+    return transport;
+  });
+  const stop = new AbortController();
+  const cancelled = cancellable.serialize(old, false, stop.signal);
+  await turn();
+  assert.equal(restarted[0].requests.length, 1);
+  const reason = new Error('Bewijs van de geplaatste kandidaat beschikbaar');
+  const rejection = assert.rejects(cancelled, error => error === reason);
+  stop.abort(reason);
+  await rejection;
+  assert.equal(restarted[0].terminated, true);
+  const restartedWrite = cancellable.serialize(newer);
+  await turn();
+  assert.equal(restarted.length, 2);
+  restarted[1].reply(0);
+  parity(newer, await restartedWrite);
+  cancellable.dispose();
 
   for (const factory of [() => null, () => { throw new Error('CSP'); }, () => ({
     ...new Transport(), postMessage: () => { throw new Error('DataCloneError'); }, terminate: () => undefined,
@@ -199,7 +234,7 @@ async function main(): Promise<void> {
   let releaseRound!: () => void;
   let currentVersion = 'oud';
   const rounds: string[] = [];
-  const queue = createRecoveryTickQueue(async () => {
+  const queue = createTickQueue(async () => {
     rounds.push(currentVersion);
     await new Promise<void>(resolve => { releaseRound = resolve; });
   }, () => true);
@@ -221,7 +256,7 @@ async function main(): Promise<void> {
   unregister();
   let queueEnabled = true;
   let stoppedRounds = 0;
-  const stopQueue = createRecoveryTickQueue(async () => {
+  const stopQueue = createTickQueue(async () => {
     stoppedRounds++;
     await new Promise<void>(resolve => { releaseRound = resolve; });
   }, () => queueEnabled);
@@ -233,7 +268,7 @@ async function main(): Promise<void> {
   await Promise.all([activeRound, pendingRound]);
   assert.equal(stoppedRounds, 1, 'stop annuleert de nog niet begonnen vervolgronde');
   let attempts = 0;
-  const rejectingQueue = createRecoveryTickQueue(() => {
+  const rejectingQueue = createTickQueue(() => {
     if (++attempts === 1) throw new Error('synchrone fout');
     return Promise.resolve();
   }, () => true);
@@ -247,7 +282,7 @@ async function main(): Promise<void> {
     let current = old;
     let hold = true;
     let releaseFirst!: (ifc: string) => void;
-    const request = createRecoveryTickQueue(async () => {
+    const request = createTickQueue(async () => {
       const captured = current;
       await runRecoveryTick(gapTracker, 'a', [doc(captured)], async source => {
         if (hold) return new Promise<string>(resolve => { releaseFirst = resolve; });

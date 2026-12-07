@@ -28,15 +28,21 @@ import {
 import { durationBelowDoneWorkNotice, statusDateSetTodayNotice } from '@/state/progressEntryNotice';
 import type { WbsTemplate } from '@/utils/wbsTemplates';
 import {
-  detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
+  appendSequences, detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
 } from '@/state/taskTree';
-import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
+import { selectNeighbourAfterRemoval, selectSingleTask } from '@/state/selectionAfterRowChange';
+import { setPendingPhaseAssignmentQuestion } from '@/state/uiFields';
+import { setTaskTypesVisible, touchProjectStatusDate } from '@/state/projectPatch';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
+import {
+  applyManualScheduling, isManuallyScheduled, manualSchedulingRefusal, withManualScheduling, type ManualSchedulingRefusal,
+} from '@/utils/manualScheduling';
+import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from '@/state/refusalNotice';
 import { headerTransfers, planDissolve } from '@/state/dissolveTasks';
 import { relationAddVerdict } from '@/state/relationRules';
 import {
-  applyPhaseTransitions, firstChildGains, milestoneRefusalNotices, phaseAssignmentQuestion, phaseRefusalNotice,
+  applyPhaseTransitions, firstChildGains, manualSchedulingRefusalNotices, milestoneRefusalNotices, phaseAssignmentQuestion, phaseRefusalNotice,
   phaseTransitionNotices, planPhaseTransitions, type PendingChild, type PhaseAssignmentChoice,
   type PhaseAssignmentMode, type PhaseGain, type PhaseTransition,
 } from '@/state/structuralTransition';
@@ -65,6 +71,11 @@ import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, Pr
 import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 
+export interface ManualSchedulingOutcome {
+  changed: string[];
+  refused: { id: string; name: string; refusal: ManualSchedulingRefusal }[];
+}
+
 interface PhaseAssignmentOptions {
   phaseAssignments?: PhaseAssignmentMode;
   answered?: boolean;
@@ -78,6 +89,7 @@ export interface TaskSlice {
   }, opts?: PhaseAssignmentOptions) => string;
   updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
+  setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
   deleteTask: (id: string) => void;
   deleteTasksBulk: (ids: readonly string[]) => void;
   dissolveTasksBulk: (ids: readonly string[]) => void;
@@ -272,7 +284,7 @@ function dissolveSummaryHeader(s: AppState, id: string): string[] {
     if (verdict.ok) {
       const added = { ...relation, id: generateId('seq') };
       sequences.push(added);
-      s.sequences.push(added);
+      appendSequences(s, [added]);
     } else if (verdict.reason !== 'duplicate') {
       refused.push(`${name(relation.predecessorId)} → ${name(relation.successorId)}`);
     }
@@ -455,13 +467,12 @@ function applyHierarchyEdit(
   }
   const outcome = emptyOutcome();
   const reportAncestorRelations = watchAncestorRelations(before);
-  set((s) => {
-    runtime.beginUndoable(s);
+  runtime.mutate(set, (s) => {
     edit(s.tasks);
     if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
     settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
-    runtime.finishMutation(s, { stale: staleWhen === 'always' || verdict.reparented });
-  });
+      return { stale: staleWhen === 'always' || verdict.reparented };
+    });
   finishStructural(get, outcome);
   reportAncestorRelations(get());
   get().recomputeViewRows();
@@ -492,13 +503,11 @@ export function planStoredProgressEdit(
 }
 
 function commitProgressEdit(
-  runtime: StoreRuntime,
   s: AppState,
   taskId: string,
   edit: ProgressEdit,
   ctx: Omit<ProgressEntryContext, 'statusDate'>,
-  opts: { coalesceKey?: string } | undefined,
-): ProgressEntryResult & { statusDateToday?: string } {
+): ProgressEntryResult & { statusDateToday?: string; applied?: boolean } {
   const index = taskIndexById(s, taskId);
   const task = s.tasks[index] as Task | undefined;
   if (!task) return { ok: true };
@@ -509,19 +518,14 @@ function commitProgressEdit(
   const plan = planStoredProgressEdit(s, task, edit, { ...ctx, plannedDates });
   if (!plan.ok) return plan;
   if (!plan.change) return { ok: true };
-  runtime.beginUndoable(s, opts);
   const progressWork = captureProgressWork(task, s);
   const { task: updated, statusDateToday } = plan.change;
-  if (statusDateToday) {
-    s.project.statusDate = statusDateToday;
-    s.project.modifiedAt = new Date().toISOString();
-  }
+  if (statusDateToday) touchProjectStatusDate(s, statusDateToday);
   task.time = updated.time;
   task.status = updated.status;
   if (task.splitGaps !== updated.splitGaps) task.splitGaps = updated.splitGaps;
   settleProgressWork(task, taskAssignmentDrafts(s, task.id), progressWork);
-  runtime.finishMutation(s, { stale: true });
-  return statusDateToday ? { ok: true, statusDateToday } : { ok: true };
+  return statusDateToday ? { ok: true, statusDateToday, applied: true } : { ok: true, applied: true };
 }
 
 interface StructuralOutcome {
@@ -582,7 +586,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   const askPhaseAssignments: AskPhaseAssignments = (question, onChoice, recheck) => {
     pendingPhaseChoice = onChoice;
     recheckPhaseQuestion = recheck;
-    set((s) => { s.ui.pendingPhaseAssignmentQuestion = question; });
+    set((s) => { setPendingPhaseAssignmentQuestion(s, question); });
   };
 
   const writeProgress = (
@@ -591,7 +595,10 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   ): ProgressEntryResult => {
     const before = get();
     let result: ReturnType<typeof commitProgressEdit> = { ok: true };
-    set(s => { result = commitProgressEdit(runtime, s, taskId, edit, ctx, opts); });
+    runtime.mutate(set, (s) => {
+      result = commitProgressEdit(s, taskId, edit, ctx);
+      if (!result.applied) return false;
+    }, { coalesceKey: opts?.coalesceKey, stale: true });
     if (!result.ok) return result;
     get().recomputeViewRows();
     if (result.statusDateToday) {
@@ -613,7 +620,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     const recheck = recheckPhaseQuestion;
     pendingPhaseChoice = null;
     recheckPhaseQuestion = null;
-    set((s) => { s.ui.pendingPhaseAssignmentQuestion = null; });
+    set((s) => { setPendingPhaseAssignmentQuestion(s, null); });
     if (choice === null || !run) return;
     if (JSON.stringify(recheck?.() ?? null) !== JSON.stringify(asked)) {
       get().notify(refusalNotice({ messageKey: 'notifications.phaseQuestionOutdated', dedupeKey: 'phase-question-outdated' }));
@@ -636,7 +643,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
       }]]));
     };
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const anchorTask = partial.position
         ? s.tasks.find(t => t.id === partial.position!.anchorId)
         : undefined;
@@ -649,16 +656,15 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const gains = firstChildGains(s.tasks, [{ childId: id, parentId }]);
       if (mode === 'ask') {
         asked.question = phaseAssignmentQuestion(s, gains, pending);
-        if (asked.question) return;
+        if (asked.question) return false;
       }
       const phasePlan = planPhaseTransitions(s, gains, pending, mode === 'ask' ? 'move' : mode);
       if (!phasePlan.ok) {
         outcome.notices.push(phaseRefusalNotice(s, phasePlan.refusal, pending));
         refused = true;
-        return;
+        return false;
       }
 
-      runtime.beginUndoable(s);
 
       const now = s.project.startDate || localTodayIso();
       const effectiveNewTaskCalendar = resolveCalendar(partial.calendarId, s.calendars, s.calendar);
@@ -676,7 +682,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
       seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
       Object.assign(task, normalizeTaskDates(task, s));
-      if (partial.workRule !== undefined) s.taskTypesVisible = true;
+      if (partial.workRule !== undefined) setTaskTypesVisible(s, true);
 
       if (anchorTask) {
         const anchorIdx = s.tasks.findIndex(t => t.id === anchorTask.id);
@@ -704,8 +710,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, [id]);
 
       settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (asked.question) {
       askPhaseAssignments(asked.question, (choice) => {
         get().addTask(partial, { phaseAssignments: choice, answered: true });
@@ -722,9 +727,9 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     let lostTimephasedGuidance = false;
     let refusedNotices: NotifyInput[] = [];
     let recomputedWork: RecomputedRemainingWork[] = [];
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = taskIndexById(s, id);
-      if (idx < 0) return;
+      if (idx < 0) return false;
       const task = s.tasks[idx];
       if (updates.time && 'scheduleStart' in updates.time && isNaN(parseDate(updates.time.scheduleStart ?? '').getTime())) {
         updates = { ...updates, time: { ...updates.time, scheduleStart: task.time.scheduleStart } };
@@ -736,25 +741,53 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         });
         if (refusal) {
           refusedNotices = milestoneRefusalNotices([{ id: task.id, name: task.name, refusal }]);
-          return;
+          return false;
         }
       }
-      const next = normalizeTaskDates(mergeTaskUpdate(task, updates), s);
-      if (updates.time && routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
+      const explicitMode = 'manuallyScheduled' in updates;
+      let requestedManual = isManuallyScheduled(task);
+      if (explicitMode) {
+        const { manuallyScheduled, ...others } = updates;
+        updates = others;
+        requestedManual = manuallyScheduled === true;
+      }
+      let mode: boolean | null = requestedManual !== isManuallyScheduled(task) ? requestedManual : null;
+      if (requestedManual) {
+        const asAutomatic = (shape: Task) => ({ ...shape, manuallyScheduled: undefined });
+        const refusal = manualSchedulingRefusal(asAutomatic({ ...task, ...updates }), true);
+        if (refusal && (mode !== null || refusal !== manualSchedulingRefusal(asAutomatic(task), true))) {
+          if (explicitMode) {
+            refusedNotices = manualSchedulingRefusalNotices([{ id: task.id, name: task.name, refusal }]);
+            return false;
+          }
+          mode = false;
+        }
+      }
+      const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode), s);
+      const next = normalizeTaskDates(mergeTaskUpdate(base, updates), s);
+      if (updates.time && routeFixedWorkDurationToHours(next, base.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
         updates = { ...updates, time: { ...updates.time, ...hourSourceOf(next.time) } };
       }
       updates = normalizeTaskPatch(updates, next);
-      if (sameValue(task, next)) return;
-      let keepsRecordedMode = s.datesAsRecorded && changesOnlyDateNeutralFields(task, next);
-      if (taskTriggerChanges(task, next).timeBase) {
-        const refusal = durationEditRefusal(task, next.time, taskCalendarHoursPerDay(next, s.calendars, s.calendar));
+      if (sameValue(base, next)) {
+        if (mode === null) return false;
+        applyManualScheduling(task, mode);
+        Object.assign(task, normalizeTaskDates(task, s));
+        return { stale: true };
+      }
+      let keepsRecordedMode = mode === null && s.datesAsRecorded && changesOnlyDateNeutralFields(base, next);
+      if (taskTriggerChanges(base, next).timeBase) {
+        const refusal = durationEditRefusal(base, next.time, taskCalendarHoursPerDay(next, s.calendars, s.calendar));
         if (refusal) {
           refusedNotices = [durationBelowDoneWorkNotice(task)];
-          return;
+          return false;
         }
       }
-      runtime.beginUndoable(s, opts);
+      if (mode !== null) {
+        applyManualScheduling(task, mode);
+        Object.assign(task, normalizeTaskDates(task, s));
+      }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
       const calendarChanged = 'calendarId' in updates && task.calendarId !== calendarId;
@@ -784,7 +817,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
         if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) keepsRecordedMode = false;
-        if (workRule !== undefined) s.taskTypesVisible = true;
+        if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
       if (calendarChanged) {
@@ -793,8 +826,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
       Object.assign(task, normalizeTaskDates(task, s));
-      runtime.finishMutation(s, { stale: !keepsRecordedMode });
-    });
+      return { stale: !keepsRecordedMode };
+    }, { coalesceKey: opts?.coalesceKey });
     for (const notice of refusedNotices) get().notify(notice);
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyRecomputedWork(runtime, get, recomputedWork, opts?.coalesceKey);
@@ -802,37 +835,57 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   },
 
   setTaskWorkRule: (id, rule) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === id);
-      if (!task || task.workRule === rule) return;
-      runtime.beginUndoable(s);
+      if (!task || task.workRule === rule) return false;
       const { durationUnitChanged } = settleRuleChange(task, s.assignments, s, rule);
-      s.taskTypesVisible = true;
-      runtime.finishMutation(s, { stale: durationUnitChanged });
+      setTaskTypesVisible(s, true);
+      return { stale: durationUnitChanged };
     });
     get().recomputeResourceLoad();
     get().recomputeViewRows();
+  },
+
+  setTasksManuallyScheduled: (ids, manual) => {
+    const { tasks } = get();
+    const byId = new Map(tasks.map(task => [task.id, task]));
+    const outcome: ManualSchedulingOutcome = { changed: [], refused: [] };
+    const targets: string[] = [];
+    for (const id of new Set(ids)) {
+      const task = byId.get(id);
+      if (!task || isManuallyScheduled(task) === manual) continue;
+      const refusal = manualSchedulingRefusal(task, manual);
+      if (refusal) outcome.refused.push({ id, name: task.name, refusal });
+      else targets.push(id);
+    }
+    const apply = (id: string) => get().updateTask(id, { manuallyScheduled: manual ? true : undefined });
+    if (targets.length === 1) apply(targets[0]);
+    else if (targets.length > 1) {
+      createBatchTransactions({ store, runtime }).withTransaction(() => { for (const id of targets) apply(id); });
+    }
+    const after = new Map(get().tasks.map(task => [task.id, task]));
+    outcome.changed = targets.filter(id => (after.get(id)?.manuallyScheduled === true) === manual);
+    for (const notice of manualSchedulingRefusalNotices(outcome.refused)) get().notify(notice);
+    return outcome;
   },
 
   setTaskSplits: (taskId, pieces, opts) => {
     let lostTimephasedGuidance = false;
     let recomputedWork: RecomputedRemainingWork[] = [];
     let refusal: SplitRefusal | null = null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
-      if (!task) { refusal = 'not-editable'; return; }
+      if (!task) { refusal = 'not-editable'; return false; }
       const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
       refusal = taskSplitRefusal(task, pieces, hoursPerDay);
-      if (refusal) return;
+      if (refusal) return false;
 
-      runtime.beginUndoable(s, opts);
 
       const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
       lostTimephasedGuidance = outcome.timephasedLost;
       recomputedWork = outcome.recomputedWork;
 
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { coalesceKey: opts?.coalesceKey, stale: true });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyRecomputedWork(runtime, get, recomputedWork, opts?.coalesceKey);
     get().recomputeViewRows();
@@ -841,11 +894,10 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
 
   setTaskCalendar: (taskId, calendarId) => {
     let lostTimephasedGuidance = false;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks[taskIndexById(s, taskId)] as Task | undefined;
-      if (!task) return;
-      if (task.calendarId === calendarId) return;
-      runtime.beginUndoable(s);
+      if (!task) return false;
+      if (task.calendarId === calendarId) return false;
       const finishBasis = hourInputFinishBasis(task);
       const own = taskAssignmentDrafts(s, taskId);
       const before = captureCalendarChange(task, own, s);
@@ -855,23 +907,20 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar));
       Object.assign(task, normalizeTaskDates(task, s));
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     get().recomputeViewRows();
   },
 
   addExternalLink: (taskId, link) => {
     const id = generateId('extlink');
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find((t) => t.id === taskId);
-      if (!task) return;
-      runtime.beginUndoable(s);
+      if (!task) return false;
       const full: ExternalLink = { ...link, id };
       task.externalLinks = [...(task.externalLinks ?? []), full];
       Object.assign(task, normalizeTaskDates(task, s));
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     return id;
   },
@@ -879,10 +928,10 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   updateExternalLink: (taskId, linkId, link) => {
     let found = false;
     let changed = false;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find((t) => t.id === taskId);
       const index = task?.externalLinks?.findIndex(candidate => candidate.id === linkId) ?? -1;
-      if (!task?.externalLinks || index < 0) return;
+      if (!task?.externalLinks || index < 0) return false;
       found = true;
       const current = task.externalLinks[index];
       const next = normalizeTaskDates({
@@ -891,40 +940,34 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           candidateIndex === index ? { ...link, id: linkId } : candidate
         )),
       }, s);
-      if (sameExternalLink(current, next.externalLinks![index])) return;
-      runtime.beginUndoable(s);
+      if (sameExternalLink(current, next.externalLinks![index])) return false;
       Object.assign(task, next);
-      runtime.finishMutation(s, { stale: true });
       changed = true;
-    });
+    }, { stale: true });
     if (changed) get().recomputeViewRows();
     return found;
   },
 
   removeExternalLink: (taskId, linkId) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find((t) => t.id === taskId);
-      if (!task || !task.externalLinks) return;
+      if (!task || !task.externalLinks) return false;
       const next = task.externalLinks.filter((l) => l.id !== linkId);
-      if (next.length === task.externalLinks.length) return;
-      runtime.beginUndoable(s);
+      if (next.length === task.externalLinks.length) return false;
       task.externalLinks = next.length > 0 ? next : undefined;
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
   },
 
   deleteTask: (id) => {
     const before = get();
     const { viewRows: rowsBefore, selectedTaskIds: selectedBefore, ui: { gridActiveRowKey } } = before;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === id);
-      if (!task) return;
-      runtime.beginUndoable(s);
+      if (!task) return false;
       removeTaskSubtrees(s, [id]);
       if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     set((s) => { selectNeighbourAfterRemoval(s, rowsBefore, selectedBefore, gridActiveRowKey); });
     notifyForeignLinksDropped(store, before, before.nextHistorySequence);
@@ -940,15 +983,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
 
     const before = get();
     const { viewRows: rowsBefore, selectedTaskIds: selectedBefore, ui: { gridActiveRowKey } } = before;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const existing = new Set(s.tasks.map((task) => task.id));
       const roots = frozen.filter((id) => existing.has(id));
-      if (roots.length === 0) return;
-      runtime.beginUndoable(s);
+      if (roots.length === 0) return false;
       removeTaskSubtrees(s, roots);
       if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     set((s) => { selectNeighbourAfterRemoval(s, rowsBefore, selectedBefore, gridActiveRowKey); });
     notifyForeignLinksDropped(store, before, before.nextHistorySequence);
@@ -961,8 +1002,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     const before = get();
     const headerOnly = before.ui.dissolveSummaryMode === 'header';
     const refused: string[] = [];
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       let roots = known;
       if (headerOnly) {
         const position = new Map(flattenOrder(s.tasks).map((task, index) => [task.id, index] as const));
@@ -975,7 +1015,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         const plain = currentAppState(s);
         const plan = planDissolve(plain.tasks, plain.sequences, roots);
         removeTaskSubtrees(s, roots);
-        for (const bridge of plan.bridges) s.sequences.push({ ...bridge, id: generateId('seq') });
+        appendSequences(s, plan.bridges.map(bridge => ({ ...bridge, id: generateId('seq') })));
         for (const { taskId, link } of plan.externalBridges) {
           const target = s.tasks.find(task => task.id === taskId);
           if (!target) continue;
@@ -985,8 +1025,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         refused.push(...plan.refused);
       }
       if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     notifyForeignLinksDropped(store, before, before.nextHistorySequence);
     if (refused.length > 0) {
@@ -1020,20 +1059,19 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   },
 
   reorderSibling: (taskId, direction) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
-      if (!task) return;
+      if (!task) return false;
 
       if (task.parentId) {
         const parent = s.tasks.find(t => t.id === task.parentId);
-        if (!parent) return;
+        if (!parent) return false;
         const idx = parent.childIds.indexOf(taskId);
-        if (idx < 0) return;
+        if (idx < 0) return false;
         const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-        if (swapIdx < 0 || swapIdx >= parent.childIds.length) return;
+        if (swapIdx < 0 || swapIdx >= parent.childIds.length) return false;
         const otherId = parent.childIds[swapIdx];
 
-        runtime.beginUndoable(s);
         const tmp = parent.childIds[idx];
         parent.childIds[idx] = parent.childIds[swapIdx];
         parent.childIds[swapIdx] = tmp;
@@ -1050,29 +1088,25 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         const rootIds = s.tasks.filter(t => !t.parentId).map(t => t.id);
         const idx = rootIds.indexOf(taskId);
         const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-        if (swapIdx < 0 || swapIdx >= rootIds.length) return;
+        if (swapIdx < 0 || swapIdx >= rootIds.length) return false;
 
         const otherId = rootIds[swapIdx];
         const absA = s.tasks.findIndex(t => t.id === taskId);
         const absB = s.tasks.findIndex(t => t.id === otherId);
 
-        runtime.beginUndoable(s);
         const tmp = s.tasks[absA];
         s.tasks[absA] = s.tasks[absB];
         s.tasks[absB] = tmp;
       }
 
       if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
-      runtime.finishMutation(s);
     });
     get().recomputeViewRows();
   },
 
   renumberWbs: () => {
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       applyWbsNumbering(s.tasks);
-      runtime.finishMutation(s);
     });
     get().recomputeViewRows();
   },
@@ -1085,7 +1119,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     const mode = opts?.phaseAssignments ?? 'ask';
     const asked: { question: PhaseAssignmentQuestion | null } = { question: null };
     let recheck: () => PhaseAssignmentQuestion | null = () => null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idMap = new Map<string, string>();
       for (const tt of template.tasks) idMap.set(tt.id, generateId('task'));
 
@@ -1104,15 +1138,14 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         recheck = () => phaseAssignmentQuestion(
           get(), firstChildGains(get().tasks, [...pending.keys()].map(childId => ({ childId, parentId }))), pending,
         );
-        if (asked.question) return;
+        if (asked.question) return false;
       }
       const phasePlan = planPhaseTransitions(s, gains, pending, mode === 'ask' ? 'move' : mode);
       if (!phasePlan.ok) {
         outcome.notices.push(phaseRefusalNotice(s, phasePlan.refusal, pending));
-        return;
+        return false;
       }
 
-      runtime.beginUndoable(s);
 
       const startDate = s.project.startDate || localTodayIso();
 
@@ -1142,13 +1175,9 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       skippedRelations = insertRemappedRelations(s, template.sequences, idMap);
       assignInsertedWbsCodes(s, idMap.values());
 
-      if (newRootId) {
-        s.selectedTaskIds = [newRootId];
-        s.activeTaskId = newRootId;
-      }
+      if (newRootId) selectSingleTask(s, newRootId);
       settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (asked.question) {
       askPhaseAssignments(asked.question, (choice) => {
         get().insertWbsTemplate(template, parentId, { phaseAssignments: choice, answered: true });
@@ -1181,15 +1210,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   applyProgressImport: (rows, overrides, opts) => {
     let plan!: ProgressImportPlan;
     let statusDateToday: string | undefined;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const live = originalAppState(s) ?? s;
       plan = buildProgressImportPlan(rows, live.tasks, progressImportDeps(live, opts?.today), overrides, opts?.conflictChoices);
-      if (plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return;
-      runtime.beginUndoable(s);
+      if (plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
       if (!s.project.statusDate && opts?.today
         && plan.rows.some(row => row.outcome === 'apply' && row.plannedTask && hasRecordedProgress(row.plannedTask.time))) {
-        s.project.statusDate = opts.today;
-        s.project.modifiedAt = new Date().toISOString();
+        touchProjectStatusDate(s, opts.today);
         statusDateToday = opts.today;
       }
       for (const row of plan.rows) {
@@ -1201,8 +1228,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           settleProgressWork(s.tasks[index], s.assignments, progressWork);
         }
       }
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     if (statusDateToday) get().notify(statusDateSetTodayNotice(statusDateToday, get().ui.dateNotation));
     return plan;

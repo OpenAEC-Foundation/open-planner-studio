@@ -50,6 +50,7 @@ import { loadFeatureFlags, saveFeatureFlags } from '@/utils/settingsStore';
 import type { FileRef } from '@/services/fileAccess';
 import type { Task } from '@/types/task';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 installDeterminism();
 await loadStore();
@@ -114,7 +115,7 @@ function saveWorker(mode: 'auto' | 'none' = 'auto') {
   const requests = () => workers.flatMap(w => w.requests);
   return {
     client,
-    jobs: () => requests().flatMap(r => 'job' in r ? [r.job] : []),
+    jobs: () => workers.flatMap(w => w.jobs),
     classified: () => requests().filter(r => 'classify' in r).length,
   };
 }
@@ -138,6 +139,7 @@ async function openInto(store: Store, path: string) {
   const data = bytesAt(path);
   const opened = readsAsBytes(path, readOptionsFor(store.getState().ui.featureFlags)) ? { content: '', bytes: data } : { content: text(data) };
   await store.getState().openOpenedFile({ name: basename(path), ...opened, ref });
+  await settledAfterOpen(store);
 }
 async function openApp(path: string, flags: FeatureFlagValues, worker?: SaveWorker | null, wrap?: (compute: IfcOutputCompute) => IfcOutputCompute) {
   const app = await newApp(flags, worker === undefined ? saveWorker() : worker, wrap);
@@ -250,7 +252,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   const profileDoc = JSON.parse(text(own));
   const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.['openaec::ops::document']);
   const profilePath = join(dir, 'nieuwer-profiel.ifcx');
-  for (const future of ['1.3.0', '2.0.0']) {
+  for (const future of ['1.4.0', '2.0.0']) {
     documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
     assert.deepEqual(errors(await openAt(profilePath, IFCX_ON)), ['ifcx.open.newer']);
@@ -458,6 +460,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     const { path, bytes, plan } = foreignFile('gevel');
     const store = await openAt(path, IFCX_ON);
     assert.deepEqual(errors(store), []);
+    assert.ok(!store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifcPlanningRepaired'));
     const wall = store.getState().tasks[0];
     const notice = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.import.opened');
     assert.deepEqual(notice?.detailLines?.find(l => l.messageKey === 'ifcx.import.workplans')?.params, { total: 1, paths: '/ander' });
@@ -808,6 +811,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
   try {
     const { store } = await newApp(IFCX_ON);
     await store.getState().openOpenedFile({ name: 'planning-met-model.ifcx', content: '', bytes: withModel, ref: null });
+    await settledAfterOpen(store);
     await store.getState().saveFileAs();
     assert.equal(pickers, 0);
     assert.deepEqual(errors(store), []);
@@ -1269,6 +1273,7 @@ await check('een planning uit een XER-import naar IFCX: de melding over het P6-b
     writeFileSync(xerPath, readFileSync(join(root, 'tests/browser/fixtures/xer/zonder-bijzonderheden.xer')));
     const { store, timeline } = await tracedApp(IFCX_ON, ipc);
     await store.getState().openOpenedFile({ name: 'p6-import.xer', content: '', bytes: bytesAt(xerPath), ref: { kind: 'path', path: xerPath } });
+    await settledAfterOpen(store);
     assert.deepEqual(errors(store), []);
     assert(store.getState().xerSourceArchive, 'het document draagt het P6-bronarchief');
     const renamed = store.getState().tasks.find(t => t.childIds.length === 0)!.id;
@@ -1685,6 +1690,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
   try {
     const store = (await newApp(IFCX_ON)).store;
     await store.getState().openOpenedFile({ name: 'download.ifcx', content: '', bytes: own, ref: null });
+    await settledAfterOpen(store);
     assert.equal(store.getState().filePath, 'download.ifcx');
     assert.equal(store.getState().fileFormat, 'ifcx');
     shiftFirstTask(store);
@@ -1699,6 +1705,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(pickerCalls, 0, 'een IFCX-document opent de opslaankiezer van de browser niet');
     const off = (await newApp(IFCX_ON)).store;
     await off.getState().openOpenedFile({ name: 'download.ifcx', content: '', bytes: own, ref: null });
+    await settledAfterOpen(off);
     setFlags(off, {});
     await off.getState().saveFileAs();
     assert.deepEqual(errors(off), []);
@@ -1709,6 +1716,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(pickerCalls, 0);
     const step = (await newApp(IFCX_ON)).store;
     await step.getState().openOpenedFile({ name: 'stap.ifc', content: text(ownStep), ref: null });
+    await settledAfterOpen(step);
     const stepTab = step.getState().activeDocumentId;
     assert.equal(step.getState().fileFormat, 'ifc');
     await step.getState().saveFileAs();
@@ -1716,6 +1724,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.deepEqual(errors(step), ['ifcx.nameMismatch'], 'de kiezer gaf kopie.ifcx terug: niet bij het formaat');
     assert.equal(writes, 0, 'niets naar dat doel geschreven');
     await step.getState().openOpenedFile({ name: 'gevel.ifcx', content: '', bytes: facade, ref: null });
+    await settledAfterOpen(step);
     assert.equal(step.getState().filePath, null);
     step.getState().addTask({ name: 'Begane grond' });
     const beforeModel = downloads.length;
@@ -1741,6 +1750,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     const imported = (await newApp(IFCX_ON)).store;
     const source = foreignFile('werkpakketten');
     await imported.getState().openOpenedFile({ name: basename(source.path), content: '', bytes: source.bytes, ref: null });
+    await settledAfterOpen(imported);
     assert.equal(await save(imported), true);
     const copy = downloads.at(-1)!;
     assert.equal(copy.name, basename(source.plan));
@@ -1750,6 +1760,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     const older = firstCopy.replace(JSON.parse(firstCopy).header.timestamp, '2026-01-01T12:00:00.000Z');
     const reopened = (await newApp(IFCX_ON)).store;
     await reopened.getState().openOpenedFile({ name: copy.name, content: '', bytes: new TextEncoder().encode(older), ref: null });
+    await settledAfterOpen(reopened);
     assert.deepEqual(errors(reopened), []);
     assert.equal(await save(reopened), true);
     assert(Buffer.from(await downloads.at(-1)!.blob.arrayBuffer()).equals(Buffer.from(older)), 'de heropende download blijft bytegelijk');
@@ -1785,6 +1796,7 @@ await check('browser: Openen, Recent en slepen met een andere handle voor hetzel
     if (route === 'Recent') {
       store.setState(s => { s.recentFiles = [{ id: 'r', ref: { kind: 'handle', handle }, name: handle.name, addedAt: 1 }]; });
       await store.getState().openRecentFile('r', labels);
+      await settledAfterOpen(store);
       return;
     }
     const readOptions = readOptionsFor(store.getState().ui.featureFlags);

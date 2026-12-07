@@ -131,6 +131,15 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 
 ## Testing pitfalls
 
+- **A test has to earn its place before you write it** (owner decision 2026-12-05). Write a test only when
+  it catches a fault a planner would notice: a wrong date, a field lost after saving and reopening, an action
+  that does nothing. For repository tooling (the dev server, the scripts) the user is the developer who runs
+  it. Test through the outside of the app: a user route in the browser, a file that is read,
+  saved and reopened, an MCP tool call, or a scheduling case with its expected outcome. Do not write a test
+  for one internal function, and do not write a new test that reads source text instead of running the code.
+  A new planning check extends an existing `check-*.ts` or `cases-*.json` first; a new file only when no
+  existing one has the same subject. Reason: on 2026-12-05 the tests held 314k lines against 200k lines of
+  app code, and `tests/planning/` alone held 650 check files.
 - **Judge every suite by its exit code.** Intermediate lines such as "alles groen" only cover their own part;
   `tests/planning/` ends with `EINDOORDEEL planningssuite: GROEN/ROOD`, equal to the exit code.
   `grep '^XX'` only works there; `tests/library/` prints failure lines indented.
@@ -291,7 +300,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   model part V).
   Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
   entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
-  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  print directive is read on its own as before. A failed grammar, a reached recording limit,
   a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
   limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
   (entities equal to the old loop over the corpus and a fuzz). The save-target
@@ -300,8 +309,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   recognition below; their DATA sections are still scanned strictly.
   Behind the feature flag `ifcForeignContent` (#804 phase 1a; off by default) every IFC open
   route reads bytes through `src/services/ifc/foreign/ifcBytesRoute.ts` (scanner and classification in a Worker, the
-  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps the source in
-  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup). A document with a foreign
+  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps a source with a foreign part in
+  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup); an ordinary IFC keeps no
+  source, only the `plainStep` proof on its known-target fingerprint. A document with a foreign
   part can use a prepared merge in document Save As to a new desktop name, browser download and site versions
   with a mandatory base version (1c PR 11a). IFC export and app-MCP export use the same preparation
   for complete files to new targets (PR 11b), without changing the document source, target or literal calendars.
@@ -322,7 +332,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **IFC 4.3 is the native format**; there is no JSON project format, except IFCX behind the feature flag `ifcx` (#804
   phase 3, below). New domain data must round-trip through
   `ifcWriter`/`ifcReader`, or it is gone after saving. CSV/MSPDI/P6/`.mpp`/`.xer` are adapters. The file schema is
-  per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Route:
+  per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Text is read with
+  one rule per file (owner decision 5, 2026-12-05; `stepTextCoding`): a file only OPS 0.1 wrote reads literally,
+  as main did (with the flag on, a foreign part found by the scan makes it mixed); OPS 0.2 and other programs read as standard STEP; a mixed file reads as standard STEP and reports
+  every text whose two readings differ (`ifcTextReadings`, core warning `OPS_01_TEXT_AMBIGUOUS`). A file that is not
+  read literally takes its string boundaries from the literal lexing only when that alone is well-formed (a recognized
+  old OPS header counts as well-formed); when no reading gives complete record boundaries, opening refuses
+  (`onduidelijke-tekstgrenzen`) instead of showing part of the schedule. Route:
   `docs/ifc-round-trip.md`; depth in the `tauri-ifc` rule.
 - **IFCX behind the flag `ifcx` (#804 phase 3, F3-4).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
   `classifyIfcx`, profile in `docs/ifcx-profiel.md`) imports nothing from `src/state/` and reaches no store, slice,
@@ -352,6 +368,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Document contract.** New project data belongs in `DOCUMENT_FIELDS` (`src/state/documentContract.ts`),
   otherwise it does not survive a document switch, undo, crash recovery or save. A `DocumentPayload` field
   missing from that list is a compile error.
+- **IFC source after open.** With `ifcForeignContent`, Open (file, site) shows an IFC that the reader could read
+  before the foreign scan as soon as the reader is done; the scan finishes in the background. Until then the document
+  entry carries `sourceScan` (`src/state/documentSource.ts`: not in `DOCUMENT_FIELDS`, not in undo, never in recovery)
+  and `ifcSource` is still null. Every write route (Save, Save As, export, file AutoSave, the recovery round, MCP
+  export and backup) waits through `untilSourceSettled`/`settledOpenDocuments` (the store action `ifcSourceOf`) before
+  it reads the document; never treat a null `ifcSource` as "no foreign content" while `sourceScanPending`. A scan that
+  fails after open gives the refused-open notice and marks the source missing (`foreignSourceMark.sourceMissing`).
 - **One Zustand+Immer store built from slices** (`src/state/appStore.ts`; the factory `createAppStoreContext`
   lives in `src/state/appStoreFactory.ts`, `appStore.ts` adds the one mounted singleton); slices are typed against the full
   `AppState`. Core runtime factories and store-bound MCP tools never import `useAppStore`/`appStoreContext`.
@@ -433,7 +456,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   outcome (nothing written, not marked saved, no notice) until `destroy`/`relaunch` is done or fails. Quitting and the
   updater have one owner of that phase (`claimShutdown`, `src/services/appQuit/shutdownPhase.ts`): during an install a
   window close is swallowed without a question, and the updater waits for a running quit. In quitting's final phase the
-  whole app is inert (`ui.appClosing` on the app root, also open dialogs and their keys), and it never destroys the
+  whole app is inert (`ui.appClosing` on `document.body`, including portals, dialogs and their keys), and it never destroys the
   window with a dirty document: it reopens and asks the close question. A save belongs to the document it was asked for: its re-checks
   (`refuseChangedDocumentWrite`) and its commit use that document id, never the active document; at most one waiting
   Ctrl+S per document.
@@ -452,9 +475,38 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   the changed dot and reset, and `openSettingsAt(id)` / a Help `settings://<id>` link opens it.
   A remembered view choice via a ribbon button or dragging does not belong there.
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
-  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it; after every answer to a
-  merge (a result or a refusal) it stops and the next request starts a fresh one (knownbug 1936: a worker keeps the
-  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The mounted app owns one client
+  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses its worker. A checked merge uses
+  a separate worker that retires after its reply to release transient source data (knownbug 1936, about 2 GB on the desktop at 157 MB).
+  The client owns a verified rename index for the exact committed source of each document. Ctrl+S, Save As and AutoSave
+  promote the candidate whose bytes the document commits. A cancelled write releases its candidate, and a copy stages none.
+  The worker keeps one mirror of the writer input
+  per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
+  becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker); if the scan after opening is still
+  running then, the base follows as soon as the scan is done, without waiting for another idle moment. A base holds only for the worker
+  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing.
+  Every document id that leaves the registry or gets new content (closing or
+  replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
+  input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
+  bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
+  worst case of the V8 serializer per kind of value: a string or record key 2 bytes per UTF-16 unit plus its header, a
+  byte array the bytes the copy carries, a number 9 bytes, a record 7, a list 17 plus 6 per slot, a Map or Set 7; room
+  for the message envelope and the document id is reserved.
+  A subtree that fits goes whole; a larger one is opened, so long strings, record keys, byte arrays, lists, records,
+  Maps and Sets go in bounded pieces. The worker appends the parts to its partial input (`ValueBuilder`) and installs the mirror only
+  when the last part arrives; a part out of order drops the document's mirror. The base posts one part per idle moment.
+  A writer request continues the same cursor where the base stopped (it does not wait for an answer, the worker handles
+  messages in order), posts the rest with a yield between parts (`scheduler.yield`, otherwise a `MessageChannel` turn),
+  and then sends the job against the finished transfer; a request on a complete mirror sends the difference in the job,
+  and streams it the same way when it does not fit one message. Export → IFC (also with the resource library) passes the
+  active document, so it uses that document's mirror and its export-only project fields travel as a difference; file
+  and commit rules stay those of the export. A request without a document uses a one-off scope that is forgotten
+  afterwards. If the worker dies before `started` while parts go out, the request falls back like a start
+  failure. On `mirrorMissing` the transfer starts again from nothing, once. The difference goes by reference
+  (Immer keeps unchanged data), also inside a changed element (a renamed baseline does not resend its rows); lists go as
+  runs of reused indexes plus the changed elements, paired with the old element at the same place (one inserted or
+  removed plain value does not shift the rest), records as key/value pairs (own keys such as `__proto__` stay own keys).
+  The worker rebuilds the full input, deep-frozen, and runs the writer unchanged. The mounted app owns one client
   (`appStore.ts`) and hands its compute function to the save routes unconditionally, through
   `StoreRuntimeOptions.ifcSaveCompute`: the plain writer and the merge run in the worker for Ctrl+S (also *Save* in the
   close question), Save As, Export → IFC, the export with the resource library and Auto-save to the file
@@ -468,19 +520,29 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   output buffers come back transferred, content errors arrive as the same error class, transport failures as
   `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). A worker that sends no `started` within the fixed start limit (10 s,
   the same for every worker) did not start. A plain request then computes on the main thread, as on main, and plain
-  requests stay there for the rest of the session; with the flag off for the whole session this is the only kind of
-  request and the behaviour is main's. One difference (knownbug 2025): after an earlier merge in the same session (flag
-  on, a refusal too) that worker is gone, so after an answer of a merge worker the next plain request can start a fresh
-  one, as long as the plain route is still available, where main reused the started one; if it does not start, plain requests compute on the main thread for the rest of the session, after waiting up to the
-  10 s start limit when it stays silent. A merge falls
-  back only while no worker has started yet in this session; after that its start failure is an error (`not-started`),
+  requests stay there for the rest of the session. A checked merge uses its own client, so an answer or refusal
+  from the merge worker leaves the plain writer's worker and input mirror available. A merge falls
+  back only while its client has never started a worker; after that its start failure is an error (`not-started`),
   never the main thread. A crash, timeout or unreadable answer after the start is an error, never a retry on the main
   thread; so is an answer that does not fit the request (`resultFits`). The save routes treat that error as a failed save
   before any I/O (one notice, `ifcSaveWorkerFailed`). The worker loads `appStoreFactory.ts`, never `appStore.ts`; worker
   bundles get the headless-core boundary (`vite.config.ts`: `zustand` without React, `STUBBED` modules as throwing
-  stubs). Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
+  stubs). Only a document open can retain one authenticated scan in the merge worker. The open attempt releases its receipt
+  on exit unless the activation subscription claims it for the exact document source. During a replacement, recovery can reuse
+  a proven rename candidate for the same document, source version and snapshot input. If that candidate supplies the snapshot
+  during serialization, recovery aborts the competing serializer and resets its worker for the next job.
+  Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
-  `settings-tabs.spec.ts` (the app starts the worker itself on a real Ctrl+S, for a model and a plain file).
+  `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
+  for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
+  write after every edit, size of a small edit, own keys, restart and error, slices bounded in nodes and in measured
+  serialized bytes with long strings, CJK strings and keys, a record key larger than a slice, byte arrays, Maps and
+  Sets, no node sent twice, a large replacement, a save before the first slice and after one slice, a save without a
+  document, a retained XER archive with no message over 1 MiB, an IFCX file with 12,000 element links (ASCII and CJK
+  link targets, cold and after the base) with no message over 1 MiB, an own field with an id over 1 MiB, the work on a
+  10,000-task plan, two tabs saved in turn, a worker replaced by a model save (also while the planning tab is already
+  active again), Export → IFC via the mirror, closing a tab, an export queued while its tab closes, and a tab saved
+  before its seed and then closed, a base that follows the scan after opening); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in

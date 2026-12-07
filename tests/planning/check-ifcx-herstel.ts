@@ -22,9 +22,10 @@ import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recover
 import { clearRecovery, loadRecovery, RecoveryManifestError } from '@/services/recovery/recoveryStore';
 import { recoveryManifestName } from '@/services/recovery/recoveryPaths';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { saveFeatureFlags } from '@/utils/settingsStore';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   const { createAppStoreContext } = await loadStore();
@@ -50,8 +51,10 @@ async function main(): Promise<void> {
     return store;
   }
   type Store = ReturnType<typeof app>;
-  const open = (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) =>
-    s.getState().openOpenedFile({ ref, name: basename(path), content: '', bytes: new Uint8Array(readFileSync(path)) });
+  const open = async (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) => {
+    await s.getState().openOpenedFile({ ref, name: basename(path), content: '', bytes: new Uint8Array(readFileSync(path)) });
+    await settledAfterOpen(s);
+  };
   const save = (s: Store) => s.getState().saveFileForDocument(s.getState().activeDocumentId);
   const auto = (s: Store) => createFileAutoSaveController({ getState: s.getState, enabled: () => true,
     compute: worker.compute, classifyIfcx: worker.classifyIfcx }).flush();
@@ -75,7 +78,7 @@ async function main(): Promise<void> {
     const busy = new Promise<void>(r => { started = r; });
     const waiting = new Promise<void>(r => { release = r; });
     const committed: boolean[] = [];
-    const queue = createRecoveryTickQueue(async () => {
+    const queue = createTickQueue(async () => {
       committed.push(await tick(s, tracker, async source => {
         if (source.ifcxReferences) { started(); await waiting; }
         return writeRecoverySnapshot(recoverySnapshotInput(source));
