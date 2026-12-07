@@ -489,8 +489,8 @@ async function main(): Promise<void> {
     truthy('7d b heeft écht een taaktijd (scheduleStart uit het bestand)', rtExtern.tasks.find(t => t.id === bId)!.time.scheduleStart === '2026-03-16');
     truthy('7e de relatie loopt van a naar b', rtExtern.sequences[0].predecessorId === aId && rtExtern.sequences[0].successorId === bId);
     eq('7f a meldt precies het early- en schedule-paar als aanwezig',
-      rtExtern.recordedFields?.[aId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish']);
-    eq('7g b meldt hetzelfde', rtExtern.recordedFields?.[bId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish']);
+      rtExtern.recordedFields?.[aId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish', 'scheduleDuration']);
+    eq('7g b meldt hetzelfde', rtExtern.recordedFields?.[bId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish', 'scheduleDuration']);
 
     S().newProject();
     S().applyLoadedProject(readIFC(EXTERN), { filePath: null, recompute: true });
@@ -539,8 +539,8 @@ async function main(): Promise<void> {
     eq('7m fixture geeft twee taken', rtScheduleOnly.tasks.length, 2);
     const aIdS = rtScheduleOnly.tasks.find(t => t.wbsCode === '1.1')!.id;
     const bIdS = rtScheduleOnly.tasks.find(t => t.wbsCode === '1.2')!.id;
-    eq('7n a meldt uitsluitend het schedule-paar (geen early-slots)', rtScheduleOnly.recordedFields?.[aIdS], ['scheduleStart', 'scheduleFinish']);
-    eq('7o b meldt uitsluitend het schedule-paar', rtScheduleOnly.recordedFields?.[bIdS], ['scheduleStart', 'scheduleFinish']);
+    eq('7n a meldt uitsluitend het schedule-paar (geen early-slots)', rtScheduleOnly.recordedFields?.[aIdS], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
+    eq('7o b meldt uitsluitend het schedule-paar', rtScheduleOnly.recordedFields?.[bIdS], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
 
     const pureS = captureRecordedDates(rtScheduleOnly.tasks, rtScheduleOnly.recordedFields);
     eq('7p pure laag: de schedule-laag levert nog steeds een vastlegging (tegenproef voor 7q)', [pureS.total, pureS.times[bIdS]?.start], [2, '2026-03-16']);

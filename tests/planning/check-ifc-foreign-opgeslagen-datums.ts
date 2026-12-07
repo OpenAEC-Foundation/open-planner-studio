@@ -772,7 +772,8 @@ await check('een verzameltaak zonder ScheduleDuration in een bestand in de modus
     [calculated.scheduleDuration, calculated.durationUnit, calculated.durationMinutes], 'de berekende duur');
   const written = dec.decode(await savedOutput(reopened));
   const slot = taskTimeArgs(written, name).args[TASKTIME_SLOT.scheduleDuration];
-  assert(slot === '$' || parseIfcDuration(slot.slice(1, -1))! > 0, `geen expliciete nul: ${slot}`);
+  const written0 = slot === '$' ? undefined : parseIfcDuration(slot.slice(1, -1));
+  assert(!written0 || written0.days > 0 || (written0.timeMinutes ?? 0) > 0, `geen expliciete nul: ${slot}`);
   const { store: again } = await openInStore(enc.encode(written), 'bron.ifc');
   assert.deepEqual(shownWithDuration(again), shownWithDuration(reopened));
 });
