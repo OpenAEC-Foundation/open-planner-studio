@@ -61,7 +61,7 @@ export interface RecoveryWritten {
   readonly pending: ReadonlyMap<string, string>;
 }
 
-function writtenPending(documents: readonly RecoveryDocMetadata[]): Map<string, string> {
+function writtenPending(documents: readonly { readonly id: string }[]): Map<string, string> {
   return new Map(documents.flatMap(document => {
     const pending = ifcSourceMetaFields(document).ifcSource?.pendingSha256;
     return pending ? [[document.id, pending] as const] : [];

@@ -97,6 +97,9 @@ Een document dat een ander tabblad als bron gebruikt waarvan de opslag dat besta
 (`requestSourceCopy`, PR E, zie `tauri-ifc.md`); op de desktop als content-adressed blob naast de XER-archieven, met
 `archived: true` op de `ifcSource` van het manifest, opgeruimd zoals een XER-archief.
 Een kopiefout laat een nieuwe planning doorgaan zonder bronverwijzing, één poging en melding per document per sessie.
+Een PR E-kopie van een document dat zijn bron nog via handle of pad bereikt, is `optional`: mislukt ze, dan blijven
+bronhandle en kenmerk staan, zonder melding van de kopiefout, en probeert de volgende ronde het opnieuw (`retryCopies`
+van `RecoveryWritten`, ook voor een mislukt desktoparchief); de opslag die de kopie vroeg, weigert dan.
 Voor een herstelde bron blijft de eerdere kopie vindbaar tot de vervanger slaagt. De deltacache bewaart geen bronbytes.
 De sitebasis komt uit de kopieverwijzing nadat haar id en versie tegen de vastgelegde sleutel zijn getoetst; oudere
 verwijzingen volgen de bestaande controle op site-id. Een download vervangt de bron niet.
