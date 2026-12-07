@@ -7,7 +7,6 @@ import {
   applyRecordedTimesToTasks,
   captureRecordedDates,
   shiftedTaskIds,
-  type RecordedDates,
   type RecordedDatesState,
   type RecordedTime,
 } from '@/engine/scheduler/recordedDates';
@@ -306,9 +305,13 @@ function captureAllowed(tasks: Task[], parsed: RecordedSourceInput, payload: Pic
   return recorded.total > 0 ? { recorded, sourceFormat: source.sourceFormat } : undefined;
 }
 
-export function conversionRecordedDates(tasks: Task[], parsed: RecordedSourceInput): RecordedDates {
-  return captureRecordedDates(tasks, parsed.recordedFields, parsed.recordedTimes,
-    { scheduleLayer: recordedDatesSource(parsed)?.scheduleLayer ?? false });
+export function conversionRecordedDates(tasks: Task[], parsed: RecordedSourceInput): RecordedDatesState {
+  const source = recordedDatesSource(parsed);
+  return {
+    ...captureRecordedDates(tasks, parsed.recordedFields, parsed.recordedTimes, { scheduleLayer: source?.scheduleLayer ?? false }),
+    origin: parsed.recordedTimesOrigin === 'xer-archive' ? 'xer-archive' : 'ifc-own',
+    sourceFormat: source?.sourceFormat ?? 'ifc',
+  };
 }
 
 export function applyRecordedDatesOnLoad(
@@ -339,25 +342,4 @@ function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, 
   payload.cpmResult = applyRecordedTimesToTasks(payload.tasks, times, payload.calendar, payload.calendars);
   payload.datesAsRecorded = true;
   payload.scheduleStale = false;
-}
-
-export function applyRestoredRecordedMode(
-  payload: DocumentPayload,
-  parsed: RecordedSourceInput,
-): void {
-  const allowed = captureAllowed(payload.tasks, parsed, payload, true);
-  if (!allowed) return;
-  const { recorded, sourceFormat } = allowed;
-  payload.recordedDates = { ...recorded, origin: parsed.recordedTimesOrigin, sourceFormat };
-  for (const task of payload.tasks) {
-    if (recorded.times[task.id]) continue;
-    const present = parsed.recordedFields?.[task.id];
-    if (!present || present.includes('earlyStart') || present.includes('earlyFinish')) continue;
-    task.time.earlyStart = task.time.scheduleStart;
-    task.time.earlyFinish = task.time.scheduleFinish;
-    task.time.lateStart = task.time.scheduleStart;
-    task.time.lateFinish = task.time.scheduleFinish;
-  }
-  enterRecordedDatesMode(payload, recorded.times);
-  if (sourceFormat !== undefined) payload.minuteModelPending = false;
 }

@@ -22,11 +22,15 @@ export interface RecordedTime {
   freeFloatMinutes?: number;
   isCritical?: boolean;
   summaryProgress?: SummaryProgress;
-  hammockDuration?: Pick<TaskTimeInput, 'scheduleDuration' | 'durationUnit' | 'durationMinutes'>;
+  spanDuration?: Pick<TaskTimeInput, 'scheduleDuration' | 'durationUnit' | 'durationMinutes'>;
 }
 
-export function captureHammockDuration(task: Task): RecordedTime['hammockDuration'] {
-  if (!task.isHammock) return undefined;
+export function hasSpanDuration(task: Task): boolean {
+  return task.isHammock === true || isSummaryTask(task);
+}
+
+export function captureSpanDuration(task: Task): RecordedTime['spanDuration'] {
+  if (!hasSpanDuration(task)) return undefined;
   return { scheduleDuration: task.time.scheduleDuration, durationUnit: task.time.durationUnit,
     durationMinutes: task.time.durationMinutes };
 }
@@ -99,7 +103,7 @@ export function captureRecordedDates(
     for (const [id, rec] of Object.entries(recordedTimes)) {
       const task = byId.get(id);
       if (!task) continue;
-      times[id] = task.isHammock ? { ...rec, hammockDuration: captureHammockDuration(task) } : rec;
+      times[id] = hasSpanDuration(task) ? { ...rec, spanDuration: captureSpanDuration(task) } : rec;
     }
     return { times, total: Object.keys(times).length };
   }
@@ -135,7 +139,7 @@ export function captureRecordedDates(
       ...(has.has('totalFloat') && t.totalFloatMinutes !== undefined ? { totalFloatMinutes: t.totalFloatMinutes } : {}),
       ...(has.has('freeFloat') && t.freeFloatMinutes !== undefined ? { freeFloatMinutes: t.freeFloatMinutes } : {}),
       isCritical: has.has('isCritical') ? t.isCritical : undefined,
-      ...(task.isHammock ? { hammockDuration: captureHammockDuration(task) } : {}),
+      ...(hasSpanDuration(task) ? { spanDuration: captureSpanDuration(task) } : {}),
       ...(isSummaryTask(task)
         ? {
             summaryProgress: {
@@ -288,10 +292,10 @@ export function applyRecordedTimesToTasks(
     task.time.freeFloatMinutes = rec.freeFloatMinutes;
     task.time.isCritical = rec.isCritical ?? false;
     if (rec.summaryProgress) writeSummaryProgress(task, rec.summaryProgress);
-    if (task.isHammock && rec.hammockDuration) {
-      task.time.scheduleDuration = rec.hammockDuration.scheduleDuration;
-      task.time.durationUnit = rec.hammockDuration.durationUnit;
-      task.time.durationMinutes = rec.hammockDuration.durationMinutes;
+    if (rec.spanDuration && hasSpanDuration(task)) {
+      task.time.scheduleDuration = rec.spanDuration.scheduleDuration;
+      task.time.durationUnit = rec.spanDuration.durationUnit;
+      task.time.durationMinutes = rec.spanDuration.durationMinutes;
     }
     task.time.interferingFloat = undefined;
     task.time.isNearCritical = undefined;

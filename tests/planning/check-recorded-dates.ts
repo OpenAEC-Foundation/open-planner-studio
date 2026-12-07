@@ -15,7 +15,6 @@ import type { Task } from '@/types/task';
 import type { WorkTimeBands } from '@/types/calendar';
 import { createAppStoreContext, useAppStore } from '@/state/appStore';
 import { payloadFromImport, recoveryInputFromParsed } from '@/state/documentContract';
-import { applyRestoredRecordedMode, prepareLoadedPayload } from '@/state/documentActivation';
 import { LOCALES } from '../../scripts/i18n-tools';
 import { recordedDatesActiveKey, recordedDatesTaskMissingKey, recordedDatesTaskShownKey } from '@/components/layout/recordedDatesNoticeText';
 import { recordedTaskMark, recordedTaskWillShift, unrecordedExportGate } from '@/state/recordedDatesSelectors';
@@ -675,9 +674,12 @@ async function main(): Promise<void> {
           [['IFCWORKPLAN', "'2026-02-26T07:00:00'", "'2026-03-27T07:00:00'"],
             ['IFCWORKSCHEDULE', "'2026-02-26T07:00:00'", "'2026-03-27T07:00:00'"]]);
         const parsed = readIFC(text);
-        const payload = prepareLoadedPayload(payloadFromImport(parsed, null), { recompute: false });
-        eq(`7D ${variant.label}, ronde ${n}: geen solve bij payloadvoorbereiding`, payload.cpmResult, null);
-        applyRestoredRecordedMode(payload, parsed);
+        const app = createAppStoreContext().store;
+        app.getState().restoreDocuments([
+          recoveryInputFromParsed(parsed, { id: '7d-slapend', filePath: null, isDirty: false, datesAsRecorded: true }),
+          recoveryInputFromParsed(parsed, { id: '7d-actief', filePath: null, isDirty: false, datesAsRecorded: false }),
+        ], '7d-actief');
+        const payload = app.getState().documents.find(d => d.id === '7d-slapend')!.payload!;
         eq(`7D ${variant.label}, ronde ${n}: opgeslagen-datummodus actief`,
           [payload.datesAsRecorded, payload.scheduleStale, payload.recordedDates?.sourceFormat], [true, false, 'ifc']);
         const phase = payload.tasks.find(t => t.id === source.id)!;
@@ -1438,9 +1440,9 @@ async function main(): Promise<void> {
       const bId = idOfWbs('1.2');
       eq('16y1 na de wissel: het slapend herstelde document staat in de modus, met vastlegging',
         [S().activeDocumentId, S().datesAsRecorded, S().recordedDates !== null], ['rec-16y-slaap', true, true]);
-      eq('16y2 …maar zonder meting', [S().recordedDates?.shifted, S().recordedDates?.shiftedTaskIds], [undefined, undefined]);
-      eq('16y3 recordedTaskWillShift: onbekend, geen verzonnen "nee"',
-        recordedTaskWillShift(S().recordedDates, S().datesAsRecorded, bId), undefined);
+      eq('16y2 …met dezelfde meting als het actief herstelde document', [S().recordedDates?.shifted, S().recordedDates?.shiftedTaskIds], [1, [bId]]);
+      eq('16y3 recordedTaskWillShift: ja, zoals in het actief herstelde document',
+        recordedTaskWillShift(S().recordedDates, S().datesAsRecorded, bId), true);
     }
   }
 

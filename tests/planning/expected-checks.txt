@@ -204,7 +204,6 @@ check-ifc-foreign-historie-matrix.ts los
 check-ifc-foreign-hulp-identiteit.ts matrix
 check-ifc-foreign-klok.ts matrix
 check-ifc-foreign-merge-telling.ts los
-check-ifc-foreign-omzetting-ongedaan.ts matrix
 check-ifc-foreign-ongebruikte-sleutels.ts matrix
 check-ifc-foreign-open.ts matrix
 check-ifc-foreign-opgeslagen-datums.ts matrix

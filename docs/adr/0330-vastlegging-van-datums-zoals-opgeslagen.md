@@ -16,7 +16,7 @@ de berekening bij het laden, die `prepareLoadedPayload` niet verandert omdat die
   kanalen nooit per taak gemengd. Bij een XER-bronarchief levert `readIFC` naast `recordedFields` ook
   `recordedTimes` (ADR 0048) zodra de reconstructie voor het bronproject iets oplevert (`recordedTimesByProject`);
   dan telt alleen `recordedTimes`. Levert ze niets, dan is de herkomst `ifc-own` of `ifc` en geldt `recordedFields`.
-  Op de route met `recordedTimes` voegt de functie alleen bij een hammock `hammockDuration` toe; een record krijgt
+  Op de route met `recordedTimes` voegt de functie alleen bij een hammock of verzameltaak `spanDuration` toe; een record krijgt
   hier geen `summaryProgress` en geen spelingminuten (de bronlezers vullen geen minuten). Toets:
   `check-recorded-dates.ts` §1B.
 - Zonder `recordedTimes` kiest de functie per taak met een entry in `recordedFields` één laag voor `start` en

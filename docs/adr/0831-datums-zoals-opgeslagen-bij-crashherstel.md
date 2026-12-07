@@ -9,10 +9,9 @@ de brondatums wegschrijven zonder modus.
 
 ## Gevolgen
 
-- Een slapend hersteld document wordt niet doorgerekend. `applyRestoredRecordedMode` zet daarom de vastlegging en de
-  modus zonder berekening, met een `recordedDates` zonder `shifted`: dat getal is een vergelijking met een
-  herberekening, en een verzonnen `0` zou zeggen dat herberekenen niets verandert. De strook toont dan haar tekst
-  zonder teller.
-- Een taak zonder vastlegging met lege vroege slots krijgt in zo'n document voorlopig haar eigen anker
-  (`scheduleStart`/`scheduleFinish`) tot de eerste herberekening; anders stond ze op vandaag, want de lezer maakt van
-  een `$`-datum vandaag.
+- Een slapend hersteld document met de modus gaat door dezelfde code als het actieve (`restoredPayload` in
+  `src/state/slices/documentSlice.ts`): eerst de berekening, dan de vastlegging. Zo krijgt een taak zonder vastlegging
+  haar berekende tijden en telt `shifted` net als bij het actieve document. Eerder werd zo'n document niet doorgerekend
+  en kreeg een taak zonder vastlegging met lege vroege slots haar eigen anker (`scheduleStart`/`scheduleFinish`): na
+  de wissel toonde de achtergrondtab andere datums dan hetzelfde herstel als actieve tab (review van #1636, punt 3).
+  Een slapend document zonder de modus wordt nog steeds niet doorgerekend.

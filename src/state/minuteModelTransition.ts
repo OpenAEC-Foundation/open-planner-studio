@@ -3,8 +3,8 @@ import type { NotifyInput } from './slices/types';
 import { snapshotOfPayload } from './snapshot';
 import { recordSessionHistoryDeltas } from './sessionHistory';
 import type { DocumentPayload } from './documentContract';
-import type { RecordedDates, RecordedTime } from '@/engine/scheduler/recordedDates';
-import { applyRecordedTimesToTasks, captureHammockDuration, shiftedTaskIds } from '@/engine/scheduler/recordedDates';
+import type { RecordedDates, RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
+import { applyRecordedTimesToTasks, captureSpanDuration, hasSpanDuration, shiftedTaskIds } from '@/engine/scheduler/recordedDates';
 import { DayClockCache, normalizeTaskDate, taskDateContext } from './migrations/minuteModel';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { parseInstant } from '@/utils/dateUtils';
@@ -38,7 +38,7 @@ export function currentRecordedTimes(payload: Pick<DocumentPayload, 'tasks'>): R
     times[t.id] = { start: shownStart(t), finish: shownFinish(t),
       lateStart: t.time.lateStart, lateFinish: t.time.lateFinish,
       totalFloat: t.time.totalFloat, freeFloat: t.time.freeFloat, isCritical: t.time.isCritical,
-      ...(t.isHammock ? { hammockDuration: captureHammockDuration(t) } : {}),
+      ...(hasSpanDuration(t) ? { spanDuration: captureSpanDuration(t) } : {}),
       ...(t.time.totalFloatMinutes !== undefined ? { totalFloatMinutes: t.time.totalFloatMinutes } : {}),
       ...(t.time.freeFloatMinutes !== undefined ? { freeFloatMinutes: t.time.freeFloatMinutes } : {}) };
   }
@@ -46,11 +46,12 @@ export function currentRecordedTimes(payload: Pick<DocumentPayload, 'tasks'>): R
 }
 
 export function minuteModelTransition(input: DocumentPayload, computed: DocumentPayload,
-  recorded?: RecordedDates | (() => RecordedDates)) {
+  recorded?: RecordedDatesState | (() => RecordedDatesState)) {
   if (!input.minuteModelPending || computed.cpmResult?.error || computed.datesAsRecorded) {
     return { before: input, after: computed, shifted: [] as string[], maxWorkdays: 0 };
   }
-  const normalized = normalizeRecordedTimes(input, (typeof recorded === 'function' ? recorded() : recorded) ?? currentRecordedTimes(input));
+  const captured: RecordedDatesState = (typeof recorded === 'function' ? recorded() : recorded) ?? currentRecordedTimes(input);
+  const normalized = normalizeRecordedTimes(input, captured);
   const shifted = shiftedTaskIds(computed.tasks, normalized.times);
   const after = { ...computed, minuteModelPending: false };
   if (shifted.length === 0) return { before: input, after, shifted, maxWorkdays: 0 };
@@ -61,7 +62,7 @@ export function minuteModelTransition(input: DocumentPayload, computed: Document
   });
   const cpmResult = applyRecordedTimesToTasks(tasks, normalized.times, input.calendar, input.calendars);
   const before: DocumentPayload = { ...input, tasks, cpmResult, scheduleStale: false, datesAsRecorded: true, minuteModelPending: false,
-    recordedDates: { ...normalized, shifted: shifted.length, shiftedTaskIds: shifted, origin: 'ifc-own', sourceFormat: 'ifc' } };
+    recordedDates: { ...normalized, shifted: shifted.length, shiftedTaskIds: shifted, origin: captured.origin ?? 'ifc-own', sourceFormat: captured.sourceFormat ?? 'ifc' } };
   const clocks = new DayClockCache(input.calendar, input.calendars);
   let maxWorkdays = 0;
   for (const id of shifted) {

@@ -19,9 +19,11 @@ minutenomzetting. Een taak zonder record blijft onaangeroerd, op de stappen hier
 - Een record met `summaryProgress` zet via `writeSummaryProgress` voortgang, status en werkelijke datums van de
   verzameltaak terug; een werkelijke datum die het record niet draagt, wordt daarbij gewist. De berekening bij het
   laden leidde die waarden uit de bladen af (ADR 0300).
-- Een hammock met `hammockDuration` krijgt `scheduleDuration`, `durationUnit` en `durationMinutes` uit het record
-  terug, ook een `durationMinutes` van `undefined`. De berekening overschrijft de duurbron van een hammock met haar
-  span (ADR 0023); het record is een kopie van vóór die berekening (`captureHammockDuration`).
+- Een hammock of verzameltaak met `spanDuration` krijgt `scheduleDuration`, `durationUnit` en `durationMinutes` uit
+  het record terug, ook een `durationMinutes` van `undefined`. De berekening overschrijft de duur van zo'n taak met haar
+  span (ADR 0023, `rollupSummaryTasks`); het record is een kopie van vóór die berekening (`captureSpanDuration`). Zo
+  houdt een verzameltaak met eigen record ook haar duur zoals het bestand haar gaf, bij openen in de modus, na het
+  ongedaan maken van de minutenomzetting en bij herstel (review van #1636, punt 1).
 - Verzameltaken zonder eigen record rollen op uit hun kinderen met `rollupSummaryTasks`, met `skip` voor taken met
   een record en `projectCalendar` voor de afgeleide duur, zonder `progressCalendars`, dus zonder voortgangsrollup.
   Anders hield een fasebalk de datums van de verworpen berekening. De rollup leest de terugvallen van de kinderen als

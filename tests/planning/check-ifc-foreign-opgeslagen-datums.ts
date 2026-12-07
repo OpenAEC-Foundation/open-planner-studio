@@ -646,6 +646,126 @@ for (const { name: stand, make, task: named } of PROPERTY_STANDS) {
   });
 }
 
+const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
+const VILLA = 'tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc';
+const R7 = 'tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc';
+const BONSAI = 'tests/fixtures/ifc-foreign/bonsai-4d.ifc';
+const STATE_KEYS = [...TIME_KEYS, 'scheduleDuration', 'durationUnit', 'durationMinutes'] as const;
+const shownWithDuration = (store: Store) => store.getState().tasks.map(t => [t.name, t.status, ...STATE_KEYS.map(k => t.time[k])]);
+
+function withLine(text: string, line: (id: number) => string): string {
+  const max = Math.max(...[...text.matchAll(/^#(\d+)=/gm)].map(m => Number(m[1])));
+  return text.replace(/ENDSEC;\s*END-ISO/, `${line(max + 1)}\nENDSEC;\nEND-ISO`);
+}
+const r7Old = () => read(R7).replace("IFCLABEL('MINUTES-1')", "IFCLABEL('MINUTES-0')")
+  .replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'");
+const withoutEmptyNotes = (text: string) => text.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n');
+const withBonsaiEarlyDates = (text: string) => text.replace(/'P5D',('[^']+'),('[^']+'),\$,\$,/g, "'P5D',$1,$2,$1,$2,")
+  .split("'2026-02-07T09:00:00','2026-02-11T17:00:00','2026-02-07T09:00:00','2026-02-11T17:00:00'")
+  .join("'2026-02-07T09:00:00','2026-02-11T17:00:00','2026-02-09T09:00:00','2026-02-13T17:00:00'");
+const withoutVillaEarlyDates = (text: string) => [
+  ["'2027-03-01T07:00:00','2027-03-05T07:00:00','2027-03-01T07:00:00','2027-03-08T07:00:00',", "'2027-03-01T07:00:00','2027-03-05T07:00:00',$,$,"],
+  ["'2027-03-01T07:00:00','2027-03-02T07:00:00','2027-03-04T07:00:00','2027-03-05T07:00:00',", "'2027-03-01T07:00:00','2027-03-02T07:00:00',$,$,"],
+].reduce((out, [from, to]) => {
+  assert.equal(out.split(from).length, 2, `precies één ${from}`);
+  return out.replace(from, to);
+}, text);
+
+async function xerArchiveWithoutTimeModel(): Promise<Uint8Array> {
+  const { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  store.getState().applyOpenedImport(xerWithEarlyDates(), { filePath: null, recompute: true });
+  const task = store.getState().tasks.find(t => !!store.getState().recordedDates?.times[t.id] && !t.childIds.length)!;
+  store.getState().updateTask(task.id, { name: `${task.name} (hernoemd)` });
+  store.getState().runCPM();
+  assert.equal(store.getState().datesAsRecorded, false, 'herberekend: buiten de modus');
+  const written = writeIFC({ ...buildWriteIFCInput(store.getState(), 'merge'), minuteModelPending: true });
+  assert(!written.includes("'TimeModel'") && written.includes('OPS_XerSourceArchive'), 'een oud bestand met het XER-bronarchief');
+  return withWall(written);
+}
+
+async function savedOutput(store: Store): Promise<Uint8Array> {
+  const state = store.getState();
+  try {
+    const output = await prepareIfcOutput(state, buildWriteIFCInput(state, 'merge'));
+    return output.prepared ? output.prepared.bytes : enc.encode(output.content);
+  }
+  catch (error) { throw new Error(`de merge weigerde: ${refusal(error)}`); }
+}
+
+interface ConversionCase { readonly name: string; readonly bytes: () => Uint8Array | Promise<Uint8Array>; readonly conversion: boolean; readonly refusal?: RegExp }
+const CONVERSION_CASES: readonly ConversionCase[] = [
+  { name: '2913 villa 0.1 met een tweede IfcApplication', conversion: true,
+    bytes: () => enc.encode(withLine(read(VILLA), id => `#${id}=IFCAPPLICATION(#4,'2026','Revit','REVIT');`)) },
+  { name: '2914 r7sol met TimeModel MINUTES-0, zonder de lege notitielijst', conversion: true, bytes: () => enc.encode(withoutEmptyNotes(r7Old())) },
+  { name: '2914 r7sol met TimeModel MINUTES-0 en de lege notitielijst (knownbug 1101)', conversion: true, bytes: () => enc.encode(r7Old()),
+    refusal: /^de merge weigerde: niet-gedragen: IFCPROPERTYSET #9111 \(OPS_TaskNotes\)/ },
+  { name: '2905 bonsai-4d met vroege datums: opent al in de modus, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(withBonsaiEarlyDates(read(BONSAI))) },
+  { name: '2905 bonsai-4d zoals in de repo: geen vastgelegde rekendatums, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(read(BONSAI)) },
+  { name: 'kaal 0.1-bestand', conversion: true, bytes: () => enc.encode(read(VILLA)) },
+  { name: 'kaal 0.1-bestand met een verzameltaak en een taak zonder rekendatums', conversion: true, bytes: () => enc.encode(withoutVillaEarlyDates(read(VILLA))) },
+  { name: 'oud bestand met het XER-bronarchief, herberekend opgeslagen', conversion: true, bytes: xerArchiveWithoutTimeModel },
+];
+
+for (const { name, bytes, conversion, refusal: refused } of CONVERSION_CASES) {
+  await check(`omzetting ongedaan, ${name}: Ctrl+Z direct na openen en Ctrl+S schrijft een bestand dat zo terugkomt`, async () => {
+    const { store } = await openInStore(await bytes(), 'bron.ifc');
+    const steps = store.getState().historyEvents.filter(e => e.label === 'Omzetting naar minuten');
+    assert.equal(steps.length, conversion ? 1 : 0, 'de omzettingsstap');
+    store.getState().undo();
+    const s = store.getState();
+    if (refused) {
+      const outcome = await savedOutput(store).then(() => 'schrijft', (error: unknown) => String(error instanceof Error ? error.message : error));
+      assert.match(outcome, refused);
+      return;
+    }
+    const { store: reopened } = await openInStore(await savedOutput(store), 'bron.ifc');
+    const r = reopened.getState();
+    assert.equal(r.datesAsRecorded, s.datesAsRecorded, 'heropend in dezelfde modus');
+    assert.equal(r.minuteModelPending, false, 'heropend zonder open omzetting');
+    assert.equal(r.historyEvents.length, 0, 'heropenen maakt geen nieuwe stap');
+    assert.deepEqual([r.recordedDates?.origin, r.recordedDates?.sourceFormat], [s.recordedDates?.origin, s.recordedDates?.sourceFormat], 'dezelfde herkomst');
+    assert.deepEqual(shownWithDuration(reopened), shownWithDuration(store));
+    assert.equal(s.minuteModelPending, false, 'de stand vóór de omzetting is die van het heropende bestand');
+    if (conversion) assert.equal(s.datesAsRecorded, true, 'ongedaan: de opgenomen datums');
+  });
+}
+
+await check('omzetting ongedaan, crashherstel van een verzameltaak en een taak zonder rekendatums: actief en op de achtergrond dezelfde stand', async () => {
+  const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+  const { serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshotInput');
+  const { store } = await openInStore(enc.encode(withoutVillaEarlyDates(read(VILLA))), 'bron.ifc');
+  store.getState().undo();
+  const s = store.getState();
+  assert.equal(s.datesAsRecorded, true, 'ongedaan: de opgenomen datums');
+  const recovered = await readRecoveryDocument({ id: 'herstel', ifc: serializeRecoverySnapshot(s), filePath: null,
+    isDirty: true, datesAsRecorded: true, mtime: null }, new Map(), false);
+  const other = await readRecoveryDocument({ id: 'ander', ifc: serializeRecoverySnapshot(s), filePath: null,
+    isDirty: false, datesAsRecorded: false, mtime: null }, new Map(), false);
+  for (const active of [true, false]) {
+    const app = createAppStoreContext().store;
+    assert.deepEqual(app.getState().restoreDocuments([recovered, other], active ? 'herstel' : 'ander').skippedIds, []);
+    if (!active) app.getState().switchDocument('herstel');
+    const label = active ? 'actief' : 'achtergrond';
+    assert.equal(app.getState().datesAsRecorded, true, `${label}: in de modus`);
+    assert.deepEqual(shownWithDuration(app), shownWithDuration(store), `${label}: de stand van vóór de crash`);
+  }
+});
+
+for (const label of ['MINUTES-0', 'MINUTES-9']) {
+  await check(`een eigen bestand met TimeModel ${label}: een naamswijziging schrijft MINUTES-1 en komt zo terug`, async () => {
+    const text = withoutEmptyNotes(read(R7)).replace("IFCLABEL('MINUTES-1')", `IFCLABEL('${label}')`);
+    const { store } = await openInStore(enc.encode(text), 'bron.ifc');
+    const task = store.getState().tasks.find(t => !t.childIds.length)!;
+    store.getState().updateTask(task.id, { name: `${task.name} (hernoemd)` });
+    const written = dec.decode(await savedOutput(store));
+    assert.match(written, /'TimeModel',\$,IFCLABEL\('MINUTES-1'\)/);
+    const { store: reopened } = await openInStore(enc.encode(written), 'bron.ifc');
+    assert.equal(reopened.getState().historyEvents.length, 0, 'heropenen zet niets meer om');
+    assert.deepEqual(shownWithDuration(reopened), shownWithDuration(store));
+  });
+}
+
 console.log(`Eigenschapsproef: ${probed.copies} kopieën.`);
 for (const [difference, tally] of [...probed.byDifference].sort(([a], [b]) => a.localeCompare(b))) {
   const rules = [...tally.byRule].map(([rule, count]) => `${count}× gelijk volgens ${rule}`).join(', ');
