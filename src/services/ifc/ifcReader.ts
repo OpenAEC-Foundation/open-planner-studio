@@ -3427,7 +3427,11 @@ function extractAssignments(
   const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
-  for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
+  const assignmentRelations = [
+    ...propertySetRelations(entities, entityMap, PSET.Timephased),
+    ...propertySetRelations(entities, entityMap, PSET.Assignments),
+  ];
+  for (const { pset, name: psetName, objectRefs } of assignmentRelations) {
 
     if (psetName === PSET.Timephased) {
       const windowProp = parseRefs(pset.args[4] || '')
@@ -3482,8 +3486,6 @@ function extractAssignments(
       continue;
     }
 
-    if (psetName !== PSET.Assignments) continue;
-
     const props = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))
       .filter((p): p is StepEntity => !!p && p.type === 'IFCPROPERTYSINGLEVALUE');
@@ -3528,11 +3530,11 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
   const placements: AssignmentPlacement[] = [];
   const groupsByTask = new Map<string, { count: number; resources: Map<string, AssignmentPlacement[]> }>();
 
-  for (const ae of assignEntities) {
+  for (const ae of entities) {
+    if (ae.type !== 'IFCRELASSIGNSTOPROCESS') continue;
     const taskRef = parseRef(ae.args[6] || '');
     if (!taskRef) continue;
     const taskId = taskStepIdMap.get(taskRef);
