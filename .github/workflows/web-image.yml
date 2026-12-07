@@ -1,0 +1,208 @@
+name: Web image
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/web/**'
+      - '.github/workflows/web-image.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'index.html'
+  workflow_run:
+    workflows: ["Build and Release"]
+    types: [completed]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release tag, e.g. v2026.50.0 (empty = latest release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-image-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event.workflow_run.head_branch || github.event.release.tag_name || inputs.tag || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/openaec-foundation/open-planner-studio
+
+jobs:
+  test:
+    name: image + smoke test (base ${{ matrix.base }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ['/', '/planner/']
+    env:
+      BASE_PATH: ${{ matrix.base }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Invalid base path is refused
+        if: matrix.base == '/'
+        run: |
+          set +e
+          docker build --progress=plain -f deploy/web/Dockerfile --build-arg BASE_PATH=planner --target build . > invalid.log 2>&1
+          code=$?
+          set -e
+          tail -n 20 invalid.log
+          test "$code" -ne 0
+          grep -q 'BASE_PATH must start and end with a slash' invalid.log
+      - name: Build image
+        run: docker build -f deploy/web/Dockerfile --build-arg "BASE_PATH=$BASE_PATH" -t ops-web:ci .
+      - name: Image does not run as root
+        run: |
+          uid="$(docker run --rm --entrypoint id ops-web:ci -u)"
+          echo "uid $uid"
+          test "$uid" != "0"
+      - name: Start container (read-only, no capabilities)
+        run: |
+          docker run -d --name web -p 127.0.0.1:8080:8080 \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            ops-web:ci
+          for i in $(seq 1 60); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' web)"
+            if [ "$status" = "healthy" ]; then echo "healthy after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          docker logs web
+          exit 1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies (npm ci)
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Smoke test (HTTP headers and app start in Chromium)
+        run: node deploy/web/smoke.mjs "http://127.0.0.1:8080${BASE_PATH}" --browser
+      - name: nginx logged no warnings or errors
+        if: always()
+        run: |
+          docker logs web > web.log 2>&1 || true
+          cat web.log
+          if grep -E '\[(warn|error|crit|alert|emerg)\]' web.log; then exit 1; fi
+      - name: Stops cleanly
+        run: |
+          docker stop -t 30 web
+          test "$(docker inspect -f '{{.State.ExitCode}}' web)" = "0"
+
+  resolve:
+    if: >-
+      github.event_name == 'release'
+      || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      latest: ${{ steps.tag.outputs.latest }}
+    steps:
+      - name: Determine the release
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          DISPATCH_TAG: ${{ inputs.tag }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          case "$EVENT_NAME" in
+            release) TAG="$RELEASE_TAG" ;;
+            workflow_dispatch) TAG="$DISPATCH_TAG" ;;
+            workflow_run) TAG="$HEAD_BRANCH" ;;
+            *) TAG="" ;;
+          esac
+          LATEST="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+          if [ "$EVENT_NAME" = workflow_run ] && ! [[ "$TAG" =~ ^v[0-9] ]]; then TAG="$LATEST"; fi
+          if [ -z "$TAG" ] && [ "$EVENT_NAME" = workflow_dispatch ]; then TAG="$LATEST"; fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a release tag: $TAG"
+            exit 1
+          fi
+          state="$(gh release view "$TAG" --repo "$REPO" --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')"
+          if [ "$state" != "false false" ]; then
+            echo "::error::$TAG is not a published release (draft, prerelease: $state)"
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=${TAG#v}"
+            echo "latest=$([ "$TAG" = "$LATEST" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Web image for **$TAG** (event $EVENT_NAME, latest release: $LATEST)" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      LATEST: ${{ needs.resolve.outputs.latest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/tags/${{ needs.resolve.outputs.tag }}
+      - name: The release contains the web image
+        run: |
+          if [ ! -f deploy/web/Dockerfile ]; then
+            echo "::error::$TAG has no deploy/web/Dockerfile; the web image exists from the first release after it was added"
+            exit 1
+          fi
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+      - name: Set up a multi-platform builder
+        run: docker buildx create --name ops-web --driver docker-container --use
+      - name: Build the amd64 image for the smoke test
+        run: docker buildx build -f deploy/web/Dockerfile --platform linux/amd64 --load -t ops-web:release .
+      - name: Smoke test
+        run: |
+          docker run -d --name web -p 127.0.0.1:8080:8080 \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            ops-web:release
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' web)" = "healthy" ]; then break; fi
+            sleep 1
+          done
+          node deploy/web/smoke.mjs http://127.0.0.1:8080/
+          docker stop -t 30 web
+      - name: Log in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push linux/amd64 + linux/arm64
+        run: |
+          set -euo pipefail
+          tags=(-t "$IMAGE:$VERSION")
+          if [ "$LATEST" = true ]; then tags+=(-t "$IMAGE:latest"); fi
+          docker buildx build -f deploy/web/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            "${tags[@]}" --push .
+          {
+            echo "Pushed \`$IMAGE:$VERSION\`$([ "$LATEST" = true ] && echo " and \`$IMAGE:latest\`")."
+            echo
+            echo '```'
+            docker buildx imagetools inspect "$IMAGE:$VERSION"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
