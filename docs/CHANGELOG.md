@@ -6,6 +6,25 @@ version has its own section (no gaps); the newest is at the top. It is deliberat
 running archive of every individual commit: within a version there is a curated description,
 grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentation`).
 
+## v2026.50.1 — 2026-12-08
+
+A small follow-up release. Every change applies only with the experimental setting *Open IFC with a building model* turned on, which is off by default; with the setting off the app behaves as in v2026.50.0.
+
+### Fixed
+
+- The app shows an IFC file with a building model as soon as it has read the schedule and finishes checking the file in the background. When that check reads the file again, work done in the meantime is now carried over to the new reading, field by field. Edits, *Undo* of the conversion on opening, and F5 made before the check finished stay as they were, and *Save* to the same file keeps working. Before, any such edit discarded the source, and saving to the file was refused for the rest of the session.
+- The undo history keeps its order: the opening step takes its original place, and later steps follow in the order you made them. *Undo*, *Redo* and the schedule-shift report from F5, with its *Undo*, keep working after the check.
+- A copy of a tab made during the check is carried over as well. A name the app made for the copy follows the project name of the new reading, and copies get their variant numbers in the order of the tabs, regardless of which tab is active.
+- Messages that the new reading adds appear once, also when several tabs carry the same file; messages that opening already showed do not repeat. A file without stored created and modified times gets the same generated times in both readings, and resource load is recalculated on the converted state only when its inputs differ.
+
+### Added
+
+- A new message, *After opening, the file check read part of this file differently than at first. Your changes touch exactly that part.*, for the case where your own change touches a part that the check read differently. Your change stays, but saving to this file is not possible; *Save As* keeps only the schedule in a new file.
+
+### Documentation
+
+- *Working with an IFC file that has a building model* explains working while the app still checks the file, and *Notifications and warnings* lists the new message.
+
 ## v2026.50.0 — 2026-12-07
 
 ### Added
