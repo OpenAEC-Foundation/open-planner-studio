@@ -584,7 +584,7 @@
       "onBars": "Sulle barre",
       "names": "Nomi delle attività accanto alle barre",
       "dates": "Date accanto alle barre",
-      "datesSub": "Data di inizio a sinistra, data di fine a destra della barra",
+      "datesSub": "Un'etichetta per barra: nome | inizio a fine, dentro la barra se ci sta, altrimenti dopo",
       "completion": "Avanzamento nella barra",
       "completionSub": "La parte completata, scura nella barra",
       "criticalSub": "Linee di relazione critiche in rosso, e il percorso critico nella legenda. Il colore delle barre lo scegli in Colori delle barre.",

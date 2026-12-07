@@ -584,7 +584,7 @@
       "onBars": "En las barras",
       "names": "Nombres de tarea junto a las barras",
       "dates": "Fechas junto a las barras",
-      "datesSub": "Fecha de inicio a la izquierda, fecha de fin a la derecha de la barra",
+      "datesSub": "Una etiqueta por barra: nombre | inicio a fin, dentro de la barra si cabe, si no, detrás de ella",
       "completion": "Avance en la barra",
       "completionSub": "La parte terminada, en oscuro dentro de la barra",
       "criticalSub": "Líneas de relación críticas en rojo, y la ruta crítica en la leyenda. El color de las barras lo elige en «Colores de barra».",

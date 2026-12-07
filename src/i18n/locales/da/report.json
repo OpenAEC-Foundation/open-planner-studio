@@ -570,7 +570,7 @@
       "onBars": "På bjælkerne",
       "names": "Opgavenavne ved bjælkerne",
       "dates": "Datoer ved bjælkerne",
-      "datesSub": "Startdato til venstre, slutdato til højre for bjælken",
+      "datesSub": "Én label pr. bjælke: navn | startdato til slutdato, inde i bjælken hvis der er plads, ellers efter den",
       "completion": "Fremdrift i bjælken",
       "completionSub": "Den færdige del, mørk i bjælken",
       "criticalSub": "Kritiske afhængighedslinjer i rødt, og den kritiske vej i forklaringen. Du vælger bjælkefarverne under „Bjælkefarver“.",

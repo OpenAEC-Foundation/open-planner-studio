@@ -570,7 +570,7 @@
       "onBars": "Auf den Balken",
       "names": "Vorgangsnamen an den Balken",
       "dates": "Datumsangaben an den Balken",
-      "datesSub": "Startdatum links, Enddatum rechts vom Balken",
+      "datesSub": "Eine Beschriftung pro Balken: Name | Beginn bis Ende, im Balken, wenn es passt, sonst dahinter",
       "completion": "Fortschritt im Balken",
       "completionSub": "Der fertige Teil, dunkel im Balken",
       "criticalSub": "Kritische Beziehungslinien in Rot; die Legende zeigt den kritischen Pfad. Die Farbe der Balken wählen Sie unter „Balkenfarben“.",

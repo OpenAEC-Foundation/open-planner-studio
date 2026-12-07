@@ -584,7 +584,7 @@
       "onBars": "Pe bare",
       "names": "Numele activităților la bare",
       "dates": "Datele la bare",
-      "datesSub": "Data de început în stânga, data de sfârșit în dreapta barei",
+      "datesSub": "O etichetă pentru fiecare bară: nume | început până la sfârșit, în bară dacă încape, altfel după ea",
       "completion": "Progresul în bară",
       "completionSub": "Partea finalizată apare în bară, în culoare închisă",
       "criticalSub": "Liniile de dependență critice apar în roșu, iar drumul critic în legendă. Culoarea barelor o alegeți la „Culori bare”.",

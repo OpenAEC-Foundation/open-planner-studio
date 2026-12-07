@@ -570,7 +570,7 @@
       "onBars": "Çubuklarda",
       "names": "Görev adları çubukların yanında",
       "dates": "Tarihler çubukların yanında",
-      "datesSub": "Başlangıç tarihi çubuğun solunda, bitiş tarihi sağında",
+      "datesSub": "Çubuk başına bir etiket: ad | başlangıç - bitiş; çubuğa sığarsa içinde, sığmazsa yanında",
       "completion": "İlerleme çubuğun içinde",
       "completionSub": "Tamamlanan kısım çubukta koyu gösterilir",
       "criticalSub": "Kritik ilişki çizgileri kırmızı, kritik yol ise açıklamada gösterilir. Çubukların rengini Çubuk renkleri altında seçersiniz.",

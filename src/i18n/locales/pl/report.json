@@ -598,7 +598,7 @@
       "onBars": "Na paskach",
       "names": "Nazwy zadań przy paskach",
       "dates": "Daty przy paskach",
-      "datesSub": "Data początku po lewej, data zakończenia po prawej stronie paska",
+      "datesSub": "Jeden napis na każdy pasek: nazwa | początek do zakończenia, wewnątrz paska, jeśli się mieści, w przeciwnym razie za nim",
       "completion": "Postęp na pasku",
       "completionSub": "Wykonana część, ciemna na pasku",
       "criticalSub": "Krytyczne linie relacji na czerwono i ścieżka krytyczna w legendzie. Kolor pasków wybierzesz w „Kolory pasków”.",

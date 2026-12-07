@@ -570,7 +570,7 @@
       "onBars": "Palkkien päällä",
       "names": "Tehtävien nimet palkkien vieressä",
       "dates": "Päivämäärät palkkien vieressä",
-      "datesSub": "Alkupäivä palkin vasemmalla puolella, loppupäivä oikealla puolella",
+      "datesSub": "Yksi tunniste per palkki: nimi | alku – loppu, palkin sisällä jos mahtuu, muuten sen jälkeen",
       "completion": "Edistyminen palkissa",
       "completionSub": "Valmis osa näkyy palkissa tummana",
       "criticalSub": "Kriittiset riippuvuusviivat näkyvät punaisina, ja kriittinen polku on selitteessä. Palkkien värin valitset kohdassa Palkkien värit.",

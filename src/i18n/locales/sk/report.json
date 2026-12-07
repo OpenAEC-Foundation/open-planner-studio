@@ -598,7 +598,7 @@
       "onBars": "Na pruhoch",
       "names": "Názvy úloh pri pruhoch",
       "dates": "Dátumy pri pruhoch",
-      "datesSub": "Dátum začiatku vľavo, dátum dokončenia vpravo od pruhu",
+      "datesSub": "Jeden popisok na pruh: názov | začiatok až dokončenie, v pruhu, ak sa tam zmestí, inak za ním",
       "completion": "Postup v pruhu",
       "completionSub": "Hotová časť, tmavá v pruhu",
       "criticalSub": "Kritické závislosti sú červené a kritická cesta je v legende. Farbu pruhov zvolíte v časti „Farby pruhov“.",

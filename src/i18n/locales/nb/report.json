@@ -570,7 +570,7 @@
       "onBars": "På stolpene",
       "names": "Aktivitetsnavn ved stolpene",
       "dates": "Datoer ved stolpene",
-      "datesSub": "Startdato til venstre, sluttdato til høyre for stolpen",
+      "datesSub": "Én etikett per stolpe: navn | start til slutt, inne i stolpen hvis det får plass, ellers etter den",
       "completion": "Fremdrift i stolpen",
       "completionSub": "Den delen som er ferdig, mørk i stolpen",
       "criticalSub": "Kritiske avhengighetslinjer i rødt, og den kritiske linjen i forklaringen. Fargen på stolpene velger du under Stolpefarger.",

@@ -570,7 +570,7 @@
       "onBars": "På balkarna",
       "names": "Uppgiftsnamn vid balkarna",
       "dates": "Datum vid balkarna",
-      "datesSub": "Startdatum till vänster och slutdatum till höger om balken",
+      "datesSub": "En etikett per balk: namn | start till slut, i balken om den ryms, annars efter den",
       "completion": "Framdrift i balken",
       "completionSub": "Den delen som är klar, mörk i balken",
       "criticalSub": "Kritiska sambandslinjer i rött, och den kritiska linjen i förklaringen. Balkfärgen väljer du under ”Balkfärger”.",

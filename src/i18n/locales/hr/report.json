@@ -584,7 +584,7 @@
       "onBars": "Na trakama",
       "names": "Nazivi zadataka uz trake",
       "dates": "Datumi uz trake",
-      "datesSub": "Datum početka lijevo, datum završetka desno od trake",
+      "datesSub": "Jedna oznaka po traci: naziv | početak do završetka, unutar trake ako stane, inače iza nje",
       "completion": "Napredak u traci",
       "completionSub": "Dio koji je završen, tamno u traci",
       "criticalSub": "Kritične crte ovisnosti prikazane su crveno, a kritični put u legendi. Boju traka birate pod „Boje traka“.",

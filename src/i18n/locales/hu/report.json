@@ -570,7 +570,7 @@
       "onBars": "A sávokon",
       "names": "Tevékenységnevek a sávoknál",
       "dates": "Dátumok a sávoknál",
-      "datesSub": "A kezdődátum a sáv bal oldalán, a befejezési dátum a jobb oldalán",
+      "datesSub": "Sávonként egy címke: név | kezdés–befejezés, a sávban, ha elfér, különben utána",
       "completion": "Előrehaladás a sávon belül",
       "completionSub": "A kész rész sötéten jelenik meg a sávon belül",
       "criticalSub": "A kritikus kapcsolatvonalak pirossal, a kritikus út a jelmagyarázatban látható. A sávok színét a „Sávszínek” alatt választhatja ki.",

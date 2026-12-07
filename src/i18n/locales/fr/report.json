@@ -584,7 +584,7 @@
       "onBars": "Sur les barres",
       "names": "Noms des tâches à côté des barres",
       "dates": "Dates à côté des barres",
-      "datesSub": "Date de début à gauche, date de fin à droite de la barre",
+      "datesSub": "Une étiquette par barre : nom | début à fin, dans la barre si elle tient, sinon après",
       "completion": "Avancement dans la barre",
       "completionSub": "La partie terminée, en foncé dans la barre",
       "criticalSub": "Relations critiques en rouge, et le chemin critique dans la légende. La couleur des barres se choisit sous « Couleurs des barres ».",
