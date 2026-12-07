@@ -1364,9 +1364,7 @@ function emitPerTaskPsets(
   taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
 ): void {
   for (const desc of PER_TASK_PSETS) {
-    const emptyNotes = desc.name === PSET.TaskNotes ? ctx.merge?.sourceEmptyNotes : undefined;
-    const placed = emptyNotes && new Set<string>();
-    const byId = emptyNotes && new Map(tasks.map(task => [task.id, task]));
+    const keepEmpty = desc.name === PSET.TaskNotes ? sourceEmptyNotesKeeper(ctx, desc, tasks) : undefined;
     for (const task of tasks) {
       const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
       if (kept) {
@@ -1382,18 +1380,11 @@ function emitPerTaskPsets(
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
       });
-      let owners: readonly string[] | undefined;
+      let related: string | undefined;
       if (!specs || specs.length === 0) {
-        const empty = emptyNotes?.get(task.id);
-        if (empty === undefined || placed!.has(task.id)) continue;
-        owners = empty.owners.filter(id => {
-          const other = id === task.id ? task : byId!.get(id);
-          return other !== undefined && emptyNotes!.get(id) === empty && !ctx.merge?.reuseTaskRows?.properties.has(id)
-            && !desc.write(other, {})?.length;
-        });
-        if (!owners.includes(task.id)) owners = [task.id];
-        for (const id of owners) placed!.add(id);
-        specs = [{ name: PROP.TaskNotes.Notes, value: empty.token }];
+        const empty = keepEmpty?.(task);
+        if (!empty) continue;
+        ({ specs, related } = empty);
       }
       const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
       const propRefs = specs.map((s, i) => {
@@ -1409,9 +1400,27 @@ function emitPerTaskPsets(
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,
-        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${owners ? owners.map(id => ref(ctx, `task_${id}`)).join(',') : ref(ctx, `task_${task.id}`)}),#${setId})`);
+        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${related ?? ref(ctx, `task_${task.id}`)}),#${setId})`);
     }
   }
+}
+
+function sourceEmptyNotesKeeper(ctx: WriteContext, desc: (typeof PER_TASK_PSETS)[number], tasks: readonly Task[]) {
+  const emptyNotes = ctx.merge?.sourceEmptyNotes;
+  if (!emptyNotes?.size) return undefined;
+  const placed = new Set<string>(), byId = new Map(tasks.map(task => [task.id, task]));
+  return (task: Task) => {
+    const empty = emptyNotes.get(task.id);
+    if (empty === undefined || placed.has(task.id)) return undefined;
+    let owners = empty.owners.filter(id => {
+      const other = id === task.id ? task : byId.get(id);
+      return other !== undefined && emptyNotes.get(id) === empty && !ctx.merge?.reuseTaskRows?.properties.has(id)
+        && !desc.write(other, {})?.length;
+    });
+    if (!owners.includes(task.id)) owners = [task.id];
+    for (const id of owners) placed.add(id);
+    return { specs: [{ name: PROP.TaskNotes.Notes, value: empty.token }], related: owners.map(id => ref(ctx, `task_${id}`)).join(',') };
+  };
 }
 
 function writeBaselineMeta(
