@@ -3,7 +3,7 @@ import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, 
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
-import { sourceScanOf, type SourceScan } from '../documentSource';
+import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
 import type { AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
 import {
@@ -318,6 +318,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const activation = materializeLibraryBoundary({
       payload: copy, companies: source.companies, pools: source.pools, mode: 'silent-switch',
     });
+    const pendingScan = sourceScanOf(source, source.activeDocumentId);
+    if (pendingScan) rememberCopy(source, pendingScan, source.activeDocumentId, newId, { filePath: null, siteFileId: null, fileHandle: null });
 
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);

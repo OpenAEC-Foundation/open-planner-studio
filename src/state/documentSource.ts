@@ -53,8 +53,22 @@ export interface OpenedDocument {
   readonly history: string;
   readonly effective: Snapshot;
   readonly raw: Snapshot;
-  readonly opening: OpeningPosition;
+  readonly opening: OpeningPosition | null;
+  readonly copiedLineage: ReadBase | null;
+  readonly target: SourceScanTarget;
   readonly notices: ReadonlySet<string>;
+}
+
+const openedDocuments = new WeakMap<SourceScan, Map<string, OpenedDocument>>();
+
+export function rememberOpened(scan: SourceScan, documentId: string, opened: OpenedDocument): void {
+  let byDocument = openedDocuments.get(scan);
+  if (!byDocument) openedDocuments.set(scan, byDocument = new Map());
+  byDocument.set(documentId, opened);
+}
+
+export function openedFor(scan: SourceScan, documentId: string): OpenedDocument | undefined {
+  return openedDocuments.get(scan)?.get(documentId);
 }
 
 const dataDeltaOf = (event: SessionHistoryEvent, documentId: string) => event.deltas
@@ -74,7 +88,7 @@ function effectiveDocument(state: AppState, documentId: string): { fields: Docum
   return payload ? { fields: payload, effective: snapshotOfPayload(payload) } : null;
 }
 
-export function openedDocument(state: AppState, documentId: string, openingSequence: number): OpenedDocument {
+export function openedDocument(state: AppState, documentId: string, openingSequence: number, target: SourceScanTarget): OpenedDocument {
   const effective = createSnapshot(state);
   const opening = state.historyEvents.find(event => dataDeltaOf(event, documentId));
   return {
@@ -83,6 +97,8 @@ export function openedDocument(state: AppState, documentId: string, openingSeque
     effective,
     raw: (opening && dataDeltaOf(opening, documentId)?.before) ?? effective,
     opening: { eventId: opening?.id ?? null, sequence: openingSequence },
+    copiedLineage: null,
+    target,
     notices: new Set(),
   };
 }
@@ -91,19 +107,37 @@ export function withOpeningNotices(opened: OpenedDocument, notices: readonly Not
   return { ...opened, notices: new Set(notices.map(noticeSignature)) };
 }
 
-export function userLineage(state: Pick<AppState, 'historyEvents'>, opened: OpenedDocument): ReadBase | null {
-  const id = opened.opening.eventId;
-  return id === null || state.historyEvents.some(event => event.id === id) ? 'opened' : null;
+export interface UserLineage {
+  readonly live: ReadBase | null;
+  readonly history: ReadBase | null;
 }
 
-export function onScanTarget(state: AppState, scan: SourceScan, documentId: string): boolean {
+export function userLineage(state: Pick<AppState, 'historyEvents'>, opened: OpenedDocument): UserLineage {
+  if (!opened.opening) return { live: opened.copiedLineage, history: opened.copiedLineage };
+  const id = opened.opening.eventId;
+  if (id === null) return { live: 'opened', history: 'opened' };
+  const event = state.historyEvents.find(candidate => candidate.id === id);
+  if (!event) return { live: null, history: null };
+  return { live: event.state === 'applied' ? 'opened' : 'raw', history: 'opened' };
+}
+
+export function rememberCopy(state: AppState, scan: SourceScan, fromId: string, copyId: string, target: SourceScanTarget): void {
+  const from = openedFor(scan, fromId);
+  if (!from) return;
+  rememberOpened(scan, copyId, {
+    ...from, dirty: true, history: '', opening: null, copiedLineage: userLineage(state, from).live, target,
+  });
+}
+
+export function onOpenedTarget(state: AppState, opened: OpenedDocument, documentId: string): boolean {
   const fields = effectiveDocument(state, documentId)?.fields;
-  return !!fields && fields.filePath === scan.target.filePath && fields.siteFileId === scan.target.siteFileId && fields.fileHandle === scan.target.fileHandle;
+  return !!fields && fields.filePath === opened.target.filePath && fields.siteFileId === opened.target.siteFileId
+    && fields.fileHandle === opened.target.fileHandle;
 }
 
 export function untouchedSinceOpen(state: AppState, documentId: string, opened: OpenedDocument): boolean {
   const now = effectiveDocument(state, documentId);
-  if (!now) return false;
+  if (!now || !opened.opening) return false;
   const { fields, effective } = now;
   return fields.isDirty === opened.dirty && dataHistoryOf(state, documentId) === opened.history
     && (Object.keys(effective) as (keyof Snapshot)[]).every(key => sameValue(effective[key], opened.effective[key]));
@@ -114,7 +148,7 @@ export function liveSnapshotOf(state: AppState, documentId: string): Snapshot | 
 }
 
 export function userDataSnapshots(state: Pick<AppState, 'historyEvents'>, documentId: string, opened: OpenedDocument): Snapshot[] {
-  return state.historyEvents.filter(event => event.id !== opened.opening.eventId).flatMap((event) => {
+  return state.historyEvents.filter(event => event.id !== opened.opening?.eventId).flatMap((event) => {
     const delta = dataDeltaOf(event, documentId);
     return delta ? [delta.before, delta.after] : [];
   });

@@ -492,14 +492,14 @@ export function reserveHistorySequence(state: Pick<AppState, 'nextHistorySequenc
 export function reconcileOpeningHistory(
   state: AppState,
   documentId: string,
-  opening: OpeningPosition,
+  opening: OpeningPosition | null,
   fresh: { readonly label: string; readonly deltas: readonly SessionHistoryDelta[] } | null,
   rebase: (snapshot: Snapshot) => Snapshot,
 ): void {
   const base: readonly SessionHistoryEvent[] = isDraft(state.historyEvents) ? original(state.historyEvents)! : state.historyEvents;
-  const old = opening.eventId === null ? undefined : base.find(event => event.id === opening.eventId);
+  const old = opening?.eventId == null ? undefined : base.find(event => event.id === opening.eventId);
   const events = rewriteDocumentHistorySnapshots(base.filter(event => event !== old), documentId, rebase);
-  const placed: SessionHistoryEvent | null = !fresh || fresh.deltas.length === 0 ? null
+  const placed: SessionHistoryEvent | null = !opening || !fresh || fresh.deltas.length === 0 ? null
     : old ? { ...old, label: fresh.label, deltas: fresh.deltas as SessionHistoryEvent['deltas'] }
       : opening.eventId === null ? {
         id: `history-${opening.sequence}`, sequence: opening.sequence, label: fresh.label, state: 'applied',
@@ -509,7 +509,7 @@ export function reconcileOpeningHistory(
     const at = events.findIndex(event => event.sequence > placed.sequence);
     events.splice(at < 0 ? events.length : at, 0, placed);
   }
-  state.historyEvents = events;
+  state.historyEvents = pruneSessionHistory(events);
 }
 
 export function removeSessionHistoryForDocumentFromState(

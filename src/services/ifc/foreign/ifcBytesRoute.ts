@@ -16,6 +16,7 @@
  * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
  */
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
+import type { Project } from '@/types/project';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar, type IfcStepReadResult, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
@@ -255,7 +256,9 @@ export async function readIfcBytesDetailed(
   let early = await readBeforeScan(ahead, labels, opts, textCoding);
   if (opts.deferScan && early && !literal) {
     const deferred = early;
-    const reread = (scan: OpenedForeignScan) => readScannedIfc(bytes, scan, labels, opts, textCoding, ahead, undefined, () => receipt?.sha256);
+    const { createdAt, modifiedAt } = deferred.result.project;
+    const reread = (scan: OpenedForeignScan) => readScannedIfc(bytes, scan, labels, opts, textCoding, ahead, undefined, () => receipt?.sha256,
+      { createdAt, modifiedAt });
     const pendingIfcSource = pendingSource(bytes, () => settleAfterOpen(bytes, ahead, deferred, scanning(false), reread).then(settlement => {
       if (settlement.kind !== 'ready' || !settlement.source?.foreign) release();
       return settlement;
@@ -282,6 +285,7 @@ export async function readIfcBytesDetailed(
 async function readScannedIfc(
   bytes: Uint8Array, scan: OpenedForeignScanOutcome, labels: ImportLabels, opts: IfcBytesRouteOptions, textCoding: StepTextCoding,
   ahead: TextAhead, early: ReadBeforeScan | undefined, scannedSha256: () => string | undefined,
+  projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>,
 ): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding, ahead);
 
@@ -306,7 +310,7 @@ async function readScannedIfc(
   const { ifcPlanningRepairRecords: planningRepairRecords, ...result }: IfcStepReadResult = fits
     ? { ...early.result, ifcPlanningRepairRecords: early.planningRepairRecords }
     : await readIFCWithXerReconstruction(readerText, labels, {
-      ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
+      ...xerOptions(opts), ...readerOptions(scan), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
       planningRepairRecords: foreignObjectCount > 0, ...planningRepairChoices(() => bytes),
     });
   const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);

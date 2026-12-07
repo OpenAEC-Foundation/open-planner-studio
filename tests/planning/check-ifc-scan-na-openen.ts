@@ -9,8 +9,8 @@ import type { FileRef } from '@/services/fileAccess';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { capturePayload } from '@/state/documentContract';
 import type { AppState } from '@/state/appStore';
-import { createSnapshot, type Snapshot } from '@/state/snapshot';
-import { rereadRebase } from '@/state/openingReread';
+import { createSnapshot } from '@/state/snapshot';
+import { canUndoScheduleShift } from '@/state/scheduleShift';
 import { sourceScanPending, untilAllSourcesSettled } from '@/state/documentSource';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
@@ -520,15 +520,46 @@ END-ISO-10303-21;
       && text(editedHandle.box.bytes).includes('0Losse0instellingen0000'),
     `${editedHandle.writes} keer, ${editedSaved.join(', ')}`);
 
-  const { store: clashing } = await opened(loose, 'losse-instellingen-botsing.ifc');
-  clashing.getState().setProject({ author: 'Eigen auteur' });
+  const profiled = new TextEncoder().encode(text(loose).replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90003=IFCPROPERTYSINGLEVALUE('SchedulingProfile',$,IFCTEXT('{"baseId":"p6","id":"p6"}'),$);
+#90004=IFCPROPERTYSET('0Losse0rekenprofiel00000',$,'OPS_SchedulingProfile',$,(#90003));
+ENDSEC;
+END-ISO-10303-21;
+`));
+  const filteredProfile = JSON.stringify((await readIfcBytesDetailed(profiled, {}, { createWorker: () => null })).result.project.schedulingProfile ?? null);
+  const profileOf = (store: Store) => JSON.stringify(store.getState().project.schedulingProfile ?? null);
+  const { store: profileOpened } = await opened(profiled, 'los-rekenprofiel.ifc');
+  const openedProfile = profileOf(profileOpened);
+  await releaseScans();
+  await untilAllSourcesSettled(profileOpened.getState);
+  check('een losse OPS_SchedulingProfile die de scan weglaat: de eerste lezing leest haar, na de scan staat het rekenprofiel van de gefilterde lezing',
+    openedProfile !== filteredProfile && profileOf(profileOpened) === filteredProfile && hasForeignContent(profileOpened.getState().ifcSource),
+    `${openedProfile} → ${profileOf(profileOpened)}, gefilterd ${filteredProfile}`);
+
+  const { store: renamedProject, handle: renamedHandle } = await opened(profiled, 'los-rekenprofiel-naam.ifc');
+  renamedProject.getState().setProject({ name: 'Eigen naam naast het profiel' });
+  await releaseScans();
+  await untilAllSourcesSettled(renamedProject.getState);
+  const renamedAfter = renamedProject.getState();
+  const renamedSaved = await savedWithRecovery(renamedProject);
+  const { store: renamedReopened } = await opened(renamedHandle.box.bytes!, 'los-rekenprofiel-naam-terug.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(renamedReopened.getState);
+  check('dezelfde file, vóór de scan de projectnaam bewerkt: de naam blijft, het rekenprofiel komt uit de gefilterde lezing, de berekening is verouderd, en Opslaan en heropenen houden beide',
+    renamedAfter.project.name === 'Eigen naam naast het profiel' && profileOf(renamedProject) === filteredProfile && renamedAfter.scheduleStale
+      && hasForeignContent(renamedAfter.ifcSource) && !notices(renamedProject).includes('notifications.ifcForeignRereadConflict')
+      && renamedHandle.writes === 1 && renamedReopened.getState().project.name === 'Eigen naam naast het profiel' && profileOf(renamedReopened) === filteredProfile,
+    `${renamedAfter.project.name}, ${profileOf(renamedProject)}, verouderd ${renamedAfter.scheduleStale}, ${renamedHandle.writes} keer, ${renamedSaved.join(', ')}`);
+
+  const { store: clashing } = await opened(profiled, 'los-rekenprofiel-botsing.ifc');
+  const ownProfile = { baseId: 'msp', id: 'msp', name: '', overrides: {} } as const;
+  clashing.getState().setProject({ schedulingProfile: ownProfile });
   await releaseScans();
   await untilAllSourcesSettled(clashing.getState);
   const clash = clashing.getState();
   check('dezelfde file, vóór de scan precies het veld bewerkt dat de gefilterde lezing anders leest: de bewerking blijft, geen bron, en de melding zegt waarom',
-    clash.project.author === 'Eigen auteur' && clash.ifcSource === null && ifcSaveBlocked(clash)
+    profileOf(clashing) === JSON.stringify(ownProfile) && clash.ifcSource === null && ifcSaveBlocked(clash)
       && notices(clashing).includes('notifications.ifcForeignRereadConflict') && !notices(clashing).includes('notifications.ifcForeignOpenUnsafe'),
-    `${clash.project.author}, bron ${!!clash.ifcSource}, ${notices(clashing).join(', ')}`);
+    `${profileOf(clashing)}, bron ${!!clash.ifcSource}, ${notices(clashing).join(', ')}`);
 
   const typing = createPendingTextEdits();
   const { store: focused } = createAppStoreContext({ pendingTextEdits: typing });
@@ -554,24 +585,62 @@ END-ISO-10303-21;
   focused.getState().undo();
   check('die invoer is één stap in ongedaan maken', focused.getState().assignments.find(a => a.id === assignment.id)?.unitsPerDay === initial);
 
-  const read = createSnapshot(focused.getState());
-  const chain = (snapshot: Snapshot) => ({ raw: snapshot, opened: snapshot });
-  const renamedTasks = read.tasks.map((task, index) => (index === 0 ? { ...task, name: 'Eigen naam' } : task));
-  const freshIds = { ...read, assignments: read.assignments.map((item, index) => ({ ...item, id: `nieuw-${index}` })) };
-  const byIds = rereadRebase(chain(read), chain(freshIds))({ ...read, tasks: renamedTasks }, 'opened');
-  const otherAuthor = { ...read, project: { ...read.project, author: 'Andere auteur' } };
-  const named = rereadRebase(chain(read), chain(otherAuthor))({ ...read, project: { ...read.project, name: 'Eigen naam' } }, 'opened');
-  const clashed = rereadRebase(chain(read), chain(otherAuthor))({ ...read, project: { ...read.project, author: 'Eigen auteur' } }, 'opened');
-  const otherCpm = { ...read, cpmResult: read.cpmResult && { ...read.cpmResult, tasks: new Map([...read.cpmResult.tasks].slice(1)) } };
-  const recomputed = rereadRebase(chain(read), chain(otherCpm))({ ...read, cpmResult: read.cpmResult && { ...read.cpmResult, tasks: new Map([...read.cpmResult.tasks].slice(2)) } }, 'opened');
-  const converted = { ...read, tasks: renamedTasks };
-  const ambiguous = rereadRebase(chain(read), { raw: read, opened: converted });
-  check('samenvoegen per veld: alleen andere toewijzings-id\'s zijn geen verschil, een projectveld botst alleen met datzelfde veld, en een Map telt mee',
-    byIds?.assignments === read.assignments && byIds.tasks === renamedTasks
-      && named?.project.name === 'Eigen naam' && named.project.author === 'Andere auteur' && named.scheduleStale === !read.datesAsRecorded
-      && clashed === null && recomputed === null
-      && ambiguous(read, 'opened')?.tasks === renamedTasks && ambiguous(read, null) === null,
-    `${!!byIds} ${named?.project.name}/${named?.project.author}/${named?.scheduleStale} ${clashed === null} ${recomputed === null} ${ambiguous(read, null) === null}`);
+  const untimed = new TextEncoder().encode(text(loose).replace(/#557=IFCPROPERTYSINGLEVALUE\('ModifiedAt'[^\n]*\n/, '').replace('#556,#557,#558', '#556,#558'));
+  const { store: untimedStore, handle: untimedHandle } = await opened(untimed, 'zonder-wijzigdatum.ifc');
+  untimedStore.getState().setProject({ name: 'Hernoemd zonder wijzigdatum' });
+  await releaseScans();
+  await untilAllSourcesSettled(untimedStore.getState);
+  const untimedSaved = await savedWithRecovery(untimedStore);
+  check('een bestand zonder ModifiedAt, de projectnaam bewerkt vóór de scan: geen botsing op de gegenereerde wijzigdatum, met bron, en Opslaan schrijft de naam',
+    untimedStore.getState().project.name === 'Hernoemd zonder wijzigdatum' && hasForeignContent(untimedStore.getState().ifcSource)
+      && !notices(untimedStore).includes('notifications.ifcForeignRereadConflict') && untimedHandle.writes === 1
+      && text(untimedHandle.box.bytes).includes('Hernoemd zonder wijzigdatum'),
+    `${untimedHandle.writes} keer, ${untimedSaved.join(', ')}; ${notices(untimedStore).join(', ')}`);
+
+  const lengthen = (store: Store) => {
+    const task = store.getState().tasks.find(item => item.name === 'Set up site')!;
+    store.getState().updateTask(task.id, { time: { ...task.time, durationUnit: 'days', scheduleDuration: task.time.scheduleDuration + 5 } });
+  };
+  const finishes = (store: Store) => JSON.stringify(store.getState().tasks.map(task => [task.time.scheduleStart, task.time.scheduleFinish]));
+  const { store: shifted } = await opened(profiled, 'f5-rapport-voor-de-scan.ifc');
+  lengthen(shifted);
+  const beforeF5 = finishes(shifted);
+  shifted.getState().recalculate();
+  const reported = shifted.getState().scheduleShift?.report.tasks.length ?? 0;
+  await releaseScans();
+  await untilAllSourcesSettled(shifted.getState);
+  const offered = canUndoScheduleShift(shifted.getState());
+  shifted.getState().undoScheduleShift();
+  const { store: shiftedControl } = await opened(profiled, 'f5-rapport-na-de-scan.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(shiftedControl.getState);
+  lengthen(shiftedControl);
+  shiftedControl.getState().recalculate();
+  const controlOffered = canUndoScheduleShift(shiftedControl.getState());
+  shiftedControl.getState().undoScheduleShift();
+  check('F5 met een verschuivingsrapport vóór de scan, de gefilterde lezing met een ander rekenprofiel: na de scan biedt het rapport nog Ongedaan maken aan, en dat zet de datums terug zoals na dezelfde stappen na de scan',
+    reported > 0 && offered && controlOffered && finishes(shifted) === beforeF5 && finishes(shifted) === finishes(shiftedControl)
+      && hasForeignContent(shifted.getState().ifcSource),
+    `${reported} verschoven, aangeboden ${offered}/${controlOffered}, terug ${finishes(shifted) === beforeF5}, gelijk ${finishes(shifted) === finishes(shiftedControl)}`);
+
+  const cyclic = new TextEncoder().encode(text(loose).replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90005=IFCRELSEQUENCE('0Lus0terug0000000000000',#6,$,$,#54,#52,$,.FINISH_START.,$);
+ENDSEC;
+END-ISO-10303-21;
+`));
+  const { store: twice } = createAppStoreContext();
+  twice.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  for (const name of ['kring-een.ifc', 'kring-twee.ifc']) {
+    const handle = new Handle(name, { bytes: cyclic });
+    await openIn(twice, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
+  }
+  const failures = () => twice.getState().ui.notifications.filter(n => n.messageKey === 'notifications.scheduleFailed').map(n => n.count);
+  const failedAtOpen = JSON.stringify(failures());
+  await releaseScans();
+  await untilAllSourcesSettled(twice.getState);
+  check('hetzelfde kringbestand twee keer geopend: de rekenfout die het openen al telde, telt het herlezen niet nog eens',
+    failedAtOpen === JSON.stringify([2]) && JSON.stringify(failures()) === failedAtOpen
+      && twice.getState().documents.every(document => !document.sourceScan),
+    `bij openen ${failedAtOpen}, na de scan ${JSON.stringify(failures())}`);
 }
 
 {
@@ -631,6 +700,60 @@ END-ISO-10303-21;
     moved.getState().filePath === 'elders.ifc' && !hasForeignContent(moved.getState().ifcSource), `bron ${!!moved.getState().ifcSource}`);
   const conversionNotices = notices(waker).filter(key => key === 'notifications.minuteModelConverted').length;
   check('dezelfde omzetting die het openen al meldde, meldt het herlezen niet nog eens', conversionNotices === 1, `${conversionNotices} meldingen`);
+
+  const { store: grown } = await opened(COUNCIL, 'r7sol-taak-erbij.ifc');
+  grown.getState().addTask({ name: 'Taak vóór de scan' });
+  const toldData = new Map<string, unknown>();
+  const hostListeners = [HOST_EVENTS.projectLoaded, HOST_EVENTS.scheduleCalculated]
+    .map(event => subscribeExtensionEvent(event, (data: unknown) => { toldData.set(event, data); }));
+  await releaseScans();
+  await untilAllSourcesSettled(grown.getState);
+  for (const stop of hostListeners) stop();
+  const grownState = grown.getState();
+  const loaded = toldData.get(HOST_EVENTS.projectLoaded) as { tasks: number; sequences: number; resources: number } | undefined;
+  const calculated = toldData.get(HOST_EVENTS.scheduleCalculated) as { criticalTasks: number; hasError: boolean } | undefined;
+  check('een taak toegevoegd vóór de scan: hosts horen de taken, relaties, resources en kritieke taken van het document zoals het na de scan is',
+    grownState.tasks.some(task => task.name === 'Taak vóór de scan') && loaded?.tasks === grownState.tasks.length
+      && loaded.sequences === grownState.sequences.length && loaded.resources === grownState.resources.length
+      && calculated?.criticalTasks === grownState.tasks.filter(task => task.time.isCritical).length && calculated.hasError === !!grownState.cpmResult?.error,
+    `${JSON.stringify(loaded)}, ${JSON.stringify(calculated)}; document ${grownState.tasks.length} taken`);
+
+  const duplicated = async (settledFirst: boolean) => {
+    const { store, handle } = await opened(COUNCIL, `r7sol-kopie${settledFirst ? '-na-de-scan' : ''}.ifc`);
+    const originalId = store.getState().activeDocumentId;
+    if (settledFirst) {
+      await releaseScans();
+      await untilAllSourcesSettled(store.getState);
+    }
+    const copyId = store.getState().duplicateDocument();
+    store.getState().setProject({ name: 'Bewerkt in de kopie' });
+    if (!settledFirst) {
+      await releaseScans();
+      await untilAllSourcesSettled(store.getState);
+    }
+    const state = store.getState();
+    const original = state.documents.find(d => d.id === originalId)?.payload;
+    const sources = [state.ifcSource, original?.ifcSource].map(source => hasForeignContent(source)).join(' ');
+    const missing = [state.foreignSourceMark, original?.foreignSourceMark].map(mark => mark?.sourceMissing === true).join(' ');
+    const shown = notices(store).length;
+    const copyWritten = await downloadsOf(() => store.getState().saveFileAs());
+    const copySaved = notices(store).slice(shown);
+    store.getState().switchDocument(originalId);
+    store.getState().setProject({ name: 'Bewerkt in het origineel' });
+    const originalSaved = await savedWithRecovery(store);
+    return {
+      onCopy: state.activeDocumentId === copyId, sources, missing, all: notices(store),
+      copy: `${copyWritten.length} downloads: ${copySaved.join(', ')}`, original: `${handle.writes} keer: ${originalSaved.join(', ')}`,
+      written: `${copyWritten.join('')}|${text(handle.box.bytes)}`,
+    };
+  };
+  const duringScan = await duplicated(false);
+  const afterScan = await duplicated(true);
+  check('een kopie tijdens een scan die herleest: beide tabbladen houden hun bron, en Opslaan als in de kopie en Opslaan in het origineel doen hetzelfde als bij een kopie na de scan',
+    duringScan.onCopy && duringScan.sources === 'true true' && duringScan.missing === 'false false'
+      && !duringScan.all.some(key => key === 'notifications.ifcForeignOpenUnsafe' || key === 'notifications.ifcForeignRereadConflict')
+      && duringScan.copy === afterScan.copy && duringScan.original === afterScan.original && duringScan.written === afterScan.written,
+    `bron ${duringScan.sources}, ontbreekt ${duringScan.missing}; kopie ${duringScan.copy} tegen ${afterScan.copy}; origineel ${duringScan.original} tegen ${afterScan.original}; ${duringScan.all.join(', ')}`);
 }
 
 {
@@ -698,6 +821,47 @@ END-ISO-10303-21;
       back === recorded && handle.writes === 1 && controlHandle.writes === 1 && JSON.stringify(saved) === JSON.stringify(controlSaved)
         && text(handle.box.bytes) === text(controlHandle.box.bytes),
       `terug ${back}; ${handle.writes} keer, ${saved.join(', ')}; na de scan ${controlHandle.writes} keer, ${controlSaved.join(', ')}`);
+  }
+
+  {
+    const shadowed = new TextEncoder().encode(text(COUNCIL).replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'")
+      .replace('DATA;\n', `DATA;
+#90001=IFCPROPERTYSINGLEVALUE('TimeModel',$,IFCLABEL('MINUTES-0'),$);
+#90002=IFCPROPERTYSET('0Losse0tijdmodel00000000',#6,'OPS_Project',$,(#90001));
+`));
+    const [layout] = builtinLayouts(key => key);
+    for (const edited of [false, true]) {
+      const { store, handle } = await opened(shadowed, `schaduw-ongedaan${edited ? '-bewerkt' : ''}.ifc`);
+      const offered = notices(store).includes('notifications.minuteModelConverted') && store.getState().historyEvents.length > 0;
+      if (edited) {
+        store.getState().applyLayout(layout);
+        store.getState().undo();
+      }
+      store.getState().undo();
+      await releaseScans();
+      await untilAllSourcesSettled(store.getState);
+      const settledDates = stakeholder(store);
+      if (edited) store.getState().redo();
+      const redone = store.getState().view.group.length > 0;
+      const saved = await savedWithRecovery(store);
+      const { store: control, handle: controlHandle } = await opened(shadowed, `schaduw-ongedaan${edited ? '-bewerkt' : ''}-na-de-scan.ifc`);
+      await releaseScans();
+      await untilAllSourcesSettled(control.getState);
+      const controlDates = stakeholder(control);
+      if (edited) {
+        control.getState().applyLayout(layout);
+        control.getState().undo();
+        control.getState().redo();
+      }
+      const controlSaved = await savedWithRecovery(control);
+      check(`losse OPS_Project-pset met MINUTES-0 vóór de eigen MINUTES-1, de omzetting van het openen ongedaan vóór de scan${edited ? ' na een ongedane layout' : ''}: na de scan staat het document zoals de gefilterde lezing het leest${edited ? ', Opnieuw zet de layout terug' : ''} en Opslaan schrijft hetzelfde als na de scan`,
+        offered && settledDates === controlDates && redone === edited && (control.getState().view.group.length > 0) === edited
+          && hasForeignContent(store.getState().ifcSource) && store.getState().foreignSourceMark?.sourceMissing !== true
+          && !notices(store).includes('notifications.ifcForeignRereadConflict')
+          && handle.writes === 1 && controlHandle.writes === 1 && JSON.stringify(saved) === JSON.stringify(controlSaved)
+          && text(handle.box.bytes) === text(controlHandle.box.bytes),
+        `omzetting aangeboden ${offered}; datums ${settledDates} tegen ${controlDates}; ${redone}; ${handle.writes} keer, ${saved.join(', ')}; na de scan ${controlHandle.writes} keer, ${controlSaved.join(', ')}`);
+    }
   }
 
   {
@@ -771,6 +935,27 @@ END-ISO-10303-21;
           && secondUndo.includes('2027-03-12') && grouped(store) && stakeholder(store) === settled && hasForeignContent(store.getState().ifcSource),
         `open ${openedDates}; na de scan ${settled}; eerste undo ${JSON.stringify(firstUndo)}; tweede ${secondUndo}; ${store.getState().historyEvents.map(event => `${event.sequence}:${event.state}:${event.label}`).join(' ')}`);
     }
+    const [first, second] = builtinLayouts(key => key);
+    const documentEvents = (store: Store) => {
+      const id = store.getState().activeDocumentId;
+      return store.getState().historyEvents
+        .filter(event => event.deltas.some(delta => delta.kind !== 'grid-preference' && delta.documentId === id))
+        .map(event => `${event.state}:${event.label}`);
+    };
+    const alternate = (store: Store) => {
+      for (let turn = 0; turn < 100; turn++) store.getState().applyLayout(turn % 2 === 0 ? first : second);
+    };
+    const { store: busy } = await opened(layered, 'tijdmodel-los-honderd-layouts.ifc');
+    alternate(busy);
+    await releaseScans();
+    await untilAllSourcesSettled(busy.getState);
+    const { store: busyControl } = await opened(layered, 'tijdmodel-los-honderd-layouts-na-de-scan.ifc');
+    await releaseScans();
+    await untilAllSourcesSettled(busyControl.getState);
+    alternate(busyControl);
+    check('honderd layoutwissels vóór de scan: na de scan houdt de geschiedenis zich aan dezelfde grens als na dezelfde wissels na de scan',
+      documentEvents(busy).length <= 100 && JSON.stringify(documentEvents(busy)) === JSON.stringify(documentEvents(busyControl)),
+      `${documentEvents(busy).length} stappen tegen ${documentEvents(busyControl).length}`);
     const { store } = await opened(layered, 'tijdmodel-los-layout-terug.ifc');
     store.getState().applyLayout(resourceDiagram);
     store.getState().undo();

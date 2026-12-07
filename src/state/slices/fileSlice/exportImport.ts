@@ -43,8 +43,8 @@ import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQ
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import {
-  liveSnapshotOf, noticeSignature, openedDocument, plainStepRead, reopenedAsleep, rereadKeepingLive, setSourceScan, SourceScan,
-  onScanTarget, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices, type OpenedDocument,
+  liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rememberOpened, reopenedAsleep, rereadKeepingLive,
+  setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
 } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
@@ -64,7 +64,8 @@ import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
 import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type DocumentPayload, type TargetFingerprint } from '../../documentContract';
-import { snapshotOfPayload, type Snapshot } from '../../snapshot';
+import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot';
+import { canUndoScheduleShift } from '../../scheduleShift';
 import { computeReliableResourceLoad } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
@@ -89,7 +90,7 @@ import { scheduleFailedNotice } from '../../scheduleErrorNotice';
 import { ensureExtension } from '@/utils/filePath';
 import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
-import { HOST_EVENTS } from '@/services/extensionEvents';
+import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
 import { withSchedulingProfileNotice } from '../../schedulingProfileNotice';
 import { msProjectImportNotice } from '../../msProjectImportNotice';
@@ -119,7 +120,7 @@ export function isActivePristine(s: AppState): boolean {
 
 export const OPEN_WAIT_POLL_MS = 200;
 
-const openedAt = new WeakMap<SourceScan, OpenedDocument>();
+type Reread = 'applied' | 'conflict' | 'failed';
 const settling = new WeakMap<SourceScan, Promise<void>>();
 
 export function saveErrorDetail(err: unknown): string {
@@ -614,17 +615,27 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     return { sha256, byteLength: bytes.byteLength, ...bomMark(bytes), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
   };
 
-  const reactivated = (scan: SourceScan, result: ImportResult): 'applied' | 'conflict' | 'failed' => {
-    const carrierOf = (state: AppState) => {
-      const carrying = state.documents.filter(document => document.sourceScan === scan);
-      return carrying.length === 1 ? carrying[0].id : null;
-    };
-    const documentId = carrierOf(get());
-    if (documentId === null) return 'failed';
+  const publishedHostData = (event: HostEventName, data: unknown, payload: DocumentPayload): unknown => {
+    if (event === HOST_EVENTS.projectLoaded) {
+      return { tasks: payload.tasks.length, sequences: payload.sequences.length, resources: payload.resources.length };
+    }
+    if (event === HOST_EVENTS.scheduleCalculated) {
+      return {
+        hasError: !!payload.cpmResult?.error,
+        error: payload.cpmResult?.error ?? null,
+        criticalTasks: payload.tasks.filter(task => task.time.isCritical).length,
+      };
+    }
+    return data;
+  };
+
+  const rereadInto = (scan: SourceScan, result: ImportResult, documentId: string, notices: Map<string, NotifyInput>): Reread => {
+    const carries = (state: AppState) => state.documents.some(document => document.id === documentId && document.sourceScan === scan);
+    if (!carries(get())) return 'failed';
     if (documentId === get().activeDocumentId) runtime.finishPendingTextEdits();
     const app = get();
-    const opened = openedAt.get(scan);
-    if (carrierOf(app) !== documentId || !opened || !onScanTarget(app, scan, documentId)) return 'failed';
+    const opened = openedFor(scan, documentId);
+    if (!carries(app) || !opened || !onOpenedTarget(app, opened, documentId)) return 'failed';
     const active = documentId === app.activeDocumentId;
     const live = active ? capturePayload(app) : app.documents.find(document => document.id === documentId)?.payload;
     const liveSnapshot = liveSnapshotOf(app, documentId);
@@ -644,14 +655,17 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     const rereadSnapshot = snapshotOfPayload(out.payload);
     const rebase = rereadRebase({ raw: opened.raw, opened: opened.effective }, { raw: freshDelta?.before ?? rereadSnapshot, opened: rereadSnapshot });
     const lineage = userLineage(app, opened);
-    const current = rebase(liveSnapshot, lineage);
+    const current = rebase(liveSnapshot, lineage.live);
     const rebased = new Map<Snapshot, Snapshot>();
     for (const snapshot of userDataSnapshots(app, documentId, opened)) {
-      const next = rebase(snapshot, lineage);
+      const next = rebase(snapshot, lineage.history);
       if (!next) return 'conflict';
       rebased.set(snapshot, next);
     }
     if (!current) return 'conflict';
+    const shift = active && app.scheduleShift?.documentId === documentId && canUndoScheduleShift(app) ? app.scheduleShift : null;
+    const shiftBefore = shift && rebase(shift.before, lineage.live);
+    if (shift && !shiftBefore) return 'conflict';
     const kept = rereadKeepingLive(live, out.payload);
     const payload: DocumentPayload = untouchedSinceOpen(app, documentId, opened) ? kept : {
       ...kept, ...current,
@@ -660,6 +674,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       resourceLoadResult: computeReliableResourceLoad(current.cpmResult, current.resources, current.assignments, current.tasks,
         current.calendar, current.calendars, effectiveSchedulingOptions(current.project), current.project.statusDate),
     };
+    const shiftSurvives = !!shift && !!shiftBefore && payload.cpmResult === live.cpmResult;
     let applied = false;
     set((s) => {
       const entry = s.documents.find(document => document.id === documentId);
@@ -673,21 +688,40 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       applied = true;
     });
     if (!applied) return 'failed';
+    if (shiftSurvives) {
+      const published = createSnapshot(get());
+      set((s) => {
+        if (!s.scheduleShift || s.scheduleShift.documentId !== documentId) return;
+        s.scheduleShift.before = castDraft(shiftBefore);
+        s.scheduleShift.after = castDraft(published);
+      });
+    }
     if (active) get().recomputeViewRows();
     for (const notice of out.notices) {
-      if (!opened.notices.has(noticeSignature(notice))) get().notify(notice);
+      const signature = noticeSignature(notice);
+      if (!opened.notices.has(signature)) notices.set(signature, notice);
     }
-    if (active) for (const { event, data } of out.hostEvents) runtime.emitHostEvent(event, data);
+    if (active) for (const { event, data } of out.hostEvents) runtime.emitHostEvent(event, publishedHostData(event, data, payload));
     const large = largeForeignSourceNotice(payload.ifcSource);
-    if (large) get().notify(large);
+    if (large) notices.set(noticeSignature(large), large);
     return 'applied';
+  };
+
+  const reactivated = (scan: SourceScan, result: ImportResult): ReadonlyMap<string, Reread> => {
+    const state = get();
+    const carriers = state.documents.filter(document => document.sourceScan === scan).map(document => document.id)
+      .sort((a, b) => Number(b === state.activeDocumentId) - Number(a === state.activeDocumentId));
+    const notices = new Map<string, NotifyInput>();
+    const outcomes = new Map(carriers.map(documentId => [documentId, rereadInto(scan, result, documentId, notices)] as const));
+    for (const notice of notices.values()) get().notify(notice);
+    return outcomes;
   };
 
   const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement, sha256: string) => {
     const before = get();
     if (!before.documents.some(document => document.sourceScan === scan)) return;
-    const reread = found.kind === 'reread' ? reactivated(scan, found.result) : null;
-    if (reread === 'applied') return;
+    const rereads = found.kind === 'reread' ? [...reactivated(scan, found.result).values()] : [];
+    if (!get().documents.some(document => document.sourceScan === scan)) return;
     const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
       ? { kind: 'refused', error: found.error } : found;
     const fields = settledSourceFields(scan, settlement, sha256,
@@ -707,7 +741,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     });
     if (fingerprint) fingerprintOfRead(fingerprint, scan.pending.bytes);
     if (plain) notePlainRead(scan.pending.bytes);
-    if (reread === 'conflict') {
+    if (rereads.includes('conflict')) {
       get().notify({ severity: 'error', sticky: true, messageKey: 'notifications.ifcForeignRereadConflict' });
     } else if (settlement.kind === 'refused') {
       const refused = importFailureNotice(settlement.error, saveErrorDetail(settlement.error));
@@ -891,7 +925,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
         (into, result) => { into.applyLoadedProject(result, parsed.ifcPlanningRepairs?.length ? { ...opts, ifcRepairNotice: false } : opts); });
-      const shownBefore = sourceScan ? new Set(current.ui.notifications.map(notice => notice.id)) : null;
+      const shownBefore = sourceScan ? new Set(current.ui.notifications) : null;
       let openingSequence = 0;
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
@@ -912,7 +946,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        openedAt.set(sourceScan, openedDocument(get(), documentId, openingSequence));
+        rememberOpened(sourceScan, documentId, openedDocument(get(), documentId, openingSequence, sourceScan.target));
         nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
@@ -992,9 +1026,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         sequences: parsed.sequences.length,
         resources: parsed.resources.length,
       });
-      const openedScan = sourceScan && openedAt.get(sourceScan);
+      const openedId = get().activeDocumentId;
+      const openedScan = sourceScan && openedFor(sourceScan, openedId);
       if (sourceScan && openedScan) {
-        openedAt.set(sourceScan, withOpeningNotices(openedScan, get().ui.notifications.filter(notice => !shownBefore?.has(notice.id))));
+        rememberOpened(sourceScan, openedId, withOpeningNotices(openedScan, get().ui.notifications.filter(notice => !shownBefore?.has(notice))));
       }
       return conversion;
     },
