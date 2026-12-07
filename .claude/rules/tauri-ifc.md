@@ -638,11 +638,15 @@ bouwdeel dat zowel invoer als uitvoer is, telt één keer. IFCX (§6.4) hoort bi
 
 OPS schrijft geen `OPS_TaskNotes` bij een taak zonder notities, en de lezer leest een lege lijst (`'[]'`, ook `'[ ]'`) als
 geen notities. Een bron met zo'n lijst houdt haar bij de merge. `sourceEmptyNotes` in `mergeWriter.ts` zoekt per taak de
-eerste `OPS_TaskNotes` waarvan de `Notes` een lege JSON-lijst is, met het brontoken en de taken van haar relatie
-(`SourceEmptyNotes`: `token` en `owners`, in de volgorde van de bron). Dat gaat als `WriterMergeIds.sourceEmptyNotes` naar de
-writer. Zolang de taak geen notities heeft, schrijft `emitPerTaskPsets` die property met het brontoken, in één pset en één
-relatie voor alle eigenaren die ook nog leeg zijn. Zo paart de pset met de bron en blijven property, pset en relatie
-bytegelijk, ook als de pset gedeeld is. Met notities schrijft de writer ze gewoon in dezelfde pset (bron-id en GlobalId
+eerste `OPS_TaskNotes` waarvan de `Notes` een lege JSON-lijst is, met het brontoken, de taken die de writer samen schrijft
+(`owners`) en de relatie zelf (`EmptyNotesEntry.relation` in `ifcSource.ts`: id en GlobalId van relatie en pset, en alle
+gerelateerde objecten in de volgorde van de bron). Dat gaat als `WriterMergeIds.sourceEmptyNotes` naar de writer. Zolang de
+taak geen notities heeft, schrijft `emitPerTaskPsets` die property met het brontoken. Is de relatie P (alleen taken van de
+planning), dan in één pset en één relatie voor alle eigenaren die ook nog leeg zijn; zo paart de pset met de bron en blijven
+property, pset en relatie bytegelijk, ook als de pset gedeeld is. Een vreemd lid van zo'n gedeelde pset hangt de merge aan de
+pset van de writer met precies dezelfde eigenaren (`sharedOwnPset`). Is de relatie gemengd (ook een object buiten de
+planning, zoals een wand), dan houdt de merge haar zoals ze is; de writer schrijft dan per taak een eigen kopie, die de
+toets van de gemengde psets laat vallen. Met notities schrijft de writer ze gewoon in dezelfde pset (bron-id en GlobalId
 blijven).
 
 De kaart volgt de sessie: de merge legt haar in de nieuwe bron (`IfcSource.emptyNotes`), en de bewezen routes nemen die over.
@@ -653,11 +657,14 @@ eigen lid dat in de bron vóór hem stond, gevonden op naam (`inSourceOrder`); d
 ongebruikte sleutel in `OPS_Assignments`), dus de eigen leden zelf volgen de bron niet.
 
 De verliescontrole toetst de lege lijst vóór het schrijven, zoals elk P-stuk (O0 en O1). De uitvoercontrole toetst haar
-daarna ook op de bytes zelf: `emptyNotesProblem` in `checkedBytes` eist dat elke verwachte lege lijst van een taak zonder
-notities met haar token en al haar eigenaren in de uitvoer staat (`OwnOutputCheck.emptyNotes`, weigering
-`uitvoer-controle`). De herlezing van (c) vergelijkt alleen de groepen op projectniveau en ziet deze pset niet. Staat er meer
+daarna ook op de bytes zelf: `emptyNotesProblem` in `checkedBytes` eist voor elke verwachte lege lijst van een taak zonder
+notities dat haar relatie met hetzelfde id en GlobalId in de uitvoer staat, naar dezelfde pset (id, GlobalId, het token),
+met precies de verwachte eigenaren in de volgorde van de bron: de objecten buiten de planning en de taken die nog leeg zijn
+(`OwnOutputCheck.emptyNotes`, weigering `uitvoer-controle`). De herlezing van (c) vergelijkt alleen de groepen op projectniveau en ziet deze pset niet. Staat er meer
 dan één `Notes` aan de taak, dan schrijft de writer er één; wat dan ontbreekt, weigert de verliescontrole zoals voorheen. Een
-gedeelde lege pset waarvan één eigenaar notities krijgt, weigert nog (`niet-gedragen`). De gewone writer krijgt de kaart
+gedeelde lege pset waarvan één eigenaar notities krijgt, weigert nog (`niet-gedragen`): de verliescontrole paart een
+relatie op pset-naam en de volledige eigenarenlijst, en een gesplitste relatie heeft geen tegenhanger. Een gemengde relatie
+waarvan de pset ook een vreemd lid heeft, weigert ook (`gemengde-relatie`), zoals elke gemengde pset met een vreemd lid. De gewone writer krijgt de kaart
 nooit. Een eigen bestand met zo'n lijst is niet native (de projectie van de writer heeft die regels niet), dus slaan de
 bewezen routes het over en schrijft de bewaakte merge het. Proeven: het blok over de lege notitielijst in
 `check-ifc-foreign-preserve.ts`, E23 in `check-ifc-foreign-herleestoets.ts`, de r7sol-gevallen in

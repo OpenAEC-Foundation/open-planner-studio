@@ -724,6 +724,11 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
       text: changed(NOTITIE, NOTITIE.replace('(#9110,#9100));', '(#9100,#9110));')) },
     { name: 'gedeeld door #52 en #54', edits: ['projectbeschrijving', 'de taak met de lege lijst hernoemen'],
       text: changed(TOEWIJZING, TOEWIJZING.replace('$,$,(#52),#9111);', '$,$,(#52,#54),#9111);')) },
+    { name: 'gedeeld door #52 en #54, met een vreemd lid', edits: ALL, kept: [9100],
+      text: changed(NOTITIE, NOTITIE.replace('$,$,(#52),#9111);', '$,$,(#52,#54),#9111);')) },
+    { name: 'gemengd: #52, #54 en een wand', edits: ALL, kept: [9900],
+      text: changed(TOEWIJZING, TOEWIJZING.replace('$,$,(#52),#9111);', '$,$,(#52,#54,#9900),#9111);')
+        .replace(/^(#9112=.*\n)/m, "$1#9900=IFCWALL('3wall00000000000000000',#6,'Wand',$,$,$,$,$,$);\n")) },
   ];
   const sameRefusal = async (source: NotesSource, store: NotesStore, steps: (store: NotesStore) => void) => {
     if (!source.mayRefuseElsewhere) return false;
@@ -783,6 +788,9 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
   for (const [name, source, cut] of [
     ['zonder #9110-#9112', TOEWIJZING, (all: string) => all.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n')],
     ['met #54 niet meer in de gedeelde relatie', SOURCES[5].text, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52,#54\)/m, '$1(#52)')],
+    ['met #54 erbij in de relatie van #52', TOEWIJZING, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52\)/m, '$1(#52,#54)')],
+    ['met een ander GlobalId van de relatie', TOEWIJZING, (all: string) => all.replace("#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000'", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000001'")],
+    ['met een ander GlobalId van de pset', TOEWIJZING, (all: string) => all.replace("#9111=IFCPROPERTYSET('1pset20000000000000000'", "#9111=IFCPROPERTYSET('1pset20000000000000001'")],
   ] as const) {
     await attempt(`lege notitielijst: de uitvoercontrole weigert een uitvoer ${name}`, async () => {
       const { store } = await openInStore(latin1(source), 'bron.ifc');

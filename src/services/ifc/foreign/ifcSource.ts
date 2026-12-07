@@ -47,6 +47,18 @@ export interface RecoveryPlanRanges {
   readonly relationGuid: string;
 }
 
+export interface EmptyNotesRelation {
+  readonly id: number;
+  readonly guid: string;
+  readonly pset: number;
+  readonly psetGuid: string;
+  readonly related: readonly (string | number)[];
+}
+
+export interface EmptyNotesEntry extends SourceEmptyNotes {
+  readonly relation: EmptyNotesRelation;
+}
+
 export interface IfcSource {
   /** De bronbytes zoals gelezen. Nooit wijzigen: sha256, stukgrenzen en klassen horen erbij. */
   readonly bytes: Uint8Array;
@@ -64,7 +76,7 @@ export interface IfcSource {
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
   readonly planningRepairRecords?: readonly number[];
-  readonly emptyNotes?: ReadonlyMap<string, SourceEmptyNotes>;
+  readonly emptyNotes?: ReadonlyMap<string, EmptyNotesEntry>;
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;

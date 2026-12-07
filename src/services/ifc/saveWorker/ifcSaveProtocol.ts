@@ -310,9 +310,13 @@ const isStringList = (value: unknown): value is readonly string[] =>
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isElementLink = (value: unknown): boolean => isRecord(value) && (value.direction === 'input' || value.direction === 'output')
   && typeof value.target === 'string' && typeof value.found === 'boolean';
+const isEmptyNotesRelation = (value: unknown): value is { readonly related: readonly unknown[] } => isRecord(value)
+  && Number.isSafeInteger(value.id) && Number.isSafeInteger(value.pset) && typeof value.guid === 'string' && typeof value.psetGuid === 'string'
+  && Array.isArray(value.related) && value.related.every(owner => typeof owner === 'string' || Number.isSafeInteger(owner));
 const isEmptyNotesMap = (value: unknown): boolean => value instanceof Map
   && [...value].every(([taskId, entry]) => typeof taskId === 'string' && isRecord(entry) && typeof entry.token === 'string'
-    && isStringList(entry.owners) && entry.owners.includes(taskId));
+    && isStringList(entry.owners) && entry.owners.includes(taskId) && isEmptyNotesRelation(entry.relation)
+    && entry.relation.related.includes(taskId));
 const isElementLinkMap = (value: unknown): boolean => value instanceof Map
   && [...value].every(([taskId, links]) => typeof taskId === 'string' && Array.isArray(links) && links.every(isElementLink));
 

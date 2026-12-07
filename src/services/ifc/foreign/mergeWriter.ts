@@ -40,7 +40,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceEmptyNotes, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PROP, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
@@ -59,7 +59,7 @@ import { keepsTarget, sourceEntity, sourceSlotArgs, writerReferences } from './s
 import { assignmentOrigin } from './assignmentOrigin';
 import { foreignScanFrom, type ForeignScanResult } from './foreignScan';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
-import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource';
+import type { EmptyNotesEntry, EmptyNotesRelation, IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource';
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
@@ -615,11 +615,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
   const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
+  const emptyNotes = sourceEmptyNotes(index, isP, source.stepIds, source.emptyNotes);
   const plan: WriterMergeIds = {
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
-    sourceEmptyNotes: sourceEmptyNotes(index, source.stepIds, source.emptyNotes),
+    sourceEmptyNotes: emptyNotes,
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
   const gone = goneStepIds(source.stepIds, input);
@@ -1025,7 +1026,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         const ptype = index.type(parent);
         const name = index.name(parent) ?? '';
         const owners = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
-        if (owners && owners.length !== 1) {
+        const shared = owners && owners.length !== 1 ? sharedOwnPset(ownPsetsOf, owners.map(sid), name) : undefined;
+        if (owners && owners.length !== 1 && !shared) {
           caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)} met ${owners.length} eigenaren`);
           continue;
         }
@@ -1034,7 +1036,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           continue;
         }
         if (owners) {
-          const own = ownPsetsOf.get(`${sid(owners[0])}|${name}`);
+          const own = shared ?? ownPsetsOf.get(`${sid(owners[0])}|${name}`);
           if (!own || own.pset.drop) {
             const owner = owners[0];
             const exists = !isP(owner) || (byId.has(sid(owner)) && !byId.get(sid(owner))!.drop);
@@ -1309,7 +1311,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     }
     const own: OwnOutputCheck = {
       stepIds, writtenAt, sourceRowGuid: rowGuid, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids, skip: new Set([...restored.skip, ...unmapped]),
-      ...(plan.sourceEmptyNotes?.size ? { emptyNotes: plan.sourceEmptyNotes } : {}),
+      ...(emptyNotes.size ? { emptyNotes } : {}),
       slots: restored.slots.filter(s => !unmapped.has(s.group)).map(s => ({ ...s, id: remap.get(s.id)! })),
       ...(input.recordedSourceFormat ? {
         sourceTokens: new Map(edits.filter(e => byId.get(e.id)?.type === 'IFCTASKTIME')
@@ -1345,7 +1347,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       },
     });
     const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords, plan.sourceEmptyNotes);
+      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords, emptyNotes);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
@@ -1429,7 +1431,7 @@ export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, n
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached, planningRepairRecords?: readonly number[], emptyNotes?: ReadonlyMap<string, SourceEmptyNotes>): Promise<IfcSource> {
+  detached?: Detached, planningRepairRecords?: readonly number[], emptyNotes?: ReadonlyMap<string, EmptyNotesEntry>): Promise<IfcSource> {
   const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
   const foreignObjectCount = classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
@@ -1456,7 +1458,7 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
   /** De GlobalId die de lezer in de bron voor een weesrij aannam (`assumedRowGuid` op de lezing van de bron). */
   readonly sourceRowGuid: (taskId: string) => string | undefined;
   readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
-  readonly emptyNotes?: ReadonlyMap<string, SourceEmptyNotes>;
+  readonly emptyNotes?: ReadonlyMap<string, EmptyNotesEntry>;
 }
 
 /** Alleen voor proeven: de volledige uitvoercontrole van `prepareIfcWrite` op gegeven uitvoerbytes (ook een gemuteerde
@@ -1910,6 +1912,13 @@ function propValue(args: readonly string[], text: (token: string) => string): st
   return JSON.stringify([typed(args[1]), typed(args[2]), typed(args[3])]);
 }
 
+function sharedOwnPset(ownPsetsOf: ReadonlyMap<string, OwnPset>, owners: readonly number[], name: string): OwnPset | undefined {
+  const own = ownPsetsOf.get(`${owners[0]}|${name}`);
+  if (!own || own.pset.drop || own.rels.length !== 1) return undefined;
+  const related = refList(own.rels[0].args[4]).sort((a, b) => a - b), wanted = [...owners].sort((a, b) => a - b);
+  return related.length === wanted.length && related.every((id, i) => id === wanted[i]) ? own : undefined;
+}
+
 function sameProps(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
   if (a.size !== b.size) return false;
   for (const [k, v] of a) if (b.get(k) !== v) return false;
@@ -2059,15 +2068,15 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
   return out;
 }
 
-function sourceEmptyNotes(index: StepIndex, stepIds: Readonly<Record<string, number>>,
-  carried?: ReadonlyMap<string, SourceEmptyNotes>): ReadonlyMap<string, SourceEmptyNotes> {
+function sourceEmptyNotes(index: StepIndex, isP: (chunk: number) => boolean, stepIds: Readonly<Record<string, number>>,
+  carried?: ReadonlyMap<string, EmptyNotesEntry>): ReadonlyMap<string, EmptyNotesEntry> {
   const tasks = new Map<number, string>();
   for (const seed in stepIds) {
     if (!seed.startsWith('task:')) continue;
     const task = index.chunkOf(String(stepIds[seed]));
     if (task >= 0) tasks.set(task, seed.slice('task:'.length));
   }
-  const out = new Map<string, SourceEmptyNotes>();
+  const out = new Map<string, EmptyNotesEntry>();
   for (const [id, entry] of carried ?? []) if (stepIds[`task:${id}`] !== undefined) out.set(id, entry);
   const found = new Set<string>();
   for (const [task, id] of tasks) {
@@ -2082,34 +2091,41 @@ function sourceEmptyNotes(index: StepIndex, stepIds: Readonly<Record<string, num
         if (index.type(prop) === 'IFCPROPERTYSINGLEVALUE' && index.name(prop) === PROP.TaskNotes.Notes) token ??= emptyListToken(index, prop);
       }
       if (token === undefined) continue;
-      const owners = index.refsAt(rel, 4).flatMap(c => tasks.get(c) ?? []).filter(owner => !found.has(owner));
-      const entry: SourceEmptyNotes = { token, owners };
-      for (const owner of owners) { out.set(owner, entry); found.add(owner); }
+      const related = index.refsAt(rel, 4).map(c => tasks.get(c) ?? Number(index.id(c)));
+      const relation: EmptyNotesRelation = {
+        id: Number(index.id(rel)), guid: index.globalId(rel), pset: Number(index.id(pset)), psetGuid: index.globalId(pset), related,
+      };
+      const owners = related.filter((owner): owner is string => typeof owner === 'string' && !found.has(owner));
+      const rebuilt: EmptyNotesEntry = { token, owners, relation };
+      for (const owner of owners) {
+        out.set(owner, isP(rel) ? rebuilt : { token, owners: [owner], relation });
+        found.add(owner);
+      }
       break;
     }
   }
   return out;
 }
 
-function emptyNotesProblem(expected: ReadonlyMap<string, SourceEmptyNotes>, input: WriteIFCInput, out: StepIndex,
+function emptyNotesProblem(expected: ReadonlyMap<string, EmptyNotesEntry>, input: WriteIFCInput, out: StepIndex,
   stepIds: Readonly<Record<string, number>>): string | undefined {
   const empty = new Set(input.tasks.filter(task => !task.notes?.length).map(task => task.id));
-  for (const [id, entry] of expected) {
-    if (!empty.has(id)) continue;
-    const task = out.chunkOf(String(stepIds[`task:${id}`]));
-    const owners = entry.owners.filter(owner => owner === id || (empty.has(owner) && expected.get(owner) === entry))
-      .map(owner => out.chunkOf(String(stepIds[`task:${owner}`])));
-    let kept = false;
-    for (let k = task < 0 ? 0 : out.inStart(task); task >= 0 && k < out.inEnd(task) && !kept; k++) {
-      const rel = out.inSource(k);
-      if (rel < 0 || out.inArg(k) !== 4 || out.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
-      const pset = out.refAt(rel, 5);
-      if (pset < 0 || out.type(pset) !== 'IFCPROPERTYSET' || out.name(pset) !== PSET.TaskNotes) continue;
-      const related = new Set(out.refsAt(rel, 4));
-      kept = owners.every(owner => related.has(owner)) && out.refsAt(pset, 4).some(prop => out.type(prop) === 'IFCPROPERTYSINGLEVALUE'
-        && out.name(prop) === PROP.TaskNotes.Notes && out.argTokens(prop)?.[2]?.trim() === entry.token);
+  const checked = new Set<number>();
+  for (const [id, { token, relation }] of expected) {
+    if (!empty.has(id) || checked.has(relation.id)) continue;
+    checked.add(relation.id);
+    const want = relation.related.flatMap(owner => typeof owner === 'number' ? [owner]
+      : empty.has(owner) && expected.get(owner)?.relation.id === relation.id ? [stepIds[`task:${owner}`]] : []);
+    const rel = out.chunkOf(String(relation.id)), pset = out.chunkOf(String(relation.pset));
+    const got = rel >= 0 && out.type(rel) === 'IFCRELDEFINESBYPROPERTIES' ? out.refsAt(rel, 4).map(c => (c < 0 ? -1 : Number(out.id(c)))) : [];
+    const kept = rel >= 0 && pset >= 0 && out.type(rel) === 'IFCRELDEFINESBYPROPERTIES' && out.globalId(rel) === relation.guid
+      && out.refAt(rel, 5) === pset && out.type(pset) === 'IFCPROPERTYSET' && out.name(pset) === PSET.TaskNotes
+      && out.globalId(pset) === relation.psetGuid && got.length === want.length && got.every((owner, i) => owner === want[i])
+      && out.refsAt(pset, 4).some(prop => out.type(prop) === 'IFCPROPERTYSINGLEVALUE' && out.name(prop) === PROP.TaskNotes.Notes
+        && out.argTokens(prop)?.[2]?.trim() === token);
+    if (!kept) {
+      return `de lege notitielijst ${token} van taak ${id} staat niet als #${relation.id} (${relation.guid}) met #${relation.pset} en de eigenaren (${want.map(o => `#${o}`).join(',')}) in de uitvoer`;
     }
-    if (!kept) return `de lege notitielijst ${entry.token} van taak ${id} staat niet met haar ${entry.owners.length > 1 ? 'eigenaren' : 'relatie'} in de uitvoer`;
   }
   return undefined;
 }
