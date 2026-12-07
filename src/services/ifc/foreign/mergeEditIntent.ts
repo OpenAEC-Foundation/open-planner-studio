@@ -138,7 +138,8 @@ function retainedProjectIdentity(before: Project, after: Project): boolean {
 
 function projectSettingsIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (before.tasks.length !== after.tasks.length || !sameFields(before, after, planProjectFields)
-    || !retainedProjectIdentity(before.project, after.project)) return undefined;
+    || !retainedProjectIdentity(before.project, after.project)
+    || (before.project.statusDate !== after.project.statusDate && after.tasks.some(task => task.time.actualStart || task.time.actualFinish))) return undefined;
   const project = sameWriteValue(before.project, after.project) ? undefined : after.project;
   const metadata: ProjectMetadata = {};
   let changedMetadata = false;

@@ -397,11 +397,15 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   }
 }
 
-// 1108: alleen de ongewijzigde OPS-writerfixture moet als eigen bron schrijven.
 {
   const src = walled('tests/planning/fixtures/h7-kalender-oude-writer.ifc');
-  await proof('1108', 'oude kalender zonder bewerking', src, 'schrijft');
-  await proof('1108', 'oude kalender hernoemen', src, 'schrijft', d => { d.tasks[0].name = 'Nieuwe naam'; });
+  const record = /^#51=(IFCPROPERTYSINGLEVALUE\('LibraryOrigin',.*\));$/m.exec(src)![1];
+  const carried = (out: string) => {
+    const lines = out.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('LibraryOrigin'"));
+    return lines.length === 1 && lines[0].endsWith(`=${record};`) ? undefined : `LibraryOrigin niet byte-gelijk: ${lines.map(l => l.slice(0, 80)).join(' | ')}`;
+  };
+  await proof('1108', 'oude kalender zonder bewerking', src, 'schrijft', undefined, carried);
+  await proof('1108', 'oude kalender hernoemen: de onleesbare 0.1-JSON in LibraryOrigin gaat byte-gelijk mee', src, 'schrijft', d => { d.tasks[0].name = 'Nieuwe naam'; }, carried);
 }
 
 // ── BLOKKEERT 1: een halve dag (`P0Y0M0.5D`) ──

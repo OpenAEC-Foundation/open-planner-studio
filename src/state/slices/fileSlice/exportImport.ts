@@ -53,10 +53,11 @@ import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, 
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedClaimed, TASK_TYPES_DETAIL_LINE } from '../../taskTypesNotice';
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
-import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
+import { ifcObjectSeed, noticedUnreadableJson } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
 import { setPendingFormatNotice } from '../../uiFields';
 import { applyActivationResults } from '../../documentActivation';
+import { primeSupersededJson } from '../../supersededJson';
 import { bomMark, computeForDocument, encodedOnce, planOnlyQuestionApplies, type IfcOutputCompute } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
@@ -240,6 +241,24 @@ export function importFailureNotice(err: unknown, detail: string): NotifyInput {
     };
   }
   return { severity: 'error', messageKey: importErrorMessageKey(err), detail };
+}
+
+export function unreadableJsonNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const items = results.flatMap(result => noticedUnreadableJson(result.ifcUnreadableJson)).map(entry => entry.label);
+  if (items.length === 0) return undefined;
+  return { severity: 'info', sticky: true, messageKey: 'notifications.ifcUnreadableJson', params: { count: items.length, items: items.join('; ') } };
+}
+
+export function textReadingsNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const items = results.flatMap(result => result.ifcTextReadings ?? []);
+  if (items.length === 0) return undefined;
+  return {
+    severity: 'info', sticky: true, messageKey: 'notifications.ifcTextReadings', params: { count: items.length },
+    detailLines: items.map(({ record, field, standard, literal, boundary }) => ({
+      messageKey: boundary ? 'notifications.ifcTextReadingBoundaryLine' as const : 'notifications.ifcTextReadingLine' as const,
+      params: { record, field, standard, literal },
+    })),
+  };
 }
 
 export function p6xmlImportNotice(results: readonly ImportResult[]): NotifyInput | undefined {
@@ -852,6 +871,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (entry) setSourceScan(entry, sourceScan || null);
         if (conversion) recordMinuteModelTransition(s, conversion);
         applyActivationResults(s, activation);
+        if (!editing) primeSupersededJson(s);
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
@@ -999,6 +1019,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         notifyTaskTypesUnlockedClaimed(get().notify);
       }
 
+      const jsonNotice = unreadableJsonNotice(results);
+      if (jsonNotice) get().notify(jsonNotice);
+      const readingsNotice = textReadingsNotice(results);
+      if (readingsNotice) get().notify(readingsNotice);
       if (results.some(result => result.ifcLegacySchemaLoss)) {
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.ifc2x3PlanningOnly' });
       }
@@ -1469,6 +1493,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         });
         const archiveNotice = withOpenNoticeSticky(withXerArchiveIssueNotice(undefined, [parsed.xerArchiveIssue]));
         if (archiveNotice) get().notify(archiveNotice);
+        const jsonNotice = unreadableJsonNotice([parsed]);
+        if (jsonNotice) get().notify(jsonNotice);
+        const readingsNotice = textReadingsNotice([parsed]);
+        if (readingsNotice) get().notify(readingsNotice);
         return true;
       } catch (err) {
         console.error(`Failed to open example "${name}":`, err);

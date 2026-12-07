@@ -10,6 +10,7 @@ import {
 import type { AppState } from '../appStore';
 import { markDateMutation } from '../scheduleStale';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { markSupersededJson } from '../supersededJson';
 import { emitExtensionEvent, type HostEventName } from '@/services/extensionEvents';
 import type { RecomputedRemainingWork } from '@/engine/work/workRuleApply';
 import { createPendingTextEdits, type PendingTextEdits } from '../pendingTextEdits';
@@ -215,6 +216,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       if (pending) pending.edited = true;
       markDocumentEdited(state);
       if (opts?.stale) markDateMutation(state);
+      markSupersededJson(state);
       runtime.finishUndoable(state);
     },
 

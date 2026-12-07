@@ -1125,6 +1125,10 @@
   white-space: nowrap;
 }
 
+.task-grid-relation-detail {
+  white-space: pre;
+}
+
 .task-grid-relation-icon {
   display: inline-flex;
   align-items: center;
@@ -2462,6 +2466,10 @@ body {
 
 .ops-toast.toast-info {
   background: var(--info);
+}
+
+.ops-toast--still {
+  animation: none;
 }
 
 .ops-toast.toast-error {

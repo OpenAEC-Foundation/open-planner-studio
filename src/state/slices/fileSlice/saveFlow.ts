@@ -42,7 +42,9 @@ import {
 } from '../../ifcxGuard';
 import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
 import { clearKnownTargetFingerprint, clearProjectDirty, setKnownTargetFingerprint } from '../../projectPatch';
-import { applyPreparedSourceStamp, applySaveDestination, type SavedWriteTarget } from '../../savedWriteStamp';
+import {
+  applyCarriedJsonStamp, applyPreparedSourceStamp, applySaveDestination, carriedJsonStamp, preparedSourceStampKeepsSource, type SavedWriteTarget,
+} from '../../savedWriteStamp';
 import {
   changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
@@ -501,15 +503,16 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!destination) return;
       applySaveDestination(target, destination);
     };
+    const sourceStamp = {
+      clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences
+        && savedSource.ifcxReferences === currentSource.ifcxReferences,
+      dropXerSource: destination?.fileFormat === 'ifcx',
+      clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
+      foreignSourceMark: savedSource.foreignSourceMark,
+      prepared,
+    };
     const applyPrepared = (target: SavedWriteTarget) => {
-      applyPreparedSourceStamp(target, {
-        clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences
-          && savedSource.ifcxReferences === currentSource.ifcxReferences,
-        dropXerSource: destination?.fileFormat === 'ifcx',
-        clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
-        foreignSourceMark: savedSource.foreignSourceMark,
-        prepared,
-      });
+      applyPreparedSourceStamp(target, sourceStamp);
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
@@ -518,6 +521,16 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const applyKnownTarget = (target: SavedWriteTarget) => {
       setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
     };
+    const before = get();
+    const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;
+    const carriedStamp = beforeDocument && beforeDocument.ifcUnreadableJson === savedSource.ifcUnreadableJson
+      && (destination?.fileFormat ?? beforeDocument.fileFormat) === 'ifc'
+      ? carriedJsonStamp(savedSource.ifcUnreadableJson, () => buildWriteIFCInput(savedSource, 'merge'),
+        () => !!beforeDocument.ifcSource && preparedSourceStampKeepsSource(sourceStamp))
+      : undefined;
+    const applyCarried = (target: SavedWriteTarget) => {
+      applyCarriedJsonStamp(target, carriedStamp);
+    };
     const savedAt = Date.now();
     set((state) => {
       const revision = currentSource.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? ++ifcxSaveRevision : undefined;
@@ -525,6 +538,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (state.activeDocumentId === documentId) {
         applyDestination(state);
         applyPrepared(state);
+        applyCarried(state);
         applyKnownTarget(state);
         mergeProjectLiteralCalendarIds(state, literalIds);
         if (unchanged) clearProjectDirty(state);
@@ -534,6 +548,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!entry?.payload) return;
       applyDestination(entry.payload);
       applyPrepared(entry.payload);
+      applyCarried(entry.payload);
       applyKnownTarget(entry.payload);
       mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
       if (unchanged) clearDocumentPayloadDirty(state, documentId);

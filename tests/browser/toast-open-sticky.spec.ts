@@ -29,6 +29,8 @@ async function stickyAfterSixSeconds(page: Page): Promise<void> {
   await page.evaluate(() => window.__OPS__!.store.getState().notify({ severity: 'info', messageKey: 'notifications.templateSaved', params: { name: 'klokcontrole' } }));
   const control = page.locator('.ops-toast.toast-info', { hasText: /klokcontrole/ });
   await expect(control).toBeVisible();
+  await expect.poll(() => toast.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+  await expect.poll(() => control.evaluate(element => getComputedStyle(element).animationName)).toBe('toast-in');
   await page.clock.runFor(6_000);
   await expect(control).toHaveCount(0);
   await expect(toast).toBeVisible();

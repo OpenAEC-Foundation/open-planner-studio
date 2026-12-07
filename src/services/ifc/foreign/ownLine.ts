@@ -17,7 +17,6 @@ export interface OwnLine {
   readonly id: number;
   type: string;
   args: string[];
-  literalQuoteArgs?: Set<number>;
   text: string;
   drop: boolean;
 }
@@ -30,14 +29,7 @@ export function parseLine(text: string): OwnLine {
   return { id: Number(m[1]), type: m[2], args: splitStepArgs(m[3]), text, drop: false };
 }
 
-export function setArgs(line: OwnLine, args: string[], literalQuotes = false): void {
-  if (literalQuotes || line.literalQuoteArgs) {
-    for (const [i, arg] of args.entries()) {
-      if (arg === line.args[i]) continue;
-      if (literalQuotes) (line.literalQuoteArgs ??= new Set()).add(i);
-      else line.literalQuoteArgs?.delete(i);
-    }
-  }
+export function setArgs(line: OwnLine, args: string[]): void {
   line.args = args;
   line.text = `#${line.id}=${line.type}(${args.join(',')});`;
 }

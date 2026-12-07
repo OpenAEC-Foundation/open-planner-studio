@@ -1,5 +1,6 @@
 import { indexedIfcSlotText, readIndexedIfcEntity } from '../ifcReader';
 import { PSET } from '../ifcPsets';
+import { stepText } from '../stepLexical';
 import type { WriteIFCInput, writeIfcProjection } from '../ifcWriter';
 import type { IfcSource } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
@@ -62,7 +63,7 @@ export function omitRetainedCalendarProjection(writer: Projection, index: StepIn
       const original = index.argTokens(part), name = index.name(part);
       if (!name || recorded.has(name) || original?.length !== 4 || index.type(part) !== 'IFCPROPERTYSINGLEVALUE'
         || original.some(token => refsOutsideText(token).length > 0)) return undefined;
-      recorded.set(name, propValue(original, token => index.tokenText(part, token)));
+      recorded.set(name, propValue(original, stepText));
     }
     for (const id of props) {
       const emitted = row(id);

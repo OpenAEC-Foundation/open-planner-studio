@@ -9,7 +9,7 @@ import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
 import type { TaskRename } from './mergeEditIntent';
-import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
+import { orderedRewrites, preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 import { restampCopiedPlanning } from './ownedPlanningStamp';
@@ -89,7 +89,7 @@ export function renamePieces(source: IfcSource, index: StepIndex, classification
   const number = numberOfTask(task.id);
   const chunk = index.chunkOf(String(number));
   const own = (piece: number, type: string) => piece >= 0 && classification.classes[piece] === 1
-    && index.type(piece) === type && !index.literalText(piece);
+    && index.type(piece) === type;
   if (!own(chunk, 'IFCTASK') || classification.selection.inD[chunk] !== 1 || !hasOwnOrigin(index, chunk)
     || index.argCount(chunk) !== IFC_TASK_SLOTS.length || source.sourceSlots?.has(number) || !index.globalId(chunk)) return undefined;
   const time = index.refAt(chunk, TASK_SLOT.taskTime);
@@ -125,7 +125,7 @@ export function renamePieces(source: IfcSource, index: StepIndex, classification
 export function clockRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, owner: number,
   writtenAt: Date): VerifiedSlot[] | undefined {
   const own = (piece: number, type: string) => piece >= 0 && classification.classes[piece] === 1
-    && index.type(piece) === type && !index.literalText(piece);
+    && index.type(piece) === type;
   if (!own(owner, 'IFCOWNERHISTORY')) return undefined;
   const pieces: VerifiedSlot[] = [];
   const ownerArgs = index.argTokens(owner);
@@ -156,9 +156,8 @@ function readWrittenPieces(index: StepIndex, bytes: Uint8Array, pieces: readonly
     const piece = pieces[i++];
     const { chunk } = piece;
     if ('whole' in piece) return undefined;
-    const literalQuotes = index.entityLiteralQuotes(chunk);
     const span = bytes.subarray(offset(index.entityStart(chunk)), offset(index.end(chunk)));
-    const shown = readIndexedIfcEntity(decode.decode(span), literalQuotes);
+    const shown = readIndexedIfcEntity(decode.decode(span));
     if (!shown || shown.id !== index.id(chunk) || shown.type !== index.type(chunk)) return undefined;
     const original = index.argTokens(chunk);
     if (!original) return undefined;
@@ -166,7 +165,7 @@ function readWrittenPieces(index: StepIndex, bytes: Uint8Array, pieces: readonly
     let slot = piece;
     for (;;) {
       expected[slot.position] = slot.token;
-      if (slot.value !== undefined && indexedIfcSlotText(shown.args[slot.position], literalQuotes) !== slot.value) return undefined;
+      if (slot.value !== undefined && indexedIfcSlotText(shown.args[slot.position]) !== slot.value) return undefined;
       const next = pieces[i];
       if (!next || next.chunk !== chunk) break;
       if ('whole' in next) return undefined;
@@ -197,7 +196,7 @@ function taskTimeClosure(index: StepIndex, source: Uint8Array, candidate: Uint8A
       if (from >= end || candidate[from++] !== 40 || source[original] !== 40) return undefined;
     }
     const written = candidate.subarray(from, end);
-    if (written.includes(35) && refsOutsideText(decode.decode(written), index.entityLiteralQuotes(chunk)).length) return undefined;
+    if (written.includes(35) && refsOutsideText(decode.decode(written)).length) return undefined;
     changed.add(chunk);
   }
   return changed;
@@ -314,13 +313,13 @@ export function matchesWrittenClock(index: StepIndex, cached: RenameIndex, read:
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
   input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'task-time' | 'relations' | 'calendars' | 'project-settings', verifyIntent: (read: WrittenStepArgs) => boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
-  return completeStepWrite(source, index, cached, input, writeTaskNameRanges(source.bytes, pieces), pieces, checkedAs, verifyIntent);
+  return completeStepWrite(source, index, cached, input, undefined, pieces, checkedAs, verifyIntent);
 }
 
 type StepRewriteKind = 'rename' | 'task-time' | 'relations' | 'calendars' | 'project-settings';
 
 async function completeStepWrite(source: IfcSource, index: StepIndex, cached: RenameIndex, input: WriteIFCInput,
-  bytes: Uint8Array, pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind, verifyIntent: (read: WrittenStepArgs) => boolean):
+  bytes: Uint8Array | undefined, pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind, verifyIntent: (read: WrittenStepArgs) => boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const classification = { classes: source.classes, selection: cached.selection };
   const checked = await checkedStepRewrites(source, index, classification, bytes, input, cached.literalCalendarIds, pieces, checkedAs, verifyIntent, cached);
@@ -343,12 +342,14 @@ export function checkedRename(source: IfcSource, index: StepIndex, classificatio
   return required && checkedStepRewrites(source, index, classification, bytes, input, literalCalendarIds, required, 'rename', () => true);
 }
 
-async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
+async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, candidate: Uint8Array | undefined,
   input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[], checkedAs: StepRewriteKind,
   verifyIntent: (read: WrittenStepArgs) => boolean, cached?: RenameIndex):
   Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
-    || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+    || !(candidate ? preservesTaskNameRanges(source.bytes, candidate, pieces) : orderedRewrites(source.bytes.length, pieces))
+    || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+  const bytes = candidate ?? writeTaskNameRanges(source.bytes, pieces);
   const shifts = new Int32Array(pieces.length + 1);
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
@@ -378,20 +379,19 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     verified.add(part);
     if (!changed.has(part)) return index.argTokens(part);
     const current = checked?.get(part) ?? readIndexedIfcEntity(
-      decode.decode(bytes.subarray(offset(index.entityStart(part)), offset(index.end(part)))), index.entityLiteralQuotes(part));
+      decode.decode(bytes.subarray(offset(index.entityStart(part)), offset(index.end(part)))));
     return current?.id === index.id(part) && current?.type === index.type(part) ? current.args : undefined;
   }) || checkedAs === 'task-time' && [...changed.keys()].some(part => !verified.has(part))) return undefined;
   const checkTarget = referenceTargetCheck(index, source.bytes, {
     id: i => checked?.get(i)?.id ?? index.id(i),
     type: i => checked?.get(i)?.type ?? index.type(i),
-    globalId: i => checked?.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0], index.entityLiteralQuotes(i)) : index.globalId(i),
+    globalId: i => checked?.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0]) : index.globalId(i),
     chunkOf: id => index.chunkOf(id),
     entityStart: i => offset(index.entityStart(i)),
     end: i => offset(index.end(i)),
     outStart: i => index.outStart(i),
     outEnd: i => index.outEnd(i),
     outTarget: k => index.outTarget(k),
-    entityLiteralQuotes: i => index.entityLiteralQuotes(i),
   }, bytes, classification.classes);
   const changedRoots = [...changed.keys()].filter(part => part !== cached?.clockOwner);
   const retained = affectedForeignReferences(index, classification.classes, changedRoots);

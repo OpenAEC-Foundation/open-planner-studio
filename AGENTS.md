@@ -300,7 +300,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   model part V).
   Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
   entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
-  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  print directive is read on its own as before. A failed grammar, a reached recording limit,
   a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
   limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
   (entities equal to the old loop over the corpus and a fuzz). The save-target
@@ -332,7 +332,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **IFC 4.3 is the native format**; there is no JSON project format, except IFCX behind the feature flag `ifcx` (#804
   phase 3, below). New domain data must round-trip through
   `ifcWriter`/`ifcReader`, or it is gone after saving. CSV/MSPDI/P6/`.mpp`/`.xer` are adapters. The file schema is
-  per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Route:
+  per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Text is read with
+  one rule per file (owner decision 5, 2026-12-05; `stepTextCoding`): a file only OPS 0.1 wrote reads literally,
+  as main did (with the flag on, a foreign part found by the scan makes it mixed); OPS 0.2 and other programs read as standard STEP; a mixed file reads as standard STEP and reports
+  every text whose two readings differ (`ifcTextReadings`, core warning `OPS_01_TEXT_AMBIGUOUS`). A file that is not
+  read literally takes its string boundaries from the literal lexing only when that alone is well-formed (a recognized
+  old OPS header counts as well-formed); when no reading gives complete record boundaries, opening refuses
+  (`onduidelijke-tekstgrenzen`) instead of showing part of the schedule. Route:
   `docs/ifc-round-trip.md`; depth in the `tauri-ifc` rule.
 - **IFCX behind the flag `ifcx` (#804 phase 3, F3-4).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
   `classifyIfcx`, profile in `docs/ifcx-profiel.md`) imports nothing from `src/state/` and reaches no store, slice,

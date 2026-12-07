@@ -40,6 +40,11 @@
     "milestoneTitle": "Neuer Meilenstein",
     "relationTitle": "Abhängigkeit hinzufügen",
     "schedule": "Terminplanung",
+    "scheduleMode": "Planungsmodus",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisch",
+    "manualScheduleTitle": "Die ausgewählten Vorgänge manuell planen: Sie behalten ihren aktuellen Anfang und ihr aktuelles Ende.",
+    "autoScheduleTitle": "Die ausgewählten Vorgänge wieder automatisch planen: Beziehungen, Einschränkungen und der Kalender bestimmen ihre Termine.",
     "calculate": "Berechnen",
     "calculateTitle": "CPM ausführen (F5)",
     "zoom": "Zoom",
@@ -496,5 +501,12 @@
     "cut": "Ausschneiden",
     "fullscreen": "Vollbild ein-/ausschalten",
     "bringAllToFront": "Alle nach vorne bringen"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Dateityp",
+      "fileTypeHint": "Einen anderen Dateityp wählen Sie in der Desktop-App unter Datei → Speichern unter.",
+      "schemaForIfcx": "IFCX hat kein IFC-Schema. Dieses Schema gilt, wenn Sie den Terminplan später als IFC speichern."
+    }
   }
 }

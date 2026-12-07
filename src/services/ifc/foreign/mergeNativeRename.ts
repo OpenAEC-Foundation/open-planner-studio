@@ -7,7 +7,7 @@ import { parseIfcClock } from '../ifcClock';
 import { relationRoles } from '../ifcSlotTables';
 import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
 import { RECOVERY_SOURCE_MARKER_ROWS } from '../ifcRecoveryMarker';
-import { stepStringEnd } from '../stepLexical';
+import { stepStringEnd, stepText } from '../stepLexical';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
 import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
@@ -93,7 +93,7 @@ function keepsAuxiliaryGuid(index: StepIndex, part: number): boolean {
     if (!hasOwnOrigin(index, part)) return false;
     if (parentType === 'IFCWORKSCHEDULE') return index.argTokens(part)?.[2] === "'WBS Hoofd'";
     if (parentType !== 'IFCTASK') return false;
-    const name = index.tokenText(parent, index.argTokens(parent)?.[TASK_SLOT.name]);
+    const name = stepText(index.argTokens(parent)?.[TASK_SLOT.name]);
     return !!name && index.argTokens(part)?.[2] === ifcStr('WBS ' + name);
   }
   const pset = index.type(part) === 'IFCPROPERTYSET' ? part : index.refAt(part, 5);
