@@ -124,6 +124,15 @@ import type { AssignmentOrigin } from './assignmentOrigin';
 import { foreignSourceTextCoding } from '../stepTextCoding';
 import { planningRepairChoices } from './planningRepairChoices';
 
+export function stepIdsInWriterText(line: OutLine): number[] | undefined {
+  if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
+  return textIdList(line.args[2], stepText);
+}
+
+export function remapWriterTextIds(ids: readonly number[], remap: (id: number) => number): string {
+  return `IFCTEXT(${ifcJson(ids.map(id => String(remap(id))))})`;
+}
+
 /** Wat de bewaking meldt. Bij `niet-gedragen` staat het verschil erbij (`diff`). */
 interface LossFinding { kind: MergePhase2Kind; chunk: number; detail: string; diff?: LossDiff }
 
@@ -232,6 +241,7 @@ export interface LossCheckInput {
   readonly literalCalendarIds?: ReadonlySet<string>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
+  readonly ownGone?: (chunk: number) => boolean;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -539,7 +549,8 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * schrijft de writer dezelfde properties in dezelfde volgorde. Anders paren ze op de resource (`GUID`), en is een resource
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
-function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true): Pairing {
+function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
+  gone?: (chunk: number) => boolean): Pairing {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -635,24 +646,29 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
     return relGuids.get(guid) === 1;
   };
+  const guidOut = new Set<number>();
   const pairRelations = () => {
+    const rest: [number, string][] = [];
     for (let r = 0; r < n; r++) {
       if (relDone[r] || !index.isEntity(r) || !isP(r) || !cls.inR[r] || fixed.has(sid(r))) continue;
       const key = relKeySource(r);
       if (key === undefined) continue;
       relDone[r] = 1;
       relKeyOf.set(r, key);
-      const candidates = outRels.get(key) ?? [];
-      if (candidates.length === 0) continue;
+      if (!outRels.has(key)) continue;
       // Eén kandidaat met hetzelfde GlobalId: de writer gaf de relatie haar GlobalId terug (`ifcGlobalIds`). Anders de
       // eerste nog vrije; met meer kandidaten (of meer bronrelaties met deze sleutel) is dat niet eenduidig (hieronder).
-      const guid = index.globalId(r);
-      const byGuid = outRelGuids.get(key)?.get(guid) ?? [];
-      if (byGuid.length === 1) { byGuidPair[r] = 1; pair(r, byGuid[0]); continue; }
-      if (guidIsIdentity(r, guid)) continue;
+      const byGuid = outRelGuids.get(key)?.get(index.globalId(r)) ?? [];
+      if (byGuid.length === 1) { byGuidPair[r] = 1; guidOut.add(byGuid[0]); pair(r, byGuid[0]); continue; }
+      rest.push([r, key]);
+    }
+    for (const [r, key] of rest) {
+      const candidates = outRels.get(key)!;
+      if (guidIsIdentity(r, index.globalId(r)) || gone?.(r)) continue;
       let candidate = firstFreeByKey.get(key) ?? 0;
       while (candidate < candidates.length && usedOut.has(candidates[candidate])) candidate++;
       firstFreeByKey.set(key, candidate);
+      if (candidate >= candidates.length && index.type(r) === 'IFCRELASSIGNSTOPROCESS' && candidates.every(c => guidOut.has(c))) continue;
       pair(r, candidates[candidate] ?? candidates[0]);
     }
   };
@@ -812,7 +828,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact);
+  const paired = pairOutput(input, lines, exact, input.ownGone);
   unstableLists(input, p0, paired);
   return paired;
 }
@@ -854,10 +870,8 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
     const args = line.args.map(token => replaceRefsOutsideText(token, id => (ids.has(id) ? `#${ids.get(id)}` : undefined)));
     if (guids.has(line.id)) args[0] = guids.get(line.id)!;
     // Deze bestaande native property bewaart STEP-ids als JSON-tekst, niet als #verwijzingen.
-    if (line.type === 'IFCPROPERTYSINGLEVALUE' && ID_LIST_PROPS.has(stepText(line.args[0]))) {
-      const list = textIdList(line.args[2], stepText);
-      if (list) args[2] = `IFCTEXT(${ifcJson(list.map(id => String(remap(id))))})`;
-    }
+    const list = stepIdsInWriterText(line);
+    if (list) args[2] = remapWriterTextIds(list, remap);
     const id = remap(line.id);
     if (id === line.id && args.every((arg, k) => arg === line.args[k])) return line;
     changed = true;

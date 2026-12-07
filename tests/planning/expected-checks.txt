@@ -202,6 +202,7 @@ check-ifc-foreign-groot.ts los
 check-ifc-foreign-herleestoets.ts matrix
 check-ifc-foreign-historie-matrix.ts los
 check-ifc-foreign-hulp-identiteit.ts matrix
+check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-klok.ts matrix
 check-ifc-foreign-merge-telling.ts los
 check-ifc-foreign-ongebruikte-sleutels.ts matrix
@@ -452,6 +453,7 @@ check-resource-load-reasons.ts matrix
 check-resource-load-reuse.ts matrix
 check-resource-load-splits.ts matrix
 check-resource-type-view.ts matrix
+check-resource-volgorde-breed.ts los
 check-resource-volgorde.ts matrix
 check-restduur-dagdelen.ts matrix
 check-resttempo.ts matrix
