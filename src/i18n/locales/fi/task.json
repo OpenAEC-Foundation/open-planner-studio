@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Valitse ensin rajoitetyyppi ennen rajoitteen päivämäärän syöttämistä.",
       "constraintHardUnavailable": "Kova rajoite vaatii rajoitetyypin, jossa on päivämäärä.",
       "hammockUnavailable": "Tämä tehtävä ei voi olla riippumattotehtävä.",
+      "manualSchedulingSummary": "Yhteenvetotehtävä seuraa alitehtäviään eikä sitä voi ajoittaa manuaalisesti. Aseta alla olevat tehtävät manuaalisesti ajoitetuiksi.",
+      "manualSchedulingHammock": "Riippumatto seuraa riippuvuuksiaan eikä sitä voi ajoittaa manuaalisesti.",
       "activityCode": "Valitse arvo tästä tehtäväkoodista.",
       "activityCodeAmbiguous": "Tämä tehtäväkoodin arvo esiintyy useammin kuin kerran. Valitse se listasta.",
       "activityCodeTypeNotFound": "Tämä tehtäväkoodi ei ole enää olemassa.",
@@ -269,6 +271,12 @@
       "pin": "Kiinnitä",
       "unpin": "Irrota",
       "autoFit": "Sovita automaattisesti",
+      "sortColumn": "Lajittele {{column}} mukaan (Shift+napsautus lisää tason)",
+      "sortAscending": "Lajittele nousevasti",
+      "sortDescending": "Lajittele laskevasti",
+      "clearSort": "Poista lajittelu tästä sarakkeesta",
+      "sortRankAscending": "Lajittelutaso {{level}}, nouseva",
+      "sortRankDescending": "Lajittelutaso {{level}}, laskeva",
       "search": "Hae",
       "searchResults": "Hakutulokset",
       "noResults": "Ei tuloksia"
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Suunniteltu ankkuripäivä — laskettu alkamispäivä seuraa aikataulun logiikkaa.",
     "duration": "Kesto (päivinä)",
     "constraint": "Rajoite",
+    "summaryConstraintWarning": "Yhteenvetotehtävän rajoitteita ja tavoitepäiviä ei oteta huomioon laskennassa. Tarkista vaiheen päivämäärät ja aikataulu manuaalisesti.",
     "constraintDate": "Rajoitteen päivämäärä",
     "hardPin": "Pakollinen (kiinnityslogiikka)",
     "hardPinTip": "Vain MSO/MFO — kiinnittää päivän kiinteästi ja ohittaa riippuvuuslogiikan (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Ensisijainen ja toissijainen rajoite eivät saa rajata samaa puolta."
     },
     "hammock": "Riippumatto (johdettu kesto)",
+    "manuallyScheduled": "Manuaalisesti ajoitettu",
+    "manuallyScheduledHint": "Alku ja loppu pysyvät paikallaan: riippuvuudet, rajoitteet ja kalenteri eivät siirrä tätä tehtävää. Seuraajat laskevat silti näistä päivämääristä.",
     "hammockDerivedHint": "Johdettu kesto — väli alkua ohjaavan ja loppua ohjaavan riippuvuuden välillä (vain luku).",
     "startDriver": "Alkua ohjaava riippuvuus",
     "finishDriver": "Loppua ohjaava riippuvuus",
@@ -551,6 +562,13 @@
       "leveling": "tasaaminen",
       "unitDays": "työpäivää",
       "unitHours": "tuntia"
+    },
+    "elementLinks": {
+      "linked_one": "Linkitetty {{count}} rakennusosaan",
+      "linked_other": "Linkitetty {{count}} rakennusosaan",
+      "notFound_one": "{{count}} niistä ei löytynyt tästä tiedostosta",
+      "notFound_other": "{{count}} niistä ei löytynyt tästä tiedostosta",
+      "unchecked": "Rakennusosien linkkejä ei ole tarkistettu."
     }
   },
   "relations": {
@@ -756,5 +774,16 @@
     "successor": "Seuraaja siellä",
     "predecessor": "Edeltäjä siellä",
     "anchor": "käyttää päivämäärää {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Toteutunut alkamispäivä, syötetty edistymisenä",
+    "actualFinish": "Toteutunut valmistumispäivä, syötetty edistymisenä",
+    "constraint": "Rajoite tällä päivämäärällä: {{type}}, {{date}}",
+    "legend": "A = todellinen päivämäärä · * = rajoite"
+  },
+  "barDates": {
+    "range": "{{start}} – {{finish}}",
+    "from": "alkaen {{start}}",
+    "until": "{{finish}} asti"
   }
 }

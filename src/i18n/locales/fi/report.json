@@ -196,7 +196,16 @@
       "includeCompleted": "Sisällytä valmiit tehtävät",
       "wbsLevel": "Taso:",
       "wbsLevelAll": "Koko WBS",
-      "includeActivities": "Näytä tehtävät"
+      "includeActivities": "Näytä tehtävät",
+      "taskSource": "Tehtävät:",
+      "taskSourceAll": "Kaikki tehtävät",
+      "taskSourceView": "Näkymän mukaan",
+      "taskSourceViewText": "Nykyisen Gantt-kaavion suodattimella.",
+      "taskSourceLayout": "Asettelu: {{name}}",
+      "taskSourceLayoutUnresolved": "Asettelu (ei vielä luettu)",
+      "weighting": "Painotus:",
+      "weighting_workDays": "Työpäivät",
+      "weighting_cost": "Kustannukset"
     },
     "periodPresets": {
       "nextWeek": "Seuraava viikko",
@@ -395,9 +404,13 @@
     },
     "progressCurve": {
       "title": "Edistymiskäyrä",
+      "costSubtitle": "Kustannuspainotettu",
       "kpiComplete": "Valmis",
       "kpiPlanned_baseline": "suunniteltu {{value}}",
       "kpiPlanned_current": "suunniteltu {{value}} (nykyinen aikataulu)",
+      "kpiEarnedCost": "Ansaitut kustannukset (arvio)",
+      "kpiCostDetail": "suunniteltu {{planned}}",
+      "totalCost": "Kokonaiskustannukset",
       "kpiLate": "Myöhässä",
       "kpiLateCritical": "joista kriittisiä: {{value}}",
       "kpiNegativeFloat": "Negatiivinen pelivara",
@@ -411,15 +424,38 @@
       "noMilestone": "ei avointa välitavoitetta",
       "chartLabel": "S-käyrä kumulatiivisesta edistymisestä",
       "seriesPlanned": "Suunniteltu (perustaso)",
+      "seriesPlannedEstimate": "Suunniteltu (perustaso, arvio)",
       "seriesActual": "Todellinen",
+      "seriesActualEstimate": "Todellinen (arvio)",
       "seriesEarly": "Varhaiset päivät",
       "band": "Tavoitevyöhyke: varhaiset ja myöhäiset päivämäärät",
+      "bandCredits": "Tavoitekaista: kustannukset aikaisimmilla ja myöhäisillä päivämäärillä",
       "actualFootnote": "Todellinen käyrä on arvio: jokaisen tehtävän osalta lineaarisesti toteutuneesta alkamispäivästä nykyiseen valmiusasteeseen.",
+      "costActualFootnote": "Todellinen on arvio syötetystä prosenttia valmiina -arvosta: tehtävittäin se osa kustannuksista, joka vastaa kyseistä valmiusastetta, jaettuna ajalle niin kuin työ on kirjattu, toteutuneesta alkamispäivästä raportointipäivään tai toteutuneeseen valmistumispäivään.",
+      "costFootnote": "100 % = nykyiset kokonaiskustannukset ({{total}}).",
+      "costBaselineSavedFootnote": "Suunniteltu seuraa perustason tallennettua kustannusten jakautumista; myöhemmät muutokset aikataulussa eivät muuta tätä viivaa.",
+      "costBaselineEstimateFootnote": "Suunniteltu on arvio: tämä perustaso ei tallenna kustannusten jakautumista (vanhempi tai tuotu perustaso). Tehtävittäin nykyiset kustannukset jaetaan tasaisesti tallennetun alkamispäivän ja loppupäivän väliseen työaikaan. Tallenna perustaso uudelleen, jotta saat tarkan viivan.",
+      "creditBandFootnote": "Tässä projektissa on hyvityksiä. Tavoitekaista näyttää silloin kaksi kustannusskenaariota: kaikki tehtävät aikaisimmilla päivämäärillään ja kaikki tehtävät myöhäisillä päivämäärillään. Aikataulu ilman viivästystä voi jäädä tämän ulkopuolelle, esimerkiksi kun hyvitys tulee aikaisin ja työ myöhään. Todellinen kaistan alapuolella ei siis välttämättä tarkoita viivästystä.",
       "emptyChart": "Ei tehtäviä, joilla on kesto: käyrää ei voi piirtää.",
+      "noCostChart": "Tässä projektissa ei ole kustannuksia: kustannuskäyrää ei voi piirtää.",
+      "costNotPositiveChart": "Kustannukset laskevat yhteen nollaan tai alle: kustannuskäyrää ei voi piirtää.",
+      "costNearZeroChart": "Kustannukset laskevat yhteen lähes nollaan: liian lähellä nollaa kustannuskäyrän piirtämiseen.",
       "noBaselineNote": "Ei aktiivista perustasoa: suunniteltua käyrää ei ole. Suunniteltu tulee nykyisestä aikataulusta.",
       "noProgressNote": "Edistymistä ei ole vielä syötetty: todellinen käyrä on 0 %.",
+      "noCostNote": "Tässä projektissa ei ole kustannuksia. Anna resursseille normaalihinta tunnilta tai liitä kustannusresurssi summalla, tai valitse Painotus: Työpäivät.",
+      "costNotPositiveNote": "Tämän projektin kustannukset laskevat yhteen summaan {{total}}: negatiiviset normaalihinnat (hyvitykset) kumoavat positiiviset kustannukset kokonaan tai ylittävät ne. Silloin ei ole käyttökelpoista 100 %:a eikä siis kustannuskäyrää. Valitse Painotus: Työpäivät tai tarkista negatiiviset normaalihinnat.",
+      "costNearZeroNote": "Tämän projektin kustannukset laskevat yhteen summaan {{total}}: negatiiviset normaalihinnat (hyvitykset) kumoavat positiiviset kustannukset lähes kokonaan. Tuo summa on liian lähellä nollaa kustannuskäyrän piirtämiseen. Valitse Painotus: Työpäivät tai tarkista negatiiviset normaalihinnat.",
+      "noCostKpi": "ei kustannuksia",
+      "costNotPositiveKpi": "kustannukset ≤ 0",
+      "costNearZeroKpi": "kustannukset liian lähellä nollaa",
       "riskHeading": "Riskitehtävät: myöhässä tai negatiivinen pelivara",
       "riskEmpty": "Ei myöhässä olevia tehtäviä eikä negatiivista pelivaraa."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} / {{total}} tehtävää, suodatettu näkymän mukaan.",
+      "noteLayout": "{{shown}} / {{total}} tehtävää, suodatettu asettelulla ‘{{name}}’.",
+      "held_loading": "Tämän raportin asettelua luetaan vielä. Raportti ja PDF seuraavat, kun suodatin on tiedossa.",
+      "held_unreadable": "Asetteluja ei voitu lukea, joten tämän raportin suodatin on tuntematon. Valitse ”Tehtävät”-kohdassa ”Kaikki tehtävät” tai muu lähde, tai avaa raportti myöhemmin uudelleen."
     }
   },
   "reportFontFamily": {
@@ -534,7 +570,7 @@
       "onBars": "Palkkien päällä",
       "names": "Tehtävien nimet palkkien vieressä",
       "dates": "Päivämäärät palkkien vieressä",
-      "datesSub": "Alkupäivä palkin vasemmalla puolella, loppupäivä oikealla puolella",
+      "datesSub": "Yksi tunniste per palkki: nimi | alku – loppu, palkin sisällä jos mahtuu, muuten sen jälkeen",
       "completion": "Edistyminen palkissa",
       "completionSub": "Valmis osa näkyy palkissa tummana",
       "criticalSub": "Kriittiset riippuvuusviivat näkyvät punaisina, ja kriittinen polku on selitteessä. Palkkien värin valitset kohdassa Palkkien värit.",
@@ -676,6 +712,23 @@
       "postscriptOutlines": "PostScript-ääriviivat (.otf); PDF-vienti ei vielä tue niitä",
       "noRegular": "vain kursiivi, ei tavallista tyyliä",
       "unreadable": "ei luettavaa kirjasintiedostoa"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA arkkitehtuuri (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} tuumaa"
     }
   }
 }

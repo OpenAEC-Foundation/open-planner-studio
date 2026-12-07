@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "请先设置约束类型，再输入约束日期。",
       "constraintHardUnavailable": "硬约束需要带日期的约束类型。",
       "hammockUnavailable": "此任务不能成为吊床任务。",
+      "manualSchedulingSummary": "摘要任务会跟随其子任务，不能手动计划。请将其下方的任务设为手动。",
+      "manualSchedulingHammock": "吊床任务会跟随其关系，不能手动计划。",
       "activityCode": "请从此活动代码中选择一个值。",
       "activityCodeAmbiguous": "此活动代码值出现多次。请从列表中选择。",
       "activityCodeTypeNotFound": "此活动代码已不存在。",
@@ -269,6 +271,12 @@
       "pin": "固定",
       "unpin": "取消固定",
       "autoFit": "自动调整",
+      "sortColumn": "按 {{column}} 排序（Shift+点击可添加一个级别）",
+      "sortAscending": "升序排序",
+      "sortDescending": "降序排序",
+      "clearSort": "清除此列的排序",
+      "sortRankAscending": "排序级别 {{level}}，升序",
+      "sortRankDescending": "排序级别 {{level}}，降序",
       "search": "搜索",
       "searchResults": "搜索结果",
       "noResults": "无结果"
@@ -409,6 +417,7 @@
     "scheduleStartHint": "计划锚定日期 — 计算得出的开始日期由排程逻辑决定。",
     "duration": "工期（天）",
     "constraint": "限制",
+    "summaryConstraintWarning": "摘要任务上的约束和截止日期不计入计算。请手动检查阶段日期和计划。",
     "constraintDate": "限制日期",
     "hardPin": "强制（钉住逻辑）",
     "hardPinTip": "仅适用于 MSO/MFO — 强制固定日期并覆盖关系逻辑（P6 Mandatory）。",
@@ -424,6 +433,8 @@
       "secondary-same-side": "主要限制和次要约束不能约束同一侧。"
     },
     "hammock": "Hammock（派生工期）",
+    "manuallyScheduled": "手动计划",
+    "manuallyScheduledHint": "开始和完成日期保持不变：关系、约束和日历不会移动此任务。后续任务仍会按其日期计算。",
     "hammockDerivedHint": "派生工期 — 开始驱动和结束驱动之间的跨度（只读）。",
     "startDriver": "开始驱动",
     "finishDriver": "结束驱动",
@@ -541,6 +552,11 @@
       "leveling": "资源平衡",
       "unitDays": "工作日",
       "unitHours": "小时"
+    },
+    "elementLinks": {
+      "linked_other": "已链接到 {{count}} 个建筑构件",
+      "notFound_other": "其中 {{count}} 个在此文件中未找到",
+      "unchecked": "构件链接未经检查。"
     }
   },
   "relations": {
@@ -733,5 +749,16 @@
     "successor": "对方的后续任务",
     "predecessor": "对方的前置任务",
     "anchor": "使用 {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "实际开始日期，以进度形式输入",
+    "actualFinish": "实际完成日期，以进度形式输入",
+    "constraint": "此日期上的约束：{{type}}，{{date}}",
+    "legend": "A = 实际日期 · * = 约束"
+  },
+  "barDates": {
+    "range": "{{start}} 至 {{finish}}",
+    "from": "自 {{start}}",
+    "until": "至 {{finish}}"
   }
 }
