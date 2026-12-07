@@ -234,28 +234,10 @@ export function useGanttViewportCoordinator(
   useEffect(() => {
     const current = latest.current;
     if (!current.view.pendingFit) return;
-    const container = primaryContainerRef.current;
-    if (!container) return;
-    if (current.tasks.length === 0) {
-      current.clearPendingFit();
-      return;
-    }
-    const rect = container.getBoundingClientRect();
-    const fit = computeFitToProject(
-      current.tasks,
-      rect.width,
-      current.enableQuarterHourZoom,
-
-      dayDistance,
-      current.baselineReach?.earliest ?? null,
-    );
+    if (!primaryContainerRef.current) return;
     current.clearPendingFit();
-    if (!fit) return;
-    registerBoundsForZoom(fit.zoom);
-    current.setZoom(fit.zoom);
-    current.setViewStartDate(fit.viewStartDate);
-    current.setScroll(fit.scrollX, 0);
-  }, [input.view.pendingFit, input.tasks, input.enableQuarterHourZoom, input.clearPendingFit, input.setZoom, input.setViewStartDate, input.setScroll, dayDistance, registerBoundsForZoom]);
+    fitToProject();
+  }, [input.view.pendingFit, input.tasks, input.enableQuarterHourZoom, fitToProject]);
 
   useEffect(() => {
     const current = latest.current;

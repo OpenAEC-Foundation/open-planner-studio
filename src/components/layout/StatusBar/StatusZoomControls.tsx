@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { COMMANDS } from '@/state/commands';
-import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
+import { isGanttShown } from '@/state/ganttVisibility';
 import { Icon, type IconId } from '@/components/icons';
 
 type ZoomControl = 'out' | 'in' | 'fit';
 
 export function StatusZoomButton({ control }: { control: ZoomControl }) {
   const { t } = useTranslation('menu');
-  const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
+  const ganttVisible = useAppStore(s => isGanttShown(s.ui));
   const spec: Record<ZoomControl, { icon: IconId; label: string; title: string; run: () => void }> = {
     out: {
       icon: 'view.zoom-out', label: t('commands.zoomOut'), title: t('ribbon.zoomOutTitle'),

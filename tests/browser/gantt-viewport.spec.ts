@@ -160,6 +160,10 @@ test('Gantt viewport: Ctrl+0 past de hele projectspan en reset Y', async ({ page
   for (const control of ['out', 'in', 'fit'] as const) await expect(statusZoom(control)).toBeDisabled();
   await page.locator('[data-ops-ribbon-tab="start"]').click();
   for (const control of ['out', 'in', 'fit'] as const) await expect(statusZoom(control)).toBeEnabled();
+  await page.locator('[data-tour-anchor="ribbon-tab:file"]').click();
+  for (const control of ['out', 'in', 'fit'] as const) await expect(statusZoom(control)).toBeDisabled();
+  await page.locator('[data-ops-backstage-back]').click();
+  for (const control of ['out', 'in', 'fit'] as const) await expect(statusZoom(control)).toBeEnabled();
 });
 
 test('Gantt viewport: inzoomen tegen de rechtergrens houdt het punt onder de cursor vast', async ({ page, ops: _ops }) => {
