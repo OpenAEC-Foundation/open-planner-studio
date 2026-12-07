@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { classify } from '@/services/ifc/foreign/classify';
-import { assignmentBindingProblems, bestSplit, departuresOf } from '@/services/ifc/foreign/departures';
+import { assignmentBindingProblems } from '@/services/ifc/foreign/departures';
 import { checkMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import type { AppState } from '@/state/appStoreFactory';
@@ -747,6 +747,36 @@ const CARPENTERS_TWICE = roofWith([156, 9003, 9008], [R9001_TWICE, QUANTITY,
   "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);",
   "#9008=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#2',$,IFCTEXT('0.25|UNIFORM'),$);"]);
 const ROOF = 'Install roof structure';
+const TRAILING_PLASTERERS = "#9005=IFCRELASSIGNSTOPROCESS('0Rv1622TrailingPlaster',#6,$,$,(#112),$,#65,$);";
+const OWN_KEPT_OWN_OWN = roofWith([156, 9003, 9010, 9011], [R9001, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS, TRAILING_PLASTERERS,
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9011=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#3',$,IFCTEXT('3|UNIFORM'),$);"]);
+const OWN_KEPT_THREE_OWN = roofWith([156, 9003, 9010, 9011, 9013], [R9001, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#1',$,IFCTEXT('0.5|UNIFORM'),$);", TRAILING_TILERS, TRAILING_PLASTERERS,
+  "#9012=IFCRELASSIGNSTOPROCESS('0Rv1622TrailingBrickla',#6,$,$,(#110),$,#65,$);",
+  "#9010=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#2',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9011=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#3',$,IFCTEXT('3|UNIFORM'),$);",
+  "#9013=IFCPROPERTYSINGLEVALUE('34SuBObt1dKPNSent0osWG#4',$,IFCTEXT('1.5|UNIFORM'),$);"]);
+const OWN_GROUPS_TWO_TASKS = epmWith([
+  [ROOF_SET, "#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(#156,#9040,#9041,#9003,#9042));"],
+  [ROOF_146, `${ROOF_146}\n#9030=IFCRELASSIGNSTOPROCESS('0Rv1622BlockTilers0001',#6,$,$,(#113),$,#65,$);\n#9031=IFCRELASSIGNSTOPROCESS('0Rv1622BlockPlaster001',#6,$,$,(#112),$,#65,$);`],
+  ["#150=IFCRELASSIGNSTOPROCESS('0w6XCAzuS7w$xlYl_2Jydq',#6,$,$,(#113),$,#75,$);",
+    "#150=IFCRELASSIGNSTOPROCESS('0w6XCAzuS7w$xlYl_2Jydq',#6,$,$,(#113),$,#75,$);\n#9032=IFCRELASSIGNSTOPROCESS('0Rv1622TilingPainter01',#6,$,$,(#114),$,#75,$);"],
+  ["#169=IFCPROPERTYSET('2z0RMrhtKBv0FIXjwr_dlD',#6,'OPS_Assignments',$,(#168));", "#169=IFCPROPERTYSET('2z0RMrhtKBv0FIXjwr_dlD',#6,'OPS_Assignments',$,(#168,#9043,#9044,#9045,#9046));"],
+], [], [R9001, QUANTITY,
+  "#9003=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#3',$,IFCTEXT('0.5|UNIFORM'),$);",
+  "#9004=IFCRELASSIGNSTOPROCESS('0Rv1620TrailingTiler01',#6,$,$,(#110),$,#65,$);",
+  "#9033=IFCRELASSIGNSTOPROCESS('0Rv1622TilingMixed0001',#6,$,$,(#112,#354),$,#75,$);",
+  "#9034=IFCRELASSIGNSTOPROCESS('0Rv1622TilingTrailBri1',#6,$,$,(#110),$,#75,$);",
+  "#9035=IFCRELASSIGNSTOPROCESS('0Rv1622TilingTrailCar1',#6,$,$,(#111),$,#75,$);",
+  "#9040=IFCPROPERTYSINGLEVALUE('3MF88qqAQonUM32TrGFdCU#1',$,IFCTEXT('4|UNIFORM'),$);",
+  "#9041=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#2',$,IFCTEXT('3|UNIFORM'),$);",
+  "#9042=IFCPROPERTYSINGLEVALUE('34SuBObt1dKPNSent0osWG#4',$,IFCTEXT('1.5|UNIFORM'),$);",
+  "#9043=IFCPROPERTYSINGLEVALUE('2qrZTe4qTtIvHW8Ux39K7x#1',$,IFCTEXT('3|UNIFORM'),$);",
+  "#9044=IFCPROPERTYSINGLEVALUE('1Fx9PuEx1ka1W$mXmmN9s0#2',$,IFCTEXT('0.5|UNIFORM'),$);",
+  "#9045=IFCPROPERTYSINGLEVALUE('34SuBObt1dKPNSent0osWG#3',$,IFCTEXT('1.5|UNIFORM'),$);",
+  "#9046=IFCPROPERTYSINGLEVALUE('1XVcwxvomwVx$qDRoCxjQu#4',$,IFCTEXT('2.5|UNIFORM'),$);"]);
 
 function roofRelations(bytes: Uint8Array): string[] {
   return [...new TextDecoder().decode(bytes).matchAll(/^#(\d+)=IFCRELASSIGNSTOPROCESS\('([^']*)',#\d+,\$,\$,\(([^)]*)\),\$,#65,([^,;]*)\);$/gm)]
@@ -908,69 +938,59 @@ const R1 = `${VOLG}, ronde 1 van de bevindingen`;
   }
 }
 
-function scansOfLargeLists<T>(run: () => T): { result: T; scans: number } {
-  const methods = ['filter', 'find', 'findIndex', 'indexOf', 'includes', 'some', 'every', 'map', 'forEach', 'reduce', 'slice', 'flatMap'] as const;
-  const originals = methods.map(m => Array.prototype[m]);
-  let scans = 0;
-  methods.forEach((m, i) => {
-    const original = originals[i] as (...args: unknown[]) => unknown;
-    Object.defineProperty(Array.prototype, m, {
-      configurable: true, writable: true,
-      value(this: unknown[], ...args: unknown[]) { if (this.length >= 1000) scans++; return original.apply(this, args); },
-    });
-  });
-  try {
-    return { result: run(), scans };
-  } finally {
-    methods.forEach((m, i) => Object.defineProperty(Array.prototype, m, { configurable: true, writable: true, value: originals[i] }));
+const R2 = `${VOLG}, ronde 2 van de bevindingen`;
+
+{
+  const label = `${R2}, punt 1, eigen-plus-model.ifc met op het dak eigen #146 (Carpenters), bewaard #9001, en direct na elkaar eigen #9004 (Tilers) en eigen #9005 (Plasterers)`;
+  const relations = roofRelations(OWN_KEPT_OWN_OWN);
+  const changes: { name: string; edit: (s: AppState) => void; relations: string[] }[] = [
+    { name: 'Bricklayers erbij', edit: (s) => { s.assignResource(taskId(s, ROOF), resourceId(s, 'Bricklayers'), 1); },
+      relations: [relations[0], relations[1], relations[2], relations[3].replace('(#112)', '(#112,#110)')] },
+    { name: 'Tilers gewist', edit: (s) => { s.unassignResource(assignmentOf(s, ROOF, 'Tilers').id); },
+      relations: [relations[0], relations[1], relations[3]] },
+    { name: 'Plasterers gewist en Bricklayers erbij', edit: (s) => { s.unassignResource(assignmentOf(s, ROOF, 'Plasterers').id); s.assignResource(taskId(s, ROOF), resourceId(s, 'Bricklayers'), 1); },
+      relations: [relations[0], relations[1], relations[2].replace('(#113)', '(#113,#110)')] },
+    { name: 'Tilers naar Set up site en terug, zodat Plasterers vóór Tilers komt', edit: (s) => {
+      const tilers = assignmentOf(s, ROOF, 'Tilers').id;
+      s.moveAssignment(tilers, taskId(s, 'Set up site'));
+      s.moveAssignment(tilers, taskId(s, ROOF));
+    }, relations: [relations[0], relations[1], relations[2].replace('(#113)', '(#112,#113)')] },
+  ];
+  for (const change of changes) {
+    const at = `${label}: ${change.name}`;
+    const o = await openForeign(OWN_KEPT_OWN_OWN);
+    const edited: Domain = await storeEdit(cloneDomain(o), change.edit);
+    const result = await tryMerge(edited, o.ifcSource!);
+    eq(`${at}: geschreven`, result.ok ? 'geschreven' : result.error.cases.map(c => `${c.kind}: ${c.detail}`), 'geschreven');
+    if (!result.ok) continue;
+    eq(`${at}: elke eigen relatie die nog toewijzingen heeft, houdt haar GlobalId, haar plek en haar leden`, roofRelations(result.bytes), change.relations);
+    eq(`${at}: #9001 blijft bytegelijk`, lineIn(new TextDecoder().decode(result.bytes), 9001), R9001);
+    eq(`${at}: na heropenen dezelfde toewijzingen in dezelfde volgorde`, unitsOf(await openForeign(result.bytes), ROOF), unitsOf(edited, ROOF));
   }
 }
 
-{
-  const label = `${R1}, punten 4 en 5, één taak met 8000 verschillende resources in één gemengde relatie met een wand`;
-  const N = 8000;
-  const context = await freshStore();
-  const s = () => context.store.getState();
-  const task = s().addTask({ name: 'T' });
-  const first = s().addResource({ name: 'R0', ...LABOR });
-  s().assignResource(task, first, 1);
-  const template = s().resources.find(r => r.id === first)!;
-  context.store.setState((st) => {
-    const t = st.tasks.find(x => x.id === task)!;
-    for (let i = 1; i < N; i++) {
-      st.resources.push({ ...structuredClone(template), id: `res-breed-${i}`, name: `R${i}` });
-      st.assignments.push({ id: `asgn-breed-${i}`, taskId: task, resourceId: `res-breed-${i}`, unitsPerDay: 1 });
-      t.resourceIds.push(`res-breed-${i}`);
-    }
-  });
-  const { buildWriteIFCInput } = await loadStore();
-  let text = writeIFC(buildWriteIFCInput(s(), 'merge'));
-  const relation = text.match(/^#(\d+)=IFCRELASSIGNSTOPROCESS\('[^']*',(#\d+),\$,\$,\(([^)]*)\)/m)!;
-  text = text.replace(relation[0], relation[0].replace(`(${relation[3]})`, `(${relation[3]},#999001)`))
-    .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => `#999001=IFCWALL('2BreedWandBreedWand0001',${relation[2]},'Wand',$,$,$,$,$,$);\nENDSEC;${tail}`);
-  const o = await openForeign(new TextEncoder().encode(text));
-  const source = o.ifcSource!, index = scanForeignStep(source.bytes), cls = classify(index);
-  const chunk = index.chunkOf(Number(relation[1]));
-  eq(`${label}: de relatie is gemengd en blijft bewaard`, [o.assignments.length, cls.classes[chunk] !== 1], [N, true]);
-  const planning = { stepIds: source.stepIds, before: source.opened!, after: { ...source.opened! } };
-  const departure = departuresOf(index, cls, planning)(chunk);
-  eq(`${label}: bij een ongewijzigde lijst blijft elke resource in de relatie`, 'leave' in departure ? departure.leave.size : departure.unknown, 0);
-  const owners = Array.from({ length: N }, (_, k) => ({ j: 0, k }));
-  const counted = (list: readonly ({ j: number; k: number } | undefined)[]) => {
-    let reads = 0;
-    const proxy = new Proxy(list, { get(target, key, receiver) { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key, receiver); } });
-    const split = bestSplit(proxy, j => j);
-    return { split, reads };
-  };
-  const ordered = counted(owners);
-  eq(`${label}, punt 4: de plaatsing van een lijst die past leest elke rij hoogstens een paar keer`,
-    { a: ordered.split.a, b: ordered.split.b, binnen: ordered.reads <= 4 * N }, { a: N, b: N, binnen: true });
-  const broken = counted([...owners.slice(0, N / 2), undefined, ...owners.slice(N / 2).map(o => ({ j: 1, k: o.k }))]);
-  eq(`${label}, punt 4: met één nieuwe rij in het midden ook, en alleen die rij gaat naar de eigen relatie`,
-    { a: broken.split.a, b: broken.split.b, binnen: broken.reads <= 8 * N }, { a: N / 2, b: N / 2 + 1, binnen: true });
-  const bindings = scansOfLargeLists(() => assignmentBindingProblems(index, cls, index, planning));
-  eq(`${label}, punt 5: de bindingscontrole vindt niets en doorloopt de lijst van de taak niet per lid opnieuw`,
-    { problems: bindings.result, scans: bindings.scans <= 10 }, { problems: [], scans: true });
+function survivingRelations(bytes: Uint8Array, rows: View): string[] {
+  const text = new TextDecoder().decode(bytes);
+  const nameOf = (id: string) => text.match(new RegExp(`^#${id}=IFC\\w+\\('[^']*',[^,]*,'((?:[^']|'')*)'`, 'm'))?.[1];
+  const ids = new Map<string, string[]>();
+  for (const a of rows.assignments) {
+    const key = `${rows.tasks.find(t => t.id === a.taskId)?.name}|${rows.resources.find(r => r.id === a.resourceId)?.name}`;
+    ids.set(key, [...(ids.get(key) ?? []), a.id]);
+  }
+  const seen = new Map<string, number>(), out: string[] = [];
+  for (const m of text.matchAll(/^#\d+=IFCRELASSIGNSTOPROCESS\('([^']*)',[^;]*?,\(([^)]*)\),\$,#(\d+),[^,;]*\);$/gm)) {
+    const task = nameOf(m[3]);
+    const bound = [...m[2].matchAll(/#(\d+)/g)].flatMap(([, member]) => {
+      const name = /^#\d+=IFC\w*RESOURCE\(/m.test(text.match(new RegExp(`^#${member}=.*$`, 'm'))?.[0] ?? '') ? nameOf(member) : undefined;
+      if (name === undefined) return [];
+      const key = `${task}|${name}`, rank = seen.get(key) ?? 0;
+      seen.set(key, rank + 1);
+      const id = ids.get(key)?.[rank];
+      return id === undefined ? [] : [id];
+    });
+    if (bound.length > 0) out.push(`${m[1]} ${task}: ${bound.join(',')}`);
+  }
+  return out;
 }
 
 const ALLOWED_REFUSALS = [
@@ -1040,6 +1060,9 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
     ]),
   },
   { name: 'eigen-plus-model.ifc met het dak in twee eigen relaties, #146 met een ander geldig GlobalId', kept: [], bytes: TWO_OWN_OTHER_GUID },
+  { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en direct na elkaar eigen #9004 en #9005', kept: [9001], bytes: OWN_KEPT_OWN_OWN },
+  { name: 'eigen-plus-model.ifc met het dak in eigen #146, bewaard #9001 en direct na elkaar eigen #9004, #9005 en #9012', kept: [9001], bytes: OWN_KEPT_THREE_OWN },
+  { name: 'eigen-plus-model.ifc met drie eigen relaties van het dak en twee van Tiling na elkaar in het eigen blok, en bewaarde #9001 en #9033 met eigen relaties erna', kept: [9001, 9033], bytes: OWN_GROUPS_TWO_TASKS },
   { name: 'bonsai-4d.ifc', kept: [120, 151], bytes: new TextEncoder().encode(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')) },
 ];
 
@@ -1104,6 +1127,7 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
       const rounds = random() < 0.5 ? 1 : 2;
       let refused = false;
       for (let round = 0; round < rounds; round++) {
+        const base = survivingRelations(st().ifcSource!.bytes, st());
         const count = 1 + Math.floor(random() * 3);
         for (let j = 0; j < count; j++) steps.push(edit());
         const label = `merge-route (flag aan), vaste fuzz seed ${FUZZ_SEED}, ${fixture.name}, reeks ${run}, opslag ${round + 1}: ${steps.join('; ')}`;
@@ -1124,6 +1148,14 @@ const FUZZ_SOURCES: readonly { name: string; bytes: Uint8Array; kept: readonly n
           const shifted = Object.entries(after).filter(([key, value]) => before[key] !== undefined && before[key] !== 'geen' && !within(value.split(','), before[key].split(',')))
             .map(([key, value]) => `${key}: ${before[key]} wordt ${value}`);
           eq(`${label}: elk bewaard lid houdt zijn binding`, shifted, []);
+          const present = new Set(d.assignments.map(a => `${d.tasks.find(t => t.id === a.taskId)?.name}: ${a.id}`));
+          const written = new TextDecoder().decode(prepared.bytes);
+          eq(`${label}: elke relatie met een toewijzing die bij haar taak blijft, houdt haar GlobalId`,
+            base.filter((entry) => {
+              const task = entry.slice(entry.indexOf(' ') + 1, entry.indexOf(': '));
+              return entry.slice(entry.indexOf(': ') + 2).split(',').some(id => present.has(`${task}: ${id}`))
+                && !written.includes(`IFCRELASSIGNSTOPROCESS('${entry.slice(0, entry.indexOf(' '))}'`);
+            }), []);
         } catch (e) {
           tally.geweigerd++;
           const reasons = e instanceof MergeNeedsPhase2Error

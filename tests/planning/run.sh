@@ -587,6 +587,12 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
+  RESOURCEVOLGORDEBREED="$DIR/.resource-volgorde-breed.mjs"
+  if bundle_check "$DIR/check-resource-volgorde-breed.ts" "$RESOURCEVOLGORDEBREED"; then
+    TZ=Europe/Amsterdam node "$RESOURCEVOLGORDEBREED" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
   # #804 F3-1: opslaan en openen als IFCX tegen IFC op dezelfde 10.000 taken, in CPU-tijd en in één proces (besluit van
   # de technisch eigenaar, 24 november 2026). Een prestatiepoort: één keer, buiten de matrix, alleen in de pool.
   IFCXMETING="$DIR/.ifcx-meting.mjs"

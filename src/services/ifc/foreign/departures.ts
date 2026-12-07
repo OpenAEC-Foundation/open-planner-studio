@@ -197,7 +197,7 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
 interface Owner { readonly j: number; readonly k: number }
 const lexLess = (x: Owner, y: Owner) => x.j < y.j || (x.j === y.j && x.k < y.k);
 
-export function bestSplit(owners: readonly (Owner | undefined)[], at: (j: number) => number): { a: number; b: number; first: number | undefined } {
+function bestSplit(owners: readonly (Owner | undefined)[], at: (j: number) => number): { a: number; b: number; first: number | undefined } {
   const n = owners.length;
   let p = 0;
   while (p < n && owners[p] && (p === 0 || lexLess(owners[p - 1]!, owners[p]!))) p++;
@@ -255,11 +255,40 @@ function ownSplit(own: readonly OwnRelation[], rows: readonly Row[]): OwnPart[] 
   return out.map(({ k, count }) => ({ guid: own[k].guid, count, slot: undefined }));
 }
 
-interface Container { readonly pos: number; readonly order: number; readonly held?: number; readonly own?: { readonly guid: string; readonly slot: number } }
+interface Container { readonly pos: number; readonly order: number; readonly held?: number; readonly own?: { readonly guid: string; readonly slot: number; readonly rows: readonly (string | undefined)[] } }
+
+function groupParts(members: readonly Container[], ids: readonly string[]): { parts: OwnPart[]; first: number } {
+  const origin = new Map<string, number>();
+  members.forEach((c, m) => { for (const id of c.own!.rows) if (id !== undefined) origin.set(id, m); });
+  const key = ids.map(id => origin.get(id) ?? -1);
+  const tails: number[] = [], prev = new Int32Array(ids.length).fill(-1);
+  for (let i = 0; i < ids.length; i++) {
+    if (key[i] < 0) continue;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (key[tails[mid]] <= key[i]) lo = mid + 1; else hi = mid; }
+    prev[i] = lo > 0 ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  }
+  const kept = new Uint8Array(ids.length);
+  for (let i = tails.length > 0 ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) kept[i] = 1;
+  const parts: OwnPart[] = [];
+  let member = -1, leading = 0, first = members[0].pos;
+  for (let i = 0; i < ids.length; i++) {
+    if (kept[i] === 1 && key[i] !== member) {
+      member = key[i];
+      const own = members[member].own!;
+      if (parts.length === 0) first = members[member].pos;
+      parts.push({ guid: own.guid, count: parts.length === 0 ? leading + 1 : 1, slot: own.slot });
+    } else if (parts.length > 0) parts[parts.length - 1] = { ...parts[parts.length - 1], count: parts[parts.length - 1].count + 1 };
+    else leading++;
+  }
+  if (parts.length === 0) parts.push({ guid: members[0].own!.guid, count: leading, slot: members[0].own!.slot });
+  return { parts, first };
+}
 
 const SPREAD_LIMIT = 1 << 22;
 
-function spreadOverContainers(owners: readonly (Owner | undefined)[], containers: readonly Container[]): { stay: ReadonlySet<number>; parts: OwnPart[]; first: number } | undefined {
+function spreadOverContainers(owners: readonly (Owner | undefined)[], ids: readonly string[], containers: readonly Container[]): { stay: ReadonlySet<number>; parts: OwnPart[]; first: number } | undefined {
   const n = owners.length;
   const groups: number[] = [], heldAt = new Map<number, number>();
   containers.forEach((c, x) => {
@@ -302,13 +331,21 @@ function spreadOverContainers(owners: readonly (Owner | undefined)[], containers
     state = from[i * width + state];
   }
   const stay = new Set<number>(), parts: OwnPart[] = [];
-  for (let i = 0; i < n; i++) {
-    const c = containers[at[i]];
-    if (c.own === undefined) stay.add(i);
-    else if (i > 0 && at[i - 1] === at[i]) parts[parts.length - 1] = { ...parts[parts.length - 1], count: parts[parts.length - 1].count + 1 };
-    else parts.push({ guid: c.own.guid, count: 1, slot: c.own.slot });
+  let first = containers[at[0]].pos;
+  for (let i = 0; i < n;) {
+    let end = i + 1;
+    while (end < n && at[end] === at[i]) end++;
+    if (containers[at[i]].own === undefined) for (let x = i; x < end; x++) stay.add(x);
+    else {
+      let last = at[i] + 1;
+      while (last < containers.length && containers[last].own !== undefined) last++;
+      const group = groupParts(containers.slice(at[i], last), ids.slice(i, end));
+      if (i === 0) first = group.first;
+      parts.push(...group.parts);
+    }
+    i = end;
   }
-  return { stay, parts, first: containers[at[0]].pos };
+  return { stay, parts, first };
 }
 
 function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context): AssignmentPlan {
@@ -402,9 +439,9 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
       source.kept.forEach((held, j) => { if (held.relation > reached) containers.push({ pos: held.relation, order: held.relation, held: j }); });
       for (const o of source.own) {
         const pos = inBlock(o.relation) ? block : o.relation;
-        if (pos > reached || (pos === block && reached === block)) containers.push({ pos, order: o.relation, own: { guid: o.guid, slot: pos === block ? block : o.relation - 0.5 } });
+        if (pos > reached || (pos === block && reached === block)) containers.push({ pos, order: o.relation, own: { guid: o.guid, slot: pos === block ? block : o.relation - 0.5, rows: o.rows } });
       }
-      const spread = spreadOverContainers(list, containers.sort((x, y) => x.pos - y.pos || x.order - y.order));
+      const spread = spreadOverContainers(list, rows.map(r => r.id), containers.sort((x, y) => x.pos - y.pos || x.order - y.order));
       if (spread && spread.stay.size > a + rows.length - b) {
         const stay = new Set(rows.flatMap((r, i) => (spread.stay.has(i) ? [r.id] : [])));
         plans.set(task, { stay, ownSkip: skipOf(stay) });

@@ -766,8 +766,14 @@ bronrelaties (een toewijzing gaat naar de relatie waar ze in de bron stond, een 
 eigen relatie zonder toewijzingen vervalt. Is de lijst gewijzigd en houdt een verdeling over de eigen relaties op hun
 plek in de bron, met de bewaarde relaties ertussen, meer toewijzingen in een bewaarde relatie dan één eigen deel tussen
 een begin en een eind, dan kiest het plan die verdeling (`spreadOverContainers`: per rij de beste container, eigen
-relaties zonder bewaarde ertussen tellen als één; `slot` per deel zoals bij een ongewijzigde lijst). `bestSplit` loopt
-lineair: past de hele lijst, dan stopt het direct, anders schuiven begin en eind samen op. De verliescontrole paart
+relaties zonder bewaarde ertussen tellen als één groep; `slot` per deel zoals bij een ongewijzigde lijst). Bij het
+schrijven verdeelt `groupParts` de rijen van een groep weer over haar eigen relaties: zoveel mogelijk rijen blijven in
+de relatie waar ze in de bron stonden (langste niet-dalende reeks in de volgorde van de relaties in de bron), een rij
+daarbuiten of een nieuwe rij sluit aan bij de vorige. Zo houdt elke eigen relatie die nog
+toewijzingen heeft haar GlobalId, en blijft ze bytegelijk als haar toewijzingen gelijk zijn. `bestSplit` loopt
+lineair: past de hele lijst, dan stopt het direct, anders schuiven begin en eind samen op. `check-resource-volgorde-breed.ts`
+bewaakt dat langs de route: bewaakt opslaan en heropenen van één taak met 2000 en 8000 resources in twee gemengde
+relaties, met het werk geteld in functieaanroepen (V8 precise coverage), groeit hoogstens 4,2 keer. De verliescontrole paart
 relaties eerst op GlobalId (`pairRelations`); een toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een
 andere bronrelatie dragen, heeft geen tegenhanger meer, en een eigen relatie waarvan in de bewerkte planning geen
 toewijzing meer bestaat (`ownGone` op de `Departures`, alleen bij meer eigen relaties) paart in O1 niet op de eerste vrije
