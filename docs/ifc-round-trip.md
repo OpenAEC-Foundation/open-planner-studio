@@ -1010,8 +1010,17 @@ werkende uitzondering niet tot feestdag maken. Er komt geen nieuwe sleutelversie
 betekent nog steeds niet-werktijd; een gevulde recurrence is op zichzelf geen werkdagbewijs.
 WorkingExceptionIds blijft voor oudere lezers en voor het lezen van oude, niet-vernummerde
 bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verouderde nummers.
-Al eerder samengevoegde oude bestanden zonder V1 kunnen niet betrouwbaar worden gerepareerd
-zonder de bron: de verwijzingsinformatie is daarin al verloren. Externe wijzigingen aan naam,
+Al eerder samengevoegde oude bestanden zonder V1 (IfcOpenShell MergeProjects nummerde de entiteiten
+om en liet WorkingExceptionIds staan, knownbug 1108) lezen met één regel
+(`staleWorkingExceptionIds` in `src/services/ifc/workingExceptionIds.ts`): verwijst de lijst naar een
+nummer dat niet bij de uitzonderingen van die kalender hoort, dan is een uitzondering met werktijden
+een werkende uitzondering. Kloppen alle nummers, of is de lijst leeg, dan leest de kalender zoals op
+main. De lezer geeft de herstelde uitzonderingen terug (`ifcWorkingExceptionRepairs`); openen meldt
+ze (`notifications.ifcWorkingExceptionsRepaired`, in MCP de `notice` van `planner_import_schedule`).
+Een opslag met een bewerking schrijft de lijst met de huidige nummers; de verliescontrole accepteert
+dat alleen als de bronlijst verouderd was, elke uitzondering die de bronlijst wel aanwees erin staat
+en alleen uitzonderingen van dezelfde kalender erin staan. Een ongewijzigde opslag geeft de bronbytes
+terug. Externe wijzigingen aan naam,
 datums of banden vereisen bijwerken van de metadata; deze fix garandeert vernummering, niet
 herkenning na willekeurige inhoudswijzigingen. De regressietest vernummert alle echte refs
 zonder strings aan te raken; dit is geen uitgevoerde IfcOpenShell MergeProjects-run.

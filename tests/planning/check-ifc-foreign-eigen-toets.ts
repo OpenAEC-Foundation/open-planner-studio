@@ -249,8 +249,21 @@ async function main(): Promise<void> {
   }
   {
     const merged = read('tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc');
-    await one('buiten de groepen: ifc-arity-oude-writer-merged, projectbeschrijving', merged, beschrijving, 'weigert');
-    await one('buiten de groepen: ifc-arity-oude-writer-merged, hernoemen', merged, d => applyEdit(ordinaryEdits(d).find(e => e.kind === 'hernoemen')!, d), 'weigert');
+    const sourceLines = new Set(new TextDecoder().decode(merged).split('\n'));
+    const eq = (label: string, got: unknown, want: unknown) => ok(label, json(got) === json(want), json(got));
+    for (const [label, edit] of [['projectbeschrijving', beschrijving], ['hernoemen', (d: Domain) => applyEdit(ordinaryEdits(d).find(e => e.kind === 'hernoemen')!, d)]] as const) {
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, ${label}`, merged, edit, 'schrijft');
+      if (!o.ok) continue;
+      const out = new TextDecoder().decode(o.bytes).split('\n');
+      const line = (id: number) => out.find(l => l.startsWith(`#${id}=`)) ?? '';
+      eq(`ifc-arity-oude-writer-merged, ${label}: WorkingExceptionIds met de huidige ids`,
+        out.filter(l => l.includes("'WorkingExceptionIds'")).map(l => /IFCTEXT\('([^']*)'\)/.exec(l)?.[1]), ['["284"]', '["358"]']);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de eigen toewijzing aan het werkschema en de hoofdnest bytegelijk`,
+        [sourceLines.has(line(205)), sourceLines.has(line(256))], [true, true]);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de baselinekoppen houden id en GlobalId, met PredefinedType`,
+        [line(291).slice(0, 47), line(292).slice(0, 47), line(291).endsWith('.BASELINE.);'), line(292).endsWith('.BASELINE.);')],
+        ["#291=IFCWORKSCHEDULE('1rKTaAQ$sqPWfCcKB3mLl7',", "#292=IFCWORKSCHEDULE('34DXuqOTBWGzES5VqfQMVa',", true, true]);
+    }
   }
 
   // ── 1. De gevallen van 7c en 7d, op de eigen bron, het kantoorvoorbeeld met een wand en de oude eigen bron ──

@@ -249,14 +249,28 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const r = readIFC(MERGED);
   const libByName = (res: ImportResult, name: string) => (res.resourceCalendars ?? []).find(c => c.name === name);
   const LIB = ['Tweeploegen', 'Nachtploeg', 'Eigen rooster'];
-  eq('8c taken', r.tasks.length, rOld.tasks.length);
-  eq('8d projectkalender: 19 feestdagen (de 18 van het origineel plus de werkende uitzondering)', r.calendar.holidays.length, 19);
+  eq('8c taken in de volgorde van het origineel', r.tasks.map(t => t.name), rOld.tasks.map(t => t.name));
+  eq('8c ouders gelijk aan het origineel', r.tasks.map(t => r.tasks.find(p => p.id === t.parentId)?.name ?? null),
+    rOld.tasks.map(t => rOld.tasks.find(p => p.id === t.parentId)?.name ?? null));
+  eq('8d projectkalender: de 18 feestdagen en de werkende uitzondering van het origineel',
+    [r.calendar.holidays, r.calendar.workingExceptions], [rOld.calendar.holidays, rOld.calendar.workingExceptions]);
+  eq('8d de lezer noemt de herstelde werkende uitzonderingen', r.ifcWorkingExceptionRepairs,
+    [{ calendar: 'Construction calendar NL', exceptions: ['Inhaalzaterdag'] }, { calendar: 'Tweeploegen', exceptions: ['Zaterdagdienst'] }]);
+  const resolving = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
+  eq('8d tegenproef: kloppende ids lezen gelijk, zonder herstel',
+    [resolving.calendar.workingExceptions, libByName(resolving, 'Tweeploegen')?.workingExceptions, resolving.ifcWorkingExceptionRepairs],
+    [rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, undefined]);
+  const emptyIds = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('[]')`));
+  eq('8d tegenproef: een lege lijst laat de uitzondering met werktijden een vrije dag, zoals main',
+    [emptyIds.calendar.holidays.length, emptyIds.calendar.workingExceptions?.length ?? 0], [19, 0]);
   ok('8e projectkalender: elke feestdag van het origineel is er',
     rOld.calendar.holidays.every(h => r.calendar.holidays.some(m => isDeepStrictEqual(m, h))));
   eq('8f projectkalender: werkdagen, werkuren 07–16 en banden gelijk aan het origineel',
     [r.calendar.workDays, r.calendar.workStartHour, r.calendar.workEndHour, r.calendar.workTime],
     [rOld.calendar.workDays, 7, 16, rOld.calendar.workTime]);
-  eq('8g bibliotheek: feestdagen per kalender', LIB.map(n => libByName(r, n)?.holidays.length), [2, 1, 1]);
+  eq('8g bibliotheek: feestdagen en werkende uitzonderingen per kalender gelijk aan het origineel',
+    LIB.map(n => [libByName(r, n)?.holidays, libByName(r, n)?.workingExceptions]),
+    LIB.map(n => [libByName(rOld, n)?.holidays, libByName(rOld, n)?.workingExceptions]));
   eq('8h bibliotheek: werkdagen en banden gelijk aan het origineel',
     LIB.map(n => [libByName(r, n)?.workDays, libByName(r, n)?.workTime]),
     LIB.map(n => [libByName(rOld, n)?.workDays, libByName(rOld, n)?.workTime]));

@@ -100,7 +100,7 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
-import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
+import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
@@ -123,6 +123,7 @@ import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
 import { foreignSourceTextCoding } from '../stepTextCoding';
 import { planningRepairChoices } from './planningRepairChoices';
+import { staleWorkingExceptionIds } from '../workingExceptionIds';
 
 export function stepIdsInWriterText(line: OutLine): number[] | undefined {
   if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
@@ -1132,7 +1133,12 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const xs = textIdList(a, q => stepText(q));
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
-    return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
+    if (xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]))) return true;
+    const exceptions = calendarExceptionsOf(index, s);
+    if (!exceptions || !staleWorkingExceptionIds(xs.map(String), exceptions.map(c => index.id(c)))) return false;
+    const resolved = xs.map(x => index.chunkOf(String(x))).filter(c => exceptions.includes(c));
+    return new Set(ys).size === ys.length && ys.every(y => exceptions.some(c => allowed(c).includes(y)))
+      && resolved.every(c => ys.some(y => allowed(c).includes(y)));
   };
 
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
@@ -1217,8 +1223,9 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
     // Een slot dat alleen de nieuwe lay-out heeft, moet leeg zijn (of (b) zet er `$` terug).
     // (Properties die een eigen pset erbij krijgt: zie `sameMembers`.)
+    const refilled = ANY_SOURCE_ARITY.has(type) && type !== 'IFCWORKCALENDAR' && lostPredefinedType(a) ? WORK_CONTROL_SLOT.predefinedType : -1;
     for (let j = 0; j < b.length; j++) {
-      if (!covered.has(j) && b[j].trim() !== '$') push({ chunk: s, arg: j, source: '', out: b[j].trim(), slotless: 'uitvoer', outArg: j });
+      if (!covered.has(j) && j !== refilled && b[j].trim() !== '$') push({ chunk: s, arg: j, source: '', out: b[j].trim(), slotless: 'uitvoer', outArg: j });
     }
   }
 
@@ -2761,6 +2768,24 @@ function psetOwners(input: LossCheckInput, s: number): string[] {
     for (const owner of index.refsAt(from, 4)) if (owner >= 0) keys.push(objectKey(input, owner) ?? 'project');
   }
   return keys;
+}
+
+function calendarExceptionsOf(index: StepIndex, s: number): number[] | undefined {
+  const calendars = new Set<number>();
+  for (let k = index.inStart(s); k < index.inEnd(s); k++) {
+    const pset = index.inSource(k);
+    if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.inArg(k) !== 4) continue;
+    for (let j = index.inStart(pset); j < index.inEnd(pset); j++) {
+      const rel = index.inSource(j);
+      if (rel < 0 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES' || index.inArg(j) !== 5) continue;
+      for (const owner of index.refsAt(rel, 4)) calendars.add(owner);
+    }
+  }
+  if (calendars.size !== 1) return undefined;
+  const calendar = [...calendars][0];
+  if (calendar < 0 || index.type(calendar) !== 'IFCWORKCALENDAR') return undefined;
+  const args = index.argTokens(calendar) ?? [];
+  return index.refsAt(calendar, workCalendarSlots(args).exceptionTimes).filter(c => c >= 0);
 }
 
 /** De naam van de pset die property `s` als lid heeft (de eerste), of ''. */

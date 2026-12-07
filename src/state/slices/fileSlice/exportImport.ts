@@ -261,6 +261,16 @@ export function textReadingsNotice(results: readonly ImportResult[]): NotifyInpu
   };
 }
 
+export function workingExceptionRepairNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const items = results.flatMap(result => result.ifcWorkingExceptionRepairs ?? [])
+    .flatMap(({ calendar, exceptions }) => exceptions.map(name => `${name} (${calendar})`));
+  if (items.length === 0) return undefined;
+  return {
+    severity: 'info', sticky: true, messageKey: 'notifications.ifcWorkingExceptionsRepaired',
+    params: { count: items.length, items: items.join('; ') },
+  };
+}
+
 export function p6xmlImportNotice(results: readonly ImportResult[]): NotifyInput | undefined {
   const report = results.find(result => result.p6xmlReport)?.p6xmlReport;
   if (!report) return undefined;
@@ -1023,6 +1033,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (jsonNotice) get().notify(jsonNotice);
       const readingsNotice = textReadingsNotice(results);
       if (readingsNotice) get().notify(readingsNotice);
+      const repairNotice = workingExceptionRepairNotice(results);
+      if (repairNotice) get().notify(repairNotice);
       if (results.some(result => result.ifcLegacySchemaLoss)) {
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.ifc2x3PlanningOnly' });
       }
@@ -1493,6 +1505,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (jsonNotice) get().notify(jsonNotice);
         const readingsNotice = textReadingsNotice([parsed]);
         if (readingsNotice) get().notify(readingsNotice);
+        const repairNotice = workingExceptionRepairNotice([parsed]);
+        if (repairNotice) get().notify(repairNotice);
         return true;
       } catch (err) {
         console.error(`Failed to open example "${name}":`, err);
