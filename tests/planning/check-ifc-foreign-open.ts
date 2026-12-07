@@ -45,7 +45,7 @@ async function main(): Promise<void> {
   const { scanStep } = await import('@/services/ifc/foreign/stepScanner');
   const { classify, classOf } = await import('@/services/ifc/foreign/classify');
   const { readIFC, readStepGrammar } = await import('@/services/ifc/ifcReader');
-  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
+  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelVerdict');
   const { writeIFC } = await import('@/services/ifc/ifcWriter');
   const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
   const { recoverySnapshotInput, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshotInput');
@@ -278,7 +278,9 @@ async function main(): Promise<void> {
     const table = compareOldHeaderTable(comparable(reference.rows), comparable(rows));
 
     eq('fix2 algemene vergelijking: nul anders', table.problems, []);
-    eq('fix2 algemene vergelijking: ieder geval ingedeeld', table.same + table.repaired + table.safer + table.protectedTarget, table.cases);
+    eq('fix2 algemene vergelijking: ieder geval ingedeeld', table.same + table.repaired + table.safer + table.protectedTarget + table.modelRefused, table.cases);
+    eq('fix2 (e): alleen de wand in een tweede sectie met een herkende kop van hoogstens 64 KiB', table.evidence.filter(line => line.includes(': (e) ')).map(line => line.slice(0, line.indexOf(':'))),
+      [false, true].flatMap(unicode => [-1, 0].map(delta => `grens-${unicode}-${delta}-wand-tweede-sectie`)));
     // E6 kan de vroegere (d)-opening al vóór activatie weigeren. Bewaak de (d)-vergelijking daarom apart
     // met dezelfde bestaande invoer: alleen de twee doelacties geblokkeerd, alle opening-/nieuwe-doelvelden uit main.
     // De echte onafhankelijke doelweigering van dit geval is hierboven al getoetst.
@@ -302,7 +304,7 @@ async function main(): Promise<void> {
       }
     }
     for (const line of table.evidence) console.log('TABELGEVAL ' + line);
-    console.log(`TABEL oude kop: ${table.cases} gevallen, (a) ${table.same} gelijk aan main, (b) ${table.repaired} lege-projectreparatie, (c) ${table.safer} veiliger met drie bewijzen, (d) ${table.protectedTarget} alleen doelbescherming, ${table.other} anders; ${scannerRefusals.size} flag-aan-routes apart exact als E6-scannerweigering getoetst`);
+    console.log(`TABEL oude kop: ${table.cases} gevallen, (a) ${table.same} gelijk aan main, (b) ${table.repaired} lege-projectreparatie, (c) ${table.safer} veiliger met drie bewijzen, (d) ${table.protectedTarget} alleen doelbescherming, (e) ${table.modelRefused} modelweigering als bij de wand in de eerste sectie, ${table.other} anders; ${scannerRefusals.size} flag-aan-routes apart exact als E6-scannerweigering getoetst`);
 
   }
 
@@ -330,8 +332,12 @@ async function main(): Promise<void> {
     const at = indexOfStepDataSection(text);
     return at >= 0 && (text.slice(0, at).match(/ENDSEC/gi) ?? []).length === 1;
   };
+  const hidden = (text: string) => enc.encode(text.replace(/^DATA;\r?\n/m,
+    line => `${line}/* a *\n/ #999999=IFCWALL('3vB2YO$MX4xv5uCqZZG05x',$,$,$,$,$,$,$,$); /* b */\n`));
   for (const [name, bytes] of [
     ['bonsai-4d.ifc', bonsai], ['eigen-plus-model.ifc', eigenPlus], ['fix3-twee-data.ifc', twoData],
+    ['showcase-1151.ifc', hidden(readFileSync(join(ROOT, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8'))],
+    ['eigen-plus-1151.ifc', hidden(dec(eigenPlus))],
     ...kopVormen.filter(([name, bytes]) => mainVindtData(name, bytes)),
   ] as const) {
     const off = await open(false, name, bytes);
@@ -378,24 +384,6 @@ async function main(): Promise<void> {
       ok(`${name} ${flag ? 'met' : 'zonder'} flag: geweigerd`, !opened(store, `${name}.ifc`));
       ok(`${name} ${flag ? 'met' : 'zonder'} flag: de modelweigering`,
         String(store.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
-    }
-  }
-  // Knownbug 1151 (review van #870, ronde 12): een wand na `*⏎/` in de enige sectie. De scanner van de flag leest hem als
-  // commentaar (zoals `parseSTEP`), de grammatica als entiteit. Met de flag weigert openen dan ook, net als zonder flag:
-  // de lezer houdt de modelweigering op de tekst die hij krijgt. Zowel een eigen bestand als een bestand met een model.
-  {
-    const hidden = (text: string) => text.replace(/^DATA;\r?\n/m,
-      line => `${line}/* a *\n/ #999999=IFCWALL('3vB2YO$MX4xv5uCqZZG05x',$,$,$,$,$,$,$,$); /* b */\n`);
-    const own = readFileSync(join(ROOT, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
-    for (const [name, text] of [['showcase-1151', hidden(own)], ['eigen-plus-1151', hidden(dec(eigenPlus))]] as const) {
-      ok(`${name}: de proef zit erin`, text.includes('#999999=IFCWALL('));
-      for (const flagOn of [false, true]) {
-        const store = await open(flagOn, `${name}.ifc`, enc.encode(text));
-        ok(`${name} ${flagOn ? 'met' : 'zonder'} flag: geweigerd`, !opened(store, `${name}.ifc`));
-        ok(`${name} ${flagOn ? 'met' : 'zonder'} flag: de modelweigering`,
-          String(store.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
-        eq(`${name} ${flagOn ? 'met' : 'zonder'} flag: geen bron`, store.getState().ifcSource, null);
-      }
     }
   }
   {
@@ -886,7 +874,7 @@ async function main(): Promise<void> {
       if (!source || source.foreign) continue;
       if (source.singleValidStep) {
         proven++;
-        eq(`bewijs van openen: ${pad} zegt wat de doelscan zegt`, scanTargetBytes(bytes), 'no-model');
+        eq(`bewijs van openen: ${pad} zegt wat de doelscan zegt`, await scanTargetBytes(bytes), 'no-model');
       } else unproven++;
     }
     ok(`bewijs van openen: ${proven} bestanden bewezen, ${unproven} niet`, proven > 50 && unproven > 0);
@@ -895,7 +883,7 @@ async function main(): Promise<void> {
     const sections = enc.encode(`${showcase.slice(0, middle)}ENDSEC;\nDATA;\n${showcase.slice(middle)}`);
     const split = await readIfcBytesDetailed(sections, {}, { createWorker: () => null }).catch(() => null);
     eq('bewijs van openen: twee datasecties openen, zonder bewijs, en de doelscan weigert',
-      [!!split?.result.ifcSource && !split.result.ifcSource.foreign, split?.result.ifcSource?.singleValidStep, scanTargetBytes(sections)],
+      [!!split?.result.ifcSource && !split.result.ifcSource.foreign, split?.result.ifcSource?.singleValidStep, await scanTargetBytes(sections)],
       [true, undefined, 'unreadable']);
     const broken = new Uint8Array(fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
     const at = new TextDecoder().decode(broken).indexOf("IFCTASK('") + 9;

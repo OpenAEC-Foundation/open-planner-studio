@@ -21,6 +21,10 @@ export class IfcParseError extends Error {
   }
 }
 
+export function isBuildingModelRefusal(error: unknown): boolean {
+  return error instanceof IfcParseError && error.reason === 'building-model';
+}
+
 export class IfcAssignmentWindowsError extends IfcParseError {
   constructor(readonly resourceGlobalId: string) {
     super('assignment-windows', `Cannot match IFC assignment settings and work windows for resource ${resourceGlobalId}`);

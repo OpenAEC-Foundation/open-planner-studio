@@ -1303,12 +1303,30 @@ test('B stdio knownbug 1136: de losse server neemt een externe pset en een gebou
     assert(readFileSync(join(work, `${name}-bron.ifc`)).equals(bytes), `${name}: de bron is bytegelijk`);
   }
   writeFileSync(join(work, 'oude-bron.ifc'), oldOwnSource(ROOT));
-  await ok(stdio, 'planner_import_schedule', { path: '~/oude-bron.ifc' });
+  const oldSource = await ok(stdio, 'planner_import_schedule', { path: '~/oude-bron.ifc' });
   const oldTasks = (await ok(stdio, 'planner_list_tasks', { limit: 1000 })).tasks as Array<{ name: string }>;
-  assertEq(oldTasks.find(t => t.name.startsWith('Set up '))?.name, OLD_TASK_NAME, 'oude eigen bron: de letterlijke taaknaam, zoals main 51b9cac22');
+  assertEq(oldTasks.find(t => t.name.startsWith('Set up '))?.name, OLD_TASK_NAME, 'oude eigen bron (puur 0.1): de taaknaam letterlijk, zoals main (eigenaarsbesluit 5, 2026-12-05)');
   const oldExport = await ok(stdio, 'planner_export_ifc', { path: '~/oude-bron-kopie.ifc' });
   assertEq([oldExport.characters, oldExport.byteLength, readFileSync(join(work, 'oude-bron-kopie.ifc')).byteLength], [59171, undefined, 59171],
-    'oude eigen bron: de tekstroute van main, 59.171 tekens zoals main 51b9cac22');
+    'oude eigen bron: de tekstroute, zoals main 51b9cac22, dat de naam letterlijk las en de backslashes verdubbelde');
+  assertEq(readFileSync(join(work, 'oude-bron-kopie.ifc'), 'utf8').includes(`'${OLD_TASK_NAME.replace(/\\/g, '\\\\')}'`), true,
+    'oude eigen bron: de letterlijke naam staat als gewone STEP in de kopie');
+  assert(!String(oldSource.notice ?? '').includes('read differently'), 'oude eigen bron (puur 0.1): geen melding over afwijkend gelezen tekst');
+  const pureCalendar = readFileSync(join(ROOT, 'tests', 'planning', 'fixtures', 'h7-kalender-oude-writer.ifc'), 'utf8');
+  writeFileSync(join(work, 'oude-kalender-puur.ifc'), pureCalendar);
+  const pureCalendarImport = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender-puur.ifc' });
+  assert(!/stored OPS value|read differently/.test(String(pureCalendarImport.notice ?? '')),
+    `OPS 0.1-kalender, puur: leest letterlijk zonder melding (${String(pureCalendarImport.notice)})`);
+  const mixedCalendar = pureCalendar.replace(/\nENDSEC;\s*END-ISO-10303-21;/,
+    "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;");
+  assert(mixedCalendar !== pureCalendar, 'de gemengde kalender voegt een applicatie toe');
+  writeFileSync(join(work, 'oude-kalender.ifc'), mixedCalendar);
+  const oldCalendar = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender.ifc' });
+  assert(/in this IFC file reads? differently than in Open Planner Studio 0\.1/.test(String(oldCalendar.notice ?? '')),
+    `OPS 0.1-kalender, gemengd: de notice noemt de afwijkend gelezen teksten (${String(oldCalendar.notice)})`);
+  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read: Bouwkalender NL (LibraryOrigin). The schedule does not use it; saving keeps it unchanged'),
+    `OPS 0.1-kalender: de notice noemt de onleesbare LibraryOrigin (${String(oldCalendar.notice)})`);
+  assert(!String(oldSource.notice ?? '').includes('stored OPS value'), 'oude eigen bron zonder JSON-tekens: geen melding over een onleesbare OPS-waarde');
   assertEq(readdirSync(work).filter(f => f.includes('.ops-')), [], 'geen hulpbestand');
 });
 
