@@ -2,13 +2,14 @@ import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { RECORDED_SLOT_KEYS, type RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
 import { createScratchDocumentContext } from './runtime/scratchDocument';
+import type { StoreRuntimeOptions } from './runtime/storeRuntime';
 import { buildWriteIFCInput } from './ifcSaveInput';
 import { MINUTE_MODEL_TIME_MODEL } from './migrations/minuteModel';
 
 export function openMergePlanning(
   input: WriteIFCInput,
   side: 'uitvoer' | 'domein',
-  documentIds?: Parameters<typeof createScratchDocumentContext>[0],
+  documentIds?: StoreRuntimeOptions['documentIds'],
 ): WriteIFCInput {
   const parsed = structuredClone(input) as ImportResult;
   if (side === 'domein') {
@@ -19,7 +20,7 @@ export function openMergePlanning(
       parsed.recordedFields = recordedFieldsWritten(input);
     }
   }
-  const { store } = createScratchDocumentContext(documentIds);
+  const { store } = createScratchDocumentContext({ documentIds });
   store.getState().openAsDocument(parsed, { name: 'mergecontrole.ifc', ref: null });
   return structuredClone(buildWriteIFCInput(store.getState(), 'merge'));
 }

@@ -27,6 +27,7 @@ export interface McpTransactionLease {
 export interface StoreRuntimeOptions {
   emitHostEvents?: boolean;
   documentIds?: typeof generateId;
+  hostEvent?: (event: HostEventName, data?: unknown) => void;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
@@ -364,7 +365,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       return mutationSeq;
     },
 
-    emitHostEvent: opts?.emitHostEvents === false ? () => {} : emitExtensionEvent,
+    emitHostEvent: opts?.hostEvent ?? (opts?.emitHostEvents === false ? () => {} : emitExtensionEvent),
   };
 
   return runtime;
