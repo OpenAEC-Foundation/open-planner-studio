@@ -184,7 +184,11 @@ export function editScope(graph: ReferenceGraph, source: IfcSource, before: Doma
     const task = step(`task:${a.taskId}`), resource = step(`res:${a.resourceId}`);
     if (task < 0 || resource < 0) continue;
     const relations = holding(graph, PROCESS, task, resource);
-    if (relations.length === 1) edges.add(edgeKey(relations[0][0], relations[0][1], resource));
+    if (relations.length === 1) { edges.add(edgeKey(relations[0][0], relations[0][1], resource)); continue; }
+    const occurrences = relations.flatMap(([c, k]) => graph.targets[c][k].filter(t => t === resource).map(() => [c, k] as const));
+    const pair = before.assignments.filter(x => x.taskId === a.taskId && x.resourceId === a.resourceId);
+    const [c, k] = occurrences.length === pair.length ? occurrences[pair.indexOf(a)] : [-1, -1];
+    if (c >= 0 && graph.targets[c][k].filter(t => t === resource).length === 1) edges.add(edgeKey(c, k, resource));
   }
   for (const change of changes) {
     const c = change.kind === 'vervallen' ? graph.index.chunkOf(String(change.id)) : -1;
