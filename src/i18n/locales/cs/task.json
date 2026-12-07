@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Nejdřív nastavte typ omezení, pak zadejte datum omezení.",
       "constraintHardUnavailable": "Pevné omezení vyžaduje typ omezení s datem.",
       "hammockUnavailable": "Tento úkol nemůže být překlenovací úkol.",
+      "manualSchedulingSummary": "Souhrnný úkol následuje své dílčí úkoly a nelze ho plánovat ručně. Nastavte úkoly pod ním na ručně plánované.",
+      "manualSchedulingHammock": "Překlenovací úkol následuje své závislosti a nelze ho ručně plánovat.",
       "activityCode": "Vyberte hodnotu z tohoto kódu aktivity.",
       "activityCodeAmbiguous": "Tato hodnota kódu aktivity se vyskytuje víckrát. Vyberte ji ze seznamu.",
       "activityCodeTypeNotFound": "Tento kód aktivity už neexistuje.",
@@ -269,6 +271,12 @@
       "pin": "Připnout",
       "unpin": "Odepnout",
       "autoFit": "Přizpůsobit",
+      "sortColumn": "Seřadit podle {{column}} (Shift+klik přidá úroveň)",
+      "sortAscending": "Seřadit vzestupně",
+      "sortDescending": "Seřadit sestupně",
+      "clearSort": "Zrušit řazení v tomto sloupci",
+      "sortRankAscending": "Úroveň řazení {{level}}, vzestupně",
+      "sortRankDescending": "Úroveň řazení {{level}}, sestupně",
       "search": "Hledat",
       "searchResults": "Výsledky hledání",
       "noResults": "Žádné výsledky"
@@ -421,6 +429,7 @@
     "scheduleStartHint": "Plánované kotevní datum – vypočítané zahájení vyplývá z logiky plánování.",
     "duration": "Doba trvání (dny)",
     "constraint": "Omezení",
+    "summaryConstraintWarning": "Omezení a konečné termíny u souhrnného úkolu se do výpočtu nezahrnují. Zkontrolujte data souhrnného úkolu a naplánujte je ručně.",
     "constraintDate": "Datum omezení",
     "hardPin": "Povinný (pevné ukotvení)",
     "hardPinTip": "Pouze u MSO/MFO – pevně ukotví datum a přepíše logiku závislostí (P6 Mandatory).",
@@ -436,6 +445,8 @@
       "secondary-same-side": "Primární a sekundární omezení nesmí omezovat stejnou stranu."
     },
     "hammock": "Překlenovací úkol (odvozená doba trvání)",
+    "manuallyScheduled": "Ručně plánováno",
+    "manuallyScheduledHint": "Začátek a dokončení zůstanou na místě: závislosti, omezení ani kalendář tento úkol nepřesunou. Následníci se však řídí jeho daty.",
     "hammockDerivedHint": "Odvozená doba trvání – rozpětí mezi hnací vazbou zahájení a hnací vazbou dokončení (jen pro čtení).",
     "startDriver": "Hnací vazba zahájení",
     "finishDriver": "Hnací vazba dokončení",
@@ -571,6 +582,17 @@
       "leveling": "vyrovnání",
       "unitDays": "pracovní dny",
       "unitHours": "hodiny"
+    },
+    "elementLinks": {
+      "linked_one": "Propojeno s {{count}} stavebním prvkem",
+      "linked_few": "Propojeno s {{count}} stavebními prvky",
+      "linked_many": "Propojeno s {{count}} stavebními prvky",
+      "linked_other": "Propojeno s {{count}} stavebními prvky",
+      "notFound_one": "{{count}} z nich nenalezen v tomto souboru",
+      "notFound_few": "{{count}} z nich nenalezeny v tomto souboru",
+      "notFound_many": "{{count}} z nich nenalezeny v tomto souboru",
+      "notFound_other": "{{count}} z nich nenalezeno v tomto souboru",
+      "unchecked": "Propojení se stavebními prvky nebylo zkontrolováno."
     }
   },
   "relations": {
@@ -802,5 +824,16 @@
     "successor": "Následník tam",
     "predecessor": "Předchůdce tam",
     "anchor": "počítá s {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Skutečné zahájení, zadané jako průběh",
+    "actualFinish": "Skutečné dokončení, zadané jako průběh",
+    "constraint": "Omezení k tomuto datu: {{type}}, {{date}}",
+    "legend": "A = skutečné datum · * = omezení"
+  },
+  "barDates": {
+    "range": "{{start}} až {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }
