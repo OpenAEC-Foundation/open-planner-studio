@@ -383,6 +383,7 @@
     "ifcForeignOpenLarge": "This file is larger than {{limit}} MB. Saving can fail because memory runs out. Recent changes can then be lost.",
     "ifcForeignOpenUnsafe": "This IFC file cannot be classified safely. Opening was stopped to prevent data loss when saving.",
     "ifcForeignScanAfterOpen": "The schedule was already open and stays open, with your changes. Saving to this file is not possible. Use Save As to keep only the schedule in a new file.",
+    "ifcForeignRereadConflict": "After opening, the file check read part of this file differently than at first. Your changes touch exactly that part. They stay as you made them, but saving to this file is therefore not possible. Use Save As to keep only the schedule in a new file.",
     "ifc2x3PlanningOnly": "IFC2X3 was opened as a schedule. Data from other applications will not be included when saving.",
     "ifcUnreadableJson_one": "{{count}} stored OPS value in this IFC file cannot be read: {{items}}. The schedule does not use it. Saving keeps it unchanged in the file until you set that value again yourself. The file probably comes from Open Planner Studio 0.1, which did not yet write text as standard STEP.",
     "ifcUnreadableJson_other": "{{count}} stored OPS values in this IFC file cannot be read: {{items}}. The schedule does not use them. Saving keeps them unchanged in the file until you set such a value again yourself. The file probably comes from Open Planner Studio 0.1, which did not yet write text as standard STEP.",
