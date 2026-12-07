@@ -5028,14 +5028,6 @@ en noem het in je rapport of PR-tekst.
       #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
       Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
 
-2913. **Na het ongedaan maken van de omzetting naar minuten weigert de merge de opslag van een bestand met een tweede `IfcApplication`.**
-      Open `tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc` met een extra regel
-      `IFCAPPLICATION(#4,'2026','Revit','REVIT')` en de flag `ifcForeignContent` aan, maak de geschiedenisstap
-      "Omzetting naar minuten" van het openen ongedaan en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2:
-      eigen-uitvoer` (de eigen groep `OPS_Project` leest niet terug tot wat de writer ervan maakt). Zonder de tweede
-      applicatie slaagt dezelfde stap. Op main (`9c2361ca9`) en op #1451 gelijk, gemeten met dezelfde proef op beide
-      bomen (tweede pas van ronde 3 van #1451). — B
-
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat

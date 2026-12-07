@@ -1,6 +1,5 @@
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import { sourceScanOf, type SourceScan } from '../documentSource';
@@ -35,6 +34,7 @@ import {
 import {
   applyRecordedDatesOnLoad,
   applyRestoredRecordedMode,
+  conversionRecordedDates,
   materializeLibraryBoundary,
   prepareLoadedPayload,
   type DocumentActivationMaterialization,
@@ -516,7 +516,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
           payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
         });
         conversion = minuteModelTransition(rawPayload, a.payload,
-          () => captureRecordedDates(rawPayload.tasks, candidate.recordedFields, candidate.recordedTimes));
+          () => conversionRecordedDates(rawPayload.tasks, candidate));
         a.payload = conversion.after;
         active = candidate;
         prepared = conversion.after;

@@ -7,6 +7,7 @@ import {
   applyRecordedTimesToTasks,
   captureRecordedDates,
   shiftedTaskIds,
+  type RecordedDates,
   type RecordedDatesState,
   type RecordedTime,
 } from '@/engine/scheduler/recordedDates';
@@ -303,6 +304,11 @@ function captureAllowed(tasks: Task[], parsed: RecordedSourceInput, payload: Pic
   if (!source) return undefined;
   const recorded = normalizeRecordedTimes({ ...payload, tasks }, captureRecordedDates(tasks, parsed.recordedFields, parsed.recordedTimes, { scheduleLayer: source.scheduleLayer }));
   return recorded.total > 0 ? { recorded, sourceFormat: source.sourceFormat } : undefined;
+}
+
+export function conversionRecordedDates(tasks: Task[], parsed: RecordedSourceInput): RecordedDates {
+  return captureRecordedDates(tasks, parsed.recordedFields, parsed.recordedTimes,
+    { scheduleLayer: recordedDatesSource(parsed)?.scheduleLayer ?? false });
 }
 
 export function applyRecordedDatesOnLoad(
