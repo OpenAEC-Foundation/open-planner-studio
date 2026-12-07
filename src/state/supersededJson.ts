@@ -117,6 +117,14 @@ function sameDependencies(a: readonly unknown[] | undefined, b: readonly unknown
 }
 
 export function markSupersededJson(state: AppState): void {
+  settleSupersededJson(state, true);
+}
+
+export function primeSupersededJson(state: AppState): void {
+  settleSupersededJson(state, false);
+}
+
+function settleSupersededJson(state: AppState, write: boolean): void {
   const entries = settled(peek(state, 'ifcUnreadableJson') as AppState['ifcUnreadableJson']);
   if (!entries?.some(entry => entry.values.some(value => !value.superseded))) return;
   const reads = unchangedSince.get(entries);
@@ -137,7 +145,7 @@ export function markSupersededJson(state: AppState): void {
     const generated = carriedJsonArgs(source, () => buildWriteIFCInput(currentAppState(state), 'merge'));
     const marked = survivingUnreadableJsonWith(entries, true, generated);
     if (marked !== entries) {
-      state.ifcUnreadableJson = castDraft(marked ?? null);
+      if (write) state.ifcUnreadableJson = castDraft(marked ?? null);
       return;
     }
     checked.set(entries, dependencies);

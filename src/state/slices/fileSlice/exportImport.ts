@@ -57,6 +57,7 @@ import { ifcObjectSeed, noticedUnreadableJson } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
 import { setPendingFormatNotice } from '../../uiFields';
 import { applyActivationResults } from '../../documentActivation';
+import { primeSupersededJson } from '../../supersededJson';
 import { bomMark, computeForDocument, encodedOnce, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
@@ -870,6 +871,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (entry) setSourceScan(entry, sourceScan || null);
         if (conversion) recordMinuteModelTransition(s, conversion);
         applyActivationResults(s, activation);
+        if (!editing) primeSupersededJson(s);
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;

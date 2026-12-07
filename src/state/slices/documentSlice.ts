@@ -45,6 +45,7 @@ import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { resetDocumentScopedUI } from '../documentScopedUi';
 import { applyActivationResults } from '../documentActivation';
+import { primeSupersededJson } from '../supersededJson';
 import { setSavingBeforeClose } from '../uiFields';
 import { setProjectAutoSave } from '../projectPatch';
 import type { DocumentContentRef, DocumentSaveState } from '../documentSaveState';
@@ -67,6 +68,7 @@ interface DocumentEntry {
 function publishActivation(s: AppState, activation: DocumentActivationMaterialization): void {
   hydratePayload(s, activation.payload);
   applyActivationResults(s, activation);
+  primeSupersededJson(s);
 }
 
 function announceWorkRuleSettle(
