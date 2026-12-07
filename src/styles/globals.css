@@ -2464,6 +2464,10 @@ body {
   background: var(--info);
 }
 
+.ops-toast--still {
+  animation: none;
+}
+
 .ops-toast.toast-error {
   background: var(--error);
 }

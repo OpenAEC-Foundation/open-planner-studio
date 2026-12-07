@@ -15,7 +15,7 @@
  */
 import { errorText } from '@/utils/errors';
 import { createWorkerTransport, type WorkerPort } from '@/services/workerTransport';
-import { scanForeignToOpen, type ForeignScanOutcome, type ForeignScanResult, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
+import { scanForeignToOpen, scanForeignToOpenLiterally, type ForeignScanOutcome, type ForeignScanResult, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
 import type { ForeignScanWorkerRequest, ForeignScanWorkerResponse } from './foreignScanHandler';
 import type { TargetScanStep } from './targetModelScan';
 import { isSourceSlots } from './sourceSlots';
@@ -32,6 +32,7 @@ export interface ForeignScanRunOptions {
    *  kost in de meting ongeveer 6 s). */
   timeoutMs?: number;
   onStarted?: () => void;
+  literal?: boolean;
 }
 
 /**
@@ -51,7 +52,7 @@ class ScanWorkerUnavailable extends Error {}
 interface ForeignScanSession {
   /** Scan en indeling van `bytes` (een kopie). */
   outcome(bytes: Uint8Array): Promise<ForeignScanOutcome>;
-  opened(bytes: Uint8Array): Promise<OpenedForeignScanOutcome>;
+  opened(bytes: Uint8Array, literal?: boolean): Promise<OpenedForeignScanOutcome>;
   /** Het volgende stuk (een kopie) voor de modelscan van de doelscan, `null` aan het einde. */
   step(chunk: Uint8Array | null): Promise<TargetScanStep>;
 }
@@ -102,8 +103,9 @@ export async function withScanWorker<T>(
   const limitMs = opts.timeoutMs ?? 120_000;
   const session: ForeignScanSession = {
     outcome: (bytes) => transport.ask({ bytes }, (r) => 'outcome' in r ? r.outcome : undefined, { limitMs }),
-    opened: (bytes) => transport.ask(typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && opts.withMergeIndex
-      ? { bytes, open: true, withMergeIndex: true } : { bytes, open: true },
+    opened: (bytes, literal) => transport.ask(literal ? { bytes, open: true, literal: true }
+      : typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && opts.withMergeIndex
+        ? { bytes, open: true, withMergeIndex: true } : { bytes, open: true },
       (r) => 'outcome' in r && isOpenedScan(r.outcome) ? r.outcome : undefined, { limitMs }),
     step: (chunk) => transport.ask({ push: chunk }, (r) => 'step' in r ? r.step : undefined, { limitMs }),
   };
@@ -118,6 +120,7 @@ export async function withScanWorker<T>(
 }
 
 export function runForeignScan(bytes: Uint8Array, opts: ForeignScanRunOptions = {}): Promise<OpenedForeignScanOutcome> {
+  if (opts.literal) return withScanWorker(opts, session => session.opened(bytes, true), () => scanForeignToOpenLiterally(bytes));
   return withScanWorker(opts, session => session.opened(bytes),
     () => typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
       ? scanForeignToOpen(bytes, opts.withMergeIndex) : scanForeignToOpen(bytes));

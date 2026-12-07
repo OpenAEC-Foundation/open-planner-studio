@@ -106,13 +106,15 @@ export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
 
+export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings'];
+
 const MODEL_KEYS = {
   project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, resourceCalendars: true,
   activityCodeTypes: true, customFieldDefs: true, customTaskTypes: true, baselines: true, activeBaselineId: true,
   comparedBaselineIds: true, libraryPool: true, timeModel: true, milestonesAtDayEnd: true, sourceScheduleNotes: true,
   recordedFields: true, recordedTimes: true, recordedTimesOrigin: true, importPristine: true, ifcGlobalIds: true,
   baselineOrphanGuids: true, baselineRawOrphanTaskGuids: true, ifcLiteralCalendarIds: true, recordedSourceFormat: true, suggestedProfileId: true, xer: true,
-  xerOrigin: true, xerSourceArchive: true, ifcSource: true, pendingIfcSource: true, ifcLegacySchemaLoss: true, recoveryForeignSource: true,
+  xerOrigin: true, xerSourceArchive: true, ifcSource: true, pendingIfcSource: true, ifcLegacySchemaLoss: true, ifcUnreadableJson: true, ifcTextReadings: true, recoveryForeignSource: true,
   xerSourceProjectId: true, xerArchiveIssue: true, xerMissingPlannedStarts: true, p6xmlReport: true, msProjectReport: true,
   minuteModelPending: true, withheldTaskTimeFields: true, xerSourceArchiveStorage: true,
   ifcPlanningRepairs: true,
@@ -120,7 +122,7 @@ const MODEL_KEYS = {
 
 export const ALL_MODEL_KEYS = Object.keys(MODEL_KEYS) as ModelKey[];
 
-const CARRIED_MODEL_KEYS = new Set<ModelKey>([...NODES.flatMap(node => node.modelKeys), ...PATH_MODEL_KEYS, ...LOAD_BOUNDARY_MODEL_KEYS]);
+const CARRIED_MODEL_KEYS = new Set<ModelKey>([...NODES.flatMap(node => node.modelKeys), ...PATH_MODEL_KEYS, ...LOAD_BOUNDARY_MODEL_KEYS, ...OPEN_NOTICE_MODEL_KEYS]);
 
 export const STEP_WRITER_INPUT_NOT_CARRIED: readonly ModelKey[] = ALL_MODEL_KEYS.filter(key => !CARRIED_MODEL_KEYS.has(key));
 

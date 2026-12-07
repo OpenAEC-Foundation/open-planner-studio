@@ -51,7 +51,7 @@ function mergeCustomTaskTypes(
 
 type ActiveDocument = Pick<AppState,
   'project' | 'tasks' | 'sequences' | 'assignments' | 'customTaskTypes' | 'calendars' | 'baselines' | 'activeBaselineId' | 'activityCodeTypes' | 'customFieldDefs' | 'ifcGlobalIds'
-  | 'ifcLiteralCalendarIds' | 'xerImportMetadata'>;
+  | 'ifcLiteralCalendarIds' | 'ifcUnreadableJson' | 'xerImportMetadata'>;
 
 export function retainActiveDocument(loaded: ImportResult, active: ActiveDocument): ImportResult {
 
@@ -93,6 +93,7 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
     customTaskTypes: mergeCustomTaskTypes(loaded.customTaskTypes ?? [], active.customTaskTypes),
     ...(active.ifcGlobalIds ? { ifcGlobalIds: active.ifcGlobalIds } : {}),
     ...(active.ifcLiteralCalendarIds ? { ifcLiteralCalendarIds: active.ifcLiteralCalendarIds } : {}),
+    ...(active.ifcUnreadableJson ? { ifcUnreadableJson: active.ifcUnreadableJson } : {}),
   });
 }
 
