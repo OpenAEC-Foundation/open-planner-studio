@@ -659,6 +659,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   translated in bulk; translate a passage only when you rewrite it anyway. Unchanged: the app and the in-app guides
   keep `nl` + `en` as required sources, `nl` stays the primary UI source and key order (`i18n:fmt`), user-facing
   release texts follow the release skill, and a report for the owner follows the skill or script that writes it.
+  The fixed commit and PR texts of the scheduled jobs (`release`, `nachtvertalingen`, `update-ui-lang`,
+  `update-docs-lang`) keep their current wording until those jobs are next changed.
 - **No comments in code** (`docs/adr/0001-geen-commentaar-in-code.md`). Do not write a comment in TypeScript or
   JavaScript: say it with a name, a type or a test; record a decision that would surprise a reader in `docs/adr/`;
   put a workaround or an unverified assumption in `knownbugs.md`. `verify:comments` fails on every comment line

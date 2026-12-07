@@ -7,7 +7,8 @@ document explains why things are the way they are.
 Note: this project's development language is English — commit messages, pull
 requests, decision records and new code identifiers (since 2026-12-07). Older
 docs and rule files are partly Dutch and are translated when they are rewritten.
-The app itself keeps Dutch as its primary interface language next to English.
+In the app, `nl` and `en` are both required source locales, and Dutch stays the
+primary source for the UI translations.
 Code carries no comments (`docs/adr/0001-geen-commentaar-in-code.md`). Issues
 and pull requests in Dutch are welcome too.
 
