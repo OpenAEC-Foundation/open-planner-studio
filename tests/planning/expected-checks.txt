@@ -224,6 +224,7 @@ check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix
 check-ifc-gedragen-json-gericht.ts matrix
+check-ifc-gedragen-json-immer-productie.ts matrix
 check-ifc-globalid.ts matrix
 check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix

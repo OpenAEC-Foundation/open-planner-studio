@@ -5,17 +5,26 @@ import type { ResourceAssignment } from '@/types/resource';
 const IMMER_STATE = Symbol.for('immer-state');
 
 interface ImmerDraftState {
-  readonly copy_: object | null;
-  readonly base_: object;
+  readonly copy_?: object | null;
+  readonly base_?: object;
 }
+
+const describedValue = (draft: object, key: PropertyKey): unknown => Reflect.getOwnPropertyDescriptor(draft, key)?.value;
+
+const DESCRIBED_DRAFT: ProxyHandler<object> = { get: describedValue };
 
 export function draftTarget(value: unknown): unknown {
   const state = (value as { readonly [IMMER_STATE]?: ImmerDraftState } | null | undefined)?.[IMMER_STATE];
-  return state ? state.copy_ ?? state.base_ : value;
+  if (!state) return value;
+  const base = state.base_;
+  return base ? state.copy_ ?? base : new Proxy(value as object, DESCRIBED_DRAFT);
 }
 
 export function draftValue(parent: unknown, key: PropertyKey): unknown {
-  return (draftTarget(parent) as Record<PropertyKey, unknown>)[key];
+  const state = (parent as { readonly [IMMER_STATE]?: ImmerDraftState } | null | undefined)?.[IMMER_STATE];
+  if (!state) return (parent as Record<PropertyKey, unknown>)[key];
+  const base = state.base_;
+  return base ? ((state.copy_ ?? base) as Record<PropertyKey, unknown>)[key] : describedValue(parent as object, key);
 }
 
 function isAppStateDraft(state: AppState): state is AppState & Draft<AppState> {
