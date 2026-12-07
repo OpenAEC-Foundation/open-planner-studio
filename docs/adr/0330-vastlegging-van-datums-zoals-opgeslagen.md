@@ -28,6 +28,11 @@ de berekening bij het laden, die `prepareLoadedPayload` niet verandert omdat die
   op een volledig schedule-paar, toetsen 1v en 1w.
 - Een slot telt in `recordedFields` als aanwezig als het in `IfcTaskTime` staat en geen `$` is (`recordedSlotsOf` in
   `ifcReader.ts`). Een afwezig slot en `$` vallen weg; een lege tekst `''` telt als aanwezig.
+- `recordedFields` noemt ook `scheduleDuration` (`RECORDED_SPAN_SLOT_KEYS`) als het bestand de duur gaf. Op de route
+  met `recordedFields` krijgt een hammock of verzameltaak alleen dan `spanDuration`: bij `ScheduleDuration` `$` leest
+  `readIFC` een duur van nul, en die is geen vastlegging; de taak houdt haar berekende duur. De lezers van IFCX en de
+  controle na openen van de merge noemen de duur altijd, omdat hun bron haar altijd draagt. Toets:
+  `check-ifc-foreign-opgeslagen-datums.ts` ("een verzameltaak zonder ScheduleDuration", review van #1636 ronde 2, punt 1).
 - `recordedDatesSource` (`documentActivation.ts`) geeft `scheduleLayer: false` voor de herkomsten `ifc` en
   `ifc-own`, omdat `ScheduleStart`/`ScheduleFinish` daar invoer is en geen rekenuitvoer. De andere aanroepers
   (`lateDatesInFile` in `externalSource.ts` en de vastlegging voor de minutenomzetting in `applyLoadedProject` en in

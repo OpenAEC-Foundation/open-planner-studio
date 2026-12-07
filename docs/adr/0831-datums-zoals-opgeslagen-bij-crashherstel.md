@@ -15,3 +15,8 @@ de brondatums wegschrijven zonder modus.
   en kreeg een taak zonder vastlegging met lege vroege slots haar eigen anker (`scheduleStart`/`scheduleFinish`): na
   de wissel toonde de achtergrondtab andere datums dan hetzelfde herstel als actieve tab (review van #1636, punt 3).
   Een slapend document zonder de modus wordt nog steeds niet doorgerekend.
+- Mislukt die berekening (een kringverwijzing), dan telt `applyRecordedDatesOnLoad` niets: `shifted` en
+  `shiftedTaskIds` blijven weg, zoals bij `recountShiftedAfterLibraryRefresh`, en de melding toont de modus zonder
+  aantal. De vastgelegde datums blijven op de taken. Zonder die regel vergeleek de telling de vastlegging met de
+  onberekende taken en meldde nul verschuivingen, terwijl F5 een kringverwijzing meldt (review van #1636 ronde 2,
+  punt 2). Het actieve en het slapende document gaan hier door dezelfde functie.

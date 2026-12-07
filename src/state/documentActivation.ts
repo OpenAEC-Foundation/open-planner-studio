@@ -323,16 +323,16 @@ export function applyRecordedDatesOnLoad(
   const allowed = captureAllowed(rawTasks, parsed, prepared, restoredMode);
   if (!allowed) return;
   const { recorded, sourceFormat } = allowed;
-  const shiftedIds = shiftedTaskIds(prepared.tasks, recorded.times);
+  const shiftedIds = prepared.cpmResult?.error ? undefined : shiftedTaskIds(prepared.tasks, recorded.times);
   const origin = parsed.recordedTimesOrigin;
-  const autoEnter = shiftedIds.length > 0 && (
+  const autoEnter = shiftedIds !== undefined && shiftedIds.length > 0 && (
     isFreshImportOrigin(origin)
     || ((origin === 'ifc-own' || origin === 'xer-archive')
       && (prepared.importPristine === true || parsed.recordedSourceFormat !== undefined))
   );
   if (!(restoredMode ?? autoEnter)) return;
   prepared.recordedDates = {
-    ...recorded, shifted: shiftedIds.length, shiftedTaskIds: shiftedIds, origin: parsed.recordedTimesOrigin, sourceFormat,
+    ...recorded, ...(shiftedIds ? { shifted: shiftedIds.length, shiftedTaskIds: shiftedIds } : {}), origin: parsed.recordedTimesOrigin, sourceFormat,
   };
   enterRecordedDatesMode(prepared, recorded.times);
   if (sourceFormat !== undefined) prepared.minuteModelPending = false;

@@ -752,6 +752,59 @@ await check('omzetting ongedaan, crashherstel van een verzameltaak en een taak z
   }
 });
 
+await check('een verzameltaak zonder ScheduleDuration in een bestand in de modus: heropenen houdt de berekende duur, opslaan schrijft geen nul', async () => {
+  const { prepareLoadedPayload } = await import('@/state/documentActivation');
+  const { payloadFromImport } = await import('@/state/documentContract');
+  const { readIFC } = await import('@/services/ifc/ifcReader');
+  const name = '1. Voorbereiding';
+  const { store } = await openInStore(enc.encode(read(VILLA)), 'bron.ifc');
+  store.getState().undo();
+  const saved = dec.decode(await savedOutput(store));
+  assert.notEqual(taskTimeArgs(saved, name).args[TASKTIME_SLOT.scheduleDuration], '$', 'de app schrijft de duur');
+  const bytes = withSlot(saved, name, TASKTIME_SLOT.scheduleDuration, '$');
+  const calculated = prepareLoadedPayload(payloadFromImport(readIFC(dec.decode(bytes)), null), { recompute: true })
+    .tasks.find(t => t.name === name)!.time;
+  assert(calculated.scheduleDuration > 0, 'de berekende duur is geen nul');
+  const { store: reopened } = await openInStore(bytes, 'bron.ifc');
+  assert.equal(reopened.getState().datesAsRecorded, true, 'heropend in de modus');
+  const summary = reopened.getState().tasks.find(t => t.name === name)!.time;
+  assert.deepEqual([summary.scheduleDuration, summary.durationUnit, summary.durationMinutes],
+    [calculated.scheduleDuration, calculated.durationUnit, calculated.durationMinutes], 'de berekende duur');
+  const written = dec.decode(await savedOutput(reopened));
+  const slot = taskTimeArgs(written, name).args[TASKTIME_SLOT.scheduleDuration];
+  assert(slot === '$' || parseIfcDuration(slot.slice(1, -1))! > 0, `geen expliciete nul: ${slot}`);
+  const { store: again } = await openInStore(enc.encode(written), 'bron.ifc');
+  assert.deepEqual(shownWithDuration(again), shownWithDuration(reopened));
+});
+
+await check('crashherstel in de modus met een kringverwijzing: actief en op de achtergrond de vastgelegde datums zonder telling', async () => {
+  const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+  const { serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshotInput');
+  const { store } = await openInStore(enc.encode(read(VILLA)), 'bron.ifc');
+  store.getState().undo();
+  const s = store.getState();
+  assert.equal(s.datesAsRecorded, true, 'ongedaan: de opgenomen datums');
+  const snapshot = serializeRecoverySnapshot(s);
+  const sequence = snapshot.split('\n').find(l => /^#\d+=IFCRELSEQUENCE\(/.test(l))!;
+  const [guid, owner, , , relating, related, ...rest] = sequence.slice(sequence.indexOf('(') + 1, sequence.lastIndexOf(')')).split(',');
+  const cyclic = withLine(snapshot, id => `#${id}=IFCRELSEQUENCE(${guid.slice(0, -2)}Zz',${owner},$,$,${related},${relating},${rest.join(',')});`);
+  const recovered = await readRecoveryDocument({ id: 'herstel', ifc: cyclic, filePath: null,
+    isDirty: true, datesAsRecorded: true, mtime: null }, new Map(), false);
+  const other = await readRecoveryDocument({ id: 'ander', ifc: snapshot, filePath: null,
+    isDirty: false, datesAsRecorded: false, mtime: null }, new Map(), false);
+  for (const active of [true, false]) {
+    const app = createAppStoreContext().store;
+    assert.deepEqual(app.getState().restoreDocuments([recovered, other], active ? 'herstel' : 'ander').skippedIds, []);
+    if (!active) app.getState().switchDocument('herstel');
+    const label = active ? 'actief' : 'achtergrond';
+    const r = app.getState();
+    assert(r.cpmResult?.error === undefined, `${label}: de modus geeft een resultaat uit de vastlegging`);
+    assert.equal(r.datesAsRecorded, true, `${label}: in de modus`);
+    assert.deepEqual([r.recordedDates?.shifted, r.recordedDates?.shiftedTaskIds], [undefined, undefined], `${label}: geen telling`);
+    assert.deepEqual(shown(app), shown(store), `${label}: de vastgelegde datums`);
+  }
+});
+
 for (const label of ['MINUTES-0', 'MINUTES-9']) {
   await check(`een eigen bestand met TimeModel ${label}: een naamswijziging schrijft MINUTES-1 en komt zo terug`, async () => {
     const text = withoutEmptyNotes(read(R7)).replace("IFCLABEL('MINUTES-1')", `IFCLABEL('${label}')`);

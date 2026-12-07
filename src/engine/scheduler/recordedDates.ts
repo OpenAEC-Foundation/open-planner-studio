@@ -139,7 +139,7 @@ export function captureRecordedDates(
       ...(has.has('totalFloat') && t.totalFloatMinutes !== undefined ? { totalFloatMinutes: t.totalFloatMinutes } : {}),
       ...(has.has('freeFloat') && t.freeFloatMinutes !== undefined ? { freeFloatMinutes: t.freeFloatMinutes } : {}),
       isCritical: has.has('isCritical') ? t.isCritical : undefined,
-      ...(hasSpanDuration(task) ? { spanDuration: captureSpanDuration(task) } : {}),
+      ...(has.has('scheduleDuration') && hasSpanDuration(task) ? { spanDuration: captureSpanDuration(task) } : {}),
       ...(isSummaryTask(task)
         ? {
             summaryProgress: {

@@ -4,10 +4,10 @@
 (`readRecoveryDocument` in `useRecoveryRestore`, die de leesfouten zelf meldt met `notifications.recoveryReadFailed`).
 Herstel rekent alleen kandidaten voor het actieve document door: de kandidaten één voor één, tot er een lukt (hieronder).
 De andere documenten worden zonder berekening tot payload gevormd (`payloadFromInput`, ADR 0435) en blijven verouderd
-(`scheduleStale: true`) tot F5 of Automatisch berekenen. De uitzondering is een slapend document dat zijn modus *Datums
-zoals opgeslagen* terugkrijgt (hieronder): dat krijgt zonder berekening een `cpmResult` uit de vastlegging en
-`scheduleStale: false`. Zo rekent herstel niet voor elk tabblad, en een kandidaat die niet voor te bereiden is, houdt de
-rest niet tegen.
+(`scheduleStale: true`) tot F5 of Automatisch berekenen. De uitzondering is een slapend document dat vóór de crash in de
+modus *Datums zoals opgeslagen* stond (hieronder): dat wordt net als het actieve berekend en krijgt daarna de vastlegging
+terug, met `scheduleStale: false`. Zo rekent herstel alleen voor het actieve tabblad en voor tabbladen in die modus, en
+een kandidaat die niet voor te bereiden is, houdt de rest niet tegen.
 
 ## Gevolgen
 
