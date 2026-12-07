@@ -970,7 +970,7 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
   const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
   const out: string[] = [];
   const replaced = new Set<string>();
-  let unreadableKept = false;
+  let carriedKept = false;
   for (const member of members) {
     if (!(member.key in after)) {
       if (member.key in before) continue;
@@ -980,9 +980,9 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
       continue;
     }
     out.push(member.raw);
-    if (STRUCTURE_KEYS.has(member.key) && (!member.readable || readsLiterally(member, before[member.key]))) unreadableKept = true;
+    if (!STRUCTURE_KEYS.has(member.key) || !member.readable || readsLiterally(member, before[member.key])) carriedKept = true;
   }
-  if (!unreadableKept) return { kind: 'replaced' };
+  if (!carriedKept) return { kind: 'replaced' };
   for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
   return { kind: 'kept', args: `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}` };
 }

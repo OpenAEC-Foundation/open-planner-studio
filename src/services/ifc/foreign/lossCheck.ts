@@ -100,7 +100,7 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
-import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading } from '../stepJsonMembers';
+import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -118,7 +118,7 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
-import { freshRange, nextFreshId, type StepIdRange } from './freshStepIds';
+import { freshIds, freshRange, type StepIdRange } from './freshStepIds';
 import type { MergePhase2Kind } from './mergePhase2Kind';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
@@ -865,8 +865,8 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   // ook niet wanneer de kale writer dat nummer toevallig al voor een ander stuk gebruikte.
   let highest = 0;
   for (let s = 0; s < index.count; s++) if (index.isEntity(s)) highest = Math.max(highest, Number(index.id(s)));
-  let next = nextFreshId(freshRange(gap, highest + 1), lines.map(line => line.id)) - 1;
-  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : ++next);
+  const nextId = freshIds(freshRange(gap, highest + 1), lines.map(line => line.id));
+  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : nextId());
   const remap = (id: number) => ids.get(id) ?? id;
   let changed = false;
   const kept = lines.map(line => {
@@ -2720,20 +2720,19 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
 }
 
 function dropsCarriedStructureMember(ctx: O1Context, d: LossDiff): boolean {
-  const { index, domain, pristine } = ctx.input;
+  const { index, pristine } = ctx.input;
   if (d.whole !== undefined ? d.whole !== 'ontbreekt' : d.arg !== 2) return false;
   if (index.type(d.chunk) !== 'IFCPROPERTYSINGLEVALUE' || index.name(d.chunk) !== PROP.StructureMeta.structure
     || psetNameOf(index, d.chunk) !== PSET.StructureMeta) return false;
-  if (!(domain.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
-    && value.name === PROP.StructureMeta.structure))) return false;
   const sourceBody = structureBody(index.argTokens(d.chunk)?.[2] ?? '');
   const before = sourceBody === undefined ? undefined : stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
   if (!before) return false;
   const outBody = d.whole === undefined ? structureBody(d.out) : undefined;
   const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
   const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
-  return before.some(member => STRUCTURE_KEYS.has(member.key) && !ctx.changed.keys.has(member.key)
-    && (!member.readable || readsLiterally(member, planning[member.key])) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
+  const carried = (member: StepJsonMember) => !STRUCTURE_KEYS.has(member.key)
+    || (!ctx.changed.keys.has(member.key) && (!member.readable || readsLiterally(member, planning[member.key])));
+  return before.some(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
 }
 
 const structureBody = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];

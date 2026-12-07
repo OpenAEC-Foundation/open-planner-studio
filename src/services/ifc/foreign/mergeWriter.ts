@@ -67,7 +67,7 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
-import { freeStepIdGap, freshRange, nextFreshId, outsideFreshRange, type StepIdRange } from './freshStepIds';
+import { freeStepIdGap, freshIds, freshRange, outsideFreshRange, type StepIdRange } from './freshStepIds';
 import { pushAll } from '@/utils/pushAll';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
@@ -494,7 +494,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   for (const guid of sharedHeadGuid) baselineHeads.delete(guid);
   const sourceTaskGlobalIds = sharedSourceTaskGlobalIds(index, stepIds);
   const plan: WriterMergeIds = {
-    keep, firstId: gap?.start ?? maxNonP + 1, reserved, baselineHeads,
+    keep, firstId: freshRange(gap, maxNonP + 1).start, reserved, baselineHeads,
     ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
@@ -860,14 +860,12 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
 
     if (parted.size > 0) {
-      let next = plan.firstId;
-      for (const line of lines) if (line.id >= next) next = line.id + 1;
+      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
       const ordered: OwnLine[] = [];
       for (const line of lines) {
         ordered.push(line);
         for (const part of parted.get(line) ?? []) {
-          while (reserved.has(next)) next++;
-          const added: OwnLine = { ...part, id: next++ };
+          const added: OwnLine = { ...part, id: nextId() };
           setArgs(added, added.args);
           byId.set(added.id, added);
           ordered.push(added);
@@ -905,8 +903,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         if (d?.kind === 'res') return resources.has(resourceId(d.id)) ? resources.get(resourceId(d.id))!.calendarId : null;
         return null;
       };
-      let next = nextFreshId(freshRange(gap, plan.firstId), lines.map(line => line.id));
-      const nextId = () => { while (reserved.has(next)) next++; return next++; };
+      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
       const inserted = new Map<OwnLine | undefined, OwnLine[]>();
       for (const { type, relating, rels } of byRelating.values()) {
         const relatingOut = outOf(relating);
@@ -1073,8 +1070,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
 
     if (extraPsets.size > 0) {
-      let next = nextFreshId(freshRange(gap, plan.firstId), lines.map(l => l.id));
-      const nextId = () => { while (reserved.has(next)) next++; return next++; };
+      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(l => l.id), reserved);
       const ownerHistory = written.idMap.get('_owner');
       for (const extra of extraPsets.values()) {
         const text = (chunk: number, arg: number) => ifcStr(stepText(index.argTokens(chunk)?.[arg]));
@@ -1148,7 +1144,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   for (const id of source.chunkIds) if (id > highestSourceId) highestSourceId = id;
   for (const [key, piece] of source.detached?.pieces ?? []) highestSourceId = Math.max(highestSourceId, key, piece.at ?? 0);
   const restoreRange = freshRange(gap, highestSourceId + 1);
-  const firstFreeId = (ids: Iterable<number>) => nextFreshId(restoreRange, ids);
+  const freshAfter = (ids: Iterable<number>) => freshIds(restoreRange, ids);
   const retained = (id: number) => index.chunkOf(String(id)) >= 0;
   const outsideRange = (id: number) => outsideFreshRange(gap, id, retained);
 
@@ -1225,7 +1221,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   // `IfcProject` van een ander programma), leest het type uit de bron.
   const chosen = built.chosen.filter(e => byId.get(e.id)?.drop === false);
   const restored = restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen);
-  const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
+  const preview = renderedRestorations(returning, seed => writerIds[seed], freshAfter(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const readBlock = () => lines.filter(line => !line.drop).map(line => ({ id: line.id, text: line.text }));
   const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
@@ -1286,9 +1282,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const remap = new Map(block.map((line, i) => [line.id, candidate[i].id]));
     const stepIds = writerStepIds(input, built.idMap, id => remap.get(id) ?? id);
     const textOf = (line: OutLine) => ('text' in line && typeof line.text === 'string' ? line.text : `#${line.id}=${line.type}(${line.args.join(',')});`);
-    let nextLineId = firstFreeId(candidate.map(l => l.id));
-    const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, () => nextLineId++);
-    const back = renderedRestorations(returning, seed => stepIds[seed], firstFreeId(outLines.map(l => l.id)), sourceView);
+    const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, freshAfter(candidate.map(l => l.id)));
+    const back = renderedRestorations(returning, seed => stepIds[seed], freshAfter(outLines.map(l => l.id)), sourceView);
     const outside = outLines.find(line => outsideRange(line.id))?.id
       ?? returning.map(piece => (piece.at === undefined ? back.placed.get(piece.key) : undefined)).find(id => id !== undefined && outsideRange(id));
     if (outside !== undefined) {

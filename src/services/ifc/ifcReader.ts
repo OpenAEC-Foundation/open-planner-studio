@@ -307,9 +307,10 @@ export function readIFC(
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
+  const unknownStructure = new Set<StepEntity>();
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    settings.data, decoded,
+    settings.data, decoded, unknownStructure,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -399,7 +400,7 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, () => {
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, unknownStructure, () => {
     let seedByGuid: Map<string, string> | undefined;
     return (object: StepEntity) => {
       if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
@@ -443,17 +444,19 @@ function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   decoded: ReadonlyMap<StepEntity, readonly string[]>,
+  unknownStructure: ReadonlySet<StepEntity>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
-  if (decoded.size === 0) return [];
+  if (decoded.size === 0 && unknownStructure.size === 0) return [];
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const evidence = (): StructureEvidence => {
     templates ??= structureTemplates(entities, entityMap);
     return { activityCodeTypes: templates.codeTypes.map(t => ({ name: t.name, codes: t.codes })), customFieldDefs: templates.fields.map(f => f.name) };
   };
-  const literalStructure = (psetName: string, name: string, parsed: unknown, rawArg: string | undefined): boolean => {
+  const carriedStructure = (psetName: string, name: string, parsed: unknown, rawArg: string | undefined): boolean => {
     if (psetName !== PSET.StructureMeta || name !== 'structure' || parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    if (Object.keys(parsed).some(key => !STRUCTURE_KEYS.has(key))) return true;
     const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
     return body !== undefined && fittedStructure(parsed as Record<string, unknown>, body, evidence) !== parsed;
   };
@@ -466,14 +469,14 @@ function unreadableOpsJson(
     const refs = parseRefs(pset.args[4] || '');
     refs.forEach((ref, at) => {
       const prop = entityMap.get(ref);
-      const args = prop && decoded.get(prop);
+      const args = prop && (decoded.get(prop) ?? (unknownStructure.has(prop) ? prop.args : undefined));
       if (!prop || !args) return;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) return;
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) return;
       const parsed = parsedJson(value);
-      if (parsed.ok && !literalStructure(psetName, name, parsed.value, args[2])) return;
+      if (parsed.ok && !carriedStructure(psetName, name, parsed.value, args[2])) return;
       const following = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next);
       const followedBy = following.map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
       const companionKeys = [...new Set(following.filter(next => stripQuotes(next.args[0] || '') === name).flatMap(next => {
@@ -2161,6 +2164,7 @@ function extractStructure(
   ifcSchemaMarkers: IfcSchemaMarkers,
   projectDataSets: ReadonlySet<string>,
   rawArgs: ReadonlyMap<StepEntity, readonly string[]>,
+  unknownStructure: Set<StepEntity>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
@@ -2179,6 +2183,7 @@ function extractStructure(
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
       const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
+      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && !Array.isArray(meta) && Object.keys(meta).some(key => !STRUCTURE_KEYS.has(key))) unknownStructure.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }

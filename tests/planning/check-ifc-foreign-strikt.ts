@@ -317,6 +317,20 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   await proof('id-grens', 'een eigen resource op #2147483646 en een vreemde rij op #2147483647, een tariefwijziging', latin1(highResource), 'schrijft',
     async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483646).id, { costPerHour: rate })),
     boundary(highResource, ["#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
+  const splitHigh = withLines(eigen.replace(/#110(?!\d)/g, '#2147483647')
+    .replace("#145=IFCRELASSIGNSTOPROCESS('0qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#109,#2147483647),$,#63,$);", "#145=IFCRELASSIGNSTOPROCESS('0qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#109),$,#63,$);")
+    .replace('(#397,#398));', '(#397,#398,#2147483646));'),
+  ["#9000=IFCRELASSIGNSTOPROCESS('1qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#2147483647),$,#63,$);", "#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"]);
+  ok('id-grens: #145 is gesplitst en de resource staat op #2147483647', splitHigh.includes('(#109),$,#63,$);') && /^#2147483647=IFCLABORRESOURCE\(/m.test(splitHigh));
+  await proof('id-grens', 'een gesplitste toewijzingsrelatie, de resource op #2147483647 en een vreemde rij op #2147483646, een tariefwijziging', latin1(splitHigh), 'schrijft',
+    async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483647).id, { costPerHour: rate })),
+    boundary(splitHigh, ["#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
+  for (const file of ['mergeWriter', 'departures', 'lossCheck', 'detached']) {
+    const code = readFileSync(join(ROOT, `src/services/ifc/foreign/${file}.ts`), 'utf8').replace(/freshRange\([^()]*\)/g, 'freshRange()');
+    const own = [/\b(?:next|high|highest|max)\w*\s*\+\+|\+\+\s*(?:next|high|highest|max)\w*/i, /(?:\.id|\bid|Id|highest\w*|maxNonP|firstId|\bhigh)\s*\+\s*1\b/, /\bnextFreshId\b/]
+      .map(pattern => pattern.exec(code)?.[0]).find(Boolean);
+    ok(`id-grens: ${file}.ts geeft geen nieuw id buiten freshStepIds.ts uit${own ? ` (${own})` : ''}`, own === undefined);
+  }
   const reservedText = withLines(eigen.replace('(#397,#398));', '(#397,#398,#2147483500));'),
     ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */']);
   await proof('id-grens', 'een vreemde rij op #2147483500 en #2147483501 in commentaar, een nieuw veld', latin1(reservedText), 'schrijft', fieldEdit,

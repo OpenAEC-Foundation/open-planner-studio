@@ -32,10 +32,13 @@ export function freshRange(gap: StepIdRange | undefined, floor: number): StepIdR
   return gap ?? { start: floor, end: MAX_STEP_ID };
 }
 
-export function nextFreshId(range: StepIdRange, ids: Iterable<number>): number {
-  let max = range.start - 1;
-  for (const id of ids) if (id > max && id <= range.end) max = id;
-  return max + 1;
+export function freshIds(range: StepIdRange, used: Iterable<number>, reserved?: ReadonlySet<number>): () => number {
+  let next = range.start;
+  for (const id of used) if (id >= next && id <= range.end) next = id + 1;
+  return () => {
+    while (reserved?.has(next)) next++;
+    return next++;
+  };
 }
 
 export function outsideFreshRange(gap: StepIdRange | undefined, id: number, retained: (id: number) => boolean): boolean {

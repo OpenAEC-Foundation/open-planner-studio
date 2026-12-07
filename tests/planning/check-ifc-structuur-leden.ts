@@ -245,11 +245,23 @@ for (const [label, codes, fields, kept] of [
   ['een onbekend lid naast codes die alleen letterlijk passen', [{ id: 'act-0', name: TWO, values: [{ id: 'act-0-v0', code: `A${TWO}B`, description: 'd', color: '#ff0000' }] }],
     [{ id: 'cfd-0', name: 'Veld', type: 'text' }], [OTHER, `"name":"${TWO}${TWO}"`]],
   ['een onbekend lid naast velden die alleen letterlijk passen', [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'd', color: '#ff0000' }] }],
-    [{ id: 'cfd-0', name: TWO, type: 'text' }], []],
+    [{ id: 'cfd-0', name: TWO, type: 'text' }], [OTHER]],
+  ['een onbekend lid naast leesbare codes en velden', [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'd', color: '#ff0000' }] }],
+    [{ id: 'cfd-0', name: 'Veld', type: 'text' }], [OTHER]],
 ] as [string, ActivityCodeType[], CustomFieldDef[], string[]][]) {
   const content = withOther(structureFile(codes, fields));
   assert(structureRecords(content).includes(OTHER), `${label}: het onbekende lid staat erin`);
   await templateCase(`sjabloon: ${label}`, content, 'Nieuw veld', kept);
+  for (const foreign of [true, false]) {
+    await browserDownloads(async downloads => {
+      const opened = await open(content, foreign);
+      opened.store.getState().addCustomField('Nieuw veld', 'text');
+      await opened.store.getState().saveFileAs();
+      const [first] = await downloads();
+      ok(`sjabloon: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, schrijft`, !!first, JSON.stringify(errors(opened)));
+      if (first) for (const text of kept) ok(`sjabloon: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, houdt ${text}`, structureRecords(first).includes(text), structureRecords(first));
+    });
+  }
 }
 
 {
@@ -291,29 +303,48 @@ for (const [label, codes, fields, kept] of [
   ok(`sjabloon: ${COUNT} veldsjablonen zonder structuur-JSON: de classificatie loopt`, error === '', error);
 }
 
-{
-  const content = structureFile([{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'C:\\Site\\', color: '#aabbcc' }] }],
-    [{ id: 'cfd-0', name: 'Veld', type: 'text' }]);
+type Edit = (domain: ReturnType<typeof cloneDomain>) => void;
+const addField: Edit = domain => { domain.customFieldDefs = [...(domain.customFieldDefs ?? []), { id: 'cfd-nieuw', name: 'Nieuw', type: 'text' }]; };
+const renameTask: Edit = domain => { domain.tasks = domain.tasks.map((task, at) => (at === 0 ? { ...task, name: `${task.name} (anders)` } : task)); };
+
+async function structureProbe(label: string, content: string, mistakes: readonly [string, (record: string) => string][], edit: Edit = addField) {
   const source = await openForeign(encode(content));
   const edited = cloneDomain(source);
-  edited.customFieldDefs = [...(edited.customFieldDefs ?? []), { id: 'cfd-nieuw', name: 'Nieuw', type: 'text' }];
+  edit(edited);
   const merged = await tryMerge(edited, source.ifcSource!);
-  assert(merged.ok, 'de merge schrijft het nieuwe veld');
+  assert(merged.ok, `${label}: de merge schrijft`);
   const lines = (bytes: Uint8Array) => decode(bytes).split('\n').map(line => parseOutLine(line.replace(/\r$/, ''))).filter((l): l is OutLine => !!l);
   const probe = await lossProbe(source.ifcSource!.bytes, edited, merged.bytes);
   const structureId = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('structure'/m.exec(content)![1];
   const structureChunk = probe.index.chunkOf(structureId);
-  assert(structureChunk >= 0, 'het structuurrecord van de bron');
-  ok('structuurregel: de echte uitvoer houdt het structuurrecord', !probe.run(lines(merged.bytes), edited).includes(structureChunk), probe.details.join('; '));
+  assert(structureChunk >= 0, `${label}: het structuurrecord van de bron`);
+  ok(`structuurregel, ${label}: de echte uitvoer houdt het structuurrecord`, !probe.run(lines(merged.bytes), edited).includes(structureChunk), probe.details.join('; '));
   const written = decode(merged.bytes);
-  const structure = /IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\('((?:[^']|'')*)'\),\$\)/.exec(written);
-  assert(structure && structure[1].includes('"activityCodeTypes"'), 'de structuur draagt de codes');
-  const withoutCodes = written.replace(structure[0], structure[0].replace(/"activityCodeTypes":\[[\s\S]*?\]\}\],/, ''));
-  assert.notEqual(withoutCodes, written, 'de nagebootste fout laat het lid met de codes vallen');
-  ok('structuurregel: een weggevallen gedragen lid weigert op het structuurrecord', probe.run(lines(encode(withoutCodes)), edited).includes(structureChunk));
-  const renamedCodes = written.replace(structure[0], structure[0].replace('"name":"Fase"', '"name":"Anders"'));
-  assert.notEqual(renamedCodes, written, 'de nagebootste fout verandert het lid met de codes');
-  ok('structuurregel: een veranderd gedragen lid weigert op het structuurrecord', probe.run(lines(encode(renamedCodes)), edited).includes(structureChunk));
+  const structure = /^#\d+=IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\('((?:[^']|'')*)'\),\$\);\r?$/m.exec(written);
+  assert(structure && structure[1].includes('"activityCodeTypes"'), `${label}: de structuur draagt de codes`);
+  for (const [mistake, change] of mistakes) {
+    const wrong = written.replace(structure[0], change(structure[0]));
+    assert.notEqual(wrong, written, `${label}: de nagebootste fout (${mistake}) verandert de uitvoer`);
+    ok(`structuurregel, ${label}: ${mistake} weigert op het structuurrecord`, probe.run(lines(encode(wrong)), edited).includes(structureChunk));
+  }
+}
+
+await structureProbe('codes met C:\\Site\\', structureFile([{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'C:\\Site\\', color: '#aabbcc' }] }],
+  [{ id: 'cfd-0', name: 'Veld', type: 'text' }]), [
+  ['een weggevallen gedragen lid', record => record.replace(/"activityCodeTypes":\[[\s\S]*?\]\}\],/, '')],
+  ['een veranderd gedragen lid', record => record.replace('"name":"Fase"', '"name":"Anders"')],
+]);
+for (const [label, codes] of [
+  ['een onbekend lid naast codes met C:\\Site\\', [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'C:\\Site\\', color: '#aabbcc' }] }]],
+  ['een onbekend lid naast leesbare codes', [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'd', color: '#aabbcc' }] }]],
+] as [string, ActivityCodeType[]][]) {
+  for (const [edit, how] of [[addField, 'een nieuw veld'], [renameTask, 'een andere taaknaam']] as const) {
+    await structureProbe(`${label}, ${how}`, withOther(structureFile(codes, [{ id: 'cfd-0', name: 'Veld', type: 'text' }])), [
+      ['een weggevallen onbekend lid', record => record.replace(`${OTHER},`, '')],
+      ['een veranderd onbekend lid', record => record.replace(OTHER, '"other":{"x":2}')],
+      ['een weggevallen structuurrecord', () => ''],
+    ], edit);
+  }
 }
 
 if (failures.length > 0 || misses > 0) process.exit(1);
