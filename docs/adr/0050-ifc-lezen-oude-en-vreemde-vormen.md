@@ -24,8 +24,11 @@ kunnen bovendien duren met dagen vóór de `T` dragen (`P2DT12H`), die de eigen 
   wortels uit de nest van het live werkschema, de kinderen uit de nest van hun ouder (`orderTasksByNests`). Volgt de
   bestandsvolgorde die lijsten al, dan blijft ze staan, zoals op main. Ook als de eigen `IfcRelAssignsToControl` van het
   live werkschema de taken in bestandsvolgorde noemt, blijft die staan: zo schrijft de OPS-writer zijn eigen
-  taakvolgorde, ook als die van de neststructuur afwijkt (IFCX draagt dat verschil met `place`). Anders zette een ander
-  programma de entiteiten om, en leest de lezer de taken in boomvolgorde langs de nests. De leden van
+  taakvolgorde, ook als die van de neststructuur afwijkt (IFCX draagt dat verschil met `place`). Alleen als die ene
+  eigen control precies alle taken noemt, zoals de oude writer hem schreef, en in een andere volgorde dan het bestand,
+  zette een ander programma de entiteiten om, en leest de lezer de taken in boomvolgorde langs de nests. Een eigen
+  control die maar een deel van de taken noemt (een merge-opslag van een vreemd bestand voegt er zo een toe voor nieuwe
+  wortels) zegt niets over de volgorde. De leden van
   `IfcRelAssignsToControl` zijn een SET: ze bepalen nooit de volgorde, ze tonen alleen of de bestandsvolgorde die van
   de writer is. Een eigen werkschema zonder
   `PredefinedType` dat niet het live werkschema van de lezer is, is een baselinekop (`isOwnBaselineHead` in

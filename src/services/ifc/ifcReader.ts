@@ -3660,7 +3660,10 @@ function orderTasksByNests(
   }
   if (follows) return;
   const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule && ownOriginSchedule(rel, entityMap));
-  if (own.length !== 1 || refsFollowKeys(own[0].args[4] || '', taskStepIdMap.keys())) return;
+  if (own.length !== 1) return;
+  const members = new Set(parseRefs(own[0].args[4] || ''));
+  if (members.size !== taskStepIdMap.size || [...taskStepIdMap.keys()].some(ref => !members.has(ref))) return;
+  if (refsFollowKeys(own[0].args[4] || '', taskStepIdMap.keys())) return;
   root = 0;
   const roots = tasks.filter(task => !task.parentId).map(task => listed.has(task.id) ? taskById.get(rootIds[root++])! : task);
   const ordered: Task[] = [];
