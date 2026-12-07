@@ -8,7 +8,6 @@ import { createSnapshot, snapshotOfPayload, type Snapshot } from './snapshot';
 import { sameValue } from '@/utils/sameValue';
 import type { DocumentDataHistoryDelta, OpeningPosition, SessionHistoryEvent } from './sessionHistory';
 import type { NotifyInput } from './slices/types';
-import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { sortedKeys, type ReadBase } from './openingReread';
 
 export interface SourceScanTarget {
@@ -59,7 +58,6 @@ export interface OpenedDocument {
   readonly history: string;
   readonly effective: Snapshot;
   readonly raw: Snapshot;
-  readonly load: ResourceLoadResult | null;
   readonly opening: OpeningPosition | null;
   readonly copiedLineage: ReadBase | null;
   readonly copiedTitle: CopiedTitle | null;
@@ -106,7 +104,6 @@ export function openedDocument(state: AppState, documentId: string, openingSeque
     history: dataHistoryOf(state, documentId),
     effective,
     raw: (opening && dataDeltaOf(opening, documentId)?.before) ?? effective,
-    load: state.resourceLoadResult,
     opening: { eventId: opening?.id ?? null, sequence: openingSequence },
     copiedLineage: null,
     copiedTitle: null,

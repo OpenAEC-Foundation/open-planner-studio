@@ -67,8 +67,7 @@ import { ensureUniqueImportIds } from '@/services/importNormalize';
 import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type DocumentPayload, type TargetFingerprint } from '../../documentContract';
 import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot';
 import { canUndoScheduleShift, rebasedScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
-import { resourceLoadFor } from '../../resourceLoadReuse';
-import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { resourceLoadInputsEqual, resourceLoadOf } from '../../resourceLoadReuse';
 import { copyTitle, openProjectNames } from '../../copyTitle';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
@@ -669,8 +668,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     }
     if (!current) return 'conflict';
     const shift = active && app.scheduleShift?.documentId === documentId && canUndoScheduleShift(app) ? app.scheduleShift : null;
-    const rebaseLoad = (previous: Snapshot, load: ResourceLoadResult | null, next: Snapshot) => (load !== null && load === opened.load
-      ? out.payload.resourceLoadResult : resourceLoadFor(previous, load, next));
+    const filteredLoad = out.payload.resourceLoadResult;
+    const rebaseLoad = (next: Snapshot) => (filteredLoad !== null && resourceLoadInputsEqual(out.payload, next) ? filteredLoad : resourceLoadOf(next));
     const shiftRebased = shift && rebasedScheduleShift(shift, snapshot => rebase(snapshot, lineage.live), rebaseLoad);
     if (shift && !shiftRebased) return 'conflict';
     const kept = rereadKeepingLive(live, out.payload);
@@ -678,7 +677,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       ...kept, ...current,
       isDirty: live.isDirty || kept.isDirty,
       importPristine: live.importPristine && kept.importPristine,
-      resourceLoadResult: rebaseLoad(liveSnapshot, live.resourceLoadResult, current),
+      resourceLoadResult: rebaseLoad(current),
     };
     const shiftSurvives = !!shiftRebased && payload.cpmResult === live.cpmResult;
     let applied = false;
@@ -711,8 +710,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
   const reactivated = (scan: SourceScan, result: ImportResult): ReadonlyMap<string, Reread> => {
     const state = get();
-    const carriers = state.documents.filter(document => document.sourceScan === scan).map(document => document.id)
-      .sort((a, b) => Number(b === state.activeDocumentId) - Number(a === state.activeDocumentId));
+    const carriers = state.documents.filter(document => document.sourceScan === scan).map(document => document.id);
     const notices = new Map<string, NotifyInput>();
     const outcomes = new Map(carriers.map(documentId => [documentId, rereadInto(scan, result, documentId, notices)] as const));
     for (const notice of notices.values()) get().notify(notice);

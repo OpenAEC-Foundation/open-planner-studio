@@ -22,18 +22,12 @@ interface ResourceLoadInputs {
   project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'statusDate'>;
 }
 
-export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
-  if (before.assignments !== after.assignments || before.resources !== after.resources
-    || before.calendar !== after.calendar || before.calendars !== after.calendars
-    || before.cpmResult !== after.cpmResult
-    || before.project.schedulingProfile !== after.project.schedulingProfile
-    || before.project.schedulingOptions !== after.project.schedulingOptions
-    || before.project.statusDate !== after.project.statusDate) return false;
-  if (before.tasks === after.tasks) return true;
-  if (before.tasks.length !== after.tasks.length) return false;
-  for (let i = 0; i < after.tasks.length; i++) {
-    const a = before.tasks[i];
-    const b = after.tasks[i];
+function sameTaskLoad(before: readonly Task[], after: readonly Task[]): boolean {
+  if (before === after) return true;
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < after.length; i++) {
+    const a = before[i];
+    const b = after[i];
     if (a === b) continue;
     if (a.id !== b.id) return false;
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Task>;
@@ -45,11 +39,42 @@ export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: R
   return true;
 }
 
-export function resourceLoadFor(
-  previous: ResourceLoadInputs, load: ResourceLoadResult | null,
+export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
+  if (before.assignments !== after.assignments || before.resources !== after.resources
+    || before.calendar !== after.calendar || before.calendars !== after.calendars
+    || before.cpmResult !== after.cpmResult
+    || before.project.schedulingProfile !== after.project.schedulingProfile
+    || before.project.schedulingOptions !== after.project.schedulingOptions
+    || before.project.statusDate !== after.project.statusDate) return false;
+  return sameTaskLoad(before.tasks, after.tasks);
+}
+
+function sameAssignmentLoad(before: readonly ResourceAssignment[], after: readonly ResourceAssignment[]): boolean {
+  if (before === after) return true;
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < after.length; i++) {
+    if (before[i] === after[i]) continue;
+    const { id: _before, ...left } = before[i];
+    const { id: _after, ...right } = after[i];
+    if (!sameValue(left, right)) return false;
+  }
+  return true;
+}
+
+export function resourceLoadInputsEqual(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
+  return sameValue(before.resources, after.resources) && sameValue(before.calendar, after.calendar)
+    && sameValue(before.calendars, after.calendars)
+    && !before.cpmResult?.error === !after.cpmResult?.error
+    && sameValue(before.cpmResult?.remainingStartByTaskId, after.cpmResult?.remainingStartByTaskId)
+    && sameValue(before.project.schedulingProfile, after.project.schedulingProfile)
+    && sameValue(before.project.schedulingOptions, after.project.schedulingOptions)
+    && before.project.statusDate === after.project.statusDate
+    && sameAssignmentLoad(before.assignments, after.assignments) && sameTaskLoad(before.tasks, after.tasks);
+}
+
+export function resourceLoadOf(
   next: Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>,
 ): ResourceLoadResult | null {
-  if (load !== null && resourceLoadInputsUnchanged(previous, next)) return load;
   return computeReliableResourceLoad(next.cpmResult, next.resources, next.assignments, next.tasks, next.calendar, next.calendars,
     effectiveSchedulingOptions(next.project), next.project.statusDate);
 }

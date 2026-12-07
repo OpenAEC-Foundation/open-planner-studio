@@ -33,6 +33,9 @@ import { giveSaveWorkerDocumentBases } from '@/state/saveWorkerBase';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
 import { HOST_EVENTS, subscribeExtensionEvent } from '@/services/extensionEvents';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { computeReliableResourceLoad } from '@/engine/scheduler/ResourceLoad';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -659,10 +662,51 @@ END-ISO-10303-21;
     reported > 0 && offered && controlOffered && finishes(shifted) === beforeF5 && finishes(shifted) === finishes(shiftedControl)
       && hasForeignContent(shifted.getState().ifcSource),
     `${reported} verschoven, aangeboden ${offered}/${controlOffered}, terug ${finishes(shifted) === beforeF5}, gelijk ${finishes(shifted) === finishes(shiftedControl)}`);
-  check('en de gefilterde lezing met een andere resourcecapaciteit: dat Ongedaan maken zet de resourcebelasting terug zoals na dezelfde stappen na de scan',
+  const restoredLoad = (store: Store) => JSON.stringify(store.getState().resourceLoadResult);
+  const directLoad = (store: Store) => {
+    const s = store.getState();
+    return JSON.stringify(computeReliableResourceLoad(s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars,
+      effectiveSchedulingOptions(s.project), s.project.statusDate));
+  };
+  check('en de gefilterde lezing met een andere resourcecapaciteit: dat Ongedaan maken zet de capaciteit terug zoals na dezelfde stappen na de scan, met de resourcebelasting van een directe berekening op de teruggezette stand',
     capacities(shifted) !== openedCapacities && capacities(shifted) === capacities(shiftedControl)
-      && !!shifted.getState().resourceLoadResult && sameValue(shifted.getState().resourceLoadResult, shiftedControl.getState().resourceLoadResult),
-    `capaciteit ${openedCapacities} → ${capacities(shifted)}, na de scan ${capacities(shiftedControl)}`);
+      && !!shifted.getState().resourceLoadResult && restoredLoad(shifted) === directLoad(shifted),
+    `capaciteit ${openedCapacities} → ${capacities(shifted)}, na de scan ${capacities(shiftedControl)}; belasting gelijk aan directe berekening ${restoredLoad(shifted) === directLoad(shifted)}, controle ${restoredLoad(shiftedControl) === directLoad(shiftedControl)}`);
+
+  const directHours = (store: Store) => JSON.stringify((JSON.parse(directLoad(store)) as { hours?: unknown } | null)?.hours ?? null);
+  const settledCounting = async (label: string, edit: (store: Store) => void) => {
+    const { store } = await opened(loose, `belasting-${label}.ifc`);
+    edit(store);
+    const original = CalendarEngine.prototype.effectiveBandsOn;
+    let calls = 0;
+    CalendarEngine.prototype.effectiveBandsOn = function (date) { calls++; return original.call(this, date); };
+    try {
+      await releaseScans();
+      await untilAllSourcesSettled(store.getState);
+    } finally {
+      CalendarEngine.prototype.effectiveBandsOn = original;
+    }
+    const s = store.getState();
+    return {
+      calls, published: JSON.stringify(s.resourceLoadResult?.hours ?? null), direct: directHours(store),
+      source: hasForeignContent(s.ifcSource), conflict: notices(store).includes('notifications.ifcForeignRereadConflict'),
+      duration: s.tasks.find(task => task.name === 'Set up site')?.time.scheduleDuration,
+    };
+  };
+  const untouchedLoad = await settledCounting('onaangeroerd', () => {});
+  const renamedLoad = await settledCounting('hernoemd', store => rename(store, 'Hernoemd vóór de scan'));
+  const lengthenedLoad = await settledCounting('verlengd', (store) => {
+    const task = store.getState().tasks.find(item => item.name === 'Set up site')!;
+    store.getState().updateTask(task.id, { time: { ...task.time, durationUnit: 'days', scheduleDuration: 33 } });
+  });
+  check('Set up site vóór de scan van 8 naar 33 dagen: na de scan staan de resource-uren van een directe berekening op het document zoals het dan is',
+    lengthenedLoad.duration === 33 && lengthenedLoad.published === lengthenedLoad.direct && lengthenedLoad.published.includes(':2160')
+      && lengthenedLoad.source && !lengthenedLoad.conflict,
+    JSON.stringify(lengthenedLoad));
+  check('een taaknaam vóór de scan bewerkt: de belasting van de gefilterde lezing blijft, zonder extra berekening',
+    renamedLoad.calls === untouchedLoad.calls && lengthenedLoad.calls > untouchedLoad.calls && renamedLoad.published === renamedLoad.direct
+      && renamedLoad.published === untouchedLoad.published && renamedLoad.source && !renamedLoad.conflict,
+    `kalenderaanroepen ${untouchedLoad.calls} onaangeroerd, ${renamedLoad.calls} hernoemd, ${lengthenedLoad.calls} verlengd`);
 
   const cyclic = new TextEncoder().encode(text(loose).replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90005=IFCRELSEQUENCE('0Lus0terug0000000000000',#6,$,$,#54,#52,$,.FINISH_START.,$);
 ENDSEC;
@@ -866,6 +910,30 @@ END-ISO-10303-21;
   check('een los IfcProject vóór het eigen project, een kopie en een kopie daarvan zonder eigen naam tijdens de scan: de kopieën heten zoals bij een kopie na de scan, en alle tabbladen houden hun bron',
     titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter),
     differences(titledDuring, titledAfter));
+
+  const twoCopies = async (settledFirst: boolean) => {
+    const { store } = await opened(twoProjects, `ander-project-twee-kopieen${settledFirst ? '-na-de-scan' : ''}.ifc`);
+    if (settledFirst) {
+      await releaseScans();
+      await untilAllSourcesSettled(store.getState);
+    }
+    const first = store.getState().duplicateDocument();
+    const second = store.getState().duplicateDocument();
+    if (!settledFirst) {
+      await releaseScans();
+      await untilAllSourcesSettled(store.getState);
+    }
+    const state = store.getState();
+    const nameOf = (id: string) => (id === state.activeDocumentId ? state.project.name : state.documents.find(d => d.id === id)?.payload?.project.name);
+    const sources = state.documents.map(d => hasForeignContent(d.id === state.activeDocumentId ? state.ifcSource : d.payload?.ifcSource)).join(' ');
+    return { onSecond: state.activeDocumentId === second, names: `${nameOf(first)} | ${nameOf(second)}`, sources };
+  };
+  const copiesDuring = await twoCopies(false);
+  const copiesAfter = await twoCopies(true);
+  check('twee kopieën achter elkaar tijdens de scan, zonder van tabblad te wisselen: de variantnummers volgen de volgorde waarin de kopieën ontstonden, zoals na de scan',
+    copiesDuring.onSecond && copiesDuring.names === copiesAfter.names && /\(variant 2\) \| .*\(variant 3\)$/.test(copiesDuring.names)
+      && !copiesDuring.names.includes('Unrelated title') && copiesDuring.sources === 'true true true',
+    `tijdens ${JSON.stringify(copiesDuring)}; na ${JSON.stringify(copiesAfter)}`);
 }
 
 {

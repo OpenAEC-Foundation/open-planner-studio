@@ -95,10 +95,10 @@ export type RebasedScheduleShift = Pick<ScheduleShift, 'before' | 'beforeResourc
 
 export function rebasedScheduleShift(
   shift: ScheduleShift, rebase: (snapshot: Snapshot) => Snapshot | null,
-  rebaseLoad: (previous: Snapshot, load: ResourceLoadResult | null, next: Snapshot) => ResourceLoadResult | null,
+  rebaseLoad: (next: Snapshot) => ResourceLoadResult | null,
 ): RebasedScheduleShift | null {
   const before = rebase(shift.before);
-  return before && { before, beforeResourceLoad: rebaseLoad(shift.before, shift.beforeResourceLoad, before) };
+  return before && { before, beforeResourceLoad: rebaseLoad(before) };
 }
 
 export function rebaseScheduleShift(
