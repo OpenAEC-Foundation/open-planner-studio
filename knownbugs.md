@@ -3233,14 +3233,6 @@ en noem het in je rapport of PR-tekst.
      Trias (10 november 2026): zo laten. Richting: fase 2: koppelen op een echte identiteit. Uit #867 (fase 1b,
      fixronde 5b). — B
 
-1101. **VERVOLG: een lege notitielijst `'[]'` in `OPS_TaskNotes` laat de merge weigeren.** De writer schrijft geen
-     `OPS_TaskNotes` bij een lege lijst. Een stuk zonder tegenhanger is geen slot, dus (b) zet het niet terug:
-     `niet-gedragen` ("ontbreekt in de uitvoer"). OPS schreef `'[]'` in geen enkele versie (sinds `1eb58ab9d`: "Afwezig/leeg
-     ⇒ niets geschreven"); alleen de proeven `tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc` en
-     `…-bij-toewijzing.ifc` hebben hem, met de hand gemaakt in review ronde 7 van #867. Gesplitst uit 1024 (de resources
-     met 9 argumenten uit die knownbug zijn opgelost in #867, fixronde 7). Richting: een lege lijst lezen als "geen
-     notities" en de pset dan als bronstuk laten staan, of de lege lijst schrijven. Uit #867 (fase 1b, fixronde 7). — B
-
 1108. **Twee fixtures die geen gewone uitvoer van OPS zijn, blijven bewust geweigerd.** Onderzoek in #898:
      - `h7-kalender-oude-writer.ifc` is echte uitvoer van OPS `531940ac` (de naastliggende JSON noemt de
        writercommit). Opgelost: `sourceBandCalendarIds` gebruikt nu `workCalendarSlots`, ook bij de oude indeling
@@ -3248,6 +3240,14 @@ en noem het in je rapport of PR-tekst.
      - `ifc-arity-oude-writer-merged.ifc` is door IfcOpenShell MergeProjects 0.9.0 herschreven, geen uitvoer van OPS.
        `check-ifc-legacy-arity.ts` documenteert dat de oude PredefinedType en de verwijzingen in WorkingExceptionIds
        daar al veranderden. De werktijd heeft geen eenduidige tegenhanger; de merge blijft getypeerd weigeren.
+       Onderzocht in de PR van 1101 (7 december 2026): IfcOpenShell nummerde de entiteiten opnieuw, maar liet
+       `WorkingExceptionIds` (`'["37"]'`, `'["192"]'`) staan. De lezer leest "Inhaalzaterdag" (12 juni 2027, 07:00–12:00)
+       en "Zaterdagdienst" (19 juni 2027, 07:00–15:00) daardoor als vrije dag, terwijl ze in het oorspronkelijke bestand
+       werkende uitzonderingen zijn. Een correct bestand vraagt een keuze van de eigenaar: de lezing van nu (vrije dag,
+       en de bronregels van de werktijd blijven staan) of de bedoelde lezing (een uitzondering met werktijden is werkend;
+       de lezer verandert dan, en de merge schrijft `WorkingExceptionIds` met de nieuwe ids). Daarnaast weigert de merge
+       hier ook om redenen los van de werktijd: de leden van `IfcRelAssignsToControl` en `IfcRelNests` staan in een andere
+       volgorde, en de baseline-werkschema's hebben 14 argumenten met de `PredefinedType` als tekst (`niet-eenduidig`).
      - `xer-archief-herschreven.ifc` is een met opzet beschadigde fixture (`check-xer-archive-fallback.ts`, kop en
        scenario D): `ByteChunkCount = 1` zonder chunk; manifest en selector staan er nog. De kop noemt OPS. De writers
        van OPS, oud en nieuw, schrijven de telling uit dezelfde verzameling als de chunks, en de gewone route bouwt die

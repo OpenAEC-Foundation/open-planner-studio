@@ -206,6 +206,7 @@ export interface WriterMergeIds {
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
+  readonly sourceEmptyNotes?: ReadonlyMap<string, string>;
 }
 
 export interface SourceTaskTime {
@@ -1333,6 +1334,7 @@ function emitPerTaskPsets(
   taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
 ): void {
   for (const desc of PER_TASK_PSETS) {
+    const emptyNotes = desc.name === PSET.TaskNotes ? ctx.merge?.sourceEmptyNotes : undefined;
     for (const task of tasks) {
       const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
       if (kept) {
@@ -1344,11 +1346,15 @@ function emitPerTaskPsets(
         }
         continue;
       }
-      const specs = desc.write(task, {
+      let specs = desc.write(task, {
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
       });
-      if (!specs || specs.length === 0) continue;
+      if (!specs || specs.length === 0) {
+        const empty = emptyNotes?.get(task.id);
+        if (empty === undefined) continue;
+        specs = [{ name: PROP.TaskNotes.Notes, value: empty }];
+      }
       const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
       const propRefs = specs.map((s, i) => {
         const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`, ifcTaskPropertyRow(s.name, s.value));

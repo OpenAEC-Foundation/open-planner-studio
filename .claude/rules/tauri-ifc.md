@@ -634,6 +634,20 @@ tekst die de lezer krijgt. De app schrijft niets aan de koppelingen; de A-stukke
 bouwdeel dat zowel invoer als uitvoer is, telt één keer. IFCX (§6.4) hoort bij fase 3 en 4. Proeven:
 `check-ifc-element-links.ts`, `tests/mcp/cases-element-links.ts` en de stap met `bonsai-4d.ifc` in `settings-tabs.spec.ts`.
 
+### Een lege notitielijst in `OPS_TaskNotes` (#804, was knownbug 1101)
+
+OPS schrijft geen `OPS_TaskNotes` bij een taak zonder notities, en de lezer leest een lege lijst (`'[]'`, ook `'[ ]'`) als
+geen notities. Een bron met zo'n lijst houdt haar bij de merge: `sourceEmptyNotes` in `mergeWriter.ts` zoekt per taak de
+ene `Notes` in een `OPS_TaskNotes` van de bron waarvan de tekst een lege JSON-lijst is, en geeft het brontoken als
+`WriterMergeIds.sourceEmptyNotes` aan de writer. Zolang de taak geen notities heeft, schrijft `emitPerTaskPsets` die
+property met het brontoken (in O0, O1 en de herlezing), dus paart de pset met de bron en blijven property, pset en relatie
+bytegelijk, ook na een notitie erbij en weer weg in dezelfde sessie. Met notities schrijft de writer ze gewoon in dezelfde
+pset (bron-id en GlobalId blijven). Een opgeslagen bestand met notities heeft geen lege lijst meer: alle notities wissen
+laat de pset dan vervallen, of houdt een pset met alleen de vreemde leden. Staat er meer dan één `Notes` aan de taak, dan
+schrijft de writer er één; wat dan ontbreekt, weigert de verliescontrole zoals voorheen. De gewone writer krijgt de kaart
+nooit. Een eigen bestand met zo'n lijst is niet native (de projectie van de writer heeft die regels niet), dus slaan de
+bewezen routes het over en schrijft de bewaakte merge het. Proef: `check-ifc-foreign-lege-notities.ts`.
+
 ### Ongebruikte sleutels in `OPS_Assignments` (#804 fase 2, PR 3)
 
 Een sleutel in GlobalId-vorm (`isAssignmentKeyName` in `src/services/ifc/assignmentKeys.ts`, ook de herkenner achter

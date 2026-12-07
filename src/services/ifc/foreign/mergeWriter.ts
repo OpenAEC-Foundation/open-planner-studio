@@ -41,7 +41,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
 import { ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PROP, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -615,6 +615,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
+    sourceEmptyNotes: sourceEmptyNotes(index, source.stepIds),
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
   const gone = goneStepIds(source.stepIds, input);
@@ -2022,6 +2023,38 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
     if (exactDays.size > 0 || exactFloat.size > 0) out.set(task.id, { exactDays, exactFloat });
   }
   return out;
+}
+
+function sourceEmptyNotes(index: StepIndex, stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const seed in stepIds) {
+    if (!seed.startsWith('task:')) continue;
+    const task = index.chunkOf(String(stepIds[seed]));
+    if (task < 0) continue;
+    let value: string | undefined;
+    for (let k = index.inStart(task); k < index.inEnd(task) && value === undefined; k++) {
+      const rel = index.inSource(k);
+      if (rel < 0 || index.inArg(k) !== 4 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+      const pset = index.refAt(rel, 5);
+      if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.TaskNotes) continue;
+      for (const prop of index.refsAt(pset, 4)) {
+        if (index.type(prop) === 'IFCPROPERTYSINGLEVALUE' && index.name(prop) === PROP.TaskNotes.Notes) value ??= emptyListToken(index, prop);
+      }
+    }
+    if (value !== undefined) out.set(seed.slice('task:'.length), value);
+  }
+  return out;
+}
+
+function emptyListToken(index: StepIndex, prop: number): string | undefined {
+  const text = index.propertyText(prop);
+  if (text === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) && parsed.length === 0 ? index.argTokens(prop)?.[2]?.trim() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** De relaties van `domain` met een lag die de planner niet wijzigde, en die de bron als gebroken dag in de oude vorm had
