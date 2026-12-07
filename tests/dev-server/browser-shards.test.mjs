@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,7 +121,8 @@ test('runner: --duration-shard wordt een --test-list met precies de specs van di
     args: ['--duration-shard=2/4', '--reporter=line'],
   });
   assert.equal(exitCode, 0);
-  assert.deepEqual(seen.args.filter((a) => a !== seen.file), [join(root, 'node_modules', '@playwright/test/cli.js'), 'test', '--reporter=line', '--test-list']);
+  const cli = realpathSync(join(root, 'node_modules', '@playwright/test/cli.js'));
+  assert.deepEqual(seen.args.filter((a) => a !== seen.file), [cli, 'test', '--reporter=line', '--test-list']);
   assert.equal(seen.list, 'b.spec.ts\nsub/c.spec.ts\n');
   assert.equal(existsSync(seen.file), false, 'de tijdelijke lijst is weg na de run');
 });

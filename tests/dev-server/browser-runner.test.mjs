@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { runBrowserTests } from '../../scripts/run-browser-tests.mjs';
@@ -53,7 +53,7 @@ test('runner alloceert de browserlane, sluit de headless preflight en forwardt C
         OPS_BROWSER_TEST_PORT: '3142',
         OPS_DEV_INSTANCE: 'werkboom-a-browser-test',
       },
-      [cli, 'test', ...args],
+      [realpathSync(cli), 'test', ...args],
     ],
   ]);
 });
