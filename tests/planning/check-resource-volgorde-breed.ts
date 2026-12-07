@@ -29,11 +29,11 @@ async function wideSource(n: number): Promise<{ bytes: Uint8Array; relations: re
   const text = writeIFC(buildWriteIFCInput(s(), 'merge'));
   const [line, id, owner, list] = text.match(/^#(\d+)=IFCRELASSIGNSTOPROCESS\('[^']*',(#\d+),\$,\$,\(([^)]*)\).*$/m)!;
   const members = list.split(','), half = members.length / 2;
-  const firstHalf = line.replace(`(${list})`, `(${members.slice(0, half).join(',')},#999001)`);
-  const secondHalf = line.replace(`#${id}=`, '#999002=').replace(/IFCRELASSIGNSTOPROCESS\('[^']*'/, "IFCRELASSIGNSTOPROCESS('2BreedRelatieTweede001'")
-    .replace(`(${list})`, `(${members.slice(half).join(',')},#999003)`);
+  const firstHalf = line.replace(`(${list})`, () => `(${members.slice(0, half).join(',')},#999001)`);
+  const secondHalf = line.replace(`#${id}=`, () => '#999002=').replace(/IFCRELASSIGNSTOPROCESS\('[^']*'/, () => "IFCRELASSIGNSTOPROCESS('2BreedRelatieTweede001'")
+    .replace(`(${list})`, () => `(${members.slice(half).join(',')},#999003)`);
   const walls = [`#999001=IFCWALL('2BreedWandBreedWand001',${owner},'Wand',$,$,$,$,$,$);`, `#999003=IFCWALL('2BreedWandTweedeWand01',${owner},'Wand',$,$,$,$,$,$);`];
-  const bytes = new TextEncoder().encode(text.replace(line, `${firstHalf}\n${secondHalf}`)
+  const bytes = new TextEncoder().encode(text.replace(line, () => `${firstHalf}\n${secondHalf}`)
     .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [...walls, `ENDSEC;${tail}`].join('\n')));
   return { bytes, relations: [firstHalf, secondHalf] };
 }
