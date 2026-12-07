@@ -202,6 +202,7 @@ check-ifc-foreign-groot.ts los
 check-ifc-foreign-herleestoets.ts matrix
 check-ifc-foreign-historie-matrix.ts los
 check-ifc-foreign-hulp-identiteit.ts matrix
+check-ifc-foreign-kalenders.ts matrix
 check-ifc-foreign-klok.ts matrix
 check-ifc-foreign-lege-notities.ts matrix
 check-ifc-foreign-merge-telling.ts los

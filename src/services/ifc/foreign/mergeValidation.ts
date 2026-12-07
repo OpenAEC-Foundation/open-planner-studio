@@ -3,7 +3,7 @@ import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
-import { isKnownRootType, type StepIndex } from './stepScanner';
+import { isKnownRootType, stepCommentStar, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
@@ -427,10 +427,10 @@ export function structuralCounts(index: StepIndex): StructuralCounts {
   return { dangling, guids, members: memberCounts(index) };
 }
 
-const SLASH = 0x2f, STAR = 0x2a, QUOTE = 0x27;
+const SLASH = 0x2f, QUOTE = 0x27;
 
 function nextCommentOpen(bytes: Uint8Array, from: number): number {
-  for (let p = bytes.indexOf(SLASH, from); p >= 0; p = bytes.indexOf(SLASH, p + 1)) if (bytes[p + 1] === STAR) return p;
+  for (let p = bytes.indexOf(SLASH, from); p >= 0; p = bytes.indexOf(SLASH, p + 1)) if (stepCommentStar(bytes, p) >= 0) return p;
   return -1;
 }
 
