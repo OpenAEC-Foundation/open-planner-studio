@@ -1,4 +1,4 @@
-import { stepStringEnd } from '../stepLexical';
+import { skipStepComment, stepStringEnd } from '../stepLexical';
 
 export type StepValue =
   | { readonly kind: 'atom'; readonly text: string }
@@ -17,9 +17,8 @@ function compact(text: string): string | undefined {
       if (close < 0) return undefined;
       out += text.slice(i, close + 1);
       i = close + 1;
-    } else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 2;
+    } else if (c === '/' && skipStepComment(text, i) >= 0) {
+      i = skipStepComment(text, i);
     } else {
       if (!/\s/.test(c)) out += c;
       i++;

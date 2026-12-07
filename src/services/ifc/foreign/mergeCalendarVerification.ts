@@ -1,14 +1,18 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIndexedIfcEntity } from '../ifcReader';
 import { PROP } from '../ifcPsets';
-import { writeIfcLibraryCalendarRows, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
+import { ifcLagMinutesPerDay, projectIfcSequenceLag, writeIfcLibraryCalendarRows, writeIfcTaskTimeRows, type IfcTaskProperties,
+  type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
+import { effectiveCalendarByTask } from '@/services/subdayIo';
+import { effHoursPerDay } from '@/utils/taskDuration';
+import type { WorkCalendar } from '@/types/calendar';
 import type { IfcSource } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
 import { applyCalendars, type CalendarEdit } from './mergeEditIntent';
 import { clockRewrites, matchesWrittenClock, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
 import { placeVerifiedOwnedRows, projectOwnedInput, type OwnedProjection, type OwnedRow } from './mergeTaskStructureVerification';
-import { matchesPlacedPlanning } from './mergeWriter';
+import { matchesPlacedPlanning, mergeProjectedIdPlan } from './mergeWriter';
 import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
 import { isKnownRootType, StepIndex } from './stepScanner';
 
@@ -124,13 +128,49 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
       if (retained.length) reuse.set(role, retained);
     }
   }
-  let high = recovery.nextId - 1;
+  let high = Math.max(recovery.nextId - 1, mergeProjectedIdPlan(source, index, cached, after.project.calendarId).firstId - 1);
   for (const id of source.chunkIds) if (id > high) high = id;
   const projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, high + 1, reuse, cached.literalCalendarIds);
   const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
   if (!clock) return undefined;
   return calendarSlots(source, index, cached, ordered, projected.lines, clock)
     ?? projectCalendarGroup(source, index, cached, first, last, projected, reuse.keys(), clock);
+}
+
+function rewritesTaskTimesOrLags(source: IfcSource, index: StepIndex, cached: RenameIndex, before: WriteIFCInput,
+  after: WriteIFCInput, edit: CalendarEdit): boolean {
+  const layout = cached.taskStructure!;
+  const sameRecord = (key: string, body: string | undefined) => {
+    const id = layout.emitted.get(key), part = typeof id === 'number' ? index.chunkOf(id) : -1;
+    return body === undefined ? id === undefined
+      : part >= 0 && ownsSameLine(source, index, part, layout.foreignAt, `#${index.id(part)}=${body};`);
+  };
+  const calendars = (input: WriteIFCInput) => new Map([...input.resourceCalendars ?? [], input.calendar].map(calendar => [calendar.id, calendar]));
+  const beforeCalendars = calendars(before), afterCalendars = calendars(after);
+  const hours = (known: Map<string, WorkCalendar>, id: string) => {
+    const calendar = known.get(id);
+    return calendar ? effHoursPerDay(calendar) : NaN;
+  };
+  const retimed = before.calendar.id !== after.calendar.id
+    || [...new Set([...beforeCalendars.keys(), ...afterCalendars.keys()])].some(id => hours(beforeCalendars, id) !== hours(afterCalendars, id))
+    || edit.tasks.some(({ position, task }) => before.tasks[position].calendarId !== task.calendarId);
+  const checked = new Set(edit.tasks.map(({ position }) => position));
+  const beforeOf = retimed ? effectiveCalendarByTask(before.tasks, before.calendar, before.resourceCalendars ?? []) : undefined;
+  const afterOf = retimed ? effectiveCalendarByTask(after.tasks, after.calendar, after.resourceCalendars ?? []) : undefined;
+  if (beforeOf && afterOf) for (let position = 0; position < after.tasks.length; position++) {
+    const id = after.tasks[position].id;
+    if (effHoursPerDay(beforeOf.get(id)!) !== effHoursPerDay(afterOf.get(id)!)) checked.add(position);
+  }
+  const tasks = [...checked].sort((a, b) => a - b).map(position => after.tasks[position]);
+  const literal = [...new Set([...cached.literalCalendarIds, ...after.ifcLiteralCalendarIds ?? []])];
+  const rows = tasks.length ? writeIfcTaskTimeRows(after, tasks, literal) : [];
+  if (rows.some((row, i) => !sameRecord(`tasktime_${tasks[i].id}`, row))) return true;
+  if (!beforeOf || !afterOf) return false;
+  return after.sequences.some(sequence => {
+    const minutes = ifcLagMinutesPerDay(sequence, after.project.schedulingOptions?.lagCalendar, after.calendar, afterOf);
+    return minutes !== ifcLagMinutesPerDay(sequence, before.project.schedulingOptions?.lagCalendar, before.calendar, beforeOf)
+      && !sameRecord(`lag_${sequence.id}`, projectIfcSequenceLag(sequence, minutes, false)?.body);
+  });
 }
 
 export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIndex, edit: CalendarEdit, writtenAt = new Date()):
@@ -150,6 +190,7 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
     const placed = new StepIndex({ ...written.index.data, bytes });
     return await matchesPlacedPlanning(placed, bytes, before, after, written.prepared.literalCalendarIds, written.prepared.source.stepIds) ? written : undefined;
   }
+  if (!sparse && rewritesTaskTimesOrLags(source, index, cached, before, after, edit)) return undefined;
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);
   const changedCalendars = new Set([

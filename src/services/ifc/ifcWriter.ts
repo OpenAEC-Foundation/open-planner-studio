@@ -382,6 +382,13 @@ export function writeIfcResourceRows(input: WriteIFCInput, writeResources: boole
   return { resourceRows, assignmentRows, emitted, high: ctx.nextId - 1 };
 }
 
+export function writeIfcTaskTimeRows(input: WriteIFCInput, tasks: Task[], literalCalendarIds: readonly string[]): string[] {
+  const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
+  const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
+  return view.tasks.map(task => ifcTaskTimeRow(projectIfcTaskTime(task, input.project.statusDate,
+    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, input.withheldTaskTimeFields?.[task.id]).slots));
+}
+
 export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: WorkCalendar, owner: number, firstId: number,
   reuseAuxiliary: ReadonlyMap<string, number | readonly number[]>, literalCalendarIds: readonly string[]) {
   const preservedGuids = new Map<string, string>();

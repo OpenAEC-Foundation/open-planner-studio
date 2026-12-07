@@ -1,8 +1,8 @@
 import { stepText } from '../stepLexical';
-import { skipBlank, skipQuotedOrComment, type StepIndex } from './stepScanner';
+import { skipBlank, skipQuotedOrComment, stepCommentStar, type StepIndex } from './stepScanner';
 import { SINGLE_REFERENCES, type ForeignChange, type ForeignReferences, type ForeignRuleOutcome } from './changeList';
 
-const HASH = 35, QUOTE = 39, OPEN = 40, CLOSE = 41, STAR = 42, COMMA = 44, SLASH = 47;
+const HASH = 35, QUOTE = 39, OPEN = 40, CLOSE = 41, COMMA = 44;
 const isDigit = (c: number) => c >= 48 && c <= 57;
 const isSpace = (c: number) => c === 32 || (c >= 9 && c <= 13);
 const startsKeyword = (c: number) => (c >= 65 && c <= 90) || c === 95;
@@ -49,7 +49,7 @@ function entityReferences(bytes: Uint8Array, entityStart: number, end: number): 
   };
   const delimits = (k: number) => {
     const c = bytes[k];
-    return isSpace(c) || c === COMMA || c === OPEN || c === CLOSE || c === QUOTE || c === HASH || (c === SLASH && bytes[k + 1] === STAR);
+    return isSpace(c) || c === COMMA || c === OPEN || c === CLOSE || c === QUOTE || c === HASH || stepCommentStar(bytes, k) >= 0;
   };
   let i = entityStart + 1;
   while (i < end && isDigit(bytes[i])) i++;
@@ -57,7 +57,7 @@ function entityReferences(bytes: Uint8Array, entityStart: number, end: number): 
   let afterKeyword = false;
   while (i < end) {
     const c = bytes[i];
-    if (c === QUOTE || (c === SLASH && bytes[i + 1] === STAR)) {
+    if (c === QUOTE || stepCommentStar(bytes, i) >= 0) {
       const next = skipQuotedOrComment(bytes, i);
       if (c === QUOTE) { token(i, next); afterKeyword = false; }
       i = next;
@@ -147,7 +147,7 @@ export function renumberedPiece(bytes: Uint8Array, id: number, refOf: (ref: numb
   let copied = i;
   while (i < bytes.length) {
     const c = bytes[i];
-    if (c === QUOTE || (c === SLASH && bytes[i + 1] === STAR)) { i = skipQuotedOrComment(bytes, i); continue; }
+    if (c === QUOTE || stepCommentStar(bytes, i) >= 0) { i = skipQuotedOrComment(bytes, i); continue; }
     if (c !== HASH || !isDigit(bytes[i + 1])) { i++; continue; }
     let j = i + 1, ref = 0;
     while (j < bytes.length && isDigit(bytes[j])) ref = ref * 10 + bytes[j++] - 48;
