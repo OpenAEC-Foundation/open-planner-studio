@@ -184,7 +184,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       format = attemptFormat(snapshot), securesSources = false,
     }: {
       readers?: () => TargetReaders; openDocumentsExcept?: string; chosenTarget?: PickedSaveTarget; missingSourceSaveAs?: boolean;
-      leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean;
+      leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean | 'start';
     } = {},
   ): SaveTargetCheck => async target => {
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
@@ -670,7 +670,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
       }
       if (hasForeignContent(state.ifcSource) && ref && ref.kind !== 'site') {
-        if (await documentTargetCheck(state, undefined, true, { securesSources: true })(ref)) return false;
+        if (await documentTargetCheck(state, undefined, true, { securesSources: 'start' })(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
         else {
           const expected = state.ifcSource!.bytes;

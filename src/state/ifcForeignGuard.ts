@@ -338,12 +338,30 @@ async function isOwnLocalFile(
   return target.kind === 'path' && !own.fileHandle && own.filePath === target.path && mark.filePath === target.path;
 }
 
-async function securedSources(securable: readonly SourceReference[], writer: string | null | undefined): Promise<boolean> {
+let securing: Promise<boolean> | null = null;
+
+function startSecuring(references: readonly SourceReference[]): Promise<boolean> {
+  for (const reference of references) requestSourceCopy(reference.sha256);
+  const round = flushRecoveryNow().then(() => true, (error: unknown) => {
+    console.error('Recovery: kon de bron van een ander tabblad niet apart bewaren:', error);
+    return false;
+  });
+  securing = round;
+  void round.then(() => { if (securing === round) securing = null; });
+  return round;
+}
+
+async function securedSources(
+  securable: readonly SourceReference[], writer: string | null | undefined, wait = true,
+): Promise<boolean> {
   const others = securable.filter(reference => reference.documentId !== writer);
   if (others.every(hasCommittedSourceCopy)) return true;
-  for (const reference of others) requestSourceCopy(reference);
-  await flushRecoveryNow();
-  return others.every(hasCommittedSourceCopy);
+  if (!wait) {
+    void startSecuring(others);
+    return true;
+  }
+  if (securing && await securing && others.every(hasCommittedSourceCopy)) return true;
+  return await startSecuring(others) && others.every(hasCommittedSourceCopy);
 }
 
 export async function sourceReferencesSecured(
@@ -410,7 +428,7 @@ export interface WriteTargetDeps {
    *  niet. Regel 1 en 3 en een onleesbaar doel blijven weigeren. */
   chosenTarget?: Pick<PickedSaveTarget, 'path' | 'current'>;
   protectModelTargets?: boolean;
-  securesSources?: boolean;
+  securesSources?: boolean | 'start';
   ownBomVersion?: OwnBomVersion | null;
   writesIfcx?: boolean;
   knownVersion?: boolean;
@@ -451,13 +469,14 @@ export async function refusedWriteTarget(
   deps: WriteTargetDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null> {
-  const identity = await refusedTargetIdentity(s, target, deps, ownVersion);
+  const { reason: identity, secure } = await targetIdentity(s, target, deps, ownVersion);
   if (identity !== null && identity !== 'check-content') return identity;
+  let content: WriteTargetRefusal | null = null;
   if (deps.writesIfcx) {
     const ifcx = deps.knownVersion ? null : await ifcxTargetRefusal(target, deps.readers(), deps.classifyIfcx);
-    return ifcx === null ? null : ifcx === 'unreadable' ? 'unreadable-target' : 'foreign-content';
-  }
-  return identity === 'check-content' ? refusedTargetContent(target, deps) : identity;
+    content = ifcx === null ? null : ifcx === 'unreadable' ? 'unreadable-target' : 'foreign-content';
+  } else if (identity === 'check-content') content = await refusedTargetContent(target, deps);
+  return content ?? (await secure() ? null : 'source-not-secured');
 }
 
 export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target'
@@ -489,10 +508,37 @@ async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityF
 }
 type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
 
+type IdentityDeps = Omit<WriteTargetDeps, 'readers' | 'chosenTarget' | 'protectModelTargets' | 'ownBomVersion' | 'knownVersion' | 'classifyIfcx'>;
+
 export async function refusedTargetIdentity(
-  s: WriteTargetState,
-  target: FileRef,
-  deps: Omit<WriteTargetDeps, 'readers' | 'chosenTarget' | 'protectModelTargets' | 'ownBomVersion' | 'knownVersion' | 'classifyIfcx'>,
+  s: WriteTargetState, target: FileRef, deps: IdentityDeps, ownVersion?: OwnTargetVersion,
+): Promise<WriteTargetRefusal | null | 'check-content'> {
+  const { reason, secure } = await targetIdentity(s, target, deps, ownVersion);
+  if (reason !== null && reason !== 'check-content') return reason;
+  return await secure() ? reason : 'source-not-secured';
+}
+
+const nothingToSecure = async () => true;
+
+async function targetIdentity(
+  s: WriteTargetState, target: FileRef, deps: IdentityDeps, ownVersion?: OwnTargetVersion,
+): Promise<{ reason: WriteTargetRefusal | null | 'check-content'; secure: () => Promise<boolean> }> {
+  let secure = nothingToSecure;
+  let sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'> = s;
+  if (deps.securesSources && target.kind !== 'site' && ifcForeignContentEnabled(s.ui.featureFlags)) {
+    const writer = ownVersion?.documentId ?? deps.openDocumentsExcept;
+    const securable = await sourceOnlyReferences(s, target, writer, deps.identityFs);
+    if (securable.length > 0) {
+      secure = () => securedSources(securable, writer, deps.securesSources !== 'start');
+      const kept = new Set(securable.map(reference => reference.documentId));
+      sources = { getOpenDocumentPayloads: () => s.getOpenDocumentPayloads().filter(d => !kept.has(d.id)) };
+    }
+  }
+  return { reason: await identityRefusal(s, sources, target, deps, ownVersion), secure };
+}
+
+async function identityRefusal(
+  s: WriteTargetState, sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef, deps: IdentityDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null | 'check-content'> {
   if (await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
@@ -505,16 +551,6 @@ export async function refusedTargetIdentity(
   const isOwnVersion = ownSource && target.kind === 'site' && own.siteFileId === target.id
     && !!ownVersion.baseVersion && own.siteFileVersion === ownVersion.baseVersion
     && own.foreignSourceMark!.siteFileId === target.id;
-  let sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'> = s;
-  if (deps.securesSources && target.kind !== 'site' && ifcForeignContentEnabled(s.ui.featureFlags)) {
-    const writer = ownVersion?.documentId ?? deps.openDocumentsExcept;
-    const securable = await sourceOnlyReferences(s, target, writer, deps.identityFs);
-    if (securable.length > 0) {
-      if (!await securedSources(securable, writer)) return 'source-not-secured';
-      const kept = new Set(securable.map(reference => reference.documentId));
-      sources = { getOpenDocumentPayloads: () => s.getOpenDocumentPayloads().filter(d => !kept.has(d.id)) };
-    }
-  }
   if (ownSource && !own.siteFileId && await isOwnLocalFile(own, target)) {
     return await isOpenForeignSourceTarget(allBut(sources, ownVersion.documentId), target, deps.identityFs) ? 'open-document' : null;
   }

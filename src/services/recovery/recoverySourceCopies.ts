@@ -10,6 +10,7 @@ export interface RecoverySourceCopy {
   readonly bytes: Uint8Array;
   readonly siteFileId: string | null;
   readonly siteFileVersion: string | null;
+  readonly optional?: true;
 }
 interface CopyReference {
   id: string;

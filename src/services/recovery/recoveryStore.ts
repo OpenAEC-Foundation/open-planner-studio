@@ -3,7 +3,7 @@ import { createSerialQueue } from '@/services/asyncUtil';
 import { withRetry } from '@/services/asyncRetry';
 import { cleanupRecoverySourceCopies, readRecoverySourceCopy, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
 import { ifcSourceMetaFields } from './recoveryIfcSource';
-import { commitSourceCopies } from './recoverySourceCopyRequests';
+import { commitSourceCopies, forgetSourceCopies } from './recoverySourceCopyRequests';
 import { snapshotIdentityFields } from './recoveryIdentity';
 import { ifcxMetaFields } from './recoveryIfcx';
 import { isTauri } from '@/utils/platform';
@@ -54,6 +54,18 @@ export interface RecoverySaveInput {
   archives?: ReadonlyMap<string, RecoveryArchiveSupplier>;
   ifcSourceCopies?: ReadonlyMap<string, RecoverySourceCopy>;
   onSourceCopyFailure?: (documentId: string) => void;
+}
+
+export interface RecoveryWritten {
+  readonly retryCopies: ReadonlySet<string>;
+  readonly pending: ReadonlyMap<string, string>;
+}
+
+function writtenPending(documents: readonly RecoveryDocMetadata[]): Map<string, string> {
+  return new Map(documents.flatMap(document => {
+    const pending = ifcSourceMetaFields(document).ifcSource?.pendingSha256;
+    return pending ? [[document.id, pending] as const] : [];
+  }));
 }
 
 export function fullRecoverySave(
@@ -504,7 +516,7 @@ async function existingTauriManifest(dir: string): Promise<RecoveryManifest | nu
   return manifest;
 }
 
-async function saveTauri(input: RecoverySaveInput): Promise<void> {
+async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
   const { exists, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
   const dir = await appDataDir();
@@ -513,7 +525,8 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
 
   const writeAtomic = (name: string, text: string) => writeTextFileAtomic(dir, name, text, TMP_SUFFIX);
 
-  input = await archiveSourceCopiesTauri(dir, input);
+  const archiving = await archiveSourceCopiesTauri(dir, input);
+  input = archiving.input;
   const snapshotPlan = planTauriV3RecoverySave(prev, input, nextRecoveryGeneration(), names);
   const keepArchives = [...referencedArchives(input), ...archivedSources(input.documents).values()];
   for (const sha of keepArchives) {
@@ -571,10 +584,14 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
     ownWritten.add(name);
   }
   await removeTauriFiles(dir, tauriRemovalsWithRetries(plan.remove, listing, documents));
+  return { retryCopies: archiving.failed, pending: writtenPending(snapshotPlan.documents) };
 }
 
-async function archiveSourceCopiesTauri(dir: string, input: RecoverySaveInput): Promise<RecoverySaveInput> {
-  if (!input.ifcSourceCopies?.size) return input;
+async function archiveSourceCopiesTauri(
+  dir: string, input: RecoverySaveInput,
+): Promise<{ input: RecoverySaveInput; failed: ReadonlySet<string> }> {
+  const failed = new Set<string>();
+  if (!input.ifcSourceCopies?.size) return { input, failed };
   const { exists } = await import('@tauri-apps/plugin-fs');
   const { join } = await import('@tauri-apps/api/path');
   const archived = new Set<string>();
@@ -590,12 +607,13 @@ async function archiveSourceCopiesTauri(dir: string, input: RecoverySaveInput): 
       archived.add(document.id);
     } catch (error) {
       console.error('Recovery: kon de bron niet apart bewaren:', document.id, error);
-      input.onSourceCopyFailure?.(document.id);
+      failed.add(document.id);
+      if (!copy.optional) input.onSourceCopyFailure?.(document.id);
     }
   }
   const withArchive = <T extends RecoveryDocMetadata>(document: T): T => archived.has(document.id) && document.ifcSource
     ? { ...document, ifcSource: { ...document.ifcSource, archived: true } } : document;
-  return { ...input, documents: input.documents.map(withArchive), upserts: input.upserts.map(withArchive) };
+  return { input: { ...input, documents: input.documents.map(withArchive), upserts: input.upserts.map(withArchive) }, failed };
 }
 
 export async function readRecoverySourceArchive(sha256: string): Promise<Uint8Array | null> {
@@ -1284,11 +1302,11 @@ async function copyWebSourceFallback(
 }
 
 async function prepareWebSourceCopies(input: RecoverySaveInput) {
-  const retry = new Set<string>(), failed: string[] = [], missing = new Set<string>();
+  const retry = new Set<string>(), failed: string[] = [], missing = new Set<string>(), optionalFailed = new Set<string>();
   const reusedCopies = new Map<string, ReusedWebSource>();
   const fallbacks = new Map<string, WebSourceFallback>();
   const resolvedCopies = new Set<string>();
-  if (!input.ifcSourceCopies?.size) return { input, failed, retry, reusedCopies, fallbacks, resolvedCopies };
+  if (!input.ifcSourceCopies?.size) return { input, failed, retry, optionalFailed, reusedCopies, fallbacks, resolvedCopies };
   const bindings = new Map<string, string>();
   sourceCopiesUsed = true;
   const session = await webSession();
@@ -1327,6 +1345,7 @@ async function prepareWebSourceCopies(input: RecoverySaveInput) {
       }
       if (reused) { reusedCopies.set(document.id, reused); resolvedCopies.add(document.id); }
       if (reused && !reused.detached) { failedSourceCopies.delete(document.id); continue; }
+      if (copy.optional) { optionalFailed.add(document.id); continue; }
       if (!failedSourceCopies.has(document.id)) failed.push(document.id);
       failedSourceCopies.add(document.id);
       if (!restored && !previous?.ifcSource && !backup) { missing.add(document.id); continue; }
@@ -1351,7 +1370,7 @@ async function prepareWebSourceCopies(input: RecoverySaveInput) {
     return copyBinding && document.ifcSource ? { ...document, ifcSource: { ...document.ifcSource, copyBinding } } : document;
   };
   return { input: { ...input, documents: input.documents.map(withPreparedSource), upserts: input.upserts.map(withPreparedSource) },
-    failed, retry, reusedCopies, fallbacks, resolvedCopies };
+    failed, retry, optionalFailed, reusedCopies, fallbacks, resolvedCopies };
 }
 
 function clearHeldWebSessions(session: WebRecoverySession): void {
@@ -1755,9 +1774,9 @@ async function quietWhenRefused(action: () => Promise<void>): Promise<void> {
   }
 }
 
-export function saveRecovery(input: RecoverySaveInput): Promise<ReadonlySet<string> | undefined> {
+export function saveRecovery(input: RecoverySaveInput): Promise<RecoveryWritten> {
   return serializeRecoveryWrite(async () => {
-    if (isTauri()) { await saveTauri(input); return; }
+    if (isTauri()) return await saveTauri(input);
     if (webStorageUnavailable) throw new RecoveryStorageUnavailableError();
     await webSession();
     if (webHoldError) throw webHoldError;
@@ -1772,7 +1791,7 @@ export function saveRecovery(input: RecoverySaveInput): Promise<ReadonlySet<stri
       for (const id of prepared.failed) input.onSourceCopyFailure?.(id);
       if (sourceCopiesUsed || hadRestoredWeb || cleanup.transferredReferences.size > 0
         || pendingSourceGenerations.size > 0) await cleanupWebSourceCopies(cleanup).catch(() => {});
-      return prepared.retry.size > 0 ? prepared.retry : undefined;
+      return { retryCopies: new Set([...prepared.retry, ...prepared.optionalFailed]), pending: writtenPending(prepared.input.documents) };
     } catch (error) { throw asStorageRefusal(error); }
   });
 }
@@ -1792,7 +1811,7 @@ export async function loadRecovery(): Promise<LoadedRecovery> {
 }
 
 export function clearRecovery(): Promise<void> {
-  commitSourceCopies(new Map());
+  forgetSourceCopies();
   return serializeRecoveryWrite(() => (isTauri() ? clearTauri() : quietWhenRefused(async () => {
     const cleanup = await clearWeb();
     setWebHoldError(null);

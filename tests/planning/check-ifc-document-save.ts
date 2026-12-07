@@ -2391,6 +2391,139 @@ await check('PR E desktop: de bewaarde bron verdwijnt bij het sluiten van de kop
   }
 });
 
+async function desktopOriginal(file: string) {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-')), ipc = desktop(appData);
+  const path = join(dir, file); writeFileSync(path, bytes);
+  const store = await openAt({ kind: 'path', path });
+  return { appData, ipc, path, store, unregister: recoveryRounds(store) };
+}
+const diskHash = (path: string) => hash(new Uint8Array(readFileSync(path)));
+
+await check('PR E ronde 1, 1 desktop: na Ctrl+S van het origineel en sluiten vervangt Opslaan als van de kopie het bestand van het origineel', async () => {
+  const { ipc, path, store, unregister } = await desktopOriginal('pr-e-r1-kopie-over-origineel.ifc');
+  try {
+    const { originalId, copyId, copyTask } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store);
+    assert.equal(await ctrlS(store), true);
+    const saved = diskHash(path);
+    store.getState().closeDocument(originalId);
+    store.getState().switchDocument(copyId);
+    clearNotices(store); ipc.choose(path);
+    await store.getState().saveFileAs();
+    assert.deepEqual(errorKeys(store), [], 'de vervanging is vastgelegd en geplaatst');
+    const out = new Uint8Array(readFileSync(path));
+    assert.notEqual(hash(out), saved, 'het bestand bevat nu de kopie');
+    assert.deepEqual(mergeProblems(bytes, out), [], 'het model blijft bytegelijk');
+    assert((await openForeign(out)).tasks.some(t => t.name === copyTask));
+    assert.equal(store.getState().filePath, path);
+  } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 1, 2 desktop: een kopie van de kopie erft de bewaarde bron; het opruimen houdt die vast en na een crash houdt ze haar model', async () => {
+  const { appData, ipc, store, unregister } = await desktopOriginal('pr-e-r1-kopie-van-kopie.ifc');
+  let restoredRounds: (() => void) | undefined;
+  try {
+    const { originalId, copyId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store);
+    assert.equal(await ctrlS(store), true);
+    store.getState().switchDocument(copyId);
+    const secondId = store.getState().duplicateDocument();
+    const secondTask = 'Taak in de tweede kopie';
+    store.getState().updateTask(leaf(store).id, { name: secondTask });
+    await flushRecoveryNow();
+    const crash = await loadRecovery();
+    assert.equal(crash.docs.find(d => d.id === secondId)?.ifcSource?.archived, true, 'het herstel van de tweede kopie noemt de bewaarde bron');
+    store.getState().closeDocument(copyId);
+    await flushRecoveryNow();
+    assert.equal(archivesIn(appData).length, 1, 'de tweede kopie houdt de bewaarde bron vast');
+    unregister();
+    const restored = await restoreFrom(crash);
+    restored.getState().setUI({ foreignChangesQuestion: false });
+    restored.getState().switchDocument(secondId);
+    const second = restored.getState();
+    assert.equal(second.ifcSource?.sha256, hash(bytes), 'de tweede kopie houdt haar bron, uit de bewaarde bron');
+    assert.equal(second.foreignSourceMark?.sourceMissing ?? false, false, 'de koppeling met het model blijft');
+    assert(second.tasks.some(t => t.name === secondTask));
+    restoredRounds = recoveryRounds(restored);
+    await flushRecoveryNow();
+    assert.equal((await loadRecovery()).docs.find(d => d.id === secondId)?.ifcSource?.archived, true, 'na het herstel blijft de bron bewaard');
+  } finally { unregister(); restoredRounds?.(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 1, 3 web: mislukt het apart bewaren, dan houdt het herstel van de kopie haar bronhandle', async () => {
+  const { store, name } = await openHandle(), unregister = recoveryRounds(store);
+  try {
+    const { originalId, copyId } = withCopy(store);
+    await flushRecoveryNow();
+    assert((await loadRecovery()).docs.find(d => d.id === copyId)?.ifcSource?.sourceHandle, 'de kopie wijst via de handle naar haar bron');
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    failSources = true;
+    assert.equal(await ctrlS(store), false);
+    assert(errorKeys(store).includes(NOT_SECURED));
+    await flushRecoveryNow();
+    const after = (await loadRecovery()).docs.find(d => d.id === copyId)?.ifcSource;
+    assert.equal(after?.sha256, hash(bytes), 'de bronverwijzing blijft');
+    assert(after?.sourceHandle, 'de bronhandle blijft');
+    assert.equal(hash(fileOf(name)), hash(bytes), 'het bestand blijft ongemoeid');
+    failSources = false; clearNotices(store);
+    assert.equal(await ctrlS(store), true, 'zonder storing bewaart een volgende Ctrl+S de bron en schrijft');
+    assert.notEqual(hash(fileOf(name)), hash(bytes));
+  } finally { failSources = false; unregister(); await clearRecovery(); }
+});
+
+await check('PR E ronde 1, 4 desktop: na een tijdelijke fout bij het apart bewaren schrijft een volgende Ctrl+S zonder bewerking', async () => {
+  const { appData, ipc, path, store, unregister } = await desktopOriginal('pr-e-r1-tijdelijk.ifc');
+  try {
+    const { originalId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    ipc.faults.beforeOpen = p => { if (p.includes('.xerarchive.')) throw new Error('schijf vol'); };
+    assert.equal(await ctrlS(store), false);
+    assert(errorKeys(store).includes(NOT_SECURED));
+    assert.equal(diskHash(path), hash(bytes));
+    ipc.faults.beforeOpen = null; clearNotices(store);
+    assert.equal(await ctrlS(store), true, 'de volgende Ctrl+S bewaart de bron alsnog en schrijft');
+    assert.deepEqual(errorKeys(store), []);
+    assert.equal(archivesIn(appData).length, 1);
+    assert.notEqual(diskHash(path), hash(bytes));
+  } finally { ipc.faults.beforeOpen = null; unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 1, 5 desktop: een geweigerde Opslaan als over het open origineel bewaart geen bron van een andere kopie', async () => {
+  const { appData, ipc, path, store, unregister } = await desktopOriginal('pr-e-r1-twee-kopieen.ifc');
+  try {
+    const originalId = store.getState().activeDocumentId;
+    store.getState().setUI({ foreignChangesQuestion: false });
+    store.getState().duplicateDocument();
+    store.getState().switchDocument(originalId);
+    store.getState().duplicateDocument();
+    store.getState().updateTask(leaf(store).id, { name: 'Taak in de kopie' });
+    clearNotices(store); ipc.choose(path);
+    await store.getState().saveFileAs();
+    assertNotice(store, 'notifications.ifcForeignTargetOpenInTab');
+    assert.equal(diskHash(path), hash(bytes));
+    await flushRecoveryNow();
+    assert.deepEqual(archivesIn(appData), [], 'geen bron apart bewaard voor een opslag die niet mag');
+  } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 1, 6 desktop: weigert de herstelronde bij het apart bewaren, dan noemt de melding de uitweg', async () => {
+  const { ipc, path, store, unregister } = await desktopOriginal('pr-e-r1-ronde-geweigerd.ifc');
+  try {
+    const { originalId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    ipc.faults.renameError = 'hernoemen geweigerd';
+    assert.equal(await ctrlS(store), false);
+    assert.deepEqual(errorKeys(store), [NOT_SECURED]);
+    assert.equal(diskHash(path), hash(bytes), 'het bestand blijft ongemoeid');
+    assert.equal(store.getState().isDirty, true);
+  } finally { ipc.faults.renameError = null; unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
 await check('doelcontrole: de uitzondering "eigen doel" alleen voor de eigen handle of het eigen pad, nooit voor een export', async () => {
   const { store, name } = await openHandle(), s = store.getState();
   const deps = { identityFs: async () => undefined, readers: () => ({}) };
