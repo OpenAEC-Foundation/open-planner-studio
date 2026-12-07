@@ -13,7 +13,7 @@ import { settledAfterOpen } from './scanNaOpenen';
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
-const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { ifcGuid128, writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
 const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
@@ -26,7 +26,7 @@ const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { stepIndexData, StepIndex } = await import('@/services/ifc/foreign/stepScanner');
 const { replaceRefsOutsideText } = await import('@/services/ifc/foreign/lossCheck');
-const { placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
+const { ownedProjections, placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
@@ -36,15 +36,18 @@ const { recoverySourceDocument } = await import('@/state/recoverySourceDocument'
 const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 
 const date = new Date();
-const data = generateBenchmarkProject(100, { seed: 0x5eed });
-const solved = new CPMSolver(data.tasks.filter(task => task.childIds.length === 0),
-  expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
-const native = writeIFCWithChoices(data, new Date(date.getTime() - 3_600_000)).content;
-const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1], stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
-const foreign = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
 const encode = new TextEncoder(), decode = new TextDecoder();
-const bytes = encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO'));
+function benchmark() {
+  const data = generateBenchmarkProject(100, { seed: 0x5eed });
+  const solved = new CPMSolver(data.tasks.filter(task => task.childIds.length === 0),
+    expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
+  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  const native = writeIFCWithChoices(data, new Date(date.getTime() - 3_600_000)).content;
+  const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1], stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
+  const foreign = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
+  return { foreign, bytes: encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO')) };
+}
+const { foreign, bytes } = benchmark();
 const edits = [
   { name: "Nieuwe naam 'é'", description: 'Een andere omschrijving' },
   { author: 'Toetsplanner', company: 'Toetsbedrijf' },
@@ -106,6 +109,25 @@ for (const edit of edits) {
   if (edit === 'baseline') {
     assert.deepEqual(reopened.baselines, guardedReopened.baselines);
     assert.equal(reopened.baselines?.[0].name, 'Contractplan');
+    const index = new StepIndex({ ...cached.data, bytes: source.bytes });
+    const projection = projectOwnedInput(proved, cached, cached.taskStructure!, index, input, { properties: new Map(), taskIds: new Set() }, date)!;
+    const place = (rows: typeof projection.rows) =>
+      placeVerifiedOwnedRows(proved, cached, index, input, { ...projection, rows }, 'project-settings', false, date);
+    assert.ok(await place(projection.rows), 'De ongewijzigde projectie met een baseline is bewijs');
+    const head = projection.rows.find(row => typeof row !== 'number' && /^#\d+=IFCWORKSCHEDULE\(.*\.BASELINE\.\);$/.test(row.line));
+    const plan = projection.rows.find(row => typeof row !== 'number' && row.line.includes('=IFCRELAGGREGATES('));
+    assert.ok(head && typeof head !== 'number' && plan && typeof plan !== 'number');
+    const guid = /^#\d+=IFCWORKSCHEDULE\('([^']+)'/.exec(head.line)![1];
+    const mutants = [
+      ['GlobalId', head, head.line.replace(guid, ifcGuid128('ander baselinehoofd'))],
+      ['naam', head, head.line.replace("'Contractplan'", "'Ander plan'")],
+      ['lidmaatschap', plan, plan.line.replace(`,#${head.id})`, ')')],
+    ] as const;
+    for (const [what, row, line] of mutants) {
+      assert.notEqual(line, row.line, what);
+      assert.equal(await place(projection.rows.map(value => value === row ? { ...row, line } : value)), undefined,
+        `Een baselineschema met een ander ${what} is geen bewijs`);
+    }
   } else if (edit === 'structuurcatalogus') {
     assert.deepEqual(reopened.activityCodeTypes, guardedReopened.activityCodeTypes);
     assert.deepEqual(reopened.customFieldDefs, guardedReopened.customFieldDefs);
@@ -145,7 +167,7 @@ for (const edit of edits) {
     const row = projection.rows.find(value => typeof value !== 'number' && value.line.includes('=IFCPROJECT('));
     assert.ok(row && typeof row !== 'number');
     const rows = projection.rows.map(value => value === row ? { ...row, line: row.line.replace(/,#\d+\);$/, ',#190000);') } : value);
-    assert.equal(await placeVerifiedOwnedRows(proved, cached, index, input, { ...projection, rows }, 'project-settings', false), undefined);
+    assert.equal(await placeVerifiedOwnedRows(proved, cached, index, input, { ...projection, rows }, 'project-settings', false, date), undefined);
   }
   if (typeof edit !== 'string' && ('name' in edit || 'author' in edit)) {
     const index = new StepIndex({ ...cached.data, bytes: source.bytes });
@@ -243,6 +265,64 @@ try {
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { force: true, recursive: true });
+}
+
+const progressDirectory = mkdtempSync(join(tmpdir(), 'ops-ifc-projectinstellingen-voortgang-'));
+const progressPath = join(progressDirectory, 'project.ifc');
+const progressIpc = installNodeFileIpc({ appDataDir: progressDirectory });
+const progressPorts: InProcessWorker[] = [];
+const progressWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const instance = new InProcessWorker();
+  progressPorts.push(instance);
+  return instance;
+} });
+const progressKinds = () => progressPorts.flatMap(p => p.requests.map(request => Object.keys(request).find(key => key !== 'id')));
+const progressStore = createAppStoreContext({ ifcSaveCompute: progressWorker.compute, scanIfcForSave: progressWorker.scanIfcForSave }).store;
+const progressActivation = await followActivation(progressStore, progressWorker);
+const progressTracker = new RecoveryDeltaTracker();
+const unregisterProgress = registerRecoveryFlush(async () => {
+  const state = progressStore.getState();
+  await runRecoveryTick(progressTracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
+    recoverySourceDocument(id, payload, true)), async value => serializeRecoverySnapshot(value));
+});
+try {
+  writeFileSync(progressPath, bytes);
+  progressStore.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await progressStore.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: { kind: 'path', path: progressPath } });
+  await settledAfterOpen(progressStore);
+  assert.ok(await progressActivation.proof());
+  const state = progressStore.getState();
+  const [task, started] = state.tasks.filter(value => !value.childIds.length);
+  const field = state.addCustomField('Uitvoerder', 'text');
+  for (const value of ['Bouwploeg', null, 'Bouwploeg']) {
+    const asked = progressKinds().length;
+    progressStore.getState().setTaskCustomField(task.id, field, value);
+    await progressStore.getState().saveFile();
+    assert.deepEqual(progressKinds().slice(asked), ['projectSettings'], `Eigen veld ${value}: alleen de bewezen opslag`);
+    assert.equal(progressStore.getState().ifcSource?.renameProof?.checked, 'project-settings', `Eigen veld ${value}: bewezen opslag`);
+    const reopened = await readIfcBytes(new Uint8Array(readFileSync(progressPath)));
+    assert.equal(reopened.tasks.find(value => value.id === task.id)?.customFields?.[reopened.customFieldDefs![0].id], value ?? undefined);
+  }
+  assert.ok(progressStore.getState().setActualStart(started.id, started.time.scheduleStart));
+  await progressStore.getState().saveFile();
+  assert.ok(progressStore.getState().tasks.find(value => value.id === started.id)?.time.actualStart);
+  assert.notEqual(progressStore.getState().ifcSource?.renameProof?.checked, 'full', 'De werkelijke start blijft in de bewezen keten');
+  const previous = progressStore.getState().project.statusDate;
+  const statusDate = new Date(Date.parse((previous ?? started.time.scheduleStart.slice(0, 10)) + 'T00:00:00Z') + 86_400_000).toISOString().slice(0, 10);
+  const asked = progressKinds().length, projections = ownedProjections.runs;
+  progressStore.getState().setProject({ statusDate });
+  await progressStore.getState().saveFile();
+  assert.deepEqual(progressKinds().slice(asked), ['job'], 'Een statusdatum die taaktijden verschuift gaat direct naar de bewaakte samenvoeging');
+  assert.equal(ownedProjections.runs - projections, 0, 'Een statusdatum die taaktijden verschuift projecteert niets');
+  assert.equal(progressStore.getState().isDirty, false);
+  assert.equal((await readIfcBytes(new Uint8Array(readFileSync(progressPath)))).project.statusDate, statusDate);
+  console.log('OK projectinstellingen: eigen veld wissen en opnieuw invullen blijft bewezen; statusdatum met voortgang direct bewaakt zonder projectie');
+} finally {
+  unregisterProgress();
+  progressActivation.stop();
+  progressWorker.dispose();
+  progressIpc.dispose();
+  rmSync(progressDirectory, { force: true, recursive: true });
 }
 
 checkVoltooid();

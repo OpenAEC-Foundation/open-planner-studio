@@ -117,5 +117,5 @@ export async function writeVerifiedProjectSettings(source: IfcSource, cached: Re
   if (projection?.rows.some(row => typeof row !== 'number' && (
     /^#\d+=IFC(?:TASKTIME|LAGTIME|RELSEQUENCE)\(/.test(row.line)
     || /^#\d+=IFCTASK\(/.test(row.line) && !changedTaskSteps.has(row.id)))) return undefined;
-  return projection && placeVerifiedOwnedRows(source, cached, index, after, projection, 'project-settings', false);
+  return projection && placeVerifiedOwnedRows(source, cached, index, after, projection, 'project-settings', false, writtenAt);
 }
