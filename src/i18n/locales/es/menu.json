@@ -24,7 +24,7 @@
     "undo": "Deshacer",
     "redo": "Rehacer",
     "delete": "Eliminar",
-    "dissolve": "Dissolve",
+    "dissolve": "Disolver",
     "dissolveTitle": "Dissolve: elimina las tareas seleccionadas y vincula cada predecesor con cada sucesor (fin-comienzo, sin desfase)",
     "undoTitle": "Deshacer (Ctrl+Z)",
     "redoTitle": "Rehacer (Ctrl+Y)",
@@ -498,5 +498,12 @@
     "cut": "Cortar",
     "fullscreen": "Alternar pantalla completa",
     "bringAllToFront": "Traer todo al frente"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tipo de archivo",
+      "fileTypeHint": "Para usar otro tipo de archivo, elija Archivo → Guardar como en la aplicación de escritorio.",
+      "schemaForIfcx": "IFCX no tiene esquema IFC. Este esquema se aplica cuando más adelante guarde la planificación como IFC."
+    }
   }
 }

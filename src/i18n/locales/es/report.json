@@ -38,7 +38,7 @@
     "resourceGantt": "diagrama-de-recursos",
     "milestones": "hitos",
     "variance": "variaciones",
-    "lookAhead": "look-ahead",
+    "lookAhead": "prevision",
     "critical": "crítico",
     "progress": "avance",
     "progressCurve": "curva-de-avance",
@@ -81,7 +81,7 @@
     "gantt": "Diagrama de Gantt",
     "resourceGantt": "Diagrama de recursos",
     "milestones": "Resumen de hitos",
-    "variance": "Variance",
+    "variance": "Variación",
     "lookAhead": "Previsión (look-ahead)",
     "critical": "Crítico y casi crítico",
     "progress": "Informe de avance",
@@ -198,7 +198,13 @@
       "includeCompleted": "Incluir tareas completadas",
       "wbsLevel": "Nivel:",
       "wbsLevelAll": "WBS completa",
-      "includeActivities": "Mostrar actividades"
+      "includeActivities": "Mostrar actividades",
+      "taskSource": "Tareas:",
+      "taskSourceAll": "Todas las tareas",
+      "taskSourceView": "Como en la vista",
+      "taskSourceViewText": "Con el filtro de su diagrama de Gantt actual.",
+      "taskSourceLayout": "Diseño: {{name}}",
+      "taskSourceLayoutUnresolved": "Diseño (aún no leído)"
     },
     "periodPresets": {
       "nextWeek": "Próxima semana",
@@ -424,6 +430,12 @@
       "noProgressNote": "Todavía no se ha introducido avance: la curva real está en 0 %.",
       "riskHeading": "Tareas en riesgo: con retraso o holgura negativa",
       "riskEmpty": "No hay tareas con retraso ni holgura negativa."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} de {{total}} actividades, filtradas como en la vista.",
+      "noteLayout": "{{shown}} de {{total}} actividades, filtradas con el diseño «{{name}}».",
+      "held_loading": "Todavía se está leyendo el diseño de este informe. El informe y el PDF aparecerán cuando se conozca su filtro.",
+      "held_unreadable": "No se pudieron leer los diseños, así que se desconoce el filtro de este informe. Elija Todas las tareas u otro origen en Tareas:, o vuelva a abrir el informe más tarde."
     }
   },
   "reportFontFamily": {
@@ -702,6 +714,23 @@
       "postscriptOutlines": "contornos PostScript (.otf); la exportación a PDF todavía no puede incluirlos",
       "noRegular": "solo cursiva, sin estilo normal",
       "unreadable": "no es un archivo de fuente legible"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "EE. UU. (ANSI)",
+      "arch": "EE. UU. arquitectura (ARCH)"
+    },
+    "name": {
+      "Letter": "Carta",
+      "Legal": "Oficio (Legal)",
+      "Tabloid": "Tabloide (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }
