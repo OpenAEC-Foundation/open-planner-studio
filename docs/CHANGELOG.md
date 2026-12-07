@@ -14,10 +14,10 @@ grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentati
 - Sorting by column header: click a header to sort ascending or descending (▲/▼), Shift+click to add a further sort level. The WBS tree stays together within its phase. Duration does not sort from its header.
 - A built-in *Hide completed* layout, and a *Status* field for layout filters.
 - A *Date markers* setting under Formats: `A` after an actual date and `*` after a date with a constraint, in the Start and Finish columns and in the table reports (screen and PDF, with a legend). *Automatic*, the default, turns them on for projects with the Primavera P6 profile.
-- The Progress curve report can weight progress by work days or by cost. With cost weighting, labour cost follows the booked hours over time, cost resources are spread over the task's work, credits count with their sign, and a baseline now stores its cost distribution so the planned line stays fixed. Older baselines get an estimated planned line, marked as such.
+- The Progress curve report can weight progress by work days or by cost. With cost weighting, labour cost follows the booked hours over time, cost resources are spread over the task's work, credits count with their sign, and a baseline now stores its cost distribution, so the planned cost amounts and their timing stay fixed; the percentage scale uses the current project cost. Older baselines get an estimated planned line, marked as such.
 - More paper sizes for every report: ISO B (B4, B3), US ANSI (Letter, Legal, Tabloid, ANSI C–E) and US architectural (Arch A–E), each listed with its dimensions.
 - The Gantt print has a *Custom period* checkbox with *From* and *To* for every choice of tasks; the period of the Resource diagram layout moved there. Only tasks that touch the period are printed, and the time axis runs exactly over it.
-- Five table reports (Look-ahead, Critical & near-critical, Progress report, Resource assignments, WBS summary) have a *Tasks:* drop-down: all tasks, as the current view, or the filter of a layout. The report header states how many activities it shows.
+- Five table reports (Look-ahead, Critical & near-critical, Progress report, Resource assignments, WBS summary) have a *Tasks:* drop-down: all tasks, as the current view, or the filter of a layout. The report header states how many activities match the chosen view or layout filter, before the report applies its own criteria.
 - The Milestone overview and Variance reports now show *Paper:*, *Orientation:* and *Font:* under *Report options*.
 - The holiday generator adds Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland, and Canada per province or territory plus a federal set with observed weekday dates.
 - The task windows warn that a constraint or deadline on a summary task (phase) is not included in the calculation. A Start–Finish relation is checked against the actual start.
@@ -37,7 +37,7 @@ grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentati
 ### Fixed
 
 - MS Project XML: task type and duration are read from the task itself and not from nested elements; date-based calendar rules are kept as exceptions and an exact 24-hour shift is preserved; a calendar without a work week, and work that starts at midday or differs per day, import correctly.
-- P6 XML: an empty WBS stays a WBS, and the import warns when it omits colours and resource descriptions. The right-click menu no longer deletes hidden tasks.
+- P6 XML: an empty WBS stays a WBS on import, and after a P6 XML export the notice says that colours and resource descriptions were not exported. The right-click menu no longer deletes hidden tasks.
 - Copying a relation keeps its exact lag, and pasting remaining work gives the expected result.
 - Work done on a task that runs ahead of schedule is booked on the days up to the status date.
 - Levelling counts delay from the status date, and reports overallocation caused by a fixed load that moves along.
