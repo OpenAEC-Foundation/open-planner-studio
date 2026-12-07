@@ -258,5 +258,5 @@ het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders 
 **Huisstijl in de kop en voet** (#1604): logo en contactgegevens komen uit het project (`Project.logo`/`contact`, standaard
 per apparaat in `ui.houseStyle`); `PrintOptions.logo`/`logoPosition`/`logoSize`/`contactLines`, getekend via
 `Draw2D.drawImage` (canvas, SVG-`<image>`, PDF-XObject `IM0` in de gedeelde resources). Zonder huisstijl tekent de
-afdruk precies wat hij ervoor tekende. Besluit: `docs/adr/1400-huisstijl-per-apparaat-en-per-project.md`; pariteit in
+afdruk precies wat hij ervoor tekende. Besluit: `docs/adr/1410-huisstijl-per-apparaat-en-per-project.md`; pariteit in
 `check-report-svg.ts`.
