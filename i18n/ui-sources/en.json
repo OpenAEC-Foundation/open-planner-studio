@@ -284,6 +284,7 @@
     "notifications.ifcSaveWorkerFailed": "32e34fd9d8f0e055",
     "notifications.ifcForeignNewTargetOnly": "b37c6a151b446d9c",
     "notifications.ifcForeignTargetOpenInTab": "db7692e1f5a5f40a",
+    "notifications.ifcForeignSourceNotSecured": "e857d8a70c2bc510",
     "notifications.exportTargetOpenInTab": "910fb08f2b211bfe",
     "notifications.exportTargetOpenDocument": "c8fcbd6807339f4d",
     "notifications.exportTargetOwnFile": "11282eb308a2968b",

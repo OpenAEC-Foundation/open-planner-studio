@@ -280,6 +280,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignNewTargetOnly'
   // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
   | 'notifications.ifcForeignTargetOpenInTab'
+  | 'notifications.ifcForeignSourceNotSecured'
   // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
   | 'notifications.exportTargetOpenInTab'
   // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.

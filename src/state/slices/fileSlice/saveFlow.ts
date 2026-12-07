@@ -14,7 +14,8 @@ import { versionGuarded } from '../../versionGuard';
 import { fingerprintPlaced, plainTargetAt, siteStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
-  IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
+  IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE,
+  IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
   downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
@@ -180,10 +181,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     snapshot: AppState, write?: IfcOutput, ownTarget = false,
     {
       readers = writeTargetReaders, openDocumentsExcept, chosenTarget, missingSourceSaveAs, leaveContentToKnownTarget = false, ownKnown = null,
-      format = attemptFormat(snapshot),
+      format = attemptFormat(snapshot), securesSources = false,
     }: {
       readers?: () => TargetReaders; openDocumentsExcept?: string; chosenTarget?: PickedSaveTarget; missingSourceSaveAs?: boolean;
-      leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat;
+      leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean;
     } = {},
   ): SaveTargetCheck => async target => {
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
@@ -201,19 +202,26 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const ifcx = format === 'ifcx' ? { writesIfcx: true, knownVersion: !!known, classifyIfcx: runtime.ifcxClassify } : {};
     const deps = {
       identityFs: fileIdentityFs, readers, openDocumentsExcept, ...(chosenTarget ? { chosenTarget } : {}), ...ifcx,
-      ...(known?.utf8Bom ? { ownBomVersion: known } : {}),
+      ...(known?.utf8Bom ? { ownBomVersion: known } : {}), ...(securesSources ? { securesSources } : {}),
     };
     const at = { getOpenDocumentPayloads: () => get().getOpenDocumentPayloads(), ui: { featureFlags: snapshot.ui.featureFlags } };
     const reason = leaveContentToKnownTarget ? contentLeftToKnownTarget(await refusedTargetIdentity(at, target, deps, ownVersion))
       : await refusedWriteTarget(at, target, deps, ownVersion);
     if (reason) {
       get().notify(reason === 'open-document' ? IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE
+        : reason === 'source-not-secured' ? IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE
         : hasForeignContent(snapshot.ifcSource) && reason === 'open-source' && target.kind !== 'site'
         ? IFC_FOREIGN_REPLACE_BLOCKED_NOTICE
         : reason === 'unreadable-target' ? IFC_UNREADABLE_TARGET_SAVE_NOTICE : IFC_FOREIGN_TARGET_SAVE_NOTICE);
       return true;
     }
     return write ? refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs) : false;
+  };
+
+  const sourcesSecuredFor = async (documentId: string, ref: FileRef, notify: AppState['notify']): Promise<boolean> => {
+    if (await sourceReferencesSecured(get(), ref, documentId, fileIdentityFs)) return true;
+    notify(IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE);
+    return false;
   };
 
   const movedOwnTarget = (snapshot: AppState, target: FileRef): boolean => {
@@ -339,6 +347,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         mayStage,
         stopBeforeWrite: () => refuseChangedDocumentWrite(state, write, false, notify),
+        sourcesSecured: () => sourcesSecuredFor(documentId, ref, notify),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write, false, notify),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
       });
@@ -367,7 +376,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         documentId, path: ref.path, prepared,
         ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         source: { bytes: state.ifcSource!.bytes, sha256: state.ifcSource!.sha256 },
-        stopBeforeWrite: () => documentTargetCheck(state, write, true)(ref),
+        stopBeforeWrite: () => documentTargetCheck(state, write, true, { securesSources: true })(ref),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
       });
@@ -423,7 +432,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       bytes: () => writeBytes(attempt.write),
       targetCheck: chosen => documentTargetCheck(state, attempt.write, false, {
         readers: capturedTargetReaders(chosen.current, writeTargetReaders), openDocumentsExcept: documentId, chosenTarget: chosen,
-        missingSourceSaveAs: attempt.missingSourceSaveAs, format: attempt.format,
+        missingSourceSaveAs: attempt.missingSourceSaveAs, format: attempt.format, securesSources: true,
       }),
       refuseBeforePlace: () => {
         if (firstModelSave && isIfcxModelPath(get(), picked.path)) {
@@ -661,7 +670,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
       }
       if (hasForeignContent(state.ifcSource) && ref && ref.kind !== 'site') {
-        if (await documentTargetCheck(state, undefined, true)(ref)) return false;
+        if (await documentTargetCheck(state, undefined, true, { securesSources: true })(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
         else {
           const expected = state.ifcSource!.bytes;
@@ -690,7 +699,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const placed = await replaceOwnHandle(documentId, state, write.prepared, write, ref, failureNoticeKey, async () => {
             const target = await ownBrowserTarget;
             if (!target) denied = true;
-            return target?.content === 'same' && !await documentTargetCheck(state, write, true)(ref);
+            return target?.content === 'same' && !await documentTargetCheck(state, write, true, { securesSources: true })(ref);
           }, hold);
           return [outcome, denied ? undefined : placed] as const;
         })
@@ -722,7 +731,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
       const bomHashing = bomData && write.bytes !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData)?.() ?? null : null;
-      if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion })(ref)) return false;
+      if (ref && await documentTargetCheck(state, write, true, {
+        leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion, securesSources: !!write.prepared,
+      })(ref)) return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {

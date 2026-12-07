@@ -1097,7 +1097,7 @@ class FakeHandle {
     };
   }
 }
-let failManifest = false;
+let failManifest = false, failSources = false;
 const hydrateHandles = (value: unknown): void => {
   if (!value || typeof value !== 'object') return;
   if (Reflect.get(value, 'kind') === 'file' && handleFiles.has(Reflect.get(value, 'name'))) Object.setPrototypeOf(value, FakeHandle.prototype);
@@ -1107,6 +1107,7 @@ const recoveryIdb = installFakeRecoveryIndexedDb({
   onRead: (_store, _method, value) => hydrateHandles(value),
   onPut: (store, value) => {
     if (failManifest && store === 'records' && Reflect.get(value, 'kind') === 'manifest') throw new Error('IndexedDB weigert');
+    if (failSources && store === 'sources') throw new Error('IndexedDB weigert de bron');
   },
 });
 const sessionValues = new Map<string, string>();
@@ -2207,6 +2208,187 @@ await check('handle: een ander open document met hetzelfde bestand als bron blij
     const own = { documentId: s.activeDocumentId, source: s.ifcSource! };
     assert.equal(await refusedWriteTarget(s, { kind: 'handle', handle: s.fileHandle! }, deps, own), 'open-document');
   } finally { unregister(); await clearRecovery(); }
+});
+
+const errorKeys = (store: Store) => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+const NOT_SECURED = 'notifications.ifcForeignSourceNotSecured';
+const archivesIn = (appData: string) => readdirSync(appData).filter(name => name.includes('.xerarchive.'));
+function withCopy(store: Store, copyTask = 'Taak in de kopie') {
+  store.getState().setUI({ foreignChangesQuestion: false });
+  const originalId = store.getState().activeDocumentId;
+  const copyId = store.getState().duplicateDocument();
+  store.getState().updateTask(leaf(store).id, { name: copyTask });
+  return { originalId, copyId, copyTask };
+}
+
+await check('PR E web: Ctrl+S van het origineel met een open kopie bewaart de bron van de kopie en schrijft; na een crash slaat de kopie zonder verlies op', async () => {
+  const { store, name } = await openHandle(), unregister = recoveryRounds(store);
+  const browser = browserDownload();
+  let restoredRounds: (() => void) | undefined;
+  try {
+    const { originalId, copyId, copyTask } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    assert.equal(await ctrlS(store), true, 'het origineel schrijft naar zijn eigen bestand');
+    assert.deepEqual(errorKeys(store), []);
+    assert.notEqual(hash(fileOf(name)), hash(bytes), 'het bestand is vervangen');
+    await flushRecoveryNow();
+    const crash = await loadRecovery();
+    unregister();
+    const restored = await restoreFrom(crash);
+    restored.getState().setUI({ foreignChangesQuestion: false });
+    restored.getState().switchDocument(copyId);
+    const copy = restored.getState();
+    assert.equal(copy.ifcSource?.sha256, hash(bytes), 'de kopie houdt haar bron, uit de bewaarde kopie');
+    assert.equal(copy.foreignSourceMark?.sourceMissing ?? false, false, 'de koppeling met het model blijft');
+    assert(copy.tasks.some(t => t.name === copyTask), 'de bewerking van de kopie blijft');
+    restoredRounds = recoveryRounds(restored);
+    browser.downloads.length = 0;
+    assert.equal(await ctrlS(restored), true);
+    assert.equal(browser.downloads.length, 1, 'de kopie zonder eigen doel downloadt');
+    const out = new Uint8Array(await browser.downloads[0]!.arrayBuffer());
+    assert.deepEqual(mergeProblems(bytes, out), [], 'het model van de kopie blijft bytegelijk');
+    assert((await openForeign(out)).tasks.some(t => t.name === copyTask));
+  } finally { unregister(); restoredRounds?.(); browser.dispose(); await clearRecovery(); }
+});
+
+await check('PR E web: kan de app de bron van de kopie niet apart bewaren, dan schrijft Ctrl+S van het origineel niet', async () => {
+  const { store, name } = await openHandle(), unregister = recoveryRounds(store);
+  try {
+    const { originalId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store); writableLog.length = 0;
+    failSources = true;
+    assert.equal(await ctrlS(store), false);
+    assert(errorKeys(store).includes(NOT_SECURED), 'de melding noemt de uitweg');
+    assert.equal(hash(fileOf(name)), hash(bytes), 'het bestand blijft ongemoeid');
+    assert(!writableLog.some(line => line.startsWith('close')), 'niets vervangen');
+    assert.equal(store.getState().isDirty, true);
+  } finally { failSources = false; unregister(); await clearRecovery(); }
+});
+
+await check('PR E desktop: Ctrl+S van het origineel met een open kopie bewaart de bron naast de XER-archieven; na een crash slaat de kopie zonder verlies op', async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-')), ipc = desktop(appData);
+  const path = join(dir, 'pr-e-origineel.ifc'); writeFileSync(path, bytes);
+  const store = await openAt({ kind: 'path', path }), unregister = recoveryRounds(store);
+  let restoredRounds: (() => void) | undefined;
+  try {
+    const { originalId, copyId, copyTask } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    assert.equal(await ctrlS(store), true, 'het origineel schrijft naar zijn eigen bestand');
+    assert.deepEqual(errorKeys(store), []);
+    assert.notEqual(hash(new Uint8Array(readFileSync(path))), hash(bytes));
+    assert.equal(archivesIn(appData).length, 1, 'de oude bron staat apart bewaard');
+    assert.equal(hash(new Uint8Array(readFileSync(join(appData, archivesIn(appData)[0]!)))), hash(bytes));
+    await flushRecoveryNow();
+    const crash = await loadRecovery();
+    unregister();
+    const restored = await restoreFrom(crash);
+    restored.getState().setUI({ foreignChangesQuestion: false });
+    restored.getState().switchDocument(copyId);
+    const copy = restored.getState();
+    assert.equal(copy.ifcSource?.sha256, hash(bytes), 'de kopie houdt haar bron, uit de bewaarde bron');
+    assert.equal(copy.foreignSourceMark?.sourceMissing ?? false, false, 'de koppeling met het model blijft');
+    assert.equal(copy.filePath, null, 'de bewaarde bron is geen opslagdoel');
+    assert(copy.tasks.some(t => t.name === copyTask));
+    restoredRounds = recoveryRounds(restored);
+    const fresh = join(dir, 'pr-e-kopie-nieuw.ifc'); ipc.choose(fresh);
+    assert.equal(await ctrlS(restored), true, 'Ctrl+S zonder doel kiest een nieuwe naam');
+    const out = new Uint8Array(readFileSync(fresh));
+    assert.deepEqual(mergeProblems(bytes, out), [], 'het model van de kopie blijft bytegelijk');
+    assert((await openForeign(out)).tasks.some(t => t.name === copyTask));
+    await flushRecoveryNow();
+    assert.deepEqual(archivesIn(appData), [], 'de bewaarde bron verdwijnt als geen document haar nog noemt');
+  } finally { unregister(); restoredRounds?.(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E: de kopie naast het open origineel slaat op naar een nieuwe naam (desktop) of als download (web), zonder verlies', async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-')), ipc = desktop(appData);
+  const path = join(dir, 'pr-e-kopie-nieuw-naast.ifc'); writeFileSync(path, bytes);
+  const onPath = await openAt({ kind: 'path', path }), unregister = recoveryRounds(onPath);
+  try {
+    const { copyTask } = withCopy(onPath);
+    for (const route of ['ctrlS', 'saveAs'] as const) {
+      const fresh = join(dir, `pr-e-kopie-${route}.ifc`); ipc.choose(fresh); clearNotices(onPath);
+      if (route === 'ctrlS') assert.equal(await ctrlS(onPath), true); else await onPath.getState().saveFileAs();
+      assert.deepEqual(errorKeys(onPath), [], route);
+      const out = new Uint8Array(readFileSync(fresh));
+      assert.deepEqual(mergeProblems(bytes, out), [], `${route}: het model blijft bytegelijk`);
+      assert((await openForeign(out)).tasks.some(t => t.name === copyTask));
+      assert.equal(hash(new Uint8Array(readFileSync(path))), hash(bytes), `${route}: het bestand van het origineel blijft`);
+    }
+  } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+  const { store, name } = await openHandle(), rounds = recoveryRounds(store), browser = browserDownload();
+  try {
+    const { copyTask } = withCopy(store);
+    for (const route of ['ctrlS', 'saveAs'] as const) {
+      browser.downloads.length = 0; clearNotices(store);
+      if (route === 'ctrlS') assert.equal(await ctrlS(store), true); else await store.getState().saveFileAs();
+      assert.deepEqual(errorKeys(store), [], route);
+      assert.equal(browser.downloads.length, 1, `${route}: een download`);
+      const out = new Uint8Array(await browser.downloads[0]!.arrayBuffer());
+      assert.deepEqual(mergeProblems(bytes, out), [], `${route}: het model blijft bytegelijk`);
+      assert((await openForeign(out)).tasks.some(t => t.name === copyTask));
+      assert.equal(hash(fileOf(name)), hash(bytes));
+    }
+  } finally { rounds(); browser.dispose(); await clearRecovery(); }
+});
+
+await check('PR E desktop: kan de app de bron niet apart bewaren, dan schrijft Ctrl+S van het origineel niet', async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-')), ipc = desktop(appData);
+  const path = join(dir, 'pr-e-bewaren-mislukt.ifc'); writeFileSync(path, bytes);
+  const store = await openAt({ kind: 'path', path }), unregister = recoveryRounds(store);
+  try {
+    const { originalId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    ipc.faults.beforeOpen = p => { if (p.includes('.xerarchive.')) throw new Error('schijf vol'); };
+    assert.equal(await ctrlS(store), false);
+    assert(errorKeys(store).includes(NOT_SECURED), 'de melding noemt de uitweg');
+    assert.equal(hash(new Uint8Array(readFileSync(path))), hash(bytes), 'het bestand blijft ongemoeid');
+    assert.equal(store.getState().isDirty, true);
+  } finally { ipc.faults.beforeOpen = null; unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E desktop: Opslaan als van de kopie over het bestand van het open origineel blijft geweigerd; na sluiten schrijft het', async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-')), ipc = desktop(appData);
+  const path = join(dir, 'pr-e-kopie-over-bron.ifc'); writeFileSync(path, bytes);
+  const store = await openAt({ kind: 'path', path }), unregister = recoveryRounds(store);
+  try {
+    const { originalId, copyTask } = withCopy(store);
+    clearNotices(store); ipc.choose(path);
+    await store.getState().saveFileAs();
+    assertNotice(store, 'notifications.ifcForeignTargetOpenInTab');
+    assert.equal(hash(new Uint8Array(readFileSync(path))), hash(bytes));
+    store.getState().closeDocument(originalId);
+    clearNotices(store); ipc.choose(path);
+    await store.getState().saveFileAs();
+    assert.deepEqual(errorKeys(store), [], 'zonder ander tabblad: de gekozen versie wordt vervangen');
+    const out = new Uint8Array(readFileSync(path));
+    assert.deepEqual(mergeProblems(bytes, out), [], 'het model blijft bytegelijk');
+    assert((await openForeign(out)).tasks.some(t => t.name === copyTask));
+    assert.equal(store.getState().filePath, path);
+    assert.deepEqual(archivesIn(appData), [], 'geen document hoefde zijn bron apart te bewaren');
+  } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E desktop: de bewaarde bron verdwijnt bij het sluiten van de kopie en bij het wissen van het herstel', async () => {
+  for (const end of ['sluiten', 'wissen'] as const) {
+    const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-')), ipc = desktop(appData);
+    const path = join(dir, `pr-e-opruimen-${end}.ifc`); writeFileSync(path, bytes);
+    const store = await openAt({ kind: 'path', path }), unregister = recoveryRounds(store);
+    try {
+      const { originalId, copyId } = withCopy(store);
+      store.getState().switchDocument(originalId);
+      longer(store);
+      assert.equal(await ctrlS(store), true);
+      assert.equal(archivesIn(appData).length, 1);
+      if (end === 'sluiten') { store.getState().closeDocument(copyId); await flushRecoveryNow(); }
+      else await clearRecovery();
+      assert.deepEqual(archivesIn(appData), [], end);
+    } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+  }
 });
 
 await check('doelcontrole: de uitzondering "eigen doel" alleen voor de eigen handle of het eigen pad, nooit voor een export', async () => {
@@ -3966,6 +4148,32 @@ await check('stap 8, browser: een ronde schrijft het eigen bestand via de handle
     assert.deepEqual(autoErrors(store), []);
     assert.equal(browser.downloads.length, 0, 'nooit een download');
   } finally { unregister(); browser.dispose(); sw.client.dispose(); await clearRecovery(); }
+});
+
+for (const platform of ['web', 'desktop'] as const)
+await check(`PR E stap 8 ${platform}: Automatisch opslaan van het origineel met een open kopie bewaart de bron van de kopie en schrijft`, async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-document-save-appdata-'));
+  const ipc = platform === 'desktop' ? desktop(appData) : null, sw = saveWorker();
+  const path = join(dir, 'pr-e-automatisch.ifc');
+  if (platform === 'desktop') writeFileSync(path, bytes);
+  const opened = platform === 'web' ? await openHandle(bytes, sw.compute)
+    : { store: await openAt({ kind: 'path', path }, bytes, sw.compute), name: '' };
+  const store = opened.store, unregister = recoveryRounds(store);
+  try {
+    const { originalId, copyId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    await modelAutoSave(store, sw.compute).round();
+    assert.deepEqual(autoErrors(store), []);
+    const onDisk = platform === 'web' ? fileOf(opened.name) : new Uint8Array(readFileSync(path));
+    assert.notEqual(hash(onDisk), hash(bytes), 'het origineel is geschreven');
+    assert.equal(store.getState().isDirty, false);
+    await flushRecoveryNow();
+    const copy = (await loadRecovery()).docs.find(d => d.id === copyId)!;
+    assert.equal(copy.ifcSource?.sha256, hash(bytes));
+    if (platform === 'desktop') assert.equal(copy.ifcSource?.archived, true, 'de bron van de kopie staat apart bewaard');
+    else assert(copy.sourceCopyDocumentKey, 'de bron van de kopie staat apart bewaard');
+  } finally { unregister(); sw.client.dispose(); await clearRecovery(); ipc?.dispose(); }
 });
 
 await check('stap 8, desktop: een ronde vervangt het eigen pad; het model bytegelijk, de bron volgt, geen herstelrecord of hulpbestand', async () => {

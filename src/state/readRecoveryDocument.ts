@@ -6,7 +6,8 @@ import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
 import { checkValue } from '@/services/ifc/ifcx/fieldTable';
 import { MODEL_SOURCE_VALUE } from '@/services/ifc/ifcx/modelReferences';
 import type { ImportLabels } from '@/services/importTypes';
-import type { LoadedRecoveryDoc } from '@/services/recovery/recoveryStore';
+import { readRecoverySourceArchive, type LoadedRecoveryDoc } from '@/services/recovery/recoveryStore';
+import { requestSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import type { RecoveryIfcSource } from '@/services/recovery/recoveryIfcSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import {
@@ -157,13 +158,22 @@ export async function readRecoveryDocument(
       }
       catch { /* Geen leesrecht of andere bron: probeer de bewaarde kopie, als die bestaat. */ }
     }
-    if (isTauri() || !document.sourceCopyDocumentKey) return snapshot;
+    if (isTauri()) {
+      const archived = reference.archived ? await readRecoverySourceArchive(reference.sha256) : null;
+      if (!archived) return snapshot;
+      const restored = await recoveryDocumentWithSource(archived, snapshot, reference, labels, preserveTaskGlobalIds);
+      requestSourceCopy({ documentId: document.id, sha256: restored.ifcSource?.sha256 ?? reference.sha256 });
+      return { ...restored, filePath: null };
+    }
+    if (!document.sourceCopyDocumentKey) return snapshot;
     const copy = await readRecoverySourceCopy(document.sourceCopyDocumentKey, reference.sha256,
       document.ifcSource?.copyBinding);
     if (!copy) return snapshot;
     const siteFileId = snapshot.foreignSource?.siteFileId;
     const withSite = { ...snapshot, siteFileVersion: siteFileId && copy.siteFileId === siteFileId ? copy.siteFileVersion : null };
-    return await recoveryDocumentWithSource(copy.bytes, withSite, reference, labels, preserveTaskGlobalIds);
+    const restored = await recoveryDocumentWithSource(copy.bytes, withSite, reference, labels, preserveTaskGlobalIds);
+    requestSourceCopy({ documentId: document.id, sha256: restored.ifcSource?.sha256 ?? reference.sha256 });
+    return restored;
   } catch {
     return snapshot;
   }

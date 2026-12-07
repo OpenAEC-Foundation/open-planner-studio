@@ -3,6 +3,7 @@ import { createSerialQueue } from '@/services/asyncUtil';
 import { withRetry } from '@/services/asyncRetry';
 import { cleanupRecoverySourceCopies, readRecoverySourceCopy, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
 import { ifcSourceMetaFields } from './recoveryIfcSource';
+import { commitSourceCopies } from './recoverySourceCopyRequests';
 import { snapshotIdentityFields } from './recoveryIdentity';
 import { ifcxMetaFields } from './recoveryIfcx';
 import { isTauri } from '@/utils/platform';
@@ -86,6 +87,24 @@ function referencedArchives(input: RecoverySaveInput): Set<string> {
       throw new Error(`Recovery: archiefverwijzing van ${JSON.stringify(document.id)} heeft geen bronbytes.`);
     }
     out.add(document.xerArchive);
+  }
+  return out;
+}
+
+function recoveryBlobs(document: RecoveryManifestDoc | null | undefined): string[] {
+  if (!document) return [];
+  const source = ifcSourceMetaFields(document).ifcSource;
+  return [
+    ...(typeof document.xerArchive === 'string' ? [document.xerArchive] : []),
+    ...(source?.archived ? [source.sha256] : []),
+  ];
+}
+
+function archivedSources(documents: readonly { readonly id: string }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const document of documents) {
+    const source = ifcSourceMetaFields(document).ifcSource;
+    if (source?.archived) out.set(document.id, source.sha256);
   }
   return out;
 }
@@ -248,14 +267,14 @@ export function planRecoveryCleanup(input: RecoveryCleanupInput): RecoveryCleanu
 
   const referencedArchives = new Set([
     ...(input.keepArchives ?? []),
-    ...carryOver.flatMap((d) => (d.xerArchive ? [d.xerArchive] : [])),
+    ...carryOver.flatMap(recoveryBlobs),
   ]);
   const archiveCandidates = [...(input.ownWrittenArchives ?? [])];
   if (prev && (ownership === 'own' || ownership === 'legacy')) {
-    for (const d of prev.documents) if (d && typeof d.xerArchive === 'string') archiveCandidates.push(d.xerArchive);
+    for (const d of prev.documents) archiveCandidates.push(...recoveryBlobs(d));
   }
   for (const d of prev?.documents ?? []) {
-    if (replaced.has(d.ifc) && typeof d.xerArchive === 'string') archiveCandidates.push(d.xerArchive);
+    if (replaced.has(d.ifc)) archiveCandidates.push(...recoveryBlobs(d));
   }
   for (const name of archiveRemovals(archiveCandidates, referencedArchives, present, n)) {
     if (!remove.includes(name)) remove.push(name);
@@ -276,7 +295,7 @@ export function planRecoveryClear(
   }
   for (const d of manifest?.documents ?? []) {
     if (d && typeof d.ifc === 'string' && n.snapshotDocId(d.ifc) !== null) out.add(d.ifc);
-    if (d && typeof d.xerArchive === 'string' && /^[0-9a-f]{64}$/.test(d.xerArchive)) out.add(n.archiveName(d.xerArchive));
+    for (const sha of recoveryBlobs(d)) if (/^[0-9a-f]{64}$/.test(sha)) out.add(n.archiveName(sha));
   }
   return [...out];
 }
@@ -305,11 +324,9 @@ export function planRecoveryExitClear(input: {
   const documents = input.manifest?.documents ?? [];
   const kept = documents.filter(d => !restored.has(d.ifc)
     && (!ownManifest || (adopted.has(d.ifc) && (input.listing === null || present.has(d.ifc)))));
-  const stillReferenced = new Set(
-    kept.flatMap(d => (typeof d.xerArchive === 'string' ? [d.xerArchive] : [])),
-  );
+  const stillReferenced = new Set(kept.flatMap(recoveryBlobs));
   const keptRows = new Set(kept);
-  const removedArchives = documents.flatMap(d => !keptRows.has(d) && d.xerArchive ? [d.xerArchive] : []);
+  const removedArchives = documents.flatMap(d => keptRows.has(d) ? [] : recoveryBlobs(d));
   remove.push(...archiveRemovals([...(input.ownWrittenArchives ?? []), ...removedArchives], stillReferenced, present, input.names));
   if (!ownManifest && kept.length === documents.length) return { remove, manifest: 'keep' };
   return { remove, manifest: kept.length > 0 ? kept : 'remove' };
@@ -360,7 +377,7 @@ function tauriRemovalsWithRetries(
   const protectedNames = new Set(adoptedIfc);
   for (const document of documents) {
     protectedNames.add(document.ifc);
-    if (document.xerArchive) protectedNames.add(names.archiveName(document.xerArchive));
+    for (const sha of recoveryBlobs(document)) protectedNames.add(names.archiveName(sha));
   }
 
   const removals = new Set(planned);
@@ -496,8 +513,9 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
 
   const writeAtomic = (name: string, text: string) => writeTextFileAtomic(dir, name, text, TMP_SUFFIX);
 
+  input = await archiveSourceCopiesTauri(dir, input);
   const snapshotPlan = planTauriV3RecoverySave(prev, input, nextRecoveryGeneration(), names);
-  const keepArchives = [...referencedArchives(input)];
+  const keepArchives = [...referencedArchives(input), ...archivedSources(input.documents).values()];
   for (const sha of keepArchives) {
     const name = names.archiveName(sha);
     if (await exists(await join(dir, name))) continue;
@@ -521,7 +539,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
     if (currentIds.has(document.id) || !input.openDocumentIds?.has(document.id)) replaced.push(name);
     else if (!previousIds.has(document.id) && (listing === null || listing.includes(name))) carriedRestores.push(document);
   }
-  for (const document of carriedRestores) if (document.xerArchive) keepArchives.push(document.xerArchive);
+  for (const document of carriedRestores) keepArchives.push(...recoveryBlobs(document));
   const plan = planRecoveryCleanup({
     listing, prev, self: instanceId, keep,
     ownWritten: [...ownWritten], adopted: [...adoptedIfc], replaced, names,
@@ -544,6 +562,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
     heartbeatAt: Date.now(),
   };
   await writeAtomic(manifestName, JSON.stringify(manifest));
+  commitSourceCopies(archivedSources(snapshotPlan.documents));
 
   for (const sha of plan.deferredArchives) trackedArchives.add(sha);
   for (const name of replaced) {
@@ -552,6 +571,43 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
     ownWritten.add(name);
   }
   await removeTauriFiles(dir, tauriRemovalsWithRetries(plan.remove, listing, documents));
+}
+
+async function archiveSourceCopiesTauri(dir: string, input: RecoverySaveInput): Promise<RecoverySaveInput> {
+  if (!input.ifcSourceCopies?.size) return input;
+  const { exists } = await import('@tauri-apps/plugin-fs');
+  const { join } = await import('@tauri-apps/api/path');
+  const archived = new Set<string>();
+  for (const document of input.documents) {
+    const copy = input.ifcSourceCopies.get(document.id), source = ifcSourceMetaFields(document).ifcSource;
+    if (!copy || !source) continue;
+    const name = names.archiveName(source.sha256);
+    try {
+      if (!(await exists(await join(dir, name)))) {
+        await writeBytesFileAtomic(dir, name, copy.bytes, TMP_SUFFIX);
+        trackedArchives.add(source.sha256);
+      }
+      archived.add(document.id);
+    } catch (error) {
+      console.error('Recovery: kon de bron niet apart bewaren:', document.id, error);
+      input.onSourceCopyFailure?.(document.id);
+    }
+  }
+  const withArchive = <T extends RecoveryDocMetadata>(document: T): T => archived.has(document.id) && document.ifcSource
+    ? { ...document, ifcSource: { ...document.ifcSource, archived: true } } : document;
+  return { ...input, documents: input.documents.map(withArchive), upserts: input.upserts.map(withArchive) };
+}
+
+export async function readRecoverySourceArchive(sha256: string): Promise<Uint8Array | null> {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return null;
+  const { readFile } = await import('@tauri-apps/plugin-fs');
+  const { appDataDir, join } = await import('@tauri-apps/api/path');
+  try {
+    return await readFile(await join(await appDataDir(), names.archiveName(sha256)));
+  } catch (err) {
+    console.error('Recovery: kon de bewaarde bron niet lezen:', sha256, err);
+    return null;
+  }
 }
 
 async function readArchivesTauri(dir: string, documents: readonly RecoveryManifestDoc[]): Promise<Map<string, Uint8Array>> {
@@ -1710,6 +1766,9 @@ export function saveRecovery(input: RecoverySaveInput): Promise<ReadonlySet<stri
       const hadRestoredWeb = restoredWebSources !== undefined;
       const cleanup = await saveWeb(prepared.input, prepared.reusedCopies, prepared.fallbacks, prepared.resolvedCopies);
       webStorageProven = true;
+      commitSourceCopies(new Map(prepared.input.documents.flatMap(document => document.ifcSource
+        && prepared.resolvedCopies.has(document.id) && !prepared.retry.has(document.id)
+        ? [[document.id, document.ifcSource.sha256] as const] : [])));
       for (const id of prepared.failed) input.onSourceCopyFailure?.(id);
       if (sourceCopiesUsed || hadRestoredWeb || cleanup.transferredReferences.size > 0
         || pendingSourceGenerations.size > 0) await cleanupWebSourceCopies(cleanup).catch(() => {});
@@ -1733,6 +1792,7 @@ export async function loadRecovery(): Promise<LoadedRecovery> {
 }
 
 export function clearRecovery(): Promise<void> {
+  commitSourceCopies(new Map());
   return serializeRecoveryWrite(() => (isTauri() ? clearTauri() : quietWhenRefused(async () => {
     const cleanup = await clearWeb();
     setWebHoldError(null);
@@ -1741,6 +1801,7 @@ export function clearRecovery(): Promise<void> {
 }
 
 export function clearOwnRecovery(): Promise<void> {
+  commitSourceCopies(new Map());
   return serializeRecoveryWrite(() => (isTauri() ? clearOwnTauri() : Promise.resolve()));
 }
 
