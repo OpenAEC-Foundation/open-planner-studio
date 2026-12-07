@@ -205,7 +205,7 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
     eq('1575 gedeeltelijk: acht dagen oud uitstelmanifest blijft ongewijzigd', records.get(oldManifestKey), oldManifest);
     eq('1575 gedeeltelijk: alleen de niet-vastgehouden oude generatie verloopt', records.has(unrelated + '::manifest'), false);
   } finally { failSourceReference = false; }
-  eq('1575 gedeeltelijk: de volgende vervangende bronverwijzing slaagt', await replace(), undefined);
+  eq('1575 gedeeltelijk: de volgende vervangende bronverwijzing slaagt', [...(await replace()).retryCopies], []);
   const replaced = (await loadRecovery()).docs;
   eq('1575 gedeeltelijk: de aparte kopie verdwijnt na een geslaagde vervanging',
     replaced.some(document => document.id === backupId), false);
