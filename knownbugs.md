@@ -8012,6 +8012,32 @@ en noem het in je rapport of PR-tekst.
       hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
+
+2905. **Ctrl+Z direct na het openen van een bestand met model, dan opslaan: de merge weigert met `eigen-uitvoer`.**
+      Openen van `tests/fixtures/ifc-foreign/bonsai-4d.ifc` met `ifcForeignContent` aan zet de omzetting naar het
+      minutenmodel als stap die Ctrl+Z terugdraait (`minuteModelPending` gaat van `false` naar `true`, de taaktijden
+      terug naar de vorm van vóór de omzetting). Opslaan daarna weigert met `eigen-uitvoer`: "de eigen groep OPS_Project
+      leest niet terug tot wat de writer ervan maakt". Gezien met de fuzz van de toewijzingsvolgorde (#804, vervolg op
+      #1620) op main `9c2361ca9` en op de branch; het hangt niet af van toewijzingen. Richting: de merge laat een
+      document met `minuteModelPending` de vorm van de bron houden, of Ctrl+Z gaat niet terug vóór de omzetting. — B
+
+2906. **Een eigen toewijzingsrelatie met een ongeldig GlobalId weigert elke opslag op de merge-route (`niet-gedragen`).**
+      Een `IFCRELASSIGNSTOPROCESS` met OPS als programma in de eigenaarsgeschiedenis en een GlobalId van 23 tekens
+      (`'0Rv1620TrailingTilers01'`) krijgt bij opslaan van de writer een nieuw GlobalId. `ownAuxGuid` in `lossCheck.ts`
+      laat die wissel alleen door als beide tokens geldige GUID's van 22 tekens zijn, dus de verliescontrole weigert, ook
+      na een wijziging van een andere taak. Gezien met een proef op main `9c2361ca9` en op #1622; OPS schrijft zelf geen
+      ongeldig GlobalId, het komt alleen uit een met de hand bewerkt bestand. Richting: een eigen hulpstuk met een
+      ongeldig GlobalId telt als stuk zonder vast id, of het bestand weigert al bij openen met een duidelijke reden. — B
+
+2907. **Toewijzingsrelaties van een ander programma met dezelfde resource twee keer bij een taak: na een gewijzigde lijst weigert de merge met `niet-eenduidig`.**
+      Bron: `eigen-plus-model.ifc` met op het dak #146 (Carpenters) en #9004 (Tilers) met de eigenaarsgeschiedenis van
+      CorpusModel, en de bewaarde gemengde #9001 (Carpenters met Wand B). Ongewijzigd schrijft de merge (#1622); verandert
+      er iets aan de toewijzingen van het dak, dan weigert `foreignRelations` in `mergeWriter.ts` met "staat bij IFCTASK #65
+      in meer dan één toewijzing, en welke de planner wijzigde, is niet vast te stellen". `assignmentOrigin` telt per paar
+      taak–resource en kent de binding per id uit de planning bij openen niet, die `departures.ts` wel gebruikt. Gezien met
+      de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
+      vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B
+
 2912. **`mijlpalenreeks.spec.ts:20` hapert op Shift-klik na F2 en Esc.** Stap 115 verwacht na Esc en een Shift-klik op
       `Fundering` de selectie `Fundering` + `Keuring wapening`, maar krijgt soms alleen `Fundering`: het Shift-beginpunt
       ging verloren (zelfde route als 1875). Op `1b795fc2e` rood in browserrun 47736732205 (twee pogingen) en groen in
