@@ -2,6 +2,7 @@ import type { WriteIFCInput } from '../ifcWriter';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { Task } from '@/types/task';
 import { SEQUENCE_TYPES, type Sequence } from '@/types/sequence';
+import { isValidUnits, RESOURCE_TYPES, type Resource, type ResourceAssignment } from '@/types/resource';
 
 type PathPart = string | number | { readonly id: string };
 type Path = readonly PathPart[];
@@ -49,10 +50,29 @@ export interface RelationEdit {
   readonly removed: readonly string[];
 }
 
+interface CollectionPlacement {
+  readonly id: string;
+  readonly after: string | null;
+}
+
+interface CollectionEdit<T> {
+  readonly changed: readonly T[];
+  readonly added: readonly T[];
+  readonly removed: readonly string[];
+  readonly placed: readonly CollectionPlacement[];
+}
+
+export interface ResourceEdit {
+  readonly resources?: CollectionEdit<Resource>;
+  readonly assignments?: CollectionEdit<ResourceAssignment>;
+  readonly tasks: readonly Pick<Task, 'id' | 'resourceIds'>[];
+}
+
 export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
   | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] }
   | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit }
-  | { readonly kind: 'relations'; readonly edit: RelationEdit };
+  | { readonly kind: 'relations'; readonly edit: RelationEdit }
+  | { readonly kind: 'resources'; readonly edit: ResourceEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
   switch (intent.kind) {
@@ -60,6 +80,7 @@ export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boole
     case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
     case 'task-structure': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
     case 'relations': return !!(proof.taskStructure && proof.recoveryPlan);
+    case 'resources': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
   }
 }
 
@@ -68,6 +89,110 @@ const taskTimeFields = new Set(['time', 'status']);
 const planStructureFields = new Set(['tasks', 'writeMode', 'sequences', 'assignments']);
 const taskStructureFields = new Set(['parentId', 'childIds', 'wbsCode']);
 const planRelationFields = new Set(['sequences', 'writeMode']);
+const planResourceFields = new Set(['resources', 'assignments', 'tasks', 'writeMode']);
+const taskResourceFields = new Set(['resourceIds']);
+
+function keptInPlace(order: readonly number[]): Set<number> {
+  const tails: number[] = [], links = new Int32Array(order.length).fill(-1);
+  for (let i = 0; i < order.length; i++) {
+    let low = 0, high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (order[tails[middle]] < order[i]) low = middle + 1; else high = middle;
+    }
+    if (low > 0) links[i] = tails[low - 1];
+    tails[low] = i;
+  }
+  const kept = new Set<number>();
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = links[i]) kept.add(i);
+  return kept;
+}
+
+function collectionEdit<T extends { id: string }>(before: readonly T[], after: readonly T[]): CollectionEdit<T> | null | undefined {
+  if (before === after) return;
+  const previous = new Map(before.map((value, i) => [value.id, i])), next = new Set(after.map(value => value.id));
+  if (previous.size !== before.length || next.size !== after.length) return null;
+  const order: number[] = [], positions: number[] = [];
+  for (let i = 0; i < after.length; i++) {
+    const was = previous.get(after[i].id);
+    if (was === undefined) continue;
+    order.push(was);
+    positions.push(i);
+  }
+  let sorted = true;
+  for (let i = 1; i < order.length && sorted; i++) sorted = order[i - 1] < order[i];
+  const moved = new Set<number>();
+  if (!sorted) {
+    const kept = keptInPlace(order);
+    for (let i = 0; i < order.length; i++) if (!kept.has(i)) moved.add(positions[i]);
+  }
+  const changed: T[] = [], added: T[] = [], placed: CollectionPlacement[] = [];
+  for (let i = 0; i < after.length; i++) {
+    const value = after[i], was = previous.get(value.id);
+    if (was === undefined) added.push(value);
+    else if (moved.has(i) || !sameWriteValue(before[was], value)) changed.push(value);
+    if (was === undefined || moved.has(i)) placed.push({ id: value.id, after: i ? after[i - 1].id : null });
+  }
+  const removed = before.filter(value => !next.has(value.id)).map(value => value.id);
+  return changed.length || added.length || removed.length ? { changed, added, removed, placed } : undefined;
+}
+
+function resourceIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (before.tasks.length !== after.tasks.length || !sameFields(before, after, planResourceFields)) return undefined;
+  const resources = collectionEdit(before.resources, after.resources), assignments = collectionEdit(before.assignments, after.assignments);
+  if (resources === null || assignments === null || !resources && !assignments) return undefined;
+  const tasks: ResourceEdit['tasks'][number][] = [];
+  for (let i = 0; i < before.tasks.length; i++) {
+    const old = before.tasks[i], task = after.tasks[i];
+    if (old === task) continue;
+    if (!sameFields(old, task, taskResourceFields)) return undefined;
+    if (!sameWriteValue(old.resourceIds, task.resourceIds)) tasks.push({ id: task.id, resourceIds: task.resourceIds });
+  }
+  return { kind: 'resources', edit: { resources, assignments, tasks } };
+}
+
+function applyCollectionEdit<T extends { id: string }>(before: T[], edit: CollectionEdit<T> | undefined): T[] | undefined {
+  if (!edit) return before;
+  const previous = new Set(before.map(value => value.id));
+  const changed = new Map(edit.changed.map(value => [value.id, value]));
+  const added = new Map(edit.added.map(value => [value.id, value])), removed = new Set(edit.removed);
+  const placed = new Set(edit.placed.map(place => place.id));
+  if (previous.size !== before.length || changed.size !== edit.changed.length || added.size !== edit.added.length
+    || removed.size !== edit.removed.length || placed.size !== edit.placed.length || edit.removed.some(id => !previous.has(id) || changed.has(id))
+    || edit.changed.some(value => !previous.has(value.id)) || edit.added.some(value => !value.id || previous.has(value.id) || !placed.has(value.id))
+    || edit.placed.some(place => !added.has(place.id) && !changed.has(place.id))) return undefined;
+  const following = new Map<string | null, T>();
+  const known = new Set(before.filter(value => !removed.has(value.id) && !placed.has(value.id)).map(value => value.id));
+  for (const place of edit.placed) {
+    if (following.has(place.after) || (place.after !== null && !known.has(place.after))) return undefined;
+    following.set(place.after, added.get(place.id) ?? changed.get(place.id)!);
+    known.add(place.id);
+  }
+  const result: T[] = [];
+  const chain = (id: string | null) => {
+    for (let value = following.get(id); value; value = following.get(value.id)) result.push(value);
+  };
+  chain(null);
+  for (const value of before) {
+    if (removed.has(value.id) || placed.has(value.id)) continue;
+    result.push(changed.get(value.id) ?? value);
+    chain(value.id);
+  }
+  return result.length === before.length - removed.size + added.size ? result : undefined;
+}
+
+export function applyResources(before: WriteIFCInput, edit: ResourceEdit): WriteIFCInput | undefined {
+  const resources = applyCollectionEdit(before.resources, edit.resources), assignments = applyCollectionEdit(before.assignments, edit.assignments);
+  if (!resources || !assignments || !edit.resources && !edit.assignments) return undefined;
+  const byId = new Map(resources.map(resource => [resource.id, resource]));
+  const taskIds = new Set(before.tasks.map(task => task.id)), updates = new Map(edit.tasks.map(task => [task.id, task.resourceIds]));
+  if (updates.size !== edit.tasks.length || edit.tasks.some(task => !taskIds.has(task.id) || task.resourceIds.some(id => !byId.has(id)))
+    || resources.some(resource => !RESOURCE_TYPES.includes(resource.type) || !isValidUnits(resource.maxUnits)
+      || (resource.parentId && !byId.has(resource.parentId)))
+    || assignments.some(assignment => !byId.has(assignment.resourceId) || !taskIds.has(assignment.taskId) || !isValidUnits(assignment.unitsPerDay))) return undefined;
+  const tasks = updates.size ? before.tasks.map(task => updates.has(task.id) ? { ...task, resourceIds: updates.get(task.id)! } : task) : before.tasks;
+  return { ...before, resources, assignments, tasks };
+}
 
 function relationIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (!sameFields(before, after, planRelationFields)) return undefined;
@@ -184,7 +309,9 @@ export function applyTaskStructure(before: WriteIFCInput, edit: TaskStructureEdi
 
 export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
   if (!sameFields(before, after, planEditFields) || before.tasks.length !== after.tasks.length) {
-    return (before.sequences !== after.sequences ? relationIntent(before, after) : undefined) ?? taskStructureIntent(before, after);
+    return (before.sequences !== after.sequences ? relationIntent(before, after) : undefined)
+      ?? (before.resources !== after.resources || before.assignments !== after.assignments ? resourceIntent(before, after) : undefined)
+      ?? taskStructureIntent(before, after);
   }
   const touched: TaskTimeEdit[] = [];
   for (let position = 0; position < after.tasks.length; position++) {

@@ -209,7 +209,7 @@ export function NotificationHost() {
   const renderToast = (n: AppNotification) => (
         <div
           key={n.id}
-          className={`ops-toast ${n.severity === 'error' ? 'toast-error' : 'toast-info'}`}
+          className={`ops-toast ${n.severity === 'error' ? 'toast-error' : 'toast-info'}${n.sticky ? ' ops-toast--still' : ''}`}
           role={n.severity === 'error' ? 'alert' : 'status'}
         >
           {/* Sluiten alleen met het kruisje (eigenaarsbesluit 2026-10-12): een klik op de tekst doet

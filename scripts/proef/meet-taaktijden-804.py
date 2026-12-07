@@ -16,14 +16,15 @@ SCENARIOS = {
 ORDERS = list(itertools.permutations(("base", "head", "ordinary")))
 ORDERS = [ORDERS[i] for i in (0, 5, 2, 3, 1, 4)]
 STRUCTURE = {"add", "delete", "indent", "outdent", "move"}
+RESOURCES = {"resource", "assignment"}
 CHOICES = [f"{size} {name}" for size, table in SCENARIOS.items()
-           for name in ("alles", *table, "move", "add", "delete", "indent", "outdent", "relation")]
+           for name in ("alles", *table, "move", "add", "delete", "indent", "outdent", "relation", "resource", "assignment")]
 
 
 def fixture_with_foreign_links(harness, fixture, size, requested):
     command = ["node", "scripts/run-ts.mjs", "scripts/measure-large-plans-data.ts", "--out", str(fixture),
                "--sizes", str(size), "--repeats", "1"]
-    if size == 30000:
+    if size == 30000 and requested not in RESOURCES:
         command.append("--compact-taaktijden")
     if requested == "indent":
         command.append("--meet-inspringen")
@@ -84,7 +85,7 @@ def scenarios_for(size, requested):
     if f"{size} {requested}" not in CHOICES:
         raise SystemExit(f"Taaktijdmeting '{size} {requested}' bestaat niet; kies uit: {', '.join(CHOICES)}")
     table = SCENARIOS[int(size)]
-    return {requested: 0} if requested in STRUCTURE or requested == "relation" else dict(table) if requested == "alles" else {requested: table[requested]}
+    return {requested: 0} if requested in STRUCTURE | RESOURCES | {"relation"} else dict(table) if requested == "alles" else {requested: table[requested]}
 
 
 def main():
@@ -109,10 +110,13 @@ def main():
                 dataset["taskStructureScenario"] = scenario
             elif scenario == "relation":
                 dataset["relationScenario"] = scenario
+            elif scenario in RESOURCES:
+                dataset["resourceScenario"] = scenario
             else:
                 dataset.update(taskTimeScenario=scenario, durationIncrease=scenarios[scenario])
             for variant in ORDERS[(rep - 1) % len(ORDERS)]:
-                proof = "requireTaskStructureProof" if scenario in STRUCTURE else "requireRelationProof" if scenario == "relation" else "requireTaskTimeProof"
+                proof = ("requireTaskStructureProof" if scenario in STRUCTURE else "requireRelationProof" if scenario == "relation"
+                         else "requireResourcesProof" if scenario in RESOURCES else "requireTaskTimeProof")
                 dataset[proof] = variant == "head"
                 metadata.write_text(json.dumps(datasets))
                 print(f"{size} taken, ronde {rep}, {scenario}, {variant} {commits[variant]}", flush=True)

@@ -1,6 +1,6 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { writeIFC, writeIFCForComparison } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { parseOpenedFile } from '@/services/formatRegistry';
@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
@@ -185,6 +186,7 @@ same('§9 fixture: oude writer schreef geen H7-markering', ['WorkStartHour', 'Wo
 {
   const parsed = readIFC(legacyIfc);
   same('§9a oud bestand: projectkalender wordt weer scalair 07-16/8', calendarShape(parsed.calendar), legacy.projectCalendar);
+  same('§9a oud bestand, puur OPS 0.1: de letterlijke JSON in LibraryOrigin leest', parsed.ifcUnreadableJson, undefined);
   same('§9a oud bestand: bibliotheekkopie in sync', classifyCalendarOnOpen(parsed.calendar, legacy.pool), 'in-sync');
   const movedPool: CompanyPool = {
     ...legacy.pool,
@@ -192,6 +194,66 @@ same('§9 fixture: oude writer schreef geen H7-markering', ['WorkStartHour', 'Wo
   };
   same('§9a oud bestand: bibliotheekkopie loopt achter wanneer de pool bewoog',
     classifyCalendarOnOpen(parsed.calendar, movedPool), 'behind');
+  const mixedIfc = legacyIfc.replace(/\nENDSEC;\s*END-ISO-10303-21;/, "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;");
+  if (mixedIfc === legacyIfc) throw new Error('§9a: de gemengde variant voegt geen applicatie toe');
+  const mixed = readIFC(mixedIfc);
+  const libraryOriginRecord = /^#51=(IFCPROPERTYSINGLEVALUE\('LibraryOrigin',(.*)\));$/m.exec(legacyIfc)!;
+  same('§9a gemengd: de 0.1-JSON in LibraryOrigin leest als gewone STEP niet, en het lezen noemt de kalender',
+    mixed.ifcUnreadableJson, [{ label: 'Bouwkalender NL (LibraryOrigin)', ids: [mixed.calendar.id], values: [{
+      owners: [`cal:${mixed.calendar.id}`], pset: 'OPS_Calendar', name: 'LibraryOrigin',
+      args: ["'LibraryOrigin'", ...libraryOriginRecord[2].split(/,(?=IFCTEXT\(|\$$)/)], followedBy: ['HoursPerDay'],
+    }] }]);
+  same('§9a gemengd: zonder leesbare LibraryOrigin is de bibliotheekkopie niet gekoppeld',
+    classifyCalendarOnOpen(mixed.calendar, legacy.pool), 'unbound');
+  for (const foreign of [false, true]) {
+    for (const [label, text, count] of [['puur 0.1', legacyIfc, 0], ['gemengd', mixedIfc, 1]] as const) {
+      const { store } = await openInStore(new TextEncoder().encode(text), 'oud.ifc', { ifcForeignContent: foreign });
+      const notices = store.getState().ui.notifications;
+      same(`§9a ${label}, flag ${foreign ? 'aan' : 'uit'}: openen meldt onleesbare JSON ${count ? 'blijvend' : 'niet'}`,
+        notices.filter(n => n.messageKey === 'notifications.ifcUnreadableJson').map(n => [n.severity, n.sticky ?? false, n.params]),
+        count ? [['info', true, { count: 1, items: 'Bouwkalender NL (LibraryOrigin)' }]] : []);
+      same(`§9a ${label}, flag ${foreign ? 'aan' : 'uit'}: openen meldt de twee lezingen ${count ? 'blijvend' : 'niet'}`,
+        notices.filter(n => n.messageKey === 'notifications.ifcTextReadings').map(n => [n.severity, n.sticky ?? false, n.params?.count === mixed.ifcTextReadings?.length]),
+        count ? [['info', true, true]] : []);
+      if (!count) continue;
+      const opened = buildWriteIFCInput(store.getState(), 'planOnly');
+      const saved = writeIFC(opened);
+      const records = saved.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('LibraryOrigin'"));
+      same(`§9a gemengd, flag ${foreign ? 'aan' : 'uit'}: opslaan neemt de onleesbare LibraryOrigin byte-gelijk mee`,
+        records.map(line => line.slice(line.indexOf('=') + 1)), [`${libraryOriginRecord[1]};`]);
+      const reread = readIFC(saved);
+      same(`§9a gemengd, flag ${foreign ? 'aan' : 'uit'}: heropenen leest dezelfde onleesbare waarde`,
+        reread.ifcUnreadableJson?.map(entry => entry.values.map(value => value.args)), mixed.ifcUnreadableJson?.map(entry => entry.values.map(value => value.args)));
+      same(`§9a gemengd, flag ${foreign ? 'aan' : 'uit'}: heropenen geeft dezelfde planning`,
+        writeIFCForComparison(reread), writeIFCForComparison({ ...opened, ifcGlobalIds: reread.ifcGlobalIds }));
+      const twice = writeIFC({ ...reread, ifcUnreadableJson: reread.ifcUnreadableJson });
+      same(`§9a gemengd, flag ${foreign ? 'aan' : 'uit'}: een tweede opslag houdt de waarde byte-gelijk`,
+        twice.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('LibraryOrigin'")).map(line => line.slice(line.indexOf('=') + 1)),
+        [`${libraryOriginRecord[1]};`]);
+      const origin = { companyId: 'company-nieuw', libraryItemId: 'cal-nieuw', poolVersion: 2, syncedHash: 'nieuw' };
+      store.setState(s => { s.calendar.libraryOrigin = origin; });
+      const edited = writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'));
+      same(`§9a gemengd, flag ${foreign ? 'aan' : 'uit'}: na een eigen koppeling schrijft de writer de nieuwe LibraryOrigin`,
+        [edited.includes(libraryOriginRecord[1]), readIFC(edited).calendar.libraryOrigin, readIFC(edited).ifcUnreadableJson], [false, origin, undefined]);
+    }
+  }
+  const wrappedRel = "#54=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#47),#53);";
+  if (!mixedIfc.includes(wrappedRel)) throw new Error('§9a: de relatie van OPS_Calendar staat niet in de fixture');
+  const wrappedIfc = mixedIfc.replace(wrappedRel, "#54=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#47),IFCPROPERTYSETDEFINITIONSET((#53)));");
+  for (const foreign of [false, true]) {
+    const { store } = await openInStore(new TextEncoder().encode(wrappedIfc), 'oud.ifc', { ifcForeignContent: foreign });
+    const calendarId = store.getState().calendar.id;
+    same(`§9a gemengd, OPS_Calendar via IFCPROPERTYSETDEFINITIONSET, flag ${foreign ? 'aan' : 'uit'}: de onleesbare waarde hoort bij de kalender`,
+      store.getState().ifcUnreadableJson?.map(entry => [entry.ids, entry.values.map(value => value.owners)]), [[[calendarId], [[`cal:${calendarId}`]]]]);
+    const saved = writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'));
+    same(`§9a gemengd, OPS_Calendar via IFCPROPERTYSETDEFINITIONSET, flag ${foreign ? 'aan' : 'uit'}: opslaan neemt de waarde byte-gelijk mee`,
+      saved.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('LibraryOrigin'")).map(line => line.slice(line.indexOf('=') + 1)),
+      [`${libraryOriginRecord[1]};`]);
+    same(`§9a gemengd, OPS_Calendar via IFCPROPERTYSETDEFINITIONSET, flag ${foreign ? 'aan' : 'uit'}: heropenen meldt dezelfde waarde`,
+      readIFC(saved).ifcUnreadableJson?.map(entry => entry.values.map(value => value.args)), mixed.ifcUnreadableJson?.map(entry => entry.values.map(value => value.args)));
+  }
+  const current = readIFC(writeIFC(buildWriteIFCInput(createAppStoreContext().store.getState(), 'planOnly')));
+  same('§9a een eigen bestand van nu meldt geen onleesbare JSON', current.ifcUnreadableJson, undefined);
   for (const name of ['Vroege ploeg', 'Pauzekalender']) {
     same(`§9a oud bestand: scalaire bibliotheekkalender "${name}" hersteld`, calendarShape(libCal(parsed, name)),
       legacy.libraryCalendars[name]);

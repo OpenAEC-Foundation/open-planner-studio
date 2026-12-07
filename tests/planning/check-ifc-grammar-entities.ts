@@ -36,20 +36,20 @@ function eq(label: string, actual: unknown, expected: unknown): void {
   if (a !== e) failures.push(`${label}: ${a.slice(0, 200)} ≠ ${e.slice(0, 200)}`);
 }
 
-function classicLoopOutcome(text: string, grammar: StepFileGrammar): string {
-  try { return JSON.stringify(stepEntitiesFromClassicLoop(text, grammar)); }
+function classicLoopOutcome(text: string): string {
+  try { return JSON.stringify(stepEntitiesFromClassicLoop(text)); }
   catch (error) { return error instanceof IfcParseError ? `weigering ${error.reason}` : 'andere fout'; }
 }
 
 function grammarOutcome(text: string, grammar: StepFileGrammar): { outcome: string; viaGrammar: boolean } {
   const fromGrammar = stepEntitiesFromGrammar(text, grammar);
   if (fromGrammar !== undefined) return { outcome: JSON.stringify(fromGrammar), viaGrammar: true };
-  try { return { outcome: JSON.stringify(stepEntitiesFromClassicLoop(text, grammar)), viaGrammar: false }; }
+  try { return { outcome: JSON.stringify(stepEntitiesFromClassicLoop(text)), viaGrammar: false }; }
   catch (error) { return { outcome: error instanceof IfcParseError ? `weigering ${error.reason}` : 'andere fout', viaGrammar: false }; }
 }
 
 const verdict = (grammar: StepFileGrammar) =>
-  [grammar.state, grammar.failedAt, grammar.model, grammar.dataSections, grammar.literalStrings, grammar['sectionTokenAt']];
+  [grammar.state, grammar.failedAt, grammar.model, grammar.dataSections, grammar['sectionTokenAt']];
 function fastMatchesStep(label: string, text: string) {
   const fast = readStepGrammar(text);
   const stepped = readStepGrammar(text, 'step');
@@ -64,11 +64,11 @@ function fastMatchesStep(label: string, text: string) {
 
 let viaGrammar = 0;
 function sameAsClassicLoop(label: string, text: string, mustUseGrammar = false): void {
-  const { fast, read } = fastMatchesStep(label, text);
+  const { read } = fastMatchesStep(label, text);
   if (read.viaGrammar) viaGrammar++;
   if (mustUseGrammar) eq(`${label}: de entiteiten komen uit de grammatica`, read.viaGrammar, true);
   checks++;
-  if (read.outcome !== classicLoopOutcome(text, fast)) failures.push(`${label}: andere entiteiten dan de lus van main`);
+  if (read.outcome !== classicLoopOutcome(text)) failures.push(`${label}: andere entiteiten dan de lus van main`);
 }
 
 const showcase = readFileSync(resolve('public/examples/showcase-appartementencomplex.ifc'), 'utf8');
@@ -264,7 +264,7 @@ const withoutRaw = stepEntitiesFromGrammar(rawText, readStepGrammar(rawText), fa
 eq('de leesroute bewaart geen ruwe instantie bij gewone en afwijkende records',
   withoutRaw?.map(record => 'raw' in record), [false, false]);
 eq('de leesroute zonder ruwe instanties behoudt tekst, id en type', withoutRaw,
-  stepEntitiesFromClassicLoop(rawText, readStepGrammar(rawText), false));
+  stepEntitiesFromClassicLoop(rawText, false));
 const compact = readStepGrammar(shortFile('#1=IFCREAL(1.0,$,*,#1);'.repeat(600_000)))['instanceRecords'];
 eq('600.000 gewone instanties behouden hun index', compact?.length, 600_000);
 eq('600.000 gewone instanties gebruiken hoogstens 26 MiB aan posities', (compact?.bytes ?? Infinity) <= 26 * 1024 * 1024, true);
