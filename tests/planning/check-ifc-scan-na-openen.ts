@@ -898,8 +898,13 @@ END-ISO-10303-21;
       && duringScan.copy === afterScan.copy && duringScan.original === afterScan.original && duringScan.written === afterScan.written;
   const differences = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>) =>
     `bron ${duringScan.sources}, ontbreekt ${duringScan.missing}; namen ${duringScan.names} tegen ${afterScan.names}; kopie ${duringScan.copy} tegen ${afterScan.copy}; origineel ${duringScan.original} tegen ${afterScan.original}; ${duringScan.all.join(', ')}`;
-  const duringScan = await duplicated(false);
-  const afterScan = await duplicated(true);
+  const atFixedTime = async <T>(run: () => Promise<T>): Promise<T> => {
+    const realDate = Date, realRandom = Math.random;
+    installDeterminism();
+    try { return await run(); } finally { globalThis.Date = realDate; Math.random = realRandom; }
+  };
+  const duringScan = await atFixedTime(() => duplicated(false));
+  const afterScan = await atFixedTime(() => duplicated(true));
   check('een kopie en een kopie daarvan tijdens een scan die herleest: alle tabbladen houden hun bron, en Opslaan als in de kopie en Opslaan in het origineel doen hetzelfde als bij een kopie na de scan',
     sameAsAfterScan(duringScan, afterScan), differences(duringScan, afterScan));
 
@@ -907,8 +912,8 @@ END-ISO-10303-21;
 #90030=IFCPROJECT('0Ander0project00000000',$,'Unrelated title',$,$,$,$,$,$);
 `));
   const taskInCopy = (store: Store) => rename(store, 'Bewerkt in de kopie');
-  const titledDuring = await duplicated(false, twoProjects, 'ander-project-kopie', taskInCopy);
-  const titledAfter = await duplicated(true, twoProjects, 'ander-project-kopie', taskInCopy);
+  const titledDuring = await atFixedTime(() => duplicated(false, twoProjects, 'ander-project-kopie', taskInCopy));
+  const titledAfter = await atFixedTime(() => duplicated(true, twoProjects, 'ander-project-kopie', taskInCopy));
   check('een los IfcProject vóór het eigen project, een kopie en een kopie daarvan zonder eigen naam tijdens de scan: de kopieën heten zoals bij een kopie na de scan, en alle tabbladen houden hun bron',
     titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter),
     differences(titledDuring, titledAfter));
