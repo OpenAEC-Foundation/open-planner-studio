@@ -1165,12 +1165,13 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
     if (xs.length === 0) return a === b;
     if (ys.length === xs.length) return true;
+    if (unordered) return false;
     if (!hasOwnOrigin(index, s)) return false;
     const names = new Set(xs.map(x => index.name(index.chunkOf(x.trim().slice(1))) ?? ''));
     return ys.every((y, k) => {
       if (hit.has(k)) return true;
       const line = out.get(refOf(y));
-      return !!line && !names.has(outDecode(line.args[unordered ? 2 : 0] ?? ''));
+      return !!line && !names.has(outDecode(line.args[0] ?? ''));
     });
   };
 
