@@ -4,7 +4,7 @@ import { carriedJsonArgs, carriedJsonDependencies, survivingUnreadableJsonWith, 
 import type { UnreadableOpsJson } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { AppState } from './appStore';
-import { currentAppState } from './immerDraft';
+import { currentAppState, draftValue as peek } from './immerDraft';
 
 interface Reads {
   readonly fields: ReadonlyMap<keyof AppState, unknown>;
@@ -24,9 +24,6 @@ const checked = new WeakMap<readonly UnreadableOpsJson[], readonly unknown[]>();
 const unchangedSince = new WeakMap<readonly UnreadableOpsJson[], Reads>();
 
 const settled = <T>(value: T): T => (isDraft(value) ? current(value) : value);
-
-const peek = (parent: unknown, key: PropertyKey): unknown =>
-  (isDraft(parent) ? Object.getOwnPropertyDescriptor(parent, key)?.value : (parent as Record<PropertyKey, unknown>)[key]);
 
 class StateSource implements CarriedJsonSource {
   readonly libraryPool = undefined;

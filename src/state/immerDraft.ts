@@ -2,6 +2,18 @@ import { current, isDraft, original, type Draft } from 'immer';
 import type { AppState } from './appStore';
 import type { ResourceAssignment } from '@/types/resource';
 
+const IMMER_STATE = Symbol.for('immer-state');
+
+interface ImmerDraftState {
+  readonly copy_: object | null;
+  readonly base_: object;
+}
+
+export function draftValue(parent: unknown, key: PropertyKey): unknown {
+  const state = (parent as { readonly [IMMER_STATE]?: ImmerDraftState } | null | undefined)?.[IMMER_STATE];
+  return ((state ? state.copy_ ?? state.base_ : parent) as Record<PropertyKey, unknown>)[key];
+}
+
 function isAppStateDraft(state: AppState): state is AppState & Draft<AppState> {
   return isDraft(state);
 }

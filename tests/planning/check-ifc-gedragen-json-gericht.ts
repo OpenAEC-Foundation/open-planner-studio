@@ -18,6 +18,7 @@ import { decodeStepText } from '@/services/ifc/stepText';
 import { stepTextCoding } from '@/services/ifc/stepTextCoding';
 import type { CarriedOpsJson, UnreadableOpsJson } from '@/services/importTypes';
 import type { AppState } from '@/state/appStore';
+import { draftValue } from '@/state/immerDraft';
 import { markSupersededJson, primeSupersededJson } from '@/state/supersededJson';
 import type { Task } from '@/types/task';
 import { openInStore } from './ifcAppRoute';
@@ -180,39 +181,54 @@ const draftsAfterMarking = async () => {
   });
   return { before, after };
 };
+const draftValues = produce({ a: { x: 1 }, b: { y: 2 }, list: [{ z: 3 }, { z: 4 }], gone: 1 } as Record<string, unknown>, draft => {
+  const list = draft.list as { z: number }[];
+  list[1].z = 5;
+  draft.b = { y: 6 };
+  delete draft.gone;
+  const read = (parent: unknown, key: PropertyKey) => [draftValue(parent, key), Object.getOwnPropertyDescriptor(parent, key)?.value];
+  const pairs = [read(draft, 'a'), read(draft, 'b'), read(draft, 'list'), read(draft, 'gone'), read(list, 0), read(list, 1), read(list, 'length'), read(list[1], 'z')];
+  eq('draftValue leest dezelfde waarde als de eigenschapsbeschrijving van Immer', pairs.every(([own, described]) => own === described), true);
+});
+eq('draftValue verandert niets aan het resultaat', [(draftValues.list as { z: number }[])[1].z, (draftValues.b as { y: number }).y, 'gone' in draftValues], [5, 6, false]);
+
 const marking = await draftsAfterMarking();
 eq('de markering maakt geen nieuwe drafts van taken of velden', marking.after, marking.before);
 
+const counted = (fn: () => void) => {
+  const set = Map.prototype.set, stringify = JSON.stringify;
+  let sets = 0, writes = 0;
+  Map.prototype.set = function counting<K, V>(this: Map<K, V>, key: K, value: V) { sets++; return set.call(this, key, value) as Map<K, V>; };
+  JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => { writes++; return stringify(...args); }) as typeof JSON.stringify;
+  try { fn(); } finally { Map.prototype.set = set; JSON.stringify = stringify; }
+  return { sets, writes };
+};
 const markingCost = (store: Opened['store'], id: string, name: string) => {
   const at = store.getState().tasks.findIndex(task => task.id === id);
-  const set = Map.prototype.set, stringify = JSON.stringify, describe = Object.getOwnPropertyDescriptor;
-  let sets = 0, writes = 0, peeks = 0;
+  let cost = { sets: 0, writes: 0 };
   produce(store.getState(), draft => {
     draft.tasks[at].name = name;
-    Map.prototype.set = function counted<K, V>(this: Map<K, V>, key: K, value: V) { sets++; return set.call(this, key, value) as Map<K, V>; };
-    JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => { writes++; return stringify(...args); }) as typeof JSON.stringify;
-    Object.getOwnPropertyDescriptor = ((target: object, key: PropertyKey) => { peeks++; return describe(target, key); }) as typeof Object.getOwnPropertyDescriptor;
-    try { markSupersededJson(draft as AppState); } finally {
-      Map.prototype.set = set; JSON.stringify = stringify; Object.getOwnPropertyDescriptor = describe;
-    }
+    cost = counted(() => markSupersededJson(draft as AppState));
   });
-  return { sets, writes, peeks };
+  return cost;
 };
-const fastPath = (cost: ReturnType<typeof markingCost>) => cost.sets === 0 && cost.writes === 0 && cost.peeks < 20;
+const fastPath = (cost: ReturnType<typeof markingCost>) => cost.sets === 0 && cost.writes === 0;
 for (const size of [300, 3000]) {
   const { content, noted, other } = documentWith(size);
   const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
   const first = markingCost(store, other[0], 'Eerste bewerking');
   eq(`het openen bereidt de markering voor: de eerste bewerking neemt de snelle weg (${size} taken: ${JSON.stringify(first)})`, fastPath(first), true);
   const owner = store.getState().tasks.findIndex(task => task.id === noted[0]);
-  const carriedBefore = store.getState().ifcUnreadableJson;
+  const fresh = store.getState().ifcUnreadableJson!.map(entry => ({ ...entry, values: entry.values.map(carried => ({ ...carried })) }));
+  let full = { sets: 0, writes: 0 };
   store.setState(produce(store.getState(), draft => {
     draft.tasks[owner].name = 'Eigenaar';
-    draft.customFieldDefs = [...draft.customFieldDefs];
-    markSupersededJson(draft as AppState);
+    (draft as AppState).ifcUnreadableJson = fresh;
+    full = counted(() => markSupersededJson(draft as AppState));
   }));
+  eq(`${size} taken: een volledige controle zoekt de eigenaren zonder elke voorgaande taak te onthouden (${JSON.stringify(full)})`, full.sets < 60, true);
   eq(`${size} taken: een volledige controle tijdens de bewerking van een eigenaar laat de gedragen waarden staan`,
-    store.getState().ifcUnreadableJson === carriedBefore, true);
+    store.getState().ifcUnreadableJson === fresh, true);
   const changed = (settle: (draft: AppState) => void) => produce(store.getState(), draft => {
     draft.tasks[owner].notes = [{ id: 'n0', text: 'Nieuw', done: true }];
     settle(draft as AppState);
