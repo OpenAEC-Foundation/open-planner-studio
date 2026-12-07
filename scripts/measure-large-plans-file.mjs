@@ -29,7 +29,7 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources) {
+    if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources || message?.calendars) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
@@ -40,6 +40,11 @@ export function installPickers({ flags, file }) {
         else if (message.taskStructure) state().structureProof = { ...row, changed: message.taskStructure.edit.changed.length, proved: Boolean(data.result) };
         else if (message.relations) state().relationProof = { ...row, changed: message.relations.edit.changed.length, proved: Boolean(data.result) };
         else if (message.resources) state().resourcesProof = { ...row, proved: Boolean(data.result) };
+        else if (message.calendars) {
+          const edit = message.calendars.edit;
+          state().calendarsProof = { ...row, proved: Boolean(data.result), project: edit.calendar?.id ?? null,
+            library: edit.library?.changed.map(value => value.id) ?? [], tasks: edit.tasks.length, resources: edit.resources.length };
+        }
         else state().sourceProof = { ...row, ready: Boolean(data.openingProof) };
       };
       this.addEventListener('message', onAnswer);
@@ -96,6 +101,12 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
         || !s.assignments.some(assignment => assignment.taskId === taskId && assignment.resourceId === resourceId && assignment.curve === curve)) {
         throw new Error('Andere verdeling van de toewijzing ontbreekt na heropenen');
       }
+    } else if (marker?.calendar) {
+      const { name, workStartHour, workEndHour } = marker.calendar;
+      const saved = s.calendars.find(calendar => calendar.name === name);
+      if (saved?.workStartHour !== workStartHour || saved?.workEndHour !== workEndHour) {
+        throw new Error('Andere werktijd ontbreekt na heropenen');
+      }
     } else if (marker && typeof marker === 'object') {
       const duration = s.tasks.find(t => t.id === taskId)?.time.scheduleDuration;
       if (duration !== marker.duration) throw new Error(`Heropende duur: ${duration} in plaats van ${marker.duration}`);
@@ -103,7 +114,7 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
         throw new Error('Andere berekende einddatum ontbreekt na heropenen');
       }
     } else if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
-    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof || ds.requireResourcesProof) {
+    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof || ds.requireResourcesProof || ds.requireCalendarsProof) {
       const opened = await source();
       const tail = opened?.foreign && new TextDecoder().decode(opened.bytes.subarray(-256 * (ds.foreignLinks + 1)));
       if (!tail || (tail.match(/'Meting verwijzingsdoel'/g) ?? []).length !== ds.foreignLinks) throw new Error('Vreemde koppeling verloren');
@@ -399,6 +410,39 @@ async function editResources(page, dataset, timeout) {
   return { taskId, at, marker: { assignment: { resourceId, curve: 'FRONT_LOADED' }, assignmentCount } };
 }
 
+async function editCalendar(page, dataset, timeout) {
+  if (dataset.requireCalendarsProof) {
+    const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
+    if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
+  }
+  const { taskId, calendar } = await page.evaluate(() => {
+    const state = window.__OPS__.store.getState();
+    return { taskId: state.tasks[0].id, calendar: state.calendars.find(value => value.name === 'Meetkalender') };
+  });
+  if (!calendar) throw new Error('Meetkalender ontbreekt');
+  await page.locator('[data-ops-ribbon-tab="planning"]').click();
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  const dialog = page.locator('[data-ops-calendar-dialog]');
+  await dialog.locator(`[data-ops-calendar-row="${calendar.id}"]`).click();
+  const workStartHour = calendar.workStartHour + 1, workEndHour = calendar.workEndHour + 1;
+  for (const [selector, value] of [['data-ops-work-start', workStartHour], ['data-ops-work-end', workEndHour]]) {
+    const field = dialog.locator(`[${selector}]`);
+    await field.fill(`${String(value).padStart(2, '0')}:00`);
+    await field.press('Tab');
+  }
+  const pending = await page.evaluate(({ id, workStartHour, workEndHour }) => {
+    const saved = window.__OPS__.store.getState().calendars.find(value => value.id === id);
+    return saved?.workStartHour === workStartHour && saved?.workEndHour === workEndHour;
+  }, calendar);
+  if (!pending) throw new Error('De wijziging is vóór Toepassen al vastgelegd');
+  await dialog.locator('[data-ops-cal-apply]').click();
+  const at = await page.evaluate(() => window.__nm.input.pointerdown);
+  const marker = { calendar: { name: calendar.name, workStartHour, workEndHour } };
+  await page.waitForFunction(({ name, workStartHour, workEndHour }) => window.__OPS__.store.getState().calendars
+    .some(value => value.name === name && value.workStartHour === workStartHour && value.workEndHour === workEndHour), marker.calendar, { timeout });
+  return { taskId, at, marker };
+}
+
 async function completedWrite(page, timeout, fileName, allowDownload) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
@@ -441,7 +485,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await editTaskStructure(page, dataset, timeout) : null;
       const relationEdit = phase === 'save' && dataset.relationScenario ? await editRelation(page, dataset, timeout) : null;
       const resourceEdit = phase === 'save' && dataset.resourceScenario ? await editResources(page, dataset, timeout) : null;
-      const editAction = timeEdit ?? structureEdit ?? relationEdit ?? resourceEdit;
+      const calendarEdit = phase === 'save' && dataset.calendarScenario ? await editCalendar(page, dataset, timeout) : null;
+      const editAction = timeEdit ?? structureEdit ?? relationEdit ?? resourceEdit ?? calendarEdit;
       const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;
       let start = edit;
@@ -507,13 +552,22 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         }
         measuredTimeEdit = proof;
       }
+      if (calendarEdit) {
+        await page.waitForFunction(() => !window.__OPS__.store.getState().isDirty, null, { timeout });
+        const proof = await page.evaluate(() => ({ verification: window.__OPS__.store.getState().ifcSource?.renameProof?.checked ?? null,
+          calendarsProof: window.__nm.calendarsProof ?? null, sourceProof: window.__nm.sourceProof ?? null }));
+        if (dataset.requireCalendarsProof && (proof.verification !== 'calendars' || !proof.calendarsProof?.proved)) {
+          throw new Error('Kalender: verkeerd opslagbewijs ' + JSON.stringify(proof));
+        }
+        measuredTimeEdit = proof;
+      }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {
-    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario && !dataset.resourceScenario)
+    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario && !dataset.resourceScenario && !dataset.calendarScenario)
       || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
   });
