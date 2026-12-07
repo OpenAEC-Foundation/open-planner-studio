@@ -87,7 +87,8 @@ export function parseRelationCellText(input: {
       continue;
     }
 
-    const match = /^(\S+)\s+(FS|SS|FF|SF)(.*)$/i.exec(slice.text);
+    const match = /^(\S+)\s+(FS|SS|FF|SF)(.*)$/i.exec(slice.text)
+      ?? /^(\S+?)(FS|SS|FF|SF)([^FS]*)$/i.exec(slice.text);
     if (!match) {
       return failure(
         slice.text.includes('/') ? 'externalRelationRequiresDialog' : 'relationToken',
