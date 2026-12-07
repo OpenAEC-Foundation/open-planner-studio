@@ -442,6 +442,18 @@ function pastedLag(token: ParsedInternalRelationToken): Pick<Sequence, 'lagDays'
     : lag;
 }
 
+function typedTextNamesLongerWbs(
+  token: ParsedInternalRelationToken,
+  tasksByWbs: ReadonlyMap<string, readonly Task[]>,
+): boolean {
+  const text = token.source.text;
+  if (!text.startsWith(token.wbsCode) || /^\s/.test(text.slice(token.wbsCode.length))) return false;
+  for (let end = token.wbsCode.length + 1; end <= text.length; end++) {
+    if (tasksByWbs.has(text.slice(0, end)) && parseLagInput(text.slice(end)) !== null) return true;
+  }
+  return false;
+}
+
 function planRelationSetCore(
   input: RelationSetPlanInput,
   validateFinalGraph: boolean,
@@ -480,6 +492,10 @@ function planRelationSetCore(
       const metadataTask = token.taskId ? tasksById.get(token.taskId) : undefined;
       if (token.taskId && (!metadataTask || metadataTask.wbsCode !== token.wbsCode)) {
         errors.push(tokenError(token, 'taskIdentity', token.taskId));
+        continue;
+      }
+      if (!metadataTask && typedTextNamesLongerWbs(token, tasksByWbs)) {
+        errors.push(tokenError(token, 'relationToken'));
         continue;
       }
       const matches = metadataTask ? [metadataTask] : tasksByWbs.get(token.wbsCode) ?? [];
