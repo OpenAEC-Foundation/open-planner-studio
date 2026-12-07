@@ -268,7 +268,7 @@ async function main(): Promise<void> {
     }
     for (const [name, id, guid] of [['Baseline plan', 291, '1rKTaAQ$sqPWfCcKB3mLl7'], ['Herplanning', 292, '34DXuqOTBWGzES5VqfQMVa']] as const) {
       const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, baseline ${name} hernoemen`, merged,
-        se(s => s.renameBaseline(s.baselines.find(b => b.name === name)!.id, `${name} hernoemd`)), 'schrijft');
+        se(s => s.renameBaseline(s.baselines.find((b: { name: string }) => b.name === name)!.id, `${name} hernoemd`)), 'schrijft');
       if (!o.ok) continue;
       const head = new TextDecoder().decode(o.bytes).split('\n').find(l => l.startsWith(`#${id}=`)) ?? '';
       eq(`ifc-arity-oude-writer-merged, baseline ${name} hernoemen: de kop houdt id en GlobalId, met de nieuwe naam en PredefinedType`,
