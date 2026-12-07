@@ -648,8 +648,9 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     return relGuids.get(guid) === 1;
   };
   const leftWithItsMembers = (r: number) => {
+    if (!goneObject) return false;
     const related = relationRoles(index.type(r))?.related;
-    if (!goneObject || related === undefined) return false;
+    if (related === undefined) return false;
     const members = index.refsAt(r, related);
     return members.length > 0 && members.every(m => m >= 0 && inD[m] === 1 && goneObject(m));
   };
@@ -832,16 +833,18 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
 }
 
+function goneObjects(input: LossCheckInput): ((chunk: number) => boolean) | undefined {
+  if (!input.objects1) return undefined;
+  const written = new Set(input.objects1.values()), gone = new Set<number>();
+  for (const [id, o] of input.bySource) if ((o.kind === 'res' || o.kind === 'task') && !written.has(`${o.kind}:${o.id}`)) gone.add(id);
+  return gone.size === 0 ? undefined : (c: number) => gone.has(Number(input.index.id(c)));
+}
+
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const written = input.objects1 && new Set(input.objects1.values());
-  const goneObject = written && ((c: number) => {
-    const key = objectKey(input, c);
-    return key !== undefined && (key.startsWith('res:') || key.startsWith('task:')) && !written.has(key);
-  });
-  const paired = pairOutput(input, lines, exact, input.ownGone, goneObject);
+  const paired = pairOutput(input, lines, exact, input.ownGone, goneObjects(input));
   unstableLists(input, p0, paired);
   return paired;
 }
