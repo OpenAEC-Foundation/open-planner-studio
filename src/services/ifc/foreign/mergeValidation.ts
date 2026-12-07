@@ -74,24 +74,24 @@ function goneFromOutput(source: StepIndex, sourceClasses: Classification, index:
 
 interface Checks {
   readonly leaving: (relation: number) => ReadonlySet<number>;
+  readonly leavingAt: (relation: number) => ReadonlyMap<number, ReadonlySet<number>> | undefined;
   readonly newNames: ReadonlySet<string>;
 }
 
 function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined): Checks {
   const departure = departuresOf(source, sourceClasses, planning);
-  const cache = new Map<number, ReadonlySet<number>>();
-  const leaving = (relation: number) => {
-    let set = cache.get(relation);
-    if (!set) {
-      const d = departure(relation);
-      cache.set(relation, set = 'leave' in d ? d.leave : new Set());
-    }
-    return set;
+  const cache = new Map<number, ReturnType<typeof departure>>();
+  const of = (relation: number) => {
+    let d = cache.get(relation);
+    if (!d) cache.set(relation, d = departure(relation));
+    return d;
   };
-  if (!planning) return { leaving, newNames: new Set() };
+  const leaving = (relation: number): ReadonlySet<number> => { const d = of(relation); return 'leave' in d ? d.leave : new Set(); };
+  const leavingAt = (relation: number) => { const d = of(relation); return 'leave' in d ? d.leaveAt : undefined; };
+  if (!planning) return { leaving, leavingAt, newNames: new Set() };
   const names = (d: WriteIFCInput) => new Set([...(d.customFieldDefs ?? []).map(f => f.name), ...(d.activityCodeTypes ?? []).map(t => t.name)]);
   const before = names(planning.before);
-  return { leaving, newNames: new Set([...names(planning.after)].filter(name => !before.has(name))) };
+  return { leaving, leavingAt, newNames: new Set([...names(planning.after)].filter(name => !before.has(name))) };
 }
 
 function replacements(index: StepIndex, classes: Classification, name: string): Map<string, number> {
@@ -173,7 +173,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       continue;
     }
     const lost = new Set([...removed, ...checks.leaving(chunk)]);
-    const want = serializeStepValue(withoutRemovedMembers(before, lost));
+    const want = serializeStepValue(withoutRemovedMembers(before, lost, checks.leavingAt(chunk)));
     if (losesItsPlace(before, lost)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar vervalt volgens §4.7`);
     else if (want === serializeStepValue(before)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar verliest geen lid`);
     else if (!restored.has(chunk) && want !== serializeStepValue(after)) {
@@ -189,7 +189,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
     }
   }
   for (const chunk of [...candidates].sort((a, b) => a - b)) {
-    const missing = [...checks.leaving(chunk)].filter(id => !removed.has(id));
+    const missing = [...checks.leaving(chunk), ...checks.leavingAt(chunk)?.keys() ?? []].filter(id => !removed.has(id));
     if (missing.length > 0) problems.push(`#${source.id(chunk)} staat niet op de wijzigingslijst, maar ${missing.map(id => `#${id}`).join(', ')} hoort er volgens de planning uit`);
   }
   return problems;
