@@ -1,4 +1,4 @@
-import { castDraft, current, isDraft } from 'immer';
+import { castDraft, current, isDraft, original } from 'immer';
 import { IFC_SAVE_SOURCE_FIELDS, buildWriteIFCInput } from '@/services/documentData';
 import { carriedJsonArgs, carriedJsonDependencies, survivingUnreadableJsonWith, type CarriedJsonSource } from '@/services/ifc/ifcWriter';
 import type { UnreadableOpsJson } from '@/services/importTypes';
@@ -10,7 +10,12 @@ interface Reads {
   readonly fields: ReadonlyMap<keyof AppState, unknown>;
   readonly tasks: unknown;
   readonly allTasks: boolean;
-  readonly slots: ReadonlyMap<number, unknown>;
+  readonly slots: ReadonlyMap<number, SlotRead>;
+}
+
+interface SlotRead {
+  readonly task: unknown;
+  readonly keys: Map<keyof Task, unknown>;
 }
 
 const NOT_READ = Symbol('niet gelezen');
@@ -26,7 +31,7 @@ const peek = (parent: unknown, key: PropertyKey): unknown =>
 class StateSource implements CarriedJsonSource {
   readonly libraryPool = undefined;
   readonly fields = new Map<keyof AppState, unknown>();
-  readonly slots = new Map<number, unknown>();
+  readonly slots = new Map<number, SlotRead>();
   private readonly values = new Map<keyof AppState, unknown>();
   private raw: unknown = NOT_READ;
   allTasks = false;
@@ -59,18 +64,34 @@ class StateSource implements CarriedJsonSource {
     return this.rawTasks as AppState['tasks'];
   }
 
-  readonly taskAt = (index: number): Task | undefined => {
-    const raw = peek(this.rawTasks, index);
-    this.slots.set(index, raw);
-    return settled(raw) as Task | undefined;
+  readonly taskField = <K extends keyof Task>(index: number, key: K): Task[K] | undefined => {
+    let read = this.slots.get(index);
+    if (!read) this.slots.set(index, read = { task: peek(this.rawTasks, index), keys: new Map() });
+    const raw = read.task === undefined ? undefined : peek(read.task, key);
+    read.keys.set(key, raw);
+    return settled(raw) as Task[K] | undefined;
+  };
+
+  readonly taskIndexOf = (id: string, hint: number | undefined): number | undefined => {
+    if (hint !== undefined && this.taskField(hint, 'id') === id) return hint;
+    const raw = this.rawTasks as AppState['tasks'];
+    const at = (isDraft(raw) ? original(raw)! : raw).findIndex(task => task.id === id);
+    if (at >= 0 && this.taskField(at, 'id') === id) return at;
+    this.allTasks = true;
+    for (let index = 0, count = peek(raw, 'length') as number; index < count; index++) {
+      if (peek(peek(raw, index), 'id') === id) return index;
+    }
+    return undefined;
   };
 
   reads(): Reads | undefined {
     const draftTasks = isDraft(this.raw);
     if (this.allTasks && draftTasks) return undefined;
     for (const raw of this.fields.values()) if (isDraft(raw)) return undefined;
-    for (const raw of this.slots.values()) if (isDraft(raw)) return undefined;
-    return { fields: this.fields, tasks: draftTasks ? NOT_READ : this.raw, allTasks: this.allTasks, slots: this.slots };
+    for (const read of this.slots.values()) for (const raw of read.keys.values()) if (isDraft(raw)) return undefined;
+    const slots = new Map<number, SlotRead>();
+    for (const [at, read] of this.slots) slots.set(at, isDraft(read.task) ? { task: NOT_READ, keys: read.keys } : read);
+    return { fields: this.fields, tasks: draftTasks ? NOT_READ : this.raw, allTasks: this.allTasks, slots };
   }
 }
 
@@ -80,7 +101,12 @@ function unchanged(state: AppState, reads: Reads): boolean {
   const tasks = peek(state, 'tasks');
   if (tasks === reads.tasks) return true;
   if (reads.allTasks) return false;
-  for (const [at, raw] of reads.slots) if (peek(tasks, at) !== raw) return false;
+  for (const [at, read] of reads.slots) {
+    const task = peek(tasks, at);
+    if (task === read.task) continue;
+    if (task === undefined || read.task === undefined) return false;
+    for (const [key, raw] of read.keys) if (peek(task, key) !== raw) return false;
+  }
   return true;
 }
 

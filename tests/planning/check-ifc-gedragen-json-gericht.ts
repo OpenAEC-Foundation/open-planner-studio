@@ -183,6 +183,30 @@ const draftsAfterMarking = async () => {
 const marking = await draftsAfterMarking();
 eq('de markering maakt geen nieuwe drafts van taken of velden', marking.after, marking.before);
 
+const ownerRename = async (size: number) => {
+  const { content, noted } = documentWith(size);
+  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  store.getState().updateTask(noted[0], { name: 'Eigenaar' });
+  const at = store.getState().tasks.findIndex(task => task.id === noted[1]);
+  const set = Map.prototype.set, stringify = JSON.stringify, describe = Object.getOwnPropertyDescriptor;
+  let sets = 0, writes = 0, peeks = 0;
+  produce(store.getState(), draft => {
+    draft.tasks[at].name = 'Ook eigenaar';
+    Map.prototype.set = function counted<K, V>(this: Map<K, V>, key: K, value: V) { sets++; return set.call(this, key, value) as Map<K, V>; };
+    JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => { writes++; return stringify(...args); }) as typeof JSON.stringify;
+    Object.getOwnPropertyDescriptor = ((target: object, key: PropertyKey) => { peeks++; return describe(target, key); }) as typeof Object.getOwnPropertyDescriptor;
+    try { markSupersededJson(draft as AppState); } finally {
+      Map.prototype.set = set; JSON.stringify = stringify; Object.getOwnPropertyDescriptor = describe;
+    }
+  });
+  return { sets, writes, peeks };
+};
+for (const size of [300, 3000]) {
+  const rename = await ownerRename(size);
+  eq(`een naam van een eigenaar van gedragen JSON wijzigen houdt de markering op de snelle weg (${size} taken: ${JSON.stringify(rename)})`,
+    rename.sets === 0 && rename.writes === 0 && rename.peeks < 20, true);
+}
+
 for (let t = 0; t < 3000; t++) {
   const alphabet = ['"', '\\', '{', '}', '[', ']', ',', ':', 'a', ' '];
   let s = '';

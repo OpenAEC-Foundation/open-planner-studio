@@ -729,7 +729,10 @@ function libraryOriginArgs(name: string, origin: WorkCalendar['libraryOrigin']):
 
 export type CarriedJsonSource = Pick<WriteIFCInput,
   'project' | 'calendar' | 'tasks' | 'resources' | 'activityCodeTypes' | 'customFieldDefs' | 'resourceCalendars' | 'libraryPool'>
-  & { readonly taskAt?: (index: number) => Task | undefined };
+  & {
+    readonly taskField?: <K extends keyof Task>(index: number, key: K) => Task[K] | undefined;
+    readonly taskIndexOf?: (id: string, hint: number | undefined) => number | undefined;
+  };
 
 type CarriedOwnerKind = 'project-structure' | 'project-library-pool' | 'task' | 'cal' | 'res';
 
@@ -743,6 +746,7 @@ const CARRIED_OWNER_KIND = new Map<string, CarriedOwnerKind>([
   [carriedKey(PSET.Resource, PROP.Resource.LibraryOrigin), 'res'],
 ]);
 const TASK_JSON_PSETS = new Map(PER_TASK_PSETS.map(desc => [desc.name, desc]));
+const CARRIED_TASK_FIELD = new Map<string, 'notes' | 'externalLinks'>([[PSET.TaskNotes, 'notes'], [PSET.ExternalLink, 'externalLinks']]);
 const ownerHints = new WeakMap<CarriedOpsJson, number[]>();
 
 function uniqueOwner<T extends { readonly id: string }>(list: readonly T[], id: string): T | undefined | null {
@@ -755,20 +759,18 @@ function uniqueOwner<T extends { readonly id: string }>(list: readonly T[], id: 
   return found;
 }
 
-function taskOwner(value: CarriedOpsJson, at: number, source: CarriedJsonSource, id: string): Task | undefined {
+function plainTaskIndex(tasks: readonly Task[], id: string, hint: number | undefined): number | undefined {
+  if (hint !== undefined && tasks[hint]?.id === id) return hint;
+  const at = tasks.findIndex(task => task.id === id);
+  return at < 0 ? undefined : at;
+}
+
+function taskOwnerIndex(value: CarriedOpsJson, at: number, source: CarriedJsonSource, id: string): number | undefined {
   let hints = ownerHints.get(value);
   if (!hints) ownerHints.set(value, hints = []);
-  const taskAt = source.taskAt ?? ((index: number) => source.tasks[index]);
-  const hint = hints[at];
-  const hinted = hint === undefined ? undefined : taskAt(hint);
-  if (hinted?.id === id) return hinted;
-  for (let index = 0, count = source.tasks.length; index < count; index++) {
-    const task = taskAt(index);
-    if (task?.id !== id) continue;
-    hints[at] = index;
-    return task;
-  }
-  return undefined;
+  const index = source.taskIndexOf ? source.taskIndexOf(id, hints[at]) : plainTaskIndex(source.tasks, id, hints[at]);
+  if (index !== undefined) hints[at] = index;
+  return index;
 }
 
 function carriedOwners(value: CarriedOpsJson, source: CarriedJsonSource): readonly unknown[] | null {
@@ -786,9 +788,15 @@ function carriedOwners(value: CarriedOpsJson, source: CarriedJsonSource): readon
       continue;
     }
     if (ownerKind !== kind) return null;
-    const owner = kind === 'task' ? taskOwner(value, at, source, id)
-      : uniqueOwner<{ readonly id: string }>(kind === 'res' ? source.resources
-        : [source.calendar, ...(source.resourceCalendars ?? []).filter(cal => cal.id !== source.project.calendarId)], id);
+    if (kind === 'task') {
+      const field = CARRIED_TASK_FIELD.get(value.pset);
+      if (!field) return null;
+      const index = taskOwnerIndex(value, at, source, id);
+      owners.push(index === undefined ? undefined : source.taskField ? source.taskField(index, field) : source.tasks[index]?.[field], undefined);
+      continue;
+    }
+    const owner = uniqueOwner<{ readonly id: string }>(kind === 'res' ? source.resources
+      : [source.calendar, ...(source.resourceCalendars ?? []).filter(cal => cal.id !== source.project.calendarId)], id);
     if (owner === null) return null;
     owners.push(owner, undefined);
   }
@@ -803,7 +811,8 @@ function ownedJsonArgs(value: CarriedOpsJson, owners: readonly unknown[]): (stri
     if (kind === 'project-library-pool') return libraryPoolArgs(owner as WriteIFCInput['libraryPool']);
     if (owner === undefined) return null;
     if (kind === 'cal' || kind === 'res') return libraryOriginArgs(value.name, (owner as WorkCalendar | Resource).libraryOrigin);
-    const spec = TASK_JSON_PSETS.get(value.pset)?.write(owner as Task)?.find(candidate => candidate.name === value.name);
+    const field = CARRIED_TASK_FIELD.get(value.pset);
+    const spec = field && TASK_JSON_PSETS.get(value.pset)?.write({ [field]: owner } as Partial<Task> as Task)?.find(candidate => candidate.name === value.name);
     return spec ? propArgs(ifcTaskPropertyRow(spec.name, spec.value)) : null;
   });
 }
