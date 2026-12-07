@@ -49,6 +49,17 @@ export function descendantLeaves(
   return out;
 }
 
+export function leafTaskIdsOf(ids: Iterable<string>, byId: ReadonlyMap<string, Task>): Set<string> {
+  const leafIds = new Set<string>();
+  for (const id of ids) {
+    const task = byId.get(id);
+    if (!task) continue;
+    if (isLeafTask(task)) leafIds.add(task.id);
+    else for (const leaf of descendantLeaves(task, byId)) leafIds.add(leaf.id);
+  }
+  return leafIds;
+}
+
 export interface SummaryProgress {
   completion: number;
   status: TaskStatus;

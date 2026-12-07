@@ -26,11 +26,11 @@ Daarmee verschijnt de keuzelijst *Duureenheid*. Zonder die lijst kun je nog stee
 
 ### Meer taken tegelijk omzetten
 
-1. Selecteer de taken in de Gantt of de tabel. Ctrl+A selecteert alle zichtbare taken. Klap de fasen eerst uit, anders vallen hun subtaken erbuiten.
+1. Selecteer de taken in de Gantt of de tabel. Een geselecteerde fase neemt al haar subtaken mee, ook als ze is ingeklapt. Ctrl+A selecteert alle zichtbare taken en fasen, dus de hele planning.
 2. Klik met rechts op een van de geselecteerde taken en kies *Duureenheid › Dagen* of *Duureenheid › Uren*. Of kies op het lint *Planning › Planningswijze › Duur* de keuze **In dagen** of **In uren**.
 3. Druk op **Bereken** (F5).
 
-De app rekent elke taak om zoals bij de keuzelijst *Duureenheid*, met de werktijd per dag van de eigen kalender: 3 dagen op een kalender van 8 uur worden `24u`, 2,5 dagen op een kalender van 6 uur `15u`. Met *Ongedaan maken* zet je de hele omzetting in één stap terug. Fasen, hammocks en mijlpalen zonder duur slaat de app over, want hun duur volgt uit andere taken. Een melding noemt hoeveel taken zijn omgezet en wat is overgeslagen. Zonder selectie staat de lintknop *Duur* uit.
+De app rekent elke taak om zoals bij de keuzelijst *Duureenheid*, met de werktijd per dag van de eigen kalender: 3 dagen op een kalender van 8 uur worden `24u`, 2,5 dagen op een kalender van 6 uur `15u`. Met *Ongedaan maken* zet je de hele omzetting in één stap terug. Een taak die je zelf en via haar fase selecteert, wordt één keer omgezet. Hammocks en mijlpalen zonder duur slaat de app over, want ze hebben geen eigen duur. Een melding noemt hoeveel taken zijn omgezet en wat is overgeslagen. Zonder selectie staat de lintknop *Duur* uit.
 
 ### Nieuwe taken standaard in uren
 

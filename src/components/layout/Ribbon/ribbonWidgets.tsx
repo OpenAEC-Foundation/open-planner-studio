@@ -53,13 +53,12 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
+import { hasEditableSelection, linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { useDisclosure } from '@/hooks/useDisclosure';
-import { hasEditableSelection } from '@/state/commands';
 import type { TaskDurationUnit } from '@/types/task';
 
 export function BaselinesProgressGroupContent() {

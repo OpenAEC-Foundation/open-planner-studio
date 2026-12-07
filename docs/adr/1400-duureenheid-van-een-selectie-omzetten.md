@@ -13,10 +13,14 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
   eigen kalender. Een selectie is daardoor taak voor taak gelijk aan de keuzelijst per taak; alleen de geschiedenis
   verschilt: de selectie is één stap (`createBatchTransactions`), zoals *Handmatig plannen* (ADR 1390). De actie
   markeert de planning als verouderd en rekent niet zelf, net als de keuzelijst.
-- **Afgeleide taken worden overgeslagen, niet doorgegeven aan hun kinderen.** Een fase, een hammock en een mijlpaal
-  zonder duur hebben een afgeleide duur; hun eenheid blijft staan. Anders dan *Voortgang* in het contextmenu zet de
-  actie de subtaken van een geselecteerde fase niet om: de planner kiest zelf welke taken meegaan (Ctrl+A met
-  uitgeklapte fasen is de hele planning).
+- **Een fase zet haar subtaken om** (besluit eigenaar 7 december 2026, PR #1649). Zoals *Voortgang* in het
+  contextmenu wordt een fase in de selectie uitgebreid tot alle taken eronder, ook als ze is ingeklapt; beide acties
+  gebruiken dezelfde uitbreiding (`leafTaskIdsOf` in `summaryProgress.ts`), zodat ze niet uit elkaar kunnen lopen. Een
+  taak die direct én via haar fase geselecteerd is, telt één keer. Zo is Ctrl+A de hele planning, ook met ingeklapte
+  fasen. De fase zelf heeft een afgeleide duur en houdt haar eenheid; ze telt niet als overgeslagen.
+- **Hammocks en mijlpalen zonder duur worden overgeslagen.** Ze hebben geen eigen duur. Direct geselecteerd tellen ze
+  in de melding mee als overgeslagen. Onder een fase volgt de actie de uitbreiding van *Voortgang*: een mijlpaal hoort
+  erbij en telt als overgeslagen, een hammock laat de uitbreiding al weg en telt dus niet mee.
 - **Vast werk blijft in uren en een niet-exacte omzetting blijft staan.** Dezelfde weigeringen als de keuzelijst en de
   tabelcel. De taak blijft onaangeroerd; de melding telt hoeveel taken zo bleven staan.
 - **Wanneer er een melding komt.** Eén omgezette taak zonder iets over te slaan meldt niets, zoals de keuzelijst. Meer

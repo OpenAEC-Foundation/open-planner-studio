@@ -1,3 +1,4 @@
+import { leafTaskIdsOf } from '@/engine/scheduler/summaryProgress';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Project } from '@/types/project';
 import type { Task, TaskDurationUnit, TaskTime } from '@/types/task';
@@ -43,7 +44,7 @@ export function planDurationUnitChange(
     patches: [],
     outcome: { unit, converted: [], derived: [], fixedWork: [], notExact: [] },
   };
-  for (const id of new Set(ids)) {
+  for (const id of leafTaskIdsOf(ids, byId)) {
     const task = byId.get(id);
     if (!task) continue;
     const calendar = effectiveCalendarOf(task, source.calendar, source.calendars);

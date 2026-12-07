@@ -84,8 +84,8 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
     const outcome = bulk.S().setTasksDurationUnit(all, unit);
     eq(`${label}: één ongedaan-stap`, bulk.S().historyEvents.length, 1);
     eq(`${label}: planning verouderd`, bulk.S().scheduleStale, true);
-    eq(`${label}: afgeleide taken overgeslagen`, outcome.derived.map(t => t.id).sort(),
-      [bulk.ids.phase, bulk.ids.milestone, bulk.ids.hammock].sort());
+    eq(`${label}: mijlpaal en hammock overgeslagen, de fase niet`, outcome.derived.map(t => t.id).sort(),
+      [bulk.ids.milestone, bulk.ids.hammock].sort());
     eq(`${label}: vast werk alleen bij dagen overgeslagen`, outcome.fixedWork.map(t => t.id),
       unit === 'days' ? [bulk.ids.fixedWork] : []);
     eq(`${label}: niets onomzetbaar`, outcome.notExact, []);
@@ -139,17 +139,35 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
   eq('melding: meer taken meldt het aantal', keys(), ['notifications.durationUnitConvertedToDays']);
   eq('melding: aantal', f.S().ui.notifications[0]?.params, { count: 2 });
   f.ctx.store.setState(state => { state.ui.notifications = []; });
-  f.S().setTasksDurationUnit([f.ids.child, f.ids.phase, f.ids.milestone], 'days');
-  eq('melding: omgezet met overgeslagen afgeleide taken', keys(), ['notifications.durationUnitConvertedToDays']);
-  eq('melding: regel over de afgeleide taken',
+  const steps = f.S().historyEvents.length;
+  const once = f.S().setTasksDurationUnit([f.ids.child, f.ids.phase], 'days');
+  eq('kind direct en via de fase: één keer omgezet', once.converted, [f.ids.child]);
+  eq('kind direct en via de fase: één stap, geen melding', [f.S().historyEvents.length - steps, keys()], [1, []]);
+  eq('kind direct en via de fase: kind in dagen', f.taskOf(f.ids.child).time.durationUnit, 'days');
+  f.S().setTasksDurationUnit([f.ids.dayProject, f.ids.milestone, f.ids.hammock], 'days');
+  eq('melding: omgezet met overgeslagen mijlpaal en hammock', keys(), ['notifications.durationUnitConvertedToDays']);
+  eq('melding: regel over mijlpaal en hammock',
     f.S().ui.notifications[0]?.detailLines?.map(line => [line.messageKey, line.params]),
     [['notifications.durationUnitSkippedDerived', { count: 2 }]]);
   f.ctx.store.setState(state => { state.ui.notifications = []; });
+  const keuring = f.S().addTask({ name: 'Keuring', parentId: f.ids.phase });
+  f.S().updateTask(keuring, { isMilestone: true, time: { ...f.taskOf(keuring).time, durationUnit: 'days', scheduleDuration: 0, durationMinutes: undefined } });
+  const steiger = f.S().addTask({ name: 'Steiger', parentId: f.ids.phase });
+  f.S().updateTask(steiger, { isHammock: true });
+  const phaseOutcome = f.S().setTasksDurationUnit([f.ids.phase], 'hours');
+  eq('fase: zet haar subtaak om', phaseOutcome.converted, [f.ids.child]);
+  eq('fase: subtaak in uren', f.taskOf(f.ids.child).time.durationUnit, 'hours');
+  eq('fase: mijlpaal eronder overgeslagen, hammock eronder valt buiten de uitbreiding zoals bij Voortgang',
+    phaseOutcome.derived.map(t => t.id), [keuring]);
+  eq('fase: melding met de overgeslagen mijlpaal',
+    f.S().ui.notifications.map(n => [n.messageKey, n.detailLines?.map(line => [line.messageKey, line.params])]),
+    [['notifications.durationUnitConvertedToHours', [['notifications.durationUnitSkippedDerived', { count: 1 }]]]]);
+  f.ctx.store.setState(state => { state.ui.notifications = []; });
   const history = f.S().historyEvents.length;
-  const outcome = f.S().setTasksDurationUnit([f.ids.phase], 'hours');
-  eq('alleen een fase: niets omgezet', outcome.converted, []);
-  eq('alleen een fase: geen ongedaan-stap', f.S().historyEvents.length, history);
-  eq('alleen een fase: weigering', f.S().ui.notifications.map(n => [n.messageKey, n.refusal]), [['notifications.durationUnitNoneToHours', true]]);
+  const outcome = f.S().setTasksDurationUnit([f.ids.milestone, f.ids.hammock], 'hours');
+  eq('alleen mijlpaal en hammock: niets omgezet', outcome.converted, []);
+  eq('alleen mijlpaal en hammock: geen ongedaan-stap', f.S().historyEvents.length, history);
+  eq('alleen mijlpaal en hammock: weigering', f.S().ui.notifications.map(n => [n.messageKey, n.refusal]), [['notifications.durationUnitNoneToHours', true]]);
   f.ctx.store.setState(state => { state.ui.notifications = []; });
   f.S().setTasksDurationUnit([f.ids.fixedWork], 'days');
   eq('vast werk naar dagen: weigering met reden',
