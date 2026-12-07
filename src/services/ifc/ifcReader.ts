@@ -2119,16 +2119,12 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
   return reading.values;
 }
 
-type StructureTemplate =
-  | { readonly kind: 'field'; readonly name: string; readonly measure: string }
-  | { readonly kind: 'code'; readonly name: string; readonly codes: readonly string[] };
-
 function structureTemplates(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
-  items: StructureTemplate[];
-  fields: Extract<StructureTemplate, { kind: 'field' }>[];
-  codeTypes: Extract<StructureTemplate, { kind: 'code' }>[];
+  fields: { name: string; measure: string }[];
+  codeTypes: { name: string; codes: string[] }[];
 } {
-  const items: StructureTemplate[] = [];
+  const fields: { name: string; measure: string }[] = [];
+  const codeTypes: { name: string; codes: string[] }[] = [];
   for (const e of entities) {
     if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
     const setName = stripQuotes(e.args[2] || '');
@@ -2138,7 +2134,7 @@ function structureTemplates(entities: readonly StepEntity[], entityMap: Readonly
       const name = stripQuotes(tmpl.args[2] || '');
       const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
       if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
-        items.push({ kind: 'field', name, measure: stripQuotes(tmpl.args[5] || '').toLowerCase() });
+        fields.push({ name, measure: stripQuotes(tmpl.args[5] || '').toLowerCase() });
       } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
         const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
         const codes = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
@@ -2146,15 +2142,11 @@ function structureTemplates(entities: readonly StepEntity[], entityMap: Readonly
               .map(v => parseTypedValue(v))
               .filter((v): v is string => typeof v === 'string')
           : [];
-        items.push({ kind: 'code', name, codes });
+        codeTypes.push({ name, codes });
       }
     }
   }
-  return {
-    items,
-    fields: items.filter((t): t is Extract<StructureTemplate, { kind: 'field' }> => t.kind === 'field'),
-    codeTypes: items.filter((t): t is Extract<StructureTemplate, { kind: 'code' }> => t.kind === 'code'),
-  };
+  return { fields, codeTypes };
 }
 
 function extractStructure(
@@ -2202,12 +2194,15 @@ function extractStructure(
       used.add(id);
       return id;
     };
-    for (const item of fromTemplates().items) {
-      if (item.kind === 'field' && fieldsFromTemplates) {
-        customFieldDefs.push({ id: templateId('cfd', item.name), name: item.name, type: MEASURE_TO_FIELD[item.measure] ?? 'text' });
-      } else if (item.kind === 'code' && codesFromTemplates) {
-        const values = item.codes.map(code => ({ id: templateId('acv', `${item.name}\u0000${code}`), code }));
-        activityCodeTypes.push({ id: templateId('act', item.name), name: item.name, values });
+    if (fieldsFromTemplates) {
+      for (const field of fromTemplates().fields) {
+        customFieldDefs.push({ id: templateId('cfd', field.name), name: field.name, type: MEASURE_TO_FIELD[field.measure] ?? 'text' });
+      }
+    }
+    if (codesFromTemplates) {
+      for (const type of fromTemplates().codeTypes) {
+        const values = type.codes.map(code => ({ id: templateId('acv', `${type.name}\u0000${code}`), code }));
+        activityCodeTypes.push({ id: templateId('act', type.name), name: type.name, values });
       }
     }
   }
