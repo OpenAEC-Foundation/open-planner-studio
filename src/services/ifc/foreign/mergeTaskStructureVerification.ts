@@ -257,30 +257,42 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
 }
 
 interface BaselineScheduleCheck {
-  readonly foreignAt: number;
   readonly classes: Uint8Array;
   readonly workPlan: number;
   readonly schedule: number;
   readonly owner: number;
-  readonly split: boolean;
   readonly stored?: MixedPlanningProof['slots'];
 }
 
 function matchesBaselineSchedules(index: StepIndex, input: WriteIFCInput, literalCalendarIds: readonly string[], writtenAt: Date,
-  { foreignAt, classes, workPlan, schedule, owner, split, stored }: BaselineScheduleCheck): boolean {
-  const aggregates: number[] = [];
-  for (let r = index.inStart(workPlan); r < index.inEnd(workPlan); r++) {
+  { classes, workPlan, schedule, owner, stored }: BaselineScheduleCheck): boolean {
+  let parent = -1;
+  for (let r = index.inStart(schedule); r < index.inEnd(schedule); r++) {
     const relation = index.inSource(r);
-    if (relation >= foreignAt || classes[relation] !== 1 || index.inArg(r) !== 4 || index.type(relation) !== 'IFCRELAGGREGATES') continue;
-    aggregates.push(relation);
+    if (index.inArg(r) !== 5 || index.type(relation) !== 'IFCRELAGGREGATES') continue;
+    if (parent >= 0 && parent !== index.refAt(relation, 4)) return false;
+    parent = index.refAt(relation, 4);
   }
-  if (!aggregates.length || (!split && aggregates.length > 1)) return false;
+  if (parent < 0) return false;
+  const aggregates: number[] = [];
+  for (let r = index.inStart(parent); r < index.inEnd(parent); r++) {
+    const relation = index.inSource(r);
+    if (index.inArg(r) === 4 && index.type(relation) === 'IFCRELAGGREGATES') aggregates.push(relation);
+  }
   const members: number[] = [];
+  let owning = 0;
   for (const aggregate of aggregates.sort((a, b) => a - b)) {
-    for (let r = index.outStart(aggregate); r < index.outEnd(aggregate); r++) if (index.outArg(r) === 5) members.push(index.outTarget(r));
+    const before = members.length;
+    for (let r = index.outStart(aggregate); r < index.outEnd(aggregate); r++) {
+      const member = index.outTarget(r);
+      if (index.outArg(r) === 5 && classes[member] === 1) members.push(member);
+    }
+    if (members.length > before) owning++;
   }
   const baselines = input.baselines ?? [];
-  if (members.length !== baselines.length + 1 || members[0] !== schedule) return false;
+  const ordered = owning === 1;
+  if (!owning || members.length !== baselines.length + 1 || members.filter(member => member === schedule).length !== 1
+    || (ordered && members[0] !== schedule)) return false;
   if (!baselines.length) return true;
   const start = index.argTokens(workPlan)?.[WORK_CONTROL_SLOT.startTime];
   if (start === undefined) return false;
@@ -302,9 +314,9 @@ function matchesBaselineSchedules(index: StepIndex, input: WriteIFCInput, litera
     return index.type(part) === (row?.entity ?? 'IFCWORKSCHEDULE') && actual?.length === args.length
       && args.every((token, arg) => actual[arg] === (row?.slots.get(arg)?.stored ?? token));
   };
-  if (!split) return expected.every((args, i) => matches(members[i + 1], args));
+  if (ordered) return expected.every((args, i) => matches(members[i + 1], args));
   const open = new Set(expected.keys());
-  return members.slice(1).every(part => {
+  return members.filter(member => member !== schedule).every(part => {
     for (const i of open) if (matches(part, expected[i])) return open.delete(i);
     return false;
   });
@@ -515,7 +527,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
   }
   if (!matchesBaselineSchedules(index, projection.storedProjectionInput ?? input, literalCalendarIds, writtenAt,
-    { foreignAt, classes, workPlan, schedule, owner: clockOwner, split: !!split, ...(mixed ? { stored: mixed.slots } : {}) })) return undefined;
+    { classes, workPlan, schedule, owner: clockOwner, ...(mixed ? { stored: mixed.slots } : {}) })) return undefined;
   if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds, stepIds, checked)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
