@@ -8,7 +8,7 @@ import { IfcForeignOpenError, readIfcBytesDetailed } from '@/services/ifc/foreig
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { readIFC } from '@/services/ifc/ifcReader';
-import { withRegeneratedJson, writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, withRegeneratedJson, writeIFC } from '@/services/ifc/ifcWriter';
 import { writeIfcx } from '@/services/ifc/ifcx';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -605,6 +605,8 @@ const LEDENROUTES = [
   ['de sleutel toe-komst en een tekst die op een backslash eindigt', swap(TOE_KOMST, '"C:\\\\Site"', '"C:\\\\Site\\\\"'), swap(STRUCTUUR_CODES, '"C:\\\\Site"', '"C:\\\\Site\\\\"')],
 ] as const;
 const ruwOf = (o: Opened) => o.store.getState().activityCodeTypes.flatMap(t => t.values).find(v => v.code === 'RUW');
+const noticed = (o: Opened) => noticedUnreadableJson(o.store.getState().ifcUnreadableJson).length;
+const unknownMember = (content: string) => /"(toekomst|toe-komst)":1/.exec(content)?.[0];
 for (const [omschrijving, content, codes] of LEDENROUTES) {
   for (const foreign of FLAGS) {
     await check(`ronde 3, derde pas, punt 2: structuur met ${omschrijving}, flag ${flagName(foreign)}: per lid gedeeld; twee velden over twee opslagen, de onleesbare codes byte-gelijk in één record, de melding blijft`, async () => {
@@ -635,7 +637,8 @@ for (const [omschrijving, content, codes] of LEDENROUTES) {
         }
       });
     });
-    await check(`ronde 3, derde pas, punt 2: structuur met ${omschrijving}, flag ${flagName(foreign)}: een veld, opslaan en heropenen, dan de code hernoemen laat het origineel los: geen oude codes, geen melding, IFCX-export toegestaan`, async () => {
+    const kept = unknownMember(content);
+    await check(`ronde 3, derde pas, punt 2: structuur met ${omschrijving}, flag ${flagName(foreign)}: een veld, opslaan en heropenen, dan de code hernoemen laat het origineel los${kept ? `, het onbekende lid ${kept} blijft en IFCX weigert zolang het gedragen wordt` : ': geen oude codes, geen melding, IFCX-export toegestaan'}`, async () => {
       await browserDownloads(async downloads => {
         const opened = await open(encode(content), foreign);
         opened.store.getState().addCustomField('Quote "field"', 'text');
@@ -643,20 +646,22 @@ for (const [omschrijving, content, codes] of LEDENROUTES) {
         const back = await open(encode((await downloads())[0]), foreign);
         assert(ifcxRefuses(back).includes('ifcUnreadableJson'), 'zolang het origineel gedragen wordt, weigert IFCX');
         back.store.getState().renameActivityCodeType(back.store.getState().activityCodeTypes[0].id, 'Fase R');
-        assert(!ifcxRefuses(back).includes('ifcUnreadableJson'), 'na de expliciete wijziging weigert IFCX niet meer om de structuur');
+        assert.equal(ifcxRefuses(back).includes('ifcUnreadableJson'), !!kept, kept ? 'het onbekende lid wordt nog gedragen: IFCX weigert' : 'na de expliciete wijziging weigert IFCX niet meer om de structuur');
         await back.store.getState().saveFileAs();
         const all = await downloads();
         assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(back.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
         assert.equal(structureRecords(all[1]).length, 1);
         assert(!structureRecords(all[1]).map(recordBody).includes(recordBody(`=${/^#\d+=(IFCPROPERTYSINGLEVALUE\('structure',.*)$/m.exec(content)![1]}`)), 'het origineel staat niet meer in het bestand');
+        if (kept) assert(structureRecords(all[1])[0].includes(kept), `het onbekende lid ${kept} staat in het bestand`);
         for (const flag of FLAGS) {
           const again = await open(encode(all[1]), flag);
           assert.deepEqual(again.store.getState().activityCodeTypes.map(t => t.name), ['Fase R'], `heropend met de flag ${flagName(flag)}`);
           assert.deepEqual(ruwOf(again), ruwOf(back), `heropend met de flag ${flagName(flag)}: RUW houdt omschrijving, kleur en id`);
           if (!omschrijving.includes('dubbel')) assert.equal(ruwOf(again)?.color, '#aabbcc');
           assert(again.store.getState().customFieldDefs.some(d => d.name === 'Quote "field"'));
-          assert.deepEqual(unreadable(again), [], `heropend met de flag ${flagName(flag)}: geen melding`);
-          assert(!ifcxRefuses(again).includes('ifcUnreadableJson'), `heropend met de flag ${flagName(flag)}: IFCX-export toegestaan`);
+          assert.equal(noticed(again), 0, `heropend met de flag ${flagName(flag)}: geen melding`);
+          assert.equal(unreadable(again).length, kept ? 1 : 0, `heropend met de flag ${flagName(flag)}: ${kept ? 'het onbekende lid wordt gedragen' : 'niets gedragen'}`);
+          assert.equal(ifcxRefuses(again).includes('ifcUnreadableJson'), !!kept, `heropend met de flag ${flagName(flag)}: IFCX-export ${kept ? 'geweigerd om het onbekende lid' : 'toegestaan'}`);
         }
       });
     });
@@ -749,18 +754,23 @@ const wisAlles = (o: Opened) => {
 };
 for (const [omschrijving, content] of ALLES_WISSEN) {
   for (const foreign of FLAGS) {
-    await check(`ronde 3, derde pas, punt 1: onleesbare structuur ${omschrijving}, flag ${flagName(foreign)}: elk veld en elke code wissen en opslaan wist ze, ook na heropenen`, async () => {
+    const kept = unknownMember(content);
+    await check(`ronde 3, derde pas, punt 1: onleesbare structuur ${omschrijving}, flag ${flagName(foreign)}: elk veld en elke code wissen en opslaan wist ze, ook na heropenen${kept ? `; het onbekende lid ${kept} blijft` : ''}`, async () => {
       const opened = await open(encode(content), foreign);
       assert(opened.store.getState().customFieldDefs.length > 0 && opened.store.getState().activityCodeTypes.length > 0);
       wisAlles(opened);
-      assert(!ifcxRefuses(opened).includes('ifcUnreadableJson'), 'het wissen vervangt de gedragen structuur');
+      assert.equal(ifcxRefuses(opened).includes('ifcUnreadableJson'), !!kept, kept ? 'het onbekende lid wordt nog gedragen: IFCX weigert' : 'het wissen vervangt de gedragen structuur');
       const saved = new TextDecoder().decode(await saveAs(opened));
-      assert.deepEqual(structureRecords(saved), [], 'geen structuurrecord');
+      if (kept) {
+        assert.equal(structureRecords(saved).length, 1, 'één structuurrecord');
+        assert(structureRecords(saved)[0].includes(kept), `het onbekende lid ${kept} staat in het bestand`);
+      } else assert.deepEqual(structureRecords(saved), [], 'geen structuurrecord');
       for (const flag of FLAGS) {
         const back = await open(encode(saved), flag);
         assert.deepEqual(back.store.getState().customFieldDefs, [], `heropend met de flag ${flagName(flag)}: geen velden`);
         assert.deepEqual(back.store.getState().activityCodeTypes, [], `heropend met de flag ${flagName(flag)}: geen codes`);
-        assert.deepEqual(unreadable(back), [], `heropend met de flag ${flagName(flag)}: geen melding`);
+        assert.equal(noticed(back), 0, `heropend met de flag ${flagName(flag)}: geen melding`);
+        assert.equal(unreadable(back).length, kept ? 1 : 0, `heropend met de flag ${flagName(flag)}: ${kept ? 'het onbekende lid wordt gedragen' : 'niets gedragen'}`);
       }
     });
     await check(`ronde 3, derde pas, punt 1: dezelfde structuur, flag ${flagName(foreign)}: wissen en ongedaan maken houdt het origineel, de velden en de melding`, async () => {
