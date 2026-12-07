@@ -7,7 +7,7 @@ import { saveTutorialOfferAnswered } from '@/utils/settingsStore';
 import { appLog } from '@/services/debug/appLog';
 import { emitExtensionEvent } from '@/services/extensionEvents';
 import { enableExtension, whenExtensionSettled } from '@/extensions/extensionLoader';
-import { fetchCatalog, installFromCatalog } from '@/extensions/extensionService';
+import { fetchCatalog, installFromCatalog, updateFromCatalog } from '@/extensions/extensionService';
 import { getGuideView } from '@/extensions/guideRuntime';
 import { startFirstTutorial, type FirstTutorialDeps, type FirstTutorialOutcome } from '@/extensions/firstTutorial';
 import { getRegisteredHelpArticles } from '@/utils/helpArticleRegistry';
@@ -24,7 +24,9 @@ function appFirstTutorialDeps(): FirstTutorialDeps {
       const s = useAppStore.getState();
       return { entries: s.catalogEntries, error: s.catalogError };
     },
-    install: installFromCatalog,
+    install: entry => installFromCatalog(entry),
+    installedVersion: id => useAppStore.getState().installedExtensions[id]?.manifest.version ?? null,
+    update: updateFromCatalog,
     firstTutorialId: id => tutorialsInOrder(getRegisteredHelpArticles().filter(a => a.source === id))[0]?.id ?? null,
     emit: emitExtensionEvent,
     guideRunningFor: id => getGuideView()?.extensionId === id,

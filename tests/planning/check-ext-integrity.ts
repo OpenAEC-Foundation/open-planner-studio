@@ -249,7 +249,12 @@ async function main(): Promise<void> {
     eq('22a versiemismatch bereikt consent niet', consentCalls, 0);
 
     eq('23 exacte identiteit en exact mainpad bereiken de bestaande consentpoort',
-      await installFromZipBlob(valid, { id: 'zip-demo', version: '1.2.3' }), 'declined');
+      await installFromZipBlob(valid, { id: 'zip-demo', version: '1.2.3' }, {}, {
+        get: async () => undefined,
+        getAll: async () => [],
+        save: async () => { throw new Error('geweigerde installatie mag niet opslaan'); },
+        remove: async () => {},
+      }), 'declined');
     eq('23a geldige ZIP vraagt precies eenmaal consent', consentCalls, 1);
 
     const invalidManifest = storedZip([

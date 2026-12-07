@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import {
@@ -11,7 +11,8 @@ import {
   installFromCatalog,
   type InstallOutcome,
 } from '@/extensions';
-import { removeQuarantinedExtension } from '@/extensions/extensionService';
+import { removeQuarantinedExtension, updateFromCatalog } from '@/extensions/extensionService';
+import { availableUpdates, type CatalogUpdate } from '@/extensions/extensionVersions';
 import type {
   ReadyExtension,
   QuarantinedExtension,
@@ -23,6 +24,12 @@ import { ExtensionIcon } from '@/components/common/ExtensionIcon';
 import './ExtensionManagerPanel.css';
 
 type TabId = 'installed' | 'browse';
+
+function useCatalogUpdates(): Record<string, CatalogUpdate> {
+  const installed = useAppStore((s) => s.installedExtensions);
+  const entries = useAppStore((s) => s.catalogEntries);
+  return useMemo(() => availableUpdates(installed, entries), [installed, entries]);
+}
 
 const CATEGORY_COLORS: Record<ExtensionCategory, string> = {
   'Import/Export': '#06b6d4',
@@ -55,6 +62,12 @@ export function ExtensionManagerPanel() {
     setUI({ pendingExtensionsTab: null });
   }, [pendingTab, setUI]);
 
+  useEffect(() => {
+    if (Object.keys(useAppStore.getState().installedExtensions).length > 0) void fetchCatalog();
+  }, []);
+
+  const updateCount = Object.values(useCatalogUpdates()).filter((u) => u.kind === 'available').length;
+
   return (
     <div className="ext-manager">
       <div className="ext-manager-toolbar">
@@ -64,6 +77,16 @@ export function ExtensionManagerPanel() {
             onClick={() => setActiveTab('installed')}
           >
             {t('extensions.installedTab')}
+            {updateCount > 0 && (
+              <span
+                className="ext-tab-badge"
+                data-testid="extension-update-count"
+                title={t('extensions.updatesAvailable', { count: updateCount })}
+                aria-label={t('extensions.updatesAvailable', { count: updateCount })}
+              >
+                {updateCount}
+              </span>
+            )}
           </button>
           <button
             className={`ext-tab ${activeTab === 'browse' ? 'active' : ''}`}
@@ -101,6 +124,8 @@ function InstalledTab({ search }: { search: string }) {
   const { t } = useTranslation('menu');
   const extensions = useAppStore((s) => s.installedExtensions);
   const quarantinedExtensions = useAppStore((s) => s.quarantinedExtensions);
+  const catalogEntries = useAppStore((s) => s.catalogEntries);
+  const updates = useCatalogUpdates();
   const list = Object.values(extensions);
   const quarantinedList = Object.values(quarantinedExtensions);
 
@@ -132,7 +157,12 @@ function InstalledTab({ search }: { search: string }) {
   return (
     <div className="ext-list">
       {filteredReady.map((ext) => (
-        <InstalledExtensionCard key={ext.id} ext={ext} />
+        <InstalledExtensionCard
+          key={ext.id}
+          ext={ext}
+          entry={catalogEntries.find((e) => e.id === ext.id)}
+          update={updates[ext.id]}
+        />
       ))}
       {filteredQuarantined.map((ext) => (
         <QuarantinedExtensionCard key={ext.quarantineId} ext={ext} />
@@ -141,7 +171,57 @@ function InstalledTab({ search }: { search: string }) {
   );
 }
 
-function InstalledExtensionCard({ ext }: { ext: ReadyExtension }) {
+function UpdateControl({ entry, update }: { entry: CatalogEntry; update: CatalogUpdate }) {
+  const { t } = useTranslation('menu');
+  const [updating, setUpdating] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const handleUpdate = useCallback(async () => {
+    setUpdating(true);
+    setFailed(false);
+    const outcome = await updateFromCatalog(entry);
+    setUpdating(false);
+    if (outcome === 'failed') setFailed(true);
+  }, [entry]);
+
+  if (update.kind === 'none') return null;
+  if (update.kind === 'needs-app') {
+    return (
+      <p className="ext-card-update-note" data-testid="extension-update-blocked">
+        {t('extensions.updateNeedsApp', { version: update.version, minVersion: update.minAppVersion })}
+      </p>
+    );
+  }
+  if (update.kind === 'needs-api') {
+    return (
+      <p className="ext-card-update-note" data-testid="extension-update-blocked">
+        {t('extensions.updateNeedsApi', { version: update.version })}
+      </p>
+    );
+  }
+  return (
+    <>
+      <div className="ext-card-update">
+        <span className="ext-card-update-note">{t('extensions.updateAvailable', { version: update.version })}</span>
+        <button
+          className="ext-install-btn"
+          data-testid="extension-update"
+          onClick={() => void handleUpdate()}
+          disabled={updating}
+        >
+          {updating ? t('extensions.updating') : t('extensions.update')}
+        </button>
+      </div>
+      {failed && <p className="ext-card-error-msg">{t('extensions.updateError')}</p>}
+    </>
+  );
+}
+
+function InstalledExtensionCard({ ext, entry, update }: {
+  ext: ReadyExtension;
+  entry: CatalogEntry | undefined;
+  update: CatalogUpdate | undefined;
+}) {
   const { t } = useTranslation('menu');
   const [removing, setRemoving] = useState(false);
 
@@ -189,6 +269,7 @@ function InstalledExtensionCard({ ext }: { ext: ReadyExtension }) {
             {isError ? ext.error : `${t('extensions.storageWriteFailed')} ${ext.error}`}
           </p>
         )}
+        {entry && update && <UpdateControl entry={entry} update={update} />}
       </div>
 
       <div className="ext-card-actions">
@@ -265,6 +346,7 @@ function BrowseTab({ search }: { search: string }) {
   const catalogError = useAppStore((s) => s.catalogError);
   const catalogIssues = useAppStore((s) => s.catalogIssues);
   const installed = useAppStore((s) => s.installedExtensions);
+  const updates = useCatalogUpdates();
 
   const filtered = catalogEntries.filter((entry) => {
     if (!search) return true;
@@ -318,14 +400,23 @@ function BrowseTab({ search }: { search: string }) {
       )}
       <div className="ext-list">
         {filtered.map((entry) => (
-          <CatalogCard key={entry.id} entry={entry} isInstalled={!!installed[entry.id]} />
+          <CatalogCard
+            key={entry.id}
+            entry={entry}
+            installedVersion={installed[entry.id]?.manifest.version ?? null}
+            update={updates[entry.id]}
+          />
         ))}
       </div>
     </>
   );
 }
 
-function CatalogCard({ entry, isInstalled }: { entry: CatalogEntry; isInstalled: boolean }) {
+function CatalogCard({ entry, installedVersion, update }: {
+  entry: CatalogEntry;
+  installedVersion: string | null;
+  update: CatalogUpdate | undefined;
+}) {
   const { t } = useTranslation('menu');
   const [installing, setInstalling] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -357,11 +448,15 @@ function CatalogCard({ entry, isInstalled }: { entry: CatalogEntry; isInstalled:
         </div>
         <p className="ext-card-desc">{entry.description}</p>
         <span className="ext-card-author">{entry.author}</span>
+        {installedVersion !== null && installedVersion !== entry.version && (
+          <p className="ext-card-update-note">{t('extensions.installedVersion', { version: installedVersion })}</p>
+        )}
+        {update && <UpdateControl entry={entry} update={update} />}
         {failed && <p className="ext-card-error-msg">{t('extensions.installError')}</p>}
       </div>
 
       <div className="ext-card-actions">
-        {isInstalled ? (
+        {installedVersion !== null ? (
           <span className="ext-installed-badge">{t('extensions.installedBadge')}</span>
         ) : (
           <button
