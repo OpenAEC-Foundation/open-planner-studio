@@ -859,6 +859,14 @@ END-ISO-10303-21;
       && calculated?.criticalTasks === grownState.tasks.filter(task => task.time.isCritical).length && calculated.hasError === !!grownState.cpmResult?.error,
     `${JSON.stringify(loaded)}, ${JSON.stringify(calculated)}; document ${grownState.tasks.length} taken`);
 
+  const atFixedClock = async <T,>(run: () => Promise<T>): Promise<T> => {
+    const RealDate = Date, fixed = RealDate.UTC(2026, 11, 1, 12);
+    globalThis.Date = class extends RealDate {
+      constructor(...args: unknown[]) { if (args.length === 0) super(fixed); else super(...(args as [number])); }
+      static now(): number { return fixed; }
+    } as DateConstructor;
+    try { return await run(); } finally { globalThis.Date = RealDate; }
+  };
   const duplicated = async (settledFirst: boolean, bytes = COUNCIL, label = 'r7sol-kopie', edit = (store: Store) => store.getState().setProject({ name: 'Bewerkt in de kopie' })) => {
     const { store, handle } = await opened(bytes, `${label}${settledFirst ? '-na-de-scan' : ''}.ifc`);
     const originalId = store.getState().activeDocumentId;
@@ -869,7 +877,7 @@ END-ISO-10303-21;
     const copyId = store.getState().duplicateDocument();
     const copyOfCopyId = store.getState().duplicateDocument();
     store.getState().switchDocument(copyId);
-    edit(store);
+    await atFixedClock(async () => edit(store));
     if (!settledFirst) {
       await releaseScans();
       await untilAllSourcesSettled(store.getState);
@@ -881,11 +889,11 @@ END-ISO-10303-21;
     const missing = [state.foreignSourceMark, original?.foreignSourceMark, copyOfCopy?.foreignSourceMark].map(mark => mark?.sourceMissing === true).join(' ');
     const names = [state.project.name, original?.project.name, copyOfCopy?.project.name].join(' | ');
     const shown = notices(store).length;
-    const copyWritten = await downloadsOf(() => store.getState().saveFileAs());
+    const copyWritten = await atFixedClock(() => downloadsOf(() => store.getState().saveFileAs()));
     const copySaved = notices(store).slice(shown);
     store.getState().switchDocument(originalId);
     store.getState().setProject({ name: 'Bewerkt in het origineel' });
-    const originalSaved = await savedWithRecovery(store);
+    const originalSaved = await atFixedClock(() => savedWithRecovery(store));
     return {
       onCopy: state.activeDocumentId === copyId, sources, missing, names, all: notices(store),
       copy: `${copyWritten.length} downloads: ${copySaved.join(', ')}`, original: `${handle.writes} keer: ${originalSaved.join(', ')}`,
