@@ -206,7 +206,7 @@ const TYPED_VALUE = /^IFC\w+\s*\(([\s\S]*)\)$/i;
 
 export function typedValueKind(token: string): 'boolean' | 'number' | 'text' | 'absent' | 'unknown' {
   const trimmed = token.trim();
-  if (trimmed === '' || trimmed === '$') return 'absent';
+  if (!trimmed || trimmed === '$') return 'absent';
   const m = TYPED_VALUE.exec(trimmed);
   if (!m) return 'unknown';
   const inner = m[1].trim();
