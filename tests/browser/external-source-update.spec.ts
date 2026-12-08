@@ -283,7 +283,10 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   // Aan het eind is de bron weg van de site: de app logt dat lezen mislukte en telt de bron als niet gelezen.
   ops.acceptError(/parseExternalSiteSource: kon de bron op de site niet lezen: site-installateur/);
   const own = await (await page.request.get(`/${DIR}/Aannemer.ifc`)).text();
-  const source = await (await page.request.get(`/${DIR}/Installateur.ifc`)).text();
+  const source = readFileSync(SOURCE_FILE, 'utf8');
+  const sourceV2 = readFileSync(new URL('./fixtures/ifc/externe-bron/Installateur-v2.ifc', import.meta.url), 'utf8');
+  const expectedV1 = { anchorDate: '2027-03-05T16:00', sourceVersion: '1' };
+  const expectedV2 = { anchorDate: '2027-03-12T16:00', sourceVersion: '2' };
   // De nep-site vullen vóór hij start (zonder `fakeSite` opent de app die database niet).
   await page.goto('/');
   await page.evaluate(async ({ own, source }) => {
@@ -362,13 +365,15 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   // Terug naar Installateur.ifc; de rest van de route werkt met die bron.
   await picker.selectOption({ label: 'Installateur.ifc' });
   await expect(addButton).toBeEnabled();
+  await linkDialog.getByLabel('Source task').selectOption('task-mw0y30e1t7626');
   await addButton.click();
   await expect(linkDialog).toHaveCount(0);
   const created = (await linkOf())!;
   expect(created.sourceRef.siteFileId).toBe('site-installateur');
   expect(created.sourceRef.filePath).toBeUndefined();
   expect(created.sourceRef.projectName).toBe('Installateur');
-  expect(created.sourceVersion).toBe('1');
+  expect(created.sourceRef.taskName).toBe('Kabels leggen');
+  expect(created).toMatchObject(expectedV1);
   if (shape === 'supercloud') {
     expect(await page.evaluate(() => {
       const w = window as unknown as { __sourceOpenVersion?: unknown; __sourceReadOnly?: boolean };
@@ -376,21 +381,19 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
     })).toEqual([1, true]);
   }
   expect(typeof created.anchorReadAt).toBe('string');
-  const freshAnchor = created.anchorDate;
   // De bron is alleen gelezen, niet als document geopend.
   expect(await page.evaluate(() => window.__OPS__!.store.getState().documents.length)).toBe(1);
 
   // Opzet: het anker komt uit een oudere versie; een andere planner slaat versie 2 van de bron op.
-  const makeOld = () => page.evaluate((id) => {
+  const resetAnchor = () => page.evaluate(({ id, anchorDate }) => {
     const S = window.__OPS__!.store.getState();
     const link = S.tasks.find(t => t.id === id)!.externalLinks![0];
-    S.updateTask(id, { externalLinks: [{ ...link, anchorDate: '2027-01-04T07:00' }] });
-  }, ownTaskId);
+    S.updateTask(id, { externalLinks: [{ ...link, anchorDate }] });
+  }, { id: ownTaskId, anchorDate: expectedV1.anchorDate });
   const focusWindow = async () => {
     await page.waitForTimeout(2_100);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   };
-  await makeOld();
   await page.evaluate(async ({ text, hostShape }) => {
     const host = window.openaecHost as unknown as {
       storage: { save: (r: { id: string; name: string; data: Blob; baseVersion: string }) => Promise<unknown> };
@@ -401,37 +404,39 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
     } else {
       await host.storage.save({ id: 'site-installateur', name: 'Installateur.ifc', data: new Blob([text]), baseVersion: '1' });
     }
-  }, { text: source, hostShape: shape });
+  }, { text: sourceV2, hostShape: shape });
   await focusWindow();
   const strip = page.locator('[data-ops-external-source-update="site:site-installateur"]');
   await expect(strip).toHaveCount(1, { timeout: 15_000 });
   await expect(strip).toContainText('Installateur.ifc has a new version on the site (version 2, saved by Nep-site).');
   // De koppelingen met pad (uit de fixture) leest de browser niet: alleen deze balk.
   await expect(page.locator(STRIP)).toHaveCount(1);
+  expect(await linkOf()).toMatchObject(expectedV1);
 
   // Bekijken → Accepteren ⇒ het anker en de versie uit de site, alleen voor deze koppeling.
   await strip.locator('[data-ops-external-source-review]').click();
   const dialog = page.locator(DIALOG);
   await expect(dialog).toContainText('Version 2 on the site, saved by Nep-site.');
   await expect(dialog.locator('[data-ops-external-source-review-links] tbody tr')).toHaveCount(1);
+  expect(await linkOf()).toMatchObject(expectedV1);
   await dialog.locator('[data-ops-external-source-review-accept]').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(STRIP)).toHaveCount(0);
-  expect(await linkOf()).toMatchObject({ anchorDate: freshAnchor, sourceVersion: '2', sourceRef: { siteFileId: 'site-installateur' } });
+  expect(await linkOf()).toMatchObject({ ...expectedV2, sourceRef: { siteFileId: 'site-installateur' } });
 
   // Alle externe relaties vernieuwen leest de site; de bron met pad niet. Geen *Bronbestanden kiezen…* op een site.
-  await makeOld();
+  await resetAnchor();
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
   const status = page.locator('.ribbon-relation-menu-status');
   await expect(status).toContainText('1 anchor(s) refreshed');
   await expect(status).toContainText('1 source not read.');
-  expect((await linkOf())!.anchorDate).toBe(freshAnchor);
+  expect(await linkOf()).toMatchObject(expectedV2);
   await expect(page.locator('[data-ops-external-sources-choose]')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // De bron is weg van de site (`not-found`): niet gelezen, geteld, en het anker blijft.
-  await makeOld();
+  await resetAnchor();
   await page.evaluate(() => new Promise<void>((resolve) => {
     const req = indexedDB.open('ops-fake-site', 1);
     req.onsuccess = () => {
@@ -443,7 +448,7 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
   await expect(status).toContainText('2 sources not read.');
-  expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
+  expect((await linkOf())!.anchorDate).toBe(expectedV1.anchorDate);
 });
 }
 

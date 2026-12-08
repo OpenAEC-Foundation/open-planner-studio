@@ -581,8 +581,9 @@ Wat in de bouw anders liep dan hierboven staat:
 - **1.9.** Een koppeling met een site-id leest altijd via de site. Een bron met pad of uit de browser raakt haar
   niet, ook niet bij hetzelfde project-id. Op de site noemt de balk het versienummer en wie de versie opsloeg. Geeft
   de site op `versions` en `open` verschillende versies, dan kan de balk een versie noemen die de app niet las
-  (VERVOLG, `knownbugs.md` punt 992). De desktop-app en de MCP-tool lezen geen site (punt 984). De echte werkplek en
-  de SuperCloud-vorm van de host zijn niet getest (punt 982).
+  (VERVOLG, `knownbugs.md` punt 992). De desktop-app en de MCP-tool lezen geen site (punt 984). De browsertest
+  dekt nep-hosts in beide hostvormen met twee verschillende bronplanningen. De echte werkplek en openen zonder
+  versie blijven ongetest (punt 982).
 - **1.10.** De MCP-tool `planner_refresh_external_links` zet ook de herkomst (bronversie en leestijd), en haalt de
   balk van 1.5 weg voor de bronnen die hij las, zoals de app. Alleen een koppeling naar een bron die echt gelezen is,
   wordt ververst; dat geldt ook voor *Alle externe relaties vernieuwen* in de app. Een koppeling die de planner tijdens
