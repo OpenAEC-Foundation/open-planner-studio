@@ -1467,8 +1467,7 @@ END-ISO-10303-21;
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'oud.ifc', content: '', bytes: showcase.slice(), ref: null });
     const scan = store.getState().documents.find(document => document.sourceScan)?.sourceScan;
-    await releaseScans();
-    await store.getState().ifcSourceOf(store.getState().activeDocumentId);
+    await releaseScans(() => store.getState().ifcSourceOf(store.getState().activeDocumentId));
     return { scan, settled: !sourceScanPending(store.getState()) };
   }, ({ scan, settled }) => scan !== undefined && settled, { buffers: true });
   check('een oude staat die de afgeronde scan nog draagt, houdt de bytes en de vroege lezing van het bestand niet vast',
