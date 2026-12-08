@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkVoltooid } from './checkKit';
+import { retainedPerItem } from './heapVasthouden';
 import { loadStore } from './ifcAppRoute';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
@@ -529,6 +530,31 @@ for (const action of ['Opslaan', 'Opslaan als', 'Exporteren'] as const) {
       `vóór de paint ${beforeFrame} scans, ${seededBeforeFrame} basissen; daarna ${seeded.length} basissen`);
   } finally {
     delete g3.requestAnimationFrame;
+  }
+}
+
+{
+  const frames: FrameRequestCallback[] = [];
+  const g5 = globalThis as { requestAnimationFrame?: unknown };
+  g5.requestAnimationFrame = (callback: FrameRequestCallback) => frames.push(callback);
+  try {
+    const heldBefore = held.length;
+    const { store } = await opened(PLAIN, 'origineel.ifc');
+    const original = store.getState().activeDocumentId;
+    const copyId = store.getState().duplicateDocument();
+    store.getState().addTask({ name: 'Bewerking in de kopie' });
+    const closed = store.getState().closeDocument(original);
+    for (const frame of frames.splice(0)) frame(0);
+    for (let turn = 0; turn < 10 && held.length === heldBefore; turn++) await tick();
+    const posted = held.length - heldBefore;
+    await releaseScans(() => within(landed(store)));
+    const { docs } = store.getState().settledOpenDocuments();
+    const copy = docs.find(doc => doc.id === copyId);
+    check('sluit het origineel vóór de eerste paint, dan start de scan toch voor de kopie die hem draagt, en gaat de gewijzigde kopie mee in het herstel',
+      closed && posted === 1 && !sourceScanPending(store.getState(), copyId) && copy?.payload.isDirty === true,
+      `gesloten ${closed}, ${posted} scans gestart, kopie wacht ${sourceScanPending(store.getState(), copyId)}, in herstel ${!!copy}`);
+  } finally {
+    delete g5.requestAnimationFrame;
   }
 }
 
@@ -1458,6 +1484,21 @@ END-ISO-10303-21;
         `${inWindow.bytes.length} tegen ${after.bytes.length} tekens, gesloten ${inWindow.closed}/${after.closed}`);
     }
   }
+}
+
+{
+  const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
+  const scans = await retainedPerItem(async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'oud.ifc', content: '', bytes: showcase.slice(), ref: null });
+    const scan = store.getState().documents.find(document => document.sourceScan)?.sourceScan;
+    await releaseScans(() => store.getState().ifcSourceOf(store.getState().activeDocumentId));
+    return { scan, settled: !sourceScanPending(store.getState()) };
+  }, ({ scan, settled }) => scan !== undefined && settled, { buffers: true });
+  check('een oude staat die de afgeronde scan nog draagt, houdt de bytes en de vroege lezing van het bestand niet vast',
+    scans.ready && scans.retained < showcase.byteLength / 4,
+    `${Math.round(scans.retained)} bytes per scan vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
 }
 
 clearTimeout(watchdog);

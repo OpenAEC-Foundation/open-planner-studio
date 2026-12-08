@@ -342,11 +342,29 @@ async function readScannedIfc(
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
 
+type PendingSettle =
+  | { readonly start: () => Promise<IfcSourceSettlement>; readonly stop: () => void }
+  | { readonly settling: Promise<IfcSourceSettlement>; readonly stop: () => void };
+
+const releasedSettlement = (): Promise<IfcSourceSettlement> =>
+  Promise.resolve({ kind: 'refused', error: new Error('De wachtende IFC-bron is al vrijgegeven') });
+
 function pendingSource(
   bytes: Uint8Array, settleOnce: () => Promise<IfcSourceSettlement>, release: () => void,
 ): PendingIfcSource {
-  let settling: Promise<IfcSourceSettlement> | undefined;
-  return { bytes, settle: () => (settling ??= settleOnce()), release };
+  let pending: PendingSettle | null = { start: settleOnce, stop: release };
+  return {
+    bytes,
+    settle: () => {
+      if (!pending) return releasedSettlement();
+      if ('start' in pending) pending = { settling: pending.start(), stop: pending.stop };
+      return pending.settling;
+    },
+    release: () => {
+      pending?.stop();
+      pending = null;
+    },
+  };
 }
 
 async function settleAfterOpen(

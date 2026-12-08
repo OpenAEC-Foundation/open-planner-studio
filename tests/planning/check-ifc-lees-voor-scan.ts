@@ -3,10 +3,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { retainedPerItem } from './heapVasthouden';
 import { IfcForeignOpenError, readAhead, readBeforeScan, readFitsScan, readIfcBytesDetailed, SCAN_WORKER_START_WAIT_MS, type ReadBeforeScan } from '@/services/ifc/foreign/ifcBytesRoute';
 import { isDeepStrictEqual } from 'node:util';
 import { readerOptions, scanForeign, scanForeignToOpenLiterally, type ForeignScanResult } from '@/services/ifc/foreign/foreignScan';
-import { lexedStepTextCoding, textCodingLexPasses } from '@/services/ifc/stepTextCoding';
+import { lexedStepTextCoding, likelyStepTextCoding, textCodingLexPasses } from '@/services/ifc/stepTextCoding';
+import type { IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
 import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
@@ -363,6 +365,90 @@ else {
     && comparable(routeResult) === comparable(reference.result));
 }
 
+function countedBytes(bytes: Uint8Array): { readonly bytes: Uint8Array; readonly positions: () => number } {
+  let positions = 0;
+  const searched = (from: number | undefined, found: number) => {
+    const start = from === undefined ? 0 : from < 0 ? Math.max(0, bytes.length + from) : from;
+    positions += Math.max(0, (found < 0 ? bytes.length : found + 1) - start);
+  };
+  const counted = new Proxy(bytes, {
+    get(target, key) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        positions++;
+        return target[Number(key)];
+      }
+      if (key === 'indexOf' || key === 'includes') {
+        return (value: number, from?: number) => {
+          const found = target.indexOf(value, from);
+          searched(from, found);
+          return key === 'indexOf' ? found : found >= 0;
+        };
+      }
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { bytes: counted, positions: () => positions };
+}
+
+{
+  const counted = countedBytes(example);
+  const coding = likelyStepTextCoding(counted.bytes);
+  check('openen zoekt de tekstcodering in de bytes zonder elke bytepositie te bekijken', coding === likelyStepTextCoding(example)
+    && counted.positions() > 0 && counted.positions() < example.byteLength / 4,
+    `${counted.positions()} bekeken posities in ${example.byteLength} bytes`);
+  const opened = await readIfcBytesDetailed(example.slice(), {}, { createWorker: () => null, deferScan: true });
+  opened.result.pendingIfcSource?.release();
+  check('openen leest dit voorbeeld vooruit, langs de gemeten zoektocht', !!opened.result.pendingIfcSource);
+}
+
+async function settledOrThrown(source: PendingIfcSource): Promise<IfcSourceSettlement | string> {
+  try {
+    return await source.settle();
+  } catch (error) {
+    return `gooit ${String(error)}`;
+  }
+}
+
+{
+  const open = async () => (await readIfcBytesDetailed(example.slice(), {}, { createWorker: () => null, deferScan: true })).result.pendingIfcSource;
+  const early = await open();
+  early?.release();
+  const beforeSettle = early ? await settledOrThrown(early) : 'zonder bron';
+  const late = await open();
+  const first = late ? await settledOrThrown(late) : 'zonder bron';
+  late?.release();
+  const afterSettle = late ? await settledOrThrown(late) : 'zonder bron';
+  const describe = (found: IfcSourceSettlement | string) => (typeof found === 'string' ? found
+    : found.kind === 'refused' ? `geweigerd: ${String(found.error)}` : found.kind);
+  check('een wachtende bron die is vrijgegeven, rondt af als geweigerd, of ze nu vóór of na het afronden werd vrijgegeven',
+    typeof first === 'object' && first.kind === 'ready'
+      && typeof beforeSettle === 'object' && beforeSettle.kind === 'refused'
+      && describe(beforeSettle) === describe(afterSettle),
+    `eerst ${describe(first)}, vrijgegeven vóór ${describe(beforeSettle)}, na ${describe(afterSettle)}`);
+}
+
+const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
+const showcaseText = new TextDecoder().decode(showcase);
+{
+  const facts = await retainedPerItem(async () => {
+    const out: { value?: () => never } = {};
+    await readIFCWithXerReconstruction(showcaseText, {}, { scanFactsOut: out });
+    return out;
+  }, out => typeof out.value === 'function');
+  check('de uitgestelde scanfeiten houden hooguit de leestekst vast, niet de entiteiten van de lezing', facts.ready && facts.retained < showcase.byteLength,
+    `${Math.round(facts.retained)} bytes per lezing vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
+}
+{
+  const sources = await retainedPerItem(async () => {
+    const source = (await readIfcBytesDetailed(showcase, {}, { createWorker: () => null, deferScan: true })).result.pendingIfcSource;
+    const kind = source ? (await source.settle()).kind : 'zonder bron';
+    source?.release();
+    return { source, kind };
+  }, ({ source, kind }) => source !== undefined && kind === 'ready');
+  check('een afgeronde en vrijgegeven wachtende bron houdt de vroege lezing, tekst en scan niet vast', sources.ready && sources.retained < showcase.byteLength / 4,
+    `${Math.round(sources.retained)} bytes per bron vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
+}
 
 console.log(`Lezen vóór de scan: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
