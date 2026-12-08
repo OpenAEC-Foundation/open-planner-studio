@@ -1107,10 +1107,6 @@ async function main(): Promise<void> {
         ok('per slot: vreemde Creators op een kop: de verwijzing blijft staan', /=IFCWORKSCHEDULE\([^\n]*\(#95300\)/.test(latin1(r.bytes)));
       }
     }
-    // Wat (c) niet eenduidig kan aanwijzen, komt niet bij (c): twee eigen properties met dezelfde naam, en twee eigen psets met
-    // dezelfde naam, paren in de verliescontrole niet eenduidig of hebben geen tegenhanger in O0. Dat weigert, zoals op de
-    // basis. Wat `restoredOwnSlots` doet als het toch zo ver komt (de hele groep buiten (c)), toetst
-    // `check-ifc-foreign-slotplaats.ts` los.
     {
       const ls = linesOfBytes(single);
       const settings = ls.find(l => l.type === 'IFCPROPERTYSET' && l.args[2].trim() === `'${PS}'`)!;
@@ -1124,7 +1120,14 @@ async function main(): Promise<void> {
         `#95402=IFCPROPERTYSINGLEVALUE(${confirmed.args.join(',')});`,
         `#95403=IFCRELDEFINESBYPROPERTIES('0R804SLOTTWEEDEREL0000',${rel.args[1]},$,$,${rel.args[4]},#95401);`,
       ]);
-      await one('per slot: twee psets OPS_ProjectSettings op het project, statusdatum zetten', second, statusdatum, 'weigert');
+      const twoSets = await one('per slot: twee psets OPS_ProjectSettings op het project, statusdatum zetten', second, statusdatum, 'schrijft');
+      if (twoSets.o.ok) {
+        const out = latin1(twoSets.o.bytes).split('\n'), lines = latin1(second).split('\n').filter(l => /^#9540[123]=/.test(l));
+        ok('per slot: twee psets OPS_ProjectSettings op het project: de tweede pset, haar property en relatie staan er precies één keer',
+          lines.length === 3 && lines.every(l => out.filter(x => x === l).length === 1));
+        ok('per slot: twee psets OPS_ProjectSettings op het project: heropend met de nieuwe statusdatum',
+          (await openForeign(twoSets.o.bytes)).project.statusDate?.startsWith('2026-12-01') === true);
+      }
     }
     // Een slot dat (b) terugzet en dat de planner wijzigde, weigert zoals tot nu: een onbekend veld in de typedefinities (JSON,
     // de lezer draagt een deel) en een nieuw type (blok 2, "grens: onbekend definitieveld, typegroei").
