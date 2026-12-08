@@ -63,6 +63,7 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       'common:notifications.ifcForeignReplaceBlocked',
       'common:notifications.ifcForeignReplaceFailed',
       'common:notifications.ifcForeignReplaceNotRecorded',
+      'common:notifications.ifcForeignRereadConflict',
       'common:notifications.ifcForeignSaveBlocked',
       'common:notifications.ifcForeignScanAfterOpen',
       'common:notifications.ifcForeignSourceMissing',

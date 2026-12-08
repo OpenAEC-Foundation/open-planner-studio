@@ -91,6 +91,25 @@ export function clearScheduleShift(s: { scheduleShift: ScheduleShift | null }): 
   s.scheduleShift = null;
 }
 
+export type RebasedScheduleShift = Pick<ScheduleShift, 'before' | 'beforeResourceLoad'>;
+
+export function rebasedScheduleShift(
+  shift: ScheduleShift, rebase: (snapshot: Snapshot) => Snapshot | null,
+  rebaseLoad: (next: Snapshot) => ResourceLoadResult | null,
+): RebasedScheduleShift | null {
+  const before = rebase(shift.before);
+  return before && { before, beforeResourceLoad: rebaseLoad(before) };
+}
+
+export function rebaseScheduleShift(
+  s: { scheduleShift: ScheduleShift | null }, documentId: string, rebased: RebasedScheduleShift, after: Snapshot,
+): void {
+  if (!s.scheduleShift || s.scheduleShift.documentId !== documentId) return;
+  s.scheduleShift.before = rebased.before;
+  s.scheduleShift.beforeResourceLoad = rebased.beforeResourceLoad;
+  s.scheduleShift.after = after;
+}
+
 export function dismissScheduleShiftNotification(s: { ui: Pick<UIState, 'notifications'> }): void {
   s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
 }
