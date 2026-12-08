@@ -265,6 +265,7 @@ check-ifc-tekstcodering-grammatica.ts matrix
 check-ifc-tekstcodering.ts matrix
 check-ifc-urenperdag-blokken.ts matrix
 check-ifc-urenperdag-corpus.ts los
+check-ifc-vreemd-project.ts matrix
 check-ifc-werktijd-per-dag.ts matrix
 check-ifc-xer-archive-container.ts matrix
 check-ifcx-app.ts matrix
