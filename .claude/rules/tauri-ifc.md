@@ -730,7 +730,7 @@ Een extra relatie naar de pset of een eigenaar erbij of eraf verandert de indeli
 klassencontrole al. De herlezing van (c) vergelijkt alleen de groepen op projectniveau en ziet deze pset niet. Staat er
 meer dan één `Notes` aan de taak, dan schrijft de writer er één; wat dan ontbreekt, weigert de verliescontrole zoals
 voorheen. Een gedeelde pset weigert bij het wissen van één eigenaar en met een vreemd lid, met een lege of een volle lijst
-gelijk (knownbug 2919). De gewone writer krijgt de kaart nooit. Een eigen bestand met zo'n lijst is niet native (de
+gelijk (knownbug 2922). De gewone writer krijgt de kaart nooit. Een eigen bestand met zo'n lijst is niet native (de
 projectie van de writer heeft die regels niet), dus slaan de bewezen routes het over en schrijft de bewaakte merge het.
 Proeven: het blok over de lege notitielijst in `check-ifc-foreign-preserve.ts`, E23 in `check-ifc-foreign-herleestoets.ts`,
 de r7sol-gevallen in `check-ifc-foreign-eigen-toets.ts`, en twee opslagcommits via de site in `check-ifc-document-save.ts`.

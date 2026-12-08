@@ -5037,7 +5037,7 @@ en noem het in je rapport of PR-tekst.
       vreemd lid"). Op main (`c19a6f8bd`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen (fixronde 1 van
       #1641). — B
 
-2919. **Een registerpset die twee taken met één relatie delen, weigert bij het wissen van één taak of met een vreemd lid.**
+2922. **Een registerpset die twee taken met één relatie delen, weigert bij het wissen van één taak of met een vreemd lid.**
       Sinds #1641 is een `IfcRelDefinesByProperties` met meer dan één related nooit R; zo'n pset gaat als vreemd stuk
       byte-gelijk mee (ontwerp §4.2). Neem `tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-toewijzing.ifc` met
       `#9112` naar `(#52,#54)`, met een volle notitielijst in `#9110`, en open met de flag `ifcForeignContent` aan:
