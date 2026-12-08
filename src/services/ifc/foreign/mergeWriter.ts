@@ -1163,7 +1163,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     // ── 6. Vreemde leden aan de eigen pset of template hangen ──
     const extraPsets = new Map<string, { owner: number; pset: number; rel: number; members: number[] }>();
     const fieldDefs = input.customFieldDefs ?? [];
-    const fieldNames = customFieldWrittenNames(fieldDefs, input.tasks, keptMembers);
+    const fieldNames = customFieldWrittenNames(fieldDefs, input.tasks, keptMembers) ?? fieldDefs.map(def => def.name);
     const outFields = new Set(fieldNames);
     const outCodes = new Map((input.activityCodeTypes ?? []).map(t => [t.name, new Set(t.values.map(v => v.code))]));
     // Dezelfde regels als `ownProperty` en `ownTemplateProperty` in `classify.ts`, met de structuur van de uitvoer.

@@ -1347,21 +1347,20 @@ function writeStructure(
   if (metaArgs === null) return;
 
   const fieldNames = customFieldWrittenNames(customFieldDefs, tasks, ctx.merge?.keptStructureMembers);
-  const record = writtenNamesRecord({ customFieldDefs: { defs: customFieldDefs, names: fieldNames } });
-  const metaPropIds = [addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`)];
-  if (record) {
-    metaPropIds.push(addLine(ctx, '_ps_structnames',
-      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.propertyNames)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(record)))}),$)`));
-  }
+  const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
+  const record = fieldNames && writtenNamesRecord({ customFieldDefs: { defs: customFieldDefs, names: fieldNames } });
+  const namesRef = record ? `,#${addLine(ctx, '_ps_structnames',
+    `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.propertyNames)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(record)))}),$)`)}` : '';
   const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(${metaPropIds.map(id => `#${id}`).join(',')}))`);
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}${namesRef}))`);
   relDefines(OWNER_PSET_KEYS.StructureMeta.rel, projRef, metaSetId);
 
   const templateIds: number[] = [];
-  if (customFieldDefs.length > 0) {
-    const fieldTmplRefs = customFieldDefs.map((def, i) => {
+  const writtenDefs = fieldNames ? customFieldDefs.map((def, i) => ({ ...def, name: fieldNames[i] })) : customFieldDefs;
+  if (writtenDefs.length > 0) {
+    const fieldTmplRefs = writtenDefs.map(def => {
       const id = addLine(ctx, `_cft_${def.id}`,
-        `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'cft_' + def.id))},#${ownerHistId},${ifcStr(fieldNames[i])},$,.P_SINGLEVALUE.,${ifcStr(FIELD_MEASURE[def.type])},$,$,$,$,$,$)`);
+        `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'cft_' + def.id))},#${ownerHistId},${ifcStr(def.name)},$,.P_SINGLEVALUE.,${ifcStr(FIELD_MEASURE[def.type])},$,$,$,$,$,$)`);
       return `#${id}`;
     });
     templateIds.push(addLine(ctx, '_psett_fields',
@@ -1386,14 +1385,14 @@ function writeStructure(
   }
 
   const typeById = new Map(activityCodeTypes.map(t => [t.id, t]));
-  const fieldById = new Map(customFieldDefs.map((def, i) => [def.id, { def, name: fieldNames[i] }]));
+  const defById = new Map(writtenDefs.map(d => [d.id, d]));
   for (const task of tasks) {
-    const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => fieldById.has(defId));
+    const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => defById.has(defId));
     if (fieldEntries.length > 0) {
       const propRefs = fieldEntries.map(([defId, value]) => {
-        const { def, name } = fieldById.get(defId)!;
+        const def = defById.get(defId)!;
         const id = addLine(ctx, `_cfv_${task.id}_${defId}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(name)},$,${ifcTypedValue(def.type, value)},$)`);
+          `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(def.name)},$,${ifcTypedValue(def.type, value)},$)`);
         return `#${id}`;
       });
       const setId = addLine(ctx, `_pset_cf_${task.id}`,

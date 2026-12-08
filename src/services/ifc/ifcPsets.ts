@@ -725,9 +725,12 @@ export function customFieldWrittenNames(
   defs: readonly { readonly id: string; readonly name: string }[],
   tasks: readonly { readonly id: string; readonly customFields?: Readonly<Record<string, unknown>> }[],
   structure?: KeptStructureMembers,
-): string[] {
+): string[] | undefined {
   const kept = structure?.members.get(PSET.CustomFields) ?? [];
-  if (kept.length === 0) return distinctPropertyNames(defs.map(def => def.name));
+  if (kept.length === 0) {
+    const labels = defs.map(def => def.name);
+    return new Set(labels).size === labels.length ? undefined : distinctPropertyNames(labels);
+  }
   const fieldsOf = new Map(tasks.map(task => [task.id, task.customFields]));
   const replaces = (member: KeptSetMember, defId: string) => member.ownSet && member.replaceable && !structure!.sourceFieldIds.has(defId) && (member.template
     ? member.type === 'IFCSIMPLEPROPERTYTEMPLATE'
