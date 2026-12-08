@@ -730,8 +730,10 @@ JSON-object (`memberwiseCarried`): een lid dat de planner niet veranderde, blijf
 veranderd lid komt van de writer. Lezer en writer delen de leden op dezelfde manier (`stepJsonMembers`): verankerd op
 de bekende sleutels van `structure` (`activityCodeTypes`, `customFieldDefs`), elk lid met de lezing die het begrenst,
 letterlijk (0.1) of volgens de norm. Zo blijft een record met een 0.1-lid dat op een backslash eindigt, naast een
-STEP-gecodeerd lid (een veld `Quote "field"`, een backslash, een apostrof of niet-ASCII), per lid te splitsen. Alleen
-een lid dat de normlezing begrenst, is voor de lezer leesbaar. Begrenst geen lezing de leden eenduidig (bijv. een
+STEP-gecodeerd lid (een veld `Quote "field"`, een backslash, een apostrof of niet-ASCII), per lid te splitsen. Een lid
+is voor de lezer leesbaar als een lezing het begrenst: de normlezing, of de letterlijke lezing als die bij de
+IFC-sjablonen past (dan krijgt de planning het lid letterlijk, met zijn eigen id en naam). Een lid dat geen lezing
+begrenst, haalt de lezer uit de sjablonen. Begrenst geen lezing de leden eenduidig (bijv. een
 onbekend lid), dan blijft het origineel byte-gelijk staan en schrijft de writer de leden die de planner zette in de
 property `structureUpdate` van dezelfde pset (een tweede `structure` zou de IFC-regel UniquePropertyNames breken): alleen
 als ze van het origineel afwijken, of als het bestand ze al had. De lezer leest elke `structure` en daarna

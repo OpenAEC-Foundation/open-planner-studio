@@ -996,7 +996,7 @@ blijven zichtbaar en gaan bij een wijziging volledig mee); het origineel blijft 
 zet, en zo'n structuur staat niet in de melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige
 ledengrens leest de lezer het hele record letterlijk als dat kan; een record met een sleutel zonder enige lezing
 (`unseen`) of een onbekend lid blijft byte-gelijk, en de leden die de planner zette staan in de property
-`structureUpdate` van dezelfde pset (één per pset: elke propertynaam blijft uniek). De lezer leest eerst elke `structure`
+`structureUpdate` van dezelfde pset (de writer schrijft er hooguit één per pset; twee gedragen `structure`-records uit de bron blijven elk staan, dus daar blijft de dubbele naam van de bron). De lezer leest eerst elke `structure`
 in volgorde en daarna `structureUpdate`, en onthoudt de sleutels van elk structuurrecord dat hij niet draagt als
 `companionKeys`; de writer zet die opnieuw in `structureUpdate`, ook in het lid-voor-lid-pad. Een bestand met de tweede
 `structure`-property van #1451 leest zo als voorheen en krijgt bij opslaan de nieuwe vorm; de verliescontrole van de
