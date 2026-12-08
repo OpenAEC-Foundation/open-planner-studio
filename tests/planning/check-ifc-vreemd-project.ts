@@ -19,6 +19,8 @@ const text = (b: Uint8Array) => {
   return s;
 };
 const ZUIDAS_ID = 'proj-mvp6ekykczhm1287';
+const structuur = (r: { customFieldDefs?: readonly { name: string }[]; activityCodeTypes?: readonly { name: string }[] }) =>
+  [(r.customFieldDefs ?? []).map(f => f.name), (r.activityCodeTypes ?? []).map(t => t.name)];
 
 for (const vorm of VREEMD_PROJECT_VORMEN) {
   const { label, src } = vorm;
@@ -35,17 +37,20 @@ for (const vorm of VREEMD_PROJECT_VORMEN) {
   if (vorm.eigen === 13) {
     eq(`${label}: bytes-route leest de eigen instellingen`,
       [raw.project.id, raw.project.wbsAutoNumber, raw.project.createdAt === VREEMDE_CREATED_AT, raw.timeModel], [ZUIDAS_ID, true, false, 'MINUTES-1']);
+    eq(`${label}: bytes-route leest geen velden of codes uit het sjabloon van een ander project`, structuur(raw), [[], []]);
   }
   if (vorm.vlagUit) {
     const plain = readIFC(src);
     eq(`${label}: vlag uit leest het eigen project en de eigen instellingen`,
       [plain.project.name, plain.project.id, plain.project.wbsAutoNumber, plain.project.createdAt === VREEMDE_CREATED_AT, plain.timeModel],
       [vorm.naam, ZUIDAS_ID, true, false, 'MINUTES-1']);
+    eq(`${label}: vlag uit leest geen velden of codes uit het sjabloon van een ander project`, structuur(plain), [[], []]);
   }
 
   const opened = await openForeign(bytes);
   if (!opened.ifcSource?.foreign) { eq(`${label}: vreemd deel na openen`, false, true); continue; }
   eq(`${label}: de app toont het eigen project`, opened.project.name, vorm.naam);
+  if (vorm.eigen === 13) eq(`${label}: de app toont geen velden of codes uit het sjabloon van een ander project`, structuur(opened), [[], []]);
   const d = cloneDomain(opened);
   d.project.name = 'Eigen projectnaam';
   const r = await tryMerge(d, opened.ifcSource);

@@ -124,7 +124,9 @@ regels letterlijk over:
   met de owner history van dat werkplan (zelf of via een relatie naar het project), anders het eerste. Lezer (ook met
   de flag uit), indeling, id-plan en merge gebruiken die ene regel; de bytes-route geeft de keuze van de scan aan de lezer (`projectStepId`). Een ander
   project is vreemd en gaat met zijn psets byte-gelijk mee, ook met een `OPS_*`-naam; met de flag uit leest de lezer een
-  registerpset die alleen aan een ander project hangt niet. Zo'n bestand komt uit een merge of federatie
+  registerpset die alleen aan een ander project hangt niet. Een `OPS_CustomFields`- of `OPS_ActivityCodes`-sjabloon dat
+  alleen een ander project verklaart (`IfcRelDeclares`), is geen bron voor de eigen velden en codes, niet in de lezer en
+  niet in de indeling. Zo'n bestand komt uit een merge of federatie
   (IfcOpenShell/Bonsai) die een ander project vooraan zet;
 
 - het werkplan dat de lezer kiest: het **eerste** `IfcWorkPlan` in het bestand (`ifcReader.ts:442, 1378`). Een tweede

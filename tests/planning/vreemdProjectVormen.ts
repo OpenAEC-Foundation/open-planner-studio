@@ -78,6 +78,11 @@ const eersteVreemd = vreemdProject(90001, 'Unrelated title', '$');
 const tweedeOps = andereOpsHistorie(90101);
 const tweedeVreemd = [...tweedeOps.lines, ...vreemdProject(90111, 'Andere planning', tweedeOps.history),
   declaresTemplates(90121, tweedeOps.history, 90111, 90108)];
+const vreemdVeldOpEigenTaak = [
+  "#90131=IFCPROPERTYSINGLEVALUE('Vreemd veld',$,IFCTEXT('waarde'),$);",
+  `#90132=IFCPROPERTYSET('${g('0F90132')}',#6,'OPS_CustomFields',$,(#90131));`,
+  `#90133=IFCRELDEFINESBYPROPERTIES('${g('0G90133')}',#6,$,$,(#52),#90132);`,
+];
 const losseHistorie = "#90030=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793014275);";
 const bonsai = read('tests/fixtures/ifc-foreign/bonsai-4d.ifc');
 const modelHistorie = [
@@ -94,6 +99,10 @@ export const VREEMD_PROJECT_VORMEN: readonly VreemdProjectVorm[] = [
   zuidasVorm('twee vreemde projecten vóór het eigen, één van een andere planner', before(ZUIDAS_ZONDER_DATUMS, '#13=', [...eersteVreemd, ...tweedeVreemd]),
     [...eersteVreemd, ...tweedeVreemd],
     { 90001: 'V', 90005: 'V', 90111: 'V', 90115: 'V', 90116: 'V', 90121: 'V', 90108: 'V', 13: 'P', 559: 'P' }),
+  zuidasVorm('waarde van een veld uit het sjabloon van een andere planner op een eigen taak',
+    before(ZUIDAS_ZONDER_DATUMS, '#13=', [...eersteVreemd, ...tweedeVreemd, ...vreemdVeldOpEigenTaak]),
+    [...eersteVreemd, ...tweedeVreemd, ...vreemdVeldOpEigenTaak],
+    { 90108: 'V', 90121: 'V', 90131: 'V', 90132: 'P', 90133: 'P', 13: 'P', 52: 'P' }),
   zuidasVorm('eigen project met een andere owner history dan het werkplan, vreemd project ervóór',
     before(replace(ZUIDAS_ZONDER_DATUMS, "#13=IFCPROJECT('0itlf59ONz3KgP0hzKFUFj',#6,", "#13=IFCPROJECT('0itlf59ONz3KgP0hzKFUFj',#90030,"),
       '#13=', [losseHistorie, ...eersteVreemd]),

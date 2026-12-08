@@ -345,11 +345,23 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
-function structureTemplates(index: StepIndex): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
+function declaredByOtherProject(index: StepIndex, template: number, project: number): boolean {
+  let other = false;
+  for (let k = index.inStart(template); k < index.inEnd(template); k++) {
+    const rel = index.inSource(k);
+    if (rel < 0 || index.inArg(k) !== 5 || index.type(rel) !== 'IFCRELDECLARES') continue;
+    const relating = index.refAt(rel, 4);
+    if (relating === project) return false;
+    if (relating >= 0 && index.type(relating) === 'IFCPROJECT') other = true;
+  }
+  return other;
+}
+
+function structureTemplates(index: StepIndex, project: number): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
   const codeTypes: { name: string; codes: string[] }[] = [];
   const fieldNames: string[] = [];
   for (let i = 0; i < index.count; i++) {
-    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
+    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE' || declaredByOtherProject(index, i, project)) continue;
     const setName = index.name(i);
     for (const tmpl of index.refsAt(i, 6)) {
       if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
@@ -365,12 +377,12 @@ function structureTemplates(index: StepIndex): { codeTypes: { name: string; code
   return { codeTypes, fieldNames };
 }
 
-function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
+function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>, project: number): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
   const unreadable = new Set<string>();
   let templates: ReturnType<typeof structureTemplates> | undefined;
-  const fromTemplates = () => templates ??= structureTemplates(index);
+  const fromTemplates = () => templates ??= structureTemplates(index, project);
   const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
   const meta = registerPsets.get(PSET.StructureMeta);
   for (const i of meta === undefined ? [] : [meta]) {
@@ -433,7 +445,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       case 'calendar': return x >= 0 && inD[x] === 1 && isType(x, 'IFCWORKCALENDAR');
     }
   };
-  const structure = structureNames(index, selection.registerPsets);
+  const structure = structureNames(index, selection.registerPsets, selection.project);
 
   // ── Stap 2: R ──
   const inR = new Uint8Array(n);

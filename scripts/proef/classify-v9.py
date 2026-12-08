@@ -221,7 +221,14 @@ for i in ents:
             if isinstance(meta.get('activityCodeTypes'), list):
                 sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
             if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
+verklaard = defaultdict(set)
 for i in ents:
+    if ty[i] == 'IFCRELDECLARES':
+        for x in rl(i, 5): verklaard[x].add(r1(i, 4))
+def ander_sjabloon(i):
+    return eigen not in verklaard[i] and any(ty.get(p) == 'IFCPROJECT' for p in verklaard[i])
+for i in ents:
+    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and ander_sjabloon(i): continue
     if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_CustomFields':
         cf_names |= {pname(x) for x in refs[i] if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE'}
     if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_ActivityCodes':

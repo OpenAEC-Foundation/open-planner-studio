@@ -2145,14 +2145,15 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
   return { meta: reading.values, carried: reading.unknownMembers };
 }
 
-function structureTemplates(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
+function structureTemplates(entities: StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
   fields: { name: string; measure: string }[];
   codeTypes: { name: string; codes: string[] }[];
 } {
   const fields: { name: string; measure: string }[] = [];
   const codeTypes: { name: string; codes: string[] }[] = [];
+  const others = otherProjectTemplates(entities);
   for (const e of entities) {
-    if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
+    if (e.type !== 'IFCPROPERTYSETTEMPLATE' || others.has(e.id)) continue;
     const setName = stripQuotes(e.args[2] || '');
     for (const tmplRef of parseRefs(e.args[6] || '')) {
       const tmpl = entityMap.get(tmplRef);
@@ -2675,6 +2676,20 @@ function otherProjectSets(entities: StepEntity[], entityMap: Map<string, StepEnt
   sets = new Set([...onOther].filter(id => !onOwn.has(id)));
   otherProjectSetIndex.set(entities, sets);
   return sets;
+}
+
+function otherProjectTemplates(entities: StepEntity[]): ReadonlySet<string> {
+  const own = ownProjectEntity(entities)?.id;
+  const others = projectChoices.get(entities)!.others;
+  if (others.size === 0) return NO_IDS;
+  const onOther = new Set<string>(), onOwn = new Set<string>();
+  for (const e of entities) {
+    if (e.type !== 'IFCRELDECLARES') continue;
+    const relating = parseRef(e.args[4] ?? '');
+    const declared = relating === own ? onOwn : relating !== null && others.has(relating) ? onOther : undefined;
+    if (declared) for (const id of parseRefs(e.args[5] ?? '')) declared.add(id);
+  }
+  return new Set([...onOther].filter(id => !onOwn.has(id)));
 }
 
 function chooseReadProject(entities: StepEntity[], entityMap: Map<string, StepEntity>, projects: readonly StepEntity[]): StepEntity | undefined {
