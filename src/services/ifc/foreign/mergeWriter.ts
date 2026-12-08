@@ -2152,8 +2152,8 @@ function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Rea
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const parts = task === undefined ? undefined : byGuid(task);
-    const guid = line.args[0]?.trim();
-    const part = (parts && guid !== undefined ? pieceParts.get(guid) : undefined) ?? parts?.get(guid) ?? parts?.get(undefined);
+    const guid = parts ? line.args[0]?.trim() : undefined;
+    const part = parts && ((guid !== undefined ? pieceParts.get(guid) : undefined) ?? parts.get(guid) ?? parts.get(undefined));
     const slot = part?.slot ?? (task === undefined ? undefined : departures.ownSlot(task));
     if (slot === undefined || slot === insertAt - 0.5) { block.push(line); continue; }
     const target = Math.floor(slot);

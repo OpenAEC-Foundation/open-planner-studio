@@ -208,7 +208,10 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
       const after = before === undefined || !ctx.now.has(o) ? undefined : match.get(before);
       sourceRows?.push({ before, after });
       if (!held) ownRows.push(after);
-      else if (ctx.now.has(o)) { members.push({ chunk: m, step, after }); seeds.push(ctx.seedOf.get(step)); }
+      else if (ctx.now.has(o)) {
+        members.push({ chunk: m, step, after });
+        if (sourceRows) seeds.push(ctx.seedOf.get(step));
+      }
     }
     if (sourceRows) {
       members = withRestored(ctx, task, guid, members, seeds, m => m.after,
@@ -747,13 +750,18 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
     const before = source.chunkOf(step), after = output.chunkOf(step);
     if (before < 0 || after < 0) continue;
     const relations = processRelationsOf(source, before);
-    const bound = (r: number) => (sourceClasses.classes[r] !== 1 ? `#${source.id(r)}` : !hasOwnOrigin(source, r) ? source.argTokens(r)?.[0]?.trim() : undefined);
-    if (relations.every(r => bound(r) === undefined)) continue;
+    const keys = relations.map(r => (sourceClasses.classes[r] !== 1 ? `#${source.id(r)}` : !hasOwnOrigin(source, r) ? guidToken(source, r) : undefined));
+    if (keys.every(key => key === undefined)) continue;
     const byResource = ctx.beforeIdsOf(o.id), match = ctx.matched(o.id);
     const expected = new Map<string, Map<string, (string | undefined)[]>>();
     const seen = new Map<string, number>();
-    for (const r of relations) {
-      const key = bound(r);
+    relations.forEach((r, i) => {
+      const key = keys[i], carried = key !== undefined && sourceClasses.classes[r] === 1;
+      const held = new Map<string, (string | undefined)[]>();
+      const add = (resource: string, row: string | undefined) => {
+        const list = held.get(resource);
+        if (list) list.push(row); else held.set(resource, [row]);
+      };
       const entries: { resource: string; row: string | undefined }[] = [], seeds: (string | undefined)[] = [];
       for (const m of source.refsAt(r, roles.related)) {
         const step = m >= 0 ? Number(source.id(m)) : -1, res = step < 0 ? undefined : ctx.objects.get(step);
@@ -761,19 +769,15 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
         const rank = seen.get(res.id) ?? 0;
         seen.set(res.id, rank + 1);
         if (key === undefined) continue;
-        const id = byResource.get(res.id)?.[rank];
-        entries.push({ resource: res.id, row: id === undefined ? undefined : match.get(id) });
+        const id = byResource.get(res.id)?.[rank], row = id === undefined ? undefined : match.get(id);
+        if (!carried) { add(res.id, row); continue; }
+        entries.push({ resource: res.id, row });
         seeds.push(ctx.seedOf.get(step));
       }
-      if (key === undefined) continue;
-      const merged = sourceClasses.classes[r] === 1 ? withRestored(ctx, o.id, key, entries, seeds, e => e.row, (row, _seed, resource) => ({ resource, row })) : entries;
-      const held = new Map<string, (string | undefined)[]>();
-      for (const { resource, row } of merged) {
-        const list = held.get(resource);
-        if (list) list.push(row); else held.set(resource, [row]);
-      }
+      if (key === undefined) return;
+      if (carried) for (const { resource, row } of withRestored(ctx, o.id, key, entries, seeds, e => e.row, (row, _seed, resource) => ({ resource, row }))) add(resource, row);
       if (held.size) expected.set(key, held);
-    }
+    });
     if (expected.size === 0) continue;
     const nowIds = new Map<string, string[]>();
     for (const row of ctx.now.rows(o.id)) {
@@ -783,7 +787,7 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
     const nowSeen = new Map<string, number>();
     for (const r of processRelationsOf(output, after)) {
       const relation = Number(output.id(r));
-      const held = expected.get(`#${relation}`) ?? expected.get(output.argTokens(r)?.[0]?.trim() ?? ''), found = new Map<string, (string | undefined)[]>();
+      const held = expected.get(`#${relation}`) ?? expected.get(guidToken(output, r) ?? ''), found = new Map<string, (string | undefined)[]>();
       for (const m of output.refsAt(r, roles.related)) {
         const res = m >= 0 ? ctx.objects.get(Number(output.id(m))) : undefined;
         if (res?.kind !== 'res') continue;
