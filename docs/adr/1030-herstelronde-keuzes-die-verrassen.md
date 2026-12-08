@@ -16,7 +16,8 @@ terugdraaien. De besluiten van de herstelopslag zelf staan in ADR 0190 tot en me
   in dezelfde microtask als waarin de lus voor het laatst naar `pending` keek. Een losse `.finally` erachter laat een verzoek dat tussen die twee
   momenten binnenkomt een belofte terugkrijgen die zijn ronde nooit draait; de updater wacht op die belofte vóór hij
   herstart.
-- **Bevestigen van `pendingSha256`** (`runRecoveryTick`, `recoverySnapshot.ts`). Een document met een bronkopie (site,
-  download) bevestigt nooit een lopende vervanging: het heeft geen eigen doel om te vervangen, en mislukt de kopie, dan
-  laat `saveRecovery` de bronverwijzing uit het manifest weg terwijl de gepersisteerde basis van de tracker haar wel
-  noemt.
+- **Bevestigen van `pendingSha256`** (`runRecoveryTick`, `recoverySnapshot.ts`). De bevestiging leest wat
+  `saveRecovery` werkelijk in het manifest schreef (`RecoveryWritten.pending`), niet de gepersisteerde basis van de
+  tracker: mislukt een bronkopie, dan laat `saveRecovery` de bronverwijzing (en dus `pendingSha256`) uit het manifest
+  weg terwijl die basis haar wel noemt. Zo bevestigt ook een document met een bronkopie zijn eigen vervanging, zoals
+  een kopie die na een PR E-kopie het bestand van het origineel vervangt (#1644, bevinding 1).
