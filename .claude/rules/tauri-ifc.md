@@ -236,6 +236,30 @@ Besluiten van het register en de descriptors per taak: `docs/adr/0420-ifc-eigen-
 `0421-ifc-eigen-taakpset-alleen-als-hij-iets-zegt.md`, `0422-ifc-eigen-taakpset-lezen.md` en
 `0423-ifc-waarden-in-een-eigen-property.md`.
 
+Elke registerpset heeft één soort eigenaar (`PSET_OWNER_KIND` in `ifcPsets.ts`: project, live-schema, kalender,
+resource of taak), de soort waar de writer hem met een eigen relatie op zet. De indeling (`classify.ts`) noemt een
+`IfcRelDefinesByProperties` alleen R met precies één related van die soort; een registerpset aan een ander object is
+vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Eén keuze per eigenaar en naam geldt in
+lezer, indeling, vastzetten, id-plan, writer en uitvoercontrole (ontwerp §4.2, *Eén keuze per eigenaar en naam*). Voor
+project en live-schema kiest `readRegisterPset` per naam de eerste pset in bestandsvolgorde die aan het eerste
+`IfcProject` of het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
+(`registerPsets`) en de lezer (`registerPsetsRead`, ook voor `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`)
+gebruiken die ene functie, de lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit
+leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n` in de
+STEP-tokens, commentaar telt als witruimte: `StepIndex.lastArgIsPlainRef`) met precies de eigenaar als related
+(`ownedRelation` in `classify.ts`, ook voor de merge); elke andere is vreemd. Wijst een ander stuk dan die
+relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: P, de merge houdt `#id` en GlobalId
+(`registerPsetKeys` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`), vreemde leden gaan mee op de vaste pset zelf,
+en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
+(c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
+(`adoptedRelations`, merge en controle (c), alleen de eerste volgens `ownedRelation`; (c) toetst haar naam en omschrijving
+tegen de bron). Een vaste pset die de writer niet meer schrijft, verliest zijn eigenaar uit elke vreemde directe relatie
+(een relatie die dan leeg is vervalt) en gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft
+(`releasedPinnedSets` en `pinnedPsetOwner` in `mergeValidation.ts`); anders gaat hij met de wissing weg. De GlobalIds van
+vreemde registerpsets zijn voor nieuwe psets gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
+(de gevallen van #1641 ronde 1 en 2 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
+`check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
+
 ### Losse services direct in `src/services/`
 
 Besluiten: `docs/adr/0760-fetch-met-een-tijdslimiet.md` (`fetchWithTimeout.ts`),
@@ -414,7 +438,10 @@ de gebruiker gaf is een gewone bewerking. De tabbladen die de scan dragen worden
 dus in de volgorde waarin ze ontstonden, los van welk tabblad actief is: zo krijgen de kopieën hun variantnummers zoals
 dezelfde kopieën na de scan. De route maakt vóór de eerste lezing één tijdstempel en geeft die als terugval
 (`projectTimestampFallback`) aan elke lezing van dat bestand, de eerste en de gefilterde, zodat een tijd uit een record dat
-de scan weglaat niet in de gefilterde lezing belandt. Kreeg het document sinds openen
+de scan weglaat niet in de gefilterde lezing belandt. Beide lezingen kiezen een registerpset met dezelfde eigenaarregel
+(`registerPsetsRead`), dus een losse of anders gerelateerde registerpset maakt de lezingen niet verschillend; de proeven
+van het omzetten hieronder geven de gefilterde lezing daarom met `filteredReadOf` (`check-ifc-scan-na-openen.ts`) een
+ander rekenprofiel of tijdmodel. Kreeg het document sinds openen
 niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
 lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
 van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
@@ -957,7 +984,8 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
 de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
-`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
+`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit, en op de bytes-route
+alleen de eerste zo'n set (`readRegisterPset`, zie *Het register van de eigen psets*). Op de bytes-route winnen
 `Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge
 (`projectSettingsChoice`): de merge-writer schrijft naast `Author`/`Organization` altijd `ProjectDataInSettings` =
 `IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder
@@ -1228,6 +1256,32 @@ openacties in de browser: knownbug 2041; een late toets: 2062), dus de doelbewak
 nieuw sitebestand (geen `id`), dus daar is geen bestaand doel om te vergelijken. Het eigen bestand van het document
 blijft een gewoon doel. Proeven: `check-ifc-own-file-replace.ts` (#1022, knownbug 1907, de bibliotheek),
 `check-ifc-foreign-target.ts` (#1022 browser), `cases-doc-file.ts` en `cases-headless-server.ts` (`planner_export_ifc`).
+
+**Een ander tabblad dat dit bestand alleen als bron gebruikt (#804, PR E).** Een kopie van een document
+(`duplicateDocument`) deelt de bron en het bronkenmerk van het origineel, zonder eigen opslagdoel. Vervangt een opslag
+een bestand dat zo'n ander open document alleen als bron noemt (het heeft het niet als eigen pad of handle), dan weigert
+de doelcontrole dat niet meer: met `WriteTargetDeps.securesSources` (Ctrl+S en *Opslaan* in de sluitvraag op het eigen
+doel, Opslaan als op de desktop, Automatisch opslaan met een gebouwmodel) laat `refusedTargetIdentity` zo'n document
+buiten de regels 'open-document' en 'open-source'. Weigert geen andere regel, dan vraagt het voor elk zo'n document een
+bronkopie aan (`requestSourceCopy`, `recoverySourceCopyRequests.ts`, per document-id met de sha256; een kopie van
+de kopie erft het verzoek via `duplicateDocument`, een uit het herstel gelezen document vraagt het opnieuw, en
+`closeDocument` laat het vallen (`dropSourceCopyRequest`), zodat de verzoeken alleen open documenten noemen; een los
+geopend bestand met dezelfde bytes vraagt niets, alleen de bytes delen één blob per sha256) en laat het een herstelronde lopen als die er nog niet is (`flushRecoveryNow`).
+De eerste toets van Ctrl+S (`securesSources: 'start'`) start die ronde naast de merge; de toets na de merge en
+`stopBeforeWrite` wachten haar af. Een mislukte ronde of kopie wordt `source-not-secured`; de desktop probeert een
+mislukt archief bij de volgende ronde opnieuw, het web houdt bij een mislukte kopie de bronhandle. De
+kopie gaat in het herstel zoals bij een browserbestand zonder handle: web de IndexedDB-kopieën, desktop een
+content-adressed blob naast de XER-archieven (`recovery[.<slug>].xerarchive.<sha256>.bin`, `archived: true` op de
+`ifcSource` van het manifest). Pas als het manifest die kopie noemt (`hasCommittedSourceCopy`) schrijft de opslag; de
+toets loopt opnieuw na de eerste herstelronde (`stopBeforeWrite`, browser vlak vóór `close()` via `sourcesSecured`).
+Lukt het bewaren niet, dan weigert de opslag met `ifcForeignSourceNotSecured`, die de uitweg noemt. Na een crash leest
+het herstel de bron van het document uit de kopie als het bestand intussen een andere versie heeft; het document krijgt
+dan geen opslagdoel. De blob verdwijnt met het laatste document dat hem noemt, en bij het wissen van het herstel. Een
+document dat het bestand zelf als pad of handle heeft (twee tabbladen op één bestand), blijft de doelcontrole weigeren. Het
+schrijvende document zelf telt alleen mee als het geen eigen opslagdoel heeft (een kopie die Opslaan als doet over
+haar eigen bron): het krijgt geen kopie, want het legt na het schrijven zijn nieuwe bron vast.
+Exports, MCP en Opslaan als in de browser vragen geen kopie en weigeren zoals voorheen. Het gat tussen de laatste toets
+en het plaatsen: knownbug 2915. Proef: de blokken "PR E" in `check-ifc-document-save.ts`.
 
 **De vervanging (5a).** `replaceOwnPathWithRecovery` (`state/ownFileReplace.ts`, binnen `runProjectFileWrite`) doet ontwerp
 §4.10 stap 0–6. Een gelinkt doel weigert vooraf (`linkedOwnFile`, een snelle voorcontrole; op Windows ziet die een harde
