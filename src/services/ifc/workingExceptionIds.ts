@@ -1,7 +1,8 @@
-import { parseStepRef, parseStepRefs } from './stepCharClasses';
+import { workCalendarSlots } from './ifcWorkControlSlots';
+import { parseStepRef } from './stepCharClasses';
 import {
-  DAILY_WORK_RECURRENCE, recurrencePeriods, regularWorkRecurrence, usablePeriod, workTimeDateRange,
-  type StepLookup, type StepRecord,
+  DAILY_WORK_RECURRENCE, recurrencePeriods, regularWorkRecurrence, stepAggregateRefs, timePeriodMembers, usablePeriod,
+  workTimeDateRange, type StepLookup, type StepRecord,
 } from './workTimeRead';
 
 export type { StepLookup, StepRecord } from './workTimeRead';
@@ -27,10 +28,13 @@ export function legacyWorkingException(id: string, get: StepLookup): boolean {
   if (!found || workTimeDateRange(found.time) === null) return false;
   const { pattern } = found;
   if (regularWorkRecurrence(pattern)?.recurrence !== DAILY_WORK_RECURRENCE) return false;
-  const periods = pattern.args[7] ?? '$';
-  if (periods === '$') return true;
-  const refs = parseStepRefs(periods);
-  return refs.length > 0 && recurrencePeriods(pattern, get, usablePeriod).length === refs.length;
+  if ((pattern.args[7] ?? '$') === '$') return true;
+  const members = timePeriodMembers(pattern);
+  return members.length > 0 && recurrencePeriods(pattern, get, usablePeriod).length === members.length;
+}
+
+export function calendarExceptionRefs(calendar: StepRecord): string[] {
+  return stepAggregateRefs(calendar.args[workCalendarSlots(calendar.args).exceptionTimes]);
 }
 
 export function workingExceptionIdsNeedRepair(ids: Iterable<string>, exceptionRefs: readonly string[], get: StepLookup): boolean {

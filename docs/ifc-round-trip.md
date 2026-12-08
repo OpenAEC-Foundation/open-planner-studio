@@ -1018,7 +1018,11 @@ bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verou
 Al eerder samengevoegde oude bestanden zonder V1 (IfcOpenShell MergeProjects nummerde de entiteiten
 om en liet WorkingExceptionIds staan, knownbug 1108) lezen met één regel
 (`src/services/ifc/workingExceptionIds.ts`, gedeeld door de lezer en de verliescontrole, op de
-normalisatie van de kalenderlezer in `src/services/ifc/workTimeRead.ts`): de lijst klopt
+normalisatie van de kalenderlezer in `src/services/ifc/workTimeRead.ts`). Beide lezen de records in één vorm:
+STEP-tekst gedecodeerd met dezelfde functie (`decodeQuotedSegments`; de lezer decodeert vooraf, de verliescontrole
+via `lookupOfStepTokens`), en het type `StepLookup` laat geen opzoekfunctie toe die die keuze niet maakt. Een
+lijst (`ExceptionTimes`, `WorkingTimes`, `TimePeriods`) is een STEP-aggregaat: alleen een kale `#N` op het
+bovenste niveau is een verwijzing; tekst, een geneste lijst of een getypeerde waarde niet (`stepAggregateMembers`). De lijst klopt
 als elk nummer een uitzondering van die kalender aanwijst met werktijd: een herhalingspatroon met
 minstens één periode die de lezer gebruikt (een `IfcTimePeriod` met leesbare tijden; een verwijzing naar
 iets anders telt niet), of een dagelijks patroon zonder perioden (de gewone uren) (`hasWorkingTime`). Wijst een

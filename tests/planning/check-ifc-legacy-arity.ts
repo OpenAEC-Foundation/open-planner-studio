@@ -421,6 +421,29 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
     await openSaveReopen(label, files, { ids: [['Zaterdagdienst']],
       notices: [['notifications.ifcWorkingExceptionsRepairedNone', { count: 1, calendars: 'Construction calendar NL' }, null]] });
   }
+  for (const [label, edit] of [
+    ['een begintijd met een STEP-escape', (t: string) => t.replace("#282=IFCTIMEPERIOD('07:00:00'", "#282=IFCTIMEPERIOD('\\X2\\0030\\X0\\7:00:00'")],
+    ['een eindtijd en een datum met een STEP-escape', (t: string) => t.replace("'12:00:00');", "'1\\X\\32:00:00');")
+      .replace(INHAAL_284, INHAAL_284.replace("'2027-06-12');", "'\\X2\\0032\\X0\\027-06-12');"))],
+  ] as const) {
+    const files = variant(label, edit);
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de werkende uitzondering werkt van 07:00 tot 12:00, zoals het origineel`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE });
+  }
+  for (const [form, periods] of [['een verwijzing tussen aanhalingstekens', "('#282')"], ['een geneste lijst', '((#282))']] as const) {
+    const label = `een feestdag met een dagelijks patroon met ${form} als periode`;
+    const files = variant(label, t => t.replace(HOLIDAY_265,
+      `${HOLIDAY_265.replace(",$,$,'2027-07-26'", ",$,#9002,'2027-07-26'")}\n#9002=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,${periods});`));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de feestdag blijft vrij, de werkende uitzondering werkt`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE,
+      refusal: 'IFCWORKTIME #265, argument 3: #9002 → $' });
+  }
   ok('8e projectkalender: elke feestdag van het origineel is er',
     rOld.calendar.holidays.every(h => r.calendar.holidays.some(m => isDeepStrictEqual(m, h))));
   eq('8f projectkalender: werkdagen, werkuren 07–16 en banden gelijk aan het origineel',

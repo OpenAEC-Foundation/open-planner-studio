@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { decodeQuotedSegments, isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unquoteStepToken } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar, parseStepRef as parseRef, parseStepRefs as parseRefs, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
@@ -30,7 +30,6 @@ import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair } from './plann
 import { resolveAcyclicParents } from './acyclicParents';
 import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
 import { IfcAssignmentWindowsError, IfcParseError, isBuildingModelRefusal } from './ifcErrors';
-import { decodeStepText } from './stepText';
 import {
   listsTextReadings, literalBoundaryText, readsLiteralText, readsLiterallyAsStandard, stepTextCoding, type StepTextCoding,
 } from './stepTextCoding';
@@ -88,10 +87,10 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import { seedScalarBands } from '@/utils/effectiveWorkTime';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
-import { repairedWorkingExceptionRefs, workingExceptionIdsNeedRepair } from './workingExceptionIds';
+import { calendarExceptionRefs, repairedWorkingExceptionRefs, workingExceptionIdsNeedRepair } from './workingExceptionIds';
 import {
-  DAILY_WORK_RECURRENCE, ifcDateToken as optDate, parseIntList, periodMinutes, recurrencePeriods, regularWorkRecurrence,
-  workTimeDateRange,
+  DAILY_WORK_RECURRENCE, ifcDateToken as optDate, lookupOfDecodedRecords, parseIntList, periodMinutes, recurrencePeriods,
+  regularWorkRecurrence, stepAggregateRefs, timePeriodMembers, workTimeDateRange,
 } from './workTimeRead';
 import {
   canonicalizeBands, firstBlockedDay, getCalendarBands, hasNonAnchorTime,
@@ -1295,25 +1294,6 @@ function decodeEntityStrings(entities: StepEntity[]): ReadonlyMap<StepEntity, re
     }
   }
   return decoded;
-}
-
-function decodeQuotedSegments(arg: string): string {
-  let out = '';
-  let i = 0;
-  while (i < arg.length) {
-    const open = arg.indexOf("'", i);
-    if (open < 0) { out += arg.slice(i); break; }
-    out += arg.slice(i, open + 1);
-    const close = stepStringEnd(arg, open);
-    const j = close < 0 ? arg.length : close;
-    const body = arg.slice(open + 1, j);
-    out += body.indexOf('\\') >= 0
-      ? decodeStepText(unescapeStepQuotes(body)).replace(/'/g, "''")
-      : body;
-    if (j < arg.length) out += "'";
-    i = j + 1;
-  }
-  return out;
 }
 
 function nextAt(text: string, mark: string, from: number): number {
@@ -2960,8 +2940,8 @@ function isLegacyFallbackWeek(wt: StepEntity, weeks: readonly StepEntity[], enti
   if (weekDays.some(days => days.length === 0) || weekdays.length !== fallbackDays.length
     || new Set(weekdays).size !== weekdays.length || weekdays.some(day => !fallbackDays.includes(day))) return false;
 
-  const periods = (recurrence: StepEntity) => parseRefs(recurrence.args[7] ?? '').map(ref => {
-    const period = entityMap.get(ref);
+  const periods = (recurrence: StepEntity) => timePeriodMembers(recurrence).map(ref => {
+    const period = ref === null ? undefined : entityMap.get(ref);
     return period?.type === 'IFCTIMEPERIOD' ? period.args : null;
   });
   const fallbackPeriods = periods(fallback);
@@ -3004,10 +2984,10 @@ function readBoundedWorkingTime(
   if (rec?.type !== 'IFCRECURRENCEPATTERN') return unsupported();
   const pattern = regularWorkRecurrence(rec);
   if (!pattern) return unsupported();
-  const refs = parseRefs(rec.args[7] ?? '');
+  const refs = timePeriodMembers(rec);
   if (rec.args[7] && rec.args[7] !== '$' && refs.length === 0) return unsupported();
   const bands = refs.map((ref, index) => {
-    const tp = entityMap.get(ref);
+    const tp = ref === null ? undefined : entityMap.get(ref);
     const band = tp?.type === 'IFCTIMEPERIOD' ? readPeriod(tp, index) : null;
     if (!band || band.start < 0 || band.start >= 1440 || band.end < 0 || band.end > 1440) return unsupported();
     return { start: band.start, end: band.end <= band.start ? band.end + 1440 : band.end };
@@ -3031,7 +3011,7 @@ function buildCalendarFromEntity(
   const hourMeta = extractCalendarHourMeta(cal.id, entities, entityMap);
 
   const workingTimes = cal.args[calSlots.workingTimes] || '';
-  const workTimeRefs = parseRefs(workingTimes);
+  const workTimeRefs = stepAggregateRefs(workingTimes);
   if (workingTimes === '$' && hourMeta.hourMode !== undefined) calendar.workDays = [];
   const recurrences: StepEntity[] = [];
   const datedWorkTimes: StepEntity[] = [];
@@ -3086,10 +3066,10 @@ function buildCalendarFromEntity(
     return { start: s, end: e };
   };
   const readPeriods = (rec: StepEntity, days: readonly number[]): { start: number; end: number }[] => {
-    const timePeriodRefs = parseRefs(rec.args[7] || '');
+    const timePeriodRefs = timePeriodMembers(rec);
     const out: { start: number; end: number }[] = [];
     for (const tpRef of timePeriodRefs) {
-      const tp = entityMap.get(tpRef);
+      const tp = tpRef === null ? undefined : entityMap.get(tpRef);
       if (!tp || tp.type !== 'IFCTIMEPERIOD') continue;
       const period = readPeriod(tp, days);
       if (period) out.push(period);
@@ -3151,7 +3131,7 @@ function buildCalendarFromEntity(
     const { rec, weekdays: workDays } = recurrenceDays[0];
     if (workDays.length > 0) calendar.workDays = workDays;
 
-    const timePeriodRefs = parseRefs(rec.args[7] || '');
+    const timePeriodRefs = timePeriodMembers(rec);
     periods = readPeriods(rec, workDays.length > 0 ? workDays : calendar.workDays);
     if ((timePeriodRefs.length === 1 || datedCalendar) && periods.length === 1) {
       const startHour = periods[0].start / 60;
@@ -3191,8 +3171,8 @@ function buildCalendarFromEntity(
 
   const calendarExceptionMetadata = extractCalendarExceptionMetadata(cal.id, entities, entityMap);
   const workingExceptionIds = calendarExceptionMetadata.workingExceptionIds;
-  const exceptionRefs = parseRefs(cal.args[calSlots.exceptionTimes] || '');
-  const lookup = (id: string) => entityMap.get(id);
+  const exceptionRefs = calendarExceptionRefs(cal);
+  const lookup = lookupOfDecodedRecords((id: string) => entityMap.get(id));
   const staleIds = calendarExceptionMetadata.workingExceptionKeys === undefined && workingExceptionIds !== undefined
     && workingExceptionIdsNeedRepair(workingExceptionIds, exceptionRefs, lookup);
   const workingIds = staleIds ? new Set(repairedWorkingExceptionRefs(workingExceptionIds!, exceptionRefs, lookup)) : workingExceptionIds;
