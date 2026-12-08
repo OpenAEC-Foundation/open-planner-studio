@@ -892,7 +892,7 @@ END-ISO-10303-21;
     const copyWritten = await atFixedClock(() => downloadsOf(() => store.getState().saveFileAs()));
     const copySaved = notices(store).slice(shown);
     store.getState().switchDocument(originalId);
-    store.getState().setProject({ name: 'Bewerkt in het origineel' });
+    await atFixedClock(async () => store.getState().setProject({ name: 'Bewerkt in het origineel' }));
     const originalSaved = await atFixedClock(() => savedWithRecovery(store));
     return {
       onCopy: state.activeDocumentId === copyId, sources, missing, names, all: notices(store),
