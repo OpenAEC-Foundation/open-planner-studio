@@ -1,129 +1,227 @@
-name: Voor- en nameting IFC en IFCX
-
+name: Proef brongebonden opslagbewijs
 on:
   workflow_dispatch:
     inputs:
-      taaktijden:
-        description: Meet taaktijdbewerkingen en Ctrl+S
-        type: boolean
-        default: false
-      taaktijdmeting:
-        description: Aantal taken en taaktijdbewerking
+      mode:
         type: choice
-        options: ['1000 alles', '1000 f5', '1000 duration', '1000 move', '1000 add', '1000 delete', '1000 indent',
-          '1000 outdent', '1000 relation', '1000 resource', '1000 assignment', '1000 calendar',
-          '1000 project-settings', '10000 alles', '10000 all-f5', '10000 duration', '10000 move', '10000 add',
-          '10000 delete', '10000 indent', '10000 outdent', '10000 relation', '10000 resource',
-          '10000 assignment', '10000 calendar', '10000 project-settings', '30000 alles', '30000 f5',
-          '30000 duration', '30000 all-f5', '30000 move', '30000 add', '30000 delete', '30000 indent',
-          '30000 outdent', '30000 relation', '30000 resource', '30000 assignment', '30000 calendar',
-          '30000 project-settings']
-        default: '1000 alles'
-
+        options: [cold, audit, timing, type, settings, recheck, checks, worker-spec, mergeopslag]
+        required: true
+      layers:
+        type: string
+        required: true
+      cells:
+        type: string
+        required: true
+      builds:
+        type: string
+        default: ''
 permissions:
   contents: read
-
-concurrency:
-  group: perf-804-${{ github.ref_name }}-${{ inputs.taaktijden }}-${{ inputs.taaktijdmeting }}
-  cancel-in-progress: true
-
+  actions: read
 jobs:
-  meten:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 350
+  mergeopslag:
+    if: inputs.mode == 'mergeopslag'
+    name: merge-opslag ${{ matrix.script || 'benchmark' }} ${{ matrix.size }}, voor = ${{ matrix.voor }}, na = ${{ matrix.na }}${{ matrix.part && format(', deel {0}', matrix.part) || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.cells) }}
     env:
-      TZ: Europe/Amsterdam
       NODE_OPTIONS: --max-old-space-size=6144
+      SIZE: ${{ matrix.size }}
+      BLOCKS: ${{ matrix.blocks }}
+      REPS: ${{ matrix.reps }}
+      PAUSE: ${{ matrix.pause || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
           path: harness
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Controleer de taaktijdkeuze voor het bouwen
-        if: inputs.taaktijden
-        env:
-          KEUZE: ${{ inputs.taaktijdmeting }}
-        run: |
-          read -r taken handeling <<< "$KEUZE"
-          python3 harness/scripts/proef/meet-taaktijden-804.py --keuze "$taken" "$handeling"
-      - uses: actions/checkout@v5
-        with:
-          ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
-          path: base
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.taaktijden && github.sha || 'main' }}
-          path: candidate
+          ref: ${{ matrix.na }}
+          path: na
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.voor }}
+          path: voor
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Bouw beide revisies met hun eigen afhankelijkheden
-        env:
-          VITE_OPS_BENCH_BRIDGE: '1'
+      - shell: bash
         run: |
           set -eu
-          for build in base candidate; do
-            (cd "$build" && npm ci && npx --no-install vite build)
+          cmp na/package-lock.json voor/package-lock.json
+          (cd na && npm ci)
+          ln -s "$GITHUB_WORKSPACE/na/node_modules" voor/node_modules
+          for arm in voor na; do
+            tree="$GITHUB_WORKSPACE/$arm"
+            trie="$(node -e "const { createRequire } = require('node:module'); const path = require('node:path'); const fontkit = createRequire(path.join(process.argv[1], 'x.js')).resolve('fontkit'); console.log(path.join(path.dirname(createRequire(fontkit).resolve('unicode-properties')), 'binaryTrie.browser.js'));" "$tree/tests/planning")"
+            na/node_modules/.bin/esbuild harness/scripts/proef/${{ matrix.script || 'meet-merge-opslag-804.ts' }} --alias:#binary-trie="$trie" --log-level=error --bundle --platform=node --format=esm "--alias:@=$tree/src" \
+              --external:react-dom/server --define:import.meta.env.DEV=false --define:import.meta.env.PROD=true '--define:import.meta.env.MODE="production"' \
+              '--define:__OPS_DEV_INSTANCE__="test"' --inject:"$tree/tests/planning/checkKit.ts" --define:__OPS_IFC_MERGE_COMPARISON__=false --outfile="$arm.mjs"
+            sha256sum "$arm.mjs"
           done
-          cd harness
-          npm ci
-          npx playwright install --with-deps --only-shell chromium
-      - name: Vergelijk de genormaliseerde nivelleerfixture van beide generatoren
-        working-directory: harness
+      - shell: bash
         run: |
-          set -eu
-          old="$RUNNER_TEMP/nivelleer-oude-generator"
-          new="$RUNNER_TEMP/nivelleer-nieuwe-generator"
-          node ../base/scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$old" --sizes 1000 --repeats 1
-          node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$new" --sizes 1000 --repeats 1
-          for dataset in "$old" "$new"; do
-            jq -er '.datasets[0] | select(.tasks == 1000) | .contentSha256' "$dataset/datasets.json" > "$dataset/hash"
-            cat "$dataset/hash"
+          set -u
+          for block in $(seq 1 "$BLOCKS"); do
+            if [ $((block % 2)) -eq 1 ]; then order="voor na na voor"; else order="na voor voor na"; fi
+            for arm in $order; do
+              node "$arm.mjs" "$SIZE" "$REPS" "$arm" > run.log 2>&1 || true
+              line="$(grep '^MERGEOPSLAG ' run.log || true)"
+              if [ -z "$line" ]; then cat run.log; exit 1; fi
+              echo "$line" | sed "s/^MERGEOPSLAG /MERGEOPSLAG {\"block\":$block,/;s/,{\"arm/,\"arm/" | tee -a mergeopslag.log
+            done
           done
-          cmp "$old/hash" "$new/hash"
-      - name: Controleer volledige en afgeknotte opslag met de productlezer
-        working-directory: harness
-        run: node scripts/probe-large-plans-reopen.mjs ../candidate/dist
-      - name: Meet taaktijdbewerkingen en Ctrl+S
-        if: inputs.taaktijden
-        env:
-          KEUZE: ${{ inputs.taaktijdmeting }}
-        run: |
-          read -r taken handeling <<< "$KEUZE"
-          python3 harness/scripts/proef/meet-taaktijden-804.py harness base candidate evidence "$RUNNER_TEMP/taaktijden-804" "$taken" "$handeling"
-      - name: Meet de eerste basisroute
-        if: '!inputs.taaktijden'
-        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" basis
-      - uses: actions/upload-artifact@v4
-        if: '!inputs.taaktijden'
-        with:
-          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-basis
-          path: evidence/
-          retention-days: 30
-      - name: Meet B tot en met F in de eerste ronde van 1000 taken
-        if: '!inputs.taaktijden'
-        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" varianten
-      - uses: actions/upload-artifact@v4
-        if: '!inputs.taaktijden'
-        with:
-          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-varianten
-          path: evidence/
-          retention-days: 30
-      - name: Meet de overige routes op dezelfde runner
-        if: '!inputs.taaktijden'
-        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" overig
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-volledig
-          path: evidence/
-          if-no-files-found: error
-          retention-days: 30
-      - name: Toon de meettabel
-        if: always() && hashFiles('evidence/tabel.md') != ''
-        run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
+          name: mergeopslag-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.size }}-${{ matrix.part || '1' }}
+          path: mergeopslag.log
+          retention-days: 14
+  build:
+    if: inputs.mode != 'timing' && inputs.mode != 'mergeopslag' && (inputs.mode != 'cold' || inputs.builds == '')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.layers) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - if: inputs.mode != 'settings'
+        env:
+          SHA: ${{ matrix.sha }}
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          npm ci
+          npm run typecheck
+      - if: inputs.mode == 'checks'
+        env:
+          NAMED_CHECKS: ${{ matrix.checks }}
+        run: |
+          read -ra checks <<< "$NAMED_CHECKS"
+          for check in "${checks[@]}"; do
+            bash tests/planning/run.sh "$check"
+          done
+      - if: inputs.mode != 'type' && inputs.mode != 'settings' && inputs.mode != 'checks' && inputs.mode != 'worker-spec'
+        env:
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          npx --no-install vite build --sourcemap hidden
+          sha256sum dist/assets/ifcSave.worker-*.js
+      - if: inputs.mode == 'settings'
+        env:
+          SHA: ${{ matrix.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          npm ci
+          npx --no-install playwright install --only-shell chromium
+          node scripts/run-browser-tests.mjs tests/browser/settings-tabs.spec.ts
+      - if: inputs.mode == 'worker-spec'
+        env:
+          NAMED_CHECKS: ${{ matrix.checks }}
+        run: |
+          read -ra checks <<< "$NAMED_CHECKS"
+          for check in "${checks[@]}"; do
+            bash tests/planning/run.sh "$check"
+          done
+          npx --no-install playwright install --only-shell chromium
+          node scripts/run-browser-tests.mjs tests/browser/save-worker-production.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode != 'type' && inputs.mode != 'settings' && inputs.mode != 'checks' && inputs.mode != 'worker-spec'
+        with:
+          name: r3-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pr }}
+          path: dist/
+          retention-days: 10
+  observe:
+    needs: build
+    if: always() && inputs.mode != 'mergeopslag' && inputs.mode != 'type' && inputs.mode != 'settings' && inputs.mode != 'checks' && inputs.mode != 'worker-spec' && (needs.build.result == 'success' || inputs.mode == 'timing' || (inputs.mode == 'cold' && inputs.builds != ''))
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.cells) }}
+    env:
+      MODE: ${{ inputs.mode }}
+      CELL: ${{ matrix.pr }}
+      SIZE: ${{ matrix.size }}
+      ACTIONS: ${{ matrix.actions || 'save' }}
+      BLOCKS: ${{ matrix.blocks || '5' }}
+      FIRST: ${{ matrix.first || '1' }}
+      BUILD_ID: ${{ inputs.builds || github.run_id }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r3-build-${{ inputs.builds || github.run_id }}-1-${{ matrix.pr }}
+          path: matrix/head
+          run-id: ${{ inputs.builds || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: inputs.mode != 'cold'
+        with:
+          name: r3-build-${{ inputs.builds || github.run_id }}-1-main
+          path: matrix/main
+          run-id: ${{ inputs.builds || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: matrix-fixtures-47218577266-${{ matrix.size }}
+          path: fixtures
+          run-id: 47218577266
+          github-token: ${{ github.token }}
+      - run: |
+          npm ci
+          npx --no-install playwright install --only-shell chromium
+          curl --retry 2 -fsSLo matrix/model.ifc 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/88c83d0ca5feb93fdaa571c606b910e58a2bbf76/tests/ifcfiles/public/C20-Institute-Var-2.ifc'
+      - if: inputs.mode == 'cold'
+        shell: bash
+        env:
+          V9_LEGACY: '1'
+          V9_STAGE_PROBE: ${{ matrix.stage }}
+        run: |
+          python3 scripts/proef/maak-ongestempelde-804.py
+          node scripts/proef/meet-landingsstapel-804.mjs measure "$SIZE" "$ACTIONS" on "$BLOCKS" matrix fixtures "$FIRST" | tee timings.log
+      - if: inputs.mode == 'audit' || matrix.stage == 'audit'
+        run: |
+          sha256sum matrix/head/assets/ifcSave.worker-*.js matrix/main/assets/ifcSave.worker-*.js | tee worker-sha256.txt
+          wc -c matrix/{head,main}/assets/{ifcSave,recoverySnapshot}.worker-*.js | tee worker-sizes.txt
+          node scripts/proef/meet-landingsstapel-804.mjs audit "$SIZE" all off 1 matrix fixtures
+      - if: (inputs.mode == 'timing' || inputs.mode == 'recheck') && matrix.stage != 'audit'
+        shell: bash
+        env:
+          V9_STAGE_PROBE: same-origin
+          V9_WORKER_CLOCK: ${{ matrix.stage || '' }}
+        run: node scripts/proef/meet-landingsstapel-804.mjs measure "$SIZE" "$ACTIONS" off "$BLOCKS" matrix fixtures "$FIRST" | tee timings.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r3-observations-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pr }}-${{ matrix.size }}-${{ matrix.first || '1' }}-${{ matrix.actions || 'save' }}-${{ matrix.stage || 'plain' }}
+          path: |
+            audit.json
+            guard-production.json
+            worker-sha256.txt
+            worker-sizes.txt
+            timings.log
+            fixtures/manifest.json
+          retention-days: 14
