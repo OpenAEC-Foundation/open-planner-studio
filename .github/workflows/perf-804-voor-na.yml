@@ -34,6 +34,7 @@ jobs:
       BLOCKS: ${{ matrix.blocks }}
       REPS: ${{ matrix.reps }}
       FIRST: ${{ matrix.first || '1' }}
+      PAUSE: ${{ matrix.pause || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
