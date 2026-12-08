@@ -407,7 +407,16 @@ reist met de id van haar voorganger in de lijst van de planner (`placed`; de res
 reeks), zodat een toewijzing die `moveAssignment` achter de toewijzingen van haar nieuwe taak zet (#1620) via het bewijs gaat.
 Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCRELASSIGNSTORESOURCE-rijen
 (`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
-bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
+bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Een gestempeld
+gemengd bestand kan wel bewaarde IFCRELASSIGNSTOPROCESS-rijen hebben. Het bewijs houdt hun toewijzingen vast op het app-id
+van de toewijzing, niet op taak en resource (`retainedAssignmentMembers`); is zo'n toewijzing weg, dan valt het bewijs af.
+`placeVerifiedOwnedRows` eist van de bewezen uitvoer wat de bewaakte merge eist (`heldRelationProblems`): geen bewaarde
+relatie hoeft een lid los te laten (`departuresOf`) en de bindingen kloppen (`assignmentBindingProblems`). Anders rekent
+de bewaakte merge. Het compacte herstelplan (`planningRecoveryRanges`) neemt naast de uitgaande verwijzingen ook de
+bewaarde rijen op die naar het eigen blok wijzen, behalve IFCRELASSIGNSTOPRODUCT en IFCRELDEFINESBYOBJECT: die leest de
+planninglezer niet, het herstel haalt elementkoppelingen uit de volledige bron. Raakt zo'n rij modelinhoud, dan is er geen
+compact plan en schrijft de gewone herstelwriter. `recoveryPlanningText` zet de bewaarde rijen in bestandsvolgorde vóór
+of na het eigen blok. Proef: `check-ifc-foreign-tweede-bewijs.ts`. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
 dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
