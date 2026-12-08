@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { sameValue } from '@/utils/sameValue';
 import { planningIdentityInput } from '@/services/ifc/foreign/planningIdentity';
+import { planningDifference, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatedModel } from './ifcGeneratedModel';
@@ -118,6 +119,9 @@ const saved = await tryMerge(d, source);
   const before = lines(notesBytes), after = lines(notesSaved.bytes), at = (all: string[], id: number) => all.find(l => l.startsWith(`#${id}=`));
   for (const id of [9100, 9110, 9111, 9112]) assert.equal(at(after, id), at(before, id), `#${id} bytegelijk`);
   assert.equal(after.filter(l => l.includes("'OPS_TaskNotes'")).length, 1, 'één OPS_TaskNotes');
+  assert.equal(after.filter(l => l.startsWith('#') && l.endsWith(',#9111);')).length, 1, 'één relatie naar de pset');
+  const notesReopened = await openForeign(notesSaved.bytes);
+  assert(sameWrittenPlanning(notesEdited, notesReopened), `heropend gelijk: ${planningDifference(notesEdited, notesReopened)}`);
   const input = await openForeign(new Uint8Array(readFileSync(new URL('./fixtures/ifc-arity-oude-writer-merged.ifc', import.meta.url))));
   const untouched = await tryMerge(cloneDomain(input), input.ifcSource!);
   assert(untouched.ok, 'zonder bewerking gaan de gecontroleerde bronbytes terug');

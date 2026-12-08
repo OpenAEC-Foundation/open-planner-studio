@@ -699,6 +699,11 @@ relatie (sinds #1641 vreemd, dus bytegelijk mee) en schrijft de writer voor die 
 (`holdsOnlyEmptyValues`). Wist de planner later de waarde, dan valt de pset weg: dat leest gelijk (leeg = afwezig). Controle (c) slaat lege leden
 en psets met alleen lege leden over in de boom (`withValue`, `onlyEmptyValues` in `ownGroups.ts`); ze blijven wel lid van
 hun groep, zodat de andere toets (a′) een waarde die de planner invult als bijwerking ziet. De indeling verandert niet.
+Wat `carryEmptyOwnValues` droeg, toetst de uitvoercontrole op de uiteindelijke bytes (`carriedEmptyProblem` in
+`checkedBytes`): elke gedragen regel (lid, pset, relatie, met hun `#id`, GlobalId en eigenaren) staat er precies zo in als
+gepland; een uitvoer zonder die regels of met een ander GlobalId weigert met `uitvoer-controle`. Stap 6 hangt een vreemd
+lid op zijn plaats in de bronvolgorde (`inSourceOrder`: direct na het eigen lid dat er in de bron voor stond), niet
+achteraan; zo schrijft een eigen pset met een vreemd lid vóór of tussen de eigen leden bytegelijk.
 Proef: `check-ifc-foreign-lege-eigen-waarden.ts` (24 vormen; openen, opslaan, heropenen met de vlag aan en uit; de
 routes naam → waarde → wissen in de opslagworker). Grens: een eigen bestand met zo'n waarde krijgt bij openen geen
 bewijs voor de bewezen route (`nativeRenameIndex` kent alleen de precieze writervorm); de eerste opslag gaat bewaakt,

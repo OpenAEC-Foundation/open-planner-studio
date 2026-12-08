@@ -704,12 +704,12 @@ async function savedOutput(store: Store): Promise<Uint8Array> {
   catch (error) { throw new Error(`de merge weigerde: ${refusal(error)}`); }
 }
 
-interface ConversionCase { readonly name: string; readonly bytes: () => Uint8Array | Promise<Uint8Array>; readonly conversion: boolean }
+interface ConversionCase { readonly name: string; readonly bytes: () => Uint8Array | Promise<Uint8Array>; readonly conversion: boolean; readonly emptyNotes?: true }
 const CONVERSION_CASES: readonly ConversionCase[] = [
   { name: '2913 villa 0.1 met een tweede IfcApplication', conversion: true,
     bytes: () => enc.encode(withLine(read(VILLA), id => `#${id}=IFCAPPLICATION(#4,'2026','Revit','REVIT');`)) },
   { name: '2914 r7sol met TimeModel MINUTES-0, zonder de lege notitielijst', conversion: true, bytes: () => enc.encode(withoutEmptyNotes(r7Old())) },
-  { name: '2914 r7sol met TimeModel MINUTES-0 en de lege notitielijst', conversion: true, bytes: () => enc.encode(r7Old()) },
+  { name: '2914 r7sol met TimeModel MINUTES-0 en de lege notitielijst', conversion: true, emptyNotes: true, bytes: () => enc.encode(r7Old()) },
   { name: '2905 bonsai-4d met vroege datums: opent al in de modus, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(withBonsaiEarlyDates(read(BONSAI))) },
   { name: '2905 bonsai-4d zoals in de repo: geen vastgelegde rekendatums, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(read(BONSAI)) },
   { name: 'kaal 0.1-bestand', conversion: true, bytes: () => enc.encode(read(VILLA)) },
@@ -717,14 +717,23 @@ const CONVERSION_CASES: readonly ConversionCase[] = [
   { name: 'oud bestand met het XER-bronarchief, herberekend opgeslagen', conversion: true, bytes: xerArchiveWithoutTimeModel },
 ];
 
-for (const { name, bytes, conversion } of CONVERSION_CASES) {
+for (const { name, bytes, conversion, emptyNotes } of CONVERSION_CASES) {
   await check(`omzetting ongedaan, ${name}: Ctrl+Z direct na openen en Ctrl+S schrijft een bestand dat zo terugkomt`, async () => {
-    const { store } = await openInStore(await bytes(), 'bron.ifc');
+    const source = await bytes();
+    const { store } = await openInStore(source, 'bron.ifc');
     const steps = store.getState().historyEvents.filter(e => e.label === 'Omzetting naar minuten');
     assert.equal(steps.length, conversion ? 1 : 0, 'de omzettingsstap');
     store.getState().undo();
     const s = store.getState();
-    const { store: reopened } = await openInStore(await savedOutput(store), 'bron.ifc');
+    const written = await savedOutput(store);
+    if (emptyNotes) {
+      const before = dec.decode(source).split('\n'), after = dec.decode(written).split('\n');
+      const at = (lines: readonly string[], id: number) => lines.find(line => line.startsWith(`#${id}=`));
+      for (const id of [9110, 9111, 9112]) assert.equal(at(after, id), at(before, id), `#${id} bytegelijk`);
+      assert.equal(after.filter(line => line.includes("'OPS_TaskNotes'")).length, 1, 'precies één OPS_TaskNotes');
+      assert.equal(after.filter(line => line.includes('IFCRELDEFINESBYPROPERTIES') && line.endsWith(',#9111);')).length, 1, 'precies één relatie naar de pset');
+    }
+    const { store: reopened } = await openInStore(written, 'bron.ifc');
     const r = reopened.getState();
     assert.equal(r.datesAsRecorded, s.datesAsRecorded, 'heropend in dezelfde modus');
     assert.equal(r.minuteModelPending, false, 'heropend zonder open omzetting');
@@ -858,7 +867,7 @@ await check('een bestand in de modus met een kringverwijzing: heropenen herstelt
 
 for (const label of ['MINUTES-0', 'MINUTES-9']) {
   await check(`een eigen bestand met TimeModel ${label}: een naamswijziging schrijft MINUTES-1 en komt zo terug`, async () => {
-    const text = withoutEmptyNotes(read(R7)).replace("IFCLABEL('MINUTES-1')", `IFCLABEL('${label}')`);
+    const text = read(R7).replace("IFCLABEL('MINUTES-1')", `IFCLABEL('${label}')`);
     const { store } = await openInStore(enc.encode(text), 'bron.ifc');
     const task = store.getState().tasks.find(t => !t.childIds.length)!;
     store.getState().updateTask(task.id, { name: `${task.name} (hernoemd)` });

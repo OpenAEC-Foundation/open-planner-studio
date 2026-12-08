@@ -251,7 +251,8 @@ async function main(): Promise<void> {
       const out = lines(o.bytes);
       ok(`${clock.mode} buiten de groepen: ${file}, ${kind}: lege notitielijst, pset en relatie bytegelijk en één keer`,
         [9100, 9110, 9111, 9112].every(id => at(out, id) === at(source, id))
-          && out.filter(line => line.includes("'OPS_TaskNotes'")).length === 1);
+          && out.filter(line => line.includes("'OPS_TaskNotes'")).length === 1
+          && out.filter(line => line.startsWith('#') && line.endsWith(',#9111);')).length === 1);
     }
   }
   {
@@ -941,22 +942,25 @@ async function main(): Promise<void> {
     assert(n === 1, `pset ${pset} niet gevonden`);
     return bytesOf(withLines(text, ["#95000=IFCPROPERTYSINGLEVALUE('VendorNote',$,IFCTEXT('van een ander programma'),$);"]));
   }
-  // Het vreemde lid niet achteraan: de merge hangt het achteraan (`mergeWriter.ts`, stap 6), dus de pset leest anders dan
-  // de bron. Dit legt vast wat er gebeurt.
   {
     const cases: [string, Uint8Array, string, Edit, Expect][] = [
-      ['OPS_Baselines', withForeignMemberInMiddle(eigen, PSET.Baselines), PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), 'weigert'],
+      ['OPS_Baselines', withForeignMemberInMiddle(eigen, PSET.Baselines), PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), 'schrijft'],
       ['OPS_TaskTypes', withForeignMemberInMiddle(seq, PSET.TaskTypes), PSET.TaskTypes, se(s => {
         const t = s.tasks.find((t: any) => t.customTaskTypeId === 'type-7c'); s.updateTask(t.id, { taskType: 'CONSTRUCTION', customTaskTypeId: undefined });
-      }), 'weigert'],
-      ['OPS_StructureMeta', withForeignMemberInMiddle(cat, PSET.StructureMeta), PSET.StructureMeta, se(s => { for (const c of [...s.activityCodeTypes]) s.removeActivityCodeType(c.id); }), 'weigert'],
+      }), 'schrijft'],
+      ['OPS_StructureMeta', withForeignMemberInMiddle(cat, PSET.StructureMeta), PSET.StructureMeta, se(s => { for (const c of [...s.activityCodeTypes]) s.removeActivityCodeType(c.id); }), 'schrijft'],
     ];
     for (const [name, bytes, pset, lastGone, expect] of cases) {
       await sameWithoutEdit(`vreemd lid in het midden van ${name}`, bytes);
-      for (const [what, edit, want] of [['projectbeschrijving', beschrijving, 'weigert'], ['het laatste eigen lid weg', lastGone, expect]] as const) {
+      const members = (all: string) => { const line = all.split('\n').find(l => l.includes(`'${pset}',$,(`)); return line?.slice(line.indexOf(`'${pset}'`)); };
+      const sourceMembers = members(latin1(bytes));
+      for (const [what, edit, want] of [['projectbeschrijving', beschrijving, 'schrijft'], ['het laatste eigen lid weg', lastGone, expect]] as const) {
         const { o } = await one(`vreemd lid in het midden van ${name}: ${what}`, bytes, edit, want);
         if (o.ok) ok(`vreemd lid in het midden van ${name}: ${what}: het vreemde lid blijft staan`, foreignMemberKept(latin1(o.bytes), pset));
-        else console.log(`MIDDEN ${name}: ${what}: ${o.kinds.join(',')}: ${o.detail.slice(0, 200)}`);
+        if (o.ok && what === 'projectbeschrijving') {
+          ok(`vreemd lid in het midden van ${name}: projectbeschrijving: de leden van de pset bytegelijk, het lid op zijn plek`,
+            sourceMembers?.includes('#95000') === true && members(latin1(o.bytes)) === sourceMembers);
+        }
       }
     }
   }
