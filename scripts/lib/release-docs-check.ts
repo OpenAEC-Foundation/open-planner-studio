@@ -1,12 +1,21 @@
 export const REPAIR_SKILL = ".claude/skills/browsertests-repareren/SKILL.md";
 
-const repairStopPassages = [
+const repairStopParagraphs = new Set([
   [
     "**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan",
     "door tot uiterlijk **14:00**. Controleer de tijd vóór elke rerun, delegatie, merge en dispatch. Om 14:00 stop je: volg",
     "*Stoppen om 14:00*. Het issue blijft dan open en de release wacht erop; de release zelf heeft geen eindtijd",
     "(besluit Ethan, 2026-11-09). De weekendstop (zaterdag 23:00 tot maandag 01:00) en zondag blijven gelden.",
-  ],
+  ].join(" "),
+  [
+    "Kom je er niet uit (een BLOKKEERT van de review, of een rode CI die je niet zelf kunt herstellen), zet dan als laatste",
+    "opmerking in het issue een tekst die begint met `REPARATIE GEBLOKKEERD`, gevolgd door de reden. De release leest",
+    "daaraan dat ze niet langer hoeft te wachten (zie *Eerst: browsertests* in de release-skill). Een gewone stand bij het",
+    "stoppen om 14:00 begint daar niet mee.",
+  ].join(" "),
+]);
+
+const repairStopPassages = [
   [
     "- Registreer de PR bij T3 en noem hem in het issue.",
     "- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch, vóór je de PR als klaar markeert. Elke",
@@ -30,12 +39,6 @@ const repairStopPassages = [
     "release wacht zolang op het issue.",
     "",
     "## Blokkade melden",
-  ],
-  [
-    "Kom je er niet uit (een BLOKKEERT van de review, of een rode CI die je niet zelf kunt herstellen), zet dan als laatste",
-    "opmerking in het issue een tekst die begint met `REPARATIE GEBLOKKEERD`, gevolgd door de reden. De release leest",
-    "daaraan dat ze niet langer hoeft te wachten (zie *Eerst: browsertests* in de release-skill). Een gewone stand bij het",
-    "stoppen om 14:00 begint daar niet mee.",
   ],
   [
     "- **Avondrun, 22:00.** Start `gh workflow run ci.yml --ref main`, volgt de run en leest de browsercontrole. Rood:",
@@ -92,6 +95,16 @@ function blankOrEdge(line: string | undefined): boolean {
 
 function approvedRepairStopLines(lines: string[]): Set<number> {
   const approved = new Set<number>();
+  lines.forEach((line, start) => {
+    if (blankOrEdge(line) || !blankOrEdge(lines[start - 1])) return;
+    let end = start + 1;
+    while (!blankOrEdge(lines[end])) end++;
+    const paragraph = lines.slice(start, end);
+    if (!repairStopParagraphs.has(paragraph.join(" "))) return;
+    paragraph.forEach((part, offset) => {
+      if (staleReleaseEnd.test(part)) approved.add(start + offset);
+    });
+  });
   for (const passage of repairStopPassages) {
     lines.forEach((_, start) => {
       if (blankOrEdge(lines[start - 1]) && blankOrEdge(lines[start + passage.length])

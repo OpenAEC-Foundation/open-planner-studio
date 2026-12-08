@@ -37,7 +37,20 @@ function withRepairPassageClaim(startText: string, placement: 'before' | 'after'
   return [REPAIR_SKILL, lines.join(eol), trigger + (before ? 2 : 1)];
 }
 
+const wrappedTiming = repair.replace('Lukt dat niet, ga dan\ndoor tot uiterlijk', 'Lukt dat niet,\nga dan door tot uiterlijk');
+const wrappedBlockage = repair.replace('stand bij het\nstoppen om 14:00', 'stand\nbij het stoppen om 14:00');
+if (wrappedTiming === repair || wrappedBlockage === repair) throw new Error('Bestaande tekst voor de regelomslagtest ontbreekt');
+const wrappedTimingWithClaim = wrappedTiming.replace(
+  'en zondag blijven gelden.\n\n', 'en zondag blijven gelden.\nDe maandagrelease stopt dan ook, ook als het werk nog loopt.\n\n',
+);
+if (wrappedTimingWithClaim === wrappedTiming) throw new Error('Bestaande tekst voor de toegevoegde releasestop ontbreekt');
+const timingStopLine = wrappedTiming.split('\n').findIndex(line => line.includes('door tot uiterlijk **14:00**')) + 1;
+if (!timingStopLine) throw new Error('Stoptijd in de reparatieparagraaf ontbreekt');
+
 const cases: Array<[string, string, number | undefined]> = [
+  [REPAIR_SKILL, wrappedTiming, undefined],
+  [REPAIR_SKILL, wrappedBlockage.replaceAll('\n', '\r\n'), undefined],
+  [REPAIR_SKILL, wrappedTimingWithClaim, timingStopLine],
   [release, '# Release\nStop om 14:00.', 2],
   [release, '# Release\nStel de deadline vast.', 2],
   [release, 'De release heeft geen deadline.', undefined],
