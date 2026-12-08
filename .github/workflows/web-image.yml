@@ -218,18 +218,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Point latest at this version if it is the newest release
+      - name: Point latest at the newest release that has an image
         run: |
           set -euo pipefail
           newest="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
-          if [ "$newest" != "$TAG" ]; then
-            echo "The newest release is $newest, so latest stays where it is." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION"
+          if docker buildx imagetools inspect "$IMAGE:${newest#v}" > /dev/null 2>&1; then
+            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:${newest#v}"
+            echo "\`$IMAGE:latest\` points at \`${newest#v}\`, the newest release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The newest release $newest has no image yet; its own run moves latest." >> "$GITHUB_STEP_SUMMARY"
+          fi
           docker logout ghcr.io
-          echo "\`$IMAGE:latest\` now points at \`$VERSION\`." >> "$GITHUB_STEP_SUMMARY"
       - name: Anyone can pull the image without logging in
         run: |
           repository="${IMAGE#ghcr.io/}"
@@ -240,6 +240,10 @@ jobs:
             "https://ghcr.io/v2/${repository}/manifests/${VERSION}" || true)"
           if [ "$status" = 200 ]; then
             echo "Anonymous pull of \`$IMAGE:$VERSION\` works." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$token" ] || ! [[ "$status" =~ ^(401|403|404)$ ]]; then
+            message="Could not check anonymous pull of $IMAGE:$VERSION (token: $([ -n "$token" ] && echo yes || echo no), HTTP $status); package visibility unknown."
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
           else
             message="Anonymous pull of $IMAGE:$VERSION fails (HTTP $status): the package is not public yet. An organization owner sets it once: Package settings, Change visibility, Public (docs/self-hosting.md)."
             echo "::warning::$message"

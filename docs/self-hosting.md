@@ -106,7 +106,7 @@ Docker keeps that output on the host with the default `json-file` log driver, wi
 until the container is removed. Choose what you keep:
 
 ```bash
-docker run -d -p 8080:8080 --log-opt max-size=10m --log-opt max-file=3 \
+docker run -d -p 8080:8080 --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
   ghcr.io/openaec-foundation/open-planner-studio:latest
 
 docker run -d -p 8080:8080 --log-driver none \
@@ -180,8 +180,8 @@ for the root and for `/planner/`, with a read-only container without capabilitie
 release (`workflow_run` on *Build and Release*, or a manually published release) it builds the image
 from the release tag, runs the HTTP smoke test, and pushes `linux/amd64` and `linux/arm64` to
 GHCR with the version tag. A separate job, one at a time across releases, then points `latest` at
-that version if it is still the newest release when the job runs, so an older run finishing late
-cannot move `latest` back. A failure there leaves the release itself untouched.
+the newest release whose image is in GHCR, whichever release started the run, so an older run
+finishing late cannot move `latest` back. A failure there leaves the release itself untouched.
 
 **Once, after the first push:** GHCR creates a new package as private, so `docker pull` without a
 login fails until an organization owner opens the package on GitHub (*Packages* →
