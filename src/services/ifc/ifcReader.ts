@@ -235,7 +235,6 @@ export function readIFC(
   const taskEntities: StepEntity[] = [];
   const nestEntities: StepEntity[] = [];
   const sequenceEntities: StepEntity[] = [];
-  const controlEntities: StepEntity[] = [];
   for (const entity of entities) {
     const type = entity.type;
     if (IFC_BUILDING_MODEL_TYPES.has(type)) throw buildingModel();
@@ -243,7 +242,6 @@ export function readIFC(
     if (type === 'IFCTASK') taskEntities.push(entity);
     else if (type === 'IFCRELNESTS') nestEntities.push(entity);
     else if (type === 'IFCRELSEQUENCE') sequenceEntities.push(entity);
-    else if (type === 'IFCRELASSIGNSTOCONTROL') controlEntities.push(entity);
   }
   const decoded = !literal && source.includes('\\') ? decodeEntityStrings(entities) : new Map<StepEntity, readonly string[]>();
   const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false
@@ -288,7 +286,7 @@ export function readIFC(
   const stepLog: StepLog | undefined = options.stepIdsOut ? {} : undefined;
 
   const nesting = extractNesting(nestEntities, taskById, taskStepIdMap, options, repairPlanning);
-  if (!writtenByOps(content)) orderTasksByNests(tasks, entities, nestEntities, controlEntities, entityMap, taskById, taskStepIdMap);
+  if (!writtenByOps(content)) orderTasksByNests(tasks, entities, nestEntities, entityMap, taskById, taskStepIdMap);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
   extractResourceMeta(entities, entityMap, resources, resourceStepIdMap, resourceGuidMap);
   extractCrewNesting(nestEntities, resources, resourceStepIdMap);
@@ -3670,13 +3668,14 @@ function settingsCarryProjectData(entities: StepEntity[], entityMap: Map<string,
 }
 
 function orderTasksByNests(
-  tasks: Task[], entities: readonly StepEntity[], nestEntities: readonly StepEntity[], controlEntities: readonly StepEntity[],
+  tasks: Task[], entities: readonly StepEntity[], nestEntities: readonly StepEntity[],
   entityMap: ReadonlyMap<string, StepEntity>, taskById: ReadonlyMap<string, Task>, taskStepIdMap: ReadonlyMap<string, string>,
 ): void {
-  if (tasks.length < 2 || controlEntities.length === 0) return;
+  if (tasks.length < 2) return;
   const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args))?.id;
   if (schedule === undefined) return;
-  const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule && ownOriginSchedule(rel, entityMap));
+  const own = entities.filter(rel => rel.type === 'IFCRELASSIGNSTOCONTROL' && parseRef(rel.args[6] || '') === schedule
+    && ownOriginSchedule(rel, entityMap));
   if (own.length !== 1) return;
   const list = own[0].args[4] || '';
   if (refsFollowKeys(list, taskStepIdMap.keys())) return;
