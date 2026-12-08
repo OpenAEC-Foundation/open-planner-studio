@@ -54,8 +54,8 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  OPS_JSON_PROPS, PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
-  readRegisterPset, registerPsetOwner, xerArchiveChunkName,
+  OPS_JSON_PROPS, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset,
+  isXerArchiveChunkName, readRegisterPset, registerPsetOwner, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
 import {
@@ -248,9 +248,8 @@ export function readIFC(
     else if (type === 'IFCRELSEQUENCE') sequenceEntities.push(entity);
     else if (type === 'IFCPROJECT') projects.push(entity);
   }
-  const chosenProject = options.projectStepId === undefined ? undefined : entityMap.get(options.projectStepId);
-  projectChoices.set(entities, projectChoiceOf(projects,
-    chosenProject?.type === 'IFCPROJECT' ? chosenProject : chooseReadProject(entities, entityMap, projects)));
+  const chosenProject = options.projectStepId === undefined ? undefined : projects.find(p => sameStepId(p.id, options.projectStepId!));
+  projectChoices.set(entities, projectChoiceOf(projects, chosenProject ?? chooseReadProject(entities, entityMap, projects)));
   const decoded = !literal && source.includes('\\') ? decodeEntityStrings(entities) : new Map<StepEntity, readonly string[]>();
   const ifcTextReadings = (listsTextReadings(textCoding) || boundaryRepaired) && options.textReadings !== false
     ? stepTextReadings(source, content, !boundaryRepaired && holdsOneValidDataSection(grammar)) : [];
@@ -2653,27 +2652,24 @@ function ownProjectEntity(entities: StepEntity[]): StepEntity | undefined {
   let choice = projectChoices.get(entities);
   if (!choice) {
     const projects = entities.filter(entity => entity.type === 'IFCPROJECT');
-    choice = projectChoiceOf(projects, chooseReadProject(entities, new Map(entities.map(entity => [entity.id, entity])), projects));
+    choice = projectChoiceOf(projects, chooseReadProject(entities, projects.length < 2 ? new Map() : new Map(entities.map(entity => [entity.id, entity])), projects));
     projectChoices.set(entities, choice);
   }
   return choice.own;
 }
 
 function otherProjectSets(entities: StepEntity[], entityMap: Map<string, StepEntity>): ReadonlySet<string> {
-  const own = ownProjectEntity(entities)?.id;
+  ownProjectEntity(entities);
   const others = projectChoices.get(entities)!.others;
   if (others.size === 0) return NO_IDS;
   let sets = otherProjectSetIndex.get(entities);
   if (sets) return sets;
   const index = propertySets(entities, entityMap);
-  const onOther = new Set<string>(), onOwn = new Set<string>();
+  const onOther = new Set<string>(), elsewhere = new Set<string>();
   for (const { pset, objectRefs } of [...index.all, ...index.wrapped]) {
-    for (const ref of objectRefs) {
-      if (ref === own) onOwn.add(pset.id);
-      else if (others.has(ref)) onOther.add(pset.id);
-    }
+    for (const ref of objectRefs) (others.has(ref) ? onOther : elsewhere).add(pset.id);
   }
-  sets = new Set([...onOther].filter(id => !onOwn.has(id)));
+  sets = new Set([...onOther].filter(id => !elsewhere.has(id)));
   otherProjectSetIndex.set(entities, sets);
   return sets;
 }
@@ -2703,13 +2699,34 @@ function chooseReadProject(entities: StepEntity[], entityMap: Map<string, StepEn
   };
   const head = plan ?? schedule;
   const planOwner = head ? ownerOf(head) : undefined;
-  const refersTo = (rel: StepEntity, id: string) => rel.args.some((arg, k) => k > 1 && !arg.trimStart().startsWith("'") && parseRefs(arg).includes(id));
-  return chooseOwnProject(projects, {
-    declaresPlanning: p => entities.some(e => e.type === 'IFCRELDECLARES' && parseRef(e.args[4] ?? '') === p.id
-      && parseRefs(e.args[5] ?? '').some(id => planning.has(id))),
-    writtenWithPlanning: p => planOwner !== undefined && (ownerOf(p) === planOwner
-      || entities.some(e => e.type.startsWith('IFCREL') && ownerOf(e) === planOwner && refersTo(e, p.id))),
-  });
+  const byId = new Map(projects.map(p => [p.id, p]));
+  const declaresPlanning = new Set<StepEntity>(), planningRelations = new Set<StepEntity>();
+  const ownTemplate = (id: string) => {
+    const t = entityMap.get(id);
+    return t?.type === 'IFCPROPERTYSETTEMPLATE' && OWN_TEMPLATE_NAMES.includes(stripQuotes(t.args[2] ?? ''));
+  };
+  for (const e of entities) {
+    if (e.type === 'IFCRELDECLARES') {
+      const p = byId.get(parseRef(e.args[4] ?? '') ?? '');
+      if (!p) continue;
+      const declared = parseRefs(e.args[5] ?? '');
+      if (declared.some(id => planning.has(id))) declaresPlanning.add(p);
+      if (planOwner !== undefined && ownerOf(e) === planOwner && declared.some(ownTemplate)) planningRelations.add(p);
+    } else if (e.type === 'IFCRELDEFINESBYPROPERTIES' && planOwner !== undefined && ownerOf(e) === planOwner) {
+      const pset = entityMap.get(parseRef(e.args[5] ?? '') ?? '');
+      if (pset?.type !== 'IFCPROPERTYSET' || PSET_OWNER_KIND_BY_NAME.get(stripQuotes(pset.args[2] ?? '')) !== 'project') continue;
+      for (const id of parseRefs(e.args[4] ?? '')) {
+        const p = byId.get(id);
+        if (p) planningRelations.add(p);
+      }
+    }
+  }
+  const withPlanningHistory = new Set(planOwner === undefined ? [] : projects.filter(p => ownerOf(p) === planOwner));
+  return chooseOwnProject(projects, { declaresPlanning, withPlanningHistory, planningRelations }).project;
+}
+
+function sameStepId(a: string, b: string): boolean {
+  return /^\d+$/.test(a) && /^\d+$/.test(b) && Number(a) === Number(b);
 }
 
 const registerPsetIndex = new WeakMap<StepEntity[], Map<string, readonly StepEntity[]>>();

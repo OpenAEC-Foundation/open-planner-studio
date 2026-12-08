@@ -4,14 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'latin1');
-const g = (tag: string) => `${tag}${'0'.repeat(22)}`.slice(0, 22);
-const before = (t: string, prefix: string, lines: readonly string[]) => {
+export const g = (tag: string) => `${tag}${'0'.repeat(22)}`.slice(0, 22);
+export const before = (t: string, prefix: string, lines: readonly string[]) => {
   const at = t.indexOf(`\n${prefix}`);
   if (at < 0) throw new Error(`regel ontbreekt: ${prefix}`);
   return `${t.slice(0, at + 1)}${lines.join('\n')}\n${t.slice(at + 1)}`;
 };
-const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
-const replace = (t: string, from: string, to: string) => {
+export const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
+export const replace = (t: string, from: string, to: string) => {
   if (!t.includes(from)) throw new Error(`regel ontbreekt: ${from}`);
   return t.replace(from, to);
 };
@@ -90,6 +90,20 @@ const modelHistorie = [
   '#90202=IFCOWNERHISTORY(#3,#90201,.READWRITE.,.ADDED.,1767268800,#3,#90201,1767268800);',
 ];
 const model = read('tests/fixtures/ifc-foreign/model-ifc4x3.ifc');
+const losseVreemdePset = [
+  `#90401=IFCPROJECT('${g('0P90401')}',$,'Vreemde titel',$,$,$,$,$,$);`,
+  "#90402=IFCPROPERTYSINGLEVALUE('Kleur',$,IFCLABEL('rood'),$);",
+  `#90403=IFCPROPERTYSET('${g('0S90403')}',#6,'Pset_Vreemd',$,(#90402));`,
+  `#90404=IFCRELDEFINESBYPROPERTIES('${g('0R90404')}',#6,$,$,(#90401),#90403);`,
+];
+
+const vreemdeInstellingenOnderWerkplan = [
+  `#90801=IFCPROJECT('${g('0P90801')}',$,'Andere titel',$,$,$,$,$,$);`,
+  "#90802=IFCPROPERTYSINGLEVALUE('wbsAutoNumber',$,IFCBOOLEAN(.F.),$);",
+  `#90803=IFCPROPERTYSET('${g('0S90803')}',#6,'OPS_ProjectSettings',$,(#90802));`,
+  `#90804=IFCRELDEFINESBYPROPERTIES('${g('0R90804')}',#6,$,$,(#90801),#90803);`,
+];
+const andereHistorie = (t: string) => replace(t, "#13=IFCPROJECT('0itlf59ONz3KgP0hzKFUFj',#6,", "#13=IFCPROJECT('0itlf59ONz3KgP0hzKFUFj',#90030,");
 
 export const VREEMD_PROJECT_VORMEN: readonly VreemdProjectVorm[] = [
   zuidasVorm('vreemd project vóór het eigen (knownbug 2920)', before(ZUIDAS_ZONDER_DATUMS, '#13=', eersteVreemd), eersteVreemd,
@@ -104,9 +118,16 @@ export const VREEMD_PROJECT_VORMEN: readonly VreemdProjectVorm[] = [
     [...eersteVreemd, ...tweedeVreemd, ...vreemdVeldOpEigenTaak],
     { 90108: 'V', 90121: 'V', 90131: 'V', 90132: 'P', 90133: 'P', 13: 'P', 52: 'P' }),
   zuidasVorm('eigen project met een andere owner history dan het werkplan, vreemd project ervóór',
-    before(replace(ZUIDAS_ZONDER_DATUMS, "#13=IFCPROJECT('0itlf59ONz3KgP0hzKFUFj',#6,", "#13=IFCPROJECT('0itlf59ONz3KgP0hzKFUFj',#90030,"),
-      '#13=', [losseHistorie, ...eersteVreemd]),
+    before(andereHistorie(ZUIDAS_ZONDER_DATUMS), '#13=', [losseHistorie, ...eersteVreemd]),
     eersteVreemd, { 90001: 'V', 90005: 'V', 13: 'C', 559: 'P' }),
+  zuidasVorm('vreemd project vóór het eigen met een losse pset onder de owner history van het werkplan',
+    before(ZUIDAS_ZONDER_DATUMS, '#13=', losseVreemdePset), losseVreemdePset, { 90401: 'V', 13: 'P', 559: 'P' }),
+  zuidasVorm('eigen project met een andere owner history, vreemd project ervóór met een losse pset onder de owner history van het werkplan',
+    before(andereHistorie(ZUIDAS_ZONDER_DATUMS), '#13=', [losseHistorie, ...losseVreemdePset]), [losseHistorie, ...losseVreemdePset],
+    { 90401: 'V', 559: 'P' }),
+  zuidasVorm('vreemd project ervóór met eigen projectinstellingen onder de owner history van het werkplan',
+    before(ZUIDAS_ZONDER_DATUMS, '#13=', vreemdeInstellingenOnderWerkplan), vreemdeInstellingenOnderWerkplan,
+    { 90801: 'V', 13: 'P', 559: 'P' }),
   {
     label: 'Bonsai-planning: het project dat het werkplan verklaart, een ander model ervóór',
     src: before(bonsai, '#6=', [...modelHistorie, ...vreemdProject(90211, 'Ander model', '#90202')]),
@@ -119,4 +140,18 @@ export const VREEMD_PROJECT_VORMEN: readonly VreemdProjectVorm[] = [
     eigen: 6, vreemd: ["#90301=IFCPROJECT('0Tweede0model000000000',#5,'Tweede model',$,$,$,$,$,$);"],
     klassen: { 90301: 'V', 6: 'V' }, naam: 'Model', vlagUit: false,
   },
+];
+
+export const VOORLOOPNULLEN = atEnd(ZUIDAS_ZONDER_DATUMS.replace(/#13(?=[=,)])/g, '#0013'),
+  ["#90731=IFCPOSTALADDRESS($,$,$,$,('Straat 1'),$,'Amsterdam',$,'1000AA','NL');"]);
+export const TWEEDE_DATASECTIE = ZUIDAS_ZONDER_DATUMS.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, [
+  'ENDSEC;', 'DATA;', `#90741=IFCPROJECT('${g('0P90741')}',$,'Tweede sectie',$,$,$,$,$,$);`,
+  `#90742=IFCRELDECLARES('${g('0D90742')}',$,$,$,#90741,(#46));`, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'));
+export const TWEE_GELIJKE_PROJECTEN = before(ZUIDAS_ZONDER_DATUMS, '#13=',
+  [`#90751=IFCPROJECT('${g('0P90751')}',#6,'Tweede eigen titel',$,$,$,$,$,$);`]);
+
+export const PROJECTKEUZE: readonly { readonly label: string; readonly src: string; readonly eigen: string }[] = [
+  { label: 'project-id met voorloopnullen', src: VOORLOOPNULLEN, eigen: '13' },
+  { label: 'tweede datasectie met een project dat het werkplan verklaart', src: TWEEDE_DATASECTIE, eigen: '13' },
+  { label: 'twee projecten met de owner history van het werkplan', src: TWEE_GELIJKE_PROJECTEN, eigen: '90751' },
 ];

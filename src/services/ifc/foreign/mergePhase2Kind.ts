@@ -18,6 +18,8 @@ export type MergePhase2Kind =
   | 'vreemd-lid'
   /** De writer schrijft een D-object met een ander entiteittype dan de bron (§4.5: het type komt uit de bron). */
   | 'entiteittype'
+  /** Meer dan één `IfcProject` past even goed bij de planning (`chooseOwnProject`): welk project eigen is, staat niet vast. */
+  | 'meer-projecten'
   /** Auteur of bedrijf veranderde, maar de writer schrijft het project zelf en de eerste owner history die de lezer ziet
    *  is van de bron (C of A, vóór het P-blok). De lezer leest auteur en bedrijf daar terug (§4.4); de wijziging ging dan
    *  verloren (fixronde 1 van #867, BLOKKEERT 1). */

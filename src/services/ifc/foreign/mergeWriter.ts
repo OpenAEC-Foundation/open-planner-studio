@@ -690,6 +690,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
   };
+  if (cls.selection.projectAmbiguous) caseAt('meer-projecten', cls.selection.project, 'meer dan één IfcProject past even goed bij de planning');
   const gone = goneStepIds(source.stepIds, input);
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
@@ -1076,6 +1077,12 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       const want = pinnedOwner === undefined || carriedPinned.has(sid(pset))
         ? sourceProps(index, pset, p => !foreignMember.has(p))
         : ownPsetsOf.get(`${pinnedOwner}|${name}`)?.props;
+      if (pinnedOwner !== undefined && !carriedPinned.has(sid(pset))) {
+        const other = index.refsAt(r, 4).find(x => x >= 0 && x !== cls.selection.project && index.type(x) === 'IFCPROJECT');
+        if (other !== undefined && (!want || !sameProps(want, sourceProps(index, pset, p => !foreignMember.has(p))))) {
+          caseAt('meer-projecten', r, `${label(r)}: de pset ${name} veranderde, maar ${label(other)} deelt haar`);
+        }
+      }
       for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind) && sid(x) !== pinnedOwner)) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
         if (!own || !want || own.rels.some(rel => refList(rel.args[4]).length !== 1) || !sameProps(own.props, want)) {

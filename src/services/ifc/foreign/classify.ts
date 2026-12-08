@@ -29,7 +29,7 @@ import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
-import { chooseOwnProject } from '../ownProject';
+import { chooseOwnProject, type OwnProjectChoice } from '../ownProject';
 
 export type ChunkClass = 'P' | 'C' | 'A' | 'V';
 const CLASS_NAMES: readonly (ChunkClass | undefined)[] = [undefined, 'P', 'C', 'A', 'V'];
@@ -56,6 +56,7 @@ interface PlanningSelection {
   readonly inD: Uint8Array;
   readonly registerPsets: ReadonlyMap<string, number>;
   readonly project: number;
+  readonly projectAmbiguous: boolean;
 }
 
 export interface Classification {
@@ -149,22 +150,31 @@ export function pinnedPsetOwner(index: StepIndex, isP: (i: number) => boolean, p
   return kind === 'project' ? project : kind === 'schedule' ? liveSchedule : -1;
 }
 
-export function ownProjectChunk(index: StepIndex, projects: readonly number[], workPlan: number, liveSchedule: number): number {
+export function ownProjectChunk(index: StepIndex, projects: readonly number[], workPlan: number, liveSchedule: number): OwnProjectChoice<number> {
+  if (projects.length < 2) return chooseOwnProject(projects, undefined);
   const head = workPlan >= 0 ? workPlan : liveSchedule;
   const planOwner = head >= 0 ? index.refAt(head, 1) : -1;
-  const incoming = (p: number, hit: (rel: number, arg: number) => boolean): boolean => {
+  const declaresPlanning = new Set<number>(), withPlanningHistory = new Set<number>(), planningRelations = new Set<number>();
+  const ownTemplate = (x: number) => x >= 0 && index.type(x) === 'IFCPROPERTYSETTEMPLATE' && TEMPLATE_NAMES.has(index.name(x) ?? '');
+  for (const p of projects) {
+    if (planOwner >= 0 && index.refAt(p, 1) === planOwner) withPlanningHistory.add(p);
     for (let k = index.inStart(p); k < index.inEnd(p); k++) {
       const rel = index.inSource(k);
-      if (rel >= 0 && hit(rel, index.inArg(k))) return true;
+      if (rel < 0 || index.inArg(k) !== 4) continue;
+      const type = index.type(rel);
+      if (type === 'IFCRELDECLARES') {
+        const declared = index.refsAt(rel, 5);
+        if (declared.some(x => x >= 0 && (x === workPlan || x === liveSchedule))) declaresPlanning.add(p);
+        if (planOwner >= 0 && index.refAt(rel, 1) === planOwner && declared.some(ownTemplate)) planningRelations.add(p);
+      } else if (type === 'IFCRELDEFINESBYPROPERTIES' && planOwner >= 0 && index.refAt(rel, 1) === planOwner) {
+        const pset = index.refAt(rel, 5);
+        if (pset >= 0 && index.type(pset) === 'IFCPROPERTYSET' && PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '') === 'project') {
+          planningRelations.add(p);
+        }
+      }
     }
-    return false;
-  };
-  return chooseOwnProject(projects, {
-    declaresPlanning: p => incoming(p, (rel, arg) => arg === 4 && index.type(rel) === 'IFCRELDECLARES'
-      && index.refsAt(rel, 5).some(x => x >= 0 && (x === workPlan || x === liveSchedule))),
-    writtenWithPlanning: p => planOwner >= 0 && (index.refAt(p, 1) === planOwner
-      || incoming(p, rel => index.type(rel).startsWith('IFCREL') && index.refAt(rel, 1) === planOwner)),
-  }) ?? -1;
+  }
+  return chooseOwnProject(projects, { declaresPlanning, withPlanningHistory, planningRelations });
 }
 
 /** Is dit werkschema een baseline? Op het slot `PredefinedType` (`workControlSlots`), zoals de lezer. */
@@ -202,8 +212,12 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const calendars: number[] = [];
   const registerCandidates = new Map<string, number[]>();
   const projects: number[] = [];
+  let dataSections = 0;
   for (let i = 0; i < n; i++) {
-    if (!index.isEntity(i)) continue;
+    if (!index.isEntity(i)) {
+      if (index.kind(i) === 'data') dataSections++;
+      continue;
+    }
     const t = index.type(i);
     if (t === 'IFCPROPERTYSET') {
       const name = index.name(i) ?? '';
@@ -212,7 +226,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
         if (list) list.push(i); else registerCandidates.set(name, [i]);
       }
     } else if (t === 'IFCPROJECT') {
-      projects.push(i);
+      if (dataSections === 1) projects.push(i);
     } else if (t === 'IFCWORKSCHEDULE') {
       schedules.push(i);
       if (isBaselineSchedule(index, i)) baseline[i] = 1; else live[i] = 1;
@@ -271,7 +285,8 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const tasks = allTasks.filter(i => !excluded[i]);
   for (const i of tasks) inD[i] = 1;
   const firstLive = schedules.find(s => live[s]) ?? -1;
-  const project = ownProjectChunk(index, projects, workPlan, firstLive);
+  const ownProject = ownProjectChunk(index, projects, workPlan, firstLive);
+  const project = ownProject.project ?? -1;
   const registerPsets = new Map<string, number>();
   for (const [name, candidates] of registerCandidates) {
     const owner = registerPsetOwner(name, { project: () => project, schedule: () => firstLive }) ?? -1;
@@ -341,7 +356,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
       && index.type(pred) === 'IFCTASK' && index.type(succ) === 'IFCTASK') sequences.push(i);
   }
   for (const s of sequences) inD[s] = 1;
-  return { workPlan, liveSchedules, ownBaselines, tasks, resources, calendars, sequences, inD, registerPsets, project };
+  return { workPlan, liveSchedules, ownBaselines, tasks, resources, calendars, sequences, inD, registerPsets, project, projectAmbiguous: ownProject.ambiguous };
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
