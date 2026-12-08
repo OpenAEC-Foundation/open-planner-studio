@@ -366,6 +366,21 @@ else {
     && comparable(routeResult) === comparable(reference.result));
 }
 
+{
+  const nativeIndexOf = Uint8Array.prototype.indexOf;
+  let probes = 0;
+  Uint8Array.prototype.indexOf = function (this: Uint8Array, ...args: Parameters<Uint8Array['indexOf']>) {
+    probes++;
+    return nativeIndexOf.apply(this, args);
+  };
+  const opened = await readIfcBytesDetailed(example.slice(), {}, { createWorker: () => null, deferScan: true }).finally(() => {
+    Uint8Array.prototype.indexOf = nativeIndexOf;
+  });
+  opened.result.pendingIfcSource?.release();
+  check('openen zoekt de tekstcodering in de bytes zonder een stap per veelvoorkomende letter', !!opened.result.pendingIfcSource
+    && probes < 64, `${probes} zoekstappen in ${example.byteLength} bytes`);
+}
+
 setFlagsFromString('--expose-gc');
 const collect = runInNewContext('gc') as () => void;
 const collectedHeap = async () => {
