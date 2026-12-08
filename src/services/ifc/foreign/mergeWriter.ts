@@ -831,8 +831,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         return skip.get(m)?.has(rank) ?? false;
       };
       const after = before.filter(m => !(banned?.has(m)) && !held(m) && !(scheduleRel && notInSchedule.has(m)));
-      const guid = line.args[0]?.trim();
-      const reserved = line.type === PROCESS && task?.kind === 'task' && guid !== undefined ? departures.heldGuids(task.id) : undefined;
+      const guid = task?.kind === 'task' ? line.args[0]?.trim() : undefined;
+      const reserved = guid !== undefined ? departures.heldGuids(task!.id) : undefined;
       const fresh = (taken: boolean) => (taken ? ifcStr(ifcGuid128(`${guid}/${task!.id}/eigen`)) : line.args[0]);
       if (parts && parts.reduce((n, part) => n + part.count, 0) === after.length) {
         const empty = parts.find(part => part.count < 1);

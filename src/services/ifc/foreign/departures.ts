@@ -191,7 +191,7 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
     const foreign = cls.classes[r] !== 1, held = foreign || !hasOwnOrigin(index, r);
     let members: HeldMember[] = [];
     const ownRows: (string | undefined)[] = [];
-    const guid = index.argTokens(r)?.[0]?.trim() ?? '';
+    const guid = guidToken(index, r) ?? '';
     if (!held) own.push({ relation: r, guid: GUID_TOKEN.test(guid) ? guid : ifcStr(ifcGuid128(`${guid}/${task}/eigen`)), rows: ownRows });
     const sourceRows: (SourceRow | undefined)[] | undefined = held && !foreign ? [] : undefined;
     const seeds: (string | undefined)[] = [];
@@ -222,6 +222,12 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
 }
 
 const GUID_TOKEN = /^'[0-9A-Za-z_$]{22}'$/;
+const PLAIN_GUID = /^[\x20-\x26\x28-\x7e]+$/;
+
+function guidToken(index: StepIndex, r: number): string | undefined {
+  const guid = index.globalId(r);
+  return PLAIN_GUID.test(guid) ? `'${guid}'` : index.argTokens(r)?.[0]?.trim();
+}
 
 function withRestored<T>(ctx: Context, task: string, guid: string, members: readonly T[], seeds: readonly (string | undefined)[],
   rowOf: (m: T) => string | undefined, restored: (row: string, seed: string, resource: string) => T): T[] {
@@ -685,7 +691,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
         const guids = new Set<string>();
         for (const r of processRelationsOf(index, chunk)) {
           if (cls.classes[r] === 1 && (hasOwnOrigin(index, r) || !sources.has(o.id))) continue;
-          const guid = index.argTokens(r)?.[0]?.trim();
+          const guid = guidToken(index, r);
           if (guid) guids.add(guid);
         }
         if (guids.size > 0) held.set(o.id, guids);
