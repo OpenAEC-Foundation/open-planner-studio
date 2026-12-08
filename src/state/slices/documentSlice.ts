@@ -1,6 +1,5 @@
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
@@ -36,7 +35,7 @@ import {
 } from '../sessionHistory';
 import {
   applyRecordedDatesOnLoad,
-  applyRestoredRecordedMode,
+  conversionRecordedDates,
   materializeLibraryBoundary,
   prepareLoadedPayload,
   type DocumentActivationMaterialization,
@@ -143,6 +142,13 @@ function cloneXerImportMetadata(
     ...(resources ? { resources: cloneXerResourceMetadata(resources) } : {}),
     ...(metadata ? { metadata } : {}),
   };
+}
+
+function restoredPayload(candidate: RecoveryDocInput): { raw: DocumentPayload; prepared: DocumentPayload } {
+  const raw = payloadFromInput(candidate);
+  const prepared = prepareLoadedPayload(raw, { recompute: true });
+  applyRecordedDatesOnLoad(raw.tasks, prepared, candidate, candidate.datesAsRecorded);
+  return { raw, prepared };
 }
 
 function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryDocInput[] {
@@ -495,14 +501,12 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     let conversion: MinuteModelTransition | null = null;
     for (const candidate of tryOrder) {
       try {
-        const rawPayload = payloadFromInput(candidate);
-        const p = prepareLoadedPayload(rawPayload, { recompute: true });
-        applyRecordedDatesOnLoad(rawPayload.tasks, p, candidate, candidate.datesAsRecorded);
+        const { raw: rawPayload, prepared: p } = restoredPayload(candidate);
         const a = materializeLibraryBoundary({
           payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
         });
         conversion = minuteModelTransition(rawPayload, a.payload,
-          () => captureRecordedDates(rawPayload.tasks, candidate.recordedFields, candidate.recordedTimes));
+          () => conversionRecordedDates(rawPayload.tasks, candidate));
         a.payload = conversion.after;
         active = candidate;
         prepared = conversion.after;
@@ -519,9 +523,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       if (active && d.id === active.id) continue;
       if (skippedIds.includes(d.id)) continue;
       try {
-        const sleeping = payloadFromInput(d);
-        if (d.datesAsRecorded) applyRestoredRecordedMode(sleeping, d);
-        sleepingById.set(d.id, sleeping);
+        sleepingById.set(d.id, d.datesAsRecorded ? restoredPayload(d).prepared : payloadFromInput(d));
       } catch (err) {
         console.error('Recovery: hersteld document kon niet worden voorbereid — overgeslagen:', d.id, err);
         skippedIds.push(d.id);
