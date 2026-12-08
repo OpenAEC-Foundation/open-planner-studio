@@ -426,11 +426,9 @@ for (const { label, edit, expect } of LEGACY_EDITS) {
     edit(opened.store, a);
     const saved = await saveAs(opened);
     uniqueNamesPerSet(saved);
-    for (const flag of FLAGS) {
-      const back = await open(saved, flag);
-      for (const [taskId, values] of Object.entries(expect(a, b))) {
-        assert.deepEqual(fieldsOf(back.store.getState(), taskId), values, `heropend met de flag ${flagName(flag)}: taak ${taskId}`);
-      }
+    const back = await open(saved, true);
+    for (const [taskId, values] of Object.entries(expect(a, b))) {
+      assert.deepEqual(fieldsOf(back.store.getState(), taskId), values, `heropend: taak ${taskId}`);
     }
   });
 }

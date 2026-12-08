@@ -642,9 +642,14 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     "#1572=IFCPROPERTYSETTEMPLATE('21BEfWwU0ulhEEz0WA5oeQ',#6,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#1569,#1570,#1571,#9001));"),
   ["#9001=IFCSIMPLEPROPERTYTEMPLATE('0vreemdVeld00000000000',#6,'VendorVeld',$,.P_SINGLEVALUE.,'IfcLabel',$,$,$,$,$,$);",
     "#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"]));
-  await expectRefusal('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, 'uitvoer-controle', (d) => {
+  await expectRelease('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, (d) => {
     d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1d', name: 'VendorVeld' }];
-  }, /#9001 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  }, [], (out, reread) => {
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het eigen template', /IFCPROPERTYSETTEMPLATE\('21BEfWwU0ulhEEz0WA5oeQ'[^;]*#9001[,)]/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het tweede template', text(out).includes("#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"));
+    ok('vreemd lid in twee gelijknamige templates: het nieuwe veld krijgt een eigen naam naast het vreemde lid', /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: na heropenen is het veld van de planner er', reread.customFieldDefs?.some(f => f.id === 'veld-1d' && f.name === 'VendorVeld') === true);
+  });
 }
 {
   const src = enc.encode(withLines(replaceLine(replaceLine(showcaseApp, '#1588=',

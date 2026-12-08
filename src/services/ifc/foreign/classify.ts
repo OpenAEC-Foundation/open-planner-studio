@@ -20,7 +20,7 @@
 import type { StepIndex } from './stepScanner';
 import { parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading } from '../stepJsonMembers';
-import { ACTIVITY_CODE_ID_SUFFIX, customFieldPropertyNames, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, PROP, parseWrittenNamesRecord, recordedWrittenNames, type WrittenNamesRecord, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
@@ -276,15 +276,33 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
-function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fields: Set<string> } {
+export interface StructureDefinitions {
+  readonly codeTypes: readonly { name: string; codes: string[] }[];
+  readonly fieldDefs: readonly { id?: unknown; name: string }[];
+  readonly fieldsFromTemplates: boolean;
+  readonly writtenNames: WrittenNamesRecord | undefined;
+}
+
+export function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fields: Set<string> } {
+  const { codeTypes, fieldDefs, writtenNames } = structureDefinitions(index);
+  const fields = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs).filter((name): name is string => name !== undefined);
+  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fields) };
+}
+
+export function structureDefinitions(index: StepIndex): StructureDefinitions {
   let codeTypes: { name: string; codes: string[] }[] = [];
-  let fieldNames: string[] = [];
+  let fieldDefs: { id?: unknown; name: string }[] = [];
+  let writtenNames: WrittenNamesRecord | undefined;
   const unreadable = new Set<string>();
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET' || index.name(i) !== PSET.StructureMeta) continue;
     for (const prop of index.refsAt(i, 4)) {
       if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = index.propertyText(prop);
+      if (index.name(prop) === PROP.StructureMeta.propertyNames) {
+        writtenNames = parseWrittenNamesRecord(raw);
+        continue;
+      }
       if (raw === undefined) continue;
       const whole = parsedJson(raw);
       let meta: { activityCodeTypes?: unknown; customFieldDefs?: unknown } = {};
@@ -309,14 +327,14 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
         });
       }
       if (Array.isArray(meta.customFieldDefs)) {
-        fieldNames = meta.customFieldDefs
-          .map((d: unknown) => (d && typeof d === 'object' ? (d as { name?: unknown }).name : undefined))
-          .filter((x): x is string => typeof x === 'string');
+        fieldDefs = meta.customFieldDefs
+          .map((d: unknown) => (d && typeof d === 'object' ? d as { id?: unknown; name?: unknown } : {}))
+          .filter((d): d is { id?: unknown; name: string } => typeof d.name === 'string');
       }
     }
   }
-  const codesFromTemplates = codeTypes.length === 0 && (fieldNames.length === 0 || unreadable.has('activityCodeTypes'));
-  const fieldsFromTemplates = fieldNames.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
+  const codesFromTemplates = codeTypes.length === 0 && (fieldDefs.length === 0 || unreadable.has('activityCodeTypes'));
+  const fieldsFromTemplates = fieldDefs.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
   if (codesFromTemplates || fieldsFromTemplates) {
     for (let i = 0; i < index.count; i++) {
       if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
@@ -325,7 +343,7 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
         if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
         const name = index.name(tmpl) ?? '';
         const templateType = index.templateType(tmpl);
-        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) fieldNames.push(name);
+        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) fieldDefs.push({ name });
         else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE' && codesFromTemplates) {
           const en = index.refAt(tmpl, 7);
           const codes = en >= 0 && index.type(en) === 'IFCPROPERTYENUMERATION' ? index.enumValues(en) ?? [] : [];
@@ -334,7 +352,7 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
       }
     }
   }
-  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(customFieldPropertyNames(fieldNames).filter((name): name is string => name !== undefined)) };
+  return { codeTypes, fieldDefs, fieldsFromTemplates, writtenNames };
 }
 
 /** Stap 1 tot en met 4. */

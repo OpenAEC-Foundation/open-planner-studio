@@ -99,7 +99,7 @@ import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
-import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
+import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson, recordedWrittenNames } from '../ifcPsets';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -107,7 +107,7 @@ import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, 
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { hasOwnOrigin, REGISTER_PSET_NAMES, structureDefinitions, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
@@ -259,6 +259,55 @@ export interface LossCheckInput {
    */
   readonly secondFormsUnchanged?: ReadonlySet<string>;
   readonly sourceSlots?: SourceSlots;
+  readonly writtenFieldNames?: { readonly o0: ReadonlyMap<string, string>; readonly o1: ReadonlyMap<string, string> };
+}
+
+interface FieldIdentities {
+  readonly defOf: ReadonlyMap<number, string>;
+  readonly shadowed: ReadonlySet<number>;
+}
+
+const fieldIdentityCache = new WeakMap<StepIndex, FieldIdentities>();
+
+function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities {
+  const cached = fieldIdentityCache.get(index);
+  if (cached) return cached;
+  const defOf = new Map<number, string>(), shadowed = new Set<number>();
+  const found = { defOf, shadowed };
+  fieldIdentityCache.set(index, found);
+  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index);
+  if (fieldsFromTemplates || fieldDefs.length === 0) return found;
+  const written = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs);
+  const idsOf = new Map<string, string[]>();
+  fieldDefs.forEach((def, i) => {
+    const name = written[i];
+    if (typeof def.id !== 'string' || name === undefined) return;
+    const ids = idsOf.get(name);
+    if (ids) ids.push(def.id); else idsOf.set(name, [def.id]);
+  });
+  const legacy = writtenNames === undefined;
+  for (let i = 0; i < index.count; i++) {
+    if (!index.isEntity(i) || cls.classes[i] !== 1 || index.name(i) !== PSET.CustomFields) continue;
+    const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
+    if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const members = index.refsAt(i, template ? 6 : 4)
+      .filter(m => m >= 0 && cls.classes[m] === 1 && index.type(m) === (template ? 'IFCSIMPLEPROPERTYTEMPLATE' : 'IFCPROPERTYSINGLEVALUE'));
+    const seen = new Map<string, number>();
+    const last = new Map<string, number>();
+    for (const m of members) last.set(index.name(m) ?? '', m);
+    for (const m of members) {
+      const name = index.name(m) ?? '';
+      const ids = idsOf.get(name);
+      if (!ids) continue;
+      if (template) {
+        const k = seen.get(name) ?? 0;
+        seen.set(name, k + 1);
+        if (k < ids.length) defOf.set(m, ids[k]);
+      } else if (last.get(name) === m) defOf.set(m, ids[ids.length - 1]);
+      else if (legacy && ids.length > 1) shadowed.add(m);
+    }
+  }
+  return found;
 }
 
 /** Het domein zoals de lezer het uit de bron leest: dezelfde bytes, dezelfde opties en dezelfde ingang als de bytes-route
@@ -537,6 +586,7 @@ interface Pairing {
   readonly ambiguous: Uint8Array;
   /** P-stuk → de regel die het deelt met een ander P-stuk (fixronde 4, plek 26). */
   readonly shared: ReadonlyMap<number, number>;
+  readonly fieldNames?: ReadonlyMap<string, string>;
 }
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
@@ -550,8 +600,10 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
 function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
-  gone?: (chunk: number) => boolean): Pairing {
+  gone?: (chunk: number) => boolean, side: 'o0' | 'o1' = 'o0'): Pairing {
   const { index, cls, fixed } = input;
+  const fieldNames = input.writtenFieldNames?.[side];
+  const fields = fieldNames ? fieldIdentities(index, cls) : undefined;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
@@ -675,7 +727,8 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
 
   /** Paar de P-stukken in `targets` met de stukken in `outIds`, per type: wat al een paar heeft blijft, dan op naam
    *  (`NAME_SLOT`), dan op inhoud (`CONTENT_PAIR`), dan op positie (niet voor properties en templates). */
-  const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false): void => {
+  const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false,
+    sourceName?: (t: number) => string | undefined): void => {
     const outByType = new Map<string, number[]>();
     for (const id of outIds) {
       const line = out.get(id);
@@ -752,7 +805,8 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
           const srcKey = (t: number) => [0, 4, 5].map(k => key(index.argTokens(t)?.[k], stepText)).join('\u0001');
           take(srcKey, line => [0, 4, 5].map(k => key(line.args[k], outDecode)).join('\u0001'));
         }
-        take(t => key(index.argTokens(t)?.[nameSlot], stepText), line => key(line.args[nameSlot], outDecode));
+        take(t => { const named = sourceName?.(t); return named === undefined ? key(index.argTokens(t)?.[nameSlot], stepText) : keyOf(named); },
+          line => key(line.args[nameSlot], outDecode));
       }
       if (NAME_ONLY.has(type)) continue;
       if (CONTENT_PAIR.has(type)) {
@@ -788,7 +842,13 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         const outIds = k2 >= 0 ? refList(line.args[k2]) : map ? [] : line.args.flatMap(t => refList(t));
         const assignments = line.type === 'IFCPROPERTYSET' && k2 === 4 && index.name(s) === PSET.Assignments;
         const keyOf = assignments && (!exactAssignments(s) || hasBareAssignmentKey(index, s)) ? assignmentKey : undefined;
-        pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7);
+        const fieldSet = fields && fieldNames && index.name(s) === PSET.CustomFields
+          && ((line.type === 'IFCPROPERTYSET' && k2 === 4) || (line.type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6));
+        pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7, fieldSet ? t => {
+          if (fields.shadowed.has(t)) return `\u0001${t}`;
+          const def = fields.defOf.get(t);
+          return def === undefined ? undefined : fieldNames.get(def) ?? `\u0001${t}`;
+        } : undefined);
       }
     }
   };
@@ -821,14 +881,14 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
-  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
+  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, ...(fieldNames ? { fieldNames } : {}) };
 }
 
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact, input.ownGone);
+  const paired = pairOutput(input, lines, exact, input.ownGone, 'o1');
   unstableLists(input, p0, paired);
   return paired;
 }
@@ -1060,6 +1120,12 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const sid = (i: number) => Number(index.id(i));
   const { out, pairs, pairedOut, matched } = p;
   const outDecode = stepText;
+  const fields = p.fieldNames ? fieldIdentities(index, cls) : undefined;
+  const writtenFieldName = (s: number, type: string, k2: number, b: string): boolean => {
+    const def = fields?.defOf.get(s);
+    return def !== undefined && ((type === 'IFCPROPERTYSINGLEVALUE' && k2 === 0) || (type === 'IFCSIMPLEPROPERTYTEMPLATE' && k2 === 2))
+      && b.startsWith("'") && p.fieldNames?.get(def) === outDecode(b);
+  };
   /** Schrijfvelden (smal): alleen de eigen owner history van de writer, zijn applicatie, en het eigen werkplan en live-schema
    *  (een vast id, geen baseline). */
   const ownerLine = ownerOut === undefined ? undefined : out.get(ownerOut);
@@ -1139,7 +1205,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string): boolean => {
-    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const xs = (a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [])
+      .filter(x => !fields?.shadowed.has(index.chunkOf(x.trim().slice(1))));
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     let j = 0;
@@ -1212,7 +1279,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
         : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(at, bt)
-        : same(s, at, bt, DURATION_SLOTS[type]?.includes(k2) === true);
+        : same(s, at, bt, DURATION_SLOTS[type]?.includes(k2) === true) || writtenFieldName(s, type, k2, bt);
       if (!ok) push({ chunk: s, arg: k, source: at, out: bt, outArg: k2 });
     }
     // Een slot dat alleen de nieuwe lay-out heeft, moet leeg zijn (of (b) zet er `$` terug).
@@ -1269,7 +1336,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u]) continue;
+    if (!alive[u] || matched[u] || fields?.shadowed.has(u)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }

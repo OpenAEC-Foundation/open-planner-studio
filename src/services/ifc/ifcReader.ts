@@ -3,7 +3,7 @@ import { isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment,
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, customFieldPropertyNames, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd, parseWrittenNamesRecord, recordedWrittenNames, type WrittenNamesRecord } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -2121,12 +2121,17 @@ function extractStructure(
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
+  let writtenNames: WrittenNamesRecord | undefined;
 
   for (const e of propertySetsNamed(entities, PSET.StructureMeta)) {
     for (const propRef of parseRefs(e.args[4] || '')) {
       const prop = entityMap.get(propRef);
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = parseTypedValue(prop.args[2] || '');
+      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.propertyNames) {
+        writtenNames = parseWrittenNamesRecord(raw);
+        continue;
+      }
       if (typeof raw !== 'string') continue;
       const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
@@ -2171,7 +2176,7 @@ function extractStructure(
   }
 
   const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
-  const fieldNames = customFieldPropertyNames(customFieldDefs.map(d => d.name));
+  const fieldNames = recordedWrittenNames(customFieldDefs, writtenNames?.customFieldDefs);
   const defByName = new Map(customFieldDefs.map((d, i) => [fieldNames[i], d]));
 
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {

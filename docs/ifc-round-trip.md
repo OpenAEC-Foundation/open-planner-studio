@@ -173,16 +173,24 @@ ontbreekt, de JSON is corrupt of beide lijsten zijn leeg), dan leest de lezer de
 `P_ENUMERATEDVALUE`-sjablonen, elk met een nieuwe id. Het veldtype volgt de meeteenheid van het sjabloon, anders
 wordt het `text`.
 
-Een eigen veld schrijft zijn waarde in `OPS_CustomFields` onder zijn naam. IFC eist een eigen naam per property in een
-pset en per sjabloon in een sjabloonset, dus delen twee definities een naam, dan houdt de laatste met die naam de naam
-en krijgt elke eerdere de eerste vrije naam `<naam> (2)`, `<naam> (3)`, … die geen definitie draagt
-(`customFieldPropertyNames` in `ifcPsets.ts`). De lezer leidt dezelfde namen af uit de definities in
-`OPS_StructureMeta` en zoekt elke waarde zo op naar de id van haar definitie; ook de classificatie van de merge
-(`structureNames`, `readAsOwn`) rekent met die namen. Velden met verschillende namen schrijven dezelfde bytes als
-voorheen. Een bestand van een oudere writer met twee definities met dezelfde naam schreef elke waarde onder die ene
-naam; daar is niet te zien bij welke definitie een waarde hoorde, dus de lezer leest het zoals altijd: de waarde komt
-op de laatste definitie met die naam, en van twee waarden blijft de laatste. Proef:
-`check-ifc-eigen-velden-zelfde-naam.ts`.
+Een eigen veld schrijft zijn waarde in `OPS_CustomFields` onder zijn geschreven naam. IFC eist een eigen naam per
+property in een pset en per sjabloon in een sjabloonset, van hoogstens 255 tekens. De regel staat op één plek
+(`distinctPropertyNames` in `ifcPsets.ts`, voor codetypen dezelfde): een definitie houdt haar naam als zij de laatste
+met die naam is en geen bewaard vreemd lid in die set dezelfde naam houdt; elke andere krijgt de eerste vrije naam
+`<naam> (2)`, `<naam> (3)`, … die geen definitie en geen bewaard lid van die set (van welk type ook) draagt, met het
+label ingekort tot de naam binnen 255 tekens past. Een vreemd lid met de naam van een nieuw veld vervalt alleen als het
+eigen lid het op elke plek vervangt (het sjabloon, en de waarde bij elke taak die het veld schrijft); anders krijgt het
+veld een eigen naam en blijft het lid (`customFieldWrittenNames`). Wijkt een geschreven naam af van het label, dan
+schrijft de writer dat als bewijs in `OPS_StructureMeta` (`propertyNames`: per definitie-id de geschreven naam); velden
+met verschillende namen schrijven dezelfde bytes als voorheen. De lezer en de classificatie van de merge
+(`structureNames`) gebruiken een afwijkende naam alleen met dat bewijs; zonder bewijs is de naam het label. Een bestand
+van de writer van main met twee definities met dezelfde naam (zonder bewijs) leest daarom zoals op main: elke waarde
+onder die naam komt op de laatste definitie met die naam, en van twee waarden in één pset blijft de laatste. Een
+opslag met de flag schrijft zo'n bestand met de nieuwe namen; de verliesbewaking paart de sjablonen op hun volgorde
+en de waarden op hun definitie, en laat alleen de waarde vallen die de lezer van main nooit las. De verliesbewaking paart
+elke waarde en elk sjabloon van een eigen veld op de definitie, niet op de naam, zodat bijvoorbeeld een Description bij
+haar veld blijft als de geschreven naam verandert. De uitvoercontrole weigert een set met een dubbele naam die de bron
+niet had. Proef: `check-ifc-structuur-namen.ts`.
 
 Verliesloos en simpel, maar het is **ondoorzichtig voor andere programma's**. Gebruik deze route
 alleen als 1 en 2 niet kunnen, en niet omdat het sneller opschiet.

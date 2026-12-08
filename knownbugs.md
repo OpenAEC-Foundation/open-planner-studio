@@ -8024,6 +8024,11 @@ en noem het in je rapport of PR-tekst.
       de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
       vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B
 
+2922. **Een eigen veld met een unieke naam van meer dan 255 tekens gaat ongekort als `IfcLabel` het bestand in.**
+      `distinctPropertyNames` in `ifcPsets.ts` kort alleen een gemaakte naam (`Naam (2)`) tot 255 tekens; een unieke
+      naam blijft zoals hij is. IFC staat voor een `IfcLabel` hoogstens 255 tekens toe, dus zo'n naam is buiten de norm.
+      Dat geldt ook voor de soortnaam van een activiteitcode. Gezien bij fixronde 1 van #1653. — S
+
 2912. **`mijlpalenreeks.spec.ts:20` hapert op Shift-klik na F2 en Esc.** Stap 115 verwacht na Esc en een Shift-klik op
       `Fundering` de selectie `Fundering` + `Keuring wapening`, maar krijgt soms alleen `Fundering`: het Shift-beginpunt
       ging verloren (zelfde route als 1875). Op `1b795fc2e` rood in browserrun 47736732205 (twee pogingen) en groen in
