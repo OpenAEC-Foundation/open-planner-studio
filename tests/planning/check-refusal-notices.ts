@@ -189,6 +189,7 @@ const REFUSAL_KEYS = [
   'ifcForeignTargetSave',
   // Fixronde 1 van #1019: Opslaan als over een bestand dat in een ander tabblad open staat.
   'ifcForeignTargetOpenInTab',
+  'ifcForeignSourceNotSecured',
   'ifcForeignTargetExport',
   'ifcForeignTargetAutoSave',
 ];
