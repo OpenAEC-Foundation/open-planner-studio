@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readIFC } from '@/services/ifc/ifcReader';
-import { OPS_JSON_PROPS, OWN_VALUE_KINDS, PSET_OWNER_KIND, PSET, type OwnValueKind, type PsetOwnerKind } from '@/services/ifc/ifcPsets';
+import { OPS_JSON_PROPS, OWN_VALUE_KINDS, typedValueKind, PSET_OWNER_KIND, PSET, type OwnValueKind, type PsetOwnerKind } from '@/services/ifc/ifcPsets';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { buildWriteIFCInput } from '@/services/documentData';
@@ -237,6 +237,34 @@ for (const [shape, setName, name, value] of SHAPES) for (const edit of ['een and
   const again = await open(text, true);
   ok(`${label}: heropend dezelfde planning als de bewerkte`, sortedJson(again.store.getState().tasks.map(t => [t.name, t.notes, t.isHammock, t.levelingDelay, t.time.resume]))
     === sortedJson(opened.store.getState().tasks.map(t => [t.name, t.notes, t.isHammock, t.levelingDelay, t.time.resume])));
+}
+
+{
+  const vormen = [
+    "IFCPROPERTYSINGLEVALUE('A',$,IFCBOOLEAN(.T.),$)", "IFCPROPERTYSINGLEVALUE('A' , 'b' ,  IFCREAL( 1.5E3 ) , $ )",
+    "IFCPROPERTYSINGLEVALUE('A',$,IFCLABEL('x,y)(''z'),$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCTEXT('{\\\"a\\\":1}'),$)",
+    "IFCPROPERTYSINGLEVALUE('A',$,/* c, ) */IFCINTEGER(3),$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCLABEL('é,中'),$)",
+    "IFCPROPERTYSINGLEVALUE('A',$,$,$)", "IFCPROPERTYSINGLEVALUE('A',$)",
+    "IFCPROPERTYSINGLEVALUE('A',$,IFCX((1,2)),$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCLABEL('a'),$,'extra')",
+    "IFCPROPERTYSINGLEVALUE('A',$,ifcBoolean ( .F. ) ,$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCLOGICAL(.U.),$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCREAL(12abc),$)",
+    "IFCPROPERTYSINGLEVALUE('A',$,IFC(1),$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCREAL(),$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCREAL($),$)",
+    "IFCPROPERTYSINGLEVALUE('A',$,'los',$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCREAL(1)x,$)", "IFCPROPERTYSINGLEVALUE('A',$,IFCREAL(-.5e-2),$)",
+  ];
+  const bronnen = [encode(eigen), encode(withLines(eigen, vormen.map((v, k) => `#${99200 + k}=${v};`))),
+    ...readdirSync(join(root, 'tests/fixtures/ifc-foreign')).filter(f => f.endsWith('.ifc')).map(f => new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign', f))))];
+  let compared = 0, fallback = 0;
+  const differ: string[] = [];
+  for (const content of bronnen) {
+    const index = scanStep(content);
+    for (let i = 0; i < index.count; i++) {
+      if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSINGLEVALUE') continue;
+      compared++;
+      const fast = index.propertyValueKind(i), slow = typedValueKind(index.argTokens(i)?.[2] ?? '');
+      if (fast === undefined) { fallback++; continue; }
+      if (fast !== slow) differ.push(`${index.idLabel(i)}: ${JSON.stringify(fast)} ≠ ${JSON.stringify(slow)}`);
+    }
+  }
+  ok(`propertyValueKind leest dezelfde soort als typedValueKind (${compared} properties, ${fallback} via argTokens)`, differ.length === 0 && compared - fallback > vormen.length, differ.slice(0, 5).join(' | '));
 }
 
 if (misses > 0) process.exit(1);

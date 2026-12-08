@@ -204,7 +204,9 @@ export const OWN_VALUE_KINDS: OwnValueKinds = {
 
 const TYPED_VALUE = /^IFC\w+\s*\(([\s\S]*)\)$/i;
 
-export function typedValueKind(token: string): 'boolean' | 'number' | 'text' | 'absent' | 'unknown' {
+export type TypedValueKind = 'boolean' | 'number' | 'text' | 'absent' | 'unknown';
+
+export function typedValueKind(token: string): TypedValueKind {
   const trimmed = token.trim();
   if (!trimmed || trimmed === '$') return 'absent';
   const m = TYPED_VALUE.exec(trimmed);
@@ -216,23 +218,29 @@ export function typedValueKind(token: string): 'boolean' | 'number' | 'text' | '
   return Number.isFinite(parseFloat(inner)) ? 'number' : 'unknown';
 }
 
+export interface OwnValueSource {
+  readonly kind: () => TypedValueKind;
+  readonly token: () => string;
+  readonly text: () => string | undefined;
+}
+
 export const OWN_JSON_SPLITS_PARTLY: ReadonlySet<string> = new Set([PROP.StructureMeta.structureUpdate]);
 export const OWN_JSON_CARRIED_WHOLE: ReadonlySet<string> = new Set([PROP.StructureMeta.structure]);
 
 export function ownValue(
-  psetName: string, name: string, token: string, text: () => string | undefined,
+  psetName: string, name: string, source: OwnValueSource,
   json: { readonly parses: (text: string) => boolean; readonly splits: (text: string) => boolean },
 ): boolean | undefined {
   const kind = (OWN_VALUE_KINDS as Readonly<Record<string, Readonly<Record<string, OwnValueKind>>>>)[psetName]?.[name];
   if (kind === undefined) return undefined;
   if (kind === 'any') return true;
-  const found = typedValueKind(token);
+  const found = source.kind();
   if (found === 'absent') return true;
   if (kind !== 'json') return found === kind;
   if (found !== 'text') return false;
   if (psetName === PSET.StructureMeta && OWN_JSON_CARRIED_WHOLE.has(name)) return true;
-  if (token.includes('\\')) return true;
-  const value = text();
+  if (source.token().includes('\\')) return true;
+  const value = source.text();
   if (value === undefined) return false;
   if (json.parses(value)) return true;
   return psetName === PSET.StructureMeta && OWN_JSON_SPLITS_PARTLY.has(name) && json.splits(value);

@@ -22,7 +22,7 @@ import { jsonMembers, parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
 import {
   ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
-  isXerArchiveChunkName, ownValue, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
+  isXerArchiveChunkName, ownValue, readRegisterPset, typedValueKind, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
@@ -483,7 +483,11 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
     if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
     if (!(FIXED_PROPERTIES.get(psetName)?.has(name) ?? false)) return false;
-    return ownValue(psetName, name, index.argTokens(prop)?.[2] ?? '', () => index.propertyText(prop), OWN_JSON) ?? true;
+    return ownValue(psetName, name, {
+      kind: () => index.propertyValueKind(prop) ?? typedValueKind(index.argTokens(prop)?.[2] ?? ''),
+      token: () => index.argTokens(prop)?.[2] ?? '',
+      text: () => index.propertyText(prop),
+    }, OWN_JSON) ?? true;
   };
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {
     if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;
