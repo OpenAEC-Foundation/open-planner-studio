@@ -6375,7 +6375,7 @@ en noem het in je rapport of PR-tekst.
      (mutatieproef bij #1540, addendum 9; de vorige vorm van de toets niet apart geprobeerd). Voorstel: een bestand
      waarin de lezer een `IfcRelSequence` leest die de scanner niet kiest, in `check-ifc-lees-voor-scan`. — B
 
-2915. **`check-ifc-scan-na-openen.ts` hangt soms op een druk CI-deel.** De waakhond (`hangs`, 60 s zonder `check`)
+2918. **`check-ifc-scan-na-openen.ts` hangt soms op een druk CI-deel.** De waakhond (`hangs`, 60 s zonder `check`)
      ging af in de pas "Exporteren op A, tijdens de scan naar B gewisseld", alleen in `[TZ America/New_York]`; de vier
      andere tijdzones in dezelfde job waren groen. Gezien in CI-run 47944579864 (job "verify (planning 2-5)", #1637,
      `dcc404625`), waar `check-ifc-foreign-open.ts` tegelijk 74 s per run nam. Lokaal via het rekenslot op dezelfde
