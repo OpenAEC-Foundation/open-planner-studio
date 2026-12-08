@@ -260,6 +260,21 @@ vreemde registerpsets zijn voor nieuwe psets gereserveerd (`WriterMergeIds.reser
 (de gevallen van #1641 ronde 1 en 2 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
 `check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
 
+Een vaste eigen propertynaam maakt een property alleen eigen met een waarde die de lezer leest of als onleesbare eigen
+JSON draagt (#1635 ronde 4). `OWN_VALUE_KINDS` (`ifcPsets.ts`, compleet per `PROP`-naam afgedwongen) geeft per naam de
+soort die de lezer verwacht: `boolean`, `number`, `text`, `json` of `any` (de lezer doet iets met elke waarde: de
+XER-archiefvelden, `ProjectStartDate`, `ProjectName`, `WorkingExceptionKeysV1`, `LegacyWorkTimeIds` en dergelijke).
+`ownValue` toetst de getypeerde waarde zoals `parseTypedValue`; geen waarde (`$`) is altijd eigen. Een `json`-waarde is
+eigen als ze als JSON leest, als de ruwe tekst een backslash heeft (dan draagt `unreadableOpsJson` haar), als ze
+`structure` heet (de lezer draagt elke tekst daar), of als ze `structureUpdate` heet en de leden te splitsen zijn (de
+lezer leest er dan een deel van). Soort, niet inhoud: een onbekende enumwaarde of JSON met een andere vorm blijft eigen.
+Elke andere waarde is een vreemd lid, ook met de flag uit leest de lezer haar niet; de merge draagt haar. Schrijft de
+writer in dezelfde pset een property met die naam (de planner zet bijv. een notitie op de taak met een vreemde
+`Notes`-tekst), dan weigert de merge met `vreemd-lid`: twee properties met één naam breken UniquePropertyNames en geen
+van beide mag vervallen. `classify-v9.py` volgt dezelfde regel (`own_value`, de soorten uit dezelfde tabel). Proef:
+`check-ifc-eigen-naam-vreemde-waarde.ts` (elke vaste naam met zes waarden, indeling, lezer en `classify-v9.py`; per soort
+een merge-opslag).
+
 ### Losse services direct in `src/services/`
 
 Besluiten: `docs/adr/0760-fetch-met-een-tijdslimiet.md` (`fetchWithTimeout.ts`),
@@ -996,7 +1011,7 @@ blijven zichtbaar en gaan bij een wijziging volledig mee); het origineel blijft 
 zet, en zo'n structuur staat niet in de melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige
 ledengrens leest de lezer het hele record letterlijk als dat kan; een record met een sleutel zonder enige lezing
 (`unseen`) of een onbekend lid blijft byte-gelijk, en de leden die de planner zette staan in de property
-`structureUpdate` van dezelfde pset (de writer schrijft er hooguit één per pset; twee gedragen `structure`-records uit de bron blijven elk staan, dus daar blijft de dubbele naam van de bron). De lezer leest eerst elke `structure`
+`structureUpdate` van dezelfde pset (de writer schrijft er hooguit één per pset; twee gedragen `structure`-records uit de bron blijven elk staan, dus daar blijft de dubbele naam van de bron). Een `structureUpdate` met een onbekend lid draagt de lezer net als `structure` (`structureMembers` zegt `carried`), ook als ze als JSON leest; met een backslash en JSON die niet leest ook. Draagt de lezer zo een `structureUpdate`, dan voegt de writer de leden van de planner daarin lid voor lid (`updateCarried` in `ifcWriter.ts`): een lid met een sleutel die de planner zette of die sinds openen veranderde, wordt vervangen, elk ander lid (een onbekende `payload`) blijft byte-gelijk. Zijn de leden niet te splitsen en heeft de planning nieuwe leden nodig, of leest de lezer een veranderde sleutel eruit, dan weigert opslaan met `IfcCarriedJsonConflictError` (`IFC_CARRIED_JSON_CONFLICT`): de waarde laten vallen mag niet en een tweede `structureUpdate` breekt UniquePropertyNames. De lezer leest eerst elke `structure`
 in volgorde en daarna `structureUpdate`, en onthoudt de sleutels van elk structuurrecord dat hij niet draagt als
 `companionKeys`; de writer zet die opnieuw in `structureUpdate`, ook in het lid-voor-lid-pad. Een bestand met de tweede
 `structure`-property van #1451 leest zo als voorheen en krijgt bij opslaan de nieuwe vorm; de verliescontrole van de

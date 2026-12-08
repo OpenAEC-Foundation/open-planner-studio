@@ -1120,6 +1120,14 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       return false;
     };
     const readAsOwnMembers = new Set<number>();
+    const carriedMembers = new Set<number>();
+    const nameTaken = (m: number, psetArgs: readonly string[]): boolean => {
+      const memberName = index.name(m);
+      return refList(psetArgs[4]).some(id => {
+        const prop = carriedMembers.has(id) ? undefined : byId.get(id);
+        return !!prop && !prop.drop && unquote(prop.args[0]) === memberName;
+      });
+    };
     for (const m of cls.foreignMembers) {
       for (let k = index.inStart(m); k < index.inEnd(m); k++) {
         const parent = index.inSource(k);
@@ -1134,8 +1142,13 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
             caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)}, maar de writer schrijft die niet`);
             continue;
           }
+          if (nameTaken(m, line.args)) {
+            caseAt('vreemd-lid', m, `${label(m)} heeft in ${label(parent)} de naam van een property die de writer zelf schrijft`);
+            continue;
+          }
           const args = [...line.args];
           args[4] = formatRefs([...refList(args[4]), sid(m)]);
+          carriedMembers.add(sid(m));
           setArgs(line, args);
           continue;
         }
@@ -1165,8 +1178,13 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
             extra.members.push(sid(m));
             continue;
           }
+          if (nameTaken(m, own.pset.args)) {
+            caseAt('vreemd-lid', m, `${label(m)} heeft in ${name} van ${label(owners[0])} de naam van een property die de writer zelf schrijft`);
+            continue;
+          }
           const args = [...own.pset.args];
           args[4] = formatRefs([...refList(args[4]), sid(m)]);
+          carriedMembers.add(sid(m));
           setArgs(own.pset, args);
         } else if (ptype === 'IFCPROPERTYSETTEMPLATE' && index.inArg(k) === 6) {
           const tmpl = lines.find(l => !l.drop && l.type === 'IFCPROPERTYSETTEMPLATE' && unquote(l.args[2]) === name);

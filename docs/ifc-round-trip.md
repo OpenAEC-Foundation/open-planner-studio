@@ -737,7 +737,11 @@ begrenst, haalt de lezer uit de sjablonen. Begrenst geen lezing de leden eenduid
 onbekend lid), dan blijft het origineel byte-gelijk staan en schrijft de writer de leden die de planner zette in de
 property `structureUpdate` van dezelfde pset (een tweede `structure` zou de IFC-regel UniquePropertyNames breken): alleen
 als ze van het origineel afwijken, of als het bestand ze al had. De lezer leest elke `structure` en daarna
-`structureUpdate`. Een bestand met de tweede `structure`-property van #1451 leest zoals voorheen en krijgt bij opslaan de
+`structureUpdate`. Een `structureUpdate` met een onbekend lid (bijv. `payload`) draagt de lezer net als `structure`, leesbaar of niet; de
+writer zet de leden van de planner daarin, lid voor lid; de andere leden blijven byte-gelijk. Zijn de leden niet te splitsen
+terwijl de planning er nieuwe nodig heeft, dan weigert opslaan met een genoemde reden (`IFC_CARRIED_JSON_CONFLICT`).
+Een property met een vaste eigen naam en een waarde van een andere soort dan de lezer leest (een `IFCLABEL`-notitie
+onder `structureUpdate` of `Notes`), is een vreemd lid; de merge bewaart haar (`OWN_VALUE_KINDS` in `ifcPsets.ts`). Een bestand met de tweede `structure`-property van #1451 leest zoals voorheen en krijgt bij opslaan de
 nieuwe vorm. De verliescontrole van de merge staat die toevoeging toe als codes of velden veranderden en elk bronlid er
 nog staat, en ook het vervangen van een eigen structuurrecord dat de lezer niet droeg. Staan er meer gedragen
 structuurrecords in één pset, dan blijft elk op zijn eigen plek. Blijft er een onleesbaar origineel lid staan, dan blijft de waarde gedragen (en

@@ -2,7 +2,8 @@ name: IFC vreemde inhoud (fase 0)
 
 # #804 fase 0 (ontwerp "Gebouwmodel behouden in IFC en IFCX", §8 en §10). Twee jobs:
 #   - corpus: IfcOpenShell valideert de geldige corpusbestanden, maak-corpus.py maakt ze byte-gelijk opnieuw, en de
-#     poort check-ifc-foreign-classify.ts draait met de vergelijking met scripts/proef/classify-v9.py (OPS_IFC_PYTHON=1).
+#     poorten check-ifc-foreign-classify.ts en check-ifc-eigen-naam-vreemde-waarde.ts draaien met de vergelijking met
+#     scripts/proef/classify-v9.py (OPS_IFC_PYTHON=1).
 #     Draait op een PR en op main alleen als een pad hieronder wijzigt.
 #   - meting: tijd en geheugen van lezen, scanner, indeling en hashen bij 50/150/300 MB, in Node, Chromium en WebKit.
 #     Alleen handmatig (workflow_dispatch): te zwaar voor elke PR en voor aia09-mp50.
@@ -14,6 +15,7 @@ on:
       - 'src/services/ifc/**'
       - 'tests/fixtures/ifc-foreign/**'
       - 'tests/planning/check-ifc-foreign-classify.ts'
+      - 'tests/planning/check-ifc-eigen-naam-vreemde-waarde.ts'
       - 'scripts/proef/**'
       - '.github/workflows/ifc-foreign.yml'
   pull_request:
@@ -21,6 +23,7 @@ on:
       - 'src/services/ifc/**'
       - 'tests/fixtures/ifc-foreign/**'
       - 'tests/planning/check-ifc-foreign-classify.ts'
+      - 'tests/planning/check-ifc-eigen-naam-vreemde-waarde.ts'
       - 'scripts/proef/**'
       - '.github/workflows/ifc-foreign.yml'
   workflow_dispatch:
@@ -70,7 +73,9 @@ jobs:
       - name: Poort met de vergelijking met classify-v9.py
         env:
           OPS_IFC_PYTHON: '1'
-        run: bash tests/planning/run.sh check-ifc-foreign-classify.ts
+        run: |
+          bash tests/planning/run.sh check-ifc-foreign-classify.ts
+          bash tests/planning/run.sh check-ifc-eigen-naam-vreemde-waarde.ts
 
   meting:
     name: meting scanner en indeling (${{ inputs.mb }} MB)
