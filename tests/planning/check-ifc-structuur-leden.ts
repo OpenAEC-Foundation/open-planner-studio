@@ -240,7 +240,7 @@ for (const [label, codes, fields, first] of explicit) {
 }
 
 const OTHER = '"other":{"x":1}';
-const withOther = (content: string) => content.replace(STRUCTURE, (_, open: string, body: string, close: string) => `${open}{${OTHER},${body.slice(1)}${close}`);
+const withOther = (content: string, other = OTHER) => content.replace(STRUCTURE, (_, open: string, body: string, close: string) => `${open}{${other},${body.slice(1)}${close}`);
 for (const [label, codes, fields, kept] of [
   ['een onbekend lid naast codes die alleen letterlijk passen', [{ id: 'act-0', name: TWO, values: [{ id: 'act-0-v0', code: `A${TWO}B`, description: 'd', color: '#ff0000' }] }],
     [{ id: 'cfd-0', name: 'Veld', type: 'text' }], [OTHER, `"name":"${TWO}${TWO}"`]],
@@ -307,12 +307,12 @@ type Edit = (domain: ReturnType<typeof cloneDomain>) => void;
 const addField: Edit = domain => { domain.customFieldDefs = [...(domain.customFieldDefs ?? []), { id: 'cfd-nieuw', name: 'Nieuw', type: 'text' }]; };
 const renameTask: Edit = domain => { domain.tasks = domain.tasks.map((task, at) => (at === 0 ? { ...task, name: `${task.name} (anders)` } : task)); };
 
-async function structureProbe(label: string, content: string, mistakes: readonly [string, (record: string) => string][], edit: Edit = addField) {
+async function structureProbe(label: string, content: string, mistakes: readonly [string, (record: string) => string][], edit: Edit = addField, kept?: string) {
   const source = await openForeign(encode(content));
   const edited = cloneDomain(source);
   edit(edited);
   const merged = await tryMerge(edited, source.ifcSource!);
-  assert(merged.ok, `${label}: de merge schrijft`);
+  if (!merged.ok) { ok(`structuurregel, ${label}: de merge schrijft`, false); return; }
   const lines = (bytes: Uint8Array) => decode(bytes).split('\n').map(line => parseOutLine(line.replace(/\r$/, ''))).filter((l): l is OutLine => !!l);
   const probe = await lossProbe(source.ifcSource!.bytes, edited, merged.bytes);
   const structureId = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('structure'/m.exec(content)![1];
@@ -322,9 +322,10 @@ async function structureProbe(label: string, content: string, mistakes: readonly
   const written = decode(merged.bytes);
   const structure = /^#\d+=IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\('((?:[^']|'')*)'\),\$\);\r?$/m.exec(written);
   assert(structure && structure[1].includes('"activityCodeTypes"'), `${label}: de structuur draagt de codes`);
+  if (kept !== undefined) ok(`structuurregel, ${label}: de echte uitvoer houdt het onbekende lid`, structureRecords(written).includes(kept), structureRecords(written));
   for (const [mistake, change] of mistakes) {
     const wrong = written.replace(structure[0], change(structure[0]));
-    assert.notEqual(wrong, written, `${label}: de nagebootste fout (${mistake}) verandert de uitvoer`);
+    if (wrong === written) { ok(`structuurregel, ${label}: de nagebootste fout (${mistake}) verandert de uitvoer`, false); continue; }
     ok(`structuurregel, ${label}: ${mistake} weigert op het structuurrecord`, probe.run(lines(encode(wrong)), edited).includes(structureChunk));
   }
 }
@@ -344,6 +345,42 @@ for (const [label, codes] of [
       ['een veranderd onbekend lid', record => record.replace(OTHER, '"other":{"x":2}')],
       ['een weggevallen structuurrecord', () => ''],
     ], edit);
+  }
+}
+
+const ESCAPED: [string, string, number][] = [
+  ['een sleutel met \\u0065', '"oth\\\\u0065r":1', 1],
+  ['een sleutel met \\u0065 zonder STEP-escape', '"oth\\u0065r":1', 1],
+  ['een sleutel met een aanhalingsteken en een waarde met een backslash', '"a\\\\"b":"c\\\\\\\\d"', 1],
+  ['een sleutel en waarde met \\X2\\', '"\\X2\\00E9\\X0\\t\\X2\\00E9\\X0\\":"\\X2\\00E9\\X0\\"', 1],
+  ['een waarde met een tab die geen JSON is', '"other":"a\tb"', 2],
+];
+for (const [label, other, records] of ESCAPED) {
+  const fields: CustomFieldDef[] = [{ id: 'cfd-0', name: 'Veld', type: 'text' }];
+  const codes: ActivityCodeType[] = [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'd', color: '#ff0000' }] }];
+  const content = withOther(structureFile(codes, fields), other);
+  assert(structureRecords(content).includes(other), `${label}: het onbekende lid staat erin`);
+  await templateCase(`onbekend lid: ${label}`, content, 'Nieuw veld', [other]);
+  for (const foreign of [true, false]) {
+    await browserDownloads(async downloads => {
+      const opened = await open(content, foreign);
+      opened.store.getState().addCustomField('Nieuw veld', 'text');
+      await opened.store.getState().saveFileAs();
+      const [first] = await downloads();
+      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, schrijft`, !!first, JSON.stringify(errors(opened)));
+      if (!first) return;
+      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, houdt het lid`, structureRecords(first).includes(other), structureRecords(first));
+      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, ${records === 1 ? 'één structuurrecord met elk lid' : 'het onsplitsbare record naast de nieuwe leden'}`,
+        structureRecords(first).split('\n').length === records, structureRecords(first));
+      const back = await open(first, foreign);
+      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, heropend: het nieuwe veld`, fieldNames(back).includes('Nieuw veld'), JSON.stringify(fieldNames(back)));
+    });
+  }
+  for (const [edit, how] of [[addField, 'een nieuw veld'], [renameTask, 'een andere taaknaam']] as const) {
+    await structureProbe(`onbekend lid: ${label}, ${how}`, content, [
+      ['een weggevallen onbekend lid', record => record.replace(`${other},`, '')],
+      ['een weggevallen structuurrecord', () => ''],
+    ], edit, other);
   }
 }
 

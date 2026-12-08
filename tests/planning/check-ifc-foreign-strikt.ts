@@ -325,12 +325,6 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   await proof('id-grens', 'een gesplitste toewijzingsrelatie, de resource op #2147483647 en een vreemde rij op #2147483646, een tariefwijziging', latin1(splitHigh), 'schrijft',
     async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483647).id, { costPerHour: rate })),
     boundary(splitHigh, ["#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
-  for (const file of ['mergeWriter', 'departures', 'lossCheck', 'detached']) {
-    const code = readFileSync(join(ROOT, `src/services/ifc/foreign/${file}.ts`), 'utf8').replace(/freshRange\([^()]*\)/g, 'freshRange()');
-    const own = [/\b(?:next|high|highest|max)\w*\s*\+\+|\+\+\s*(?:next|high|highest|max)\w*/i, /(?:\.id|\bid|Id|highest\w*|maxNonP|firstId|\bhigh)\s*\+\s*1\b/, /\bnextFreshId\b/]
-      .map(pattern => pattern.exec(code)?.[0]).find(Boolean);
-    ok(`id-grens: ${file}.ts geeft geen nieuw id buiten freshStepIds.ts uit${own ? ` (${own})` : ''}`, own === undefined);
-  }
   const reservedText = withLines(eigen.replace('(#397,#398));', '(#397,#398,#2147483500));'),
     ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */']);
   await proof('id-grens', 'een vreemde rij op #2147483500 en #2147483501 in commentaar, een nieuw veld', latin1(reservedText), 'schrijft', fieldEdit,

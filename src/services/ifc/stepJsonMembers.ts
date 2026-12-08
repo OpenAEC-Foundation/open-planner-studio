@@ -13,8 +13,7 @@ export interface StepJsonMember {
 export const STRUCTURE_KEYS: ReadonlySet<string> = new Set(['activityCodeTypes', 'customFieldDefs']);
 
 const ESCAPE = /\\(?:\\|X2\\(?:[0-9A-Fa-f]{4})*\\X0\\|X4\\(?:[0-9A-Fa-f]{8})*\\X0\\|X\\[0-9A-Fa-f]{2}|S\\[\s\S]|P[A-I]\\)/y;
-const KEY = /[ \t\r\n]*"([^"\\]*)"[ \t\r\n]*:[ \t\r\n]*/y;
-const jsonKey = (key: string): boolean => [...key].every(c => c >= ' ');
+const COLON = /[ \t\r\n]*:[ \t\r\n]*/y;
 const isSpace = (c: string | undefined): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
 
 function unquoted(body: string): { text: string; bodyAt: number[] } | undefined {
@@ -100,6 +99,52 @@ function bounds(u: string, literalEnds: Int32Array, standard: StandardText | und
   return out;
 }
 
+function stringClose(text: string, open: number): number {
+  for (let k = open + 1; k < text.length; k++) {
+    if (text[k] === '\\') k++;
+    else if (text[k] === '"') return k + 1;
+  }
+  return -1;
+}
+
+function colonEnd(u: string, close: number): number {
+  COLON.lastIndex = close;
+  return close >= 0 && COLON.test(u) ? COLON.lastIndex : -1;
+}
+
+function stringAt(text: string, open: number): { close: number; value: string } | undefined {
+  const close = stringClose(text, open);
+  const parsed = close < 0 ? undefined : parsedJson(text.slice(open, close));
+  return parsed?.ok && typeof parsed.value === 'string' ? { close, value: parsed.value } : undefined;
+}
+
+interface KeyReading {
+  readonly key: string;
+  readonly start: number;
+  readonly after: number;
+}
+
+function keyReadings(u: string, standard: StandardText | undefined, at: number): KeyReading[] {
+  let start = at;
+  while (isSpace(u[start])) start++;
+  if (u[start] !== '"') return [];
+  const literal = stringAt(u, start);
+  const from = standard ? standard.textOf[start] : -1;
+  const read = standard && from >= 0 ? stringAt(standard.text, from) : undefined;
+  const out: KeyReading[] = [];
+  const literalAfter = literal ? colonEnd(u, literal.close) : -1;
+  if (literal && literalAfter >= 0) out.push({ key: literal.value, start, after: literalAfter });
+  const standardAfter = read ? colonEnd(u, standard!.unitOf[read.close]) : -1;
+  if (!read || standardAfter < 0) return out;
+  const same = out.findIndex(other => other.after === standardAfter);
+  if (same < 0) out.push({ key: read.value, start, after: standardAfter });
+  else if (out[same].key !== read.value) {
+    if (STRUCTURE_KEYS.has(out[same].key) || STRUCTURE_KEYS.has(read.value)) out.splice(same, 1);
+    else out[same] = { key: read.value, start, after: standardAfter };
+  }
+  return out;
+}
+
 interface Span {
   readonly key: string;
   readonly start: number;
@@ -126,25 +171,23 @@ function spans(u: string, literalEnds: Int32Array, standard: StandardText | unde
   const pending = [first];
   while (pending.length > 0) {
     const state = states.get(pending.pop()!)!;
-    KEY.lastIndex = state.at;
-    const match = KEY.exec(u);
-    if (!match || !jsonKey(match[1]) || (keys && (!keys.has(match[1]) || state.seen.includes(match[1])))) continue;
-    const key = match[1];
-    const start = state.at + match[0].indexOf('"');
-    const seen = keys ? [...state.seen, key] : state.seen;
-    for (const bound of bounds(u, literalEnds, standard, KEY.lastIndex)) {
-      const span = { key, start, bound };
-      if (u[bound.end] === '}') {
-        let rest = bound.end + 1;
-        while (isSpace(u[rest])) rest++;
-        if (rest === u.length) state.steps.push({ span, next: undefined });
-      } else if (u[bound.end] === ',') {
-        const next = stateKey(bound.end + 1, seen);
-        if (!states.has(next)) {
-          states.set(next, { at: bound.end + 1, seen, steps: [] });
-          pending.push(next);
+    for (const { key, start, after } of keyReadings(u, standard, state.at)) {
+      if (keys && (!keys.has(key) || state.seen.includes(key))) continue;
+      const seen = keys ? [...state.seen, key] : state.seen;
+      for (const bound of bounds(u, literalEnds, standard, after)) {
+        const span = { key, start, bound };
+        if (u[bound.end] === '}') {
+          let rest = bound.end + 1;
+          while (isSpace(u[rest])) rest++;
+          if (rest === u.length) state.steps.push({ span, next: undefined });
+        } else if (u[bound.end] === ',') {
+          const next = stateKey(bound.end + 1, seen);
+          if (!states.has(next)) {
+            states.set(next, { at: bound.end + 1, seen, steps: [] });
+            pending.push(next);
+          }
+          state.steps.push({ span, next });
         }
-        state.steps.push({ span, next });
       }
     }
   }
@@ -192,6 +235,7 @@ export interface StepJsonReading {
   readonly values: Readonly<Record<string, unknown>>;
   readonly unreadable: ReadonlySet<string>;
   readonly unseen: ReadonlySet<string>;
+  readonly unknownMembers: boolean;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -273,7 +317,7 @@ export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCT
       values[member.key] = evidence ? fitted(member.key, primary, member.readable ? literalMember(member.raw) : member.literal, evidence) : primary;
       if (!member.readable) unreadable.add(member.key);
     }
-    return { members, values, unreadable, unseen: new Set() };
+    return { members, values, unreadable, unseen: new Set(), unknownMembers: members.some(member => !keys.has(member.key)) };
   }
   const standard = jsonMembers(decodeStepText(unescapeStepQuotes(body)));
   for (const member of standard ?? []) {
@@ -293,5 +337,7 @@ export function stepJsonReading(body: string, keys: ReadonlySet<string> = STRUCT
     if (whole) values[key] = evidence ? fitted(key, standardStrings(whole[key]), whole[key], evidence) : standardStrings(whole[key]);
     else unseen.add(key);
   }
-  return { members: undefined, values, unreadable, unseen };
+  const lists = [standard?.map(member => member.key), whole && Object.keys(whole)].filter(list => list !== undefined);
+  const unknownMembers = lists.length === 0 || lists.some(list => list.some(key => !keys.has(key)));
+  return { members: undefined, values, unreadable, unseen, unknownMembers };
 }

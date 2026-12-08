@@ -359,9 +359,9 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   output?: { lines: readonly OutLine[]; pairing: Pairing };
 } {
   const { index } = input;
-  const say = (d: LossDiff, after: boolean) => report({
+  const say = (d: LossDiff, after: boolean, why?: string) => report({
     kind: d.whole === 'nieuw' ? 'nieuwe-pset' : d.ambiguous ? 'niet-eenduidig' : 'niet-gedragen', chunk: d.chunk,
-    detail: describe(index, d, after), diff: d,
+    detail: why === undefined ? describe(index, d, after) : `${describe(index, d, after)}: ${why}`, diff: d,
   });
   const edits: SlotEdit[] = [];
   let output: { lines: readonly OutLine[]; pairing: Pairing } | undefined;
@@ -475,7 +475,8 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
-      if (dropsCarriedStructureMember(ctx, d)) { say(d, true); continue; }
+      const dropped = droppedStructureMember(ctx, d);
+      if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
@@ -2719,20 +2720,25 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   return undefined;
 }
 
-function dropsCarriedStructureMember(ctx: O1Context, d: LossDiff): boolean {
+function droppedStructureMember(ctx: O1Context, d: LossDiff): string | undefined {
   const { index, pristine } = ctx.input;
-  if (d.whole !== undefined ? d.whole !== 'ontbreekt' : d.arg !== 2) return false;
+  if (d.whole !== undefined ? d.whole !== 'ontbreekt' : d.arg !== 2) return undefined;
   if (index.type(d.chunk) !== 'IFCPROPERTYSINGLEVALUE' || index.name(d.chunk) !== PROP.StructureMeta.structure
-    || psetNameOf(index, d.chunk) !== PSET.StructureMeta) return false;
+    || psetNameOf(index, d.chunk) !== PSET.StructureMeta) return undefined;
   const sourceBody = structureBody(index.argTokens(d.chunk)?.[2] ?? '');
-  const before = sourceBody === undefined ? undefined : stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
-  if (!before) return false;
+  if (sourceBody === undefined) return undefined;
+  const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  if (!before) {
+    return stepJsonReading(sourceBody, STRUCTURE_KEYS).unknownMembers
+      ? 'de structuur laat zich niet in leden splitsen en kan een onbekend lid hebben dat zo verloren gaat' : undefined;
+  }
   const outBody = d.whole === undefined ? structureBody(d.out) : undefined;
   const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
   const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
   const carried = (member: StepJsonMember) => !STRUCTURE_KEYS.has(member.key)
     || (!ctx.changed.keys.has(member.key) && (!member.readable || readsLiterally(member, planning[member.key])));
-  return before.some(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
+  const lost = before.find(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
+  return lost ? `het gedragen lid ${JSON.stringify(lost.key)} van de structuur valt weg of verandert` : undefined;
 }
 
 const structureBody = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];

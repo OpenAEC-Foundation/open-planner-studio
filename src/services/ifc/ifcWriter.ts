@@ -965,7 +965,7 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
     const set = new Set([...STRUCTURE_KEYS].filter(key => !same(key) || value.companionKeys?.includes(key)));
     const companion = set.size === 0 ? undefined
       : `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(Object.fromEntries([...set].map(key => [key, after[key] ?? []])))))}),$`;
-    return { kind: 'unbounded', released: [...reading.unseen].every(key => set.has(key)), companion };
+    return { kind: 'unbounded', released: !reading.unknownMembers && [...reading.unseen].every(key => set.has(key)), companion };
   }
   const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
   const out: string[] = [];

@@ -2100,27 +2100,36 @@ interface IfcSchemaMarkers {
 
 const QUOTED_TYPED_VALUE = /^\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*$/;
 
+interface StructureMembers {
+  readonly meta: { activityCodeTypes?: unknown; customFieldDefs?: unknown };
+  readonly unknownMembers: boolean;
+}
+
 function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>,
-  evidence: () => StructureEvidence): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
+  evidence: () => StructureEvidence): StructureMembers {
   const whole = parsedJson(raw);
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
+  const known = (meta: Record<string, unknown>): StructureMembers => ({
+    meta, unknownMembers: !Array.isArray(meta) && Object.keys(meta).some(key => !STRUCTURE_KEYS.has(key)),
+  });
   if (whole.ok) {
-    if (whole.value === null || typeof whole.value !== 'object') return {};
-    return body === undefined || Array.isArray(whole.value) ? whole.value as Record<string, unknown>
-      : fittedStructure(whole.value as Record<string, unknown>, body, evidence);
+    if (whole.value === null || typeof whole.value !== 'object') return { meta: {}, unknownMembers: false };
+    return known(body === undefined || Array.isArray(whole.value) ? whole.value as Record<string, unknown>
+      : fittedStructure(whole.value as Record<string, unknown>, body, evidence));
   }
   if (body === undefined) {
     const meta: Record<string, unknown> = {};
-    for (const member of jsonMembers(raw) ?? []) {
+    const members = jsonMembers(raw);
+    for (const member of members ?? []) {
       const value = parsedJson(member.value);
       if (value.ok) meta[member.key] = value.value;
       else unreadable.add(member.key);
     }
-    return meta;
+    return { meta, unknownMembers: !members || members.some(member => !STRUCTURE_KEYS.has(member.key)) };
   }
   const reading = stepJsonReading(body, STRUCTURE_KEYS, evidence);
   for (const key of reading.unreadable) unreadable.add(key);
-  return reading.values;
+  return { meta: reading.values, unknownMembers: reading.unknownMembers };
 }
 
 function structureTemplates(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
@@ -2182,8 +2191,8 @@ function extractStructure(
       if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
-      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && !Array.isArray(meta) && Object.keys(meta).some(key => !STRUCTURE_KEYS.has(key))) unknownStructure.add(prop);
+      const { meta, unknownMembers } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
+      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && unknownMembers) unknownStructure.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }
