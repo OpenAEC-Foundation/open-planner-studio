@@ -22,9 +22,15 @@ type ScanRead = {
   readonly reopen: (into: AppState, result: ImportResult) => void;
 };
 
-export class SourceScan {
-  private read: ScanRead | null;
+const scanReads = new WeakMap<SourceScan, ScanRead>();
 
+function readOf(scan: SourceScan): ScanRead {
+  const read = scanReads.get(scan);
+  if (!read) throw new Error('SourceScan: de scan is al afgerond');
+  return read;
+}
+
+export class SourceScan {
   constructor(
     pending: PendingIfcSource,
     opened: DocumentPayload,
@@ -32,22 +38,17 @@ export class SourceScan {
     readonly fingerprinted: boolean,
     reopen: (into: AppState, result: ImportResult) => void,
   ) {
-    this.read = { pending, opened, reopen };
+    scanReads.set(this, { pending, opened, reopen });
   }
 
-  get pending(): PendingIfcSource { return this.held().pending; }
-  get opened(): DocumentPayload { return this.held().opened; }
-  get reopen(): (into: AppState, result: ImportResult) => void { return this.held().reopen; }
+  get pending(): PendingIfcSource { return readOf(this).pending; }
+  get opened(): DocumentPayload { return readOf(this).opened; }
+  get reopen(): (into: AppState, result: ImportResult) => void { return readOf(this).reopen; }
 
   end(): void {
-    this.read?.pending.release();
-    this.read = null;
+    scanReads.get(this)?.pending.release();
+    scanReads.delete(this);
     openedDocuments.delete(this);
-  }
-
-  private held(): ScanRead {
-    if (!this.read) throw new Error('SourceScan: de scan is al afgerond');
-    return this.read;
   }
 
   refusedMark(sha256: string): ForeignSourceMark {
