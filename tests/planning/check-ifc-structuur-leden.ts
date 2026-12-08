@@ -450,7 +450,7 @@ const renameFirstTask = (o: Opened) => { const task = o.store.getState().tasks[0
 {
   const METGEZEL: CustomFieldDef[] = [...VELD, { id: 'cfd-1', name: 'Uit de metgezel', type: 'text' }];
   const metSjablonen = (other: string) => structureFile(FASE, METGEZEL).replace(STRUCTURE, (_, open: string, _body: string, close: string) =>
-    `${open}${JSON.stringify({ activityCodeTypes: FASE, customFieldDefs: VELD }).replace('{', `{${other},`)}${close}`);
+    `${open}{${other},${JSON.stringify({ activityCodeTypes: FASE, customFieldDefs: VELD }).slice(1)}${close}`);
   const splitsbaar = metSjablonen(OTHER);
   const oudeMetgezel = plainStructure({ customFieldDefs: METGEZEL });
   await chainCase('een splitsbaar gedragen record met de tweede structure-property van #1451 erna', withStructures(splitsbaar, [{ line: oudeMetgezel, at: 'na' }]), [
