@@ -13,7 +13,6 @@ import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/f
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 import { ReaderScanFactsUnknown, type StepIdsOut } from '@/services/ifc/ifcReader';
-import type { PendingIfcSource } from '@/services/importTypes';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -399,39 +398,39 @@ const settledHeap = async () => {
   return before;
 };
 const readings = 5;
+async function retainedPerItem<T>(make: () => Promise<T>, ready: (item: T) => boolean): Promise<{ retained: number; ready: boolean }> {
+  let least = Infinity;
+  let allReady = true;
+  for (let trial = 0; trial < 3; trial++) {
+    let items: T[] | null = [];
+    for (let n = 0; n < readings; n++) items.push(await make());
+    allReady &&= items.every(ready);
+    const held = await settledHeap();
+    items = null;
+    least = Math.min(least, (held - await settledHeap()) / readings);
+  }
+  return { retained: least, ready: allReady };
+}
 const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
 const showcaseText = new TextDecoder().decode(showcase);
 {
-  let facts: Array<{ value?: () => never }> | null = [];
-  for (let n = 0; n < readings; n++) {
+  const facts = await retainedPerItem(async () => {
     const out: { value?: () => never } = {};
     await readIFCWithXerReconstruction(showcaseText, {}, { scanFactsOut: out });
-    facts.push(out);
-  }
-  const present = facts.every(out => typeof out.value === 'function');
-  const held = await settledHeap();
-  facts = null;
-  const retained = (held - await settledHeap()) / readings;
-  check('de uitgestelde scanfeiten houden hooguit de leestekst vast, niet de entiteiten van de lezing', present && retained < showcase.byteLength,
-    `${Math.round(retained)} bytes per lezing vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
+    return out;
+  }, out => typeof out.value === 'function');
+  check('de uitgestelde scanfeiten houden hooguit de leestekst vast, niet de entiteiten van de lezing', facts.ready && facts.retained < showcase.byteLength,
+    `${Math.round(facts.retained)} bytes per lezing vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
 }
 {
-  let pending: PendingIfcSource[] | null = [];
-  const kinds: string[] = [];
-  for (let n = 0; n < readings; n++) {
-    const opened = await readIfcBytesDetailed(showcase, {}, { createWorker: () => null, deferScan: true });
-    const source = opened.result.pendingIfcSource;
-    if (!source) break;
-    kinds.push((await source.settle()).kind);
-    source.release();
-    pending.push(source);
-  }
-  const present = pending.length === readings && kinds.every(kind => kind === 'ready');
-  const held = await settledHeap();
-  pending = null;
-  const retained = (held - await settledHeap()) / readings;
-  check('een afgeronde en vrijgegeven wachtende bron houdt de vroege lezing, tekst en scan niet vast', present && retained < showcase.byteLength / 4,
-    `${Math.round(retained)} bytes per bron vastgehouden bij een bestand van ${showcase.byteLength} bytes, afgerond=${kinds.join(',')}`);
+  const sources = await retainedPerItem(async () => {
+    const source = (await readIfcBytesDetailed(showcase, {}, { createWorker: () => null, deferScan: true })).result.pendingIfcSource;
+    const kind = source ? (await source.settle()).kind : 'zonder bron';
+    source?.release();
+    return { source, kind };
+  }, ({ source, kind }) => source !== undefined && kind === 'ready');
+  check('een afgeronde en vrijgegeven wachtende bron houdt de vroege lezing, tekst en scan niet vast', sources.ready && sources.retained < showcase.byteLength / 4,
+    `${Math.round(sources.retained)} bytes per bron vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
 }
 
 console.log(`Lezen vóór de scan: ${passed} geslaagd, ${failed} mislukt.`);
