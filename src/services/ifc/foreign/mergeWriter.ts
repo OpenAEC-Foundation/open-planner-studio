@@ -68,6 +68,8 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { freeStepIdGap, freshIds, freshRange, outsideFreshRange, type StepIdRange } from './freshStepIds';
+import { pushAll } from '@/utils/pushAll';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
@@ -170,7 +172,7 @@ function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: Re
     if (seen.has(id) || kept.has(id) || !line || line.drop) continue;
     seen.add(id);
     own.push(line);
-    stack.push(...refsInLine(line));
+    for (const ref of refsInLine(line)) stack.push(ref);
   }
   const shared = new Map<number, number>();
   const shape = (line: { readonly type: string; readonly args: readonly string[] }) => `${line.type}(${line.args
@@ -368,7 +370,7 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
 export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules' | 'project'> },
   stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
-  bytes: Uint8Array): MergeIdPlan {
+  bytes: Uint8Array, gap?: StepIdRange): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
@@ -546,7 +548,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   for (const guid of sharedHeadGuid) baselineHeads.delete(guid);
   const sourceTaskGlobalIds = sharedSourceTaskGlobalIds(index, stepIds);
   const plan: WriterMergeIds = {
-    keep, firstId: maxNonP + 1, reserved, baselineHeads,
+    keep, firstId: freshRange(gap, maxNonP + 1).start, reserved, baselineHeads,
     ...(pinnedPsetGuids.size > 0 ? { pinnedPsetGuids } : {}),
     ...(retainedPsetGuids.size > 0 ? { reservedGlobalIds: retainedPsetGuids } : {}),
     ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
@@ -607,6 +609,18 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
  *  aan (c) geeft. */
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
   observe?: (restored: OwnOutputCheck) => void, options?: MergeWriteOptions): Promise<PreparedIfcWrite> {
+  try {
+    return await prepareIfcWriteIn(input, source, probe, observe, options);
+  } catch (error) {
+    const gap = error instanceof MergeNeedsPhase2Error && error.cases.length > 0 && error.cases.every(c => c.kind === 'id-te-groot')
+      ? freeStepIdGap(source) : undefined;
+    if (!gap) throw error;
+    return prepareIfcWriteIn(input, source, probe, observe, options, gap);
+  }
+}
+
+async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
+  observe: ((restored: OwnOutputCheck) => void) | undefined, options: MergeWriteOptions | undefined, gap?: StepIdRange): Promise<PreparedIfcWrite> {
   input = freeze(structuredClone(input), true);
   if (!source.foreign) {
     const written = writeIFCWithChoices(input);
@@ -669,7 +683,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     });
   }
-  const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
+  const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes, gap);
   const { keep, bySource, reserved, baselineHeads } = ids;
   const plan: WriterMergeIds = {
     ...ids.plan,
@@ -805,7 +819,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       line.args.forEach((token, arg) => {
         if (token === writtenArgs[arg]) return;
         chosen.push({ id: line.id, arg, token });
-        if (keepsTarget(table, arg, token, carried)) released.push(...refsOutsideText(writtenArgs[arg]));
+        if (keepsTarget(table, arg, token, carried)) pushAll(released, refsOutsideText(writtenArgs[arg]));
       });
       return writtenArgs;
     };
@@ -931,14 +945,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     }
 
     if (parted.size > 0) {
-      let next = plan.firstId;
-      for (const line of lines) if (line.id >= next) next = line.id + 1;
+      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
       const ordered: OwnLine[] = [];
       for (const line of lines) {
         ordered.push(line);
         for (const part of parted.get(line) ?? []) {
-          while (reserved.has(next)) next++;
-          const added: OwnLine = { ...part, id: next++ };
+          const added: OwnLine = { ...part, id: nextId() };
           setArgs(added, added.args);
           byId.set(added.id, added);
           ordered.push(added);
@@ -976,9 +988,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         if (d?.kind === 'res') return resources.has(resourceId(d.id)) ? resources.get(resourceId(d.id))!.calendarId : null;
         return null;
       };
-      let next = plan.firstId;
-      for (const line of lines) if (line.id >= next) next = line.id + 1;
-      const nextId = () => { while (reserved.has(next)) next++; return next++; };
+      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
       const inserted = new Map<OwnLine | undefined, OwnLine[]>();
       for (const { type, relating, rels } of byRelating.values()) {
         const relatingOut = outOf(relating);
@@ -1167,8 +1177,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     }
 
     if (extraPsets.size > 0) {
-      let next = Math.max(plan.firstId - 1, ...lines.map(l => l.id)) + 1;
-      const nextId = () => { while (reserved.has(next)) next++; return next++; };
+      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(l => l.id), reserved);
       const ownerHistory = written.idMap.get('_owner');
       for (const extra of extraPsets.values()) {
         const text = (chunk: number, arg: number) => ifcStr(stepText(index.argTokens(chunk)?.[arg]));
@@ -1242,20 +1251,20 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const carriedKeys = new Set([...carriedRelations.map(r => r.key), ...(source.detached?.relations.keys() ?? [])]);
   let highestSourceId = 0;
   for (const id of source.chunkIds) if (id > highestSourceId) highestSourceId = id;
-  const firstFreeId = (ids: Iterable<number>) => {
-    let max = highestSourceId;
-    for (const id of ids) if (id > max) max = id;
-    for (const [key, piece] of source.detached?.pieces ?? []) max = Math.max(max, key, piece.at ?? 0);
-    return max + 1;
-  };
+  for (const [key, piece] of source.detached?.pieces ?? []) highestSourceId = Math.max(highestSourceId, key, piece.at ?? 0);
+  const restoreRange = freshRange(gap, highestSourceId + 1);
+  const freshAfter = (ids: Iterable<number>) => freshIds(restoreRange, ids);
+  const retained = (id: number) => index.chunkOf(String(id)) >= 0;
+  const outsideRange = (id: number) => outsideFreshRange(gap, id, retained);
 
   // ── 7. Verwijzingen van buiten P: alleen naar een D-object dat met zijn bron-id in de uitvoer staat ──
   const emitted = new Set<number>();
   for (const line of lines) if (!line.drop) emitted.add(line.id);
   // Een nieuw id boven de grens van de scanner: meteen weigeren, de verliesbewaking rekent dan niet meer.
-  const tooHigh = lines.find(l => !l.drop && l.id > MAX_STEP_ID);
+  const tooHigh = lines.find(l => !l.drop && outsideRange(l.id));
   if (tooHigh) {
-    caseAt('id-te-groot', -1, `het nieuwe #${tooHigh.id} ligt boven ${MAX_STEP_ID}: de bron heeft buiten de eigen stukken een # met een getal tot ${plan.firstId - 1}`);
+    caseAt('id-te-groot', -1, gap ? `het nieuwe #${tooHigh.id} past niet in het grootste vrije bereik #${gap.start} tot en met #${gap.end}`
+      : `het nieuwe #${tooHigh.id} ligt boven ${MAX_STEP_ID}: de bron heeft buiten de eigen stukken een # met een getal tot ${plan.firstId - 1}`);
     throw new MergeNeedsPhase2Error(cases);
   }
   // Een vast id: een domeinobject uit `stepIds`, of de kop van een eigen baseline (`baselineHeads`).
@@ -1321,7 +1330,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // `IfcProject` van een ander programma), leest het type uit de bron.
   const chosen = built.chosen.filter(e => byId.get(e.id)?.drop === false);
   const restored = restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen);
-  const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
+  const preview = renderedRestorations(returning, seed => writerIds[seed], freshAfter(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const readBlock = () => lines.filter(line => !line.drop).map(line => ({ id: line.id, text: line.text }));
   const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
@@ -1382,9 +1391,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const remap = new Map(block.map((line, i) => [line.id, candidate[i].id]));
     const stepIds = writerStepIds(input, built.idMap, id => remap.get(id) ?? id);
     const textOf = (line: OutLine) => ('text' in line && typeof line.text === 'string' ? line.text : `#${line.id}=${line.type}(${line.args.join(',')});`);
-    let nextLineId = firstFreeId(candidate.map(l => l.id));
-    const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, () => nextLineId++);
-    const back = renderedRestorations(returning, seed => stepIds[seed], firstFreeId(outLines.map(l => l.id)), sourceView);
+    const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, freshAfter(candidate.map(l => l.id)));
+    const back = renderedRestorations(returning, seed => stepIds[seed], freshAfter(outLines.map(l => l.id)), sourceView);
+    const outside = outLines.find(line => outsideRange(line.id))?.id
+      ?? returning.map(piece => (piece.at === undefined ? back.placed.get(piece.key) : undefined)).find(id => id !== undefined && outsideRange(id));
+    if (outside !== undefined) {
+      throw new MergeNeedsPhase2Error([{ kind: 'id-te-groot', detail: gap ? `het nieuwe #${outside} ligt buiten het vrije bereik #${gap.start} tot en met #${gap.end}`
+        : `het nieuwe #${outside} ligt boven ${MAX_STEP_ID}` }]);
+    }
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(index, cls, stepIds, outLines, departures);
@@ -1460,7 +1474,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const block = checkedLines?.lines ?? lossInput.o1;
   let preserved: readonly OutLine[] | undefined;
   try {
-    preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing);
+    preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing, gap);
     return await checkedOutput(preserved);
   } catch (error) {
     if (preserved === block) throw error;
