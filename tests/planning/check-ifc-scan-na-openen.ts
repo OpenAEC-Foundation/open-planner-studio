@@ -147,6 +147,16 @@ async function openIn(store: Store, handle: Handle, ref: FileRef): Promise<void>
 }
 
 const notices = (store: Store) => store.getState().ui.notifications.map(n => n.messageKey);
+const lineDifferences = (a: string, b: string) => {
+  const x = a.split('\n'), y = b.split('\n'), out: string[] = [];
+  for (let k = 0; k < Math.max(x.length, y.length); k++) if (x[k] !== y[k]) out.push(`regel ${k + 1}: ${x[k] ?? '(geen)'} tegen ${y[k] ?? '(geen)'}`);
+  return out.length === 0 ? 'bytes gelijk' : `${out.length} regels verschillen: ${out.slice(0, 5).join(' | ')}`;
+};
+const atFixedTime = async <T>(run: () => Promise<T>): Promise<T> => {
+  const realDate = Date, realRandom = Math.random;
+  installDeterminism();
+  try { return await run(); } finally { globalThis.Date = realDate; Math.random = realRandom; }
+};
 
 function filteredReadOf(store: Store, change: (result: ImportResult) => ImportResult): void {
   for (const document of store.getState().documents) {
@@ -898,11 +908,6 @@ END-ISO-10303-21;
       && duringScan.copy === afterScan.copy && duringScan.original === afterScan.original && duringScan.written === afterScan.written;
   const differences = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>) =>
     `bron ${duringScan.sources}, ontbreekt ${duringScan.missing}; namen ${duringScan.names} tegen ${afterScan.names}; kopie ${duringScan.copy} tegen ${afterScan.copy}; origineel ${duringScan.original} tegen ${afterScan.original}; ${duringScan.all.join(', ')}`;
-  const atFixedTime = async <T>(run: () => Promise<T>): Promise<T> => {
-    const realDate = Date, realRandom = Math.random;
-    installDeterminism();
-    try { return await run(); } finally { globalThis.Date = realDate; Math.random = realRandom; }
-  };
   const duringScan = await atFixedTime(() => duplicated(false));
   const afterScan = await atFixedTime(() => duplicated(true));
   check('een kopie en een kopie daarvan tijdens een scan die herleest: alle tabbladen houden hun bron, en Opslaan als in de kopie en Opslaan in het origineel doen hetzelfde als bij een kopie na de scan',
@@ -968,16 +973,16 @@ END-ISO-10303-21;
     check(`oud bestand, ${steps.join(' en ')} vóór de scan: daarna werken ongedaan maken en opnieuw nog op dezelfde datums`,
       (undone ? stepped === converted : stepped !== converted && stepped.includes('2027-03-12')) && stakeholder(store) === before,
       `stap ${stepped}; terug ${stakeholder(store)}`);
-    const saved = await savedWithRecovery(store);
+    const saved = await atFixedTime(() => savedWithRecovery(store));
     const { store: control, handle: controlHandle } = await opened(legacy, `oud-${steps.join('-')}-na-de-scan.ifc`);
     await releaseScans();
     await untilAllSourcesSettled(control.getState);
     for (const step of steps) control.getState()[step]();
-    const controlSaved = await savedWithRecovery(control);
+    const controlSaved = await atFixedTime(() => savedWithRecovery(control));
     check(`oud bestand, ${steps.join(' en ')} vóór de scan: Opslaan doet daarna hetzelfde als na dezelfde stappen na de scan, zonder ontbrekende bron`,
       handle.writes === controlHandle.writes && JSON.stringify(saved) === JSON.stringify(controlSaved) && (undone || handle.writes === 1)
         && !saved.includes('notifications.ifcForeignSourceMissing') && text(handle.box.bytes) === text(controlHandle.box.bytes),
-      `${handle.writes} keer, ${saved.join(', ')}; na de scan ${controlHandle.writes} keer, ${controlSaved.join(', ')}`);
+      `${handle.writes} keer, ${saved.join(', ')}; na de scan ${controlHandle.writes} keer, ${controlSaved.join(', ')}; ${lineDifferences(text(handle.box.bytes), text(controlHandle.box.bytes))}`);
   }
 
   {
