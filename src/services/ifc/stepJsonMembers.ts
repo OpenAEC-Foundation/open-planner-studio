@@ -112,10 +112,18 @@ function colonEnd(u: string, close: number): number {
   return close >= 0 && COLON.test(u) ? COLON.lastIndex : -1;
 }
 
-function stringAt(text: string, open: number): { close: number; value: string } | undefined {
+const hasControl = (text: string): boolean => {
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) < 0x20) return true;
+  return false;
+};
+
+function stringAt(text: string, open: number): { close: number; value: string; plain: boolean } | undefined {
   const close = stringClose(text, open);
-  const parsed = close < 0 ? undefined : parsedJson(text.slice(open, close));
-  return parsed?.ok && typeof parsed.value === 'string' ? { close, value: parsed.value } : undefined;
+  if (close < 0) return undefined;
+  const inner = text.slice(open + 1, close - 1);
+  if (!inner.includes('\\')) return hasControl(inner) ? undefined : { close, value: inner, plain: true };
+  const parsed = parsedJson(text.slice(open, close));
+  return parsed.ok && typeof parsed.value === 'string' ? { close, value: parsed.value, plain: false } : undefined;
 }
 
 interface KeyReading {
@@ -129,11 +137,12 @@ function keyReadings(u: string, standard: StandardText | undefined, at: number):
   while (isSpace(u[start])) start++;
   if (u[start] !== '"') return [];
   const literal = stringAt(u, start);
-  const from = standard ? standard.textOf[start] : -1;
-  const read = standard && from >= 0 ? stringAt(standard.text, from) : undefined;
   const out: KeyReading[] = [];
   const literalAfter = literal ? colonEnd(u, literal.close) : -1;
   if (literal && literalAfter >= 0) out.push({ key: literal.value, start, after: literalAfter });
+  if (literal?.plain) return out;
+  const from = standard ? standard.textOf[start] : -1;
+  const read = standard && from >= 0 ? stringAt(standard.text, from) : undefined;
   const standardAfter = read ? colonEnd(u, standard!.unitOf[read.close]) : -1;
   if (!read || standardAfter < 0) return out;
   const same = out.findIndex(other => other.after === standardAfter);

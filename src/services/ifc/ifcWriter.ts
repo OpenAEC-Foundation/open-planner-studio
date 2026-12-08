@@ -990,7 +990,7 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
 function readByPlanning(value: CarriedOpsJson): boolean {
   if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return false;
   const carried = carriedRecord(value);
-  return !!carried.span && recordReading(carried, carried.span).unseen.size === 0;
+  return !!carried.span && [...recordReading(carried, carried.span).unseen].every(key => value.companionKeys?.includes(key));
 }
 
 export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | null | undefined): readonly UnreadableOpsJson[] {
