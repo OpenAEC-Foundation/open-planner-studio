@@ -324,6 +324,11 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const opsHeader = MERGED.replace(/^FILE_NAME\(.*\);$/m, OLD.match(/^FILE_NAME\(.*\);$/m)![0]);
   ok('8c tegenproef: de FILE_NAME-kop van de oude OPS-writer in het samengevoegde bestand', opsHeader !== MERGED && opsHeader.includes("'Open Planner Studio 0.1'"));
   eq('8c een OPS-kop houdt het herstel van de volgorde niet tegen', readIFC(opsHeader).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  const firstTask = OLD.match(/^#49=IFCTASK\(.*\r?\n/m)![0];
+  const movedTask = OLD.replace(firstTask, '').replace(/^#88=IFCRELNESTS/m, `${firstTask}#88=IFCRELNESTS`);
+  ok('8c tegenproef: #49 staat na de andere taken, de nests ongewijzigd', movedTask.indexOf(firstTask) > movedTask.indexOf('#87=IFCTASK(') && movedTask.length === OLD.length);
+  eq('8c taken buiten hun STEP-volgorde met oplopende nests: de volgorde komt uit de nests',
+    readIFC(movedTask).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
   ok('8e projectkalender: elke feestdag van het origineel is er',
     rOld.calendar.holidays.every(h => r.calendar.holidays.some(m => isDeepStrictEqual(m, h))));
   eq('8f projectkalender: werkdagen, werkuren 07–16 en banden gelijk aan het origineel',
