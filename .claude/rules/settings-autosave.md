@@ -88,19 +88,25 @@ het staan; een oudere app ook. Bij de start en vóór het lezen van een lokaal p
 de snapshotplanning erop. Alleen geverifieerd herstel krijgt het lokale of site-doel terug; de manifestdoelen blijven leeg
 voor een vreemd document, zodat oudere lezers geen modelpad als schrijfdoel terugkrijgen. PR 9b bewaart voor site en browser zonder handle bronbytes als Uint8Array in de aparte IndexedDB-database
 `ops-ifc-sources.<recoveryBase>` v1 (`sources` per sha256, `references` per sessie/document/sha256).
-Alleen de flag aan plus een benodigde kopie maakt die database aan; desktop en handle krijgen geen kopie.
+Alleen de flag aan plus een benodigde kopie maakt die database aan; desktop en handle krijgen geen kopie, behalve de bron van een ander tabblad hieronder.
 Een siteverwijzing krijgt bovendien een sleutelafleiding uit het site-id en de basisversie. Het v5-manifest in
 `ops-recovery` v3 legt deze sleutelafleiding optioneel vast bij de IFC-bron. Zolang die commit uitblijft, blijft de
 eerder gepubliceerde siteverwijzing bruikbaar, ook bij identieke IFC-bytes. Oude manifesten lezen de bestaande sleutel
 zonder siteafleiding. Eerst committen bytes en verwijzing, dan het herstelmanifest, dan opruimen.
+Een document dat een ander tabblad als bron gebruikt waarvan de opslag dat bestand gaat vervangen, krijgt ook een kopie
+(`requestSourceCopy`, PR E, zie `tauri-ifc.md`); op de desktop als content-adressed blob naast de XER-archieven, met
+`archived: true` op de `ifcSource` van het manifest, opgeruimd zoals een XER-archief.
 Een kopiefout laat een nieuwe planning doorgaan zonder bronverwijzing, één poging en melding per document per sessie.
+Een PR E-kopie van een document dat zijn bron nog via handle of pad bereikt, is `optional`: mislukt ze, dan blijven
+bronhandle en kenmerk staan, zonder melding van de kopiefout, en probeert de volgende ronde het opnieuw (`retryCopies`
+van `RecoveryWritten`, ook voor een mislukt desktoparchief); de opslag die de kopie vroeg, weigert dan.
 Voor een herstelde bron blijft de eerdere kopie vindbaar tot de vervanger slaagt. De deltacache bewaart geen bronbytes.
 De sitebasis komt uit de kopieverwijzing nadat haar id en versie tegen de vastgelegde sleutel zijn getoetst; oudere
 verwijzingen volgen de bestaande controle op site-id. Een download vervangt de bron niet.
 Een handleleesfout probeert een bestaande kopie, zonder voor handles een kopie te maken. Opruimen verwijdert alleen
 verwijzingen van de eigen/vastgehouden generaties die geen manifest meer noemt; andere sessies en onbekende
 herstelsets blijven staan. Zonder verwijzing of manifest mag de blob weg. Document sluiten en herstelset wissen
-gebruiken dezelfde opruiming; desktop heeft geen kopieën, web houdt bij tabsluiten zijn herstelset.
+gebruiken dezelfde opruiming; de desktop heeft alleen de blobs van PR E, web houdt bij tabsluiten zijn herstelset.
 Geen bron of andere hash: bron ontbreekt en IFC-opslag geblokkeerd. Alleen handmatig Opslaan als mag met de flag aan
 na een bevestiging met Annuleren als beginfocus planning zonder model schrijven. Na succes blijft hetzelfde kenmerk
 uitsluitend voor doelbescherming staan met `sourceMissing: false`; die expliciete waarde reist mee in `foreignSource`

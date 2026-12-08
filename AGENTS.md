@@ -576,6 +576,10 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   best-effort source copies in a separate `ops-ifc-sources.<recoveryBase>` IndexedDB database (created only when needed
   with the flag on): one byte blob per sha256 plus small per-session/document references and site base versions.
   Copies commit before the manifest; cleanup follows it and keeps referenced bytes, other sessions and unknown sets.
+  A save that replaces a file another open document uses only as its source (a duplicate) first gets that document a
+  source copy (desktop: a content-addressed blob next to the XER archives, `archived` on its manifest `ifcSource`) and
+  writes only once the manifest names it; otherwise it refuses with `ifcForeignSourceNotSecured` (`securesSources` in
+  `ifcForeignGuard.ts`).
   Copy failures keep planning recovery working without a dangling source reference, with one notice and no retries for that document in the session.
   The existing recovery database stays v3 and its stores/records remain unchanged. Unknown/invalid manifests also block later writes,
   clearing and session rotation for that recovery set; unknown foreign web generations and shared archive blobs

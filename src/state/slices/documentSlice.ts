@@ -5,6 +5,7 @@ import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
 import { copyTitle, openProjectNames } from '../copyTitle';
 import type { AppSliceFactory } from './types';
+import { dropSourceCopyRequest, inheritSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import {
   capturePayload,
   hydratePayload,
@@ -250,6 +251,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const src = capturePayload(source);
     const copyName = name ?? copyTitle(src.project.name, openProjectNames(source));
     const newId = runtime.documentIds('doc');
+    if (source.activeDocumentId) inheritSourceCopy(source.activeDocumentId, newId);
 
     const copy: DocumentPayload = {
       project: { ...deepClone(src.project), name: copyName },
@@ -365,6 +367,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const state = get();
     if (!state.documents.some((d) => d.id === id)) return false;
     if (options?.onlyIfClean && state.getOpenDocuments().some((doc) => doc.id === id && doc.isDirty)) return false;
+    dropSourceCopyRequest(id);
 
     if (state.documents.length === 1) {
       const newId = runtime.documentIds('doc');
