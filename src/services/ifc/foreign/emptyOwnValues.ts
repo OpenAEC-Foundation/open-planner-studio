@@ -17,7 +17,7 @@ const READS_ABSENT: ReadonlyMap<string, ReadonlyMap<string, RegExp>> = new Map(O
     [PROP.Sequences.DayMeasureLags]: OBJECT, [PROP.Sequences.ExactMinuteLags]: OBJECT,
     [PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids]: LIST,
   },
-  [PSET.StructureMeta]: { [PROP.StructureMeta.structure]: OBJECT },
+  [PSET.StructureMeta]: { [PROP.StructureMeta.structure]: OBJECT, [PROP.StructureMeta.structureUpdate]: OBJECT },
   [PSET.TaskTypes]: { [PROP.TaskTypes.TaskTypes]: OBJECT },
   [PSET.Timephased]: { [PROP.Timephased.Windows]: OBJECT },
   [PSET.DurationWalks]: { [PROP.DurationWalks.DurationWalks]: LIST },

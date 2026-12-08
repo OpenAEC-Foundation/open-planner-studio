@@ -64,6 +64,11 @@ const shapes: [string, (t: string) => string][] = [
   ['Baselines []', own('#47', 'OPS_Baselines', [['Baselines', "IFCTEXT('[]')"], ['TaskGuids', "IFCTEXT('{}')"]])],
   ['Sequences {}', own('#47', 'OPS_Sequences', [['DayMeasureLags', "IFCTEXT('{}')"], ['P6StartAtPredecessorFinishBoundarySequenceGuids', "IFCTEXT('[]')"]])],
   ['StructureMeta {}', own('#13', 'OPS_StructureMeta', [['structure', "IFCTEXT('{}')"]])],
+  ['StructureMeta structureUpdate {}', own('#13', 'OPS_StructureMeta', [['structureUpdate', "IFCTEXT('{}')"]])],
+  ['StructureMeta met velden en structureUpdate {}', own('#13', 'OPS_StructureMeta', [
+    ['structure', `IFCTEXT('{"activityCodeTypes":[],"customFieldDefs":[{"id":"cfd-1","name":"Veld","type":"text"}]}')`], ['structureUpdate', "IFCTEXT('{}')"]])],
+  ['StructureMeta met een onbekend lid en structureUpdate {}', own('#13', 'OPS_StructureMeta', [
+    ['structure', `IFCTEXT('{"other":{"x":1},"activityCodeTypes":[],"customFieldDefs":[{"id":"cfd-1","name":"Veld","type":"text"}]}')`], ['structureUpdate', "IFCTEXT('{}')"]])],
   ['TaskTypes {}', own('#13', 'OPS_TaskTypes', [['TaskTypes', "IFCTEXT('{}')"]])],
   ['Timephased {}', own('#52', 'OPS_Timephased', [['Windows', "IFCTEXT('{}')"]])],
   ['DurationWalks []', own('#52', 'OPS_TimephasedDurationWalks', [['DurationWalks', "IFCTEXT('[]')"]])],
