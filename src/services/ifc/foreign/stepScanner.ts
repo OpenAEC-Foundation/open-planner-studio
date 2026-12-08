@@ -255,6 +255,11 @@ export class StepIndex {
     return -1;
   }
 
+  lastArgIsPlainRef(i: number): boolean {
+    const args = this.#rawArgs(i);
+    return args !== undefined && args.length > 1 && PLAIN_REF.test(args[args.length - 1]);
+  }
+
   argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
 
   cachePlanningArgs(classes: Uint8Array): void {
@@ -437,10 +442,12 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'argCount', 'lastArgIsPlainRef', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
   'cachePlanningArgs', 'matchingGlobalIds',
   'argTokens',
 ]);
+
+const PLAIN_REF = /^#\d+$/;
 
 const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCPROPERTYSET: 2,
