@@ -245,15 +245,19 @@ project en live-schema kiest `readRegisterPset` per naam de eerste pset in besta
 `IfcProject` of het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
 (`registerPsets`) en de lezer (`registerPsetsRead`, ook voor `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`)
 gebruiken die ene functie, de lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit
-leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n`,
-`StepIndex.lastArgIsPlainRef`) met precies de eigenaar als related; elke andere is vreemd. Wijst een ander stuk dan die
+leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n` in de
+STEP-tokens, commentaar telt als witruimte: `StepIndex.lastArgIsPlainRef`) met precies de eigenaar als related
+(`ownedRelation` in `classify.ts`, ook voor de merge); elke andere is vreemd. Wijst een ander stuk dan die
 relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: P, de merge houdt `#id` en GlobalId
 (`registerPsetKeys` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`), vreemde leden gaan mee op de vaste pset zelf,
 en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
 (c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
-(`adoptedRelations`, merge en controle (c)); een vaste pset die de writer niet meer schrijft gaat met zijn bronbytes mee
-voor zijn vreemde aanwijzing (`releasedPinnedSets` in `mergeValidation.ts`). Proeven: `check-ifc-registerpset-keuze.ts`
-(de zeven gevallen van #1641 ronde 1 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
+(`adoptedRelations`, merge en controle (c), alleen de eerste volgens `ownedRelation`; (c) toetst haar naam en omschrijving
+tegen de bron). Een vaste pset die de writer niet meer schrijft, verliest zijn eigenaar uit elke vreemde directe relatie
+(een relatie die dan leeg is vervalt) en gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft
+(`releasedPinnedSets` en `pinnedPsetOwner` in `mergeValidation.ts`); anders gaat hij met de wissing weg. De GlobalIds van
+vreemde registerpsets zijn voor nieuwe psets gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
+(de gevallen van #1641 ronde 1 en 2 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
 `check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
 
 ### Losse services direct in `src/services/`

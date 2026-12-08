@@ -131,6 +131,28 @@ function relatesTo(index: StepIndex, pset: number, owner: number): boolean {
   return false;
 }
 
+export function ownedRelation(index: StepIndex, pset: number, relatedOf: (rel: number) => readonly number[],
+  isOwner: (x: number) => boolean): number {
+  let chosen = -1;
+  for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+    const rel = index.inSource(k);
+    if (rel < 0 || (chosen >= 0 && rel > chosen) || index.inArg(k) !== 5 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES'
+      || !index.lastArgIsPlainRef(rel)) continue;
+    const related = relatedOf(rel);
+    if (related.length === 1 && isOwner(related[0])) chosen = rel;
+  }
+  return chosen;
+}
+
+export function pinnedPsetOwner(index: StepIndex, isP: (i: number) => boolean, pset: number, project: number, liveSchedule: number): number {
+  for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+    const from = index.inSource(k);
+    if (from >= 0 && isP(from) && index.inArg(k) === 5 && index.type(from) === 'IFCRELDEFINESBYPROPERTIES') return index.refAt(from, 4);
+  }
+  const kind = PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '');
+  return kind === 'project' ? project : kind === 'schedule' ? liveSchedule : -1;
+}
+
 /** Is dit werkschema een baseline? Op het slot `PredefinedType` (`workControlSlots`), zoals de lezer. */
 function isBaselineSchedule(index: StepIndex, i: number): boolean {
   const wc = index.workControl(i);
@@ -414,17 +436,19 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
           .every(x => isType(x, 'IFCPROPERTYSETTEMPLATE') && TEMPLATE_NAMES.has(index.name(x) ?? ''));
       case 'IFCRELDEFINESBYPROPERTIES': {
         const pset = index.refAt(i, 5);
-        if (!isType(pset, 'IFCPROPERTYSET') || ownedRel[pset] >= 0 || !index.lastArgIsPlainRef(i)) return false;
-        const kind = PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '');
-        const related = targetsAt(index, i, 4);
-        if (kind === undefined || related.length !== 1) return false;
-        const owned = kind === 'project' || kind === 'schedule'
-          ? related[0] === (kind === 'project' ? selection.project : selection.liveSchedules[0]) && selection.registerPsets.get(index.name(pset) ?? '') === pset
-          : ownerOfKind(related[0], kind);
-        if (!owned) return false;
-        ownedRel[pset] = i;
-        ownedSets.push(pset);
-        return true;
+        if (!isType(pset, 'IFCPROPERTYSET')) return false;
+        const name = index.name(pset) ?? '';
+        const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+        if (kind === undefined) return false;
+        if (ownedRel[pset] === -1) {
+          const isOwner = kind === 'project' || kind === 'schedule'
+            ? (x: number) => x === (kind === 'project' ? selection.project : selection.liveSchedules[0]) && selection.registerPsets.get(name) === pset
+            : (x: number) => ownerOfKind(x, kind);
+          const chosen = ownedRelation(index, pset, r => targetsAt(index, r, 4), isOwner);
+          ownedRel[pset] = chosen >= 0 ? chosen : -2;
+          if (chosen >= 0) ownedSets.push(pset);
+        }
+        return ownedRel[pset] === i;
       }
       default:
         return false;

@@ -199,6 +199,7 @@ export interface WriterMergeIds {
   readonly projectPartyInSettings?: boolean;
   readonly baselineHeads: ReadonlyMap<string, number>;
   readonly pinnedPsetGuids?: ReadonlyMap<string, string>;
+  readonly reservedGlobalIds?: ReadonlySet<string>;
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
@@ -505,7 +506,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     literalCalendarIds: writeView.literalCalendarIds, milestonesAtDayEnd: writeView.atDayEnd,
     lines: [], nextId: merge?.firstId ?? 1, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
     emitted, ...(merge?.reuseAuxiliary ? { reused: new Map() } : {}),
-    preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: project.id,
+    preservedGuids, reservedGuids: new Set([...preservedGuids.values(), ...merge?.reservedGlobalIds ?? []]), auxSalt: project.id,
     ...(merge ? { merge } : {}),
   };
   const now = (comparisonDate ?? new Date()).toISOString().split('.')[0];

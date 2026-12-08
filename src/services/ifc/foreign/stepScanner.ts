@@ -246,20 +246,8 @@ export class StepIndex {
   }
 
   lastArgIsPlainRef(i: number): boolean {
-    const b = this.#bytes;
-    const from = this.#entStart[i];
-    let k = this.#end[i] - 1;
-    const back = () => { while (k > from && (b[k] === 32 || b[k] === 9 || b[k] === 10 || b[k] === 13)) k--; };
-    back();
-    if (b[k] !== 59) return false;
-    k--; back();
-    if (b[k] !== CH_RPAREN) return false;
-    k--; back();
-    const last = k;
-    while (k > from && b[k] >= 48 && b[k] <= 57) k--;
-    if (k === last || b[k] !== 35) return false;
-    k--; back();
-    return b[k] === 44;
+    const args = this.#rawArgs(i);
+    return args !== undefined && args.length > 1 && PLAIN_REF.test(args[args.length - 1]);
   }
 
   argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
@@ -437,6 +425,8 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'cachePlanningArgs', 'matchingGlobalIds',
   'argTokens',
 ]);
+
+const PLAIN_REF = /^#\d+$/;
 
 const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCPROPERTYSET: 2,

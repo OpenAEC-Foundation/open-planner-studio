@@ -47,7 +47,7 @@ import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, type Classification } from './classify';
+import { classify, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -459,11 +459,17 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   }
   const pinnedPsets = new Map<number, PinnedPset>();
   const pinnedPsetGuids = new Map<string, string>();
+  const retainedPsetGuids = new Set<string>();
   for (let i = 0; i < n; i++) {
-    if (!isP(i) || !index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET') continue;
+    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET') continue;
     const name = index.name(i) ?? '';
     const kind = PSET_OWNER_KIND_BY_NAME.get(name);
     if (kind === undefined) continue;
+    if (!isP(i)) {
+      const guid = index.decodedGlobalId(i);
+      if (guid) retainedPsetGuids.add(guid);
+      continue;
+    }
     let foreignRel = false;
     let ownRel = -1;
     for (let k = index.inStart(i); k < index.inEnd(i); k++) {
@@ -471,7 +477,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
       if (isP(from) && index.inArg(k) === 5 && index.type(from) === DEFINES) ownRel = from; else foreignRel = true;
     }
     if (!foreignRel) continue;
-    const owner = ownRel >= 0 ? index.refAt(ownRel, 4) : kind === 'project' ? projectChunk : kind === 'schedule' ? cls.selection.liveSchedules[0] ?? -1 : -1;
+    const owner = pinnedPsetOwner(index, isP, i, projectChunk, cls.selection.liveSchedules[0] ?? -1);
     const domain = owner >= 0 ? bySource.get(sid(owner)) : undefined;
     const keys = registerPsetKeys(name, domain?.id);
     if (!keys || owner < 0) continue;
@@ -546,6 +552,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   const plan: WriterMergeIds = {
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
     ...(pinnedPsetGuids.size > 0 ? { pinnedPsetGuids } : {}),
+    ...(retainedPsetGuids.size > 0 ? { reservedGlobalIds: retainedPsetGuids } : {}),
     ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
@@ -678,7 +685,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
   const rule = applyForeignRule(references, gone, source.unusedKeys);
-  const adopted = adoptedRelations(index, rule, ids.pinnedPsets);
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
@@ -742,10 +748,30 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (byId.has(line.id)) throw new Error(`mergeWriter: de writer gaf #${line.id} twee keer uit`);
       byId.set(line.id, line);
     }
+    const leaving = new Map<number, Set<number>>(), leavingAt = new Map<number, ReadonlyMap<number, ReadonlySet<number>>>();
+    const leave = (r: number, away: readonly number[], awayAt?: ReadonlyMap<number, ReadonlySet<number>>) => {
+      if (awayAt) leavingAt.set(sid(r), awayAt);
+      if (away.length === 0 && !awayAt) return;
+      let set = leaving.get(sid(r));
+      if (!set) leaving.set(sid(r), set = new Set());
+      for (const m of away) set.add(sid(m));
+    };
     const carriedPinned = new Set<number>();
     for (const [id, pinned] of ids.pinnedPsets) {
       if (written.idMap.get(pinned.psetKey) === id || byId.has(id)) continue;
       const set = index.chunkOf(String(id));
+      const owner = index.chunkOf(String(pinned.owner));
+      let referred = false;
+      for (let k = index.inStart(set); k < index.inEnd(set); k++) {
+        const from = index.inSource(k);
+        if (from < 0 || isP(from) || rule.dropped.has(sid(from))) continue;
+        if (index.type(from) !== DEFINES || index.inArg(k) !== 5 || index.refsAt(from, 5).some(x => x !== set)) { referred = true; continue; }
+        const lost = rule.trimmed.get(sid(from));
+        const related = index.refsAt(from, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
+        if (related.includes(owner)) leave(from, [owner]);
+        if (related.some(x => x !== owner)) referred = true;
+      }
+      if (!referred) continue;
       const tokens = index.argTokens(set);
       const memberTokens = pinned.members.map(m => {
         const c = index.chunkOf(String(m));
@@ -820,14 +846,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     /** D-taken in een relatie van een ander werkschema (niet D). */
     const otherScheduleTasks = new Set<number>();
     const domainOf = (chunk: number) => bySource.get(sid(chunk));
-    const leaving = new Map<number, Set<number>>(), leavingAt = new Map<number, ReadonlyMap<number, ReadonlySet<number>>>();
-    const leave = (r: number, away: readonly number[], awayAt?: ReadonlyMap<number, ReadonlySet<number>>) => {
-      if (awayAt) leavingAt.set(sid(r), awayAt);
-      if (away.length === 0 && !awayAt) return;
-      let set = leaving.get(sid(r));
-      if (!set) leaving.set(sid(r), set = new Set());
-      for (const m of away) set.add(sid(m));
-    };
 
     for (let r = 0; r < n; r++) {
       if (!index.isEntity(r) || isP(r) || rule.dropped.has(sid(r))) continue;
@@ -1214,7 +1232,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   }
   for (const a of pending) caseAt(...a);
-  const changes = foreignChangeList(withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index), index, source.bytes);
+  const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index);
+  const changes = foreignChangeList(ruleOut, index, source.bytes);
+  const adopted = adoptedRelations(index, ruleOut, ids.pinnedPsets, built.idMap);
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
@@ -1249,8 +1269,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (emitted.has(id)) caseAt('uitvoer-controle', index.chunkOf(String(id)), `#${id} is volgens de planning verwijderd, maar de writer schrijft het`);
   }
   for (let c = 0; c < n; c++) {
-    if (!index.isEntity(c) || isP(c) || rule.dropped.has(sid(c))) continue;
-    const lost = rule.trimmed.get(sid(c));
+    if (!index.isEntity(c) || isP(c) || ruleOut.dropped.has(sid(c))) continue;
+    const lost = ruleOut.trimmed.get(sid(c));
     for (let k = index.outStart(c); k < index.outEnd(c); k++) {
       const t = index.outTarget(k);
       if (t < 0 || !isP(t)) continue;
@@ -1545,15 +1565,19 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
   readonly adoptedRelations?: ReadonlySet<number>;
 }
 
-function adoptedRelations(index: StepIndex, rule: ForeignRuleOutcome, pinnedPsets: MergeIdPlan['pinnedPsets']): ReadonlySet<number> {
+function adoptedRelations(index: StepIndex, outcome: ForeignRuleOutcome, pinnedPsets: MergeIdPlan['pinnedPsets'],
+  idMap: ReadonlyMap<string, number>): ReadonlySet<number> {
   const adopted = new Set<number>();
-  for (const [id, lost] of rule.trimmed) {
-    const r = index.chunkOf(String(id));
-    if (r < 0 || index.type(r) !== DEFINES || !index.lastArgIsPlainRef(r)) continue;
-    const pinned = pinnedPsets.get(Number(index.id(index.refAt(r, 5))));
-    if (!pinned || pinned.ownRel) continue;
-    const left = index.refsAt(r, 4).filter(x => !lost.has(Number(index.id(x))));
-    if (left.length === 1 && Number(index.id(left[0])) === pinned.owner) adopted.add(id);
+  const sid = (chunk: number) => Number(index.id(chunk));
+  const relatedAfter = (r: number) => {
+    if (outcome.dropped.has(sid(r))) return [];
+    const lost = outcome.trimmed.get(sid(r));
+    return index.refsAt(r, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
+  };
+  for (const [id, pinned] of pinnedPsets) {
+    if (pinned.ownRel || idMap.get(pinned.psetKey) !== id) continue;
+    const rel = ownedRelation(index, index.chunkOf(String(id)), relatedAfter, x => sid(x) === pinned.owner);
+    if (rel >= 0) adopted.add(sid(rel));
   }
   return adopted;
 }
@@ -1758,10 +1782,19 @@ function rereadTaskGlobalIds(input: WriteIFCInput, shown: WriteIFCInput, twins: 
  */
 function ownOutputProblem(bytes: Uint8Array, out: StepIndex, outCls: Classification, sourceIndex: StepIndex, sourceCls: Classification,
   parsed: WriteIFCInput, input: WriteIFCInput, own: OwnOutputCheck): string | undefined {
-  const output = indexView(out, i => {
+  const view = indexView(out, i => {
     const original = sourceIndex.chunkOf(out.id(i));
     return original < 0 || sourceCls.classes[original] === 1 || own.adoptedRelations?.has(Number(out.id(i))) === true;
   });
+  const adopted = new Map<number, OutLine>();
+  for (const id of own.adoptedRelations ?? []) {
+    const line = view.line(id), before = sourceIndex.argTokens(sourceIndex.chunkOf(String(id)));
+    if (!line || !before) continue;
+    if (line.args[2] !== before[2] || line.args[3] !== before[3]) return `#${id} draagt niet meer de naam en omschrijving uit de bron`;
+    adopted.set(id, { ...line, args: line.args.map((arg, k) => (k === 2 || k === 3 ? '$' : arg)) });
+  }
+  const output = adopted.size === 0 ? view
+    : { ...view, lines: [...view.lines].map(line => adopted.get(line.id) ?? line), line: (id: number) => adopted.get(id) ?? view.line(id) };
   const ids = mergeIdPlan(out, outCls, own.stepIds, parsed.calendar.id, bytes);
   // Een weesrij krijgt in de herlezing de GlobalId die de writer uit het domein had (PR 12e, was knownbug 1706), niet die uit de
   // uitvoer zelf: zo ziet (c) een verkeerde waarde in `TaskGuids`, net als een sleutel zonder rij.

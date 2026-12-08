@@ -1,4 +1,4 @@
-import { classOf, classify, type Classification } from './classify';
+import { classOf, classify, pinnedPsetOwner, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
@@ -130,6 +130,22 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   restored: ReadonlyMap<number, Uint8Array>, checks: Checks): string[] {
   const problems: string[] = [];
   const removed = new Set(gone);
+  const releasedOwner = new Map<number, number>();
+  for (const s of sourceClasses.pinnedPsets) {
+    const o = index.chunkOf(source.id(s));
+    if (o >= 0 && classes.classes[o] === 1) continue;
+    const owner = pinnedPsetOwner(source, c => sourceClasses.classes[c] === 1, s, sourceClasses.selection.project,
+      sourceClasses.selection.liveSchedules[0] ?? -1);
+    if (owner < 0) continue;
+    releasedOwner.set(Number(source.id(s)), Number(source.id(owner)));
+    if (o < 0) removed.add(Number(source.id(s)));
+  }
+  const ownerLeaving = (chunk: number): number[] => {
+    if (source.type(chunk) !== 'IFCRELDEFINESBYPROPERTIES') return [];
+    const sets = source.refsAt(chunk, 5).map(x => Number(source.id(x)));
+    const owner = releasedOwner.get(sets[0]);
+    return owner !== undefined && sets.every(x => x === sets[0]) ? [owner] : [];
+  };
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
     chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
@@ -148,15 +164,21 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       for (const ref of members) watch(ref, { id: piece.id, list });
     }
   }
+  const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
+  const byReleased = (set: number, id: number): boolean => {
+    const value = pending.find(piece => piece.id === id)?.value;
+    const owner = releasedOwner.get(set);
+    return value !== undefined && placeTriggers(value).lists.every(list => list.every(ref => ref === owner || removed.has(ref)));
+  };
   const justified = new Set<number>(), queue = [...removed];
   for (let i = 0; i < queue.length; i++) {
     for (const { id, list } of watchers.get(queue[i]!) ?? []) {
+      if (!list && releasedOwner.has(queue[i]!) && !byReleased(queue[i]!, id)) continue;
       if ((list && --list.left > 0) || justified.has(id)) continue;
       justified.add(id);
       if (!removed.has(id)) { removed.add(id); queue.push(id); }
     }
   }
-  const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
   for (const piece of pending) {
     if (justified.has(piece.id)) continue;
     const leaving = checks.leaving(chunkOfId.get(piece.id)!);
@@ -172,7 +194,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       problems.push(`wijzigingslijst: gewijzigd stuk #${change.id} is niet te lezen`);
       continue;
     }
-    const lost = new Set([...removed, ...checks.leaving(chunk)]);
+    const lost = new Set([...removed, ...checks.leaving(chunk), ...ownerLeaving(chunk)]);
     const want = serializeStepValue(withoutRemovedMembers(before, lost, checks.leavingAt(chunk)));
     if (losesItsPlace(before, lost)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar vervalt volgens §4.7`);
     else if (want === serializeStepValue(before)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar verliest geen lid`);

@@ -165,6 +165,98 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
 }
 
 {
+  const label = '8 een nieuwe baseline na een losgelaten OPS_Baselines aan een taak';
+  const rel = `#90081=IFCRELDEFINESBYPROPERTIES('${g('0Taak0baselines')}',#6,$,$,(#47),#322);`;
+  const src = atEnd(eigen, [rel]);
+  const opened = await openForeign(enc.encode(src));
+  const first = await tryMerge(await storeEdit(cloneDomain(opened), s => {
+    for (const b of [...s.baselines]) s.deleteBaseline(b.id);
+  }), opened.ifcSource!);
+  eq(`${label}: eerste opslag`, first.ok ? 'geschreven' : first.error.cases.map(c => `${c.kind}: ${c.detail}`).slice(0, 3), 'geschreven');
+  if (first.ok) {
+    const reread = await openForeign(first.bytes);
+    const next = await storeEdit(cloneDomain(reread), s => { s.saveBaseline('Nieuwe baseline'); });
+    const second = await tryMerge(next, reread.ifcSource!);
+    eq(`${label}: tweede opslag`, second.ok ? 'geschreven' : second.error.cases.map(c => `${c.kind}: ${c.detail}`).slice(0, 3), 'geschreven');
+    if (second.ok) {
+      const out = text(second.bytes);
+      const guids = [...out.matchAll(/^#\d+=IFC\w+\('([^']{22})'/gm)].map(m => m[1]);
+      eq(`${label}: elke GlobalId één keer`, guids.filter((x, k) => guids.indexOf(x) !== k), []);
+      eq(`${label}: de vreemde set blijft`, out.split('\n').filter(l => l === lineOf(src, 322)).length, 1);
+      const again = await openForeign(second.bytes);
+      eq(`${label}: heropend met de nieuwe baseline`, (again.baselines ?? []).map(b => b.name), ['Nieuwe baseline']);
+    }
+  }
+}
+
+{
+  const label = '9 twee gedeelde relaties naar OPS_ProjectSettings, de taak gewist';
+  const shared = (id: number, guid: string, related: string) => `#${id}=IFCRELDEFINESBYPROPERTIES('${guid}',#6,$,$,(${related}),#559);`;
+  const src = atEnd(replace(council, shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13'), shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13,#52')),
+    [shared(90091, g('0Tweede0gedeeld'), '#13,#52')]);
+  await saved(label, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
+  }), [shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13'), shared(90091, g('0Tweede0gedeeld'), '#13')], (reread) => {
+    eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
+  });
+}
+
+{
+  const label = '10 een gedeelde relatie met naam en omschrijving, de taak gewist';
+  const rel = (related: string) => `#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,'Koppeling','Van een ander',(${related}),#559);`;
+  const src = replace(council, "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);", rel('#13,#52'));
+  await saved(label, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
+  }), [rel('#13')], (reread) => {
+    eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
+  });
+}
+
+{
+  const label = '11 de laatste baseline wissen met een tweede relatie van het schema naar OPS_Baselines';
+  const rel = `#90111=IFCRELDEFINESBYPROPERTIES('${g('0Schema0baselines')}',#6,$,$,(#43),#322);`;
+  await saved(label, atEnd(eigen, [rel]), (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    for (const b of [...s.baselines]) s.deleteBaseline(b.id);
+  }), [], (reread, _opened, out) => {
+    eq(`${label}: heropend zonder baselines`, [reread.project.name, reread.baselines?.length ?? 0], ['Eigen projectnaam', 0]);
+    eq(`${label}: de baselinegegevens zijn weg`, out.split('\n').filter(l => /^#(319|320|321|322|90111)=/.test(l)), []);
+  });
+  const shared = (related: string) => `#90112=IFCRELDEFINESBYPROPERTIES('${g('0Gedeeld0baselines')}',#6,$,$,(${related}),#322);`;
+  const src = atEnd(eigen, [shared('#43,#47')]);
+  await saved(`${label}, gedeeld met een taak`, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    for (const b of [...s.baselines]) s.deleteBaseline(b.id);
+  }), [shared('#47'), lineOf(src, 322)], (reread) => {
+    eq(`${label}, gedeeld met een taak: heropend zonder baselines`, reread.baselines?.length ?? 0, 0);
+  });
+}
+
+{
+  const label = '12 een taak en de laatste baseline wissen terwijl die taak aan OPS_Baselines hangt';
+  const rel = `#90121=IFCRELDEFINESBYPROPERTIES('${g('0Taak0baselines')}',#6,$,$,(#51),#322);`;
+  await saved(label, atEnd(eigen, [rel]), (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
+    for (const b of [...s.baselines]) s.deleteBaseline(b.id);
+  }), [], (reread, _opened, out) => {
+    eq(`${label}: heropend zonder taak en baselines`, [reread.tasks.some(t => t.name === 'Set up site'), reread.baselines?.length ?? 0], [false, 0]);
+    eq(`${label}: de baselinegegevens zijn weg`, out.split('\n').filter(l => /^#(319|320|321|322|90121)=/.test(l)), []);
+  });
+}
+
+{
+  const label = '13 een STEP-commentaar vóór de kalenderpset in haar relatie';
+  const src = replace(eigen, "#41=IFCRELDEFINESBYPROPERTIES('2EGdQpeHVqDZMJewwgwnUd',#6,$,$,(#38),#40);",
+    "#41=IFCRELDEFINESBYPROPERTIES('2EGdQpeHVqDZMJewwgwnUd',#6,$,$,(#38), /* legal comment */#40);");
+  await saved(label, src, (d) => storeEdit(d, s => { s.updateCalendar(s.calendar.id, { workStartHour: 9, hoursPerDay: 7 }); }), [], (reread) => {
+    eq(`${label}: heropend met de nieuwe kalender`, [reread.calendar.workStartHour, reread.calendar.hoursPerDay], [9, 7]);
+  });
+}
+
+{
   const input = readIFC(readFileSync(join(ROOT, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8'));
   const written = writeIfcProjection(input, new Date('2026-12-07T10:00:00Z'));
   const keyOf = new Map([...written.idMap].map(([key, id]) => [id, key]));
