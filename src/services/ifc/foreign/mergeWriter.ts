@@ -1026,8 +1026,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         const ptype = index.type(parent);
         const name = index.name(parent) ?? '';
         const all = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
-        const live = all?.filter(owner => !rule.gone.has(sid(owner)));
-        const owners = all && live && live.length > 0 ? live : all;
+        const live = all && all.length > 1 ? all.filter(owner => !rule.gone.has(sid(owner))) : undefined;
+        const owners = live && live.length > 0 ? live : all;
         const shared = owners && owners.length !== 1 ? sharedOwnPset(ownPsetsOf, owners.map(sid), name) : undefined;
         if (owners && owners.length !== 1 && !shared) {
           caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)} met ${owners.length} eigenaren`);
