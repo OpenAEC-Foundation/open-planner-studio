@@ -107,7 +107,7 @@ import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, 
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, REGISTER_PSET_NAMES, structureDefinitions, type Classification } from './classify';
+import { hasOwnOrigin, legacySharedFieldNames, REGISTER_PSET_NAMES, shadowedFieldProperty, structureDefinitions, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
@@ -275,8 +275,10 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
   const defOf = new Map<number, string>(), shadowed = new Set<number>();
   const found = { defOf, shadowed };
   fieldIdentityCache.set(index, found);
-  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
+  const definitions = structureDefinitions(index, cls.selection.registerPsets);
+  const { fieldDefs, fieldsFromTemplates, writtenNames } = definitions;
   if (fieldsFromTemplates || fieldDefs.length === 0) return found;
+  const legacyShared = legacySharedFieldNames(definitions);
   const written = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs);
   const idsOf = new Map<string, string[]>();
   fieldDefs.forEach((def, i) => {
@@ -285,7 +287,6 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
     const ids = idsOf.get(name);
     if (ids) ids.push(def.id); else idsOf.set(name, [def.id]);
   });
-  const legacy = writtenNames === undefined;
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i) || cls.classes[i] !== 1) continue;
     const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
@@ -304,7 +305,7 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
         seen.set(name, k + 1);
         if (k < ids.length) defOf.set(m, ids[k]);
       } else if (last.get(name) === m) defOf.set(m, ids[ids.length - 1]);
-      else if (legacy && ids.length > 1) shadowed.add(m);
+      else if (shadowedFieldProperty(index, i, m, legacyShared)) shadowed.add(m);
     }
   }
   return found;
@@ -314,13 +315,17 @@ function identityNeeded(index: StepIndex, cls: Classification, fieldNames: Reado
   const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
   if (fieldsFromTemplates) return false;
   const written = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs);
+  const writtenBy = new Map<string, string>();
+  for (const [id, name] of fieldNames) writtenBy.set(name, id);
   const seen = new Set<string>();
   return fieldDefs.some((def, i) => {
     const name = written[i];
     if (name === undefined) return false;
     if (seen.has(name)) return true;
     seen.add(name);
-    return typeof def.id === 'string' && fieldNames.has(def.id) && fieldNames.get(def.id) !== name;
+    if (typeof def.id !== 'string') return false;
+    const now = fieldNames.get(def.id), by = writtenBy.get(name);
+    return (now !== undefined && now !== name) || (by !== undefined && by !== def.id);
   });
 }
 

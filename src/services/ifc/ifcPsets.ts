@@ -712,19 +712,24 @@ export interface KeptSetMember {
   readonly type: string;
   readonly template: boolean;
   readonly ownSet: boolean;
+  readonly replaceable: boolean;
   readonly task?: string;
 }
 
-export type KeptStructureMembers = ReadonlyMap<string, readonly KeptSetMember[]>;
+export interface KeptStructureMembers {
+  readonly members: ReadonlyMap<string, readonly KeptSetMember[]>;
+  readonly sourceFieldIds: ReadonlySet<string>;
+}
 
 export function customFieldWrittenNames(
   defs: readonly { readonly id: string; readonly name: string }[],
   tasks: readonly { readonly id: string; readonly customFields?: Readonly<Record<string, unknown>> }[],
-  kept: readonly KeptSetMember[] = [],
+  structure?: KeptStructureMembers,
 ): string[] {
+  const kept = structure?.members.get(PSET.CustomFields) ?? [];
   if (kept.length === 0) return distinctPropertyNames(defs.map(def => def.name));
   const fieldsOf = new Map(tasks.map(task => [task.id, task.customFields]));
-  const replaces = (member: KeptSetMember, defId: string) => member.ownSet && (member.template
+  const replaces = (member: KeptSetMember, defId: string) => member.ownSet && member.replaceable && !structure!.sourceFieldIds.has(defId) && (member.template
     ? member.type === 'IFCSIMPLEPROPERTYTEMPLATE'
     : member.type === 'IFCPROPERTYSINGLEVALUE' && member.task !== undefined && Object.prototype.hasOwnProperty.call(fieldsOf.get(member.task) ?? {}, defId));
   return distinctPropertyNames(defs.map(def => def.name), {

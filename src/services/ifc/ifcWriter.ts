@@ -1303,7 +1303,7 @@ function writeStructure(
   const metaArgs = structureMetaArgs(activityCodeTypes, customFieldDefs);
   if (metaArgs === null) return;
 
-  const fieldNames = customFieldWrittenNames(customFieldDefs, tasks, ctx.merge?.keptStructureMembers?.get(PSET.CustomFields));
+  const fieldNames = customFieldWrittenNames(customFieldDefs, tasks, ctx.merge?.keptStructureMembers);
   const record = writtenNamesRecord({ customFieldDefs: { defs: customFieldDefs, names: fieldNames } });
   const metaPropIds = [addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`)];
   if (record) {

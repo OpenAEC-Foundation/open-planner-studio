@@ -1,7 +1,7 @@
 import { classOf, classify, pinnedPsetOwner, structureNames, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
-import { ACTIVITY_CODE_ID_SUFFIX, OWN_TEMPLATE_NAMES, PSET, PROP } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import { isKnownRootType, stepCommentStar, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
@@ -113,7 +113,7 @@ function structureSets(index: StepIndex, onlyDuplicates: boolean): { key: string
     const members = index.refsAt(i, template ? 6 : 4);
     if (onlyDuplicates && members.length < 2) continue;
     const setName = index.name(i) ?? '';
-    if (!OWN_TEMPLATE_NAMES.includes(setName)) continue;
+    if (setName !== PSET.CustomFields) continue;
     const names = new Map<string, number>();
     let duplicate = false;
     for (const m of members) {
