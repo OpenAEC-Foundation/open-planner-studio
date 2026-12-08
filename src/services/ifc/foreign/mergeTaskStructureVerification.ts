@@ -256,16 +256,23 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   return projection && placeVerifiedOwnedRows(source, cached, original, input, projection, 'task-structure', !!reorder, writtenAt);
 }
 
+function unchangedBaselines(before: WriteIFCInput | undefined, after: WriteIFCInput): ReadonlySet<string> {
+  const old = new Map((before?.baselines ?? []).map(baseline => [baseline.id, JSON.stringify(baseline)]));
+  return new Set((after.baselines ?? []).filter(baseline => old.get(baseline.id) === JSON.stringify(baseline)).map(baseline => baseline.id));
+}
+
 interface BaselineScheduleCheck {
   readonly classes: Uint8Array;
   readonly workPlan: number;
   readonly schedule: number;
   readonly owner: number;
   readonly stored?: MixedPlanningProof['slots'];
+  readonly keptFromSource: (part: number) => boolean;
+  readonly unchanged: ReadonlySet<string>;
 }
 
 function matchesBaselineSchedules(index: StepIndex, input: WriteIFCInput, literalCalendarIds: readonly string[], writtenAt: Date,
-  { classes, workPlan, schedule, owner, stored }: BaselineScheduleCheck): boolean {
+  { classes, workPlan, schedule, owner, stored, keptFromSource, unchanged }: BaselineScheduleCheck): boolean {
   let parent = -1;
   for (let r = index.inStart(schedule); r < index.inEnd(schedule); r++) {
     const relation = index.inSource(r);
@@ -275,9 +282,11 @@ function matchesBaselineSchedules(index: StepIndex, input: WriteIFCInput, litera
   }
   if (parent < 0) return false;
   const aggregates: number[] = [];
-  for (let r = index.inStart(parent); r < index.inEnd(parent); r++) {
-    const relation = index.inSource(r);
-    if (index.inArg(r) === 4 && index.type(relation) === 'IFCRELAGGREGATES') aggregates.push(relation);
+  for (const plan of new Set([parent, workPlan])) {
+    for (let r = index.inStart(plan); r < index.inEnd(plan); r++) {
+      const relation = index.inSource(r);
+      if (index.inArg(r) === 4 && index.type(relation) === 'IFCRELAGGREGATES') aggregates.push(relation);
+    }
   }
   const members: number[] = [];
   let owning = 0;
@@ -308,16 +317,18 @@ function matchesBaselineSchedules(index: StepIndex, input: WriteIFCInput, litera
       startTimeArg: begin ? ifcDateTime(begin) : start, finishTimeArg: ifcDateTime(baseline.projectEnd), predefinedType: 'BASELINE',
     }));
   });
-  const matches = (part: number, args: readonly string[]) => {
-    const row = stored?.get(Number(index.id(part)));
+  const kept = (arg: number) => arg === WORK_CONTROL_SLOT.globalId || arg === WORK_CONTROL_SLOT.startTime;
+  const matches = (part: number, i: number) => {
+    const args = expected[i], row = stored?.get(Number(index.id(part)));
     const actual = index.argTokens(part);
+    const copied = unchanged.has(written[i].id) && keptFromSource(part);
     return index.type(part) === (row?.entity ?? 'IFCWORKSCHEDULE') && actual?.length === args.length
-      && args.every((token, arg) => actual[arg] === (row?.slots.get(arg)?.stored ?? token));
+      && args.every((token, arg) => actual[arg] === (row?.slots.get(arg)?.stored ?? token) || copied && kept(arg));
   };
-  if (ordered) return expected.every((args, i) => matches(members[i + 1], args));
+  if (ordered) return expected.every((_, i) => matches(members[i + 1], i));
   const open = new Set(expected.keys());
   return members.filter(member => member !== schedule).every(part => {
-    for (const i of open) if (matches(part, expected[i])) return open.delete(i);
+    for (const i of open) if (matches(part, i)) return open.delete(i);
     return false;
   });
 }
@@ -436,6 +447,10 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   }
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
   const inOwnedSection = (part: number) => part >= layout.first && part < foreignAt;
+  const keptFromSource = (part: number) => {
+    const old = part >= foreignAt ? part - foreignAt + layout.foreignAt : part >= layout.first ? placements.original[part] : part;
+    return old >= 0 && original.argTokens(old)?.join(',') === index.argTokens(part)?.join(',');
+  };
   const departed = new Set<string>();
   for (let part = layout.first; part < layout.foreignAt; part++) {
     if (!survives[part] && isKnownRootType(original.type(part))) departed.add(original.globalId(part));
@@ -527,7 +542,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
   }
   if (!matchesBaselineSchedules(index, projection.storedProjectionInput ?? input, literalCalendarIds, writtenAt,
-    { classes, workPlan, schedule, owner: clockOwner, ...(mixed ? { stored: mixed.slots } : {}) })) return undefined;
+    { classes, workPlan, schedule, owner: clockOwner, keptFromSource, unchanged: unchangedBaselines(source.opened, input), ...(mixed ? { stored: mixed.slots } : {}) })) return undefined;
   if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds, stepIds, checked)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,

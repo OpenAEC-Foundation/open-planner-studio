@@ -64,4 +64,5 @@ async function secondSave(file: string, kind: EditKind, label?: RegExp) {
 await secondSave('crlf-commentaar.ifc', 'relatie-erbij');
 await secondSave('crlf-commentaar.ifc', 'baseline-vastleggen');
 await secondSave('council/r6sol-twee-werkplannen-na-volgorderegel.ifc', 'taak-erbij');
+await secondSave('council/r6sol-twee-werkplannen-na-volgorderegel.ifc', 'baseline-vastleggen');
 checkVoltooid();
