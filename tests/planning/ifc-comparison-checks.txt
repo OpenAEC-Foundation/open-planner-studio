@@ -1,2 +1,3 @@
 check-ifc-foreign-bronvoorbereiding.ts
 check-ifc-foreign-taaknaam.ts
+check-ifc-codetypen-zelfde-naam.ts

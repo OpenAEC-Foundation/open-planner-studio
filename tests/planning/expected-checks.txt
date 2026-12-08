@@ -181,6 +181,7 @@ check-ifc-bounded-calendar-save.ts matrix
 check-ifc-building-model-guard.ts matrix
 check-ifc-calendar-identity.ts matrix
 check-ifc-calendar-index.ts matrix
+check-ifc-codetypen-zelfde-naam.ts matrix
 check-ifc-crlf.ts matrix
 check-ifc-dagenmaat.ts matrix
 check-ifc-dagkalender-hele-dag.ts matrix

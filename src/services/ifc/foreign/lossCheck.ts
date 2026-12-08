@@ -91,6 +91,7 @@ export type { OutLine } from './outLine';
 import { isStrictIsoDateTime, parseInstant } from '@/utils/dateUtils';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
+import type { ActivityCodeType } from '@/types/structure';
 import { isWholeDays } from '../dayMeasureIo';
 import { withOpenedColors } from '@/services/taskTypes/customTaskTypeColors';
 import { savedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
@@ -99,7 +100,7 @@ import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
-import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
+import { PER_TASK_PSET_BY_NAME, PROP, PSET, activityCodePropertyNames, asciiJson, ifcJson } from '../ifcPsets';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -2045,19 +2046,19 @@ function explainCodeDefinitions(ctx: O1Context, d: LossDiff): string | false | u
   const before = (input.opened ?? input.pristine).activityCodeTypes ?? [], domain = input.domain.activityCodeTypes ?? [];
   if (!ctx.plannerChanged.has('activityCodeTypes') || domain.length <= before.length) return undefined;
   if (!ctx.carried(d.chunk, 6) || !ownDefinitionsGrow(before, domain, domain)) return false;
-  const oldRefs = index.refsAt(d.chunk, 6), refs = refList(d.out);
+  const oldRefs = index.refsAt(d.chunk, 6), refs = refList(d.out), names = activityCodePropertyNames(domain);
   if (oldRefs.length !== before.length || refs.length !== domain.length || new Set(refs).size !== refs.length) return false;
   for (let i = 0; i < domain.length; i++) {
     const code = domain[i], line = p.out.get(refs[i]);
     if (i < oldRefs.length && p.pairedOut.get(oldRefs[i])?.[0] !== refs[i]) return false;
     if (!line || line.type !== 'IFCSIMPLEPROPERTYTEMPLATE' || line.args.length !== 12
-      || stepText(line.args[2]) !== code.name || line.args[3] !== '$' || line.args[4] !== '.P_ENUMERATEDVALUE.'
+      || stepText(line.args[2]) !== names[i] || line.args[3] !== '$' || line.args[4] !== '.P_ENUMERATEDVALUE.'
       || [5, 6, 8, 9, 10, 11].some(k => line.args[k] !== '$')) return false;
     if (!code.values.length) { if (line.args[7] !== '$') return false; }
     else {
       const enumeration = p.out.get(refOf(line.args[7]));
       if (!enumeration || enumeration.type !== 'IFCPROPERTYENUMERATION' || enumeration.args.length !== 3
-        || stepText(enumeration.args[0]) !== code.name || enumeration.args[2] !== '$') return false;
+        || stepText(enumeration.args[0]) !== names[i] || enumeration.args[2] !== '$') return false;
       // Vergelijk getypeerde labels na STEP-decodering, ook voor oude letterlijk geschreven bronnen.
       const labels = splitStepArgs(enumeration.args[1].slice(1, -1));
       if (labels.length !== code.values.length || labels.some((token, k) => {
@@ -2712,12 +2713,16 @@ function keepsEveryMember(ctx: O1Context, pset: number): boolean {
 /** De namen (oud en nieuw) van de codes (`activityCodeTypes`) die veranderden. */
 function changedCodeNames(input: LossCheckInput): Set<string> {
   const names = new Set<string>();
-  const before = new Map((input.pristine.activityCodeTypes ?? []).map(t => [t.id, t]));
-  const after = new Map((input.domain.activityCodeTypes ?? []).map(t => [t.id, t]));
+  const named = (types: readonly ActivityCodeType[]) => {
+    const written = activityCodePropertyNames(types);
+    return new Map(types.map((t, i) => [t.id, { t, name: written[i] }]));
+  };
+  const before = named(input.pristine.activityCodeTypes ?? []);
+  const after = named(input.domain.activityCodeTypes ?? []);
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const a = before.get(id);
     const b = after.get(id);
-    if (JSON.stringify(a) === JSON.stringify(b)) continue;
+    if (JSON.stringify(a?.t) === JSON.stringify(b?.t)) continue;
     if (a) names.add(a.name);
     if (b) names.add(b.name);
   }

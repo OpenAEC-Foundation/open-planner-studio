@@ -1,7 +1,7 @@
 import { classOf, classify, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodePropertyNames, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
 import { isKnownRootType, stepCommentStar, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
@@ -89,7 +89,7 @@ function checksFor(source: StepIndex, sourceClasses: Classification, planning: P
   const leaving = (relation: number): ReadonlySet<number> => { const d = of(relation); return 'leave' in d ? d.leave : new Set(); };
   const leavingAt = (relation: number) => { const d = of(relation); return 'leave' in d ? d.leaveAt : undefined; };
   if (!planning) return { leaving, leavingAt, newNames: new Set() };
-  const names = (d: WriteIFCInput) => new Set([...(d.customFieldDefs ?? []).map(f => f.name), ...(d.activityCodeTypes ?? []).map(t => t.name)]);
+  const names = (d: WriteIFCInput) => new Set([...(d.customFieldDefs ?? []).map(f => f.name), ...activityCodePropertyNames(d.activityCodeTypes ?? [])]);
   const before = names(planning.before);
   return { leaving, leavingAt, newNames: new Set([...names(planning.after)].filter(name => !before.has(name))) };
 }
