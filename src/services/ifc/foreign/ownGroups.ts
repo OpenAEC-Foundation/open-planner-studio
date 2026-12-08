@@ -24,6 +24,7 @@ import { decodeStepText } from '../stepText';
 import { PSET } from '../ifcPsets';
 import { isRootLine, refsOutsideText, type OutLine, type SlotEdit } from './lossCheck';
 import type { StepIndex } from './stepScanner';
+import { isOwnBaselineHead } from './classify';
 
 /** De tweede vorm van `OPS_Baselines`: de baselinekoppen en de aggregatie waarin ze staan (die van het eigen werkplan). */
 export const BASELINE_HEADS = `kop:${PSET.Baselines}`;
@@ -45,6 +46,7 @@ interface OwnLinesView {
   line(id: number): OutLine | undefined;
   typeOf(id: number): string | undefined;
   readonly aggregatedIn: ReadonlyMap<number, readonly string[]>;
+  isBaselineHead(line: OutLine): boolean;
 }
 
 /** Het geheel van een aggregatie, zoals `aggregatedIn` het noemt. */
@@ -65,7 +67,7 @@ export function linesView(lines: readonly OutLine[], fallbackType: (id: number) 
     const whole = refsOutsideText(l.args[4] ?? '')[0];
     for (const id of refsOutsideText(l.args[5] ?? '')) addTo(aggregatedIn, id, wholeOf(whole !== undefined && byId.has(whole), whole === undefined ? undefined : typeOf(whole)));
   }
-  return { lines, line: id => byId.get(id), typeOf, aggregatedIn };
+  return { lines, line: id => byId.get(id), typeOf, aggregatedIn, isBaselineHead: baselineHeadLine };
 }
 
 /**
@@ -75,6 +77,7 @@ export function linesView(lines: readonly OutLine[], fallbackType: (id: number) 
 export function indexView(index: StepIndex, own: (chunk: number) => boolean): OwnLinesView {
   const lines: OutLine[] = [];
   const aggregatedIn = new Map<number, string[]>();
+  const heads = new Set<number>();
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
     if (index.type(i) === 'IFCRELAGGREGATES') {
@@ -83,11 +86,14 @@ export function indexView(index: StepIndex, own: (chunk: number) => boolean): Ow
     }
     if (!own(i)) continue;
     const args = index.argTokens(i);
-    if (args) lines.push({ id: Number(index.id(i)), type: index.type(i), args });
+    if (!args) continue;
+    const id = Number(index.id(i));
+    lines.push({ id, type: index.type(i), args });
+    if (isOwnBaselineHead(index, i)) heads.add(id);
   }
   const byId = new Map(lines.map(l => [l.id, l]));
   const typeOf = (id: number) => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; };
-  return { lines, line: id => byId.get(id), typeOf, aggregatedIn };
+  return { lines, line: id => byId.get(id), typeOf, aggregatedIn, isBaselineHead: l => heads.has(l.id) };
 }
 
 /** Typen die een object zijn (geen deel van een groep): in de boomvorm staat alleen hun type. */
@@ -96,7 +102,7 @@ const OBJECT_TYPES: ReadonlySet<string> = new Set(['IFCPROJECT', 'IFCWORKPLAN', 
 const ROOT_TYPES: ReadonlySet<string> = new Set(['IFCPROPERTYSET', 'IFCRELDEFINESBYPROPERTIES', 'IFCPROPERTYSETTEMPLATE',
   'IFCSIMPLEPROPERTYTEMPLATE', 'IFCRELDECLARES']);
 
-const isBaselineHead = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.some(a => a.trim() === '.BASELINE.');
+const baselineHeadLine = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.some(a => a.trim() === '.BASELINE.');
 /**
  * De verwijzingen in een argument die meetellen: buiten tekst (`refsOutsideText`), en alleen naar een eigen regel of naar
  * het `IfcProject` (de writer verwijst ook naar een project van een ander programma). Een verwijzing naar een ander stuk is
@@ -122,7 +128,7 @@ function unquote(token: string | undefined): string {
 function anchor(view: OwnLinesView, id: number): boolean {
   if (view.typeOf(id) === 'IFCPROJECT') return true;
   const l = view.line(id);
-  return !!l && l.type === 'IFCWORKSCHEDULE' && !isBaselineHead(l);
+  return !!l && l.type === 'IFCWORKSCHEDULE' && !view.isBaselineHead(l);
 }
 
 /** De wortels per groep: de eigen `IfcRelDefinesByProperties` naar een anker, en de eigen `IfcRelDeclares` van templates. */
@@ -155,7 +161,7 @@ export function ownGroupMembers(view: OwnLinesView): Map<number, string> {
     for (const a of l.args) for (const r of refs(view, a)) walk(r, g);
   };
   for (const [g, roots] of groupRoots(view)) for (const l of roots) walk(l.id, g);
-  for (const l of view.lines) if (isBaselineHead(l)) out.set(l.id, BASELINE_HEADS);
+  for (const l of view.lines) if (view.isBaselineHead(l)) out.set(l.id, BASELINE_HEADS);
   return out;
 }
 
@@ -187,7 +193,7 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   const tree = (id: number, depth: number, at: string): string => {
     const l = view.line(id);
     if (!l) return view.typeOf(id) ?? `?#${id}`;
-    if (OBJECT_TYPES.has(l.type)) return isBaselineHead(l) ? 'IFCWORKSCHEDULE[BASELINE]' : l.type;
+    if (OBJECT_TYPES.has(l.type)) return view.isBaselineHead(l) ? 'IFCWORKSCHEDULE[BASELINE]' : l.type;
     if (depth > 12) return `${l.type}(…)`;
     place?.(id, at);
     return `${l.type}(${argsOf(l, depth, at).join(',')})`;
@@ -213,7 +219,7 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   for (const l of view.lines) {
     // De kop met de aggregaties waarin hij staat (knownbug 1705): een kop in een andere aggregatie dan die van het eigen
     // werkplan (die van het project, of een vreemde) leest anders dan wat de writer schrijft.
-    if (isBaselineHead(l)) {
+    if (view.isBaselineHead(l)) {
       const at = `${BASELINE_HEADS}|${l.args[0].trim()}`;
       place?.(l.id, at);
       add(BASELINE_HEADS, `${[...view.aggregatedIn.get(l.id) ?? ['los']].sort().join('+')}|${l.args[0].trim()}|${argsOf(l, 0, at, 2).join(',')}`);
@@ -293,7 +299,7 @@ export function restoredOwnSlots(view: OwnLinesView, edits: readonly Pick<SlotEd
     const fromMap = 'chosen' in e;
     if (fromMap && e.arg === 1 && isRootLine(line)) continue;
     const [at, ...more] = placesOf.get(e.id) ?? [];
-    const inPlace = e.arg === NAME_ARG[line.type] || ((isBaselineHead(line) || line.type === 'IFCTASK') && e.arg === 0);
+    const inPlace = e.arg === NAME_ARG[line.type] || ((view.isBaselineHead(line) || line.type === 'IFCTASK') && e.arg === 0);
     const partial = 'partial' in e && e.partial === true;
     if (!partial && at !== undefined && more.length === 0 && holders.get(at) === 1 && !inPlace
       && (fromMap ? outside(e.token) : plain(e.token) && plain(line.args[e.arg]))) {

@@ -8071,3 +8071,11 @@ en noem het in je rapport of PR-tekst.
       terwijl het bestand nog de bron is, schrijft met Ctrl+S dus naar het bestand van het origineel (via de vervanging
       van het eigen pad, die de bron eerst vergelijkt); staat het origineel ook open, dan weigert de doelcontrole met het
       open tabblad. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
+2923. **Een werkende uitzondering met een wekelijks herhalingspatroon weigert de bewaakte opslag.** Een oud eigen bestand
+      met `WorkingExceptionIds` waarvan een werkende uitzondering een wekelijks patroon met perioden heeft (in
+      `ifc-arity-oude-writer.ifc` zet `#36` op `.WEEKLY.` met `(6)`), opent met die uitzondering als werkend, zoals main.
+      Opslaan met de vlag aan na een projectbeschrijving weigert dan op main en op #1640 met `niet-gedragen`: de uitvoer
+      draagt `WorkingExceptionKeysV1`, en de lezer neemt via die sleutels alleen een uitzondering met een dagelijks patroon
+      als werkend (`buildCalendarFromEntity`), dus herlezen maakt er een feestdag van. De oude writer schreef zo'n patroon
+      niet. Gezien bij fixronde 2 van #1640 (finding 3), nagespeeld op main `a8d79f176`; de oorzaak uit de code gelezen. — B

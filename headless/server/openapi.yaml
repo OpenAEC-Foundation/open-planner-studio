@@ -348,8 +348,8 @@ components:
                   there the reader keeps the OPS 0.1 string boundary and decodes the text inside it as standard STEP.
                   A file written only by Open Planner Studio 0.1 is read as OPS 0.1 wrote it and gets neither warning.
                   For `WORKING_EXCEPTIONS_REPAIRED` it names each calendar exception that reads as a working day
-                  because another program (such as IfcOpenShell) renumbered the file, so its working-exception
-                  references no longer pointed to those exceptions, as `Exception (Calendar)`, separated by `; `;
+                  in a calendar whose working-exception references another program (such as IfcOpenShell) left
+                  stale when it renumbered the file, as `Exception (Calendar)`, separated by `; `;
                   `ids` are the ids of those calendars.
               maxShiftWorkdays:
                 type: number

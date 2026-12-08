@@ -21,10 +21,13 @@ kunnen bovendien duren met dagen vóór de `T` dragen (`P2DT12H`), die de eigen 
 - Een eigen bestand dat IfcOpenShell MergeProjects herschreef (knownbug 1108), houdt de inhoud maar niet de volgorde
   van de entiteiten, en de oude werkschema's verliezen hun `PredefinedType` (14 argumenten, tekst op slot 13,
   `lostPredefinedType`). De volgorde van broers komt uit de geordende lijsten van `IfcRelNests` (in IFC een LIST): de
-  wortels uit de nest van het live werkschema, de kinderen uit de nest van hun ouder (`orderTasksByNests`). Schreef OPS
-  het bestand zelf (de kop `FILE_NAME` eindigt op die van de OPS-writer, `writtenByOps`), dan is de bestandsvolgorde die
-  van de writer en blijft ze staan zonder verdere controle; zo kost een gewoon eigen bestand niets. Volgt de
-  bestandsvolgorde de lijsten al, dan blijft ze ook staan, zoals op main. Ook als de eigen `IfcRelAssignsToControl` van het
+  wortels uit de nest van het live werkschema, de kinderen uit de nest van hun ouder (`orderTasksByNests`). De kop
+  `FILE_NAME` bewijst niets: een script dat een OPS-bestand herschrijft, houdt die kop. Het bewijs zit in de gegevens en
+  kost geen eigen doorloop: de lezer ziet tijdens het lezen van de taken of hun STEP-nummers in bestandsvolgorde oplopen
+  (`inStepIdOrder` in `extractTasks`), en tijdens het lezen van de nests of de kinderen van elke ouder en de wortels van
+  elk live werkschema in nestvolgorde oplopen, elk kind met één ouder (`order.followsNests` in `extractNesting`). Dan
+  volgt de bestandsvolgorde de lijsten al en blijft ze staan, zoals op main; zo schrijft de OPS-writer elk bestand.
+  Anders volgt de volledige controle hieronder. Volgt de bestandsvolgorde de lijsten al, dan blijft ze ook staan. Ook als de eigen `IfcRelAssignsToControl` van het
   live werkschema de taken in bestandsvolgorde noemt, blijft die staan: zo schrijft de OPS-writer zijn eigen
   taakvolgorde, ook als die van de neststructuur afwijkt (IFCX draagt dat verschil met `place`). Alleen als die ene
   eigen control precies alle taken noemt, zoals de oude writer hem schreef, en in een andere volgorde dan het bestand,
@@ -35,6 +38,9 @@ kunnen bovendien duren met dagen vóór de `T` dragen (`P2DT12H`), die de eigen 
   de writer is. Een eigen werkschema zonder
   `PredefinedType` dat niet het live werkschema van de lezer is, is een baselinekop (`isOwnBaselineHead` in
   `classify.ts`); de merge houdt hem bij zijn GlobalId (`mergeIdPlan`), de verliescontrole rekent een bewerking van de
-  baseline op dezelfde kop toe, en laat de writer daar het `PredefinedType` weer invullen.
+  baseline op dezelfde kop toe, en laat de writer daar het `PredefinedType` weer invullen. De eigen groepen
+  (`indexView` in `ownGroups.ts`) herkennen de kop in de bron met dezelfde regel, zodat de koppen meebewegen als de
+  planner een baseline wist. De oude writer liet de StartTime van een kop leeg; (b) zet die `$` terug, en dat houdt het
+  meebewegen niet tegen (`blankHeadStart` in `lossCheck.ts`): de lezer leest dat slot niet, en (c) toetst het per slot.
 - Toetsen: `check-ifc-duur-lezen.ts`, `check-ifc-duurvormen.ts` (ook de oude lagindeling, `lag-oud`),
   `check-ifc-legacy-arity.ts` (blok 8) en `check-ifc-foreign-eigen-toets.ts` (`ifc-arity-oude-writer-merged`).

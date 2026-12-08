@@ -1135,9 +1135,10 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     if (!xs || !ys) return same(s, a, b, false);
     const exceptions = calendarExceptionsOf(index, s);
     if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
-    const inCalendar = new Set(exceptions);
-    return workingExceptionIdListMatches(xs.map(String), ys, exceptions.map(c => index.id(c)),
-      id => inCalendar.has(index.chunkOf(id)) && dailyRecurrenceException(index, index.chunkOf(id)), id => allowed(index.chunkOf(id)));
+    return workingExceptionIdListMatches(xs.map(String), ys, exceptions.map(c => index.id(c)), id => {
+      const c = index.chunkOf(id);
+      return c >= 0 && index.isEntity(c) ? { type: index.type(c), args: index.argTokens(c) ?? [] } : undefined;
+    }, id => allowed(index.chunkOf(id)));
   };
 
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
@@ -2601,9 +2602,13 @@ const SECOND_FORMS: readonly {
   readonly restored: (index: StepIndex, r: SlotRestore) => boolean;
   readonly follows: (ctx: O1Context, d: LossDiff) => boolean;
 }[] = [
-  { pset: PSET.Baselines, restored: (index, r) => isOwnBaselineHead(index, r.chunk), follows: headsFollowBaselines },
+  { pset: PSET.Baselines, restored: (index, r) => isOwnBaselineHead(index, r.chunk) && !blankHeadStart(index, r), follows: headsFollowBaselines },
   { pset: PSET.TaskTypes, restored: (index, r) => index.type(r.chunk) === 'IFCTASK' && (r.outArg === 4 || r.outArg === 12), follows: typeNameFollowsDefinition },
 ];
+
+function blankHeadStart(index: StepIndex, r: SlotRestore): boolean {
+  return r.token.trim() === '$' && r.arg === workControlSlots(index.argTokens(r.chunk) ?? []).startTime;
+}
 
 /** Hoeveel baselines de planner wiste, tegenover de toestand bij openen. */
 function removedBaselineCount(ctx: O1Context): number {
@@ -2769,12 +2774,6 @@ function psetOwners(input: LossCheckInput, s: number): string[] {
     for (const owner of index.refsAt(from, 4)) if (owner >= 0) keys.push(objectKey(input, owner) ?? 'project');
   }
   return keys;
-}
-
-function dailyRecurrenceException(index: StepIndex, c: number): boolean {
-  if (c < 0 || index.type(c) !== 'IFCWORKTIME') return false;
-  const recurrence = index.refAt(c, 3);
-  return recurrence >= 0 && index.type(recurrence) === 'IFCRECURRENCEPATTERN' && index.argTokens(recurrence)?.[0]?.trim() === '.DAILY.';
 }
 
 function calendarExceptionsOf(index: StepIndex, s: number): number[] | undefined {

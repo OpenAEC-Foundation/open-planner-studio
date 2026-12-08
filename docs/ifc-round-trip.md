@@ -1012,13 +1012,16 @@ WorkingExceptionIds blijft voor oudere lezers en voor het lezen van oude, niet-v
 bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verouderde nummers.
 Al eerder samengevoegde oude bestanden zonder V1 (IfcOpenShell MergeProjects nummerde de entiteiten
 om en liet WorkingExceptionIds staan, knownbug 1108) lezen met één regel
-(`workingExceptionIdsNeedRepair` in `src/services/ifc/workingExceptionIds.ts`): de lijst klopt als elk
-nummer een uitzondering van die kalender aanwijst die de oude writer als werkend schreef, met een
-dagelijks herhalingspatroon (met eigen perioden, of zonder perioden voor de gewone uren). Wijst een
-nummer buiten de kalender, of valt het op een feestdag (zonder patroon), dan is de lijst verouderd en
-is elke uitzondering met een dagelijks patroon werkend en elke andere een feestdag. Kloppen alle
-nummers, of is de lijst leeg, dan leest de kalender zoals op main. De lezer geeft de herstelde
-uitzonderingen per kalender terug (`ifcWorkingExceptionRepairs`); openen meldt ze
+(`src/services/ifc/workingExceptionIds.ts`, gedeeld door de lezer en de verliescontrole): de lijst klopt
+als elk nummer een uitzondering van die kalender aanwijst met werktijd: een herhalingspatroon met
+perioden, of een dagelijks patroon zonder perioden (de gewone uren) (`hasWorkingTime`). Wijst een
+nummer buiten de kalender, of valt het op een uitzondering zonder werktijd (een feestdag, een botsing
+na hernummeren), dan is de lijst verouderd. Dan werkt elk genoemd nummer dat wel werktijd aanwijst,
+plus elke niet-genoemde uitzondering in precies de vorm die de oude writer schreef (een dagelijks
+patroon met alleen perioden of `$`, en een begin- en einddatum, `legacyWorkingException`); de rest is
+een feestdag (`repairedWorkingExceptionRefs`). Kloppen alle nummers, of is de lijst leeg, dan leest de
+kalender zoals op main. De lezer geeft per herstelde kalender de uitzonderingen terug die daar werken
+(`ifcWorkingExceptionRepairs`), ook als het herstel alleen een ongeldig nummer wegliet; openen meldt ze
 (`notifications.ifcWorkingExceptionsRepaired`, in MCP de `notice` van `planner_import_schedule`, in de
 headless kern de waarschuwing `WORKING_EXCEPTIONS_REPAIRED`). Een opslag met een bewerking schrijft de
 lijst met de huidige nummers; de verliescontrole accepteert dat alleen als de bronlijst volgens

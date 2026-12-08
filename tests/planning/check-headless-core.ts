@@ -406,6 +406,13 @@ async function main(): Promise<void> {
     const resolving = await openIfc(planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
     ok('7h kloppende ids: geen WORKING_EXCEPTIONS_REPAIRED', !resolving.openWarnings.some(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED'),
       JSON.stringify(resolving.openWarnings));
+    const invalidListed = planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+    const dropped = await openIfc(invalidListed);
+    const droppedExpected = [{ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: [calendarIds[0]], detail: 'Inhaalzaterdag (Construction calendar NL)' }];
+    ok('7h een weggelaten id op een feestdag: WORKING_EXCEPTIONS_REPAIRED in openWarnings en schedule()',
+      JSON.stringify(dropped.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(droppedExpected)
+        && JSON.stringify(dropped.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(droppedExpected),
+      JSON.stringify(dropped.openWarnings));
   }
 
   // T3: tekst-API zonder bytesbehoud mag vreemde psets niet stil uit de uitvoer laten verdwijnen.

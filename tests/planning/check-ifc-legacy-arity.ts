@@ -10,7 +10,6 @@ import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
-import { workingExceptionIdListMatches } from '@/services/ifc/workingExceptionIds';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OLD = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer.ifc'), 'utf8');
@@ -300,15 +299,31 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const emptyIds = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('[]')`));
   eq('8d tegenproef: een lege lijst laat de uitzondering met werktijden een vrije dag, zoals main',
     [emptyIds.calendar.holidays.length, emptyIds.calendar.workingExceptions?.length ?? 0], [19, 0]);
-  {
-    const refs = ['265', '284'];
-    const matches = (source: string[], out: number[]) => workingExceptionIdListMatches(source, out, refs, ref => ref === '284', ref => [Number(ref)]);
-    eq('8d verliescontrole: een verouderde lijst wordt precies de werkende uitzonderingen van de kalender',
-      [[284], [], [265], [284, 265], [265, 284], [284, 284]].map(out => matches(['37'], out)), [true, false, false, false, false, false]);
-    eq('8d verliescontrole: een id op een feestdag van de kalender is ook verouderd',
-      [[284], [265]].map(out => matches(['265'], out)), [true, false]);
-    eq('8d verliescontrole: een kloppende lijst blijft dezelfde lijst', [[284], [265], []].map(out => matches(['284'], out)), [true, false, false]);
-  }
+  const WEEKLY_283 = ['#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,(#282));', '#283=IFCRECURRENCEPATTERN(.WEEKLY.,$,(6),$,$,$,$,(#282));'] as const;
+  const fixedIds = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const weeklyListed = fixedIds.replace(...WEEKLY_283);
+  const weeklyUnlisted = MERGED.replace(...WEEKLY_283);
+  ok('8d wekelijks patroon: #283 aangepast', weeklyListed !== fixedIds && weeklyUnlisted !== MERGED);
+  const listedWeekly = readIFC(weeklyListed);
+  eq('8d een kloppend id op een wekelijks patroon met werktijd werkt, zonder herstel, zoals main',
+    [listedWeekly.calendar.holidays, listedWeekly.calendar.workingExceptions, listedWeekly.ifcWorkingExceptionRepairs],
+    [rOld.calendar.holidays, rOld.calendar.workingExceptions, undefined]);
+  eq('8d een kloppend id op een wekelijks patroon geeft geen melding', await repairNotices(weeklyListed, { ifcForeignContent: false }), []);
+  const unlistedWeekly = readIFC(weeklyUnlisted);
+  eq('8d herstelregel: een uitzondering die de oude writer niet zo schreef (wekelijks) wordt niet als werkend afgeleid',
+    [unlistedWeekly.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), unlistedWeekly.calendar.workingExceptions,
+      libByName(unlistedWeekly, 'Tweeploegen')?.workingExceptions, repairsOf(unlistedWeekly)],
+    [true, undefined, libByName(rOld, 'Tweeploegen')?.workingExceptions, [BOTH_REPAIRED[1]]]);
+  const invalidListed = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const dropped = readIFC(invalidListed);
+  eq('8d een id op een feestdag naast een kloppend id: de feestdag blijft vrij, en de kalender telt als hersteld',
+    [dropped.calendar.holidays, dropped.calendar.workingExceptions, libByName(dropped, 'Tweeploegen')?.workingExceptions, repairsOf(dropped)],
+    [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, [BOTH_REPAIRED[0]]]);
+  eq('8d een weggelaten ongeldig id wordt gemeld', await repairNotices(invalidListed, { ifcForeignContent: false }),
+    [['info', true, { count: 1, items: 'Inhaalzaterdag (Construction calendar NL)' }]]);
+  const opsHeader = MERGED.replace(/^FILE_NAME\(.*\);$/m, OLD.match(/^FILE_NAME\(.*\);$/m)![0]);
+  ok('8c tegenproef: de FILE_NAME-kop van de oude OPS-writer in het samengevoegde bestand', opsHeader !== MERGED && opsHeader.includes("'Open Planner Studio 0.1'"));
+  eq('8c een OPS-kop houdt het herstel van de volgorde niet tegen', readIFC(opsHeader).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
   ok('8e projectkalender: elke feestdag van het origineel is er',
     rOld.calendar.holidays.every(h => r.calendar.holidays.some(m => isDeepStrictEqual(m, h))));
   eq('8f projectkalender: werkdagen, werkuren 07–16 en banden gelijk aan het origineel',

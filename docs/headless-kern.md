@@ -167,9 +167,10 @@ De samenvatting (`formatVersion: 1`) bevat alleen gewone JSON-waarden:
   standaardlezing; de app meldt dezelfde teksten bij het openen. Nieuwe code sinds #1451;
   `MINUTE_MODEL_CONVERTED` staat hierboven;
   `WORKING_EXCEPTIONS_REPAIRED` komt bij een oud eigen bestand dat een ander programma (IfcOpenShell MergeProjects)
-  opnieuw nummerde, zodat `WorkingExceptionIds` niet meer naar de werkende uitzonderingen wees. De kern leest dan elke
-  uitzondering met werktijden (eigen of de gewone uren) als werkend, zoals de app (`docs/ifc-round-trip.md`). `ids` zijn
-  de id's van de herstelde kalenders, `detail` noemt elke herstelde uitzondering met haar kalender, als
+  opnieuw nummerde, zodat `WorkingExceptionIds` niet meer naar de werkende uitzonderingen wees. De kern leest die
+  kalenders met de herstelregel van de app (`docs/ifc-round-trip.md`), ook als het herstel alleen een ongeldig nummer
+  wegliet. `ids` zijn de id's van de herstelde kalenders, `detail` noemt elke uitzondering die daar werkt, met haar
+  kalender, als
   `Inhaalzaterdag (Construction calendar NL)`, gescheiden door `; `. De app meldt hetzelfde bij het openen. Nieuwe code
   sinds #1640;
 - `foreignContent`: wat het document naast de planning bewaart en ongewijzigd terugschrijft (een gebouwmodel, gegevens
