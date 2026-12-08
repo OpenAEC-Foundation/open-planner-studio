@@ -808,6 +808,14 @@ Voor een eigen stuk blijft (b) in de verliescontrole (`planRestores` in `lossChe
 elke merge opnieuw uit `ifcSource.bytes`; een stuk van de kaart heeft na de writer geen verschil meer in O0. Bij (b) geldt de waarde van
 de planner als hij het veld wijzigde; bij een slot van de soort `lijst`, `json` of `samengesteld` (de lezer draagt er een
 deel van) weigert de merge dan, want per lid, per sleutel of per deel samenvoegen volgt met `jsonExtras` en `unusedKeys`.
+Een JSON-bronwaarde in een andere vorm dan die van de writer (verkort zonder standaardwaarden, andere sleutelvolgorde,
+witruimte, escapes) is van de soort `jsonvorm` als elk lid van de bron met precies dezelfde waarde in de vorm van de writer
+in O0 staat (`jsonInWriterForm`: objecten als deelverzameling, lijsten even lang en per element, getallen exact met
+`decimalKey`, geen dubbele sleutel). De lezer draagt zo'n waarde volledig: (b) zet haar bytegelijk terug zolang de planner het
+veld niet wijzigde, en wijzigt of wist hij het, dan geldt de waarde van de writer. Ze telt als gedragen (`sameMeaning`), dus
+haar eigen groep blijft onder de andere toets (`ownGroupCarries`), en `droppedStructureMember` slaat een structuurrecord in
+die vorm over (er is geen lid buiten de planning). Was knownbug 2921; proef `check-ifc-foreign-eigen-json-vormen.ts` (elke
+eigen JSON-eigenschap in elke vorm, en wijzigen en wissen per soort eigenaar).
 Paart het stuk in O1 niet eenduidig, of heeft de regel in O1 een ander type of een andere vorm, dan weigert de merge ook.
 De merge leest de planning met de bronwaarden erin terug (`mergeWriter.ts`); geeft dat een andere planning dan zonder,
 dan weigert hij.

@@ -194,6 +194,7 @@ check-ifc-external-links.ts matrix
 check-ifc-foreign-bronvoorbereiding.ts matrix
 check-ifc-foreign-classify.ts matrix
 check-ifc-foreign-detached.ts matrix
+check-ifc-foreign-eigen-json-vormen.ts matrix
 check-ifc-foreign-eigen-toets.ts matrix
 check-ifc-foreign-eigen-uitvoer.ts matrix
 check-ifc-foreign-gemengde-relaties.ts matrix
