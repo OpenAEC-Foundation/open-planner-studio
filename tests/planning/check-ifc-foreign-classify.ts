@@ -742,6 +742,47 @@ eq('corpus: elke weigering van de bytes-route bestaat nog', Object.keys(ROUTE_RE
   const vendor = get('council/fix2-vendor-ops.ifc');
   if (vendor) ok('corpus fix2-vendor-ops: commentaar binnen tekst blijft tekst (vreemde herkomst)', vendor.cls.foreignOrigin.length > 0);
 }
+{
+  const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
+  const fixture = (name: string) => readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign', name), 'latin1');
+  const council = fixture('council/r8sol-zonder-lege-notitie-pset.ifc');
+  const eigen = fixture('eigen-plus-model.ifc');
+  const ownRel = "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);";
+  const sharedRel = "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13,#52),#559);";
+  const loose = (name: string, prop: string, guid: string, owners: string) => [
+    `#90001=IFCPROPERTYSINGLEVALUE('${prop}',$,IFCLABEL('vreemd'),$);`,
+    `#90002=IFCPROPERTYSET('${guid}0pset',#6,'${name}',$,(#90001));`,
+    `#90003=IFCRELDEFINESBYPROPERTIES('${guid}00rel',#6,$,$,(${owners}),#90002);`];
+  const extra = (owner: string, pset: string) => [`#90003=IFCRELDEFINESBYPROPERTIES('0Extra0relatie0000000000',#6,$,$,(${owner}),${pset});`];
+  const shapes: [string, string, Record<string, ChunkClass>, readonly string[]][] = [
+    ['OPS_ProjectSettings aan een taak', atEnd(council, loose('OPS_ProjectSettings', 'ProjectName', '0Taak0instel00000', '#52')),
+      { 90001: 'V', 90002: 'V', 90003: 'A', 559: 'P', 560: 'P' }, []],
+    ['eigen OPS_ProjectSettings ook aan een taak', atEnd(council, extra('#52', '#559')), { 90003: 'A', 559: 'P', 560: 'P' }, ['559']],
+    ['eigen OPS_Project ook aan een taak', atEnd(council, extra('#52', '#15')), { 90003: 'A', 15: 'P' }, ['15']],
+    ['nieuwe relatie project en taak naar OPS_ProjectSettings', atEnd(council, loose('OPS_ProjectSettings', 'ProjectName', '0Gedeeld0instel00', '#13,#52')),
+      { 90001: 'V', 90002: 'V', 90003: 'A', 559: 'P', 560: 'P' }, []],
+    ['eigen relatie project en taak', council.replace(ownRel, sharedRel), { 559: 'P', 560: 'A' }, ['559']],
+    ['tweede OPS_Project aan het project', atEnd(council, loose('OPS_Project', 'TimeModel', '0Tweede0project00', '#13')),
+      { 90001: 'V', 90002: 'V', 15: 'P' }, []],
+    ['tweede OPS_ProjectSettings aan het project', atEnd(council, loose('OPS_ProjectSettings', 'ProjectName', '0Tweede0instel000', '#13')),
+      { 90001: 'V', 90002: 'V', 559: 'P', 560: 'P' }, []],
+    ['OPS_Baselines aan een taak', atEnd(eigen, loose('OPS_Baselines', 'ActiveBaselineId', '0Taak0baseline000', '#47')),
+      { 90001: 'V', 90002: 'V', 90003: 'A', 322: 'P' }, []],
+    ['eigen OPS_Baselines ook aan een taak', atEnd(eigen, extra('#47', '#322')), { 90003: 'A', 322: 'P' }, ['322']],
+    ['tweede OPS_Baselines aan het schema', atEnd(eigen, loose('OPS_Baselines', 'ActiveBaselineId', '0Tweede0baseline0', '#43')),
+      { 90001: 'V', 90002: 'V', 322: 'P' }, []],
+  ];
+  for (const [label, src, expected, pinned] of shapes) {
+    const bytes = new Uint8Array(Buffer.from(src, 'latin1'));
+    const scanned = scanOrError(bytes);
+    if (scanned instanceof StepScanError) { ok(`anders gerelateerde registerpset: ${label}: scant`, false); continue; }
+    const c = classify(scanned);
+    const got = classById(scanned, c);
+    eq(`anders gerelateerde registerpset: ${label}: klassen`, Object.fromEntries(Object.keys(expected).map(id => [id, got[id]])), expected);
+    eq(`anders gerelateerde registerpset: ${label}: vaste psets`, c.pinnedPsets.map(i => scanned.id(i)), pinned);
+    compareWithPython(`anders gerelateerde registerpset: ${label}`, tmpFile(`registerpset-${label}.ifc`, bytes), scanned);
+  }
+}
 // 8. Synthetische invoer (ook de weigeringen) tegen de voorproef.
 if (WITH_PYTHON) {
   for (const s of synthetic) {
