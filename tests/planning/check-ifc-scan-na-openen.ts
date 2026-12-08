@@ -1288,13 +1288,8 @@ END-ISO-10303-21;
     check('MCP-export na de scan schrijft de planning met het vreemde deel', result.ok && written.includes(FOREIGN_MARK)
       && written.includes('Via MCP tijdens de scan'), JSON.stringify(result).slice(0, 300));
 
-    const exportIn = (path: string) => {
-      const state = { done: false };
-      const result = Promise.resolve(fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path },
-        createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} })))
-        .then(outcome => { state.done = true; return outcome; });
-      return { state, result };
-    };
+    const exportIn = (path: string) => Promise.resolve(fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path },
+      createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} })));
     const a = new Handle('mcp-a.ifc', { bytes: FOREIGN });
     await openIn(store, a, { kind: 'handle', handle: a as unknown as FileSystemFileHandle });
     const aId = store.getState().activeDocumentId;
@@ -1308,8 +1303,8 @@ END-ISO-10303-21;
     const switched = exportIn('/home/proef/mcp-a.ifc');
     await pause();
     store.getState().switchDocument(bId);
-    const settledOnA = await releaseScansOf(FOREIGN, () => within(switched.result)) !== 'hangt' && sourceScanPending(store.getState(), bId);
-    const switchedResult = await releaseScans(() => switched.result);
+    const settledOnA = await releaseScansOf(FOREIGN, () => within(switched)) !== 'hangt' && sourceScanPending(store.getState(), bId);
+    const switchedResult = await releaseScans(() => switched);
     check('MCP-export op A, tijdens de scan van A naar B gewisseld: klaar na de scan van A, B wordt niet geëxporteerd, met DOC_DRIFT',
       settledOnA && !switchedResult.ok && switchedResult.code === 'DOC_DRIFT' && written === '' && store.getState().activeDocumentId === bId,
       `klaar na A ${settledOnA}, ${JSON.stringify(switchedResult).slice(0, 200)}, ${written.length} tekens geschreven`);
@@ -1321,7 +1316,7 @@ END-ISO-10303-21;
     const edited = exportIn('/home/proef/mcp-c.ifc');
     await pause();
     store.getState().newProject();
-    const editedResult = await releaseScans(() => edited.result);
+    const editedResult = await releaseScans(() => edited);
     check('MCP-export, inhoud van het tabblad vervangen tijdens zijn scan: niets geschreven, de export meldt dat het document veranderde',
       !editedResult.ok && editedResult.code === 'VALIDATION' && /changed during the export/.test(editedResult.error) && written === '',
       `${JSON.stringify(editedResult).slice(0, 200)}, ${written.length} tekens geschreven`);
@@ -1349,9 +1344,12 @@ END-ISO-10303-21;
   check('een document dat tijdens een lopende ronde opent, schrijft die ronde niet zolang de scan loopt',
     sourceScanPending(store.getState()) && foreign.writes === 0 && text(foreign.box.bytes) === text(FOREIGN) && plain.writes === 1,
     `vreemd ${foreign.writes} keer, eigen ${plain.writes} keer geschreven`);
-  await releaseScans(() => autoSave.flush());
+  await releaseScans(() => untilAllSourcesSettled(store.getState));
+  const pendingAfter = sourceScanPending(store.getState());
+  await autoSave.flush();
   check('na de scan houdt wat Automatisch opslaan schrijft het vreemde deel',
-    foreign.writes === 0 || text(foreign.box.bytes).includes(FOREIGN_MARK), `${foreign.writes} keer geschreven`);
+    !pendingAfter && (foreign.writes === 0 || text(foreign.box.bytes).includes(FOREIGN_MARK)),
+    `scan nog bezig ${pendingAfter}, ${foreign.writes} keer geschreven`);
 }
 
 {
