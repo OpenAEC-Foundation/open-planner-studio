@@ -20,6 +20,7 @@ import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { lossProbe, openForeign, tryMerge, cloneDomain } from './ifcMergeKern';
 import { checkVoltooid } from './checkKit';
+import { checkIfcSchema } from './ifcSchemaCheck';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -370,8 +371,8 @@ for (const [label, other, records] of ESCAPED) {
       ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, schrijft`, !!first, JSON.stringify(errors(opened)));
       if (!first) return;
       ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, houdt het lid`, structureRecords(first).includes(other), structureRecords(first));
-      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, ${records === 1 ? 'één structuurrecord met elk lid' : 'het onsplitsbare record naast de nieuwe leden'}`,
-        structureRecords(first).split('\n').length === records, structureRecords(first));
+      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, ${records === 1 ? 'één structuurrecord met elk lid' : 'het onsplitsbare record, met de nieuwe leden in structureUpdate'}`,
+        structureRecords(first).split('\n').length === 1 && first.includes("IFCPROPERTYSINGLEVALUE('structureUpdate'") === (records === 2), structureRecords(first));
       const back = await open(first, foreign);
       ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, heropend: het nieuwe veld`, fieldNames(back).includes('Nieuw veld'), JSON.stringify(fieldNames(back)));
     });
@@ -383,6 +384,89 @@ for (const [label, other, records] of ESCAPED) {
     ], edit, other);
   }
 }
+
+const STRUCTURE_SET = /^(#\d+=IFCPROPERTYSET\('[^']*',#\d+,'OPS_StructureMeta',\$,\()(#\d+)\)\);$/m;
+function withStructures(content: string, records: readonly { line: string; at: 'na' | 'voor' }[]): string {
+  const set = STRUCTURE_SET.exec(content);
+  assert(set, 'de pset OPS_StructureMeta met één lid');
+  const ids = records.map((_, k) => `#${99100 + k}`);
+  const members = [...ids.filter((_, k) => records[k].at === 'voor'), set[2], ...ids.filter((_, k) => records[k].at === 'na')];
+  return withLines(content.replace(set[0], `${set[1]}${members.join(',')}));`), records.map((record, k) => `${ids[k]}=${record.line};`));
+}
+const plainStructure = (json: Record<string, unknown>) => `IFCPROPERTYSINGLEVALUE('structure',$,IFCTEXT('${JSON.stringify(json)}'),$)`;
+const uniqueNameProblems = (content: string) => checkIfcSchema('uitvoer', content).failures.filter(f => f.includes('UniquePropertyNames'));
+const FASE: ActivityCodeType[] = [{ id: 'act-0', name: 'Fase', values: [{ id: 'act-0-v0', code: 'RUW', description: 'd', color: '#ff0000' }] }];
+const VELD: CustomFieldDef[] = [{ id: 'cfd-0', name: 'Veld', type: 'text' }];
+const TAB = '"other":"a\tb"';
+
+async function chainCase(label: string, content: string, steps: readonly [string, (o: Opened) => void][], expect: (o: Opened) => string, kept: readonly string[]) {
+  const want = await (async () => { const o = await open(content, false); for (const [, step] of steps) step(o); return expect(o); })();
+  const sourceDuplicates = (content.match(/IFCPROPERTYSINGLEVALUE\('structure'/g) ?? []).length - 1;
+  for (const route of ['Opslaan als', 'bewaakte merge'] as const) {
+    for (const foreign of route === 'bewaakte merge' ? [true] : [false, true]) {
+      const name = `${label}, ${route}, flag ${foreign ? 'aan' : 'uit'}`;
+      let text = content;
+      let stuck = '';
+      for (const [how, step] of steps) {
+        const opened = await open(text, foreign);
+        step(opened);
+        if (route === 'bewaakte merge') {
+          const out = await save(opened);
+          if (typeof out === 'string') { stuck = `${how}: ${out}`; break; }
+          text = decode(out);
+        } else {
+          let written: string | undefined;
+          await browserDownloads(async downloads => { await opened.store.getState().saveFileAs(); written = (await downloads())[0]; });
+          if (!written) { stuck = `${how}: ${JSON.stringify(errors(opened))}`; break; }
+          text = written;
+        }
+        ok(`${name}, na ${how}: geen dubbele propertynaam die de bron niet al had`, uniqueNameProblems(text).length <= sourceDuplicates, uniqueNameProblems(text).join('; '));
+      }
+      if (stuck) { ok(`${name}: elke opslag schrijft`, false, stuck); continue; }
+      for (const text2 of kept) ok(`${name}: houdt ${text2}`, text.includes(text2), structureRecords(text));
+      for (const flag of [false, true]) {
+        const back = await open(text, flag);
+        ok(`${name}, heropend met de flag ${flag ? 'aan' : 'uit'}: velden en codes`, expect(back) === want, `${expect(back)} tegen ${want}`);
+      }
+    }
+  }
+}
+const planning = (o: Opened) => JSON.stringify([fieldNames(o), codeNames(o)]);
+const describeProject = (o: Opened) => o.store.getState().setProject({ description: 'losse bewerking' });
+const renameFirstTask = (o: Opened) => { const task = o.store.getState().tasks[0]; o.store.getState().updateTask(task.id, { name: `${task.name} (anders)` }); };
+{
+  const onsplitsbaar = withOther(structureFile(FASE, VELD), TAB);
+  const toekomst = plainStructure({ activityCodeTypes: FASE, customFieldDefs: VELD, x: 1 });
+  await chainCase('twee gedragen structuurrecords: een onsplitsbaar, daarna een met een onbekend lid', withStructures(onsplitsbaar, [{ line: toekomst, at: 'na' }]), [
+    ['een nieuw veld', o => o.store.getState().addCustomField('Nieuw veld', 'text')],
+    ['een andere taaknaam', renameFirstTask],
+  ], planning, [TAB, '"x":1']);
+  await chainCase('twee gedragen structuurrecords: een met een onbekend lid, daarna een onsplitsbaar', withStructures(onsplitsbaar, [{ line: toekomst, at: 'voor' }]), [
+    ['een nieuw veld', o => o.store.getState().addCustomField('Nieuw veld', 'text')],
+    ['een andere taaknaam', renameFirstTask],
+    ['de code hernoemd', o => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R')],
+  ], planning, [TAB, '"x":1']);
+}
+{
+  const METGEZEL: CustomFieldDef[] = [...VELD, { id: 'cfd-1', name: 'Uit de metgezel', type: 'text' }];
+  const metSjablonen = (other: string) => structureFile(FASE, METGEZEL).replace(STRUCTURE, (_, open: string, _body: string, close: string) =>
+    `${open}${JSON.stringify({ activityCodeTypes: FASE, customFieldDefs: VELD }).replace('{', `{${other},`)}${close}`);
+  const splitsbaar = metSjablonen(OTHER);
+  const oudeMetgezel = plainStructure({ customFieldDefs: METGEZEL });
+  await chainCase('een splitsbaar gedragen record met de tweede structure-property van #1451 erna', withStructures(splitsbaar, [{ line: oudeMetgezel, at: 'na' }]), [
+    ['een losse bewerking', describeProject],
+    ['een andere taaknaam', renameFirstTask],
+  ], planning, [OTHER]);
+  await chainCase('een onsplitsbaar gedragen record met de tweede structure-property van #1451 erna', withStructures(metSjablonen(TAB), [{ line: oudeMetgezel, at: 'na' }]), [
+    ['een losse bewerking', describeProject],
+    ['een nieuw veld', o => o.store.getState().addCustomField('Nieuw veld', 'text')],
+  ], planning, [TAB]);
+}
+await chainCase('een onsplitsbaar gedragen record', withOther(structureFile(FASE, VELD), TAB), [
+  ['een nieuw veld', o => o.store.getState().addCustomField('Nieuw veld', 'text')],
+  ['een losse bewerking', describeProject],
+  ['de code hernoemd', o => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R')],
+], planning, [TAB]);
 
 if (failures.length > 0 || misses > 0) process.exit(1);
 checkVoltooid();

@@ -678,7 +678,8 @@ for (const foreign of FLAGS) {
 
 const ONDEELBAAR = swap(swap(STRUCTUUR, '"customFieldDefs":', '"to\\u0065":"\\X2\\00FC\\X0\\\t","customFieldDefs":'), '"name":"Opmerking"', '"name":"C:\\\\map"');
 const ONDEELBAAR_RECORD = /^#\d+=(IFCPROPERTYSINGLEVALUE\('structure',.*\));$/m.exec(ONDEELBAAR)![1];
-const companionOf = (content: string) => structureRecords(content).slice(1).map(line => JSON.parse(decodeStepText(unescapeStepQuotes(/IFCTEXT\('(.*)'\),\$\)/.exec(line)![1]))) as Record<string, unknown>);
+const updateRecords = (content: string) => content.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('structureUpdate'"));
+const companionOf = (content: string) => updateRecords(content).map(line => JSON.parse(decodeStepText(unescapeStepQuotes(/IFCTEXT\('(.*)'\),\$\)/.exec(line)![1]))) as Record<string, unknown>);
 const ONDEELBARE_STAPPEN = [
   ['eerst een veld, dan de code', (o: Opened) => o.store.getState().addCustomField('Quote "field"', 'text'), (o: Opened) => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R'), ['customFieldDefs']],
   ['eerst de code, dan een veld', (o: Opened) => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R'), (o: Opened) => o.store.getState().addCustomField('Quote "field"', 'text'), ['activityCodeTypes']],
@@ -693,7 +694,7 @@ for (const [volgorde, eerste, tweede, eersteLeden] of ONDEELBARE_STAPPEN) {
         assert(ifcxRefuses(opened).includes('ifcUnreadableJson'), 'na één lid wordt het origineel nog gedragen');
         await opened.store.getState().saveFileAs();
         const [first] = await downloads();
-        assert.equal(structureRecords(first).length, 2, 'het origineel en de structuur van de planner');
+        assert.equal(structureRecords(first).length, 1, 'het origineel');
         assert.equal(recordBody(structureRecords(first)[0]), ONDEELBAAR_RECORD, 'het origineel byte-gelijk');
         assert.deepEqual(companionOf(first).map(Object.keys), [eersteLeden], 'alleen het lid dat de planner zette');
         const back = await open(encode(first), foreign);
@@ -706,7 +707,7 @@ for (const [volgorde, eerste, tweede, eersteLeden] of ONDEELBARE_STAPPEN) {
         await back.store.getState().saveFileAs();
         const all = await downloads();
         assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(back.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.detailLines]))}`);
-        assert.equal(structureRecords(all[1]).length, 2, 'het origineel en de structuur van de planner');
+        assert.equal(structureRecords(all[1]).length, 1, 'het origineel');
         assert.equal(recordBody(structureRecords(all[1])[0]), ONDEELBAAR_RECORD, 'het origineel byte-gelijk, met het onbekende lid');
         assert.deepEqual(companionOf(all[1]).map(Object.keys), [['activityCodeTypes', 'customFieldDefs']], 'beide leden van de planner');
         for (const flag of FLAGS) {
@@ -730,7 +731,7 @@ for (const foreign of FLAGS) {
       back.store.getState().setProject({ description: 'losse bewerking' });
       await back.store.getState().saveFileAs();
       const all = await downloads();
-      assert.deepEqual(structureRecords(all[1]).map(recordBody), structureRecords(first).map(recordBody));
+      assert.deepEqual([...structureRecords(all[1]), ...updateRecords(all[1])].map(recordBody), [...structureRecords(first), ...updateRecords(first)].map(recordBody));
     });
   });
 }
@@ -741,8 +742,8 @@ await check('ronde 3, derde pas, punt 1: structuur zonder ledengrens, alle velde
   const atOpen = withRegeneratedJson({ ...base, activityCodeTypes: [], ifcUnreadableJson: plain })!;
   const tasks = base.tasks.map(task => ({ ...task, activityCodes: undefined, customFields: undefined }));
   const written = writeIFC({ ...base, tasks, activityCodeTypes: [], customFieldDefs: [], ifcUnreadableJson: atOpen });
-  assert.deepEqual(structureRecords(written).map(recordBody), [ONDEELBAAR_RECORD,
-    `IFCPROPERTYSINGLEVALUE('structure',$,IFCTEXT('{"customFieldDefs":[]}'),$)`]);
+  assert.deepEqual([...structureRecords(written), ...updateRecords(written)].map(recordBody), [ONDEELBAAR_RECORD,
+    `IFCPROPERTYSINGLEVALUE('structureUpdate',$,IFCTEXT('{"customFieldDefs":[]}'),$)`]);
   const back = readIFC(written);
   assert.deepEqual(back.customFieldDefs, [], 'de gewiste velden komen niet terug');
   assert.equal(back.ifcUnreadableJson?.length, 1, 'de onleesbare codes blijven gemeld');

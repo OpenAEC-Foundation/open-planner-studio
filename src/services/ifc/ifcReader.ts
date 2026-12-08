@@ -307,10 +307,10 @@ export function readIFC(
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
-  const unknownStructure = new Set<StepEntity>();
+  const carriedStructure = new Set<StepEntity>();
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    settings.data, decoded, unknownStructure,
+    settings.data, decoded, carriedStructure,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -400,7 +400,7 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, unknownStructure, () => {
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, carriedStructure, () => {
     let seedByGuid: Map<string, string> | undefined;
     return (object: StepEntity) => {
       if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
@@ -444,21 +444,14 @@ function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   decoded: ReadonlyMap<StepEntity, readonly string[]>,
-  unknownStructure: ReadonlySet<StepEntity>,
+  carriedStructure: ReadonlySet<StepEntity>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
-  if (decoded.size === 0 && unknownStructure.size === 0) return [];
-  let templates: ReturnType<typeof structureTemplates> | undefined;
-  const evidence = (): StructureEvidence => {
-    templates ??= structureTemplates(entities, entityMap);
-    return { activityCodeTypes: templates.codeTypes.map(t => ({ name: t.name, codes: t.codes })), customFieldDefs: templates.fields.map(f => f.name) };
-  };
-  const carriedStructure = (psetName: string, name: string, parsed: unknown, rawArg: string | undefined): boolean => {
-    if (psetName !== PSET.StructureMeta || name !== 'structure' || parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-    if (Object.keys(parsed).some(key => !STRUCTURE_KEYS.has(key))) return true;
-    const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
-    return body !== undefined && fittedStructure(parsed as Record<string, unknown>, body, evidence) !== parsed;
+  if (decoded.size === 0 && carriedStructure.size === 0) return [];
+  const isStructure = (prop: StepEntity) => {
+    const name = stripQuotes(prop.args[0] || '');
+    return name === PROP.StructureMeta.structure || name === PROP.StructureMeta.structureUpdate;
   };
   for (let e = 0; e < entities.length; e++) {
     const pset = entities[e];
@@ -467,25 +460,32 @@ function unreadableOpsJson(
     const jsonProps = OPS_JSON_PROPS.get(psetName);
     if (!jsonProps) continue;
     const refs = parseRefs(pset.args[4] || '');
+    const found: { at: number; prop: StepEntity; name: string; args: readonly string[] }[] = [];
     refs.forEach((ref, at) => {
       const prop = entityMap.get(ref);
-      const args = prop && (decoded.get(prop) ?? (unknownStructure.has(prop) ? prop.args : undefined));
+      const args = prop && (decoded.get(prop) ?? (carriedStructure.has(prop) ? prop.args : undefined));
       if (!prop || !args) return;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) return;
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) return;
-      const parsed = parsedJson(value);
-      if (parsed.ok && !carriedStructure(psetName, name, parsed.value, args[2])) return;
-      const following = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next);
-      const followedBy = following.map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
-      const companionKeys = [...new Set(following.filter(next => stripQuotes(next.args[0] || '') === name).flatMap(next => {
-        const text = parseTypedValue(next.args[2] || '');
-        const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
-        return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
-      }))];
-      broken.push({ pset, psetName, name, args, followedBy, companionKeys });
+      if (parsedJson(value).ok && !carriedStructure.has(prop)) return;
+      found.push({ at, prop, name, args });
     });
+    if (found.length === 0) continue;
+    const carried = new Set(found.map(entry => entry.prop));
+    const companionKeys = psetName !== PSET.StructureMeta ? [] : [...new Set(refs.flatMap(ref => {
+      const next = entityMap.get(ref);
+      if (!next || carried.has(next) || !isStructure(next)) return [];
+      const text = parseTypedValue(next.args[2] || '');
+      const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
+      return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
+    }))];
+    for (const { at, name, args } of found) {
+      const followedBy = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next)
+        .map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
+      broken.push({ pset, psetName, name, args, followedBy, companionKeys: name === PROP.StructureMeta.structure ? companionKeys : [] });
+    }
   }
   if (broken.length === 0) return [];
   const owners = new Map<string, StepEntity[]>(broken.map(({ pset }) => [pset.id, []]));
@@ -2102,20 +2102,18 @@ const QUOTED_TYPED_VALUE = /^\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*$/;
 
 interface StructureMembers {
   readonly meta: { activityCodeTypes?: unknown; customFieldDefs?: unknown };
-  readonly unknownMembers: boolean;
+  readonly carried: boolean;
 }
 
 function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>,
   evidence: () => StructureEvidence): StructureMembers {
   const whole = parsedJson(raw);
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
-  const known = (meta: Record<string, unknown>): StructureMembers => ({
-    meta, unknownMembers: !Array.isArray(meta) && Object.keys(meta).some(key => !STRUCTURE_KEYS.has(key)),
-  });
   if (whole.ok) {
-    if (whole.value === null || typeof whole.value !== 'object') return { meta: {}, unknownMembers: false };
-    return known(body === undefined || Array.isArray(whole.value) ? whole.value as Record<string, unknown>
-      : fittedStructure(whole.value as Record<string, unknown>, body, evidence));
+    if (whole.value === null || typeof whole.value !== 'object' || Array.isArray(whole.value)) return { meta: {}, carried: false };
+    const value = whole.value as Record<string, unknown>;
+    const meta = body === undefined ? value : fittedStructure(value, body, evidence);
+    return { meta, carried: meta !== value || Object.keys(value).some(key => !STRUCTURE_KEYS.has(key)) };
   }
   if (body === undefined) {
     const meta: Record<string, unknown> = {};
@@ -2125,11 +2123,11 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
       if (value.ok) meta[member.key] = value.value;
       else unreadable.add(member.key);
     }
-    return { meta, unknownMembers: !members || members.some(member => !STRUCTURE_KEYS.has(member.key)) };
+    return { meta, carried: !members || members.some(member => !STRUCTURE_KEYS.has(member.key)) };
   }
   const reading = stepJsonReading(body, STRUCTURE_KEYS, evidence);
   for (const key of reading.unreadable) unreadable.add(key);
-  return { meta: reading.values, unknownMembers: reading.unknownMembers };
+  return { meta: reading.values, carried: reading.unknownMembers };
 }
 
 function structureTemplates(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
@@ -2173,7 +2171,7 @@ function extractStructure(
   ifcSchemaMarkers: IfcSchemaMarkers,
   projectDataSets: ReadonlySet<string>,
   rawArgs: ReadonlyMap<StepEntity, readonly string[]>,
-  unknownStructure: Set<StepEntity>,
+  carriedStructure: Set<StepEntity>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
@@ -2185,14 +2183,15 @@ function extractStructure(
     customFieldDefs: fromTemplates().fields.map(f => f.name),
   });
 
+  const isUpdate = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structureUpdate;
   for (const e of propertySetsNamed(entities, PSET.StructureMeta)) {
-    for (const propRef of parseRefs(e.args[4] || '')) {
-      const prop = entityMap.get(propRef);
-      if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+    const props = parseRefs(e.args[4] || '').map(ref => entityMap.get(ref))
+      .filter((prop): prop is StepEntity => prop?.type === 'IFCPROPERTYSINGLEVALUE');
+    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      const { meta, unknownMembers } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
-      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && unknownMembers) unknownStructure.add(prop);
+      const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
+      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && carried) carriedStructure.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }

@@ -107,6 +107,7 @@ import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
+import { parsedJson } from '../jsonMembers';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
@@ -396,12 +397,15 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     && !uncarried.has(f.pset) && !restores.some(r => f.restored(index, r)));
   // De kale schrijfronde met (b): moet gelijk zijn aan de bron, op de benoemde soorten na.
   let first = rawDifferences;
+  let firstPairing = p0;
   if (restores.length > 0) {
     const o0b = applyEdits(input.o0, restores.map(r => ({
       id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
     })));
-    first = compareOutput(input, pairOutput(input, o0b), input.owner0);
+    firstPairing = pairOutput(input, o0b);
+    first = compareOutput(input, firstPairing, input.owner0);
   }
+  first = first.filter(d => !ownStructureRewritten(input, firstPairing, d));
   for (const d of first) { input.collect?.(d); say(d, false); }
   if (first.length === 0) {
     const changed = changedScopes(input.domain, input.pristine, input.opened);
@@ -478,6 +482,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       const dropped = droppedStructureMember(ctx, d);
       if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
+      if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
     }
@@ -2720,6 +2725,46 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
   return undefined;
+}
+
+function ownStructureRecord(input: LossCheckInput, chunk: number): boolean {
+  const { index } = input;
+  if (index.type(chunk) !== 'IFCPROPERTYSINGLEVALUE' || psetNameOf(index, chunk) !== PSET.StructureMeta) return false;
+  const name = index.name(chunk);
+  if (name !== PROP.StructureMeta.structure && name !== PROP.StructureMeta.structureUpdate) return false;
+  const text = index.propertyText(chunk);
+  const parsed = text === undefined ? undefined : parsedJson(text);
+  if (!parsed?.ok || parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
+    || Object.keys(parsed.value).some(key => !STRUCTURE_KEYS.has(key))) return false;
+  const tokens = index.argTokens(chunk)?.map(token => token.trim()).join(',');
+  return !(input.pristine.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
+    && value.name === name && value.args.map(arg => arg.trim()).join(',') === tokens));
+}
+
+function ownStructureRewritten(input: LossCheckInput, p: Pairing, d: LossDiff): boolean {
+  const { index } = input;
+  if (d.whole === 'ontbreekt') return ownStructureRecord(input, d.chunk);
+  if (d.whole || d.arg !== 4 || index.type(d.chunk) !== 'IFCPROPERTYSET' || index.name(d.chunk) !== PSET.StructureMeta) return false;
+  const line = p.out.get(p.pairedOut.get(d.chunk)?.[0] ?? -1);
+  if (!line) return false;
+  const source = index.refsAt(d.chunk, 4);
+  if (source.some(c => c < 0)) return false;
+  const own = -1;
+  const runs = (members: readonly number[]) => members.filter((c, k) => c !== own || members[k - 1] !== own);
+  const kept: number[] = [];
+  for (const id of refList(line.args[4])) {
+    const c = sourceChunkOf(input, id, p);
+    if (c === undefined) {
+      const out = p.out.get(id);
+      const name = out ? unquoteStepToken(out.args[0]) : undefined;
+      if (out?.type !== 'IFCPROPERTYSINGLEVALUE' || (name !== PROP.StructureMeta.structure && name !== PROP.StructureMeta.structureUpdate)) return false;
+      kept.push(own);
+    } else kept.push(ownStructureRecord(input, c) ? own : c);
+  }
+  const before = runs(source.map(c => ownStructureRecord(input, c) ? own : c).filter(c => c !== own || kept.includes(own)));
+  const after = runs(kept);
+  if (!before.includes(own) && after[after.length - 1] === own) after.pop();
+  return before.length === after.length && before.every((c, k) => c === after[k]);
 }
 
 function droppedStructureMember(ctx: O1Context, d: LossDiff): string | undefined {

@@ -20,7 +20,7 @@
 import type { StepIndex } from './stepScanner';
 import { parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
-import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
@@ -300,8 +300,9 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
   const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET' || index.name(i) !== PSET.StructureMeta) continue;
-    for (const prop of index.refsAt(i, 4)) {
-      if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE') continue;
+    const props = index.refsAt(i, 4).filter(prop => index.type(prop) === 'IFCPROPERTYSINGLEVALUE');
+    const isUpdate = (prop: number) => index.name(prop) === PROP.StructureMeta.structureUpdate;
+    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
       const raw = index.propertyText(prop);
       if (raw === undefined) continue;
       const whole = parsedJson(raw);
