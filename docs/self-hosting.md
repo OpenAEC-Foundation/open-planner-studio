@@ -59,6 +59,9 @@ some features on a secure page (HTTPS, or `localhost`):
 - **Saving straight into a file.** In Chromium-based browsers (Chrome, Edge) the app opens and saves
   files on the user's disk directly. On a plain `http://` address from another machine the browser
   hides that feature, and saving becomes a download, as in Firefox and Safari.
+- **Installing an extension from the catalog** whose entry carries a checksum: the app verifies
+  the download with the browser's cryptography API, which plain HTTP does not offer, so the install
+  fails with an error.
 - **Copying to the clipboard** from a few panels.
 
 The image itself speaks plain HTTP on port 8080; let the proxy terminate TLS. A minimal nginx proxy:
@@ -96,11 +99,32 @@ without a path after the port).
 
 ## What is stored where
 
-**On the server: nothing.** The container serves files and keeps no data, no accounts and no
-uploads. nginx writes an access log line per request (client address, path, status) to the
-container's standard output, as any web server does.
+**On the server: no planning data.** The container serves files and keeps no plans, no accounts
+and no uploads. The only thing it produces is a log: nginx writes one line per request (client
+address, time, path, status, browser) to the container's standard output, as any web server does.
+Docker keeps that output on the host with the default `json-file` log driver, without a size limit,
+until the container is removed. Choose what you keep:
 
-**In each user's browser:**
+```bash
+docker run -d -p 8080:8080 --log-opt max-size=10m --log-opt max-file=3 \
+  ghcr.io/openaec-foundation/open-planner-studio:latest
+
+docker run -d -p 8080:8080 --log-driver none \
+  ghcr.io/openaec-foundation/open-planner-studio:latest
+```
+
+The first keeps at most 30 MB of recent lines; the second keeps no log at all (also no errors).
+In Compose:
+
+```yaml
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+**In each user's browser**, never on the server:
 
 - the plan files themselves stay on the user's machine: opened from and saved to their disk, or
   downloaded;
@@ -155,7 +179,14 @@ these files, the workflow, `package.json`, `package-lock.json`, `vite.config.ts`
 for the root and for `/planner/`, with a read-only container without capabilities. After each
 release (`workflow_run` on *Build and Release*, or a manually published release) it builds the image
 from the release tag, runs the HTTP smoke test, and pushes `linux/amd64` and `linux/arm64` to
-GHCR with the version tag, plus `latest` when it is the newest release. A failure there leaves the
-release itself untouched. To publish the image for an existing release again, run the workflow by
+GHCR with the version tag. A separate job, one at a time across releases, then points `latest` at
+that version if it is still the newest release when the job runs, so an older run finishing late
+cannot move `latest` back. A failure there leaves the release itself untouched.
+
+**Once, after the first push:** GHCR creates a new package as private, so `docker pull` without a
+login fails until an organization owner opens the package on GitHub (*Packages* →
+`open-planner-studio` → *Package settings* → *Change visibility*) and makes it public. The
+workflow's last step tries an anonymous pull and puts a warning in the run summary while that has
+not happened. To publish the image for an existing release again, run the workflow by
 hand with that tag (*Run workflow* on the Actions page); only tags from the first release that
 contains `deploy/web/` can be built.

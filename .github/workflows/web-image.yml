@@ -105,7 +105,6 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
-      latest: ${{ steps.tag.outputs.latest }}
     steps:
       - name: Determine the release
         id: tag
@@ -139,7 +138,6 @@ jobs:
           {
             echo "tag=$TAG"
             echo "version=${TAG#v}"
-            echo "latest=$([ "$TAG" = "$LATEST" ] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
           echo "Web image for **$TAG** (event $EVENT_NAME, latest release: $LATEST)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -153,7 +151,6 @@ jobs:
     env:
       TAG: ${{ needs.resolve.outputs.tag }}
       VERSION: ${{ needs.resolve.outputs.version }}
-      LATEST: ${{ needs.resolve.outputs.latest }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -189,15 +186,13 @@ jobs:
       - name: Build and push linux/amd64 + linux/arm64
         run: |
           set -euo pipefail
-          tags=(-t "$IMAGE:$VERSION")
-          if [ "$LATEST" = true ]; then tags+=(-t "$IMAGE:latest"); fi
           docker buildx build -f deploy/web/Dockerfile \
             --platform linux/amd64,linux/arm64 \
             --label "org.opencontainers.image.version=$VERSION" \
             --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
-            "${tags[@]}" --push .
+            -t "$IMAGE:$VERSION" --push .
           {
-            echo "Pushed \`$IMAGE:$VERSION\`$([ "$LATEST" = true ] && echo " and \`$IMAGE:latest\`")."
+            echo "Pushed \`$IMAGE:$VERSION\`."
             echo
             echo '```'
             docker buildx imagetools inspect "$IMAGE:$VERSION"
@@ -206,3 +201,47 @@ jobs:
       - name: Log out
         if: always()
         run: docker logout ghcr.io
+
+  latest:
+    needs: [resolve, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: web-image-latest
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Point latest at this version if it is the newest release
+        run: |
+          set -euo pipefail
+          newest="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+          if [ "$newest" != "$TAG" ]; then
+            echo "The newest release is $newest, so latest stays where it is." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION"
+          docker logout ghcr.io
+          echo "\`$IMAGE:latest\` now points at \`$VERSION\`." >> "$GITHUB_STEP_SUMMARY"
+      - name: Anyone can pull the image without logging in
+        run: |
+          repository="${IMAGE#ghcr.io/}"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${repository}:pull" | jq -r '.token // empty' || true)"
+          status="$(curl -sS -o /dev/null -w '%{http_code}' -I \
+            -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/${repository}/manifests/${VERSION}" || true)"
+          if [ "$status" = 200 ]; then
+            echo "Anonymous pull of \`$IMAGE:$VERSION\` works." >> "$GITHUB_STEP_SUMMARY"
+          else
+            message="Anonymous pull of $IMAGE:$VERSION fails (HTTP $status): the package is not public yet. An organization owner sets it once: Package settings, Change visibility, Public (docs/self-hosting.md)."
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
