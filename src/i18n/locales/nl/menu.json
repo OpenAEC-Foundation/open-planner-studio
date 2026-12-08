@@ -246,10 +246,8 @@
   "projectInfo": {
     "title": "Projectinstellingen",
     "name": "Projectnaam",
-    "number": "Projectnummer",
     "description": "Beschrijving",
     "author": "Auteur",
-    "company": "Bedrijf",
     "startDate": "Startdatum",
     "endDate": "Einddatum",
     "defaultWorkRule": "Standaardtaaktype",

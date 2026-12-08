@@ -246,10 +246,8 @@
   "projectInfo": {
     "title": "Project settings",
     "name": "Project Name",
-    "number": "Project Number",
     "description": "Description",
     "author": "Author",
-    "company": "Company",
     "startDate": "Start Date",
     "endDate": "End Date",
     "defaultWorkRule": "Default task type",

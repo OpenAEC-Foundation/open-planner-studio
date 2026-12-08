@@ -256,7 +256,6 @@
       "schedulingOptions": "프로젝트의 일정 계산 설정: P6는 자체 설정을 사용하므로 날짜와 여유가 다를 수 있습니다",
       "baselines_other": "기준선 {{count}}개",
       "summaryRelations_other": "요약 작업과의 관계 {{count}}개: P6는 이 관계를 지원하지 않습니다",
-      "hammocks_other": "해먹 작업 {{count}}개는 일반 작업이 되었습니다",
       "suspendResume_other": "중지 또는 재개 날짜가 있는 작업 {{count}}개: 이 날짜는 사라집니다",
       "priorities_other": "자체 우선순위 {{count}}개가 사라집니다",
       "notes_other": "메모 {{count}}개",
@@ -340,8 +339,6 @@
   },
   "yes": "예",
   "no": "아니오",
-  "days": "일",
-  "daysLong": "일",
   "dayUnitLong_other": "일",
   "ok": "확인",
   "apply": "적용",
@@ -353,9 +350,6 @@
   "delete": "삭제",
   "properties": "속성",
   "sidebar": {
-    "properties": "속성",
-    "collapse": "접기",
-    "expand": "펼치기",
     "collapseRail": "사이드 열 접기",
     "expandRail": "사이드 열 펼치기",
     "closeProperties": "속성 닫기"
@@ -484,7 +478,6 @@
     "autoFitColumnsHint": "작업 표의 각 열은 내용에 맞게 너비가 조정됩니다. 직접 끌어서 너비를 바꾼 열은 지정한 너비를 유지합니다.",
     "autoCalcCPM": "자동 계산",
     "autoCalcCPMHint": "일정이 오래되면 F5를 기다리지 않고 자동으로 다시 계산합니다.",
-    "constructionModeSection": "건설 모드",
     "constructionMode": "건설 모드 사용",
     "constructionModeHint": "새 프로젝트에는 네덜란드 공휴일, 건설 휴가, 단계 템플릿이 포함된 건설 달력이 적용됩니다. 기존 프로젝트는 바뀌지 않습니다.",
     "scrollMode": "스크롤 및 확대/축소",
@@ -671,11 +664,6 @@
     "args": "인수",
     "result": "응답"
   },
-  "confirm": {
-    "newProject": "새 프로젝트를 만드시겠습니까? 저장되지 않은 변경 사항이 손실됩니다.",
-    "deleteTask": "이 작업을 삭제하시겠습니까?",
-    "unsavedChanges": "저장되지 않은 변경 사항이 손실됩니다. 계속하시겠습니까?"
-  },
   "recovery": {
     "dialogTitle": "저장되지 않은 작업 복원",
     "explanation": "Open Planner Studio가 정상적으로 종료되지 않았습니다. 다음 문서에는 복원할 수 있는 저장되지 않은 변경 사항이 있습니다:",
@@ -713,7 +701,6 @@
     "overviewTitle": "열린 프로젝트",
     "openBadge": "{{count}}개 열림",
     "switchHint": "⌘1–9 로 전환",
-    "openProject": "프로젝트 열기",
     "newOrOpenTitle": "프로젝트 시작",
     "newProject": "새 프로젝트",
     "openExistingProject": "기존 프로젝트 열기",
@@ -723,7 +710,6 @@
     "active": "활성",
     "tasksWord": "작업",
     "criticalWord": "임계",
-    "confirmClose": "이 문서에 저장되지 않은 변경 사항이 있습니다. 그래도 닫으시겠습니까?",
     "closeTitle": "저장되지 않은 변경 사항",
     "closeBody": "'{{name}}'에 아직 저장되지 않은 변경 사항이 있습니다.",
     "dontSave": "저장 안 함",
@@ -731,7 +717,6 @@
     "stillSaving": "아직 저장 중…"
   },
   "feedback": {
-    "buttonTooltip": "피드백 보내기",
     "title": "피드백 보내기",
     "typeBug": "작동하지 않음",
     "typeFeature": "아이디어",
@@ -784,7 +769,6 @@
     "instructionStep3": "Ctrl + V(Mac에서는 Cmd + V)를 누르세요 — 스크린샷이 업로드되어 텍스트에 표시됩니다.",
     "instructionStep4": "하단의 'Submit new issue'를 클릭하세요.",
     "instructionFallback": "붙여넣기가 안 되나요? 스크린샷을 {{path}}에도 저장해 두었습니다 — 해당 파일을 텍스트 영역으로 드래그하세요.",
-    "openButton": "피드백 보내기",
     "openGithub": "OK, GitHub로 이동",
     "annotate": "주석 달기",
     "editorDone": "완료",
@@ -794,7 +778,6 @@
     "rotateFeature": "새 기능 제안"
   },
   "updates": {
-    "section": "업데이트",
     "checkButton": "업데이트 확인",
     "dialogTitle": "소프트웨어 업데이트",
     "currentVersion": "현재 버전",
@@ -819,11 +802,7 @@
     "openDownloads": "다운로드 페이지 열기",
     "justUpdated": {
       "title": "최신 버전입니다!",
-      "smaller": "이전 버전보다 {{size}} 작음",
-      "larger": "이전 버전보다 {{size}} 큼",
       "sameSize": "이전 버전과 동일한 크기",
-      "daysSincePrevious": "이전 릴리스 이후: {{count}}일",
-      "currentOnly": "현재 {{version}} 버전을 사용 중입니다",
       "whatsNewButton": "새로운 기능",
       "newVersion": "새 버전",
       "readGuide": "가이드 읽기",
@@ -859,7 +838,6 @@
     "kind": {
       "scheduleError": "일정을 계산할 수 없습니다: {{message}}",
       "missedDeadline": "기한 {{deadline}} 초과 — 빠른 완료 {{finish}}",
-      "violatedConstraint": "제약 조건 {{constraint}}이(가) 논리에 의해 초과됨(음수 여유)",
       "constraintLogicConflict": "제약 조건 {{constraint}}이(가) 일정 논리와 충돌합니다",
       "externalSuccessorViolatedSF": "외부 후행 {{task}}({{project}}, {{relation}})에 대해 여유 부족: 늦어도 {{anchor}}에 종료, 이 작업은 {{own}}에야 시작",
       "externalSuccessorViolatedFF": "외부 후행 {{task}}({{project}}, {{relation}})에 대해 여유 부족: 늦어도 {{anchor}}에 종료, 이 작업은 {{own}}에야 종료",
@@ -1033,8 +1011,7 @@
       "confirmDeleteNo": "취소",
       "empty": "아직 자원이 없습니다. 시작하려면 하나를 추가하세요.",
       "emptyLinkedTitle": "이 프로젝트는 아직 라이브러리 리소스를 사용하지 않습니다.",
-      "emptyLinkedHint": "라이브러리 보기에서 하나를 할당하거나, “+ 새 리소스”로 이 프로젝트에만 속한 리소스를 만드세요.",
-      "steps": "단계"
+      "emptyLinkedHint": "라이브러리 보기에서 하나를 할당하거나, “+ 새 리소스”로 이 프로젝트에만 속한 리소스를 만드세요."
     },
     "compact": {
       "overallocated": "과다 할당",
@@ -1071,7 +1048,6 @@
       "remainingConflictsHint": "이 작업들의 리소스 충돌이 남아 있습니다. 아래 세부 정보를 확인하세요.",
       "intrinsicOverrun": "{{resource}}은(는) 최대 {{peak}} 단위/일이 필요하지만 용량은 {{capacity}}입니다 — 이동으로는 해결할 수 없습니다.",
       "noChanges": "이동해야 할 작업이 없습니다 — 일정이 이미 충돌 없는 상태입니다.",
-      "notCalculated": "평준화 제안을 만들려면 계산을 클릭하세요.",
       "needsCPM": "평준화하기 전에 먼저 일정을 계산하세요 (F5).",
       "colTask": "작업",
       "colOldStart": "이전 시작일",
@@ -1266,10 +1242,8 @@
     "group": {
       "title": "그룹화",
       "addLevel": "+ 레벨",
-      "level": "레벨 {{n}}",
       "direction": "방향",
-      "noLevels": "그룹화 없음 — WBS 트리",
-      "maxLevels": "최대 2개 그룹화 레벨"
+      "noLevels": "그룹화 없음 — WBS 트리"
     },
     "sort": {
       "title": "정렬",
@@ -1279,17 +1253,8 @@
       "noLevels": "정렬 없음 — 트리/밴드 순서"
     },
     "layout": {
-      "saveTitle": "레이아웃을 다른 이름으로 저장…",
-      "manageTitle": "레이아웃 관리",
       "name": "이름",
-      "rename": "이름 바꾸기",
       "delete": "삭제",
-      "apply": "적용",
-      "update": "업데이트",
-      "applyConfirm": "'{{name}}' 레이아웃을 적용하시겠습니까? 현재 열/그룹화/정렬/필터/스케일이 대체됩니다.",
-      "missingRefs": "일부 필드가 이 문서에 없으며 건너뜁니다.",
-      "noLayouts": "아직 저장된 레이아웃이 없습니다.",
-      "activeLayout": "레이아웃",
       "none": "(없음)",
       "builtinResourceDiagram": "자원 다이어그램",
       "builtinHideCompleted": "완료된 항목 숨기기",
@@ -1323,10 +1288,6 @@
     },
     "presentation": {
       "hint": "Esc 또는 F11 키를 눌러 전체 화면을 종료하세요."
-    },
-    "splitView": {
-      "primary": "기본",
-      "secondary": "보조"
     },
     "dependencyModeHint": "링크 모드: 간트 차트에서 막대에서 다른 막대로 끌어 관계를 만듭니다. Esc를 누르면 종료됩니다.",
     "dependencyModeStop": "종료",

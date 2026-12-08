@@ -248,10 +248,8 @@
   "projectInfo": {
     "title": "Nastavenia projektu",
     "name": "Názov projektu",
-    "number": "Číslo projektu",
     "description": "Popis",
     "author": "Autor",
-    "company": "Spoločnosť",
     "startDate": "Dátum začiatku",
     "endDate": "Dátum dokončenia",
     "defaultWorkRule": "Predvolený typ úlohy",
