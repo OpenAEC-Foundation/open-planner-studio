@@ -253,7 +253,7 @@ relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: 
 en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
 (c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
 (`adoptedRelations`, merge en controle (c), alleen de eerste volgens `ownedRelation`; (c) toetst haar naam en omschrijving
-tegen de bron). Dat geldt ook voor een gedeelde vreemde registerpset van een taak, resource of kalender (knownbug 2922):
+tegen de bron). Dat geldt ook voor een gedeelde vreemde registerpset van een taak, resource of kalender:
 wat alleen via de overgenomen relatie eigen wordt (de pset, haar leden, de owner history van de bron), mag ongeschreven in
 de uitvoer staan als het bytegelijk aan de bron is (`adoptedPieces` in `mergeValidation.ts`); de verliescontrole telt twee
 eigen owner-historyketens die de writer tot de zijne samenvoegt niet als dubbel paar (`COPY_TYPES`). Sectie 5 van de merge
@@ -266,7 +266,7 @@ gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft 
 in `mergeValidation.ts`); anders gaat hij met de wissing weg. Een vreemd lid ervan hangt daarna niet meer aan de eigenaar.
 De GlobalIds van vreemde registerpsets en van vreemde relaties naar een registerpset zijn voor nieuwe stukken van de writer
 gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
-(de gevallen van #1641 ronde 1 tot en met 3, knownbug 2922 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
+(de gevallen van #1641 ronde 1 tot en met 3, de gedeelde notitieset en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
 `check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
 
 ### Losse services direct in `src/services/`
