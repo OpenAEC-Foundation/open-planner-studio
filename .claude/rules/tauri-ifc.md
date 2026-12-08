@@ -412,10 +412,15 @@ gemengd bestand kan wel bewaarde IFCRELASSIGNSTOPROCESS-rijen hebben. Het bewijs
 van de toewijzing, niet op taak en resource (`retainedAssignmentMembers`); is zo'n toewijzing weg, dan valt het bewijs af.
 `placeVerifiedOwnedRows` eist van de bewezen uitvoer wat de bewaakte merge eist (`heldRelationProblems`): geen bewaarde
 relatie hoeft een lid los te laten (`departuresOf`) en de bindingen kloppen (`assignmentBindingProblems`). Anders rekent
-de bewaakte merge. Het compacte herstelplan (`planningRecoveryRanges`) neemt naast de uitgaande verwijzingen ook de
-bewaarde rijen op die naar het eigen blok wijzen, behalve IFCRELASSIGNSTOPRODUCT en IFCRELDEFINESBYOBJECT: die leest de
-planninglezer niet, het herstel haalt elementkoppelingen uit de volledige bron. Raakt zo'n rij modelinhoud, dan is er geen
-compact plan en schrijft de gewone herstelwriter. `recoveryPlanningText` zet de bewaarde rijen in bestandsvolgorde vóór
+de bewaakte merge. Het compacte herstelplan (`planningRecoveryRanges`) is een sluiting tot een vast punt: van elke rij die
+erin komt, het eigen blok en elke bewaarde rij, volgt het de uitgaande verwijzingen en de relaties die de planninglezer
+leest en naar die rij wijzen (IFCRELNESTS, IFCRELSEQUENCE, IFCRELDEFINESBYPROPERTIES, IFCRELASSIGNSTOCONTROL,
+IFCRELASSIGNSTOPROCESS; niet via hun owner history). Andere relaties, zoals IFCRELASSIGNSTOGROUP of een elementkoppeling,
+leest de lezer niet; het plan neemt ze niet op, en dus ook niet wat alleen via hen bereikbaar is. Raakt de sluiting
+modelinhoud, dan is er geen compact plan en schrijft de gewone herstelwriter. Daarna bewijst
+`recoverySnapshotReadsSamePlanning` het plan: elke rij die de lezer in het volledige bestand kiest (D uit `selectPlanning`
+en de registerpsets) staat erin, en geen gelezen relatie buiten het plan wijst naar een rij erin. Faalt dat, dan is er
+geen compact plan. `recoveryPlanningText` zet de bewaarde rijen in bestandsvolgorde vóór
 of na het eigen blok. Proef: `check-ifc-foreign-tweede-bewijs.ts`. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
 dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document

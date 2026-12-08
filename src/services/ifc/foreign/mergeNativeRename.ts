@@ -34,7 +34,10 @@ const ifcGlobalId = /^[0-3][0-9A-Za-z_$]{21}$/;
 const preservedGlobalId = /^[0-9A-Za-z_$]{22}$/;
 const legacyWeekLine = /^#\d+=IFCWORKTIME\('Standaard werkweek',\.PREDICTED\.,\$,#\d+,\$,\$\);$/;
 const resourceTypes = new Set<string>(Object.values(RESOURCE_TYPE_TO_IFC));
-const SOURCE_ONLY_RELATIONS: ReadonlySet<string> = new Set(['IFCRELASSIGNSTOPRODUCT', 'IFCRELDEFINESBYOBJECT']);
+const PLANNING_READ_RELATIONS: ReadonlySet<string> = new Set([
+  'IFCRELNESTS', 'IFCRELSEQUENCE', 'IFCRELDEFINESBYPROPERTIES', 'IFCRELASSIGNSTOCONTROL', 'IFCRELASSIGNSTOPROCESS',
+]);
+const RELATION_OWNER_HISTORY_ARG = 1;
 const shortTaskDateInLine = /'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'/;
 const shortTaskDate = /^'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'$/;
 const taskDateSlots = [
@@ -603,7 +606,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const markerGuid = ifcGuid128('recovery_foreign:' + source.sha256);
   const relationGuid = ifcGuid128('recovery_foreign_rel:' + source.sha256);
   if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)) return undefined;
-  const snapshot = interrupted ? undefined : planningRecoveryRanges(source.bytes, index, first, foreignAt, index.chunkOf(project));
+  const snapshot = interrupted ? undefined
+    : planningRecoveryRanges(source.bytes, index, first, foreignAt, index.chunkOf(project), classification.selection);
   const ownedEnd = index.end(foreignAt - 1) + lineEnding.length;
   const nextId = recoveryNextId(index.count, part => index.isEntity(part) ? index.entityStart(part) : -1, part => source.chunkIds[part], ownedEnd, snapshot);
   if (nextId === undefined) return undefined;
@@ -639,29 +643,51 @@ export function recoveryNextId(count: number, entityStart: (part: number) => num
   return high + RECOVERY_SOURCE_MARKER_ROWS <= MAX_STEP_ID ? high + 1 : undefined;
 }
 
-function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {
+function planningReaders(index: StepIndex, part: number, visit: (relation: number) => boolean): boolean {
+  for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
+    const relation = index.inSource(ref);
+    if (index.inArg(ref) !== RELATION_OWNER_HISTORY_ARG && PLANNING_READ_RELATIONS.has(index.type(relation)) && !visit(relation)) return false;
+  }
+  return true;
+}
+
+export function recoverySnapshotReadsSamePlanning(index: StepIndex, inSnapshot: (part: number) => boolean, parts: Iterable<number>,
+  selection: Pick<Classification['selection'], 'inD' | 'registerPsets'>): boolean {
+  for (let part = 0; part < selection.inD.length; part++) if (selection.inD[part] && !inSnapshot(part)) return false;
+  for (const pset of selection.registerPsets.values()) if (!inSnapshot(pset)) return false;
+  for (const part of parts) if (!planningReaders(index, part, inSnapshot)) return false;
+  return true;
+}
+
+function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number,
+  selection: Classification['selection']): RecoveryPlanRanges['snapshot'] {
   const retained = new Set<number>();
   const queue: number[] = [];
+  const inSnapshot = (part: number) => part >= first && part < end || retained.has(part);
   const include = (part: number) => {
-    if (part >= first && part < end || retained.has(part)) return;
+    if (inSnapshot(part)) return true;
     retained.add(part);
     queue.push(part);
+    return true;
   };
-  include(project);
-  for (let part = first; part < end; part++) {
+  const close = (part: number) => {
     for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
-    for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
-      const from = index.inSource(ref);
-      if (!SOURCE_ONLY_RELATIONS.has(index.type(from))) include(from);
-    }
+    planningReaders(index, part, include);
+  };
+  function* snapshotParts() {
+    for (let part = first; part < end; part++) yield part;
+    yield* retained;
   }
+  include(project);
+  for (let part = first; part < end; part++) close(part);
   for (let at = 0; at < queue.length; at++) {
     const part = queue[at];
     if (part < 0 || !index.isEntity(part)) return undefined;
     const type = index.type(part);
     if (type === COMPLEX_TYPE || IFC_BUILDING_MODEL_TYPES.has(type)) return undefined;
-    for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
+    close(part);
   }
+  if (!recoverySnapshotReadsSamePlanning(index, inSnapshot, snapshotParts(), selection)) return undefined;
   let firstEntity = 0;
   while (firstEntity < first && !index.isEntity(firstEntity)) firstEntity++;
   const headerEnd = index.entityStart(firstEntity);
