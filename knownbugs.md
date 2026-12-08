@@ -6375,6 +6375,14 @@ en noem het in je rapport of PR-tekst.
      (mutatieproef bij #1540, addendum 9; de vorige vorm van de toets niet apart geprobeerd). Voorstel: een bestand
      waarin de lezer een `IfcRelSequence` leest die de scanner niet kiest, in `check-ifc-lees-voor-scan`. — B
 
+2915. **`check-ifc-scan-na-openen.ts` hangt soms op een druk CI-deel.** De waakhond (`hangs`, 60 s zonder `check`)
+     ging af in de pas "Exporteren op A, tijdens de scan naar B gewisseld", alleen in `[TZ America/New_York]`; de vier
+     andere tijdzones in dezelfde job waren groen. Gezien in CI-run 47944579864 (job "verify (planning 2-5)", #1637,
+     `dcc404625`), waar `check-ifc-foreign-open.ts` tegelijk 74 s per run nam. Lokaal via het rekenslot op dezelfde
+     commit drie keer groen (twee keer America/New_York, één keer UTC); de PR raakt de scan en de exportroute niet.
+     Niet vastgesteld of de export echt wacht op een scan die niet komt, of dat de stap onder last 60 s overschrijdt.
+     Voorstel: de waakhond per stap laten melden waar hij op wacht. — S
+
 ## Wensen en open taken (geen bug)
 
 45. **Extensie-API**: extensies kunnen geen relatie of kalender gericht wijzigen.
