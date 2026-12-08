@@ -14,6 +14,7 @@ import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText, stepIdsI
 import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
 import { recoveryNextId, sameNativeLine, sameOpenedPlanning, storedProjectionIdentities, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
+import { heldRelationProblems } from './departures';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows, retainsDefaultCalendarBindings, type MixedPlanningProof } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
@@ -543,7 +544,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   }
   if (!matchesBaselineSchedules(index, projection.storedProjectionInput ?? input, literalCalendarIds, writtenAt,
     { classes, workPlan, schedule, owner: clockOwner, keptFromSource, unchanged: unchangedBaselines(source.opened, input), ...(mixed ? { stored: mixed.slots } : {}) })) return undefined;
-  if (!source.opened || !await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds, stepIds, checked)) return undefined;
+  if (!source.opened || heldRelationProblems(original, { classes: source.classes, selection: cached.selection }, index,
+    { stepIds: source.stepIds, before: source.opened, after: input }).length) return undefined;
+  if (!await matchesPlacedPlanning(index, bytes, source.opened, input, literalCalendarIds, stepIds, checked)) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }

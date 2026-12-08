@@ -2,10 +2,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { proofCanWrite, proofCanWritePlanning, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
-import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { classify } from '@/services/ifc/foreign/classify';
+import { assignmentBindingProblems } from '@/services/ifc/foreign/departures';
+import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import { recoveryPlanningText } from '@/services/recovery/recoveryPendingSource';
 import { ROOT } from './ifcBonsaiPin';
+import { storeEdit } from './ifcAppRoute';
 import { applyEdit, cloneDomain, EditNotAppliedError, openForeign, ordinaryEdits, plannerEdits, type Domain, type EditKind } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
@@ -35,34 +42,80 @@ async function edited(opened: Domain, kind: EditKind, label?: RegExp): Promise<D
   throw new Error('Geen toepasbare bewerking ' + kind);
 }
 
-async function secondSave(file: string, kind: EditKind, label?: RegExp) {
+async function reopenedAfterGuardedSave(file: string, first: (opened: Domain) => Promise<Domain>) {
   const opened = await openForeign(new Uint8Array(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign', file))));
-  const first = await edited(opened, kind, label);
   const { response } = await handleIfcSaveRequest({ id: ++message, job: { kind: 'merge', document, source: opened.ifcSource!,
-    input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+    input: { ...await first(opened), writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
   assert.ok('result' in response && response.result.kind === 'merge', file + ': de eerste opslag schrijft bewaakt');
   assert.ok(carriesPlanningStamp(response.result.prepared.bytes), file + ': de bewaakte uitvoer draagt het planningsstempel');
-  const reopened = await openForeign(response.result.prepared.bytes);
-  const source = reopened.ifcSource!;
-  const input = await edited(reopened, kind, label);
+  return openForeign(response.result.prepared.bytes);
+}
+
+async function provenSave(source: IfcSource, input: Domain): Promise<PreparedIfcWrite | undefined> {
   const { mirrors, index } = await bound(source);
   const identity = { document, source, index, fromOpen: true as const };
   const intent = taskSaveIntent(source.opened!, input);
-  let proven = false;
   if (intent && proofCanWrite(intent, index)) {
     const request = intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
       : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } } : undefined;
-    if (request) proven = 'result' in (await handleIfcSaveRequest({ id: ++message, ...request }, mirrors)).response;
+    const response = request && (await handleIfcSaveRequest({ id: ++message, ...request }, mirrors)).response;
+    if (response && 'result' in response && response.result.kind === 'merge') return response.result.prepared;
   }
-  if (!proven && proofCanWritePlanning(index)) {
-    proven = 'result' in (await handleIfcSaveRequest({ id: ++message, planning: { ...identity, input: { ...input, writeMode: 'merge' } } }, mirrors)).response;
-  }
-  assert.ok(proven, file + ' · ' + kind + ': de tweede opslag na heropenen is bewezen');
+  if (!proofCanWritePlanning(index)) return undefined;
+  const { response } = await handleIfcSaveRequest({ id: ++message, planning: { ...identity, input: { ...input, writeMode: 'merge' } } }, mirrors);
+  return 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+}
+
+let compactSnapshots = 0;
+
+async function sameRecoveredPlanning(label: string, prepared: PreparedIfcWrite) {
+  const plan = prepared.recoveryPlan;
+  if (!plan) return;
+  if (plan.snapshot) compactSnapshots++;
+  const text = recoveryPlanningText(prepared.bytes, plan, prepared.source.lineEnding) + 'ENDSEC;\nEND-ISO-10303-21;\n';
+  const recovered = await readIfcBytes(new TextEncoder().encode(text)), saved = await readIfcBytes(prepared.bytes);
+  assert.equal(planningCanon(recovered as Domain), planningCanon(saved as Domain), label + ': het herstelplan leest dezelfde planning als het opgeslagen bestand');
+}
+
+async function secondSave(file: string, kind: EditKind, label?: RegExp) {
+  const reopened = await reopenedAfterGuardedSave(file, opened => edited(opened, kind, label));
+  const prepared = await provenSave(reopened.ifcSource!, await edited(reopened, kind, label));
+  assert.ok(prepared, file + ' · ' + kind + ': de tweede opslag na heropenen is bewezen');
+  await sameRecoveredPlanning(file + ' · ' + kind, prepared);
   console.log('OK tweede bewijs ' + file + ' · ' + kind);
+}
+
+async function recreatedAssignment() {
+  const file = 'bonsai-4d.ifc';
+  const reopened = await reopenedAfterGuardedSave(file, opened => edited(opened, 'baseline-vastleggen'));
+  const source = reopened.ifcSource!;
+  const task = reopened.tasks.find(t => t.name === 'Wand A bouwen' && reopened.assignments.some(a => a.taskId === t.id))!;
+  const crew = reopened.resources.find(r => r.name === 'Metselploeg')!;
+  const old = reopened.assignments.find(a => a.taskId === task.id && a.resourceId === crew.id)!;
+  const kept = await storeEdit(cloneDomain(reopened), s => { s.saveBaseline('Tweede baseline'); });
+  const keptSave = await provenSave(source, kept);
+  assert.ok(keptSave, file + ': een tweede opslag met de bewaarde toewijzing is bewezen');
+  const input = await storeEdit(cloneDomain(reopened), s => { s.unassignResource(old.id); s.assignResource(task.id, crew.id, old.unitsPerDay); });
+  assert.ok(input.assignments.some(a => a.taskId === task.id && a.resourceId === crew.id && a.id !== old.id));
+  const prepared = await provenSave(source, input);
+  if (prepared) {
+    const before = scanForeignStep(source.bytes), after = scanForeignStep(prepared.bytes);
+    assert.deepEqual(assignmentBindingProblems(before, classify(before), after, { stepIds: source.stepIds, before: source.opened!, after: input }), [],
+      file + ': de bewezen uitvoer bindt de opnieuw toegewezen ploeg aan de oude vreemde relatie');
+  }
+  assert.equal(prepared, undefined, file + ': een opnieuw toegewezen ploeg in een bewaarde relatie gaat via de bewaakte route');
+  console.log('OK tweede bewijs ' + file + ' · opnieuw toegewezen ploeg');
 }
 
 await secondSave('crlf-commentaar.ifc', 'relatie-erbij');
 await secondSave('crlf-commentaar.ifc', 'baseline-vastleggen');
 await secondSave('council/r6sol-twee-werkplannen-na-volgorderegel.ifc', 'taak-erbij');
 await secondSave('council/r6sol-twee-werkplannen-na-volgorderegel.ifc', 'baseline-vastleggen');
+for (const kind of ['baseline-vastleggen', 'duur', 'taak-erbij'] as EditKind[]) {
+  await secondSave('twee-werkplannen.ifc', kind);
+  await secondSave('council/r5sol-gedeelde-calendar-pset.ifc', kind);
+}
+await recreatedAssignment();
+assert.ok(compactSnapshots > 0, 'minstens één bewezen tweede opslag houdt een compact herstelplan');
+console.log('OK compacte herstelplannen: ' + compactSnapshots);
 checkVoltooid();

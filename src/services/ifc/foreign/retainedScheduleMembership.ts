@@ -7,7 +7,7 @@ import { refsOutsideText } from './lossCheck';
 import type { StepIndex } from './stepScanner';
 
 type Projection = ReturnType<typeof writeIfcProjection>;
-export type RetainedAssignmentMembers = ReadonlyMap<number, ReadonlySet<number>>;
+export type RetainedAssignmentMembers = ReadonlyMap<number, ReadonlyMap<string, number>>;
 
 const isScheduleRelation = (type: string) => type === 'IFCRELNESTS' || type === 'IFCRELASSIGNSTOCONTROL';
 const PROCESS = 'IFCRELASSIGNSTOPROCESS';
@@ -151,29 +151,95 @@ export function retainedScheduleMembers(index: StepIndex, { selection, classes }
   return members;
 }
 
-export function retainedAssignmentMembers(index: StepIndex, { selection, classes }: Classification): RetainedAssignmentMembers | undefined {
-  const found = new Map<number, Set<number>>();
-  const resources = new Set(selection.resources);
+export function retainedAssignmentMembers(index: StepIndex, { selection, classes }: Classification, stepIds: IfcSource['stepIds'],
+  opened: Pick<WriteIFCInput, 'assignments'>): RetainedAssignmentMembers | undefined {
+  const found = new Map<number, Map<string, number>>();
   const roles = relationRoles(PROCESS)!;
+  let objects: ReturnType<typeof assignmentPlacementIds> | undefined;
+  let rows: Map<string, string[]> | undefined;
   for (const task of selection.tasks) {
-    let members: Set<number> | undefined;
+    const relations: number[] = [];
+    let held = false;
     for (let ref = index.inStart(task); ref < index.inEnd(task); ref++) {
       const link = index.inSource(ref);
-      if (classes[link] === 1 || index.type(link) !== PROCESS || index.inArg(ref) !== roles.relating
-        || index.refAt(link, roles.relating) !== task) continue;
+      if (index.type(link) !== PROCESS || index.inArg(ref) !== roles.relating || index.refAt(link, roles.relating) !== task) continue;
+      relations.push(link);
+      if (classes[link] !== 1 && index.refsAt(link, roles.related).some(part => classes[part] !== 1)) held = true;
+    }
+    if (!held) continue;
+    objects ??= assignmentPlacementIds(stepIds);
+    rows ??= assignmentIdsByPair(opened);
+    const taskObject = objects.get(Number(index.id(task)));
+    if (taskObject?.kind !== 'task') return undefined;
+    const seen = new Map<string, number>();
+    const members = new Map<string, number>();
+    for (const link of relations.sort((a, b) => a - b)) {
       const related = index.refsAt(link, roles.related);
-      if (related.every(part => classes[part] === 1)) continue;
+      const retained = classes[link] !== 1 && related.some(part => classes[part] !== 1);
       for (const part of related) {
-        if (!resources.has(part)) continue;
-        const id = Number(index.id(part));
-        members ??= new Set();
-        if (members.has(id)) return undefined;
-        members.add(id);
+        const resource = part >= 0 ? objects.get(Number(index.id(part))) : undefined;
+        if (resource?.kind !== 'res') continue;
+        const rank = seen.get(resource.id) ?? 0;
+        seen.set(resource.id, rank + 1);
+        if (!retained) continue;
+        const assignment = rows.get(assignmentPair(taskObject.id, resource.id))?.[rank];
+        if (assignment === undefined || members.has(assignment)) return undefined;
+        members.set(assignment, Number(index.id(part)));
       }
     }
-    if (members) found.set(Number(index.id(task)), members);
+    if (members.size) found.set(Number(index.id(task)), members);
   }
   return found;
+}
+
+const assignmentPair = (task: string, resource: string) => task + '\u0000' + resource;
+
+function assignmentIdsByPair({ assignments }: Pick<WriteIFCInput, 'assignments'>) {
+  const rows = new Map<string, string[]>();
+  for (const assignment of assignments) {
+    const key = assignmentPair(assignment.taskId, assignment.resourceId);
+    const list = rows.get(key);
+    if (list) list.push(assignment.id);
+    else rows.set(key, [assignment.id]);
+  }
+  return rows;
+}
+
+interface HeldAssignments {
+  readonly held: ReadonlyMap<string, number>;
+  readonly written: readonly { readonly id: string; readonly resource: number }[];
+}
+
+function heldAssignmentRows(writer: Projection, assignments: RetainedAssignmentMembers, input: WriteIFCInput): Map<number, HeldAssignments> | undefined {
+  const tasks = new Map<string, number>();
+  const byId = new Map<string, WriteIFCInput['assignments'][number]>();
+  const wanted = new Set<string>();
+  for (const held of assignments.values()) for (const id of held.keys()) wanted.add(id);
+  for (const assignment of input.assignments) {
+    if (!wanted.has(assignment.id)) continue;
+    if (byId.has(assignment.id)) return undefined;
+    byId.set(assignment.id, assignment);
+  }
+  for (const [task, held] of assignments) {
+    for (const [id, resource] of held) {
+      const assignment = byId.get(id);
+      if (!assignment || writer.idMap.get(`task_${assignment.taskId}`) !== task || writer.idMap.get(`res_${assignment.resourceId}`) !== resource
+        || (tasks.has(assignment.taskId) && tasks.get(assignment.taskId) !== task)) return undefined;
+      tasks.set(assignment.taskId, task);
+    }
+  }
+  const written = new Map<number, { id: string; resource: number }[]>();
+  for (const assignment of input.assignments) {
+    const task = tasks.get(assignment.taskId);
+    const resource = writer.idMap.get(`res_${assignment.resourceId}`);
+    if (task === undefined || !resource) continue;
+    const list = written.get(task);
+    if (list) list.push({ id: assignment.id, resource });
+    else written.set(task, [{ id: assignment.id, resource }]);
+  }
+  const rows = new Map<number, HeldAssignments>();
+  for (const [task, held] of assignments) rows.set(task, { held, written: written.get(task) ?? [] });
+  return rows;
 }
 
 function otherScheduleTaskIds(writer: Projection, members: ReadonlySet<number>, source: IfcSource, input: WriteIFCInput) {
@@ -215,7 +281,9 @@ export function withRetainedPlanningMembership(writer: Projection, members: Read
   const activeSchedule = writer.idMap.get('_worksched');
   const excluded = otherScheduleTaskIds(writer, members, source, input);
   if (activeSchedule === undefined || !excluded) return undefined;
-  const pending = new Map([...assignments].map(([task, resources]) => [task, new Set(resources)]));
+  const held = assignments.size ? heldAssignmentRows(writer, assignments, input) : new Map<number, HeldAssignments>();
+  if (!held) return undefined;
+  const trimmed = new Set<number>();
   const controlled = new Set([...controls?.values() ?? []].flat());
   const pendingControls = new Set(controlled);
   const omitted = new Set<number>();
@@ -228,28 +296,29 @@ export function withRetainedPlanningMembership(writer: Projection, members: Read
     const roles = relationRoles(type)!;
     const relating = row.args[roles.relating];
     const task = Number(relating.slice(1));
-    const keepByTask = type === PROCESS ? pending.get(task) : undefined;
+    const keepByTask = type === PROCESS ? held.get(task) : undefined;
     if (type === PROCESS ? !keepByTask : relating !== `#${activeSchedule}`) {
       lines.push(line);
       continue;
     }
     const before = refsOutsideText(row.args[roles.related]);
     if (keepByTask) {
-      const overlap = before.filter(id => assignments.get(task)?.has(id));
-      if (new Set(overlap).size !== overlap.length || overlap.some(id => !keepByTask.has(id))) return undefined;
+      if (trimmed.has(task) || before.length !== keepByTask.written.length
+        || keepByTask.written.some(({ resource }, position) => before[position] !== resource)) return undefined;
+      trimmed.add(task);
     }
     if (type === 'IFCRELASSIGNSTOCONTROL') {
       const overlap = before.filter(id => controlled.has(id));
       if (new Set(overlap).size !== overlap.length || overlap.some(id => !pendingControls.has(id))) return undefined;
     }
-    const after = before.filter(id => keepByTask ? !keepByTask.delete(id) : !excluded.has(id)
-      && (type !== 'IFCRELASSIGNSTOCONTROL' || !pendingControls.delete(id)));
+    const after = keepByTask ? before.filter((_, position) => !keepByTask.held.has(keepByTask.written[position].id))
+      : before.filter(id => !excluded.has(id) && (type !== 'IFCRELASSIGNSTOCONTROL' || !pendingControls.delete(id)));
     if (after.length === before.length) { lines.push(line); continue; }
     if (!after.length) { omitted.add(Number(row.id)); continue; }
     row.args[roles.related] = '(' + after.map(id => '#' + id).join(',') + ')';
     lines.push('#' + row.id + '=' + row.type + '(' + row.args.join(',') + ');');
   }
-  if (pendingControls.size || [...pending.values()].some(resources => resources.size > 0)) return undefined;
+  if (pendingControls.size || trimmed.size !== held.size) return undefined;
   if (omitted.size && lines.some(line => refsOutsideText(line.slice(line.indexOf('=') + 1)).some(ref => omitted.has(ref)))) return undefined;
   const emitted = new Map(writer.emitted);
   for (const [key, id] of emitted) {

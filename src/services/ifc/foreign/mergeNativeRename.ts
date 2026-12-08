@@ -34,6 +34,7 @@ const ifcGlobalId = /^[0-3][0-9A-Za-z_$]{21}$/;
 const preservedGlobalId = /^[0-9A-Za-z_$]{22}$/;
 const legacyWeekLine = /^#\d+=IFCWORKTIME\('Standaard werkweek',\.PREDICTED\.,\$,#\d+,\$,\$\);$/;
 const resourceTypes = new Set<string>(Object.values(RESOURCE_TYPE_TO_IFC));
+const SOURCE_ONLY_RELATIONS: ReadonlySet<string> = new Set(['IFCRELASSIGNSTOPRODUCT', 'IFCRELDEFINESBYOBJECT']);
 const shortTaskDateInLine = /'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'/;
 const shortTaskDate = /^'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'$/;
 const taskDateSlots = [
@@ -527,7 +528,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     index, retainedMetadata, opened, source.stepIds);
   if (!projected) return undefined;
   const retainedMembers = retainedScheduleMembers(index, classification);
-  const retainedAssignments = mixed ? retainedAssignmentMembers(index, classification) : new Map();
+  const retainedAssignments = mixed ? retainedAssignmentMembers(index, classification, source.stepIds, opened) : new Map();
   if (!retainedAssignments) return undefined;
   const complete = withRetainedPlanningMembership(projected, retainedMembers, retainedAssignments, foreign?.proof.copiedScheduleControls, source, opened);
   if (!complete) return undefined;
@@ -649,6 +650,10 @@ function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: numb
   include(project);
   for (let part = first; part < end; part++) {
     for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
+    for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
+      const from = index.inSource(ref);
+      if (!SOURCE_ONLY_RELATIONS.has(index.type(from))) include(from);
+    }
   }
   for (let at = 0; at < queue.length; at++) {
     const part = queue[at];
