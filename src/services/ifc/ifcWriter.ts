@@ -213,7 +213,6 @@ export interface WriterMergeIds {
 
 export interface SourceEmptyNotes {
   readonly token: string;
-  readonly owners: readonly string[];
 }
 
 export interface SourceTaskTime {
@@ -1401,7 +1400,7 @@ function emitPerTaskPsets(
   taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
 ): void {
   for (const desc of PER_TASK_PSETS) {
-    const keepEmpty = desc.name === PSET.TaskNotes ? sourceEmptyNotesKeeper(ctx, desc, tasks) : undefined;
+    const emptyNotes = desc.name === PSET.TaskNotes ? ctx.merge?.sourceEmptyNotes : undefined;
     for (const task of tasks) {
       const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
       if (kept) {
@@ -1417,12 +1416,9 @@ function emitPerTaskPsets(
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
       });
-      let related: string | undefined;
-      if (!specs || specs.length === 0) {
-        const empty = keepEmpty?.(task);
-        if (!empty) continue;
-        ({ specs, related } = empty);
-      }
+      const empty = specs?.length ? undefined : emptyNotes?.get(task.id);
+      if (empty) specs = [{ name: PROP.TaskNotes.Notes, value: empty.token }];
+      if (!specs || specs.length === 0) continue;
       const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
       const propRefs = specs.map((s, i) => {
         const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`, ifcTaskPropertyRow(s.name, s.value));
@@ -1437,27 +1433,9 @@ function emitPerTaskPsets(
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,
-        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${related ?? ref(ctx, `task_${task.id}`)}),#${setId})`);
+        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${ref(ctx, `task_${task.id}`)}),#${setId})`);
     }
   }
-}
-
-function sourceEmptyNotesKeeper(ctx: WriteContext, desc: (typeof PER_TASK_PSETS)[number], tasks: readonly Task[]) {
-  const emptyNotes = ctx.merge?.sourceEmptyNotes;
-  if (!emptyNotes?.size) return undefined;
-  const placed = new Set<string>(), byId = new Map(tasks.map(task => [task.id, task]));
-  return (task: Task) => {
-    const empty = emptyNotes.get(task.id);
-    if (empty === undefined || placed.has(task.id)) return undefined;
-    let owners = empty.owners.filter(id => {
-      const other = id === task.id ? task : byId.get(id);
-      return other !== undefined && emptyNotes.get(id) === empty && !ctx.merge?.reuseTaskRows?.properties.has(id)
-        && !desc.write(other, {})?.length;
-    });
-    if (!owners.includes(task.id)) owners = [task.id];
-    for (const id of owners) placed.add(id);
-    return { specs: [{ name: PROP.TaskNotes.Notes, value: empty.token }], related: owners.map(id => ref(ctx, `task_${id}`)).join(',') };
-  };
 }
 
 function writeBaselineMeta(

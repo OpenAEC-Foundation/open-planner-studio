@@ -2874,49 +2874,6 @@ for (const file of ['r7sol-vreemd-lid-bij-notitie', 'r7sol-vreemd-lid-bij-toewij
   });
 }
 
-for (const route of ['site', 'handle', 'path'] as const) {
-  await check(`${route}: in een lege notitielijst die #52 en #54 delen, #54 wissen en opslaan schrijft één versie met #9112 voor #52`, async () => {
-    const source = new Uint8Array(Buffer.from(readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-toewijzing.ifc'), 'latin1')
-      .replace('$,$,(#52),#9111);', '$,$,(#52,#54),#9111);'), 'latin1'));
-    const win = window as unknown as Record<string, unknown>, versions: Uint8Array[] = [];
-    const path = join(dir, 'gedeelde-lege-notities.ifc'), ipc = route === 'path' ? desktop() : undefined;
-    if (route === 'site') {
-      win.openaecHost = { storage: {
-        list: async () => [], versions: async () => [], open: async () => ({ data: new Blob([source.buffer]), name: 'bron.ifc', version: 'v1' }),
-        save: async (request: { id?: string; data: Blob }) => {
-          versions.push(new Uint8Array(await request.data.arrayBuffer()));
-          return { id: request.id ?? 'bron', name: 'bron.ifc', version: `v${versions.length + 1}` };
-        },
-      } };
-    }
-    if (route === 'path') writeFileSync(path, source);
-    let unregister: (() => void) | undefined;
-    try {
-      const opened = route === 'handle' ? await openHandle(source) : undefined;
-      const store = opened?.store ?? await openAt(route === 'site' ? { kind: 'site', id: 'bron' } : { kind: 'path', path }, source);
-      if (route === 'site') store.setState(s => { s.siteFileVersion = 'v1'; });
-      unregister = route === 'site' ? undefined : recoveryRounds(store);
-      const stepIds = store.getState().ifcSource!.stepIds;
-      const gone = Object.entries(stepIds).find(([, step]) => step === 54)![0].slice('task:'.length);
-      store.getState().deleteTask(gone);
-      clearNotices(store);
-      const saved = await ctrlS(store);
-      assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error'), []);
-      assert.equal(saved, true, 'opslaan lukt');
-      const written = route === 'site' ? versions : route === 'handle' ? [fileOf(opened!.name)] : [new Uint8Array(readFileSync(path))];
-      assert.equal(written.length, 1, 'één versie');
-      const lines = Buffer.from(written[0]).toString('latin1').split('\n');
-      assert.equal(lines.find(line => line.startsWith('#9112=')), "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000',#6,$,$,(#52),#9111);");
-      assert.equal(lines.filter(line => line.includes("'OPS_TaskNotes'")).length, 1);
-      assert.equal(lines.some(line => line.startsWith('#54=')), false, '#54 is weg');
-      assert.equal(hash(store.getState().ifcSource!.bytes), hash(written[0]));
-      const reopened = await openForeign(written[0]);
-      assert.equal(reopened.tasks.some(t => t.id === gone), false, 'heropend zonder #54');
-      assert.equal(reopened.tasks.length, store.getState().tasks.length);
-    } finally { unregister?.(); delete win.openaecHost; ipc?.dispose(); }
-  });
-}
-
 await check('gebouwmodel via de opslagworker: Ctrl+S, Opslaan als en Exporteren → IFC rekenen de merge daar, met dezelfde bytes; de gewone writer ook (stap 6)', async () => {
   const sw = saveWorker(), { store, name } = await openHandle(bytes, sw.compute), unregister = recoveryRounds(store), browser = browserDownload();
   try {

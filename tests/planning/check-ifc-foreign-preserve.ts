@@ -730,7 +730,7 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
   const ALL = Object.keys(EDITS);
   interface NotesSource {
     readonly name: string; readonly text: string; readonly edits: readonly string[]; readonly kept?: readonly number[];
-    readonly lifecycle?: true; readonly mayRefuseElsewhere?: true;
+    readonly lifecycle?: true; readonly mayRefuseElsewhere?: true; readonly asFullList?: true;
   }
   const SOURCES: readonly NotesSource[] = [
     { name: 'r7sol-vreemd-lid-bij-notitie', text: NOTITIE, edits: ['een andere taak hernoemen'], lifecycle: true },
@@ -744,7 +744,7 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
       text: changed(NOTITIE, NOTITIE.replace('(#9110,#9100));', '(#9100,#9110));')) },
     { name: 'gedeeld door #52 en #54', edits: ['projectbeschrijving', 'de taak met de lege lijst hernoemen'],
       text: changed(TOEWIJZING, TOEWIJZING.replace('$,$,(#52),#9111);', '$,$,(#52,#54),#9111);')) },
-    { name: 'gedeeld door #52 en #54, met een vreemd lid', edits: ALL, kept: [9100],
+    { name: 'gedeeld door #52 en #54, met een vreemd lid', edits: ALL, kept: [9100], asFullList: true,
       text: changed(NOTITIE, NOTITIE.replace('$,$,(#52),#9111);', '$,$,(#52,#54),#9111);')) },
     { name: 'gemengd: #52, #54 en een wand', edits: ALL, kept: [9900],
       text: changed(TOEWIJZING, TOEWIJZING.replace('$,$,(#52),#9111);', '$,$,(#52,#54,#9900),#9111);')
@@ -762,9 +762,19 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     return true;
   };
   const NOTE = { id: 'n1', text: 'Bouwhek plaatsen', done: false };
+  const asWithFullList = async (source: NotesSource, steps: (store: NotesStore) => void) => {
+    const outcomes: string[] = [];
+    for (const text of [source.text, changed(source.text, source.text.replace("IFCTEXT('[]')", `IFCTEXT('${JSON.stringify([NOTE])}')`))]) {
+      const { store } = await openInStore(latin1(text), 'bron.ifc');
+      steps(store);
+      outcomes.push(await save(store).then(() => 'schrijft', (error: unknown) => (error as Error).message));
+    }
+    assert.equal(outcomes[0], outcomes[1], 'dezelfde uitkomst als met een volle notitielijst');
+  };
   for (const source of SOURCES) {
     for (const edit of source.edits) {
       await attempt(`lege notitielijst, ${source.name}, ${edit}: bytegelijk, heropent gelijk`, async () => {
+        if (source.asFullList) return asWithFullList(source, EDITS[edit]);
         const { store } = await openInStore(latin1(source.text), 'bron.ifc');
         EDITS[edit](store);
         if (await sameRefusal(source, store, EDITS[edit])) return;
@@ -796,21 +806,11 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
   }
   const taskAt = (store: NotesStore, step: number) => Object.entries(store.getState().ifcSource!.stepIds).find(([, id]) => id === step)![0].slice('task:'.length);
   for (const source of [SOURCES[5], SOURCES[6]]) {
-    for (const [gone, stays] of [[54, 52], [52, 54]] as const) {
-      await attempt(`lege notitielijst, ${source.name}: #${gone} wissen houdt #9112 met alleen #${stays}`, async () => {
-        const { store } = await openInStore(latin1(source.text), 'bron.ifc');
-        const goneId = taskAt(store, gone);
-        store.getState().deleteTask(goneId);
+    for (const gone of [54, 52]) {
+      await attempt(`lege notitielijst, ${source.name}: #${gone} wissen geeft dezelfde uitkomst als met een volle lijst`, () => asWithFullList(source, store => {
+        store.getState().deleteTask(taskAt(store, gone));
         store.getState().runCPM();
-        const written = await save(store);
-        for (const id of [9110, 9111, ...source.kept ?? []]) assert.equal(lineAt(written, id), lineAt(source.text, id), `#${id} bytegelijk`);
-        assert.equal(lineAt(written, 9112), lineAt(source.text, 9112)!.replace('(#52,#54)', `(#${stays})`), '#9112 met de overgebleven eigenaar');
-        assert.deepEqual(notesLines(written), [lineAt(source.text, 9111)], 'precies één OPS_TaskNotes');
-        assert.equal(relationsTo(written, '#9111').length, 1, 'precies één relatie naar de pset');
-        assert.equal(lineAt(written, gone), undefined, `#${gone} is weg`);
-        const reopened = await reopensEqual(store, written);
-        assert.equal(reopened.getState().tasks.some(t => t.id === goneId), false);
-      });
+      }));
     }
   }
   await attempt('lege notitielijst, r7sol-vreemd-lid-bij-toewijzing: notitie erbij, opslaan, heropenen, alle notities weg laat de pset vervallen', async () => {
@@ -825,29 +825,26 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     assert.equal((await reopensEqual(next, without)).getState().tasks.find(t => t.id === id)?.notes, undefined);
   });
   const extraLink = (owner: number) => (all: string) => all.replace(/^(#9112=.*)$/m, `$1\n#99990=IFCRELDEFINESBYPROPERTIES('0extra0000000000000000',#6,$,$,(#${owner}),#9111);`);
-  const MUTATIONS: readonly (readonly [string, string, (all: string) => string, ((store: NotesStore) => void)?])[] = [
-    ['zonder #9110-#9112', TOEWIJZING, (all: string) => all.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n')],
-    ['met een tweede relatie van #54 naar de pset', TOEWIJZING, extraLink(54)],
-    ['met #54 gewist en een tweede relatie van #52 naar de pset', SOURCES[5].text, extraLink(52), (store: NotesStore) => store.getState().deleteTask(taskAt(store, 54))],
-    ['met #54 gewist en een ander GlobalId van de relatie', SOURCES[5].text,
-      (all: string) => all.replace("#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000'", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000001'"),
-      (store: NotesStore) => store.getState().deleteTask(taskAt(store, 54))],
-    ['met #54 niet meer in de gedeelde relatie', SOURCES[5].text, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52,#54\)/m, '$1(#52)')],
-    ['met #54 erbij in de relatie van #52', TOEWIJZING, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52\)/m, '$1(#52,#54)')],
-    ['met een ander GlobalId van de relatie', TOEWIJZING, (all: string) => all.replace("#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000'", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000001'")],
-    ['met een ander GlobalId van de pset', TOEWIJZING, (all: string) => all.replace("#9111=IFCPROPERTYSET('1pset20000000000000000'", "#9111=IFCPROPERTYSET('1pset20000000000000001'")],
+  const LIST = /^uitvoer-controle: de lege notitielijst IFCTEXT\('\[\]'\) van taak /, CLASS = /^uitvoer-controle: (extra )?niet-P-stuk /;
+  const MUTATIONS: readonly (readonly [string, string, (all: string) => string, RegExp])[] = [
+    ['zonder #9110-#9112', TOEWIJZING, (all: string) => all.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n'), LIST],
+    ['met een tweede relatie van #54 naar de pset', TOEWIJZING, extraLink(54), CLASS],
+    ['met #54 niet meer in de gedeelde relatie', SOURCES[5].text, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52,#54\)/m, '$1(#52)'), CLASS],
+    ['met #54 erbij in de relatie van #52', TOEWIJZING, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52\)/m, '$1(#52,#54)'), CLASS],
+    ['met een ander GlobalId van de relatie', TOEWIJZING, (all: string) => all.replace("#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000'", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000001'"), LIST],
+    ['met een ander GlobalId van de pset', TOEWIJZING, (all: string) => all.replace("#9111=IFCPROPERTYSET('1pset20000000000000000'", "#9111=IFCPROPERTYSET('1pset20000000000000001'"), LIST],
   ];
-  for (const [name, source, cut, edit] of MUTATIONS) {
+  for (const [name, source, cut, expected] of MUTATIONS) {
     await attempt(`lege notitielijst: de uitvoercontrole weigert een uitvoer ${name}`, async () => {
       const { store } = await openInStore(latin1(source), 'bron.ifc');
-      (edit ?? EDITS.projectbeschrijving)(store);
+      EDITS.projectbeschrijving(store);
       let own: OwnOutputCheck | undefined;
       const written = await save(store, o => { own = o; }), state = store.getState();
       const mutated = cut(written);
       assert(own && mutated !== written, 'controledata en een echte mutatie');
       const outcome = await checkMergeOutput(latin1(mutated), buildWriteIFCInput(state, 'merge'), state.ifcSource!, own)
         .then(() => 'geaccepteerd', refusal);
-      assert.match(outcome, /^uitvoer-controle: de lege notitielijst IFCTEXT\('\[\]'\) van taak /);
+      assert.match(outcome, expected);
     });
   }
 }

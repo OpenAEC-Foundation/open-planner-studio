@@ -675,7 +675,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
   const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
-  const emptyNotes = sourceEmptyNotes(index, isP, source.stepIds, source.emptyNotes);
+  const emptyNotes = sourceEmptyNotes(index, source.stepIds, source.emptyNotes);
   const plan: WriterMergeIds = {
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
@@ -1137,11 +1137,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           setArgs(line, args);
           continue;
         }
-        const all = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
-        const live = all && all.length > 1 ? all.filter(owner => !rule.gone.has(sid(owner))) : undefined;
-        const owners = live && live.length > 0 ? live : all;
-        const shared = owners && owners.length !== 1 ? sharedOwnPset(ownPsetsOf, owners.map(sid), name) : undefined;
-        if (owners && owners.length !== 1 && !shared) {
+        const owners = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
+        if (owners && owners.length !== 1) {
           caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)} met ${owners.length} eigenaren`);
           continue;
         }
@@ -1150,7 +1147,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           continue;
         }
         if (owners) {
-          const own = shared ?? ownPsetsOf.get(`${sid(owners[0])}|${name}`);
+          const own = ownPsetsOf.get(`${sid(owners[0])}|${name}`);
           if (!own || own.pset.drop) {
             const owner = owners[0];
             const exists = !isP(owner) || (byId.has(sid(owner)) && !byId.get(sid(owner))!.drop);
@@ -2061,13 +2058,6 @@ function propValue(args: readonly string[], text: (token: string) => string): st
   return JSON.stringify([typed(args[1]), typed(args[2]), typed(args[3])]);
 }
 
-function sharedOwnPset(ownPsetsOf: ReadonlyMap<string, OwnPset>, owners: readonly number[], name: string): OwnPset | undefined {
-  const own = ownPsetsOf.get(`${owners[0]}|${name}`);
-  if (!own || own.pset.drop || own.rels.length !== 1) return undefined;
-  const related = refList(own.rels[0].args[4]).sort((a, b) => a - b), wanted = [...owners].sort((a, b) => a - b);
-  return related.length === wanted.length && related.every((id, i) => id === wanted[i]) ? own : undefined;
-}
-
 function sameProps(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
   if (a.size !== b.size) return false;
   for (const [k, v] of a) if (b.get(k) !== v) return false;
@@ -2217,7 +2207,7 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
   return out;
 }
 
-function sourceEmptyNotes(index: StepIndex, isP: (chunk: number) => boolean, stepIds: Readonly<Record<string, number>>,
+function sourceEmptyNotes(index: StepIndex, stepIds: Readonly<Record<string, number>>,
   carried?: ReadonlyMap<string, EmptyNotesEntry>): ReadonlyMap<string, EmptyNotesEntry> {
   const tasks = new Map<number, string>();
   for (const seed in stepIds) {
@@ -2244,10 +2234,9 @@ function sourceEmptyNotes(index: StepIndex, isP: (chunk: number) => boolean, ste
       const relation: EmptyNotesRelation = {
         id: Number(index.id(rel)), guid: index.globalId(rel), pset: Number(index.id(pset)), psetGuid: index.globalId(pset), related,
       };
-      const owners = related.filter((owner): owner is string => typeof owner === 'string' && !found.has(owner));
-      const rebuilt: EmptyNotesEntry = { token, owners, relation };
-      for (const owner of owners) {
-        out.set(owner, isP(rel) ? rebuilt : { token, owners: [owner], relation });
+      for (const owner of related) {
+        if (typeof owner !== 'string' || found.has(owner)) continue;
+        out.set(owner, { token, relation });
         found.add(owner);
       }
       break;
@@ -2270,22 +2259,13 @@ function emptyNotesProblem(expected: ReadonlyMap<string, EmptyNotesEntry>, input
     const kept = rel >= 0 && pset >= 0 && out.type(rel) === 'IFCRELDEFINESBYPROPERTIES' && out.globalId(rel) === relation.guid
       && out.refAt(rel, 5) === pset && out.type(pset) === 'IFCPROPERTYSET' && out.name(pset) === PSET.TaskNotes
       && out.globalId(pset) === relation.psetGuid && got.length === want.length && got.every((owner, i) => owner === want[i])
-      && onlyLink(out, pset, rel)
       && out.refsAt(pset, 4).some(prop => out.type(prop) === 'IFCPROPERTYSINGLEVALUE' && out.name(prop) === PROP.TaskNotes.Notes
         && out.argTokens(prop)?.[2]?.trim() === token);
     if (!kept) {
-      return `de lege notitielijst ${token} van taak ${id} staat niet als #${relation.id} (${relation.guid}) met #${relation.pset}, de eigenaren (${want.map(o => `#${o}`).join(',')}) en geen andere relatie naar #${relation.pset} in de uitvoer`;
+      return `de lege notitielijst ${token} van taak ${id} staat niet als #${relation.id} (${relation.guid}) met #${relation.pset} en de eigenaren (${want.map(o => `#${o}`).join(',')}) in de uitvoer`;
     }
   }
   return undefined;
-}
-
-function onlyLink(out: StepIndex, pset: number, rel: number): boolean {
-  for (let k = out.inStart(pset); k < out.inEnd(pset); k++) {
-    const from = out.inSource(k);
-    if (from !== rel && from >= 0 && out.type(from) === 'IFCRELDEFINESBYPROPERTIES') return false;
-  }
-  return true;
 }
 
 function emptyListToken(index: StepIndex, prop: number): string | undefined {

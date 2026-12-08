@@ -323,7 +323,7 @@ const isEmptyNotesRelation = (value: unknown): value is { readonly related: read
   && Array.isArray(value.related) && value.related.every(owner => typeof owner === 'string' || Number.isSafeInteger(owner));
 const isEmptyNotesMap = (value: unknown): boolean => value instanceof Map
   && [...value].every(([taskId, entry]) => typeof taskId === 'string' && isRecord(entry) && typeof entry.token === 'string'
-    && isStringList(entry.owners) && entry.owners.includes(taskId) && isEmptyNotesRelation(entry.relation)
+    && isEmptyNotesRelation(entry.relation)
     && entry.relation.related.includes(taskId));
 const isElementLinkMap = (value: unknown): boolean => value instanceof Map
   && [...value].every(([taskId, links]) => typeof taskId === 'string' && Array.isArray(links) && links.every(isElementLink));

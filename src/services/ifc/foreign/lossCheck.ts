@@ -594,13 +594,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     const t = index.type(r);
     if (t === 'IFCRELDEFINESBYPROPERTIES') {
       const pset = index.refAt(r, 5);
-      const all = index.refsAt(r, 4);
-      let owners = all.map(outIdOf);
-      if (owners.some(o => o === undefined)) {
-        const kept = all.filter(o => !(o >= 0 && isP(o) && fixed.has(sid(o)) && !out.has(sid(o))));
-        if (kept.length === 0 || kept.length === all.length) return undefined;
-        owners = kept.map(outIdOf);
-      }
+      const owners = index.refsAt(r, 4).map(outIdOf);
       if (pset < 0 || owners.some(o => o === undefined)) return undefined;
       return `${t}|${index.type(pset)}|${index.name(pset) ?? ''}|${(owners as number[]).sort((x, y) => x - y).join(',')}`;
     }

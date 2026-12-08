@@ -5037,6 +5037,20 @@ en noem het in je rapport of PR-tekst.
       vreemd lid"). Op main (`c19a6f8bd`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen (fixronde 1 van
       #1641). — B
 
+2919. **Een registerpset die twee taken met één relatie delen, weigert bij het wissen van één taak of met een vreemd lid.**
+      Sinds #1641 is een `IfcRelDefinesByProperties` met meer dan één related nooit R; zo'n pset gaat als vreemd stuk
+      byte-gelijk mee (ontwerp §4.2). Neem `tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-toewijzing.ifc` met
+      `#9112` naar `(#52,#54)`, met een volle notitielijst in `#9110`, en open met de flag `ifcForeignContent` aan:
+      - taak `#54` wissen en opslaan: `prepareIfcWrite` weigert met `uitvoer-controle: #1 is in de uitvoer een eigen stuk,
+        maar de writer schreef het niet`. Na het wissen heeft `#9112` één eigenaar, dus de uitvoer deelt haar in als R, en
+        daarmee ook de owner history `#6` en `#1`, die in de bron C waren. `adoptedRelations` dekt alleen vaste psets;
+      - met een vreemd lid in de pset (`r7sol-vreemd-lid-bij-notitie.ifc`, `#9100`) weigert elke bewerking, ook de
+        projectbeschrijving, met `gemengde-relatie`: sectie 5 vergelijkt de eigen pset van elke taak met alle properties
+        van de vreemde pset, het vreemde lid inbegrepen (`sourceProps` met `cls.foreignMembers`, dat alleen leden van
+        eigen psets noemt).
+      Met een lege lijst `'[]'` gelijk (`check-ifc-foreign-preserve.ts`, "dezelfde uitkomst als met een volle lijst").
+      Op main (`a8d79f176`) gemeten met dezelfde proef; vóór #1641 schreef de PR van 1101 (#1639) beide vormen. — B
+
 2920. **Een vreemd `IfcProject` vóór het eigen project met een `OPS_ProjectSettings` eraan: de planner leest die pset en
       Opslaan weigert met `meer-projecten`.**
       Zet in `public/examples/03-kantoorgebouw-zuidas.ifc` (zonder `CreatedAt`/`ModifiedAt` in de eigen pset) vóór `#13` een
