@@ -3,7 +3,7 @@ import { isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment,
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodePropertyNames, milestoneWasAtDayEnd } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -2170,7 +2170,8 @@ function extractStructure(
     }
   }
 
-  const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
+  const codeNames = activityCodePropertyNames(activityCodeTypes);
+  const typeByName = new Map(activityCodeTypes.map((t, i) => [codeNames[i], t]));
   const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
 
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {

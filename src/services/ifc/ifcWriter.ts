@@ -28,7 +28,7 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodePropertyNames, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
@@ -1280,14 +1280,15 @@ function writeStructure(
     templateIds.push(addLine(ctx, '_psett_fields',
       `IFCPROPERTYSETTEMPLATE(${ifcStr(guidOf(ctx, 'psett_fields'))},#${ownerHistId},${ifcStr(PSET.CustomFields)},$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(${fieldTmplRefs.join(',')}))`));
   }
+  const codeNames = activityCodePropertyNames(activityCodeTypes);
   if (activityCodeTypes.length > 0) {
-    const codeTmplRefs = activityCodeTypes.map(t => {
+    const codeTmplRefs = activityCodeTypes.map((t, i) => {
       const labels = t.values.map(v => `IFCLABEL(${ifcRequiredStr(v.code)})`).join(',');
       const enumRef = t.values.length > 0
-        ? `#${addLine(ctx, `_acte_${t.id}`, `IFCPROPERTYENUMERATION(${ifcRequiredStr(t.name)},(${labels}),$)`)}`
+        ? `#${addLine(ctx, `_acte_${t.id}`, `IFCPROPERTYENUMERATION(${ifcRequiredStr(codeNames[i])},(${labels}),$)`)}`
         : '$';
       const id = addLine(ctx, `_actt_${t.id}`,
-        `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'actt_' + t.id))},#${ownerHistId},${ifcStr(t.name)},$,.P_ENUMERATEDVALUE.,$,$,${enumRef},$,$,$,$)`);
+        `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'actt_' + t.id))},#${ownerHistId},${ifcStr(codeNames[i])},$,.P_ENUMERATEDVALUE.,$,$,${enumRef},$,$,$,$)`);
       return `#${id}`;
     });
     templateIds.push(addLine(ctx, '_psett_codes',
@@ -1298,7 +1299,7 @@ function writeStructure(
       `IFCRELDECLARES(${ifcStr(guidOf(ctx, 'decl_templates'))},#${ownerHistId},$,$,${projRef},(${templateIds.map(i => `#${i}`).join(',')}))`);
   }
 
-  const typeById = new Map(activityCodeTypes.map(t => [t.id, t]));
+  const typeById = new Map(activityCodeTypes.map((type, i) => [type.id, { type, name: codeNames[i] }]));
   const defById = new Map(customFieldDefs.map(d => [d.id, d]));
   for (const task of tasks) {
     const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => defById.has(defId));
@@ -1315,19 +1316,19 @@ function writeStructure(
     }
 
     const codeEntries = Object.entries(task.activityCodes ?? {}).filter(([typeId, valueId]) => {
-      const t = typeById.get(typeId);
+      const t = typeById.get(typeId)?.type;
       return !!t && t.values.some(v => v.id === valueId);
     });
     if (codeEntries.length > 0) {
       const propRefs = codeEntries.flatMap(([typeId, valueId]) => {
-        const t = typeById.get(typeId)!;
+        const { type: t, name } = typeById.get(typeId)!;
         const v = t.values.find(x => x.id === valueId)!;
         const id = addLine(ctx, `_acv_${task.id}_${typeId}`,
-          `IFCPROPERTYENUMERATEDVALUE(${ifcRequiredStr(t.name)},$,(IFCLABEL(${ifcRequiredStr(v.code)})),$)`);
+          `IFCPROPERTYENUMERATEDVALUE(${ifcRequiredStr(name)},$,(IFCLABEL(${ifcRequiredStr(v.code)})),$)`);
         const refs = [`#${id}`];
         if (t.values.some(x => x.id !== v.id && x.code === v.code)) {
           refs.push(`#${addLine(ctx, `_acid_${task.id}_${typeId}`,
-            `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(t.name + ACTIVITY_CODE_ID_SUFFIX)},$,IFCTEXT(${ifcStr(v.id)}),$)`)}`);
+            `IFCPROPERTYSINGLEVALUE(${ifcRequiredStr(name + ACTIVITY_CODE_ID_SUFFIX)},$,IFCTEXT(${ifcStr(v.id)}),$)`)}`);
         }
         return refs;
       });

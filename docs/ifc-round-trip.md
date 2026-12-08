@@ -167,6 +167,18 @@ naam van elke definitie en laat een definitie weg met een lege id of naam, een i
 die al voorkwam (ongeacht hoofdletters); een taak krijgt haar type alleen via een niet-lege string in
 `taskTypeIds`.
 
+Een activiteitscodetype schrijft zijn sjabloon, zijn `IFCPROPERTYENUMERATION` en de code per taak in
+`OPS_ActivityCodes` onder zijn naam. IFC eist een eigen naam per property in een pset, per sjabloon in een sjabloonset
+en per enumeratie, dus delen twee codetypen een naam, dan houdt het laatste met die naam de naam en krijgt elk eerder
+de eerste vrije naam `<naam> (2)`, `<naam> (3)`, … die geen codetype draagt (`activityCodePropertyNames` in
+`ifcPsets.ts`); het waarde-id bij een dubbele codetekst heet dan `<die naam> #id`. De lezer leidt dezelfde namen af uit
+de codetypen in `OPS_StructureMeta` en zoekt elke code zo op bij haar eigen type; de classificatie en de merge
+(`structureNames`, `readAsOwn`, de uitvoercontrole en de verliesbewaking) rekenen met dezelfde namen. Een XER-import
+met een globaal en een projectcodetype met dezelfde naam valt hier ook onder. Codetypen met verschillende namen schrijven
+dezelfde bytes als voorheen. Een bestand van een oudere writer met twee codetypen met dezelfde naam schreef elke code
+onder die ene naam; de lezer leest het zoals altijd: de code komt op het laatste type met die naam, als dat type haar
+kent. Proef: `check-ifc-codetypen-zelfde-naam.ts`.
+
 Levert `OPS_StructureMeta` geen enkel activity-code-type en geen enkele custom-field-definitie op (de pset
 ontbreekt, de JSON is corrupt of beide lijsten zijn leeg), dan leest de lezer de definities uit de sjablonen:
 `IFCPROPERTYSETTEMPLATE` `OPS_CustomFields` met `P_SINGLEVALUE`-sjablonen en `OPS_ActivityCodes` met

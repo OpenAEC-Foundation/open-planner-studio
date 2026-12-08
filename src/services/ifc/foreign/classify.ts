@@ -20,7 +20,7 @@
 import type { StepIndex } from './stepScanner';
 import { parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, stepJsonReading } from '../stepJsonMembers';
-import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodePropertyNames, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
@@ -334,7 +334,8 @@ function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fi
       }
     }
   }
-  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
+  const codeNames = activityCodePropertyNames(codeTypes);
+  return { codes: new Map(codeTypes.map((t, i) => [codeNames[i], new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 
 /** Stap 1 tot en met 4. */
