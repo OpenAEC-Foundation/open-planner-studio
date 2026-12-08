@@ -6,7 +6,7 @@ import { storeEdit } from '@/../tests/planning/ifcAppRoute';
 
 const [sizeText, repsText, armName] = process.argv.slice(2);
 const reps = Number(repsText);
-const [sizePart, edit = 'taak'] = sizeText.split('-');
+const [sizePart, edit = 'taak', only] = sizeText.split('-');
 const size = Number(sizePart);
 
 const data = generateBenchmarkProject(size, { seed: 0x5eed });
@@ -33,10 +33,12 @@ const warm = await tryMerge(edited, opened.ifcSource!);
 if (!warm.ok) throw new Error(`merge weigert: ${warm.error.cases.map(c => `${c.kind}: ${c.detail}`).join(' | ').slice(0, 2000)}`);
 const merge: number[] = [], ordinary: number[] = [];
 for (let i = 0; i < reps; i++) {
-  const t0 = performance.now();
-  const r = await tryMerge(edited, opened.ifcSource!);
-  merge.push(performance.now() - t0);
-  if (!r.ok) throw new Error('merge weigert bij herhaling');
+  if (only !== 'gewoon') {
+    const t0 = performance.now();
+    const r = await tryMerge(edited, opened.ifcSource!);
+    merge.push(performance.now() - t0);
+    if (!r.ok) throw new Error('merge weigert bij herhaling');
+  }
   const t1 = performance.now();
   writeIFC(edited);
   ordinary.push(performance.now() - t1);
