@@ -21,8 +21,10 @@ kunnen bovendien duren met dagen vóór de `T` dragen (`P2DT12H`), die de eigen 
 - Een eigen bestand dat IfcOpenShell MergeProjects herschreef (knownbug 1108), houdt de inhoud maar niet de volgorde
   van de entiteiten, en de oude werkschema's verliezen hun `PredefinedType` (14 argumenten, tekst op slot 13,
   `lostPredefinedType`). De volgorde van broers komt uit de geordende lijsten van `IfcRelNests` (in IFC een LIST): de
-  wortels uit de nest van het live werkschema, de kinderen uit de nest van hun ouder (`orderTasksByNests`). Volgt de
-  bestandsvolgorde die lijsten al, dan blijft ze staan, zoals op main. Ook als de eigen `IfcRelAssignsToControl` van het
+  wortels uit de nest van het live werkschema, de kinderen uit de nest van hun ouder (`orderTasksByNests`). Schreef OPS
+  het bestand zelf (de kop `FILE_NAME` eindigt op die van de OPS-writer, `writtenByOps`), dan is de bestandsvolgorde die
+  van de writer en blijft ze staan zonder verdere controle; zo kost een gewoon eigen bestand niets. Volgt de
+  bestandsvolgorde de lijsten al, dan blijft ze ook staan, zoals op main. Ook als de eigen `IfcRelAssignsToControl` van het
   live werkschema de taken in bestandsvolgorde noemt, blijft die staan: zo schrijft de OPS-writer zijn eigen
   taakvolgorde, ook als die van de neststructuur afwijkt (IFCX draagt dat verschil met `place`). Alleen als die ene
   eigen control precies alle taken noemt, zoals de oude writer hem schreef, en in een andere volgorde dan het bestand,

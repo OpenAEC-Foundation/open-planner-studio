@@ -286,7 +286,7 @@ export function readIFC(
   const stepLog: StepLog | undefined = options.stepIdsOut ? {} : undefined;
 
   const nesting = extractNesting(nestEntities, taskById, taskStepIdMap, options, repairPlanning);
-  orderTasksByNests(tasks, entities, nestEntities, controlEntities, entityMap, taskById, taskStepIdMap);
+  if (!writtenByOps(content)) orderTasksByNests(tasks, entities, nestEntities, controlEntities, entityMap, taskById, taskStepIdMap);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
   extractResourceMeta(entities, entityMap, resources, resourceStepIdMap, resourceGuidMap);
   extractCrewNesting(nestEntities, resources, resourceStepIdMap);
@@ -3701,6 +3701,13 @@ function refsFollowKeys(list: string, keys: Iterator<string>): boolean {
     at = list.indexOf('#', end);
   }
   return keys.next().done === true;
+}
+
+const OPS_FILE_NAME_END = "'Open Planner Studio 0.1','Open Planner Studio','');";
+
+function writtenByOps(content: string): boolean {
+  const data = content.indexOf('DATA;');
+  return data > 0 && content.lastIndexOf(OPS_FILE_NAME_END, data) >= 0;
 }
 
 function ownOriginSchedule(schedule: StepEntity | undefined, entityMap: ReadonlyMap<string, StepEntity>): boolean {
