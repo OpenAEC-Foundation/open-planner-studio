@@ -403,6 +403,7 @@
     "ifcSaveWorkerFailed": "Het IFC-bestand is niet geschreven: het voorbereiden in de achtergrond is onderbroken. Je wijzigingen staan nog in de app. Probeer het opnieuw.",
     "ifcForeignNewTargetOnly": "Dit IFC-bestand kan alleen naar een nieuwe bestandsnaam worden geschreven. Kies een naam die nog niet bestaat.",
     "ifcForeignTargetOpenInTab": "Niet opgeslagen. Dit bestand staat open in een ander tabblad. Sluit dat tabblad of kies een andere naam.",
+    "ifcForeignSourceNotSecured": "Niet opgeslagen. Een ander tabblad gebruikt dit bestand als bron van zijn gebouwmodel, en de app kon die bron niet apart bewaren voor crashherstel. Sla dat tabblad eerst op onder een andere naam, of sluit het, en sla dan opnieuw op.",
     "exportTargetOpenInTab": "Niet geëxporteerd. Dit bestand staat open in een ander tabblad. Sluit dat tabblad of kies een andere naam.",
     "exportTargetOpenDocument": "Niet geëxporteerd. Dit bestand staat open in een tabblad. Kies een andere naam, of sluit eerst dat tabblad.",
     "exportTargetOwnFile": "Niet geëxporteerd. Dit is het bestand van deze planning. Gebruik Opslaan om het bij te werken, of exporteer naar een andere naam.",

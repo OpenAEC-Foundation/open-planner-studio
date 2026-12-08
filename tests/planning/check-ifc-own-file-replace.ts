@@ -2466,23 +2466,23 @@ await check('keuze 4: gewone planning over het modelbestand van een ander open t
   assert.deepEqual([t.store.getState().filePath, t.store.getState().isDirty], [t.path, true]);
 });
 
-await check('keuze 4: Opslaan als over het bronbestand van een ander open document dat zelf geen pad meer heeft: geweigerd', async () => {
+await check('keuze 4, PR E: Opslaan als over het bronbestand van een ander open document dat zelf geen pad meer heeft: eerst de bron van dat document apart bewaard, dan geschreven', async () => {
   const c = await opened();
   try {
     const second = otherFile(c, bytes, 'tweede.ifc');
     await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
     await settledAfterOpen(c.store);
-    // Zoals na crashherstel: het document onthoudt zijn bron (het kenmerk), maar heeft geen opslagdoel meer.
+    const secondId = c.store.getState().activeDocumentId;
     c.store.setState(s => { s.filePath = null; });
     assert.deepEqual([c.store.getState().filePath, c.store.getState().foreignSourceMark?.filePath], [null, second.path]);
     c.store.getState().switchDocument(c.id);
     clearNotices(c);
-    const source = c.store.getState().ifcSource, from = ipc.calls.length;
     await saveAsTo(c.store, second.path);
-    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetOpenInTab']);
-    assert.deepEqual(disk(c), { 'model.ifc': hash(bytes), 'tweede.ifc': hash(bytes) });
-    documentUnchanged(c, source);
-    assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+    assert.deepEqual(errorKeys(c), []);
+    assert.equal(fileHash(c, 'model.ifc'), hash(bytes), 'het eigen bestand blijft');
+    assert.notEqual(fileHash(c, 'tweede.ifc'), hash(bytes), 'het doel is geschreven');
+    assert.equal((await loadRecovery()).docs.find(d => d.id === secondId)?.ifcSource?.archived, true, 'het herstel van het andere document wijst naar de bewaarde bron');
+    assert(readdirSync(appData).some(n => n.endsWith(`.xerarchive.${hash(bytes)}.bin`)), 'de bron staat naast de XER-archieven');
   } finally { await tidy(c); }
 });
 

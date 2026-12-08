@@ -23,12 +23,11 @@ export async function runRecoveryTick(
       if (!enabled()) return false;
       const save = await tracker.prepareAsync(active, retained, serialize);
       if (!save || !enabled()) return false;
-      const retryCopies = await saveRecovery({ ...save, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
-      tracker.commit(active, retained, retryCopies);
+      const written = await saveRecovery({ ...save, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
+      tracker.commit(active, retained, written);
       return true;
     } finally {
-      confirmRecordedPending(id => documents.some(d => d.id === id && !d.sourceCopy)
-        ? tracker.persistedIfcSource(id)?.pendingSha256 : undefined);
+      confirmRecordedPending(id => tracker.recordedPendingSha256(id));
     }
   });
 }

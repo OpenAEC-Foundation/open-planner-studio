@@ -1228,6 +1228,32 @@ nieuw sitebestand (geen `id`), dus daar is geen bestaand doel om te vergelijken.
 blijft een gewoon doel. Proeven: `check-ifc-own-file-replace.ts` (#1022, knownbug 1907, de bibliotheek),
 `check-ifc-foreign-target.ts` (#1022 browser), `cases-doc-file.ts` en `cases-headless-server.ts` (`planner_export_ifc`).
 
+**Een ander tabblad dat dit bestand alleen als bron gebruikt (#804, PR E).** Een kopie van een document
+(`duplicateDocument`) deelt de bron en het bronkenmerk van het origineel, zonder eigen opslagdoel. Vervangt een opslag
+een bestand dat zo'n ander open document alleen als bron noemt (het heeft het niet als eigen pad of handle), dan weigert
+de doelcontrole dat niet meer: met `WriteTargetDeps.securesSources` (Ctrl+S en *Opslaan* in de sluitvraag op het eigen
+doel, Opslaan als op de desktop, Automatisch opslaan met een gebouwmodel) laat `refusedTargetIdentity` zo'n document
+buiten de regels 'open-document' en 'open-source'. Weigert geen andere regel, dan vraagt het voor elk zo'n document een
+bronkopie aan (`requestSourceCopy`, `recoverySourceCopyRequests.ts`, per document-id met de sha256; een kopie van
+de kopie erft het verzoek via `duplicateDocument`, een uit het herstel gelezen document vraagt het opnieuw, en
+`closeDocument` laat het vallen (`dropSourceCopyRequest`), zodat de verzoeken alleen open documenten noemen; een los
+geopend bestand met dezelfde bytes vraagt niets, alleen de bytes delen één blob per sha256) en laat het een herstelronde lopen als die er nog niet is (`flushRecoveryNow`).
+De eerste toets van Ctrl+S (`securesSources: 'start'`) start die ronde naast de merge; de toets na de merge en
+`stopBeforeWrite` wachten haar af. Een mislukte ronde of kopie wordt `source-not-secured`; de desktop probeert een
+mislukt archief bij de volgende ronde opnieuw, het web houdt bij een mislukte kopie de bronhandle. De
+kopie gaat in het herstel zoals bij een browserbestand zonder handle: web de IndexedDB-kopieën, desktop een
+content-adressed blob naast de XER-archieven (`recovery[.<slug>].xerarchive.<sha256>.bin`, `archived: true` op de
+`ifcSource` van het manifest). Pas als het manifest die kopie noemt (`hasCommittedSourceCopy`) schrijft de opslag; de
+toets loopt opnieuw na de eerste herstelronde (`stopBeforeWrite`, browser vlak vóór `close()` via `sourcesSecured`).
+Lukt het bewaren niet, dan weigert de opslag met `ifcForeignSourceNotSecured`, die de uitweg noemt. Na een crash leest
+het herstel de bron van het document uit de kopie als het bestand intussen een andere versie heeft; het document krijgt
+dan geen opslagdoel. De blob verdwijnt met het laatste document dat hem noemt, en bij het wissen van het herstel. Een
+document dat het bestand zelf als pad of handle heeft (twee tabbladen op één bestand), blijft de doelcontrole weigeren. Het
+schrijvende document zelf telt alleen mee als het geen eigen opslagdoel heeft (een kopie die Opslaan als doet over
+haar eigen bron): het krijgt geen kopie, want het legt na het schrijven zijn nieuwe bron vast.
+Exports, MCP en Opslaan als in de browser vragen geen kopie en weigeren zoals voorheen. Het gat tussen de laatste toets
+en het plaatsen: knownbug 2915. Proef: de blokken "PR E" in `check-ifc-document-save.ts`.
+
 **De vervanging (5a).** `replaceOwnPathWithRecovery` (`state/ownFileReplace.ts`, binnen `runProjectFileWrite`) doet ontwerp
 §4.10 stap 0–6. Een gelinkt doel weigert vooraf (`linkedOwnFile`, een snelle voorcontrole; op Windows ziet die een harde
 link niet, `nlink: null`); de garantie geeft stap 3: `place_file_exclusive` weigert een bron met meer dan één naam
