@@ -340,7 +340,7 @@ async function main(): Promise<void> {
       const reopened = await openForeign(o.bytes);
       const head = (bytes: Uint8Array, id: number) => parseOutLine(lineOf(bytes, id) ?? '')?.args.filter((_, k) => k !== 11);
       eq(`ifc-arity-oude-writer-merged, ${label}: de aggregatie houdt het live schema en de andere kop, gelijk aan een opslag zonder wissen op StartTime na; heropend de andere baseline`,
-        [lineOf(o.bytes, 293), kept.map(([id]) => head(o.bytes, id)), (reopened.baselines ?? []).map(b => b.name)],
+        [lineOf(o.bytes, 293), kept.map(([id]) => head(o.bytes, id)), reopened.baselines?.map(b => b.name)],
         [lineOf(merged, 293)!.replace('(#22,#291,#292)', `(${['#22', ...kept.map(([id]) => `#${id}`)].join(',')})`),
           kept.map(([id]) => head(described, id)),
           kept.map(([, name]) => name)]);
