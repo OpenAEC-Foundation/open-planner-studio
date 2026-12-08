@@ -42,12 +42,12 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  */
 import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerKind } from '../ifcPsets';
+import { OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerKind } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
+import { classify, isOwnPsetMember, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -1064,6 +1064,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       for (const line of ordered) lines.push(line);
     }
 
+    const outFields = new Set((input.customFieldDefs ?? []).map(d => d.name));
+    const outCodes = new Map((input.activityCodeTypes ?? []).map(t => [t.name, new Set(t.values.map(v => v.code))]));
+    const outStructure = { fields: outFields, codes: outCodes };
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
     const ownPsetsOf = indexOwnPsets(lines, byId);
     for (let r = 0; r < n; r++) {
@@ -1075,7 +1078,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (kind === undefined) continue;
       const pinnedOwner = ids.pinnedPsets.get(sid(pset))?.owner;
       const want = pinnedOwner === undefined || carriedPinned.has(sid(pset))
-        ? sourceProps(index, pset, p => cls.ownMember(name, p))
+        ? sourceProps(index, pset, p => isOwnPsetMember(index, outStructure, name, p))
         : ownPsetsOf.get(`${pinnedOwner}|${name}`)?.props;
       for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind) && sid(x) !== pinnedOwner)) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
@@ -1096,8 +1099,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
     // ── 6. Vreemde leden aan de eigen pset of template hangen ──
     const extraPsets = new Map<string, { owner: number; pset: number; rel: number; members: number[] }>();
-    const outFields = new Set((input.customFieldDefs ?? []).map(d => d.name));
-    const outCodes = new Map((input.activityCodeTypes ?? []).map(t => [t.name, new Set(t.values.map(v => v.code))]));
     // Dezelfde regels als `ownProperty` en `ownTemplateProperty` in `classify.ts`, met de structuur van de uitvoer.
     const readAsOwn = (m: number, setName: string, inTemplate: boolean): boolean => {
       const name = index.name(m) ?? '';
@@ -1106,14 +1107,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         if (type !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;
         return setName === PSET.CustomFields ? outFields.has(name) : outCodes.has(name);
       }
-      if (setName === PSET.CustomFields) return type === 'IFCPROPERTYSINGLEVALUE' && outFields.has(name);
-      if (setName === PSET.ActivityCodes) {
-        if (type === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
-          return outCodes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
-        }
-        return type === 'IFCPROPERTYENUMERATEDVALUE' && (outCodes.get(name)?.has((index.enumValues(m) ?? [])[0] ?? '\u0000') ?? false);
-      }
-      return false;
+      return (setName === PSET.CustomFields || setName === PSET.ActivityCodes) && isOwnPsetMember(index, outStructure, setName, m);
     };
     const readAsOwnMembers = new Set<number>();
     for (const m of cls.foreignMembers) {

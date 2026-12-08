@@ -70,7 +70,6 @@ export interface Classification {
   /** D- en R-stukken waarvan de owner history niet naar de applicatie `'OPS'` wijst (§4.5). */
   readonly foreignOrigin: readonly number[];
   readonly pinnedPsets: readonly number[];
-  readonly ownMember: (psetName: string, prop: number) => boolean;
 }
 
 export function classOf(c: Classification, i: number): ChunkClass | undefined {
@@ -101,6 +100,29 @@ const FIXED_PROPERTIES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 export const REGISTER_PSET_NAMES: ReadonlySet<string> = new Set(FIXED_PROPERTIES.keys());
 const TEMPLATE_NAMES: ReadonlySet<string> = new Set(OWN_TEMPLATE_NAMES);
 const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
+
+export interface OwnStructure {
+  readonly codes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly fields: ReadonlySet<string>;
+}
+
+export function isOwnPsetMember(index: StepIndex, structure: OwnStructure, psetName: string, prop: number): boolean {
+  const t = index.type(prop);
+  const name = index.name(prop) ?? '';
+  if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
+  if (psetName === PSET.ActivityCodes) {
+    // Het waarde-id dat de writer bij een dubbele codetekst naast de enumeratie zet (`ifcWriter`, #885).
+    if (t === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
+      return structure.codes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
+    }
+    const codes = structure.codes.get(name);
+    return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
+  }
+  if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
+  if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
+  if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
+  return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
+}
 
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
 /** Zet alle elementen van `src` achter `dst`. Geen `dst.push(...src)`: dat loopt bij een brede relatie (130.000 leden en
@@ -460,23 +482,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   }
 
   // ── Stap 3: Own ──
-  const ownProperty = (psetName: string, prop: number): boolean => {
-    const t = index.type(prop);
-    const name = index.name(prop) ?? '';
-    if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
-    if (psetName === PSET.ActivityCodes) {
-      // Het waarde-id dat de writer bij een dubbele codetekst naast de enumeratie zet (`ifcWriter`, #885).
-      if (t === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
-        return structure.codes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
-      }
-      const codes = structure.codes.get(name);
-      return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
-    }
-    if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
-    if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
-    if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
-    return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
-  };
+  const ownProperty = (psetName: string, prop: number): boolean => isOwnPsetMember(index, structure, psetName, prop);
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {
     if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;
     const name = index.name(tmpl) ?? '';
@@ -599,5 +605,5 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   // Een vreemd lid dat via een ander eigen pad toch Own is, telt niet (het is dan P of C).
   const foreignMembers: number[] = [];
   for (let i = 0; i < n; i++) if (memberFlag[i] && !inOwn[i]) foreignMembers.push(i);
-  return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin, pinnedPsets, ownMember: ownProperty };
+  return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin, pinnedPsets };
 }
