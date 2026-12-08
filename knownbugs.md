@@ -2002,6 +2002,13 @@ en noem het in je rapport of PR-tekst.
       `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
       wel. Gezien in de code. — S
 
+2924. **Een extra kalender staat na openen van IFC in dictionary-modus van V8.** Na het openen van
+      `public/examples/showcase-appartementencomplex.ifc` geeft `%HasFastProperties` onwaar voor `calendars[0]` in de store,
+      met de flag `ifcForeignContent` uit en aan gelijk; `calendar` en de taken hebben snelle eigenschappen. Vermoedelijke
+      oorzaak: `buildCalendarFromEntity` in `src/services/ifc/ifcReader.ts` doet `delete calendar.generation` op een object
+      waar `generation` niet de laatste eigenschap is. Gezien bij de profielen voor #1666 (Node, `--allow-natives-syntax`);
+      wat het de kalenderberekening kost, is niet gemeten. — S
+
 ## Bibliotheek, bezetting, extensies, AI
 
 28. **Bezettingsoverzicht na een edit in het reeds geopende actieve project** mengt oude startdatums met

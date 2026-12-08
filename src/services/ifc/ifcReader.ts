@@ -277,9 +277,7 @@ export function readIFC(
   const { tasks, taskById, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds } = extractTasks(
     taskEntities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
   );
-  if (scanFactsOut) {
-    scanFactsOut.value = () => ({ planningTaskStepIds: new Set(taskStepIdMap.keys()) });
-  }
+  if (scanFactsOut) scanFactsOut.value = scanFactsLater(taskStepIdMap);
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, taskStepIdMap,
   );
@@ -643,6 +641,10 @@ function stableIdFromGuid(
   else usedIdsWithoutGuid.add(id);
   if (stepLog) stepLog[seed] = stepId;
   return id;
+}
+
+function scanFactsLater(taskStepIdMap: ReadonlyMap<string, string>): () => ReaderScanFacts {
+  return () => ({ planningTaskStepIds: new Set(taskStepIdMap.keys()) });
 }
 
 function stepIdsLater(
