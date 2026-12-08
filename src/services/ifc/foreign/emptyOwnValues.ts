@@ -9,6 +9,11 @@ export function isEmptyOwnValue(token: string | undefined): boolean {
   return t === '$' || EMPTY_TEXT.test(t);
 }
 
+export function holdsOnlyEmptyValues(index: StepIndex, pset: number, member: (prop: number) => boolean): boolean {
+  const props = index.refsAt(pset, 4).filter(p => p >= 0 && member(p));
+  return props.length > 0 && props.every(p => index.type(p) === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(index.argTokens(p)?.[2]));
+}
+
 export interface EmptyOwnPset {
   readonly pset: number;
   readonly rel: number;
@@ -38,6 +43,6 @@ export function emptyOwnPsets(index: StepIndex, classes: Uint8Array): EmptyOwnPs
     }
     const empty = new Set(props);
     const onlyEmpty = index.refsAt(pset, 4).every(p => p < 0 || classes[p] !== 1 || empty.has(p));
-    return { pset, rel: rels === 1 ? rel : -1, owners: psetOwners(index, pset).filter(o => o >= 0), props, onlyEmpty };
+    return { pset, rel: rels === 1 && classes[rel] === 1 ? rel : -1, owners: psetOwners(index, pset).filter(o => o >= 0), props, onlyEmpty };
   });
 }

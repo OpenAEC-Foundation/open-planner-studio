@@ -69,7 +69,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
 import { MergeNeedsPhase2Error } from './mergeErrors';
-import { emptyOwnPsets, type EmptyOwnPset } from './emptyOwnValues';
+import { emptyOwnPsets, holdsOnlyEmptyValues, type EmptyOwnPset } from './emptyOwnValues';
 export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -1075,6 +1075,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         : ownPsetsOf.get(`${pinnedOwner}|${name}`)?.props;
       for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind) && sid(x) !== pinnedOwner)) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
+        if (!own && holdsOnlyEmptyValues(index, pset, p => !foreignMember.has(p))) continue;
         if (!own || !want || own.rels.some(rel => refList(rel.args[4]).length !== 1) || !sameProps(own.props, want)) {
           caseAt('gemengde-relatie', r, `${label(r)}: de pset ${name} van ${label(owner)} veranderde (of de writer deelt haar)`);
           continue;

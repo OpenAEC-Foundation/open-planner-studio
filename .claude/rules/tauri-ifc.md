@@ -694,7 +694,9 @@ enkele versie) gaf daardoor bij elke bewerking `niet-gedragen`. Eén regel, deze
 - schrijft de writer de pset wel (de planner heeft er nu een waarde, of de pset heeft ook gevulde leden), dan komt
   het lege lid er bytegelijk bij, op zijn plaats in de bronvolgorde; een lid dat de writer nu wel schrijft, wordt in
   place bijgewerkt (pset houdt `#id` en GlobalId).
-Wist de planner later de waarde, dan valt de pset weg: dat leest gelijk (leeg = afwezig). Controle (c) slaat lege leden
+Sectie 5 (gemengde psets) gebruikt dezelfde regel: hangt een registerpset met alleen lege eigen leden aan een gedeelde
+relatie (sinds #1641 vreemd, dus bytegelijk mee) en schrijft de writer voor die eigenaar niets, dan is dat gelijk
+(`holdsOnlyEmptyValues`). Wist de planner later de waarde, dan valt de pset weg: dat leest gelijk (leeg = afwezig). Controle (c) slaat lege leden
 en psets met alleen lege leden over in de boom (`withValue`, `onlyEmptyValues` in `ownGroups.ts`); ze blijven wel lid van
 hun groep, zodat de andere toets (a′) een waarde die de planner invult als bijwerking ziet. De indeling verandert niet.
 Proef: `check-ifc-foreign-lege-eigen-waarden.ts` (24 vormen; openen, opslaan, heropenen met de vlag aan en uit; de
