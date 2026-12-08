@@ -206,7 +206,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
     const b = s.tasks.find(t => t.name === 'B')!;
     return { id: b.id, start: b.time.earlyStart, pending: s.minuteModelPending, stale: s.scheduleStale };
   });
-  expect(oldB).toMatchObject({ start: '2026-03-16T07:00', pending: true, stale: false });
+  expect(oldB).toMatchObject({ start: '2026-03-16T07:00', pending: false, stale: false });
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const nameCell = taskCell(page, oldB.id, 'task.name');
   await nameCell.click();
@@ -264,7 +264,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
     const s = window.__OPS__!.store.getState();
     return { start: s.tasks.find(t => t.name === 'B hernoemd')!.time.earlyStart, mode: s.datesAsRecorded,
       pending: s.minuteModelPending, stale: s.scheduleStale };
-  })).toEqual({ start: '2026-03-16T07:00', mode: true, pending: true, stale: false });
+  })).toEqual({ start: '2026-03-16T07:00', mode: true, pending: false, stale: false });
 
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ autoCalcCPM: false }));
   await page.evaluate(() => {
@@ -312,7 +312,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   expect(await case6()).toMatchObject({ pending: false, stale: false, events: 2 });
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await case6()).mode).toBe(true);
-  expect(await case6()).toMatchObject({ name: 'B gewijzigd', start: '2026-03-16T07:00', pending: true, stale: false });
+  expect(await case6()).toMatchObject({ name: 'B gewijzigd', start: '2026-03-16T07:00', pending: false, stale: false });
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await case6()).name).toBe('B');
   await page.waitForTimeout(300);

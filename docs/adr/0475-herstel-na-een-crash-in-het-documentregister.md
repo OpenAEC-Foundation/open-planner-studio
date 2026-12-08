@@ -4,10 +4,10 @@
 (`readRecoveryDocument` in `useRecoveryRestore`, die de leesfouten zelf meldt met `notifications.recoveryReadFailed`).
 Herstel rekent alleen kandidaten voor het actieve document door: de kandidaten één voor één, tot er een lukt (hieronder).
 De andere documenten worden zonder berekening tot payload gevormd (`payloadFromInput`, ADR 0435) en blijven verouderd
-(`scheduleStale: true`) tot F5 of Automatisch berekenen. De uitzondering is een slapend document dat zijn modus *Datums
-zoals opgeslagen* terugkrijgt (hieronder): dat krijgt zonder berekening een `cpmResult` uit de vastlegging en
-`scheduleStale: false`. Zo rekent herstel niet voor elk tabblad, en een kandidaat die niet voor te bereiden is, houdt de
-rest niet tegen.
+(`scheduleStale: true`) tot F5 of Automatisch berekenen. De uitzondering is een slapend document dat vóór de crash in de
+modus *Datums zoals opgeslagen* stond (hieronder): dat wordt net als het actieve berekend en krijgt daarna de vastlegging
+terug, met `scheduleStale: false`. Zo rekent herstel alleen voor het actieve tabblad en voor tabbladen in die modus, en
+een kandidaat die niet voor te bereiden is, houdt de rest niet tegen.
 
 ## Gevolgen
 
@@ -36,13 +36,14 @@ rest niet tegen.
   eigenaar 2026-10-17, regel `state`).
   `applyRecordedDatesOnLoad` krijgt de taken van vóór de berekening (`rawPayload.tasks`): `prepareLoadedPayload` muteert
   zijn invoer niet.
-- Een slapend document met `datesAsRecorded` gaat door `applyRestoredRecordedMode`. Is er een vastlegging die
-  `captureAllowed` toelaat, dan zet die functie de modus terug: `recordedDates`, de datums uit de vastlegging op de taken,
-  een `cpmResult` daaruit (`applyRecordedTimesToTasks`), `scheduleStale: false`, en bij een bekend bronformaat
-  `minuteModelPending: false`. Zonder zo'n vastlegging keert ze
-  terug zonder iets te veranderen, en blijft het document verouderd zonder modus. Zonder deze stap kwam een document met
+- Een slapend document met `datesAsRecorded` gaat door dezelfde code als het actieve (`restoredPayload`, ADR 0831):
+  berekenen, dan `applyRecordedDatesOnLoad` met `restoredMode`. Is er een vastlegging die `captureAllowed` toelaat, dan
+  komt de modus terug: `recordedDates` (met `shifted` alleen na een geslaagde berekening; mislukt die door een
+  kringverwijzing, dan blijven `shifted` en `shiftedTaskIds` weg, ADR 0831), de datums uit de vastlegging op de taken, een `cpmResult` daaruit
+  (`applyRecordedTimesToTasks`), `scheduleStale: false`, en bij een bekend bronformaat `minuteModelPending: false`.
+  Zonder zo'n vastlegging blijft het document berekend zonder modus. Zonder deze stap kwam een document met
   vastlegging terug met de opgeslagen datums in `task.time`, zonder modus en met `scheduleStale`, en rekende Automatisch
-  berekenen of de eerste F5 ze stil weg. Zonder berekening is er geen teller `shifted` (zie die functie). Ook de
+  berekenen of de eerste F5 ze stil weg. Ook de
   payloadopbouw van een slapend document heeft een eigen `try/catch` en zet een mislukt document in `skippedIds`.
 - Met de flag `ifcForeignContent` aan komt het opslagdoel van een hersteld document met een vreemd deel uit
   `readRecoveryDocument` (ADR 0435). Een browserhandle komt na geslaagde broncontrole via die handle terug in het
