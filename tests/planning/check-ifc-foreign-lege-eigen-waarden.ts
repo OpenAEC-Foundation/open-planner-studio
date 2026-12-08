@@ -185,9 +185,9 @@ for (const route of routes) {
     await settledAfterOpen(store);
     if (route.make(route.source) === route.source) eq(`${route.label}: het bewijs bij openen`, await activation.proof(), true);
     const save = async (what: string) => {
-      const saved = await store.getState().saveFile();
+      await store.getState().saveFile();
       const errors = store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
-      eq(`${route.label}: ${what} opslaan`, { saved: saved !== false, errors }, { saved: true, errors: [] });
+      eq(`${route.label}: ${what} opslaan`, { saved: !store.getState().isDirty, errors }, { saved: true, errors: [] });
       return readFileSync(filepath, 'utf8');
     };
     store.getState().setProject({ name: 'Eigen projectnaam' });
