@@ -456,6 +456,7 @@ const renameFirstTask = (o: Opened) => { const task = o.store.getState().tasks[0
   await chainCase('een splitsbaar gedragen record met de tweede structure-property van #1451 erna', withStructures(splitsbaar, [{ line: oudeMetgezel, at: 'na' }]), [
     ['een losse bewerking', describeProject],
     ['een andere taaknaam', renameFirstTask],
+    ['de code hernoemd', o => o.store.getState().renameActivityCodeType(o.store.getState().activityCodeTypes[0].id, 'Fase R')],
   ], planning, [OTHER]);
   await chainCase('een onsplitsbaar gedragen record met de tweede structure-property van #1451 erna', withStructures(metSjablonen(TAB), [{ line: oudeMetgezel, at: 'na' }]), [
     ['een losse bewerking', describeProject],
