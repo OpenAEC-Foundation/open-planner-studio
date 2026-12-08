@@ -8075,3 +8075,12 @@ en noem het in je rapport of PR-tekst.
       op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
       `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
       van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+2929. **Een venstergrens in `OPS_TimephasedWindow` die geen datum is, laat openen mislukken zodra de planning bij openen rekent.**
+      De lezer neemt elke niet-lege tekst van `FinishFloor` en `StartAnchor` over (`ifcPsets.ts`, `apply` van
+      `PSET.Window`), ook `' '`, `'[]'`, `'{}'` of `'x'`. Rekent het openen (het 0.1-model
+      `r8sol-zonder-lege-notitie-pset.ifc`, vlag `ifcForeignContent` aan én uit), dan faalt het met
+      `notifications.openFailed`: `RangeError: Invalid time value` in `CalendarEngine.sourceBandsOn` via
+      `CPMSolver.shiftLagPred`. In een eigen bestand dat bij openen niet rekent, blijft de tekst als venstergrens staan
+      (`' '` en `'x'`, vlag aan en uit). Gemeten met een proef in `tests/planning` op `fix/804-lege-eigen-opties`; de
+      proef `check-ifc-foreign-lege-eigen-waarden.ts` laat deze tien lezingen als enige openfout toe. Richting: de lezer
+      neemt alleen een geldige datum over. Verwant: `Deadline`, `Resume` en `Stop` bewaren ook een ongeldige tekst. — B

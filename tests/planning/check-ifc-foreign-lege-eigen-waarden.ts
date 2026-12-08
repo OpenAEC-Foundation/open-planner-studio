@@ -9,12 +9,14 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { followActivation } from './openingActivation';
 import { settledAfterOpen } from './scanNaOpenen';
+import { EMPTY_FORMS, formContexts, readerAbsentForms } from './legeEigenVormen';
 
 installDeterminism();
 const { eq, finish } = createCheckKit();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { ifcGuid128, writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
-const { ifcStr } = await import('@/services/ifc/ifcPsets');
+const { ifcStr, PSET, PROP } = await import('@/services/ifc/ifcPsets');
+const { isEmptyOwnValue } = await import('@/services/ifc/foreign/emptyOwnValues');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
@@ -34,7 +36,8 @@ const end = (t: string, body: string) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\
 type Store = ReturnType<typeof createAppStoreContext>['store'];
 
 const PROJ = 'proj-mvp6ekykczhm1287', TASK = 'task-mvp6ekzn9tj51307';
-const base = readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/r8sol-zonder-lege-notitie-pset.ifc'), 'utf8');
+const base = readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/r8sol-zonder-lege-notitie-pset.ifc'), 'latin1');
+const latin1 = (b: Uint8Array) => Buffer.from(b).toString('latin1');
 const SEEDS: Record<string, [string, string]> = {
   OPS_SchedulingOptions: ['pset_schedopts', 'rel_schedopts'], OPS_SchedulingProfile: ['pset_schedprofile', 'rel_schedprofile'],
   OPS_Baselines: ['pset_baselines', 'rel_baselines'], OPS_Sequences: ['pset_sequences', 'rel_sequences'],
@@ -43,7 +46,8 @@ const SEEDS: Record<string, [string, string]> = {
   OPS_ExternalLink: [`pset_extl_${TASK}`, `rel_extl_${TASK}`], OPS_TaskNotes: [`pset_notes_${TASK}`, `rel_notes_${TASK}`],
   OPS_TaskSplits: [`pset_splits_${TASK}`, `rel_splits_${TASK}`], OPS_TimephasedContours: [`pset_contours_${TASK}`, `rel_contours_${TASK}`],
   OPS_WorkRule: [`pset_wrl_${TASK}`, `rel_wrl_${TASK}`], OPS_TaskAppearance: [`pset_appear_${TASK}`, `rel_appear_${TASK}`],
-  OPS_Library: ['pset_library', 'rel_library'],
+  OPS_Library: ['pset_library', 'rel_library'], OPS_Constraints: [`pset_cst_${TASK}`, `rel_cst_${TASK}`],
+  OPS_Leveling: [`pset_lvl_${TASK}`, `rel_lvl_${TASK}`],
 };
 const own = (owner: string, name: string, props: [string, string][], project = PROJ, history = '#6', first = 90001, seeds = SEEDS[name]) => (t: string) => end(t, [
   ...props.map(([prop, value], i) => `#${first + i}=IFCPROPERTYSINGLEVALUE('${prop}',$,${value},$);`),
@@ -102,6 +106,23 @@ const shapes: [string, (t: string) => string][] = [
   ['ProjectSettings IfcSchemaUnconfirmed leeg', attach(559, 'IfcSchemaUnconfirmed', "IFCLABEL('')")],
   ['Resource AvailabilitySteps leeg', attach(248, 'AvailabilitySteps', "IFCTEXT('')")],
   ['Resource ParentGuid leeg', attach(248, 'ParentGuid', "IFCTEXT('')")],
+  ['ProjectSettings DefaultWorkRule leeg', attach(559, 'DefaultWorkRule', "IFCLABEL('')")],
+  ['ProjectSettings StatusDate $ met commentaar in de set en de relatie', t => attach(559, 'StatusDate', '$', 4)(t)
+    .replace(/^(#559=IFCPROPERTYSET\([^,]*,#6,'OPS_ProjectSettings',)\$/m, '$1/* set caf\xE9 */$')
+    .replace(/^(#560=IFCRELDEFINESBYPROPERTIES\([^,]*,#6,)\$/m, '$1/* relatie */$')],
+  ['ProjectSettings StatusDate $ met commentaar in de ledenlijst', t => attach(559, 'StatusDate', '$', 4)(t)
+    .replace(',#90001,', ', #90001 /* leeg lid */ ,')],
+  ['TaskNotes [] met commentaar in de ledenlijst en de eigenaarslijst', t => own('#52 /* eigenaar */', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]])(t)
+    .replace(',(#90001));', ',( #90001 /* lid */ ));')],
+  ['TaskNotes [] met een Latin-1-byte in het commentaar', t => own('#52', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]])(t)
+    .replace("#90001=IFCPROPERTYSINGLEVALUE('Notes',$,", "#90001=IFCPROPERTYSINGLEVALUE('Notes',/* caf\xE9 */$,")],
+  ['Constraints ConstraintType $ en Hard spatie', own('#52', 'OPS_Constraints', [['ConstraintType', '$'], ['Hard', "IFCTEXT(' ')"]])],
+  ['Leveling LevelingDelay []', own('#52', 'OPS_Leveling', [['LevelingDelay', "IFCTEXT('[]')"]])],
+  ['Analysis IsNearCritical { } naast ExactFloat', attach(749, 'IsNearCritical', "IFCLABEL('{ }')")],
+  ['Milestone AtDayEnd $ vooraan', attach(743, 'AtDayEnd', '$', 0)],
+  ['Calendar P6NonWorkPenaltyDates leeg', attach(44, 'P6NonWorkPenaltyDates', "IFCTEXT('')")],
+  ['TaskNotes [] aan een taak op het hoogste id', t => own('#2147483647', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]])(t.replace(/#52(?!\d)/g, '#2147483647'))
+    .replace(/(\nENDSEC;\nEND-ISO)/, "\n#2147483646=IFCPROPERTYSINGLEVALUE('Vreemd',$,IFCLABEL('x'),$);$1")],
 ];
 
 async function opened(bytes: Uint8Array, flags: boolean) {
@@ -116,15 +137,16 @@ const refusal = (e: unknown) => JSON.stringify((e as { cases?: unknown }).cases 
 for (const [label, make] of shapes) {
   const t = make(base);
   eq(`${label}: de vorm is aangebracht`, t !== base, true);
-  const bytes = new TextEncoder().encode(t);
+  const bytes = new Uint8Array(Buffer.from(t, 'latin1'));
   const store = await opened(bytes, true);
   store.getState().setProject({ name: 'Eigen projectnaam' });
   const input = buildWriteIFCInput(store.getState(), 'merge');
   let out: Uint8Array;
   try { out = (await prepareIfcWrite(input, store.getState().ifcSource!)).bytes; }
   catch (e) { eq(`${label}: projectnaam opslaan`, refusal(e), 'schrijft'); continue; }
-  const lines = text(out).split('\n');
-  const added = t.split('\n').filter(l => /^#9000\d=/.test(l) || (l.includes('#90001') && !l.startsWith('#9000')));
+  const lines = latin1(out).split('\n');
+  const was = new Set(base.split('\n'));
+  const added = t.split('\n').filter(l => !was.has(l) && (/^#9000\d=/.test(l) || l.includes('#90001') || l.includes('/*')));
   eq(`${label}: de toegevoegde regels staan bytegelijk en één keer in de uitvoer`,
     added.filter(l => lines.filter(x => x === l).length !== 1), []);
   eq(`${label}: de nieuwe projectnaam staat in de uitvoer`, lines.some(l => l.includes("'Eigen projectnaam'")), true);
@@ -141,6 +163,32 @@ for (const [label, make] of shapes) {
     eq(`${label}: heropenen met de vlag ${flags ? 'aan' : 'uit'} geeft dezelfde planning`,
       sameWrittenPlanning(before, again) ? '' : planningDifference(before, again).slice(0, 300), '');
   }
+}
+
+{
+  const read = async (t: string) => {
+    const store = await opened(new Uint8Array(Buffer.from(t, 'latin1')), true);
+    const failed = store.getState().ui.notifications.find(n => n.severity === 'error');
+    if (failed) throw new Error(failed.messageKey);
+    return buildWriteIFCInput(store.getState(), 'merge');
+  };
+  const readings = await readerAbsentForms(formContexts(root), read);
+  const absent = new Map<string, boolean>();
+  for (const r of readings) {
+    const key = `${r.pset}|${r.prop}|${r.form}`;
+    absent.set(key, (absent.get(key) ?? true) && r.absent);
+  }
+  const mismatches = [...absent].filter(([key, value]) => {
+    const [pset, prop, form] = key.split('|');
+    return form !== '-' && value !== isEmptyOwnValue(pset, prop, form);
+  }).map(([key, value]) => `${key}: de lezer leest ${value ? 'in elke context niets' : 'een waarde'}`);
+  eq('elke eigen eigenschap in elke lege vorm: de tabel volgt de lezer in alle contexten', mismatches, []);
+  const unprobed = (Object.keys(PSET) as (keyof typeof PSET)[]).flatMap(key => (Object.values(PROP[key]) as string[])
+    .filter(prop => !EMPTY_FORMS.every(form => absent.has(`${PSET[key]}|${prop}|${form}`))).map(prop => `${PSET[key]}.${prop}`));
+  eq('elke eigen eigenschap is in elke lege vorm geopend', unprobed, []);
+  eq('elke eigen eigenschap in elke lege vorm: aantal lezingen', readings.length >= 3700, true);
+  eq('openen mislukt alleen bij een venstergrens met een tekst die geen datum is (knownbug 2929)',
+    [...new Set(readings.filter(r => r.difference.startsWith('fout')).map(r => `${r.pset}.${r.prop}`))].filter(p => p !== 'OPS_TimephasedWindow.FinishFloor' && p !== 'OPS_TimephasedWindow.StartAnchor'), []);
 }
 
 const bench = (() => {

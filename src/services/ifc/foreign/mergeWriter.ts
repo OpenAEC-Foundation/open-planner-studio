@@ -67,7 +67,7 @@ import {
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, NAME_POSITION, StepIndex } from './stepScanner';
+import { MAX_STEP_ID, NAME_POSITION, splitStepArgs, StepIndex } from './stepScanner';
 import { freeStepIdGap, freshIds, freshRange, outsideFreshRange, type StepIdRange } from './freshStepIds';
 import { pushAll } from '@/utils/pushAll';
 import { MergeNeedsPhase2Error } from './mergeErrors';
@@ -758,6 +758,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const formPlan = sourceFormPlan(plan, pristine, input, index, source.stepIds);
     const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
+    const newIds = () => freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
     const writerLines = !before && source.opened ? lines.map(({ id, type, args }) => ({ id, type, args })) : undefined;
     const byId = new Map<number, OwnLine>();
     for (const line of lines) {
@@ -952,7 +953,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
 
     if (parted.size > 0) {
-      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
+      const nextId = newIds();
       const ordered: OwnLine[] = [];
       for (const line of lines) {
         ordered.push(line);
@@ -995,7 +996,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         if (d?.kind === 'res') return resources.has(resourceId(d.id)) ? resources.get(resourceId(d.id))!.calendarId : null;
         return null;
       };
-      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
+      const nextId = newIds();
       const inserted = new Map<OwnLine | undefined, OwnLine[]>();
       for (const { type, relating, rels } of byRelating.values()) {
         const relatingOut = outOf(relating);
@@ -1100,7 +1101,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       const rel = byId.get(relId);
       if (rel) rel.drop = true;
     }
-    const carriedEmpty = carryEmptyOwnValues(index, emptyOwn, lines, byId, ownPsetsOf, written.idMap.get('_owner'), plan.firstId, reserved,
+    const carriedEmpty = carryEmptyOwnValues(index, emptyOwn, lines, byId, ownPsetsOf, written.idMap.get('_owner'), newIds,
       owner => !isP(owner) || (byId.has(sid(owner)) && !byId.get(sid(owner))!.drop));
 
     // ── 6. Vreemde leden aan de eigen pset of template hangen ──
@@ -1192,7 +1193,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
 
     if (extraPsets.size > 0) {
-      const nextId = freshIds(freshRange(gap, plan.firstId), lines.map(l => l.id), reserved);
+      const nextId = newIds();
       const ownerHistory = written.idMap.get('_owner');
       for (const extra of extraPsets.values()) {
         const text = (chunk: number, arg: number) => ifcStr(stepText(index.argTokens(chunk)?.[arg]));
@@ -1418,7 +1419,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(index, cls, stepIds, outLines, departures);
     const carriedEmpty = carriedEmptyLines(index, source.bytes, built.carriedEmpty, remap, placed, textOf);
-    const outText = (line: OutLine) => carriedEmpty.get(line.id) ?? textOf(line);
+    const outText = (line: OutLine): string | Uint8Array => carriedEmpty.get(line.id) ?? textOf(line);
     const assembled = concatParts(assemble(source, index, cls, placed.block.map(outText), undefined, outputEdits,
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(outText)])), back.appended));
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
@@ -1589,7 +1590,7 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
   readonly sourceRowGuid: (taskId: string) => string | undefined;
   readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
   readonly adoptedRelations?: ReadonlySet<number>;
-  readonly carriedEmpty?: ReadonlyMap<number, string>;
+  readonly carriedEmpty?: ReadonlyMap<number, Uint8Array>;
 }
 
 function adoptedRelations(index: StepIndex, outcome: ForeignRuleOutcome, pinnedPsets: MergeIdPlan['pinnedPsets'],
@@ -2024,45 +2025,54 @@ function unquote(token: string | undefined): string {
 }
 
 function carriedEmptyLines(index: StepIndex, bytes: Uint8Array, carried: ReadonlyMap<OwnLine, number>, remap: ReadonlyMap<number, number>,
-  placed: { readonly block: readonly OutLine[]; readonly after: ReadonlyMap<number, readonly OutLine[]> }, textOf: (line: OutLine) => string): Map<number, string> {
-  const out = new Map<number, string>();
+  placed: { readonly block: readonly OutLine[]; readonly after: ReadonlyMap<number, readonly OutLine[]> }, textOf: (line: OutLine) => string): Map<number, Uint8Array> {
+  const out = new Map<number, Uint8Array>();
   if (carried.size === 0) return out;
   const byOutId = new Map<number, OutLine>();
   for (const line of placed.block) byOutId.set(line.id, line);
   for (const moved of placed.after.values()) for (const line of moved) byOutId.set(line.id, line);
-  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
   for (const [line, chunk] of carried) {
     if (line.drop) continue;
     const id = remap.get(line.id), placedLine = id === undefined ? undefined : byOutId.get(id);
     if (!placedLine) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `de lege eigen waarde #${line.id} staat niet in de uitvoer` }]);
-    const tokens = chunk < 0 ? undefined : index.argTokens(chunk);
+    const tokens = index.argTokens(chunk);
     const unchanged = tokens !== undefined && placedLine.id === Number(index.id(chunk)) && placedLine.type === index.type(chunk)
-      && tokens.length === placedLine.args.length && tokens.every((token, k) => token === placedLine.args[k]);
-    out.set(placedLine.id, unchanged ? decoder.decode(bytes.subarray(index.entityStart(chunk), index.end(chunk))) : textOf(placedLine));
+      && tokens.length === placedLine.args.length && tokens.every((token, k) => sameStepToken(token, placedLine.args[k]));
+    out.set(placedLine.id, unchanged ? bytes.subarray(index.entityStart(chunk), index.end(chunk)) : encoder.encode(textOf(placedLine)));
   }
   return out;
 }
 
-function carriedEmptyProblem(carried: ReadonlyMap<number, string>, out: StepIndex, bytes: Uint8Array): string | undefined {
+function sameStepToken(a: string, b: string): boolean {
+  const x = a.trim(), y = b.trim();
+  if (x === y) return true;
+  const p = /^([A-Z0-9_]*)\s*\(([\s\S]*)\)$/.exec(x), q = /^([A-Z0-9_]*)\s*\(([\s\S]*)\)$/.exec(y);
+  if (!p || !q || p[1] !== q[1]) return false;
+  const left = splitStepArgs(p[2]), right = splitStepArgs(q[2]);
+  return left.length === right.length && left.every((token, k) => sameStepToken(token, right[k]));
+}
+
+function carriedEmptyProblem(carried: ReadonlyMap<number, Uint8Array>, out: StepIndex, bytes: Uint8Array): string | undefined {
   const decoder = new TextDecoder();
-  for (const [id, text] of carried) {
+  for (const [id, expected] of carried) {
     const chunk = out.chunkOf(String(id));
-    const found = chunk < 0 ? undefined : decoder.decode(bytes.subarray(out.entityStart(chunk), out.end(chunk)));
-    if (found !== text) return `de gedragen lege eigen waarde #${id} staat niet ongewijzigd in de uitvoer: verwacht ${text}, gevonden ${found ?? 'niets'}`;
+    const found = chunk < 0 ? undefined : bytes.subarray(out.entityStart(chunk), out.end(chunk));
+    if (found === undefined || found.length !== expected.length || found.some((byte, k) => byte !== expected[k])) {
+      return `de gedragen lege eigen waarde #${id} staat niet ongewijzigd in de uitvoer: verwacht ${decoder.decode(expected)}, gevonden ${found ? decoder.decode(found) : 'niets'}`;
+    }
   }
   return undefined;
 }
 
 function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], lines: OwnLine[], byId: Map<number, OwnLine>,
-  ownPsetsOf: Map<string, OwnPset>, ownerHistory: number | undefined, firstId: number, reserved: ReadonlySet<number>,
+  ownPsetsOf: Map<string, OwnPset>, ownerHistory: number | undefined, newIds: () => () => number,
   exists: (owner: number) => boolean): Map<OwnLine, number> {
   const carried = new Map<OwnLine, number>();
   if (groups.length === 0) return carried;
-  let next = firstId;
-  for (const line of lines) if (line.id >= next) next = line.id + 1;
+  const nextId = newIds();
   const add = (type: string, args: readonly string[]) => {
-    while (reserved.has(next)) next++;
-    const line = parseLine(`#${next++}=${type}(${args.join(',')});`);
+    const line = parseLine(`#${nextId()}=${type}(${args.join(',')});`);
     lines.push(line);
     byId.set(line.id, line);
     return line;
@@ -2117,7 +2127,12 @@ function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], 
     const args = [...own.pset.args];
     args[4] = formatRefs(members);
     setArgs(own.pset, args);
-    for (const line of [own.pset, ...own.rels]) carried.set(line, -1);
+    carried.set(own.pset, group.pset);
+    const sourceRels = new Map(group.rels.map(rel => [Number(index.id(rel)), rel]));
+    for (const rel of own.rels) {
+      const chunk = sourceRels.get(rel.id) ?? (own.rels.length === 1 && group.rels.length === 1 ? group.rels[0] : undefined);
+      if (chunk !== undefined) carried.set(rel, chunk);
+    }
   }
   return carried;
 }
@@ -2231,9 +2246,9 @@ function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Rea
   return { block, after };
 }
 
-function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly string[],
+function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly (string | Uint8Array)[],
   skip: (i: number) => boolean = () => false, edits: ReadonlyMap<number, Uint8Array | null> = new Map(),
-  after: ReadonlyMap<number, readonly string[]> = new Map(), appended: readonly Uint8Array[] = []): Uint8Array[] {
+  after: ReadonlyMap<number, readonly (string | Uint8Array)[]> = new Map(), appended: readonly Uint8Array[] = []): Uint8Array[] {
   const n = index.count;
   const bytes = source.bytes;
   const starts = source.chunkStarts;
@@ -2249,15 +2264,28 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
   const enc = new TextEncoder();
   const le = source.lineEnding;
   const BATCH = 2000;
+  const linesOf = (list: readonly (string | Uint8Array)[]) => {
+    let text: string[] = [];
+    const out = () => {
+      if (text.length > 0) parts.push(enc.encode(le + text.join(le)));
+      text = [];
+    };
+    for (const line of list) {
+      if (typeof line !== 'string') { out(); parts.push(enc.encode(le), line); continue; }
+      text.push(line);
+      if (text.length === BATCH) out();
+    }
+    out();
+  };
   for (let i = 0; i < n; i++) {
     const moved = i > 0 ? after.get(i - 1) : undefined;
     if (moved) {
       flush(i);
-      parts.push(enc.encode(le + moved.join(le)));
+      linesOf(moved);
     }
     if (i === insertAt) {
       flush(i);
-      for (let b = 0; b < block.length; b += BATCH) parts.push(enc.encode(le + block.slice(b, b + BATCH).join(le)));
+      linesOf(block);
       for (const piece of appended) parts.push(enc.encode(le), piece);
     }
     if (cls.classes[i] === 1 || skip(i)) { flush(i); continue; }
