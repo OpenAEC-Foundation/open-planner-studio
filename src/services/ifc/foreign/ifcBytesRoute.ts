@@ -338,8 +338,25 @@ const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A 
 function pendingSource(
   bytes: Uint8Array, settleOnce: () => Promise<IfcSourceSettlement>, release: () => void,
 ): PendingIfcSource {
+  let start: (() => Promise<IfcSourceSettlement>) | null = settleOnce;
+  let stop: (() => void) | null = release;
   let settling: Promise<IfcSourceSettlement> | undefined;
-  return { bytes, settle: () => (settling ??= settleOnce()), release };
+  return {
+    bytes,
+    settle: () => {
+      if (!settling) {
+        settling = start!();
+        start = null;
+      }
+      return settling;
+    },
+    release: () => {
+      stop?.();
+      stop = null;
+      start = null;
+      settling = undefined;
+    },
+  };
 }
 
 async function settleAfterOpen(

@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
@@ -11,6 +13,7 @@ import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/f
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 import { ReaderScanFactsUnknown, type StepIdsOut } from '@/services/ifc/ifcReader';
+import type { PendingIfcSource } from '@/services/importTypes';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -363,6 +366,58 @@ else {
     && comparable(routeResult) === comparable(reference.result));
 }
 
+setFlagsFromString('--expose-gc');
+const collect = runInNewContext('gc') as () => void;
+const collectedHeap = async () => {
+  await new Promise(resolve => setTimeout(resolve, 0));
+  collect();
+  collect();
+  return process.memoryUsage().heapUsed;
+};
+const settledHeap = async () => {
+  let before = await collectedHeap();
+  for (let round = 0; round < 20; round++) {
+    const after = await collectedHeap();
+    if (Math.abs(after - before) < 32_768) return after;
+    before = after;
+  }
+  return before;
+};
+const readings = 5;
+const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
+const showcaseText = new TextDecoder().decode(showcase);
+{
+  let facts: Array<{ value?: () => never }> | null = [];
+  for (let n = 0; n < readings; n++) {
+    const out: { value?: () => never } = {};
+    await readIFCWithXerReconstruction(showcaseText, {}, { scanFactsOut: out });
+    facts.push(out);
+  }
+  const present = facts.every(out => typeof out.value === 'function');
+  const held = await settledHeap();
+  facts = null;
+  const retained = (held - await settledHeap()) / readings;
+  check('de uitgestelde scanfeiten houden hooguit de leestekst vast, niet de entiteiten van de lezing', present && retained < showcase.byteLength,
+    `${Math.round(retained)} bytes per lezing vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
+}
+{
+  let pending: PendingIfcSource[] | null = [];
+  const kinds: string[] = [];
+  for (let n = 0; n < readings; n++) {
+    const opened = await readIfcBytesDetailed(showcase, {}, { createWorker: () => null, deferScan: true });
+    const source = opened.result.pendingIfcSource;
+    if (!source) break;
+    kinds.push((await source.settle()).kind);
+    source.release();
+    pending.push(source);
+  }
+  const present = pending.length === readings && kinds.every(kind => kind === 'ready');
+  const held = await settledHeap();
+  pending = null;
+  const retained = (held - await settledHeap()) / readings;
+  check('een afgeronde en vrijgegeven wachtende bron houdt de vroege lezing, tekst en scan niet vast', present && retained < showcase.byteLength / 4,
+    `${Math.round(retained)} bytes per bron vastgehouden bij een bestand van ${showcase.byteLength} bytes, afgerond=${kinds.join(',')}`);
+}
 
 console.log(`Lezen vóór de scan: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
