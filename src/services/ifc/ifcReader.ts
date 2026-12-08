@@ -38,7 +38,8 @@ import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, stepJsonReading } from './stepJsonMembers';
+import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from './stepJsonMembers';
+import { pushAll } from '@/utils/pushAll';
 import { holdsOneValidDataSection, stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
@@ -306,9 +307,10 @@ export function readIFC(
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
+  const carriedStructure = new Set<StepEntity>();
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    settings.data, decoded,
+    settings.data, decoded, carriedStructure,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -398,7 +400,7 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, () => {
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, carriedStructure, () => {
     let seedByGuid: Map<string, string> | undefined;
     return (object: StepEntity) => {
       if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
@@ -442,10 +444,15 @@ function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   decoded: ReadonlyMap<StepEntity, readonly string[]>,
+  carriedStructure: ReadonlySet<StepEntity>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
-  if (decoded.size === 0) return [];
+  if (decoded.size === 0 && carriedStructure.size === 0) return [];
+  const isStructure = (prop: StepEntity) => {
+    const name = stripQuotes(prop.args[0] || '');
+    return name === PROP.StructureMeta.structure || name === PROP.StructureMeta.structureUpdate;
+  };
   for (let e = 0; e < entities.length; e++) {
     const pset = entities[e];
     if (pset.type !== 'IFCPROPERTYSET') continue;
@@ -454,27 +461,32 @@ function unreadableOpsJson(
     if (!jsonProps) continue;
     if (isOnePerOwnerPset(psetName) && registerPsetsByOwner.has(entities) && !registerPsetsRead(entities, entityMap, psetName).includes(pset)) continue;
     const refs = parseRefs(pset.args[4] || '');
+    const found: { at: number; prop: StepEntity; name: string; args: readonly string[] }[] = [];
     refs.forEach((ref, at) => {
       const prop = entityMap.get(ref);
-      const args = prop && decoded.get(prop);
+      const args = prop && (decoded.get(prop) ?? (carriedStructure.has(prop) ? prop.args : undefined));
       if (!prop || !args) return;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) return;
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) return;
-      try {
-        JSON.parse(value);
-      } catch {
-        const following = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next);
-        const followedBy = following.map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
-        const companionKeys = [...new Set(following.filter(next => stripQuotes(next.args[0] || '') === name).flatMap(next => {
-          const text = parseTypedValue(next.args[2] || '');
-          const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
-          return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
-        }))];
-        broken.push({ pset, psetName, name, args, followedBy, companionKeys });
-      }
+      if (parsedJson(value).ok && !carriedStructure.has(prop)) return;
+      found.push({ at, prop, name, args });
     });
+    if (found.length === 0) continue;
+    const carried = new Set(found.map(entry => entry.prop));
+    const companionKeys = psetName !== PSET.StructureMeta ? [] : [...new Set(refs.flatMap(ref => {
+      const next = entityMap.get(ref);
+      if (!next || carried.has(next) || !isStructure(next)) return [];
+      const text = parseTypedValue(next.args[2] || '');
+      const parsed = typeof text === 'string' ? parsedJson(text) : undefined;
+      return parsed?.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value) ? Object.keys(parsed.value) : [];
+    }))];
+    for (const { at, name, args } of found) {
+      const followedBy = refs.slice(at + 1).map(next => entityMap.get(next)).filter((next): next is StepEntity => !!next)
+        .map(next => stripQuotes(next.args[0] || '')).filter(Boolean);
+      broken.push({ pset, psetName, name, args, followedBy, companionKeys: name === PROP.StructureMeta.structure ? companionKeys : [] });
+    }
   }
   if (broken.length === 0) return [];
   const owners = new Map<string, StepEntity[]>(broken.map(({ pset }) => [pset.id, []]));
@@ -532,7 +544,7 @@ function collectTaskGlobalIds(
   tasksPerGlobalId?.forEach(tasks => {
     if (tasks.length < 2) return;
     tasks.sort((a, b) => Number(a.stepId) - Number(b.stepId));
-    (conflicts ??= []).push(...tasks.slice(1));
+    pushAll(conflicts ??= [], tasks.slice(1));
   });
   return conflicts?.sort((a, b) => Number(a.stepId) - Number(b.stepId));
 }
@@ -2097,22 +2109,64 @@ interface IfcSchemaMarkers {
 
 const QUOTED_TYPED_VALUE = /^\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*$/;
 
-function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>): { activityCodeTypes?: unknown; customFieldDefs?: unknown } {
+interface StructureMembers {
+  readonly meta: { activityCodeTypes?: unknown; customFieldDefs?: unknown };
+  readonly carried: boolean;
+}
+
+function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>,
+  evidence: () => StructureEvidence): StructureMembers {
   const whole = parsedJson(raw);
-  if (whole.ok) return whole.value !== null && typeof whole.value === 'object' ? whole.value as Record<string, unknown> : {};
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
+  if (whole.ok) {
+    if (whole.value === null || typeof whole.value !== 'object' || Array.isArray(whole.value)) return { meta: {}, carried: false };
+    const value = whole.value as Record<string, unknown>;
+    const meta = body === undefined ? value : fittedStructure(value, body, evidence);
+    return { meta, carried: meta !== value || Object.keys(value).some(key => !STRUCTURE_KEYS.has(key)) };
+  }
   if (body === undefined) {
     const meta: Record<string, unknown> = {};
-    for (const member of jsonMembers(raw) ?? []) {
+    const members = jsonMembers(raw);
+    for (const member of members ?? []) {
       const value = parsedJson(member.value);
       if (value.ok) meta[member.key] = value.value;
       else unreadable.add(member.key);
     }
-    return meta;
+    return { meta, carried: !members || members.some(member => !STRUCTURE_KEYS.has(member.key)) };
   }
-  const reading = stepJsonReading(body, STRUCTURE_KEYS);
+  const reading = stepJsonReading(body, STRUCTURE_KEYS, evidence);
   for (const key of reading.unreadable) unreadable.add(key);
-  return reading.values;
+  return { meta: reading.values, carried: reading.unknownMembers };
+}
+
+function structureTemplates(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): {
+  fields: { name: string; measure: string }[];
+  codeTypes: { name: string; codes: string[] }[];
+} {
+  const fields: { name: string; measure: string }[] = [];
+  const codeTypes: { name: string; codes: string[] }[] = [];
+  for (const e of entities) {
+    if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
+    const setName = stripQuotes(e.args[2] || '');
+    for (const tmplRef of parseRefs(e.args[6] || '')) {
+      const tmpl = entityMap.get(tmplRef);
+      if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
+      const name = stripQuotes(tmpl.args[2] || '');
+      const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
+      if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
+        fields.push({ name, measure: stripQuotes(tmpl.args[5] || '').toLowerCase() });
+      } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
+        const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
+        const codes = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
+          ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''), true)
+              .map(v => parseTypedValue(v))
+              .filter((v): v is string => typeof v === 'string')
+          : [];
+        codeTypes.push({ name, codes });
+      }
+    }
+  }
+  return { fields, codeTypes };
 }
 
 function extractStructure(
@@ -2126,18 +2180,27 @@ function extractStructure(
   ifcSchemaMarkers: IfcSchemaMarkers,
   projectDataSets: ReadonlySet<string>,
   rawArgs: ReadonlyMap<StepEntity, readonly string[]>,
+  carriedStructure: Set<StepEntity>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
+  let templates: ReturnType<typeof structureTemplates> | undefined;
+  const fromTemplates = () => templates ??= structureTemplates(entities, entityMap);
+  const evidence = (): StructureEvidence => ({
+    activityCodeTypes: fromTemplates().codeTypes.map(t => ({ name: t.name, codes: t.codes })),
+    customFieldDefs: fromTemplates().fields.map(f => f.name),
+  });
 
+  const isUpdate = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structureUpdate;
   for (const e of registerPsetsRead(entities, entityMap, PSET.StructureMeta)) {
-    for (const propRef of parseRefs(e.args[4] || '')) {
-      const prop = entityMap.get(propRef);
-      if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+    const props = parseRefs(e.args[4] || '').map(ref => entityMap.get(ref))
+      .filter((prop): prop is StepEntity => prop?.type === 'IFCPROPERTYSINGLEVALUE');
+    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      const meta = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers);
+      const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
+      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && carried) carriedStructure.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }
@@ -2154,27 +2217,15 @@ function extractStructure(
       used.add(id);
       return id;
     };
-    for (const e of entities) {
-      if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
-      const setName = stripQuotes(e.args[2] || '');
-      for (const tmplRef of parseRefs(e.args[6] || '')) {
-        const tmpl = entityMap.get(tmplRef);
-        if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
-        const name = stripQuotes(tmpl.args[2] || '');
-        const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
-        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) {
-          const measure = stripQuotes(tmpl.args[5] || '').toLowerCase();
-          customFieldDefs.push({ id: templateId('cfd', name), name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
-        } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE' && codesFromTemplates) {
-          const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
-          const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
-            ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''), true)
-                .map(v => parseTypedValue(v))
-                .filter((v): v is string => typeof v === 'string')
-                .map(code => ({ id: templateId('acv', `${name}\u0000${code}`), code }))
-            : [];
-          activityCodeTypes.push({ id: templateId('act', name), name, values });
-        }
+    if (fieldsFromTemplates) {
+      for (const field of fromTemplates().fields) {
+        customFieldDefs.push({ id: templateId('cfd', field.name), name: field.name, type: MEASURE_TO_FIELD[field.measure] ?? 'text' });
+      }
+    }
+    if (codesFromTemplates) {
+      for (const type of fromTemplates().codeTypes) {
+        const values = type.codes.map(code => ({ id: templateId('acv', `${type.name}\u0000${code}`), code }));
+        activityCodeTypes.push({ id: templateId('act', type.name), name: type.name, values });
       }
     }
   }
@@ -3687,15 +3738,15 @@ function baselineTreeOutsideLive(
       const relating = parseRef(e.args[4] || '');
       if (!relating) continue;
       const related = parseRefs(e.args[5] || '');
-      if (baselineSchedIds.has(relating)) baselineRoots.push(...related);
-      else if (liveSchedIds.has(relating)) liveRoots.push(...related);
+      if (baselineSchedIds.has(relating)) pushAll(baselineRoots, related);
+      else if (liveSchedIds.has(relating)) pushAll(liveRoots, related);
       else nestedUnder.set(relating, [...(nestedUnder.get(relating) ?? []), ...related]);
     } else if (e.type === 'IFCRELASSIGNSTOCONTROL') {
       const control = parseRef(e.args[6] || '');
       if (!control) continue;
       const related = parseRefs(e.args[4] || '');
-      if (baselineSchedIds.has(control)) baselineRoots.push(...related);
-      else if (liveSchedIds.has(control)) liveRoots.push(...related);
+      if (baselineSchedIds.has(control)) pushAll(baselineRoots, related);
+      else if (liveSchedIds.has(control)) pushAll(liveRoots, related);
     }
   }
   const tree = (roots: string[]): Set<string> => {
@@ -3705,7 +3756,7 @@ function baselineTreeOutsideLive(
       const id = todo.pop()!;
       if (seen.has(id)) continue;
       seen.add(id);
-      todo.push(...(nestedUnder.get(id) ?? []));
+      pushAll(todo, nestedUnder.get(id) ?? []);
     }
     return seen;
   };
