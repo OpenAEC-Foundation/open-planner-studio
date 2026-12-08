@@ -40,12 +40,7 @@ export interface ForeignScanResult {
   readonly chunkIds: Int32Array;
   /** Klasse per stuk: 0 = geen entiteit, 1 = P, 2 = C, 3 = A, 4 = V. */
   readonly classes: Uint8Array;
-  /** Het stuk van het eigen `IfcProject` als dat V is (een model zonder planning, of een eigen bestand
-   *  van vóór `87ebd4d46`), anders -1. De lezer leest het als context (§4.2, Gevolgen): naam, omschrijving en GlobalId. */
   readonly projectContext: number;
-  /** Het eigen `IfcProject` is er en is niet P: het project van een model, of een eigen project dat de merge-writer niet
-   *  zelf schreef (§4.4). Alleen dan leest de lezer naam, omschrijving, auteur en bedrijf uit `OPS_ProjectSettings`
-   *  (`projectDataInSettings`, fixronde 1 van #867, BLOKKEERT 1). */
   readonly projectNotP: boolean;
   /** V-stukken die de lezer toch krijgt (§4.6 b, §4.9 punt 4): de pset uit het register onder een gemengde
    *  `IfcRelDefinesByProperties` (een D-object en een vreemd object), met haar properties en hun enumeraties. Zonder dit
@@ -145,8 +140,6 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkIds[i] = id === '' ? -1 : Number(id);
   }
   const project = cls.selection.project;
-  // §4.2, Gevolgen: de lezer leest het enige `IfcProject` altijd als context, ook als het V is. Alleen dat stuk, niet zijn
-  // eenheden of context: de lezer volgt van het project geen verwijzing.
   const projectContext = project >= 0 && cls.classes[project] === 4 ? project : -1;
   const mixedPsetChunks = mixedPsetChunksOf(index, cls);
   const alsoRead = new Set(mixedPsetChunks);
