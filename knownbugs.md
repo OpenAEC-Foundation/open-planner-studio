@@ -8072,6 +8072,14 @@ en noem het in je rapport of PR-tekst.
       van het eigen pad, die de bron eerst vergelijkt); staat het origineel ook open, dan weigert de doelcontrole met het
       open tabblad. Gezien bij het bouwen van PR E (#804), code gelezen. — S
 
+2919. **Alle velden en codes wissen en daarna ongedaan maken, dan opslaan: de merge weigert als een veldnaam alleen letterlijk leest.**
+      Een gemengd 0.1-bestand met de veldnaam `C:\\map` in `OPS_StructureMeta` (de sjablonen standaard gecodeerd, vlag
+      `ifcForeignContent` aan): elk veld en elke code wissen, alles ongedaan maken en opslaan geeft `niet-gedragen` op de
+      sjabloonset `OPS_CustomFields` (`HasPropertyTemplates`, argument 6) en op de pset `OPS_CustomFields` (`HasProperties`):
+      zes nieuwe sjablonen en properties naast één bewaarde (`(#287,…,#292)` → `(#9233,…,#9238,#287)`). Zonder wissen schrijft hetzelfde bestand. Gelijk
+      op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
+      `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
+      van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
 2923. **Een werkende uitzondering met een wekelijks herhalingspatroon weigert de bewaakte opslag.** Een oud eigen bestand
       met `WorkingExceptionIds` waarvan een werkende uitzondering een wekelijks patroon met perioden heeft (in
       `ifc-arity-oude-writer.ifc` zet `#36` op `.WEEKLY.` met `(6)`), opent met die uitzondering als werkend, zoals main.

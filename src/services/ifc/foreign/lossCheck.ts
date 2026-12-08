@@ -100,12 +100,14 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
+import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
+import { parsedJson } from '../jsonMembers';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
 import { hasOwnOrigin, isOwnBaselineHead, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
@@ -117,6 +119,7 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
+import { freshIds, freshRange, type StepIdRange } from './freshStepIds';
 import type { MergePhase2Kind } from './mergePhase2Kind';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
@@ -358,9 +361,9 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   output?: { lines: readonly OutLine[]; pairing: Pairing };
 } {
   const { index } = input;
-  const say = (d: LossDiff, after: boolean) => report({
+  const say = (d: LossDiff, after: boolean, why?: string) => report({
     kind: d.whole === 'nieuw' ? 'nieuwe-pset' : d.ambiguous ? 'niet-eenduidig' : 'niet-gedragen', chunk: d.chunk,
-    detail: describe(index, d, after), diff: d,
+    detail: why === undefined ? describe(index, d, after) : `${describe(index, d, after)}: ${why}`, diff: d,
   });
   const edits: SlotEdit[] = [];
   let output: { lines: readonly OutLine[]; pairing: Pairing } | undefined;
@@ -395,12 +398,15 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     && !uncarried.has(f.pset) && !restores.some(r => f.restored(index, r)));
   // De kale schrijfronde met (b): moet gelijk zijn aan de bron, op de benoemde soorten na.
   let first = rawDifferences;
+  let firstPairing = p0;
   if (restores.length > 0) {
     const o0b = applyEdits(input.o0, restores.map(r => ({
       id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
     })));
-    first = compareOutput(input, pairOutput(input, o0b), input.owner0);
+    firstPairing = pairOutput(input, o0b);
+    first = compareOutput(input, firstPairing, input.owner0);
   }
+  first = first.filter(d => !ownStructureRewritten(input, firstPairing, d));
   for (const d of first) { input.collect?.(d); say(d, false); }
   if (first.length === 0) {
     const changed = changedScopes(input.domain, input.pristine, input.opened);
@@ -474,7 +480,10 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
+      const dropped = droppedStructureMember(ctx, d);
+      if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
+      if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
     }
@@ -844,7 +853,7 @@ export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap
  * er gaan geen bronregels letterlijk terug. De werkelijke uitvoercontrole beslist daarna.
  */
 export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readonly OutLine[],
-  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0))): readonly OutLine[] {
+  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0)), gap?: StepIdRange): readonly OutLine[] {
   const { index, cls, fixed } = input;
   const ids = new Map<number, number>();
   const guids = new Map<number, string>();
@@ -861,10 +870,10 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   }
   // Alleen nieuwe/ongepaarde regels krijgen een nieuw nummer. Geen daarvan raakt een bron-id;
   // ook niet wanneer de kale writer dat nummer toevallig al voor een ander stuk gebruikte.
-  let next = 0;
-  for (let s = 0; s < index.count; s++) if (index.isEntity(s)) next = Math.max(next, Number(index.id(s)));
-  for (const line of lines) next = Math.max(next, line.id);
-  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : ++next);
+  let highest = 0;
+  for (let s = 0; s < index.count; s++) if (index.isEntity(s)) highest = Math.max(highest, Number(index.id(s)));
+  const nextId = freshIds(freshRange(gap, highest + 1), lines.map(line => line.id));
+  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : nextId());
   const remap = (id: number) => ids.get(id) ?? id;
   let changed = false;
   const kept = lines.map(line => {
@@ -1141,20 +1150,32 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
-  const sameMembers = (s: number, a: string, b: string): boolean => {
+  const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
     const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
     const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
-    let j = 0;
-    for (const x of xs) {
-      while (j < ys.length && !same(s, x, ys[j], false)) j++;
-      if (j === ys.length) return false;
-      hit.add(j);
-      j++;
+    if (unordered) {
+      const at = new Map<number, number>();
+      ys.forEach((y, k) => { if (!at.has(refOf(y))) at.set(refOf(y), k); });
+      for (const x of xs) {
+        const ref = x.trim();
+        const k = ref.startsWith('#') ? allowed(index.chunkOf(ref.slice(1))).map(o => at.get(o)).find(c => c !== undefined && !hit.has(c)) : undefined;
+        if (k === undefined) return false;
+        hit.add(k);
+      }
+    } else {
+      let j = 0;
+      for (const x of xs) {
+        while (j < ys.length && !same(s, x, ys[j], false)) j++;
+        if (j === ys.length) return false;
+        hit.add(j);
+        j++;
+      }
     }
     if (all.length === 0) return a === b;
     if (ys.length === xs.length) return true;
+    if (unordered) return false;
     if (!hasOwnOrigin(index, s)) return false;
     const names = new Set(xs.map(x => index.name(index.chunkOf(x.trim().slice(1))) ?? ''));
     return ys.every((y, k) => {
@@ -1213,6 +1234,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
         : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(at, bt)
@@ -2692,7 +2714,8 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
   // met de naam van die code).
   if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && psetNameOf(index, s) === PSET.StructureMeta
-    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))) return 'velden en codes';
+    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))
+    && keepsUnchangedStructureMembers(changed.keys, d.source, d.out)) return 'velden en codes';
   if (type === 'IFCPROPERTYSET' && arg === 4 && name === PSET.StructureMeta
     && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs')) && keepsEveryMember(ctx, s)) return 'velden en codes naast een onleesbare structuur';
   if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(stepText(index.argTokens(s)?.[0]))) {
@@ -2711,6 +2734,84 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
   return undefined;
+}
+
+function ownStructureRecord(input: LossCheckInput, chunk: number): boolean {
+  const { index } = input;
+  if (index.type(chunk) !== 'IFCPROPERTYSINGLEVALUE' || psetNameOf(index, chunk) !== PSET.StructureMeta) return false;
+  const name = index.name(chunk);
+  if (name !== PROP.StructureMeta.structure && name !== PROP.StructureMeta.structureUpdate) return false;
+  const text = index.propertyText(chunk);
+  const parsed = text === undefined ? undefined : parsedJson(text);
+  if (!parsed?.ok || parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
+    || Object.keys(parsed.value).some(key => !STRUCTURE_KEYS.has(key))) return false;
+  const tokens = index.argTokens(chunk)?.map(token => token.trim()).join(',');
+  return !(input.pristine.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
+    && value.name === name && value.args.map(arg => arg.trim()).join(',') === tokens));
+}
+
+function ownStructureRewritten(input: LossCheckInput, p: Pairing, d: LossDiff): boolean {
+  const { index } = input;
+  if (d.whole === 'ontbreekt') return ownStructureRecord(input, d.chunk);
+  if (d.whole || d.arg !== 4 || index.type(d.chunk) !== 'IFCPROPERTYSET' || index.name(d.chunk) !== PSET.StructureMeta) return false;
+  const line = p.out.get(p.pairedOut.get(d.chunk)?.[0] ?? -1);
+  if (!line) return false;
+  const source = index.refsAt(d.chunk, 4);
+  if (source.some(c => c < 0)) return false;
+  const own = -1;
+  const runs = (members: readonly number[]) => members.filter((c, k) => c !== own || members[k - 1] !== own);
+  const kept: number[] = [];
+  for (const id of refList(line.args[4])) {
+    const c = sourceChunkOf(input, id, p);
+    if (c === undefined) {
+      const out = p.out.get(id);
+      const name = out ? unquoteStepToken(out.args[0]) : undefined;
+      if (out?.type !== 'IFCPROPERTYSINGLEVALUE' || (name !== PROP.StructureMeta.structure && name !== PROP.StructureMeta.structureUpdate)) return false;
+      kept.push(own);
+    } else kept.push(ownStructureRecord(input, c) ? own : c);
+  }
+  const before = runs(source.map(c => ownStructureRecord(input, c) ? own : c).filter(c => c !== own || kept.includes(own)));
+  const after = runs(kept);
+  if (!before.includes(own) && after[after.length - 1] === own) after.pop();
+  return before.length === after.length && before.every((c, k) => c === after[k]);
+}
+
+function droppedStructureMember(ctx: O1Context, d: LossDiff): string | undefined {
+  const { index, pristine } = ctx.input;
+  if (d.whole !== undefined ? d.whole !== 'ontbreekt' : d.arg !== 2) return undefined;
+  if (index.type(d.chunk) !== 'IFCPROPERTYSINGLEVALUE' || index.name(d.chunk) !== PROP.StructureMeta.structure
+    || psetNameOf(index, d.chunk) !== PSET.StructureMeta) return undefined;
+  const sourceBody = structureBody(index.argTokens(d.chunk)?.[2] ?? '');
+  if (sourceBody === undefined) return undefined;
+  const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  if (!before) {
+    return stepJsonReading(sourceBody, STRUCTURE_KEYS).unknownMembers
+      ? 'de structuur laat zich niet in leden splitsen en kan een onbekend lid hebben dat zo verloren gaat' : undefined;
+  }
+  const outBody = d.whole === undefined ? structureBody(d.out) : undefined;
+  const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
+  const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
+  const carried = (member: StepJsonMember) => !STRUCTURE_KEYS.has(member.key)
+    || (!ctx.changed.keys.has(member.key) && (!member.readable || readsLiterally(member, planning[member.key])));
+  const lost = before.find(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
+  return lost ? `het gedragen lid ${JSON.stringify(lost.key)} van de structuur valt weg of verandert` : undefined;
+}
+
+const structureBody = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];
+
+function keepsUnchangedStructureMembers(changed: ReadonlySet<string>, source: string, out: string): boolean {
+  const sourceBody = structureBody(source), outBody = structureBody(out);
+  if (sourceBody === undefined || outBody === undefined) return false;
+  const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  const after = stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody);
+  if (!after) return sourceBody === outBody;
+  if (!before) {
+    const reading = stepJsonReading(sourceBody, STRUCTURE_KEYS);
+    return [...reading.unseen].every(key => changed.has(key)) && Object.entries(reading.values).every(([key, value]) => changed.has(key)
+      || after.some(kept => kept.key === key && memberReadings(kept).includes(JSON.stringify(value))));
+  }
+  return before.every(member => changed.has(member.key) || after.some(kept => kept.key === member.key
+    && (kept.raw === member.raw || memberReadings(kept).some(reading => memberReadings(member).includes(reading)))));
 }
 
 function keepsEveryMember(ctx: O1Context, pset: number): boolean {
