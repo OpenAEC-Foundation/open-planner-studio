@@ -173,7 +173,7 @@ for (const which of [0, 1]) {
       const back = await readIfcBytes(second.bytes);
       const label = opened ? 'met de toestand na openen' : 'zonder de toestand na openen';
       assert.deepEqual(codesOf(back, taskId).slice(-2), want(types).map((c, i) => (i === which ? { ...c, code: 'Nieuw' } : c)), label);
-      assert.deepEqual(back.activityCodeTypes.slice(-2).map(t => t.values.map(v => v.code)), [['A'], ['B']].map((codes, i) => (i === which ? [...codes, 'Nieuw'] : codes)), label);
+      assert.deepEqual((back.activityCodeTypes ?? []).slice(-2).map(t => t.values.map(v => v.code)), [['A'], ['B']].map((codes, i) => (i === which ? [...codes, 'Nieuw'] : codes)), label);
     }
   });
 }
