@@ -33,6 +33,7 @@ jobs:
       SIZE: ${{ matrix.size }}
       BLOCKS: ${{ matrix.blocks }}
       REPS: ${{ matrix.reps }}
+      PAUSE: ${{ matrix.pause || '' }}
     steps:
       - uses: actions/checkout@v5
         with:

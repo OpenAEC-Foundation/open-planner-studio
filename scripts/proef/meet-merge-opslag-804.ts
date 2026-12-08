@@ -38,6 +38,7 @@ for (let i = 0; i < reps; i++) {
     const r = await tryMerge(edited, opened.ifcSource!);
     merge.push(performance.now() - t0);
     if (!r.ok) throw new Error('merge weigert bij herhaling');
+    if (process.env.PAUSE) await new Promise(resolve => setTimeout(resolve, Number(process.env.PAUSE)));
   }
   const t1 = performance.now();
   writeIFC(edited);
