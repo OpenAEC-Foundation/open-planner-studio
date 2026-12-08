@@ -985,14 +985,26 @@ oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in
 dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
 `structure` gaat per JSON-lid (`memberwiseCarried`, lezer `structureMembers`): een nieuw eigen veld laat de
 onleesbare codes staan. Lezer, writer en de classificatie van de merge (`structureNames`) delen één lezing,
-`stepJsonReading` (`stepJsonMembers.ts`): leden verankerd op de bekende sleutels, anders op elke sleutel zonder backslash
-(iteratief, lineair in het aantal leden), elk lid met de lezing die het begrenst. Een lid dat alleen letterlijk leest,
-krijgt de planning letterlijk, zoals main (omschrijving, kleur en id van codes blijven zichtbaar en gaan bij een wijziging
-volledig mee); het origineel blijft byte-gelijk zolang de planner dat lid niet zet, en zo'n structuur staat niet in de
-melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige ledengrens leest de lezer het hele record
-letterlijk als dat kan; een sleutel zonder enige lezing (`unseen`) houdt het origineel byte-gelijk, met erna een tweede
-`structure`-property met alleen de leden die de planner zette (de lezer neemt de laatste leesbare en onthoudt die sleutels
-als `companionKeys`). Het origineel laat los zodra de planner elke sleutel zonder lezing zette, ook over sessies heen.
+`stepJsonReading` (`stepJsonMembers.ts`): leden verankerd op de bekende sleutels, anders op elke JSON-sleutel, gelezen
+als JSON-string, letterlijk en na STEP-decodering (`\u`-escapes, `\"`, `\\`, `\X2\`; iteratief, lineair in het aantal
+leden), elk lid met de lezing die het begrenst. De letterlijke lezing kiest de lezer alleen als ze bij de sjablonen past
+(ook in een bestand dat een latere writer opsloeg: het gedragen record blijft letterlijk). De sjablonen leest
+`extractStructure` hooguit één keer per bestand; het beslist ook welk structuurrecord gedragen wordt (een onbekend lid of
+een letterlijke lezing) en geeft dat door aan `unreadableOpsJson`, dat zelf niets meer past.
+Een lid dat alleen letterlijk leest, krijgt de planning letterlijk, zoals main (omschrijving, kleur en id van codes
+blijven zichtbaar en gaan bij een wijziging volledig mee); het origineel blijft byte-gelijk zolang de planner dat lid niet
+zet, en zo'n structuur staat niet in de melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige
+ledengrens leest de lezer het hele record letterlijk als dat kan; een record met een sleutel zonder enige lezing
+(`unseen`) of een onbekend lid blijft byte-gelijk, en de leden die de planner zette staan in de property
+`structureUpdate` van dezelfde pset (de writer schrijft er hooguit één per pset; twee gedragen `structure`-records uit de bron blijven elk staan, dus daar blijft de dubbele naam van de bron). De lezer leest eerst elke `structure`
+in volgorde en daarna `structureUpdate`, en onthoudt de sleutels van elk structuurrecord dat hij niet draagt als
+`companionKeys`; de writer zet die opnieuw in `structureUpdate`, ook in het lid-voor-lid-pad. Een bestand met de tweede
+`structure`-property van #1451 leest zo als voorheen en krijgt bij opslaan de nieuwe vorm; de verliescontrole van de
+merge staat het vervangen van zo'n eigen record toe (`ownStructureRewritten`). Het origineel laat los zodra de planner
+elke sleutel zonder lezing zette en een lezing toont dat het geen onbekend lid heeft (ook over sessies heen); een record
+dat geen lezing kan lezen, blijft staan. Meer gedragen structuurrecords in één pset houdt de writer elk op hun eigen plek
+(`carriedPlan`, `writeCarriedJson`): de waarde van de planner komt uit zijn eigen uitvoer, en vervalt een record, dan
+komt de structuur van de planner op de plek van het laatste vervallen record.
 `ifcUnreadableJson` heeft snapshotrol `data`: de gedragen waarde en de markering volgen ongedaan maken en opnieuw.
 `markSupersededJson` (`state/supersededJson.ts`, vanuit `finishMutation`) zet de markering `superseded` al in de stap die
 de waarde vervangt; vervangen en daarna wissen houdt de oude waarde dus weg, met en zonder herstel na een crash. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als

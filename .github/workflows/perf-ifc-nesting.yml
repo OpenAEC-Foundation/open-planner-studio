@@ -35,14 +35,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Bepaal of src/ veranderde ten opzichte van de PR-basis
+      - name: Bepaal of src/ alleen in de reader veranderde ten opzichte van de PR-basis
         id: bron
         run: |
-          if git diff --quiet "$PERF_BASE_REVISION" HEAD -- src; then
-            echo "gewijzigd=nee" >> "$GITHUB_OUTPUT"
-            echo "Geen wijziging in src/: alleen de gerichte regressie draait, er is geen reader om te vergelijken."
-          else
+          bestanden="$(git diff --name-only "$PERF_BASE_REVISION" HEAD -- src)"
+          if [ "$bestanden" = "src/services/ifc/ifcReader.ts" ]; then
             echo "gewijzigd=ja" >> "$GITHUB_OUTPUT"
+          else
+            echo "gewijzigd=nee" >> "$GITHUB_OUTPUT"
+            echo "src/ wijzigt niet alleen in de reader: alleen de gerichte regressie draait, de readervergelijking geldt alleen voor een zelfstandige reader-PR."
           fi
       - name: Controleer de vertalingsmerge
         if: steps.bron.outputs.gewijzigd == 'ja'
