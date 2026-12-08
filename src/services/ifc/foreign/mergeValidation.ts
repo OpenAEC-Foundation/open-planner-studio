@@ -91,43 +91,54 @@ function checksFor(source: StepIndex, sourceClasses: Classification, planning: P
   if (!planning) return { leaving, leavingAt, isNewName: () => false };
   let names: { before: ReturnType<typeof structureNames>; after: ReturnType<typeof structureNames> } | undefined;
   const isNewName = (setName: string, name: string) => {
+    if (setName !== PSET.CustomFields && setName !== PSET.ActivityCodes) return false;
     names ??= {
       before: structureNames(source, sourceClasses.selection.registerPsets),
       after: structureNames(index, classification.selection.registerPsets),
     };
     const { before, after } = names;
     if (setName === PSET.CustomFields) return after.fields.has(name) && !before.fields.has(name);
-    if (setName !== PSET.ActivityCodes) return false;
     const code = name.endsWith(ACTIVITY_CODE_ID_SUFFIX) ? name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length) : name;
     return [name, code].some(n => after.codes.has(n) && !before.codes.has(n));
   };
   return { leaving, leavingAt, isNewName };
 }
 
-function structureSets(index: StepIndex): { key: string; names: Map<string, number> }[] {
+function structureSets(index: StepIndex, onlyDuplicates: boolean): { key: string; names: Map<string, number> }[] {
   const out: { key: string; names: Map<string, number> }[] = [];
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
     const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
     if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const members = index.refsAt(i, template ? 6 : 4);
+    if (onlyDuplicates && members.length < 2) continue;
     const setName = index.name(i) ?? '';
     if (!OWN_TEMPLATE_NAMES.includes(setName)) continue;
     const names = new Map<string, number>();
-    for (const m of index.refsAt(i, template ? 6 : 4)) if (m >= 0) add(names, index.name(m) ?? `#${index.id(m)}`);
+    let duplicate = false;
+    for (const m of members) {
+      if (m < 0) continue;
+      const name = index.name(m) ?? `#${index.id(m)}`;
+      duplicate ||= names.has(name);
+      add(names, name);
+    }
+    if (onlyDuplicates && !duplicate) continue;
     out.push({ key: JSON.stringify(template ? ['template', setName] : [psetOwners(index, i).map(o => index.id(o)).sort(), setName]), names });
   }
   return out;
 }
 
 function duplicateSetNameProblems(source: StepIndex, index: StepIndex): string[] {
+  const duplicated = structureSets(index, true);
+  if (duplicated.length === 0) return [];
   const before = new Map<string, Map<string, number>>();
-  for (const { key, names } of structureSets(source)) {
+  for (const { key, names } of structureSets(source, false)) {
     let most = before.get(key);
     if (!most) before.set(key, most = new Map());
     for (const [name, count] of names) most.set(name, Math.max(count, most.get(name) ?? 0));
   }
   const problems: string[] = [];
-  for (const { key, names } of structureSets(index)) {
+  for (const { key, names } of duplicated) {
     for (const [name, count] of names) {
       const was = before.get(key)?.get(name) ?? 0;
       if (count > 1 && count > was) problems.push(`dubbele naam ${name} in ${key}: ${count} keer, in de bron ${was} keer; een set met twee leden met dezelfde naam is ongeldige IFC`);

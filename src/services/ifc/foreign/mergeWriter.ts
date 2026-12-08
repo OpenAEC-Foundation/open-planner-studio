@@ -382,12 +382,14 @@ function keptStructureMembers(index: StepIndex, classes: Uint8Array, taskOf: (ch
     if (!index.isEntity(i)) continue;
     const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
     if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const members = index.refsAt(i, template ? 6 : 4);
+    if (members.every(m => m < 0 || classes[m] === 1)) continue;
     const setName = index.name(i) ?? '';
     if (!OWN_TEMPLATE_NAMES.includes(setName)) continue;
     const ownSet = classes[i] === 1;
     const owners = !template && ownSet ? psetOwners(index, i) : [];
     const task = owners.length === 1 ? taskOf(owners[0]) : undefined;
-    for (const m of index.refsAt(i, template ? 6 : 4)) {
+    for (const m of members) {
       if (m < 0 || classes[m] === 1) continue;
       let list = out.get(setName);
       if (!list) out.set(setName, list = []);
