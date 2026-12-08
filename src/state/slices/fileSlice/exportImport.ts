@@ -45,7 +45,7 @@ import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/se
 import {
   liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rebaseCopiedTitle, rememberOpened, reopenedAsleep,
   rereadKeepingLive,
-  setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
+  scanCarried, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
 } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
@@ -717,10 +717,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   };
 
   const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement, sha256: string) => {
-    const before = get();
-    if (!before.documents.some(document => document.sourceScan === scan)) return;
+    if (!scanCarried(get(), scan)) return;
     const rereads = found.kind === 'reread' ? [...reactivated(scan, found.result).values()] : [];
-    if (!get().documents.some(document => document.sourceScan === scan)) return;
+    if (!scanCarried(get(), scan)) return;
     const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
       ? { kind: 'refused', error: found.error } : found;
     const fields = settledSourceFields(scan, settlement, sha256,
@@ -946,7 +945,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (sourceScan) {
         const documentId = get().activeDocumentId;
         rememberOpened(sourceScan, documentId, openedDocument(get(), documentId, openingSequence, sourceScan.target));
-        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
+        nextFrame(() => setTimeout(() => { if (scanCarried(get(), sourceScan)) void settledScan(sourceScan); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();

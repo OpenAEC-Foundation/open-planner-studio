@@ -238,6 +238,10 @@ export function sourceScanOf(s: ScannedDocuments, documentId: string = s.activeD
   return s.documents.find(entry => entry.id === documentId)?.sourceScan;
 }
 
+export function scanCarried(s: ScannedDocuments, scan: SourceScan): boolean {
+  return s.documents.some(entry => entry.sourceScan === scan);
+}
+
 export function sourceScanPending(s: ScannedDocuments, documentId: string = s.activeDocumentId): boolean {
   return sourceScanOf(s, documentId) !== undefined;
 }

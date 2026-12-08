@@ -534,6 +534,31 @@ for (const action of ['Opslaan', 'Opslaan als', 'Exporteren'] as const) {
 }
 
 {
+  const frames: FrameRequestCallback[] = [];
+  const g5 = globalThis as { requestAnimationFrame?: unknown };
+  g5.requestAnimationFrame = (callback: FrameRequestCallback) => frames.push(callback);
+  try {
+    const heldBefore = held.length;
+    const { store } = await opened(PLAIN, 'origineel.ifc');
+    const original = store.getState().activeDocumentId;
+    const copyId = store.getState().duplicateDocument();
+    store.getState().addTask({ name: 'Bewerking in de kopie' });
+    const closed = store.getState().closeDocument(original);
+    for (const frame of frames.splice(0)) frame(0);
+    for (let turn = 0; turn < 10 && held.length === heldBefore; turn++) await tick();
+    const posted = held.length - heldBefore;
+    await releaseScans(() => within(landed(store)));
+    const { docs } = store.getState().settledOpenDocuments();
+    const copy = docs.find(doc => doc.id === copyId);
+    check('sluit het origineel vóór de eerste paint, dan start de scan toch voor de kopie die hem draagt, en gaat de gewijzigde kopie mee in het herstel',
+      closed && posted === 1 && !sourceScanPending(store.getState(), copyId) && copy?.payload.isDirty === true,
+      `gesloten ${closed}, ${posted} scans gestart, kopie wacht ${sourceScanPending(store.getState(), copyId)}, in herstel ${!!copy}`);
+  } finally {
+    delete g5.requestAnimationFrame;
+  }
+}
+
+{
   const loose = new TextEncoder().encode(text(PLAIN).replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90001=IFCPROPERTYSINGLEVALUE('Author',$,IFCLABEL('Alternate author'),$);
 #90002=IFCPROPERTYSET('0Losse0instellingen0000',$,'OPS_ProjectSettings',$,(#90001));
 ENDSEC;
