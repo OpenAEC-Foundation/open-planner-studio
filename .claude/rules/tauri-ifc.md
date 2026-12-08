@@ -257,8 +257,9 @@ tegen de bron). Dat geldt ook voor een gedeelde vreemde registerpset van een taa
 wat alleen via de overgenomen relatie eigen wordt (de pset, haar leden, de owner history van de bron), mag ongeschreven in
 de uitvoer staan als het bytegelijk aan de bron is (`adoptedPieces` in `mergeValidation.ts`); de verliescontrole telt twee
 eigen owner-historyketens die de writer tot de zijne samenvoegt niet als dubbel paar (`COPY_TYPES`). Sectie 5 van de merge
-vergelijkt bij een vreemde gedeelde pset alleen de properties die de lezer leest (`Classification.ownMember`), dus een
-vreemd lid daarin is geen gemengde relatie. Een vaste pset die de writer niet meer schrijft, laat los volgens één regel
+vergelijkt bij een vreemde gedeelde pset alleen de properties die de lezer na opslaan als eigen leest: `isOwnPsetMember`
+(`classify.ts`, de ene regel voor eigen pset-leden) met de velden en codes van de uitvoer, dus een vreemd lid daarin is geen
+gemengde relatie. `Classification` blijft klonbare data (ze gaat naar de opslagworker): geen functies erin. Een vaste pset die de writer niet meer schrijft, laat los volgens één regel
 voor merge en uitvoercontrole (`releaseOfSet` in `registerRelease.ts`): een directe relatie met alleen de eigenaar vervalt,
 een `IfcPropertySetDefinitionSet` met alleen de eigenaar verliest alleen deze pset, een gedeelde relatie verliest de
 eigenaar, en een relatie die de eigenaar met andere objecten aan meer psets koppelt weigert (`gemengde-relatie`). De pset
