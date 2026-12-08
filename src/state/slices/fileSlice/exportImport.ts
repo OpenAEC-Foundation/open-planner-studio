@@ -51,7 +51,6 @@ import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedClaimed, TASK_TYPES_DETAIL_LINE } from '../../taskTypesNotice';
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed, noticedUnreadableJson } from '@/services/ifc/ifcWriter';
@@ -69,7 +68,7 @@ import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot
 import { canUndoScheduleShift, rebasedScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
 import { resourceLoadInputsEqual, resourceLoadOf } from '../../resourceLoadReuse';
 import { copyTitle, openProjectNames } from '../../copyTitle';
-import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
+import { applyRecordedDatesOnLoad, conversionRecordedDates, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
 import { buildExportIFCInput, buildWriteIFCInput, sameIFCSource } from '../../ifcSaveInput';
@@ -926,7 +925,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       });
       const conversion = opts.recompute && !editing
         ? minuteModelTransition(payload, activation.payload,
-            () => captureRecordedDates(payload.tasks, parsed.recordedFields, parsed.recordedTimes))
+            () => conversionRecordedDates(payload.tasks, parsed))
         : null;
       if (conversion) activation.payload = conversion.after;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
