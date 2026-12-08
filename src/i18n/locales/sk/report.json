@@ -33,7 +33,6 @@
   "companyPlaceholder": "Názov spoločnosti",
   "author": "Autor:",
   "print": "Tlačiť...",
-  "exportPDF": "Exportovať PDF",
   "fileSuffix": {
     "gantt": "plán",
     "resourceGantt": "diagram-zdrojov",
@@ -70,7 +69,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jedn./d",
     "curve": "Krivka",
     "taskName": "Názov úlohy",
     "start": "Začiatok",
@@ -384,7 +382,6 @@
     "resourceAssignments": {
       "title": "Priradenia zdrojov",
       "resource": "Zdroj",
-      "units": "Jedn./deň",
       "resources": "Zdroje",
       "assignments": "Priradenia",
       "unassigned": "Úlohy bez zdroja",

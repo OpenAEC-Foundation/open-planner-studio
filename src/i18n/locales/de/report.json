@@ -31,7 +31,6 @@
   "companyPlaceholder": "Unternehmensname",
   "author": "Autor:",
   "print": "Drucken...",
-  "exportPDF": "PDF exportieren",
   "fileSuffix": {
     "gantt": "Terminplan",
     "resourceGantt": "Ressourcendiagramm",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "PSP",
-    "unitsPerDay": "Einh./T",
     "curve": "Kurve",
     "taskName": "Vorgangsname",
     "start": "Anfang",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Ressourcenzuweisungen",
       "resource": "Ressource",
-      "units": "Einh./Tag",
       "resources": "Ressourcen",
       "assignments": "Zuweisungen",
       "unassigned": "Vorgänge ohne Ressource",

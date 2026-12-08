@@ -32,7 +32,6 @@
   "companyPlaceholder": "Назив компаније",
   "author": "Аутор:",
   "print": "Штампај...",
-  "exportPDF": "Извези PDF",
   "fileSuffix": {
     "gantt": "распоред",
     "resourceGantt": "дијаграм-ресурса",
@@ -68,7 +67,6 @@
   },
   "tableHeaders": {
     "wbs": "САП",
-    "unitsPerDay": "Јед./д",
     "curve": "Крива",
     "taskName": "Назив задатка",
     "start": "Почетак",
@@ -382,7 +380,6 @@
     "resourceAssignments": {
       "title": "Додела ресурса",
       "resource": "Ресурс",
-      "units": "Јед./дан",
       "resources": "Ресурси",
       "assignments": "Доделе",
       "unassigned": "Задаци без ресурса",

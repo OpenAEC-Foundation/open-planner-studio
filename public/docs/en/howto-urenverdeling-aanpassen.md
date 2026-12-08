@@ -20,7 +20,7 @@ The example is the outer cavity leaf: 6 work days, one bricklayer, 48 hours.
 
 You can work in the table or in the strip above it.
 
-- Type other *Effort (units/day)* in a phase. The columns *Hours/day* and *Hours* calculate along.
+- Type other *Units* in a phase. The columns *Hours/day* and *Hours* calculate along.
 - Change the number of *Days* of a phase. The last phase always runs to the end of the task and gets the days that remain.
 - Choose *Split* to divide a phase in two, for 6 days into 3 and 3. Choose *Merge* to merge a phase with the next one.
 - In the strip you drag a boundary to lengthen or shorten a phase, you drag the top edge to set the effort and you double-click a day to split a phase.

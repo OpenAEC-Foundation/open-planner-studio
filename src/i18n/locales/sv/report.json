@@ -31,7 +31,6 @@
   "companyPlaceholder": "Företagsnamn",
   "author": "Författare:",
   "print": "Skriva ut...",
-  "exportPDF": "Exportera PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "resursdiagram",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurva",
     "taskName": "Uppgiftsnamn",
     "start": "Start",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Resurstilldelningar",
       "resource": "Resurs",
-      "units": "Enh./dag",
       "resources": "Resurser",
       "assignments": "Tilldelningar",
       "unassigned": "Uppgifter utan resurs",

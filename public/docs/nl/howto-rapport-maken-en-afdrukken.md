@@ -38,7 +38,7 @@ De keuzelijst *Rapporttype* heeft elf rapporten. Kies het rapport dat bij je vra
 
 De app rekent niet vanzelf. Heb je taken, relaties of kalenders gewijzigd sinds de laatste berekening, druk dan op **Bereken** (F5). De tabelrapporten waarschuwen zelf, bovenaan het rapport: *De planning is gewijzigd sinds de laatste berekening — druk op Bereken (F5) voor actuele waarden.* Of, als er nog nooit is gerekend: *Nog niet berekend — druk op Bereken (F5) voor datums en speling.*
 
-Het tabblad Rapport heeft geen lint en dus geen Bereken-knop, maar F5 werkt hier gewoon. *PDF exporteren* en *Exporteer PDF* rekenen bovendien zelf eerst door als de planning verouderd is, zodat de PDF nooit achterloopt op je planning.
+Het tabblad Rapport heeft geen lint en dus geen Bereken-knop, maar F5 werkt hier gewoon. *PDF exporteren* rekent bovendien zelf eerst door als de planning verouderd is, zodat de PDF nooit achterloopt op je planning.
 
 ### 4. Stel het rapport af
 
@@ -56,7 +56,7 @@ De overige rapporten staan als tabel op het scherm. Wat je ziet is wat in de PDF
 
 ### 6. Exporteer naar PDF
 
-Klik onder aan de kolom links op **PDF exporteren** (Gantt-afdruk) of **Exporteer PDF** (de andere rapporten). De knop exporteert het gekozen rapport met je huidige instellingen naar PDF. De voorgestelde bestandsnaam is de projectnaam gevolgd door de soort rapport, bij de Gantt-afdruk bijvoorbeeld *Aanbouw woning-planning.pdf*. Het rapportdeel volgt de interfacetaal: een voortgangsrapport krijgt in het Nederlands `-voortgang.pdf` en in het Engels `-progress.pdf`. De projectnaam blijft gelijk; eerder opgeslagen bestanden worden niet hernoemd.
+Klik onder aan de kolom links op **PDF exporteren**. De knop exporteert het gekozen rapport met je huidige instellingen naar PDF. De voorgestelde bestandsnaam is de projectnaam gevolgd door de soort rapport, bij de Gantt-afdruk bijvoorbeeld *Aanbouw woning-planning.pdf*. Het rapportdeel volgt de interfacetaal: een voortgangsrapport krijgt in het Nederlands `-voortgang.pdf` en in het Engels `-progress.pdf`. De projectnaam blijft gelijk; eerder opgeslagen bestanden worden niet hernoemd.
 
 - In de desktopapp, en in een browser die een opslagdialoog voor bestanden kent, kies je waar de PDF komt. Sluit je die dialoog zonder te bewaren, dan gebeurt er niets.
 - In een browser zonder zo'n dialoog zet de browser de PDF in je downloadmap.
@@ -105,7 +105,7 @@ De app bewaart een kopie op dit apparaat en zet het lettertype in de PDF. Wie de
 
 ## Valkuilen en wat de app dan doet
 
-**Ctrl+P opent Rapport.** Ctrl+P brengt je naar het tabblad Rapport; het start geen export. Exporteren doe je met *PDF exporteren* of *Exporteer PDF*. Er is geen aparte printopdracht in de app: de weg naar papier loopt via de PDF. Werkt Ctrl+P niet (zie stap 1), dan opent in de browser het printvenster van de browser, en dat drukt het scherm af, niet het rapport.
+**Ctrl+P opent Rapport.** Ctrl+P brengt je naar het tabblad Rapport; het start geen export. Exporteren doe je met *PDF exporteren*. Er is geen aparte printopdracht in de app: de weg naar papier loopt via de PDF. Werkt Ctrl+P niet (zie stap 1), dan opent in de browser het printvenster van de browser, en dat drukt het scherm af, niet het rapport.
 
 **Bedrijfsnaam: overtypen wordt niet bewaard.** Het veld *Bedrijfsnaam in de kop* in de stap *Kop en voet* begint met het bedrijf uit de projectinstellingen. Wat je hier overtypt, wordt niet bewaard. De auteur kun je hier niet typen. Beide pas je aan met *Instellingen › Project › Projectinstellingen*, in de velden *Opdrachtgever/organisatie* en *Auteur*, en bevestig je met *Toepassen*.
 

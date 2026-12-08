@@ -32,7 +32,6 @@
   "companyPlaceholder": "Numele companiei",
   "author": "Autor:",
   "print": "Imprimare...",
-  "exportPDF": "Exportare PDF",
   "fileSuffix": {
     "gantt": "planificare",
     "resourceGantt": "diagrama-resurse",
@@ -68,7 +67,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Unit./zi",
     "curve": "Curbă",
     "taskName": "Nume activitate",
     "start": "Început",
@@ -382,7 +380,6 @@
     "resourceAssignments": {
       "title": "Atribuiri de resurse",
       "resource": "Resursă",
-      "units": "Unități de atribuire/zi",
       "resources": "Resurse",
       "assignments": "Atribuiri",
       "unassigned": "Activități fără resursă",

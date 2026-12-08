@@ -31,7 +31,6 @@
   "companyPlaceholder": "Cégnév",
   "author": "Szerző:",
   "print": "Nyomtatás...",
-  "exportPDF": "PDF exportálás",
   "fileSuffix": {
     "gantt": "ütemezés",
     "resourceGantt": "erőforrás-diagram",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Hozz. mennyiség/nap",
     "curve": "Görbe",
     "taskName": "Tevékenységnév",
     "start": "Kezdés",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Erőforrás-hozzárendelések",
       "resource": "Erőforrás",
-      "units": "Hozzárendelt mennyiség/nap",
       "resources": "Erőforrások",
       "assignments": "Hozzárendelések",
       "unassigned": "Erőforrás nélküli tevékenységek",

@@ -31,7 +31,6 @@
   "companyPlaceholder": "نام شرکت",
   "author": "نویسنده:",
   "print": "چاپ...",
-  "exportPDF": "خروجی PDF",
   "fileSuffix": {
     "gantt": "برنامه",
     "resourceGantt": "نمودار منابع",
@@ -67,7 +66,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "واحد/روز",
     "curve": "منحنی",
     "taskName": "نام وظیفه",
     "start": "شروع",
@@ -381,7 +379,6 @@
     "resourceAssignments": {
       "title": "تخصیص منابع",
       "resource": "منبع",
-      "units": "واحد/روز",
       "resources": "منابع",
       "assignments": "تخصیص‌ها",
       "unassigned": "کارهای بدون منبع",

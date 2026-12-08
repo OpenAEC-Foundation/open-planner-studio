@@ -534,7 +534,7 @@ export function GanttReportStudio() {
   ].filter((v): v is string => typeof v === 'string');
 
   const assignmentColumnsShown = !!resourceResult && resourceOptions.showAssignmentColumns && !paperInfo?.assignmentColumnsDropped;
-  const assignmentLabels = [t('tableHeaders.unitsPerDay'), t('tableHeaders.curve')];
+  const assignmentLabels = [tTask('properties.assignments.units'), t('tableHeaders.curve')];
   const paperColumnLabels = resolved.columns.flatMap(c => {
     const label = c.builtin ? labelForId(c.key) : c.header ?? c.key;
     return assignmentColumnsShown && c.builtin === 'name' ? [label, ...assignmentLabels] : [label];
@@ -576,10 +576,10 @@ export function GanttReportStudio() {
 
   const regionLabel = useCallback((target: PaperTarget) => t(`studio.region.${target}`), [t]);
   const columnLabelForPaper = useCallback((key: string) => {
-    if (key === 'units') return t('tableHeaders.unitsPerDay');
+    if (key === 'units') return tTask('properties.assignments.units');
     if (key === 'curve') return t('tableHeaders.curve');
     return labelForId(paperKeyToId(key));
-  }, [paperKeyToId, labelForId, t]);
+  }, [paperKeyToId, labelForId, t, tTask]);
 
   const mm = (px: number, fmt: Intl.NumberFormatOptions) => t('studio.mm', { value: (px * MM_PER_PX).toLocaleString(i18n.language, fmt) });
   const nameWidthText = mm(settings.taskNameColumnWidth * settings.reportFontScale / 100, { maximumFractionDigits: 0 });

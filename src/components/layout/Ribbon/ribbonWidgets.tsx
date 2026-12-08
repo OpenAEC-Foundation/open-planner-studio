@@ -780,10 +780,10 @@ export function ResourceAssignDropdown() {
             <>
               {anyWorkResource && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px' }}>
-                <label className="!text-small" style={{ color: 'var(--theme-text-dim)' }}>{tTask('properties.assignments.unitsPerDay')}</label>
+                <label className="!text-small" style={{ color: 'var(--theme-text-dim)' }}>{tTask('properties.assignments.units')}</label>
                 <UnitsInput
                   value={units}
-                  ariaLabel={tTask('properties.assignments.unitsPerDay')}
+                  ariaLabel={tTask('properties.assignments.units')}
                   onCommit={setUnits}
                   className="input !text-body !px-1.5 !py-1 !w-16 text-right"
                 />

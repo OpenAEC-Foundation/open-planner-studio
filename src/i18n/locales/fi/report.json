@@ -31,7 +31,6 @@
   "companyPlaceholder": "Yrityksen nimi",
   "author": "Tekijä:",
   "print": "Tulosta...",
-  "exportPDF": "Vie PDF",
   "fileSuffix": {
     "gantt": "aikataulu",
     "resourceGantt": "resurssikaavio",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Kuormitusaste/pv",
     "curve": "Käyrä",
     "taskName": "Tehtävän nimi",
     "start": "Alku",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Resurssikohdistukset",
       "resource": "Resurssi",
-      "units": "Kuormitusaste/pv",
       "resources": "Resurssit",
       "assignments": "Resurssikohdistukset",
       "unassigned": "Tehtävät ilman resurssia",

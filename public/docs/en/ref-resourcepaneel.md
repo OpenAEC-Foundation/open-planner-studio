@@ -69,7 +69,7 @@ A strip under the Gantt that shows the load of a resource per day. Turn it on or
 - **Bars** — one bar per day: the load in units. A line shows the capacity; the part of the bar above the capacity is red. At the top left is the highest value with *units*. *All resources* adds up the load and the capacity of all resources, except material.
 - **Tooltip** — hold the mouse still for a moment over a day: *N tasks contribute on {date}* with the names of at most eight tasks. For a chosen resource and a day on which its calendar does not work, it also says *Does not work this day per calendar "…"*.
 - **Messages in the strip** — *Recalculate (F5) to show the load* while there is no load, *No resources yet* without resources, and *⚠ Schedule out of date — recalculate (F5)* at the top right when the schedule is out of date.
-- **What counts** — the units per day of every assignment, spread over the working days of the task according to the *Curve* (or the *Hour distribution*); only leaf tasks and no milestones. The load refreshes after *Calculate* and after changes to resources and assignments; if you change the dates of tasks, that only counts after *Calculate*.
+- **What counts** — the units of every assignment, spread over the working days of the task according to the *Curve* (or the *Hour distribution*); only leaf tasks and no milestones. The load refreshes after *Calculate* and after changes to resources and assignments; if you change the dates of tasks, that only counts after *Calculate*.
 
 ## Overallocation
 

@@ -265,7 +265,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           await expect(report).toContainText(/(spread over time as the work is booked|in de tijd verdeeld zoals het werk geboekt staat)/);
           await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
           const costDownload = page.waitForEvent('download');
-          await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+          await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
           const costPdfPath = await (await costDownload).path();
           expect(costPdfPath).not.toBeNull();
           const costPdfText = pdfText(await PDFDocument.load(await readFile(costPdfPath!)));
@@ -280,7 +280,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           const caveat = CREDIT_BAND_FOOTNOTE[locale.code as 'nl' | 'en'];
           await expect(report).toContainText(caveat);
           const creditDownload = page.waitForEvent('download');
-          await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+          await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
           const creditPdfPath = await (await creditDownload).path();
           expect(creditPdfPath).not.toBeNull();
           const creditPdfText = pdfText(await PDFDocument.load(await readFile(creditPdfPath!))).replace(/\s+/g, ' ');
@@ -298,7 +298,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
         await expect(opts.locator('#report-opt-font')).toBeVisible();
       }
       const nextDownload = page.waitForEvent('download');
-      await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+      await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
       const download = await nextDownload;
       expect(download.suggestedFilename()).toBe(`Tabelrapporten-${reportExport[locale.code]}.pdf`);
       if (reportExport.table === false) {
@@ -321,7 +321,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
   ] as const) {
     await chooseLocale(page, locale);
     const nextDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+    await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
     expect((await nextDownload).suggestedFilename()).toBe(filename);
   }
 });

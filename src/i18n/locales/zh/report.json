@@ -30,7 +30,6 @@
   "companyPlaceholder": "公司名称",
   "author": "作者：",
   "print": "打印...",
-  "exportPDF": "导出 PDF",
   "fileSuffix": {
     "gantt": "计划",
     "resourceGantt": "资源图",
@@ -64,7 +63,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "单位/天",
     "curve": "曲线",
     "taskName": "任务名称",
     "start": "开始",
@@ -378,7 +376,6 @@
     "resourceAssignments": {
       "title": "资源分配",
       "resource": "资源",
-      "units": "单位/日",
       "resources": "资源",
       "assignments": "分配",
       "unassigned": "无资源的任务",

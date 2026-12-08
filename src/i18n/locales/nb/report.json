@@ -31,7 +31,6 @@
   "companyPlaceholder": "Selskapsnavn",
   "author": "Forfatter:",
   "print": "Skriv ut...",
-  "exportPDF": "Eksporter PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "ressursdiagram",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurve",
     "taskName": "Aktivitetsnavn",
     "start": "Start",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Ressurstilordninger",
       "resource": "Ressurs",
-      "units": "Tildelingsenh./dag",
       "resources": "Ressurser",
       "assignments": "Tilordninger",
       "unassigned": "Aktiviteter uten ressurs",

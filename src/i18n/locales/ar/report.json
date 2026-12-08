@@ -35,7 +35,6 @@
   "companyPlaceholder": "اسم الشركة",
   "author": "المؤلف:",
   "print": "طباعة...",
-  "exportPDF": "تصدير PDF",
   "fileSuffix": {
     "gantt": "الجدول الزمني",
     "resourceGantt": "مخطط-الموارد",
@@ -74,7 +73,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "وحدة/يوم",
     "curve": "المنحنى",
     "taskName": "اسم المهمة",
     "start": "البداية",
@@ -388,7 +386,6 @@
     "resourceAssignments": {
       "title": "تعيينات الموارد",
       "resource": "المورد",
-      "units": "وحدة/يوم",
       "resources": "الموارد",
       "assignments": "التعيينات",
       "unassigned": "مهام بدون مورد",

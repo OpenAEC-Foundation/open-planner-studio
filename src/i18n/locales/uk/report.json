@@ -33,7 +33,6 @@
   "companyPlaceholder": "Назва компанії",
   "author": "Автор:",
   "print": "Друкувати...",
-  "exportPDF": "Експортувати PDF",
   "fileSuffix": {
     "gantt": "графік",
     "resourceGantt": "діаграма-ресурсів",
@@ -70,7 +69,6 @@
   },
   "tableHeaders": {
     "wbs": "Робоча структура проєкту",
-    "unitsPerDay": "Од./д",
     "curve": "Крива",
     "taskName": "Назва завдання",
     "start": "Початок",
@@ -384,7 +382,6 @@
     "resourceAssignments": {
       "title": "Призначення ресурсів",
       "resource": "Ресурс",
-      "units": "Од./день",
       "resources": "Ресурси",
       "assignments": "Призначення",
       "unassigned": "Завдання без ресурсу",

@@ -531,8 +531,8 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       ok(curveTexts.length === 2 && curveTexts.some(t => t.startsWith('Vooraan be')) && curveTexts.includes('—'),
         `vertaalde curve (desnoods afgekort), streepje bij verschillende curves (got ${JSON.stringify(curveTexts)})`);
       const heads = withCols.texts.filter(t => t.y <= withCols.dims.headerHeight).map(t => t.text);
-      ok(heads.includes('Eenh./d') && heads.includes('Curve'), 'kolomkoppen aanwezig (Nederlandse terugval zonder label)');
-      ok(!plainA.texts.some(t => t.text === 'Eenh./d' || t.text === 'Vooraan belast'), 'zonder optie geen kolommen');
+      ok(heads.includes('Inzet') && heads.includes('Curve'), 'kolomkoppen aanwezig (Nederlandse terugval zonder label)');
+      ok(!plainA.texts.some(t => t.text === 'Inzet' || t.text === 'Vooraan belast'), 'zonder optie geen kolommen');
       ok(JSON.stringify(record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, rowAssignments }))) === JSON.stringify(plainA),
         'rowAssignments zonder assignmentColumns ⇒ byte-identiek');
 
@@ -541,14 +541,14 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       const wide = record([T_NORM, T_CRIT], [], cal, wideOpts);
       const wideNoCols = record([T_NORM, T_CRIT], [], cal, { ...wideOpts, assignmentColumns: false, rowAssignments: undefined });
       ok(wide.dims.assignmentColumnsDropped === true, 'brede naamkolom ⇒ toewijzingskolommen weggelaten en gemeld');
-      ok(wide.dims.tableWidth === wideNoCols.dims.tableWidth && !wide.texts.some(t => t.text === 'Eenh./d'),
+      ok(wide.dims.tableWidth === wideNoCols.dims.tableWidth && !wide.texts.some(t => t.text === 'Inzet'),
         'weggelaten ⇒ dezelfde tabel als zonder de optie, geen kolomkop');
       ok(withCols.dims.assignmentColumnsDropped === undefined, 'gewone naamkolom ⇒ kolommen blijven, geen melding');
       const wider = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, ...a4, taskNameColumnWidth: 800 }));
-      ok(wider.dims.assignmentColumnsDropped === true && !wider.texts.some(t => t.text === 'Eenh./d'),
+      ok(wider.dims.assignmentColumnsDropped === true && !wider.texts.some(t => t.text === 'Inzet'),
         'tabel ook zonder de kolommen te breed ⇒ kolommen tóch weggelaten (monotoon)');
       const portrait = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, paperSize: 'A4', orientation: 'portrait' }));
-      ok(portrait.dims.assignmentColumnsDropped === undefined && portrait.texts.some(t => t.text === 'Eenh./d'),
+      ok(portrait.dims.assignmentColumnsDropped === undefined && portrait.texts.some(t => t.text === 'Inzet'),
         'A4 staand met standaardinstellingen ⇒ kolommen blijven');
       const dead = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 350 }));
       ok(dead.dims.assignmentColumnsDropped === true && dead.dims.tableWidth === 600,
@@ -879,7 +879,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(w.duration === 33, `kolommeting Duur: kop 'Duur' (24) wint van cel '5d' (12) ⇒ 33 (got ${w.duration})`);
   ok(w.start === 69 && w.end === 69, `kolommeting datums: cel '05-01-2026' (60) ⇒ 69 (got ${w.start}/${w.end})`);
   ok(w.complete === 39, `kolommeting Volt.: kop 'Volt.' (30) wint van cel '60%' (18) ⇒ 39 (got ${w.complete})`);
-  ok(w.units === undefined, 'kolommeting: zonder toewijzingskolommen wordt Eenh./d niet gemeten');
+  ok(w.units === undefined, 'kolommeting: zonder toewijzingskolommen wordt Inzet niet gemeten');
   ok(measureTableColumnWidths(rows, { showCompletion: false, tableHeaders: headers }, meter).complete === undefined,
     'kolommeting: zonder de Volt.-kolom wordt die niet gemeten');
 

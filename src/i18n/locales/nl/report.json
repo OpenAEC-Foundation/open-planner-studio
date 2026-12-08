@@ -31,7 +31,6 @@
   "companyPlaceholder": "Bedrijfsnaam",
   "author": "Auteur:",
   "print": "Afdrukken...",
-  "exportPDF": "Exporteer PDF",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "resourcediagram",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Eenh./d",
     "curve": "Curve",
     "taskName": "Taaknaam",
     "start": "Start",
@@ -147,8 +145,8 @@
     "pageBreakPerResource": "Elke resource op een nieuwe pagina",
     "includeUnassigned": "Taken zonder resource meenemen",
     "groupByType": "Groeperen op resourcetype",
-    "showAssignmentColumns": "Eenheden/dag en curve tonen",
-    "columnsDropped": "De kolommen Eenh./d en Curve zijn weggelaten: de tabel liet te weinig ruimte voor de tijdlijn over. Meer ruimte geeft groter of liggend papier, een kleinere lettergrootte of een smallere tabel.",
+    "showAssignmentColumns": "Inzet en curve tonen",
+    "columnsDropped": "De kolommen Inzet en Curve zijn weggelaten: de tabel liet te weinig ruimte voor de tijdlijn over. Meer ruimte geeft groter of liggend papier, een kleinere lettergrootte of een smallere tabel.",
     "emptyPeriod": "Geen taken in de eigen periode — kies andere datums of zet Eigen periode uit.",
     "outsidePeriod": "Buiten de periode:",
     "empty": "Geen resourcetoewijzingen — wijs eerst resources toe aan taken.",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Resourcetoewijzingen",
       "resource": "Resource",
-      "units": "Eenh./dag",
       "resources": "Resources",
       "assignments": "Toewijzingen",
       "unassigned": "Taken zonder resource",

@@ -30,7 +30,6 @@
   "companyPlaceholder": "회사 이름",
   "author": "작성자:",
   "print": "인쇄...",
-  "exportPDF": "PDF 내보내기",
   "fileSuffix": {
     "gantt": "일정",
     "resourceGantt": "리소스-다이어그램",
@@ -64,7 +63,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "단위/일",
     "curve": "곡선",
     "taskName": "작업 이름",
     "start": "시작",
@@ -378,7 +376,6 @@
     "resourceAssignments": {
       "title": "자원 배정",
       "resource": "자원",
-      "units": "단위/일",
       "resources": "자원",
       "assignments": "배정",
       "unassigned": "자원 없는 작업",

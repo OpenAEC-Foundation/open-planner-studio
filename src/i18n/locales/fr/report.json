@@ -32,7 +32,6 @@
   "companyPlaceholder": "Nom de l'entreprise",
   "author": "Auteur :",
   "print": "Imprimer...",
-  "exportPDF": "Exporter en PDF",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "diagramme-ressources",
@@ -68,7 +67,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Unités/j",
     "curve": "Courbe",
     "taskName": "Nom de la tâche",
     "start": "Début",
@@ -382,7 +380,6 @@
     "resourceAssignments": {
       "title": "Affectations des ressources",
       "resource": "Ressource",
-      "units": "Unités/jour",
       "resources": "Ressources",
       "assignments": "Affectations",
       "unassigned": "Tâches sans ressource",

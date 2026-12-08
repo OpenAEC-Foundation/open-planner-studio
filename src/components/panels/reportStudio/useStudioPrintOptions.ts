@@ -77,13 +77,13 @@ export function useStudioPrintOptions(
   const tableHeaders = useMemo<TableHeaderLabels>(() => ({
     wbs: t('tableHeaders.wbs'),
     taskName: t('tableHeaders.taskName'),
-    unitsPerDay: t('tableHeaders.unitsPerDay'),
+    unitsPerDay: tTask('properties.assignments.units'),
     curve: t('tableHeaders.curve'),
     start: t('tableHeaders.start'),
     end: t('tableHeaders.end'),
     duration: t('tableHeaders.duration'),
     completion: t('tableHeaders.completion', { defaultValue: 'Volt.' }),
-  }), [t]);
+  }), [t, tTask]);
 
   const reportRows = rowSource.rows;
   const resource = rowSource.resource;

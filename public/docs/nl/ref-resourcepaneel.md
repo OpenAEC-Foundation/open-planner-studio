@@ -69,7 +69,7 @@ Een strook onder de Gantt die per dag de belasting van een resource toont. Aan- 
 - **Staven** — één staaf per dag: de belasting in eenheden. Een lijn toont de capaciteit; het deel van de staaf boven de capaciteit is rood. Linksboven staat de hoogste waarde met *eenheden*. *Alle resources* telt de belasting en de capaciteit van alle resources op, behalve materiaal.
 - **Tooltip** — houd de muis even stil boven een dag: *N taken dragen bij op {datum}* met de namen van maximaal acht taken. Bij een gekozen resource en een dag waarop haar kalender niet werkt, staat er ook *Werkt volgens kalender "…" niet op deze dag*.
 - **Meldingen in de strook** — *Herbereken (F5) om de belasting te tonen* zolang er geen belasting is, *Nog geen resources* zonder resources, en *⚠ Planning verouderd — herbereken (F5)* rechtsboven als de planning verouderd is.
-- **Wat er meetelt** — de eenheden per dag van elke toewijzing, verdeeld over de werkdagen van de taak volgens de *Curve* (of de *Urenverdeling*); alleen bladtaken en geen mijlpalen. De belasting ververst na *Bereken* en na wijzigingen aan resources en toewijzingen; wijzig je de datums van taken, dan telt dat pas mee na *Bereken*.
+- **Wat er meetelt** — de inzet van elke toewijzing, verdeeld over de werkdagen van de taak volgens de *Curve* (of de *Urenverdeling*); alleen bladtaken en geen mijlpalen. De belasting ververst na *Bereken* en na wijzigingen aan resources en toewijzingen; wijzig je de datums van taken, dan telt dat pas mee na *Bereken*.
 
 ## Overbezetting
 

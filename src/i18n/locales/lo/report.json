@@ -30,7 +30,6 @@
   "companyPlaceholder": "ຊື່ບໍລິສັດ",
   "author": "ຜູ້ສ້າງ:",
   "print": "ພິມ...",
-  "exportPDF": "ສົ່ງອອກເປັນ PDF",
   "fileSuffix": {
     "gantt": "ແຜນງານ",
     "resourceGantt": "ແຜນວາດຊັບພະຍາກອນ",
@@ -64,7 +63,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "ຫົວໜ່ວຍ/ມື້",
     "curve": "ເສັ້ນໂຄ້ງ",
     "taskName": "ຊື່ວຽກ",
     "start": "ເລີ່ມຕົ້ນ",
@@ -378,7 +376,6 @@
     "resourceAssignments": {
       "title": "ການມອບໝາຍຊັບພະຍາກອນ",
       "resource": "ຊັບພະຍາກອນ",
-      "units": "ຫົວໜ່ວຍ/ມື້",
       "resources": "ຊັບພະຍາກອນ",
       "assignments": "ການມອບໝາຍ",
       "unassigned": "ວຽກທີ່ບໍ່ມີຊັບພະຍາກອນ",

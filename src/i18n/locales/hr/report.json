@@ -32,7 +32,6 @@
   "companyPlaceholder": "Naziv tvrtke",
   "author": "Autor:",
   "print": "Ispiši...",
-  "exportPDF": "Izvezi PDF",
   "fileSuffix": {
     "gantt": "raspored",
     "resourceGantt": "dijagram-resursa",
@@ -68,7 +67,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jed./d",
     "curve": "Krivulja",
     "taskName": "Naziv zadatka",
     "start": "Početak",
@@ -382,7 +380,6 @@
     "resourceAssignments": {
       "title": "Dodjele resursa",
       "resource": "Resurs",
-      "units": "Jed./dan",
       "resources": "Resursi",
       "assignments": "Dodjele",
       "unassigned": "Zadaci bez resursa",

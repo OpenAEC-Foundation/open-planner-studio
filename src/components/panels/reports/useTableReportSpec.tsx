@@ -568,7 +568,7 @@ function buildResourceLoading(ctx: SolvedReportContext, o: TableReportOptions, t
   };
 }
 
-function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: T, tCommon: TFunction<'common'>, dd: DD, stale: boolean): TableReportSpec {
+function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: T, tCommon: TFunction<'common'>, tTask: TFunction<'task'>, dd: DD, stale: boolean): TableReportSpec {
   const r = computeResourceAssignments(ctx, { period: o.resourceAssignmentPeriod, includeCompleted: o.resourceAssignmentIncludeCompleted });
   const p = 'tableReports.resourceAssignments';
   const firstOfGroup = firstOfResourceGroup(r.rows, row => row.assignmentId);
@@ -579,7 +579,7 @@ function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: 
     shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
     shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     remainingCol(t, dd),
-    { key: 'units', header: t(`${p}.units`), width: 75, align: 'right',
+    { key: 'units', header: tTask('properties.assignments.units'), width: 75, align: 'right',
       text: r => r.resourceType === 'COST' ? (r.costAmount !== undefined ? dd.num(r.costAmount) : '—') : dd.num(r.unitsPerDay) },
     completionCol(t),
     { key: 'critical', header: t('tableReports.common.critical'), width: 60, align: 'left', text: r => (r.isCritical ? t('tableReports.common.yes') : ''), color: r => (r.isCritical ? REPORT_COLORS.error : undefined), bold: r => r.isCritical },
@@ -634,6 +634,7 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
 export function useTableReportSpec(reportType: ReportType, options: TableReportOptions, scope: TableReportTaskScope): TableReportSpec | null {
   const { t, i18n } = useTranslation('report');
   const { t: tCommon } = useTranslation('common');
+  const { t: tTask } = useTranslation('task');
   const dates = useDisplayDate();
   const { ctx, stale } = useReportContext();
   const locale = i18n.language;
@@ -676,7 +677,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
         case 'progressCurve': return buildProgressCurve(ctx, options, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
-        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, dd, stale);
+        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, tTask, dd, stale);
         case 'wbsSummary': return buildWbsSummary(scoped, options, t, dd, stale);
         default: return null;
       }
@@ -688,5 +689,5 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
     if (markersShown && spec.sections.some(s => s.columns.some(c => c.marker))) spec.footnote = markerLegend;
     return spec;
-  }, [reportType, options, ctx, scoped, scope.label, stale, datesAsRecorded, t, tCommon, dd, locale, markersShown, markerLegend]);
+  }, [reportType, options, ctx, scoped, scope.label, stale, datesAsRecorded, t, tCommon, tTask, dd, locale, markersShown, markerLegend]);
 }

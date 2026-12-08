@@ -31,7 +31,6 @@
   "companyPlaceholder": "Şirket adı",
   "author": "Yazar:",
   "print": "Yazdır...",
-  "exportPDF": "PDF dışa aktar",
   "fileSuffix": {
     "gantt": "planlama",
     "resourceGantt": "kaynak-diyagramı",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Birim/g",
     "curve": "Eğri",
     "taskName": "Görev adı",
     "start": "Başlangıç",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Kaynak atamaları",
       "resource": "Kaynak",
-      "units": "Birim/gün",
       "resources": "Kaynaklar",
       "assignments": "Atamalar",
       "unassigned": "Kaynaksız görevler",

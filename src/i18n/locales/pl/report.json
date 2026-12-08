@@ -33,7 +33,6 @@
   "companyPlaceholder": "Nazwa firmy",
   "author": "Autor:",
   "print": "Drukuj...",
-  "exportPDF": "Eksportuj PDF",
   "fileSuffix": {
     "gantt": "harmonogram",
     "resourceGantt": "diagram-zasobów",
@@ -70,7 +69,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jedn./d",
     "curve": "Krzywa",
     "taskName": "Nazwa zadania",
     "start": "Początek",
@@ -384,7 +382,6 @@
     "resourceAssignments": {
       "title": "Przydziały zasobów",
       "resource": "Zasób",
-      "units": "Jedn./dzień",
       "resources": "Zasoby",
       "assignments": "Przydziały",
       "unassigned": "Zadania bez zasobu",

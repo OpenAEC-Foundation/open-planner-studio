@@ -30,7 +30,6 @@
   "companyPlaceholder": "会社名",
   "author": "作成者：",
   "print": "印刷...",
-  "exportPDF": "PDF エクスポート",
   "fileSuffix": {
     "gantt": "スケジュール",
     "resourceGantt": "リソース図",
@@ -64,7 +63,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "単位/日",
     "curve": "カーブ",
     "taskName": "タスク名",
     "start": "開始",
@@ -378,7 +376,6 @@
     "resourceAssignments": {
       "title": "リソース割当",
       "resource": "リソース",
-      "units": "単位/日",
       "resources": "リソース",
       "assignments": "割当",
       "unassigned": "リソース未割当のタスク",

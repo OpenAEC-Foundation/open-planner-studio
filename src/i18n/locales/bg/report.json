@@ -31,7 +31,6 @@
   "companyPlaceholder": "Име на компанията",
   "author": "Автор:",
   "print": "Отпечатай...",
-  "exportPDF": "Експортирай PDF",
   "fileSuffix": {
     "gantt": "график",
     "resourceGantt": "ресурсна-диаграма",
@@ -66,7 +65,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Ед./д",
     "curve": "Крива",
     "taskName": "Име на задача",
     "start": "Начало",
@@ -380,7 +378,6 @@
     "resourceAssignments": {
       "title": "Назначения на ресурси",
       "resource": "Ресурс",
-      "units": "Единици за назначение на ден",
       "resources": "Ресурси",
       "assignments": "Назначения",
       "unassigned": "Задачи без ресурс",

@@ -40,7 +40,7 @@ Elke resource uit de bibliotheek die in minstens één geopend project geboekt i
 
 Het overzicht laat het probleem zien, maar lost het niet op. Je hebt twee mogelijkheden:
 
-- Schuif een taak in een van de projecten, of geef haar minder eenheden per dag. Reken daarna dat project opnieuw door met F5.
+- Schuif een taak in een van de projecten, of geef haar minder inzet. Reken daarna dat project opnieuw door met F5.
 - Komt er echt een metselaar bij, zet dan *Max. eenheden* van de resource in de bibliotheek hoger. Dat doe je in *Resources › Beheer › Resources*, weergave *Bibliotheek*.
 
 *Nivelleren* in het lint helpt hier niet: dat kijkt naar de resources van het ene project waarin je staat, zie [Overbezetting oplossen](docs://howto-overbezetting-oplossen).

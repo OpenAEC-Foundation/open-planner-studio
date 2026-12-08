@@ -270,7 +270,7 @@ export interface TableHeaderLabels {
 
 const DEFAULT_TABLE_HEADERS: Required<TableHeaderLabels> = {
   wbs: 'WBS', taskName: 'Taaknaam', start: 'Start', end: 'Einde', duration: 'Duur',
-  completion: 'Volt.', unitsPerDay: 'Eenh./d', curve: 'Curve',
+  completion: 'Volt.', unitsPerDay: 'Inzet', curve: 'Curve',
 };
 
 function headerLabel(labels: Partial<TableHeaderLabels> | undefined, key: keyof TableHeaderLabels): string {
