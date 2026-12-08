@@ -69,7 +69,7 @@ console.log(JSON.stringify({
 execFileSync(ESBUILD, [join(work, 'node-entry.ts'), ...ESBUILD_COMMON, '--platform=node', '--format=esm', `--outfile=${join(work, 'meet-node.mjs')}`], { cwd: ROOT, stdio: 'inherit' });
 writeFileSync(join(work, 'target-entry.ts'), `
 import { closeSync, openAsBlob, openSync, readSync } from 'node:fs';
-import { scanTargetBlob, scanTargetSource } from '@/services/ifc/foreign/targetModelVerdict';
+import { scanTargetBlob, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
 const file = process.argv[2];
 const t = () => performance.now();
 // Als stroom in stukken van 1 MiB, zoals de Tauri-route (plugin-fs \`open\` + \`read\` + \`seek\`; elk stuk een eigen buffer).
@@ -146,7 +146,7 @@ if (browsers.length > 0) {
   writeFileSync(join(work, 'browser-entry.ts'), `
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { classify } from '@/services/ifc/foreign/classify';
-import { scanTargetBlob } from '@/services/ifc/foreign/targetModelVerdict';
+import { scanTargetBlob } from '@/services/ifc/foreign/targetModelScan';
 (window as unknown as { __meetTarget: (url: string) => Promise<unknown> }).__meetTarget = async (url: string) => {
   const blob = await (await fetch(url)).blob();
   const t0 = performance.now();
