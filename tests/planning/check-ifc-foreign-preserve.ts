@@ -774,6 +774,25 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
       await reopensEqual(store, renamed);
     });
   }
+  const taskAt = (store: NotesStore, step: number) => Object.entries(store.getState().ifcSource!.stepIds).find(([, id]) => id === step)![0].slice('task:'.length);
+  for (const source of [SOURCES[5], SOURCES[6]]) {
+    for (const [gone, stays] of [[54, 52], [52, 54]] as const) {
+      await attempt(`lege notitielijst, ${source.name}: #${gone} wissen houdt #9112 met alleen #${stays}`, async () => {
+        const { store } = await openInStore(latin1(source.text), 'bron.ifc');
+        const goneId = taskAt(store, gone);
+        store.getState().deleteTask(goneId);
+        store.getState().runCPM();
+        const written = await save(store);
+        for (const id of [9110, 9111, ...source.kept ?? []]) assert.equal(lineAt(written, id), lineAt(source.text, id), `#${id} bytegelijk`);
+        assert.equal(lineAt(written, 9112), lineAt(source.text, 9112)!.replace('(#52,#54)', `(#${stays})`), '#9112 met de overgebleven eigenaar');
+        assert.deepEqual(notesLines(written), [lineAt(source.text, 9111)], 'precies één OPS_TaskNotes');
+        assert.equal(relationsTo(written, '#9111').length, 1, 'precies één relatie naar de pset');
+        assert.equal(lineAt(written, gone), undefined, `#${gone} is weg`);
+        const reopened = await reopensEqual(store, written);
+        assert.equal(reopened.getState().tasks.some(t => t.id === goneId), false);
+      });
+    }
+  }
   await attempt('lege notitielijst, r7sol-vreemd-lid-bij-toewijzing: notitie erbij, opslaan, heropenen, alle notities weg laat de pset vervallen', async () => {
     const { store } = await openInStore(latin1(TOEWIJZING), 'bron.ifc');
     const id = notesTask(store);
@@ -785,16 +804,23 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     assert.deepEqual([notesLines(without), relationsTo(without, '#9111')], [[], []], 'de lege pset vervalt');
     assert.equal((await reopensEqual(next, without)).getState().tasks.find(t => t.id === id)?.notes, undefined);
   });
-  for (const [name, source, cut] of [
+  const extraLink = (owner: number) => (all: string) => all.replace(/^(#9112=.*)$/m, `$1\n#99990=IFCRELDEFINESBYPROPERTIES('0extra0000000000000000',#6,$,$,(#${owner}),#9111);`);
+  const MUTATIONS: readonly (readonly [string, string, (all: string) => string, ((store: NotesStore) => void)?])[] = [
     ['zonder #9110-#9112', TOEWIJZING, (all: string) => all.split('\n').filter(line => !/^#911[012]=/.test(line)).join('\n')],
+    ['met een tweede relatie van #54 naar de pset', TOEWIJZING, extraLink(54)],
+    ['met #54 gewist en een tweede relatie van #52 naar de pset', SOURCES[5].text, extraLink(52), (store: NotesStore) => store.getState().deleteTask(taskAt(store, 54))],
+    ['met #54 gewist en een ander GlobalId van de relatie', SOURCES[5].text,
+      (all: string) => all.replace("#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000'", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000001'"),
+      (store: NotesStore) => store.getState().deleteTask(taskAt(store, 54))],
     ['met #54 niet meer in de gedeelde relatie', SOURCES[5].text, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52,#54\)/m, '$1(#52)')],
     ['met #54 erbij in de relatie van #52', TOEWIJZING, (all: string) => all.replace(/^(#9112=IFCRELDEFINESBYPROPERTIES\(.*)\(#52\)/m, '$1(#52,#54)')],
     ['met een ander GlobalId van de relatie', TOEWIJZING, (all: string) => all.replace("#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000'", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000001'")],
     ['met een ander GlobalId van de pset', TOEWIJZING, (all: string) => all.replace("#9111=IFCPROPERTYSET('1pset20000000000000000'", "#9111=IFCPROPERTYSET('1pset20000000000000001'")],
-  ] as const) {
+  ];
+  for (const [name, source, cut, edit] of MUTATIONS) {
     await attempt(`lege notitielijst: de uitvoercontrole weigert een uitvoer ${name}`, async () => {
       const { store } = await openInStore(latin1(source), 'bron.ifc');
-      EDITS.projectbeschrijving(store);
+      (edit ?? EDITS.projectbeschrijving)(store);
       let own: OwnOutputCheck | undefined;
       const written = await save(store, o => { own = o; }), state = store.getState();
       const mutated = cut(written);

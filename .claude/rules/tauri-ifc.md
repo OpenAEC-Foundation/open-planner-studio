@@ -701,7 +701,11 @@ De verliescontrole toetst de lege lijst vóór het schrijven, zoals elk P-stuk (
 daarna ook op de bytes zelf: `emptyNotesProblem` in `checkedBytes` eist voor elke verwachte lege lijst van een taak zonder
 notities dat haar relatie met hetzelfde id en GlobalId in de uitvoer staat, naar dezelfde pset (id, GlobalId, het token),
 met precies de verwachte eigenaren in de volgorde van de bron: de objecten buiten de planning en de taken die nog leeg zijn
-(`OwnOutputCheck.emptyNotes`, weigering `uitvoer-controle`). De herlezing van (c) vergelijkt alleen de groepen op projectniveau en ziet deze pset niet. Staat er meer
+(`OwnOutputCheck.emptyNotes`, weigering `uitvoer-controle`), en dat geen andere `IfcRelDefinesByProperties` naar die pset
+wijst. Wist de planner een taak uit een gedeelde lege pset, dan paart de verliescontrole de relatie zonder de gewiste taken
+(`relKeySource` in `lossCheck.ts`, voor elke `IfcRelDefinesByProperties`): de relatie houdt haar id en GlobalId met de
+overgebleven eigenaren, en dat toetst de uitvoercontrole ook. Een vreemd lid van zo'n pset hangt de merge dan aan de pset
+van de overgebleven eigenaren. De herlezing van (c) vergelijkt alleen de groepen op projectniveau en ziet deze pset niet. Staat er meer
 dan één `Notes` aan de taak, dan schrijft de writer er één; wat dan ontbreekt, weigert de verliescontrole zoals voorheen. Een
 gedeelde lege pset waarvan één eigenaar notities krijgt, weigert nog (`niet-gedragen`): de verliescontrole paart een
 relatie op pset-naam en de volledige eigenarenlijst, en een gesplitste relatie heeft geen tegenhanger. Een gemengde relatie

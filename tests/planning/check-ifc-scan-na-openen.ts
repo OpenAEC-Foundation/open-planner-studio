@@ -892,8 +892,8 @@ END-ISO-10303-21;
       written: `${copyWritten.join('')}|${text(handle.box.bytes)}`,
     };
   };
-  const sameAsAfterScan = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>) =>
-    duringScan.onCopy && duringScan.sources === 'true true true' && duringScan.missing === 'false false false' && duringScan.names === afterScan.names
+  const sameAsAfterScan = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>, copy: string) =>
+    duringScan.copy === copy && duringScan.onCopy && duringScan.sources === 'true true true' && duringScan.missing === 'false false false' && duringScan.names === afterScan.names
       && !duringScan.all.some(key => key === 'notifications.ifcForeignOpenUnsafe' || key === 'notifications.ifcForeignRereadConflict')
       && duringScan.copy === afterScan.copy && duringScan.original === afterScan.original && duringScan.written === afterScan.written;
   const differences = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>) =>
@@ -906,7 +906,7 @@ END-ISO-10303-21;
   const duringScan = await atFixedTime(() => duplicated(false));
   const afterScan = await atFixedTime(() => duplicated(true));
   check('een kopie en een kopie daarvan tijdens een scan die herleest: alle tabbladen houden hun bron, en Opslaan als in de kopie en Opslaan in het origineel doen hetzelfde als bij een kopie na de scan',
-    sameAsAfterScan(duringScan, afterScan), differences(duringScan, afterScan));
+    sameAsAfterScan(duringScan, afterScan, '1 downloads: notifications.savedViaDownload'), differences(duringScan, afterScan));
 
   const twoProjects = new TextEncoder().encode(text(PLAIN).replace('DATA;\n', `DATA;
 #90030=IFCPROJECT('0Ander0project00000000',$,'Unrelated title',$,$,$,$,$,$);
@@ -915,7 +915,7 @@ END-ISO-10303-21;
   const titledDuring = await atFixedTime(() => duplicated(false, twoProjects, 'ander-project-kopie', taskInCopy));
   const titledAfter = await atFixedTime(() => duplicated(true, twoProjects, 'ander-project-kopie', taskInCopy));
   check('een los IfcProject vóór het eigen project, een kopie en een kopie daarvan zonder eigen naam tijdens de scan: de kopieën heten zoals bij een kopie na de scan, en alle tabbladen houden hun bron',
-    titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter),
+    titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter, '0 downloads: notifications.ifcForeignMergeRefused'),
     differences(titledDuring, titledAfter));
 
   const twoCopies = async (settledFirst: boolean) => {

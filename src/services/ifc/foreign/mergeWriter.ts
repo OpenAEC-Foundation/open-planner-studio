@@ -1025,7 +1025,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         if (parent < 0 || !isP(parent)) continue;
         const ptype = index.type(parent);
         const name = index.name(parent) ?? '';
-        const owners = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
+        const all = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
+        const live = all?.filter(owner => !rule.gone.has(sid(owner)));
+        const owners = all && live && live.length > 0 ? live : all;
         const shared = owners && owners.length !== 1 ? sharedOwnPset(ownPsetsOf, owners.map(sid), name) : undefined;
         if (owners && owners.length !== 1 && !shared) {
           caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)} met ${owners.length} eigenaren`);
@@ -2121,13 +2123,22 @@ function emptyNotesProblem(expected: ReadonlyMap<string, EmptyNotesEntry>, input
     const kept = rel >= 0 && pset >= 0 && out.type(rel) === 'IFCRELDEFINESBYPROPERTIES' && out.globalId(rel) === relation.guid
       && out.refAt(rel, 5) === pset && out.type(pset) === 'IFCPROPERTYSET' && out.name(pset) === PSET.TaskNotes
       && out.globalId(pset) === relation.psetGuid && got.length === want.length && got.every((owner, i) => owner === want[i])
+      && onlyLink(out, pset, rel)
       && out.refsAt(pset, 4).some(prop => out.type(prop) === 'IFCPROPERTYSINGLEVALUE' && out.name(prop) === PROP.TaskNotes.Notes
         && out.argTokens(prop)?.[2]?.trim() === token);
     if (!kept) {
-      return `de lege notitielijst ${token} van taak ${id} staat niet als #${relation.id} (${relation.guid}) met #${relation.pset} en de eigenaren (${want.map(o => `#${o}`).join(',')}) in de uitvoer`;
+      return `de lege notitielijst ${token} van taak ${id} staat niet als #${relation.id} (${relation.guid}) met #${relation.pset}, de eigenaren (${want.map(o => `#${o}`).join(',')}) en geen andere relatie naar #${relation.pset} in de uitvoer`;
     }
   }
   return undefined;
+}
+
+function onlyLink(out: StepIndex, pset: number, rel: number): boolean {
+  for (let k = out.inStart(pset); k < out.inEnd(pset); k++) {
+    const from = out.inSource(k);
+    if (from !== rel && from >= 0 && out.type(from) === 'IFCRELDEFINESBYPROPERTIES') return false;
+  }
+  return true;
 }
 
 function emptyListToken(index: StepIndex, prop: number): string | undefined {
