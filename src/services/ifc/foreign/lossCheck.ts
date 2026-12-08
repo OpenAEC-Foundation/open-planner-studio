@@ -275,7 +275,7 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
   const defOf = new Map<number, string>(), shadowed = new Set<number>();
   const found = { defOf, shadowed };
   fieldIdentityCache.set(index, found);
-  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index);
+  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
   if (fieldsFromTemplates || fieldDefs.length === 0) return found;
   const written = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs);
   const idsOf = new Map<string, string[]>();
@@ -287,9 +287,9 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
   });
   const legacy = writtenNames === undefined;
   for (let i = 0; i < index.count; i++) {
-    if (!index.isEntity(i) || cls.classes[i] !== 1 || index.name(i) !== PSET.CustomFields) continue;
+    if (!index.isEntity(i) || cls.classes[i] !== 1) continue;
     const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
-    if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    if ((!template && index.type(i) !== 'IFCPROPERTYSET') || index.name(i) !== PSET.CustomFields) continue;
     const members = index.refsAt(i, template ? 6 : 4)
       .filter(m => m >= 0 && cls.classes[m] === 1 && index.type(m) === (template ? 'IFCSIMPLEPROPERTYTEMPLATE' : 'IFCPROPERTYSINGLEVALUE'));
     const seen = new Map<string, number>();
@@ -308,6 +308,20 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
     }
   }
   return found;
+}
+
+function identityNeeded(index: StepIndex, cls: Classification, fieldNames: ReadonlyMap<string, string>): boolean {
+  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
+  if (fieldsFromTemplates) return false;
+  const written = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs);
+  const seen = new Set<string>();
+  return fieldDefs.some((def, i) => {
+    const name = written[i];
+    if (name === undefined) return false;
+    if (seen.has(name)) return true;
+    seen.add(name);
+    return typeof def.id === 'string' && fieldNames.has(def.id) && fieldNames.get(def.id) !== name;
+  });
 }
 
 /** Het domein zoals de lezer het uit de bron leest: dezelfde bytes, dezelfde opties en dezelfde ingang als de bytes-route
@@ -602,7 +616,8 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
 function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
   gone?: (chunk: number) => boolean, side: 'o0' | 'o1' = 'o0'): Pairing {
   const { index, cls, fixed } = input;
-  const fieldNames = input.writtenFieldNames?.[side];
+  const written = input.writtenFieldNames?.[side];
+  const fieldNames = written && identityNeeded(index, cls, written) ? written : undefined;
   const fields = fieldNames ? fieldIdentities(index, cls) : undefined;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;

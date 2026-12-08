@@ -1,4 +1,4 @@
-import { classOf, classify, structureNames, type Classification } from './classify';
+import { classOf, classify, pinnedPsetOwner, structureNames, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, OWN_TEMPLATE_NAMES, PSET, PROP } from '../ifcPsets';
@@ -77,7 +77,8 @@ interface Checks {
   readonly isNewName: (setName: string, name: string) => boolean;
 }
 
-function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined, index: StepIndex): Checks {
+function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined, index: StepIndex,
+  classification: Classification): Checks {
   const departure = departuresOf(source, sourceClasses, planning);
   const cache = new Map<number, ReturnType<typeof departure>>();
   const of = (relation: number) => {
@@ -90,40 +91,54 @@ function checksFor(source: StepIndex, sourceClasses: Classification, planning: P
   if (!planning) return { leaving, leavingAt, isNewName: () => false };
   let names: { before: ReturnType<typeof structureNames>; after: ReturnType<typeof structureNames> } | undefined;
   const isNewName = (setName: string, name: string) => {
-    names ??= { before: structureNames(source), after: structureNames(index) };
+    if (setName !== PSET.CustomFields && setName !== PSET.ActivityCodes) return false;
+    names ??= {
+      before: structureNames(source, sourceClasses.selection.registerPsets),
+      after: structureNames(index, classification.selection.registerPsets),
+    };
     const { before, after } = names;
     if (setName === PSET.CustomFields) return after.fields.has(name) && !before.fields.has(name);
-    if (setName !== PSET.ActivityCodes) return false;
     const code = name.endsWith(ACTIVITY_CODE_ID_SUFFIX) ? name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length) : name;
     return [name, code].some(n => after.codes.has(n) && !before.codes.has(n));
   };
   return { leaving, leavingAt, isNewName };
 }
 
-function structureSets(index: StepIndex): { key: string; names: Map<string, number> }[] {
+function structureSets(index: StepIndex, onlyDuplicates: boolean): { key: string; names: Map<string, number> }[] {
   const out: { key: string; names: Map<string, number> }[] = [];
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
     const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
     if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const members = index.refsAt(i, template ? 6 : 4);
+    if (onlyDuplicates && members.length < 2) continue;
     const setName = index.name(i) ?? '';
     if (!OWN_TEMPLATE_NAMES.includes(setName)) continue;
     const names = new Map<string, number>();
-    for (const m of index.refsAt(i, template ? 6 : 4)) if (m >= 0) add(names, index.name(m) ?? `#${index.id(m)}`);
+    let duplicate = false;
+    for (const m of members) {
+      if (m < 0) continue;
+      const name = index.name(m) ?? `#${index.id(m)}`;
+      duplicate ||= names.has(name);
+      add(names, name);
+    }
+    if (onlyDuplicates && !duplicate) continue;
     out.push({ key: JSON.stringify(template ? ['template', setName] : [psetOwners(index, i).map(o => index.id(o)).sort(), setName]), names });
   }
   return out;
 }
 
 function duplicateSetNameProblems(source: StepIndex, index: StepIndex): string[] {
+  const duplicated = structureSets(index, true);
+  if (duplicated.length === 0) return [];
   const before = new Map<string, Map<string, number>>();
-  for (const { key, names } of structureSets(source)) {
+  for (const { key, names } of structureSets(source, false)) {
     let most = before.get(key);
     if (!most) before.set(key, most = new Map());
     for (const [name, count] of names) most.set(name, Math.max(count, most.get(name) ?? 0));
   }
   const problems: string[] = [];
-  for (const { key, names } of structureSets(index)) {
+  for (const { key, names } of duplicated) {
     for (const [name, count] of names) {
       const was = before.get(key)?.get(name) ?? 0;
       if (count > 1 && count > was) problems.push(`dubbele naam ${name} in ${key}: ${count} keer, in de bron ${was} keer; een set met twee leden met dezelfde naam is ongeldige IFC`);
@@ -173,6 +188,22 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   restored: ReadonlyMap<number, Uint8Array>, checks: Checks): string[] {
   const problems: string[] = [];
   const removed = new Set(gone);
+  const releasedOwner = new Map<number, number>();
+  for (const s of sourceClasses.pinnedPsets) {
+    const o = index.chunkOf(source.id(s));
+    if (o >= 0 && classes.classes[o] === 1) continue;
+    const owner = pinnedPsetOwner(source, c => sourceClasses.classes[c] === 1, s, sourceClasses.selection.project,
+      sourceClasses.selection.liveSchedules[0] ?? -1);
+    if (owner < 0) continue;
+    releasedOwner.set(Number(source.id(s)), Number(source.id(owner)));
+    if (o < 0) removed.add(Number(source.id(s)));
+  }
+  const ownerLeaving = (chunk: number): number[] => {
+    if (source.type(chunk) !== 'IFCRELDEFINESBYPROPERTIES') return [];
+    const sets = source.refsAt(chunk, 5).map(x => Number(source.id(x)));
+    const owner = releasedOwner.get(sets[0]);
+    return owner !== undefined && sets.every(x => x === sets[0]) ? [owner] : [];
+  };
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
     chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
@@ -191,15 +222,21 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       for (const ref of members) watch(ref, { id: piece.id, list });
     }
   }
+  const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
+  const byReleased = (set: number, id: number): boolean => {
+    const value = pending.find(piece => piece.id === id)?.value;
+    const owner = releasedOwner.get(set);
+    return value !== undefined && placeTriggers(value).lists.every(list => list.every(ref => ref === owner || removed.has(ref)));
+  };
   const justified = new Set<number>(), queue = [...removed];
   for (let i = 0; i < queue.length; i++) {
     for (const { id, list } of watchers.get(queue[i]!) ?? []) {
+      if (!list && releasedOwner.has(queue[i]!) && !byReleased(queue[i]!, id)) continue;
       if ((list && --list.left > 0) || justified.has(id)) continue;
       justified.add(id);
       if (!removed.has(id)) { removed.add(id); queue.push(id); }
     }
   }
-  const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
   for (const piece of pending) {
     if (justified.has(piece.id)) continue;
     const leaving = checks.leaving(chunkOfId.get(piece.id)!);
@@ -215,7 +252,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       problems.push(`wijzigingslijst: gewijzigd stuk #${change.id} is niet te lezen`);
       continue;
     }
-    const lost = new Set([...removed, ...checks.leaving(chunk)]);
+    const lost = new Set([...removed, ...checks.leaving(chunk), ...ownerLeaving(chunk)]);
     const want = serializeStepValue(withoutRemovedMembers(before, lost, checks.leavingAt(chunk)));
     if (losesItsPlace(before, lost)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar vervalt volgens §4.7`);
     else if (want === serializeStepValue(before)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar verliest geen lid`);
@@ -580,6 +617,25 @@ export function keptRecordedHistory(source: StepIndex, sourceClasses: Classifica
   return kept;
 }
 
+export function releasedPinnedSets(source: StepIndex, sourceClasses: Classification, index: StepIndex,
+  classification: Classification): Set<number> {
+  const same = (s: number, i: number) => {
+    if (source.type(s) !== index.type(i)) return false;
+    const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
+    return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
+  };
+  const released = new Set<number>();
+  for (const s of sourceClasses.pinnedPsets) {
+    const i = index.chunkOf(source.id(s));
+    if (i < 0 || classification.classes[i] === 1 || !same(s, i)) continue;
+    const members = source.refsAt(s, 4).filter(m => sourceClasses.classes[m] === 1).map(m => [m, index.chunkOf(source.id(m))] as const);
+    if (members.some(([m, o]) => o < 0 || classification.classes[o] === 1 || !same(m, o))) continue;
+    released.add(i);
+    for (const [, o] of members) released.add(o);
+  }
+  return released;
+}
+
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
@@ -594,6 +650,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
   const keptHistory = keptRecordedHistory(source, sourceClasses, index, classification);
+  for (const i of releasedPinnedSets(source, sourceClasses, index, classification)) keptHistory.add(i);
   let actualCount = 0;
   for (let i = 0; i < index.count; i++) {
     if (keptHistory.has(i)) continue;
@@ -642,7 +699,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     }
   }
   for (const problem of changeListProblems(source, sourceClasses, sourceBytes, index, classification, bytes, listed, gone, restored,
-    checksFor(source, sourceClasses, options.planning, index))) problems.push(problem);
+    checksFor(source, sourceClasses, options.planning, index, classification))) problems.push(problem);
   for (const problem of duplicateSetNameProblems(source, index)) problems.push(problem);
   for (const member of sourceClasses.foreignMembers) {
     if (listed.get(member)?.kind === 'vervallen') continue;
