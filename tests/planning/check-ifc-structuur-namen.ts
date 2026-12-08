@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { classify } from '@/services/ifc/foreign/classify';
+import { readIfcBytes, readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
+import { describeIfcEdits, type IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
@@ -11,12 +16,13 @@ import { decodeStepText } from '@/services/ifc/stepText';
 import { stepTextCoding } from '@/services/ifc/stepTextCoding';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { cloneDomain } from './ifcMergeKern';
-import { openInStore } from './ifcAppRoute';
+import { loadStore, openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { taskNameComparisonSource, writeTaskNameCandidate } from './ifcTaskNameComparison';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-installDeterminism();
+const reseed = installDeterminism();
 const encode = (content: string) => new TextEncoder().encode(content);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const withLines = (content: string, lines: readonly string[]) => {
@@ -203,6 +209,371 @@ if (failures.length > 0) {
   passed++;
   console.log('OK elke naam die structuur en taakeigenschap delen, leest in beide gelijk, met beide flags, ook na opslaan');
 }
+
+const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
+const VILLA = readFileSync(join(root, 'public/examples/10-villa-wassenaar.ifc'), 'utf8');
+const MODEL = readFileSync(join(root, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+
+type FieldPairs = readonly (readonly [string, string | undefined])[];
+type FieldValues = { name: string; value: string | undefined }[];
+type FieldDomain = { customFieldDefs?: readonly { id: string; name: string }[]; tasks: readonly { id: string; customFields?: Record<string, unknown> }[] };
+const fieldsOf = (d: FieldDomain, taskId: string): FieldValues =>
+  (d.customFieldDefs ?? []).map(def => ({ name: def.name, value: d.tasks.find(t => t.id === taskId)?.customFields?.[def.id] as string | undefined }));
+const fieldValues = (fields: FieldPairs): FieldValues => fields.map(([name, value]) => ({ name, value }));
+type Store = ReturnType<typeof createAppStoreContext>['store'];
+async function openWithModel(content: string | Uint8Array): Promise<Store> {
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  store.getState().openAsDocument(await readIfcBytes(typeof content === 'string' ? encode(content) : content), { name: 'plan.ifc', ref: null });
+  return store;
+}
+const leafOf = (store: Store) => store.getState().tasks.find(t => t.childIds.length === 0)!.id;
+function addFields(store: Store, fields: FieldPairs, taskId = leafOf(store)): string[] {
+  return fields.map(([name, value]) => {
+    const id = store.getState().addCustomField(name, 'text');
+    if (value !== undefined) store.getState().setTaskCustomField(taskId, id, value);
+    return id;
+  });
+}
+const guarded = async (store: Store) => decode((await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!)).bytes);
+
+const stepLines = (content: string) => new Map([...content.matchAll(/^#(\d+)=(.*);$/gm)].map(m => [m[1], m[2]]));
+const memberName = (line: string) => (line.startsWith('IFCSIMPLEPROPERTYTEMPLATE(')
+  ? /^\w+\('[^']*',(?:#\d+|\$),'((?:[^']|'')*)'/.exec(line)
+  : /^\w+\('((?:[^']|'')*)'/.exec(line))?.[1]?.replace(/''/g, "'");
+const setMembers = (content: string, setName: string) => {
+  const lines = stepLines(content);
+  return [...lines.values()]
+    .filter(line => /^IFCPROPERTYSET(TEMPLATE)?\(/.test(line) && line.includes(`'${setName}'`))
+    .map(line => [...(/\(([#\d,]+)\)\)?$/.exec(line)?.[1] ?? '').matchAll(/#(\d+)/g)].map(m => lines.get(m[1]) ?? ''));
+};
+const uniqueNamesPerSet = (content: string) => {
+  for (const setName of ['OPS_CustomFields', 'OPS_ActivityCodes']) {
+    for (const members of setMembers(content, setName)) {
+      const names = members.map(memberName);
+      assert.equal(new Set(names).size, names.length, `${setName}: elke property en elk template in een set heeft een eigen naam: ${JSON.stringify(names)}`);
+      for (const name of names) assert.ok([...(name ?? '')].length <= 255, `${setName}: de naam ${name?.slice(0, 20)}… is langer dan 255 tekens`);
+    }
+  }
+};
+const appendLines = (content: string, lines: readonly string[]) => {
+  const max = Math.max(...[...content.matchAll(/^#(\d+)=/gm)].map(m => Number(m[1])));
+  const ids = lines.map((_, i) => max + 1 + i);
+  return { ids, content: withLines(content, lines.map((line, i) => `#${ids[i]}=${line};`)) };
+};
+const addToSet = (content: string, setLine: RegExp, id: number) => {
+  const out = content.replace(setLine, (line: string) => line.replace(/\)\);$/, `,#${id}));`));
+  assert.notEqual(out, content, 'het lid hangt aan de set');
+  return out;
+};
+const psetHolding = (content: string, property: string): RegExp => {
+  const lines = stepLines(content);
+  const prop = [...lines].find(([, line]) => line === property)?.[0];
+  assert.ok(prop, `het bestand heeft ${property}`);
+  const pset = [...lines].find(([, line]) => line.startsWith('IFCPROPERTYSET(') && new RegExp(`[(,]#${prop}[,)]`).test(line))?.[0];
+  assert.ok(pset, `een pset houdt ${property}`);
+  return new RegExp(`^#${pset}=IFCPROPERTYSET\\(.*;$`, 'm');
+};
+const withoutMember = (content: string, id: string) => content.replace(new RegExp(`^#${id}=.*\\n`, 'm'), '')
+  .replace(new RegExp(`([(,])#${id}([,)])`), (_, before: string, after: string) => (before === '(' ? before : after === ')' ? after : ','));
+const asMainWriter = (content: string) => {
+  const out = content.replace(/'Fase \(\d+\)'/g, "'Fase'");
+  const record = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('propertyNames',/m.exec(out);
+  return record ? withoutMember(out, record[1]) : out;
+};
+
+const SAME_NAME_CASES: { label: string; fields: [string, string | undefined][] }[] = [
+  { label: 'twee tekstvelden Fase met Eerste en Tweede', fields: [['Fase', 'Eerste'], ['Fase', 'Tweede']] },
+  { label: 'drie velden Fase en een veld dat letterlijk Fase (2) heet', fields: [['Fase', 'Een'], ['Fase (2)', 'Echt twee'], ['Fase', 'Drie'], ['Fase', 'Vier']] },
+  { label: 'twee velden Fase waarvan alleen het eerste een waarde heeft', fields: [['Fase', 'Alleen eerste'], ['Fase', undefined]] },
+];
+
+for (const { label, fields } of SAME_NAME_CASES) {
+  await check(`flags uit, gewone IFC-opslag: ${label} blijven na opslaan en heropenen op hun eigen veld`, async () => {
+    const opened = await open(VILLA, false);
+    const taskId = leafOf(opened.store);
+    addFields(opened.store, fields, taskId);
+    assert.equal(opened.store.getState().ifcSource ?? undefined, undefined);
+    const saved = writeIFC(cloneDomain(opened.snapshot(opened.store)));
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      assert.deepEqual(fieldsOf(back.store.getState(), taskId).slice(-fields.length), fieldValues(fields), `heropend met de flag ${flagName(flag)}`);
+      const again = writeIFC(cloneDomain(back.snapshot(back.store)));
+      assert.deepEqual(fieldsOf(readIFC(again), taskId).slice(-fields.length), fieldValues(fields), 'een tweede opslag houdt ze ook');
+    }
+    uniqueNamesPerSet(saved);
+  });
+
+  await check(`flags aan, bewaakte opslag met een gebouwmodel: ${label} blijven na opslaan, een wijziging en heropenen op hun eigen veld`, async () => {
+    reseed(804);
+    const opened = await openWithModel(MODEL);
+    assert.ok(opened.getState().ifcSource?.buildingModel, 'het bestand heeft een gebouwmodel en gaat door de merge');
+    const taskId = leafOf(opened);
+    addFields(opened, fields, taskId);
+    const first = await guarded(opened);
+    assert.deepEqual(fieldsOf(await readIfcBytes(encode(first)), taskId).slice(-fields.length), fieldValues(fields), 'na de eerste opslag');
+    uniqueNamesPerSet(first);
+    const store = await openWithModel(first);
+    const defs = store.getState().customFieldDefs.slice(-fields.length);
+    store.getState().setTaskCustomField(taskId, defs[0].id, 'Gewijzigd');
+    const changed: [string, string | undefined][] = fields.map(([name, value], i) => [name, i === 0 ? 'Gewijzigd' : value]);
+    const second = await guarded(store);
+    uniqueNamesPerSet(second);
+    assert.deepEqual(fieldsOf(await readIfcBytes(encode(second)), taskId).slice(-fields.length), fieldValues(changed), 'na een wijziging en een tweede opslag');
+  });
+}
+
+await check('flags aan, bewezen opslag: een hernoemde taak houdt Eerste en Tweede op hun eigen veld Fase', async () => {
+  reseed(804);
+  const fields: [string, string][] = [['Fase', 'Eerste'], ['Fase', 'Tweede']];
+  const store = await openWithModel(MODEL);
+  const taskId = leafOf(store);
+  addFields(store, fields, taskId);
+  const warmed = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
+  const { openingReceipt } = await readIfcBytesDetailed(warmed.bytes, {}, { withMergeIndex: true });
+  assert.ok(openingReceipt);
+  const base = await taskNameComparisonSource(warmed, openingReceipt);
+  assert.ok(base, 'de bewaakte opslag levert het bronbewijs');
+  store.getState().updateTask(taskId, { name: 'Hernoemd' });
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const edits: readonly IfcEdit[] = [{ kind: 'set', path: ['tasks', { id: taskId }, 'name'], value: 'Hernoemd' }];
+  assert.deepEqual(describeIfcEdits(base.source.opened, input), edits);
+  const candidate = writeTaskNameCandidate(base, edits, Date.now());
+  if (candidate.kind !== 'candidate') assert.fail(`geen bewezen kandidaat: ${candidate.reason}`);
+  const back = await readIfcBytes(candidate.bytes);
+  assert.equal(back.tasks.find(t => t.id === taskId)?.name, 'Hernoemd');
+  assert.deepEqual(fieldsOf(back, taskId).slice(-2), fieldValues(fields));
+});
+
+const mainWriterFile = (fields: FieldPairs, valueTask?: (index: number) => number) => {
+  const ops = readIFC(VILLA);
+  const leaves = ops.tasks.filter(t => t.childIds.length === 0);
+  const customFieldDefs = fields.map(([name], i) => ({ id: `cfd-oud-${i}`, name, type: 'text' as const }));
+  const valuesOf = (taskIndex: number) => Object.fromEntries(fields.flatMap(([, value], i) =>
+    (value === undefined || (valueTask?.(i) ?? 0) !== taskIndex ? [] : [[`cfd-oud-${i}`, value]])));
+  const tasks = ops.tasks.map(t => {
+    const at = leaves.findIndex(leaf => leaf.id === t.id);
+    return at < 0 ? t : { ...t, customFields: valuesOf(at) };
+  });
+  const content = writeIFC({ ...ops, customFieldDefs, tasks });
+  return { taskIds: leaves.map(t => t.id), content: asMainWriter(content) };
+};
+
+await check('een bestand van de writer van main met twee velden Fase en één waarde leest zoals main: de waarde op het laatste veld Fase', async () => {
+  const { taskIds: [taskId], content } = mainWriterFile([['Fase', 'Alleen eerste'], ['Fase', undefined]]);
+  assert.equal((content.match(/IFCSIMPLEPROPERTYTEMPLATE\([^;]*'Fase',/g) ?? []).length, 2, 'de writer van main schreef twee templates Fase');
+  for (const flag of FLAGS) {
+    const opened = await open(content, flag);
+    assert.deepEqual(fieldsOf(opened.store.getState(), taskId), fieldValues([['Fase', undefined], ['Fase', 'Alleen eerste']]), `flag ${flagName(flag)}`);
+  }
+});
+
+await check('een bestand van de writer van main met twee waarden onder dezelfde naam Fase leest zoals main: de laatste waarde op het laatste veld', async () => {
+  const { taskIds: [taskId], content } = mainWriterFile([['Fase', 'Eerste'], ['Fase', 'Tweede']]);
+  for (const flag of FLAGS) {
+    const opened = await open(content, flag);
+    assert.deepEqual(fieldsOf(opened.store.getState(), taskId), fieldValues([['Fase', undefined], ['Fase', 'Tweede']]), `flag ${flagName(flag)}`);
+  }
+});
+
+await check('bevinding 2 van ronde 1: een vreemde Fase (2) in een bestand van de writer van main met twee velden Fase blijft vreemd, met beide flags en na opslaan', async () => {
+  const legacy = mainWriterFile([['Fase', 'Alleen eerste'], ['Fase', undefined]]);
+  const pset = psetHolding(legacy.content, "IFCPROPERTYSINGLEVALUE('Fase',$,IFCTEXT('Alleen eerste'),$)");
+  const added = appendLines(legacy.content, ["IFCPROPERTYSINGLEVALUE('Fase (2)',$,IFCLABEL('Vreemd'),$)"]);
+  const content = addToSet(added.content, pset, added.ids[0]);
+  const expected = fieldValues([['Fase', undefined], ['Fase', 'Alleen eerste']]);
+  for (const flag of FLAGS) {
+    const opened = await open(content, flag);
+    assert.deepEqual(fieldsOf(opened.store.getState(), legacy.taskIds[0]), expected, `geopend met de flag ${flagName(flag)}`);
+    opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+    const saved = await saveAs(opened);
+    if (flag) assert.ok(saved.includes("IFCPROPERTYSINGLEVALUE('Fase (2)',$,IFCLABEL('Vreemd'),$)"), 'de bewaakte opslag houdt het vreemde lid');
+    for (const again of FLAGS) {
+      const back = await open(saved, again);
+      assert.deepEqual(fieldsOf(back.store.getState(), legacy.taskIds[0]), expected, `opgeslagen met de flag ${flagName(flag)}, heropend met de flag ${flagName(again)}`);
+    }
+  }
+  const index = scanForeignStep(encode(content));
+  const cls = classify(index);
+  const chunk = index.chunkOf(String(added.ids[0]));
+  assert.ok(cls.foreignMembers.includes(chunk), 'de classificatie ziet Fase (2) als vreemd lid');
+});
+
+const LEGACY_EDITS: { label: string; edit: (store: Opened['store'], taskId: string) => void; expect: (taskId: string, other: string) => Record<string, FieldValues> }[] = [
+  {
+    label: 'een andere wijziging (de omschrijving van het project)',
+    edit: store => store.getState().setProject({ description: 'Nieuwe omschrijving' }),
+    expect: (a, b) => ({ [a]: fieldValues([['Fase', undefined], ['Fase', 'Tweede']]), [b]: fieldValues([['Fase', undefined], ['Fase', 'Op B']]) }),
+  },
+  {
+    label: 'een nieuwe waarde in het eerste veld Fase',
+    edit: (store, a) => store.getState().setTaskCustomField(a, store.getState().customFieldDefs[0].id, 'Nieuw'),
+    expect: (a, b) => ({ [a]: fieldValues([['Fase', 'Nieuw'], ['Fase', 'Tweede']]), [b]: fieldValues([['Fase', undefined], ['Fase', 'Op B']]) }),
+  },
+];
+for (const { label, edit, expect } of LEGACY_EDITS) {
+  await check(`een bestand met gebouwmodel uit de merge van main met twee velden Fase, flags aan: ${label} slaat op, en heropenen leest zoals main`, async () => {
+    reseed(804);
+    const store = await openWithModel(MODEL);
+    const leaves = store.getState().tasks.filter(t => t.childIds.length === 0).map(t => t.id);
+    const [a, b] = leaves;
+    const [, second] = addFields(store, [['Fase', 'Eerste'], ['Fase', 'Tweede']], a);
+    store.getState().setTaskCustomField(b, second, 'Op B');
+    const content = asMainWriter(await guarded(store));
+    assert.equal((content.match(/IFCSIMPLEPROPERTYTEMPLATE\([^;]*'Fase',/g) ?? []).length, 2, 'de merge van main schreef twee templates Fase');
+    const opened = await open(content, true);
+    assert.deepEqual(fieldsOf(opened.store.getState(), a), fieldValues([['Fase', undefined], ['Fase', 'Tweede']]), 'geopend zoals main');
+    edit(opened.store, a);
+    const saved = await saveAs(opened);
+    uniqueNamesPerSet(saved);
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      for (const [taskId, values] of Object.entries(expect(a, b))) {
+        assert.deepEqual(fieldsOf(back.store.getState(), taskId), values, `heropend met de flag ${flagName(flag)}: taak ${taskId}`);
+      }
+    }
+  });
+}
+
+const injectIntoTaskSet = async (lines: readonly string[]) => {
+  reseed(804);
+  const opened = await openWithModel(MODEL);
+  const taskId = leafOf(opened);
+  addFields(opened, [['Meetveld', 'm']], taskId);
+  const first = await guarded(opened);
+  const added = appendLines(first, lines);
+  const pset = psetHolding(added.content, "IFCPROPERTYSINGLEVALUE('Meetveld',$,IFCTEXT('m'),$)");
+  return { taskId, ids: added.ids, content: added.ids.reduce((content, id) => addToSet(content, pset, id), added.content) };
+};
+
+await check('bevinding 1 van ronde 1: de Description van een bestaande waarde blijft bij haar veld als een tweede veld Fase haar naam overneemt', async () => {
+  reseed(804);
+  const opened = await openWithModel(MODEL);
+  const taskId = leafOf(opened);
+  addFields(opened, [['Fase', 'Eerste']], taskId);
+  const first = await guarded(opened);
+  const withDescription = swap(first, "IFCPROPERTYSINGLEVALUE('Fase',$,IFCTEXT('Eerste'),$)", "IFCPROPERTYSINGLEVALUE('Fase','Uit de bron',IFCTEXT('Eerste'),$)");
+  const store = await openWithModel(withDescription);
+  addFields(store, [['Fase', 'Tweede']], taskId);
+  const out = await guarded(store);
+  uniqueNamesPerSet(out);
+  assert.match(out, /IFCPROPERTYSINGLEVALUE\('[^']*','Uit de bron',IFCTEXT\('Eerste'\),\$\)/, 'de Description staat bij de waarde Eerste');
+  assert.match(out, /IFCPROPERTYSINGLEVALUE\('Fase',\$,IFCTEXT\('Tweede'\),\$\)/, 'de nieuwe waarde Tweede heeft geen Description');
+  assert.deepEqual(fieldsOf(await readIfcBytes(encode(out)), taskId).slice(-2), fieldValues([['Fase', 'Eerste'], ['Fase', 'Tweede']]));
+});
+
+await check('bevinding 3 van ronde 1: een vreemde enumeratie Fase (2) in OPS_CustomFields geeft geen dubbele naam naast twee velden Fase', async () => {
+  const { taskId, ids, content } = await injectIntoTaskSet(["IFCPROPERTYENUMERATEDVALUE('Fase (2)',$,(IFCLABEL('x')),$)"]);
+  const store = await openWithModel(content);
+  addFields(store, [['Fase', 'Eerste'], ['Fase', 'Tweede']], taskId);
+  const out = await guarded(store);
+  uniqueNamesPerSet(out);
+  assert.match(out, new RegExp(`^#${ids[0]}=IFCPROPERTYENUMERATEDVALUE\\('Fase \\(2\\)',\\$,\\(IFCLABEL\\('x'\\)\\),\\$\\);$`, 'm'), 'het vreemde lid blijft');
+  assert.deepEqual(fieldsOf(await readIfcBytes(encode(out)), taskId).slice(-2), fieldValues([['Fase', 'Eerste'], ['Fase', 'Tweede']]));
+});
+
+await check('bevinding 4 van ronde 1: een vreemde Fase (2) blijft staan als het eerste van twee velden Fase bij die taak leeg is, en de opslag slaagt', async () => {
+  const { taskId, ids, content } = await injectIntoTaskSet(["IFCPROPERTYSINGLEVALUE('Fase (2)',$,IFCLABEL('Vreemd'),$)"]);
+  const store = await openWithModel(content);
+  addFields(store, [['Fase', undefined], ['Fase', 'Tweede']], taskId);
+  const out = await guarded(store);
+  uniqueNamesPerSet(out);
+  assert.match(out, new RegExp(`^#${ids[0]}=IFCPROPERTYSINGLEVALUE\\('Fase \\(2\\)',\\$,IFCLABEL\\('Vreemd'\\),\\$\\);$`, 'm'), 'het vreemde lid blijft');
+  assert.deepEqual(fieldsOf(await readIfcBytes(encode(out)), taskId).slice(-2), fieldValues([['Fase', undefined], ['Fase', 'Tweede']]));
+});
+
+await check('bevinding 4 van ronde 1: een vreemd lid met de naam van een nieuw veld blijft bij een taak die dat veld niet schrijft, en wordt daar geen waarde van het veld', async () => {
+  reseed(804);
+  const opened = await openWithModel(MODEL);
+  const leaves = opened.getState().tasks.filter(t => t.childIds.length === 0);
+  addFields(opened, [['Meetveld', 'm']], leaves[0].id);
+  opened.getState().setTaskCustomField(leaves[1].id, opened.getState().customFieldDefs.at(-1)!.id, 'n');
+  const first = await guarded(opened);
+  const added = appendLines(first, ["IFCPROPERTYSINGLEVALUE('Zone',$,IFCLABEL('A'),$)", "IFCPROPERTYSINGLEVALUE('Zone',$,IFCLABEL('B'),$)"]);
+  let content = addToSet(added.content, psetHolding(added.content, "IFCPROPERTYSINGLEVALUE('Meetveld',$,IFCTEXT('m'),$)"), added.ids[0]);
+  content = addToSet(content, psetHolding(content, "IFCPROPERTYSINGLEVALUE('Meetveld',$,IFCTEXT('n'),$)"), added.ids[1]);
+  const store = await openWithModel(content);
+  const [zone] = addFields(store, [['Zone', 'Nieuw']], leaves[0].id);
+  const out = await guarded(store);
+  uniqueNamesPerSet(out);
+  assert.ok(out.includes("IFCLABEL('B')"), 'het vreemde lid bij de taak zonder het veld blijft');
+  const back = await readIfcBytes(encode(out));
+  assert.equal(back.tasks.find(t => t.id === leaves[0].id)?.customFields?.[zone], 'Nieuw');
+  assert.equal(back.tasks.find(t => t.id === leaves[1].id)?.customFields?.[zone], undefined, 'het vreemde lid bij de andere taak wordt geen waarde van het veld');
+});
+
+const withForeignTemplate = (content: string, name: string) => {
+  const added = appendLines(content, [`IFCSIMPLEPROPERTYTEMPLATE('0vreemdVeld00000000000',#6,'${name}',$,.P_SINGLEVALUE.,'IfcLabel',$,$,$,$,$,$)`]);
+  return { id: added.ids[0], content: addToSet(added.content, /^#\d+=IFCPROPERTYSETTEMPLATE\([^;]*'OPS_CustomFields'.*;$/m, added.ids[0]) };
+};
+
+await check('flags aan, bewaakte opslag: een vreemd sjabloon Fase (2) in OPS_CustomFields blijft naast twee velden Fase, die elk hun waarde houden', async () => {
+  reseed(804);
+  const opened = await openWithModel(MODEL);
+  addFields(opened, [['Meetveld', 'm']]);
+  const { id, content } = withForeignTemplate(await guarded(opened), 'Fase (2)');
+  const store = await openWithModel(content);
+  const taskId = leafOf(store);
+  addFields(store, [['Fase', 'Eerste'], ['Fase', 'Tweede']], taskId);
+  const out = await guarded(store);
+  assert.ok(new RegExp(`^#${id}=IFCSIMPLEPROPERTYTEMPLATE\\('0vreemdVeld00000000000'`, 'm').test(out), 'het vreemde sjabloon blijft');
+  uniqueNamesPerSet(out);
+  assert.deepEqual(fieldsOf(await readIfcBytes(encode(out)), taskId).slice(-2), fieldValues([['Fase', 'Eerste'], ['Fase', 'Tweede']]));
+});
+
+for (const [omschrijving, fields] of [
+  ['bevinding 5 van ronde 1: twee velden Fase naast een vreemd sjabloon Fase (2) en een codetype Fase (2)', [['Fase', 'Eerste'], ['Fase', 'Tweede']]],
+  ['een veld Zone dat een vreemd sjabloon Zone overneemt naast een codetype Zone', [['Zone', 'Z']]],
+] as const) {
+  await check(`${omschrijving}: de opslag slaagt`, async () => {
+    reseed(804);
+    const opened = await openWithModel(MODEL);
+    addFields(opened, [['Meetveld', 'm']]);
+    const codeName = fields[0][0] === 'Zone' ? 'Zone' : 'Fase (2)';
+    const typeId = opened.getState().addActivityCodeType(codeName);
+    opened.getState().addActivityCodeValue(typeId, { code: 'K1', description: '', color: '#ff0000' });
+    const { content } = withForeignTemplate(await guarded(opened), codeName);
+    const store = await openWithModel(content);
+    const taskId = leafOf(store);
+    addFields(store, fields, taskId);
+    const out = await guarded(store);
+    uniqueNamesPerSet(out);
+    assert.deepEqual(fieldsOf(await readIfcBytes(encode(out)), taskId).slice(-fields.length), fieldValues(fields));
+  });
+}
+
+await check('bevinding 6 van ronde 1: twee velden met een naam van 252 tekens krijgen een geschreven naam van hoogstens 255 tekens, en het label blijft heel', async () => {
+  const long = 'L'.repeat(252);
+  const edge = 'L'.repeat(251) + ' (2)';
+  for (const fields of [[[long, 'a'], [long, 'b']], [[long + 'XYZ', 'a'], [long + 'XYZ', 'b'], [edge, 'c']]] as FieldPairs[]) {
+    const opened = await open(VILLA, false);
+    const taskId = leafOf(opened.store);
+    addFields(opened.store, fields, taskId);
+    const saved = writeIFC(cloneDomain(opened.snapshot(opened.store)));
+    uniqueNamesPerSet(saved);
+    for (const flag of FLAGS) {
+      const back = await open(saved, flag);
+      assert.deepEqual(fieldsOf(back.store.getState(), taskId).slice(-fields.length), fieldValues(fields), `heropend met de flag ${flagName(flag)}`);
+    }
+    reseed(804);
+    const model = await openWithModel(MODEL);
+    const modelTask = leafOf(model);
+    addFields(model, fields, modelTask);
+    const out = await guarded(model);
+    uniqueNamesPerSet(out);
+    assert.deepEqual(fieldsOf(await readIfcBytes(encode(out)), modelTask).slice(-fields.length), fieldValues(fields), 'bewaakte opslag');
+  }
+});
+
+await check('bevinding 7 van ronde 1: velden met verschillende namen schrijven precies de bytes van de writer van main', async () => {
+  reseed(804);
+  const ops = readIFC(VILLA);
+  const task = ops.tasks.find(t => t.childIds.length === 0)!;
+  const customFieldDefs = [{ id: 'a', name: 'Fase', type: 'text' as const }, { id: 'b', name: 'Fase (2)', type: 'text' as const }];
+  const content = writeIFC({ ...ops, customFieldDefs, tasks: ops.tasks.map(t => (t.id === task.id ? { ...t, customFields: { a: 'x', b: 'y' } } : t)) });
+  const main = JSON.parse(readFileSync(join(root, 'tests/planning/fixtures/eigen-velden-main-writer.json'), 'utf8')) as { sha256: string; lengte: number };
+  assert.deepEqual({ sha256: createHash('sha256').update(content).digest('hex'), lengte: content.length }, { sha256: main.sha256, lengte: main.lengte });
+});
 
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 if (failed > 0) process.exit(1);
