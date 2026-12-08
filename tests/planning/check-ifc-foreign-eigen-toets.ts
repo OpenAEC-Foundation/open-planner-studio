@@ -56,6 +56,7 @@ import {
   withPropertyDescription, withPsetDescription, withWall, type Outcome, type S,
 } from './ifcEigenKern';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 async function main(): Promise<void> {
   type Expect = 'schrijft' | 'weigert';
@@ -934,22 +935,32 @@ async function main(): Promise<void> {
     assert(n === 1, `pset ${pset} niet gevonden`);
     return bytesOf(withLines(text, ["#95000=IFCPROPERTYSINGLEVALUE('VendorNote',$,IFCTEXT('van een ander programma'),$);"]));
   }
-  // Het vreemde lid niet achteraan: de merge hangt het achteraan (`mergeWriter.ts`, stap 6), dus de pset leest anders dan
-  // de bron. Dit legt vast wat er gebeurt.
   {
     const cases: [string, Uint8Array, string, Edit, Expect][] = [
-      ['OPS_Baselines', withForeignMemberInMiddle(eigen, PSET.Baselines), PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), 'weigert'],
+      ['OPS_Baselines', withForeignMemberInMiddle(eigen, PSET.Baselines), PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), 'schrijft'],
       ['OPS_TaskTypes', withForeignMemberInMiddle(seq, PSET.TaskTypes), PSET.TaskTypes, se(s => {
         const t = s.tasks.find((t: any) => t.customTaskTypeId === 'type-7c'); s.updateTask(t.id, { taskType: 'CONSTRUCTION', customTaskTypeId: undefined });
-      }), 'weigert'],
-      ['OPS_StructureMeta', withForeignMemberInMiddle(cat, PSET.StructureMeta), PSET.StructureMeta, se(s => { for (const c of [...s.activityCodeTypes]) s.removeActivityCodeType(c.id); }), 'weigert'],
+      }), 'schrijft'],
+      ['OPS_StructureMeta', withForeignMemberInMiddle(cat, PSET.StructureMeta), PSET.StructureMeta, se(s => { for (const c of [...s.activityCodeTypes]) s.removeActivityCodeType(c.id); }), 'schrijft'],
     ];
     for (const [name, bytes, pset, lastGone, expect] of cases) {
       await sameWithoutEdit(`vreemd lid in het midden van ${name}`, bytes);
-      for (const [what, edit, want] of [['projectbeschrijving', beschrijving, 'weigert'], ['het laatste eigen lid weg', lastGone, expect]] as const) {
+      const members = (all: string) => { const line = all.split('\n').find(l => l.includes(`'${pset}',$,(`)); return line?.slice(line.indexOf(`'${pset}'`)); };
+      const sourceMembers = members(latin1(bytes));
+      for (const [what, edit, want] of [['projectbeschrijving', beschrijving, 'schrijft'], ['het laatste eigen lid weg', lastGone, expect]] as const) {
         const { o } = await one(`vreemd lid in het midden van ${name}: ${what}`, bytes, edit, want);
         if (o.ok) ok(`vreemd lid in het midden van ${name}: ${what}: het vreemde lid blijft staan`, foreignMemberKept(latin1(o.bytes), pset));
-        else console.log(`MIDDEN ${name}: ${what}: ${o.kinds.join(',')}: ${o.detail.slice(0, 200)}`);
+        if (o.ok && what === 'projectbeschrijving') {
+          ok(`vreemd lid in het midden van ${name}: projectbeschrijving: de leden van de pset bytegelijk, het lid op zijn plek`,
+            sourceMembers?.includes('#95000') === true && members(latin1(o.bytes)) === sourceMembers);
+        }
+        if (o.ok) {
+          const off = async (b: Uint8Array) => openInStore(b, 'bron.ifc', { ifcForeignContent: false })
+            .then(() => 'geopend', (e: unknown) => String((e as { reason?: unknown }).reason ?? e));
+          const [bron, uit] = [await off(bytes), await off(o.bytes)];
+          ok(`vreemd lid in het midden van ${name}: ${what}: met de flag uit weigert openen zoals bij de bron`,
+            bron === 'building-model' && uit === bron, `bron: ${bron}, uitvoer: ${uit}`);
+        }
       }
     }
   }
