@@ -275,7 +275,7 @@ function fieldIdentities(index: StepIndex, cls: Classification): FieldIdentities
   const defOf = new Map<number, string>(), shadowed = new Set<number>();
   const found = { defOf, shadowed };
   fieldIdentityCache.set(index, found);
-  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index);
+  const { fieldDefs, fieldsFromTemplates, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
   if (fieldsFromTemplates || fieldDefs.length === 0) return found;
   const written = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs);
   const idsOf = new Map<string, string[]>();
