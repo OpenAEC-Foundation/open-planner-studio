@@ -338,10 +338,41 @@ export interface StructureDefinitions {
   readonly writtenNames: WrittenNamesRecord | undefined;
 }
 
-export function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
-  const { codeTypes, fieldDefs, writtenNames } = structureDefinitions(index, registerPsets);
+export function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): {
+  codes: Map<string, Set<string>>; fields: Set<string>; legacyShared: ReadonlySet<string>;
+} {
+  const definitions = structureDefinitions(index, registerPsets);
+  const { codeTypes, fieldDefs, writtenNames } = definitions;
   const fields = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs).filter((name): name is string => name !== undefined);
-  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fields) };
+  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fields), legacyShared: legacySharedFieldNames(definitions) };
+}
+
+export function legacySharedFieldNames({ fieldDefs, fieldsFromTemplates, writtenNames }: StructureDefinitions): ReadonlySet<string> {
+  const shared = new Set<string>();
+  if (fieldsFromTemplates || writtenNames !== undefined) return shared;
+  const seen = new Set<string>();
+  for (const def of fieldDefs) {
+    if (typeof def.id !== 'string') continue;
+    if (seen.has(def.name)) shared.add(def.name);
+    seen.add(def.name);
+  }
+  return shared;
+}
+
+export function shadowedFieldProperty(index: StepIndex, pset: number, prop: number, legacyShared: ReadonlySet<string>): boolean {
+  const name = index.name(prop) ?? '';
+  if (!legacyShared.has(name)) return false;
+  const members = index.refsAt(pset, 4);
+  const at = members.lastIndexOf(prop);
+  return members.slice(at + 1).some(m => m >= 0 && index.type(m) === 'IFCPROPERTYSINGLEVALUE' && (index.name(m) ?? '') === name);
+}
+
+export function carriesMoreThanValue(index: StepIndex, prop: number): boolean {
+  const args = index.argTokens(prop) ?? [];
+  if ((args[1]?.trim() ?? '$') !== '$' || (args[3]?.trim() ?? '$') !== '$') return true;
+  const referrers = new Set<number>();
+  for (let k = index.inStart(prop); k < index.inEnd(prop); k++) if (index.inSource(k) >= 0) referrers.add(index.inSource(k));
+  return referrers.size > 1;
 }
 
 export function structureDefinitions(index: StepIndex, registerPsets: ReadonlyMap<string, number>): StructureDefinitions {
@@ -478,7 +509,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   }
 
   // ── Stap 3: Own ──
-  const ownProperty = (psetName: string, prop: number): boolean => {
+  const ownProperty = (psetName: string, prop: number, pset: number): boolean => {
     const t = index.type(prop);
     const name = index.name(prop) ?? '';
     if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
@@ -490,7 +521,10 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       const codes = structure.codes.get(name);
       return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
     }
-    if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
+    if (psetName === PSET.CustomFields) {
+      return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name)
+        && !(shadowedFieldProperty(index, pset, prop, structure.legacyShared) && carriesMoreThanValue(index, prop));
+    }
     if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
     if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
     return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
@@ -534,7 +568,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       const target = index.outTarget(k);
       if (target < 0) continue;
       if (memberArg >= 0 && index.outArg(k) === memberArg) {
-        const own = memberArg === 4 ? ownProperty(setName, target) : ownTemplateProperty(setName, target);
+        const own = memberArg === 4 ? ownProperty(setName, target, x) : ownTemplateProperty(setName, target);
         if (!own) { memberFlag[target] = 1; continue; }
       }
       stack.push(target);
