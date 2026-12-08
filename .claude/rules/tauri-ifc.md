@@ -236,6 +236,30 @@ Besluiten van het register en de descriptors per taak: `docs/adr/0420-ifc-eigen-
 `0421-ifc-eigen-taakpset-alleen-als-hij-iets-zegt.md`, `0422-ifc-eigen-taakpset-lezen.md` en
 `0423-ifc-waarden-in-een-eigen-property.md`.
 
+Elke registerpset heeft één soort eigenaar (`PSET_OWNER_KIND` in `ifcPsets.ts`: project, live-schema, kalender,
+resource of taak), de soort waar de writer hem met een eigen relatie op zet. De indeling (`classify.ts`) noemt een
+`IfcRelDefinesByProperties` alleen R met precies één related van die soort; een registerpset aan een ander object is
+vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Eén keuze per eigenaar en naam geldt in
+lezer, indeling, vastzetten, id-plan, writer en uitvoercontrole (ontwerp §4.2, *Eén keuze per eigenaar en naam*). Voor
+project en live-schema kiest `readRegisterPset` per naam de eerste pset in bestandsvolgorde die aan het eerste
+`IfcProject` of het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
+(`registerPsets`) en de lezer (`registerPsetsRead`, ook voor `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`)
+gebruiken die ene functie, de lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit
+leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n` in de
+STEP-tokens, commentaar telt als witruimte: `StepIndex.lastArgIsPlainRef`) met precies de eigenaar als related
+(`ownedRelation` in `classify.ts`, ook voor de merge); elke andere is vreemd. Wijst een ander stuk dan die
+relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: P, de merge houdt `#id` en GlobalId
+(`registerPsetKeys` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`), vreemde leden gaan mee op de vaste pset zelf,
+en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
+(c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
+(`adoptedRelations`, merge en controle (c), alleen de eerste volgens `ownedRelation`; (c) toetst haar naam en omschrijving
+tegen de bron). Een vaste pset die de writer niet meer schrijft, verliest zijn eigenaar uit elke vreemde directe relatie
+(een relatie die dan leeg is vervalt) en gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft
+(`releasedPinnedSets` en `pinnedPsetOwner` in `mergeValidation.ts`); anders gaat hij met de wissing weg. De GlobalIds van
+vreemde registerpsets zijn voor nieuwe psets gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
+(de gevallen van #1641 ronde 1 en 2 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
+`check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
+
 ### Losse services direct in `src/services/`
 
 Besluiten: `docs/adr/0760-fetch-met-een-tijdslimiet.md` (`fetchWithTimeout.ts`),
@@ -414,7 +438,10 @@ de gebruiker gaf is een gewone bewerking. De tabbladen die de scan dragen worden
 dus in de volgorde waarin ze ontstonden, los van welk tabblad actief is: zo krijgen de kopieën hun variantnummers zoals
 dezelfde kopieën na de scan. De route maakt vóór de eerste lezing één tijdstempel en geeft die als terugval
 (`projectTimestampFallback`) aan elke lezing van dat bestand, de eerste en de gefilterde, zodat een tijd uit een record dat
-de scan weglaat niet in de gefilterde lezing belandt. Kreeg het document sinds openen
+de scan weglaat niet in de gefilterde lezing belandt. Beide lezingen kiezen een registerpset met dezelfde eigenaarregel
+(`registerPsetsRead`), dus een losse of anders gerelateerde registerpset maakt de lezingen niet verschillend; de proeven
+van het omzetten hieronder geven de gefilterde lezing daarom met `filteredReadOf` (`check-ifc-scan-na-openen.ts`) een
+ander rekenprofiel of tijdmodel. Kreeg het document sinds openen
 niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
 lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
 van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
@@ -937,7 +964,8 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
 de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
-`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
+`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit, en op de bytes-route
+alleen de eerste zo'n set (`readRegisterPset`, zie *Het register van de eigen psets*). Op de bytes-route winnen
 `Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge
 (`projectSettingsChoice`): de merge-writer schrijft naast `Author`/`Organization` altijd `ProjectDataInSettings` =
 `IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder
