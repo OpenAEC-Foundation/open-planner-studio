@@ -123,7 +123,7 @@ import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
 import { foreignSourceTextCoding } from '../stepTextCoding';
 import { planningRepairChoices } from './planningRepairChoices';
-import { workingExceptionIdListMatches } from '../workingExceptionIds';
+import { workingExceptionIdListMatches, type StepLookup } from '../workingExceptionIds';
 
 export function stepIdsInWriterText(line: OutLine): number[] | undefined {
   if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
@@ -1135,17 +1135,15 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     if (!xs || !ys) return same(s, a, b, false);
     const exceptions = calendarExceptionsOf(index, s);
     if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
-    return workingExceptionIdListMatches(xs.map(String), ys, exceptions.map(c => index.id(c)), id => {
-      const c = index.chunkOf(id);
-      return c >= 0 && index.isEntity(c) ? { type: index.type(c), args: index.argTokens(c) ?? [] } : undefined;
-    }, id => allowed(index.chunkOf(id)));
+    return workingExceptionIdListMatches(xs.map(String), ys, exceptions.map(c => index.id(c)), indexLookup(index), id => allowed(index.chunkOf(id)));
   };
 
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string): boolean => {
-    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     let j = 0;
@@ -1155,7 +1153,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       hit.add(j);
       j++;
     }
-    if (xs.length === 0) return a === b;
+    if (all.length === 0) return a === b;
     if (ys.length === xs.length) return true;
     if (!hasOwnOrigin(index, s)) return false;
     const names = new Set(xs.map(x => index.name(index.chunkOf(x.trim().slice(1))) ?? ''));
@@ -1276,7 +1274,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u]) continue;
+    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
@@ -2774,6 +2772,29 @@ function psetOwners(input: LossCheckInput, s: number): string[] {
     for (const owner of index.refsAt(from, 4)) if (owner >= 0) keys.push(objectKey(input, owner) ?? 'project');
   }
   return keys;
+}
+
+function indexLookup(index: StepIndex): StepLookup {
+  return id => {
+    const c = index.chunkOf(id);
+    return c >= 0 && index.isEntity(c) ? { type: index.type(c), args: index.argTokens(c) ?? [] } : undefined;
+  };
+}
+
+function emptiedWorkingExceptionIds(index: StepIndex, prop: number): boolean {
+  if (prop < 0 || index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.Calendar.WorkingExceptionIds) return false;
+  const ids = textIdList(index.argTokens(prop)?.[2] ?? '', stepText);
+  const exceptions = calendarExceptionsOf(index, prop);
+  return !!ids && !!exceptions
+    && workingExceptionIdListMatches(ids.map(String), [], exceptions.map(c => index.id(c)), indexLookup(index), () => []);
+}
+
+function emptiedCalendarMember(index: StepIndex, chunk: number): boolean {
+  if (emptiedWorkingExceptionIds(index, chunk)) return true;
+  const set = index.type(chunk) === 'IFCRELDEFINESBYPROPERTIES' ? index.refAt(chunk, 5) : chunk;
+  if (set < 0 || index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== PSET.Calendar) return false;
+  const members = index.refsAt(set, 4);
+  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c));
 }
 
 function calendarExceptionsOf(index: StepIndex, s: number): number[] | undefined {

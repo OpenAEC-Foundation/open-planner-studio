@@ -260,6 +260,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcUnreadableJson'
   | 'notifications.ifcTextReadings'
   | 'notifications.ifcWorkingExceptionsRepaired'
+  | 'notifications.ifcWorkingExceptionsRepairedNone'
   | 'notifications.ifcTextReadingLine'
   | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'

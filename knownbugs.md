@@ -8079,3 +8079,10 @@ en noem het in je rapport of PR-tekst.
       draagt `WorkingExceptionKeysV1`, en de lezer neemt via die sleutels alleen een uitzondering met een dagelijks patroon
       als werkend (`buildCalendarFromEntity`), dus herlezen maakt er een feestdag van. De oude writer schreef zo'n patroon
       niet. Gezien bij fixronde 2 van #1640 (finding 3), nagespeeld op main `a8d79f176`; de oorzaak uit de code gelezen. — B
+2930. **Een feestdag met een herhalingspatroon weigert de bewaakte opslag.** Een feestdag (een `IfcWorkTime` in de
+      uitzonderingen die niet als werkend leest) met een herhalingspatroon dat de planning niet draagt, zoals in
+      `check-ifc-legacy-arity.ts` 8o `#265` met `.WEEKLY.` en een periodelijst naar een `IfcWorkTime`: opslaan met de vlag
+      aan na een projectbeschrijving weigert met `niet-gedragen` op `IFCWORKTIME #265, argument 3: #9001 → $`. De writer
+      schrijft een feestdag zonder patroon, en de merge zet het patroon van de bron niet terug omdat het geen tegenhanger in
+      de uitvoer heeft. Met de vlag uit schrijft de gewone opslag de feestdag zonder patroon. Gezien bij fixronde 3 van
+      #1640 (finding 2); een gebouwd bestand. — B

@@ -171,7 +171,8 @@ De samenvatting (`formatVersion: 1`) bevat alleen gewone JSON-waarden:
   kalenders met de herstelregel van de app (`docs/ifc-round-trip.md`), ook als het herstel alleen een ongeldig nummer
   wegliet. `ids` zijn de id's van de herstelde kalenders, `detail` noemt elke uitzondering die daar werkt, met haar
   kalender, als
-  `Inhaalzaterdag (Construction calendar NL)`, gescheiden door `; `. De app meldt hetzelfde bij het openen. Nieuwe code
+  `Inhaalzaterdag (Construction calendar NL)`, gescheiden door `; `; een herstelde kalender waar geen uitzondering
+  meer werkt, staat er als `(Construction calendar NL)`. De app meldt hetzelfde bij het openen. Nieuwe code
   sinds #1640;
 - `foreignContent`: wat het document naast de planning bewaart en ongewijzigd terugschrijft (een gebouwmodel, gegevens
   van andere programma's), als `{ format: 'ifc', schema, objectCount }`: `schema` is de schemanaam uit de kop

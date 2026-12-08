@@ -150,7 +150,8 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   const repairs = parsed.ifcWorkingExceptionRepairs ?? [];
   if (repairs.length > 0) {
     importWarnings.push({ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: repairs.map(entry => entry.calendarId),
-      detail: repairs.flatMap(entry => entry.exceptions.map(name => `${name} (${entry.calendar})`)).join('; ') });
+      detail: repairs.flatMap(entry => entry.exceptions.length === 0 ? [`(${entry.calendar})`]
+        : entry.exceptions.map(name => `${name} (${entry.calendar})`)).join('; ') });
   }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });

@@ -1,6 +1,6 @@
 import { errorText } from '@/utils/errors';
 import { isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
-import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
+import { isStepNameChar, isStepSpaceChar, parseStepRef as parseRef, parseStepRefs as parseRefs, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
@@ -89,7 +89,11 @@ import { seedScalarBands } from '@/utils/effectiveWorkTime';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { repairedWorkingExceptionRefs, workingExceptionIdsNeedRepair } from './workingExceptionIds';
 import {
-  canonicalizeBands, clockToMinutes, firstBlockedDay, getCalendarBands, hasNonAnchorTime,
+  DAILY_WORK_RECURRENCE, ifcDateToken as optDate, parseIntList, periodMinutes, recurrencePeriods, regularWorkRecurrence,
+  workTimeDateRange,
+} from './workTimeRead';
+import {
+  canonicalizeBands, firstBlockedDay, getCalendarBands, hasNonAnchorTime,
   isoDurationToMinutes, isSubDayMinutes, promoteHourCalendar, promoteHourCalendars,
   registerCalendarBands, workDayFromBlocks,
 } from '@/services/subdayIo';
@@ -1412,22 +1416,6 @@ export function indexedIfcSlotText(token: string | undefined): string {
   return ifcSlotText(token?.includes('\\') ? decodeQuotedSegments(token) : token);
 }
 
-function parseRef(s: string): string | null {
-  const trimmed = s.trim();
-  return /^#\w+$/.test(trimmed) ? trimmed.slice(1) : null;
-}
-
-function parseRefs(s: string): string[] {
-  const refs: string[] = [];
-  let at = s.indexOf('#');
-  while (at >= 0) {
-    let end = at + 1;
-    while (isStepNameChar(s.charCodeAt(end))) end++;
-    if (end > at + 1) refs.push(s.slice(at + 1, end));
-    at = s.indexOf('#', end);
-  }
-  return refs;
-}
 
 function parseDateFromIFC(s: string): string {
   if (!s || s === '$') return localTodayIso();
@@ -1899,13 +1887,6 @@ function readTaskTypeDefinitions(
   } catch { return []; }
 }
 
-function workTimeDateRange(wt: StepEntity): { startDate: string; endDate: string } | null {
-  const start = optDate(wt.args[4]);
-  const end = optDate(wt.args[5]);
-  if (!start && !end) return null;
-  return { startDate: start ?? end!, endDate: end ?? start! };
-}
-
 function fillEmptyComputedDateSlots(
   tasks: Task[],
   taskTimeEntities: Map<string, StepEntity>,
@@ -1921,9 +1902,6 @@ function fillEmptyComputedDateSlots(
   }
 }
 
-function optDate(s: string | undefined): string | undefined {
-  return s && s !== '$' ? parseDateFromIFC(s) : undefined;
-}
 function taskTimeReadHelpers(hoursPerDay: number): TaskTimeReadHelpers {
   return {
     parseDate: (arg) => parseDateFromIFC(arg || ''),
@@ -2578,12 +2556,6 @@ function extractCrewNesting(
   }
 }
 
-function parseIntList(s: string): number[] {
-  const inner = (s || '').trim().replace(/^\(|\)$/g, '');
-  if (!inner) return [];
-  return inner.split(',').map(x => parseInt(x.trim(), 10)).filter(Number.isFinite);
-}
-
 interface PropertySetRelation {
   pset: StepEntity;
   name: string;
@@ -2923,18 +2895,6 @@ function unionPeriods(list: ReadonlyArray<{ start: number; end: number }>): { st
 const LEGACY_WORK_WEEK_LABEL = 'Standard work week (for older Open Planner Studio versions)';
 const LEGACY_WORK_WEEK_DATE_TOKEN = "'1900-01-01'";
 const UNIT_RECURRENCE_INTERVAL_TOKEN = '1';
-const DAILY_WORK_RECURRENCE = 'DAILY';
-
-function regularWorkRecurrence(rec: StepEntity): { recurrence: 'DAILY' | 'WEEKLY'; weekdays?: number[] } | null {
-  const recurrence = rec.args[0]?.toUpperCase();
-  const isSet = (i: number) => !!rec.args[i] && rec.args[i] !== '$';
-  if ([1, 3, 4, 6].some(isSet) || (isSet(5) && Number(rec.args[5]) !== 1)) return null;
-  if (recurrence === '.DAILY.' && !isSet(2)) return { recurrence: DAILY_WORK_RECURRENCE };
-  if (recurrence !== '.WEEKLY.') return null;
-  const weekdays = parseIntList(rec.args[2] ?? '');
-  if (weekdays.length === 0 || weekdays.some(day => day < 1 || day > 7)) return null;
-  return { recurrence: 'WEEKLY', weekdays: [...new Set(weekdays)].sort((a, b) => a - b) };
-}
 
 function isLegacyFallbackWeek(wt: StepEntity, weeks: readonly StepEntity[], entityMap: Map<string, StepEntity>): boolean {
   if (weeks.length < 2 || ifcSlotText(wt.args[0]) !== LEGACY_WORK_WEEK_LABEL || wt.args[1] !== '.PREDICTED.' || wt.args[2] !== '$'
@@ -3063,8 +3023,8 @@ function buildCalendarFromEntity(
     if (datedCalendar && (!start || !end)) {
       throw new IfcParseError('working-time', `Cannot read IFC time period #${tp.id} in a date-bounded calendar exactly`);
     }
-    const s = start?.minutes ?? clockToMinutes(startText);
-    const e = end?.minutes ?? clockToMinutes(endText);
+    const s = periodMinutes(startText, start);
+    const e = periodMinutes(endText, end);
     if (s == null || e == null) return null;
     if (days.length > 0 && (start?.hasSeconds || end?.hasSeconds)) secondPrecisionWeek = true;
     if (days.length > 0 && (start?.legacyBand || end?.legacyBand)) legacyBandWeek = true;
@@ -3202,15 +3162,14 @@ function buildCalendarFromEntity(
     const excRecRef = parseRef(wt.args[3] || '');
     const recurrence = excRecRef ? entityMap.get(excRecRef) : undefined;
     if (recurrence?.type === 'IFCRECURRENCEPATTERN') {
-      for (const bRef of parseRefs(recurrence.args[7] || '')) {
-        const tp = entityMap.get(bRef);
-        if (!tp || tp.type !== 'IFCTIMEPERIOD') continue;
+      recurrencePeriods(recurrence, lookup, tp => {
         const period = readPeriod(tp, [], `exception:${JSON.stringify([range.startDate, range.endDate, ifcSlotText(wt.args[0]) || 'Werkende uitzondering'])}:${bands.length}`);
         if (period) {
           bands.push({ start: period.start, end: period.end <= period.start ? period.end + 1440 : period.end });
           sourceClocks.push([stripQuotes(tp.args[0] || ''), stripQuotes(tp.args[1] || '')]);
         }
-      }
+        return period;
+      });
     }
     const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
     const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
@@ -3240,7 +3199,7 @@ function buildCalendarFromEntity(
   }
   calendar.holidays = holidays;
   if (workingExceptions.length > 0) calendar.workingExceptions = workingExceptions;
-  if (repaired.length > 0) repairedWorkingExceptions.set(calendar, repaired);
+  if (staleIds) repairedWorkingExceptions.set(calendar, repaired);
   if (calendarExceptionMetadata.p6Source === 'XER') {
     calendar.p6Source = 'XER';
     calendar.p6NonWorkPenaltyDates = calendarExceptionMetadata.p6NonWorkPenaltyDates ?? [];

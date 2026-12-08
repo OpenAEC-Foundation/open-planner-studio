@@ -328,6 +328,11 @@ async function main(): Promise<void> {
         ok(`verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds ${list} (${what}) weigert op #${id}`,
           found.includes(p.index.chunkOf(String(id))), found.map(c => `#${p.index.id(c)}`).join(','));
       }
+      const withoutList = p.o1.filter(l => l.id !== 287).map(l => l.id === 288 ? { ...l, args: l.args.map((a, k) => k === 4 ? a.replace(/#287,?|,#287/, '') : a) } : l);
+      assert(withoutList.length === p.o1.length - 1 && withoutList.some(l => l.id === 288 && !l.args[4].includes('#287')), 'verliesproef: #287 weg uit O1 en uit #288');
+      const foundGone = p.run(withoutList, undefined, writerO0);
+      ok('verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds van de projectkalender weg, terwijl Inhaalzaterdag werkt, weigert',
+        foundGone.includes(p.index.chunkOf('287')) || foundGone.includes(p.index.chunkOf('288')), foundGone.map(c => `#${p.index.id(c)}`).join(','));
       return o.bytes;
     })();
     const HEADS = [[291, 'Baseline plan'], [292, 'Herplanning']] as const;

@@ -413,6 +413,15 @@ async function main(): Promise<void> {
       JSON.stringify(dropped.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(droppedExpected)
         && JSON.stringify(dropped.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(droppedExpected),
       JSON.stringify(dropped.openWarnings));
+    const emptied = planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`)
+      .replace("#284=IFCWORKTIME('Inhaalzaterdag',.PREDICTED.,$,#283,", "#284=IFCWORKTIME('Inhaalzaterdag',.PREDICTED.,$,$,");
+    ok('7h tegenproef: geen werkende uitzondering meer in de projectkalender', emptied.includes("'Inhaalzaterdag',.PREDICTED.,$,$,") && emptied.includes(`IFCTEXT('["265"]')`));
+    const emptiedDoc = await openIfc(emptied);
+    const emptiedExpected = [{ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: [calendarIds[0]], detail: '(Construction calendar NL)' }];
+    ok('7h een herstel zonder overgebleven werkende uitzondering: WORKING_EXCEPTIONS_REPAIRED met de kalender, in openWarnings en schedule()',
+      JSON.stringify(emptiedDoc.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(emptiedExpected)
+        && JSON.stringify(emptiedDoc.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(emptiedExpected),
+      JSON.stringify(emptiedDoc.openWarnings));
   }
 
   // T3: tekst-API zonder bytesbehoud mag vreemde psets niet stil uit de uitvoer laten verdwijnen.

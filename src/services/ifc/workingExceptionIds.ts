@@ -1,37 +1,36 @@
-export interface StepRecord {
-  readonly type: string;
-  readonly args: readonly string[];
-}
+import { parseStepRef, parseStepRefs } from './stepCharClasses';
+import {
+  DAILY_WORK_RECURRENCE, recurrencePeriods, regularWorkRecurrence, usablePeriod, workTimeDateRange,
+  type StepLookup, type StepRecord,
+} from './workTimeRead';
 
-export type StepLookup = (id: string) => StepRecord | undefined;
-
-const REF = /^#(\w+)$/;
-const REF_LIST = /^\(\s*#\w+(\s*,\s*#\w+)*\s*\)$/;
+export type { StepLookup, StepRecord } from './workTimeRead';
 
 function recurrenceOf(id: string, get: StepLookup): { readonly time: StepRecord; readonly pattern: StepRecord } | undefined {
   const time = get(id);
   if (time?.type !== 'IFCWORKTIME') return undefined;
-  const ref = REF.exec(time.args[3]?.trim() ?? '')?.[1];
-  const pattern = ref === undefined ? undefined : get(ref);
+  const ref = parseStepRef(time.args[3] ?? '');
+  const pattern = ref === null ? undefined : get(ref);
   return pattern?.type === 'IFCRECURRENCEPATTERN' ? { time, pattern } : undefined;
 }
 
 export function hasWorkingTime(id: string, get: StepLookup): boolean {
   const found = recurrenceOf(id, get);
   if (!found) return false;
-  const { args } = found.pattern;
-  return (args[7]?.trim() ?? '$') !== '$' || args[0]?.trim() === '.DAILY.';
+  const { pattern } = found;
+  return recurrencePeriods(pattern, get, usablePeriod).length > 0
+    || (pattern.args[0] === '.DAILY.' && (pattern.args[7] ?? '$') === '$');
 }
 
 export function legacyWorkingException(id: string, get: StepLookup): boolean {
   const found = recurrenceOf(id, get);
-  if (!found) return false;
-  const { args } = found.pattern;
-  if (args.length !== 8 || args[0].trim() !== '.DAILY.') return false;
-  for (let k = 1; k < 7; k++) if (args[k].trim() !== '$') return false;
-  const periods = args[7].trim();
-  const date = (token: string | undefined) => token?.trim().startsWith("'") === true;
-  return (periods === '$' || REF_LIST.test(periods)) && date(found.time.args[4]) && date(found.time.args[5]);
+  if (!found || workTimeDateRange(found.time) === null) return false;
+  const { pattern } = found;
+  if (regularWorkRecurrence(pattern)?.recurrence !== DAILY_WORK_RECURRENCE) return false;
+  const periods = pattern.args[7] ?? '$';
+  if (periods === '$') return true;
+  const refs = parseStepRefs(periods);
+  return refs.length > 0 && recurrencePeriods(pattern, get, usablePeriod).length === refs.length;
 }
 
 export function workingExceptionIdsNeedRepair(ids: Iterable<string>, exceptionRefs: readonly string[], get: StepLookup): boolean {

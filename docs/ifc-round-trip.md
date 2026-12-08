@@ -1012,21 +1012,30 @@ WorkingExceptionIds blijft voor oudere lezers en voor het lezen van oude, niet-v
 bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verouderde nummers.
 Al eerder samengevoegde oude bestanden zonder V1 (IfcOpenShell MergeProjects nummerde de entiteiten
 om en liet WorkingExceptionIds staan, knownbug 1108) lezen met één regel
-(`src/services/ifc/workingExceptionIds.ts`, gedeeld door de lezer en de verliescontrole): de lijst klopt
+(`src/services/ifc/workingExceptionIds.ts`, gedeeld door de lezer en de verliescontrole, op de
+normalisatie van de kalenderlezer in `src/services/ifc/workTimeRead.ts`): de lijst klopt
 als elk nummer een uitzondering van die kalender aanwijst met werktijd: een herhalingspatroon met
-perioden, of een dagelijks patroon zonder perioden (de gewone uren) (`hasWorkingTime`). Wijst een
+minstens één periode die de lezer gebruikt (een `IfcTimePeriod` met leesbare tijden; een verwijzing naar
+iets anders telt niet), of een dagelijks patroon zonder perioden (de gewone uren) (`hasWorkingTime`). Wijst een
 nummer buiten de kalender, of valt het op een uitzondering zonder werktijd (een feestdag, een botsing
 na hernummeren), dan is de lijst verouderd. Dan werkt elk genoemd nummer dat wel werktijd aanwijst,
-plus elke niet-genoemde uitzondering in precies de vorm die de oude writer schreef (een dagelijks
-patroon met alleen perioden of `$`, en een begin- en einddatum, `legacyWorkingException`); de rest is
-een feestdag (`repairedWorkingExceptionRefs`). Kloppen alle nummers, of is de lijst leeg, dan leest de
-kalender zoals op main. De lezer geeft per herstelde kalender de uitzonderingen terug die daar werken
-(`ifcWorkingExceptionRepairs`), ook als het herstel alleen een ongeldig nummer wegliet; openen meldt ze
-(`notifications.ifcWorkingExceptionsRepaired`, in MCP de `notice` van `planner_import_schedule`, in de
-headless kern de waarschuwing `WORKING_EXCEPTIONS_REPAIRED`). Een opslag met een bewerking schrijft de
-lijst met de huidige nummers; de verliescontrole accepteert dat alleen als de bronlijst volgens
-dezelfde regel verouderd was, en dan alleen precies de werkende uitzonderingen van die kalender in
-de volgorde van de kalender. Een ongewijzigde opslag geeft de bronbytes terug. Externe wijzigingen aan naam,
+plus elke niet-genoemde uitzondering met de vorm van de oude writer zoals de kalenderlezer haar
+normaliseert (`legacyWorkingException`): een dagelijks patroon dat de lezer als gewone werkherhaling leest
+(`regularWorkRecurrence`: interval leeg of 1, geen dag-, maand-, positie- of aantalbeperking), zonder
+perioden of met alleen perioden die de lezer gebruikt, en een datumbereik zoals de lezer het leest
+(`workTimeDateRange`: alleen een begindatum is één dag). Een beperking die het rooster verandert, valt
+buiten deze regel. De rest is een feestdag (`repairedWorkingExceptionRefs`). Kloppen alle nummers, of is
+de lijst leeg, dan leest de kalender zoals op main. De lezer geeft elke herstelde kalender terug met de
+uitzonderingen die daar werken (`ifcWorkingExceptionRepairs`), ook als het herstel alleen een ongeldig
+nummer wegliet en ook als er daarna geen werkende uitzondering overblijft; openen meldt ze
+(`notifications.ifcWorkingExceptionsRepaired`, voor een kalender zonder werkende uitzondering
+`notifications.ifcWorkingExceptionsRepairedNone` met de kalendernaam; in MCP de `notice` van
+`planner_import_schedule`, in de headless kern de waarschuwing `WORKING_EXCEPTIONS_REPAIRED`). Een opslag
+met een bewerking schrijft de lijst met de huidige nummers; de verliescontrole accepteert dat alleen als
+de bronlijst volgens dezelfde regel verouderd was, en dan alleen precies de werkende uitzonderingen van
+die kalender in de volgorde van de kalender. Blijft er geen werkende uitzondering over, dan schrijft de
+writer de property niet, en accepteert de verliescontrole dat ze (en niets anders uit `OPS_Calendar`)
+wegvalt. Een ongewijzigde opslag geeft de bronbytes terug. Externe wijzigingen aan naam,
 datums of banden vereisen bijwerken van de metadata; deze fix garandeert vernummering, niet
 herkenning na willekeurige inhoudswijzigingen. De regressietest vernummert alle echte refs
 zonder strings aan te raken; dit is geen uitgevoerde IfcOpenShell MergeProjects-run.
