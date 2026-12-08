@@ -8030,6 +8030,23 @@ en noem het in je rapport of PR-tekst.
       47744196129 op dezelfde commit; groen op `b792ed7bb` (47730866265, 47741694979) en op main (vrijdagrun 47425438230).
       De code onder de test is in die commits gelijk: een nieuw project zonder gedragen JSON, waar de markering meteen
       stopt. Gezien in de zesde pas van ronde 3 van #1451. — S
+
+2915. **Een kopie die tijdens de vervanging van haar bronbestand ontstaat, krijgt haar bron niet apart bewaard.** De
+      opslag van het origineel (Ctrl+S, Opslaan als, Automatisch opslaan) toetst de documenten die het bestand alleen als
+      bron noemen voor het laatst na de eerste herstelronde (`stopBeforeWrite` met `securesSources`, browser vlak vóór
+      `close()`). Dupliceert de planner het origineel daarna, terwijl de desktop het bestand nog plaatst, dan noemt het
+      herstel de nieuwe kopie zonder bewaarde bron; een crash vóór de volgende herstelronde laat die kopie zonder bron
+      terugkomen (`sourceMissing`, Opslaan als zonder model). De laatste synchrone toets (`refuseBeforePlace`) kan geen
+      herstelronde laten lopen. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
+2916. **Op de desktop krijgt een herstelde kopie het bestand van het origineel als opslagdoel.** `readRecoveryDocument`
+      herstelt een document met een gebouwmodel via `foreignSource.filePath` en `recoveryDocumentWithSource` zet dat pad
+      als `filePath`. Het manifest onderscheidt niet of dat pad het eigen opslagdoel was of alleen de bron (de browser
+      heeft daarvoor `handleIsSaveTarget`). Een kopie (`duplicateDocument`, geen eigen doel) die na een crash herstelt
+      terwijl het bestand nog de bron is, schrijft met Ctrl+S dus naar het bestand van het origineel (via de vervanging
+      van het eigen pad, die de bron eerst vergelijkt); staat het origineel ook open, dan weigert de doelcontrole met het
+      open tabblad. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
 2919. **Alle velden en codes wissen en daarna ongedaan maken, dan opslaan: de merge weigert als een veldnaam alleen letterlijk leest.**
       Een gemengd 0.1-bestand met de veldnaam `C:\\map` in `OPS_StructureMeta` (de sjablonen standaard gecodeerd, vlag
       `ifcForeignContent` aan): elk veld en elke code wissen, alles ongedaan maken en opslaan geeft `niet-gedragen` op de
