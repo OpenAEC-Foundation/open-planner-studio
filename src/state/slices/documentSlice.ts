@@ -1,12 +1,12 @@
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
 import { copyTitle, openProjectNames } from '../copyTitle';
 import type { AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
+import { dropSourceCopyRequest, inheritSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import {
   capturePayload,
   hydratePayload,
@@ -35,7 +35,7 @@ import {
 } from '../sessionHistory';
 import {
   applyRecordedDatesOnLoad,
-  applyRestoredRecordedMode,
+  conversionRecordedDates,
   materializeLibraryBoundary,
   prepareLoadedPayload,
   type DocumentActivationMaterialization,
@@ -144,6 +144,13 @@ function cloneXerImportMetadata(
   };
 }
 
+function restoredPayload(candidate: RecoveryDocInput): { raw: DocumentPayload; prepared: DocumentPayload } {
+  const raw = payloadFromInput(candidate);
+  const prepared = prepareLoadedPayload(raw, { recompute: true });
+  applyRecordedDatesOnLoad(raw.tasks, prepared, candidate, candidate.datesAsRecorded);
+  return { raw, prepared };
+}
+
 function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryDocInput[] {
   const canonicalByDigest = new Map<string, XerSourceArchive[]>();
   const metadataCache = new WeakMap<XerSourceArchive, string>();
@@ -246,6 +253,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const src = capturePayload(source);
     const copyName = name ?? copyTitle(src.project.name, openProjectNames(source));
     const newId = generateId('doc');
+    if (source.activeDocumentId) inheritSourceCopy(source.activeDocumentId, newId);
 
     const copy: DocumentPayload = {
       project: { ...deepClone(src.project), name: copyName },
@@ -361,6 +369,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const state = get();
     if (!state.documents.some((d) => d.id === id)) return false;
     if (options?.onlyIfClean && state.getOpenDocuments().some((doc) => doc.id === id && doc.isDirty)) return false;
+    dropSourceCopyRequest(id);
 
     if (state.documents.length === 1) {
       const newId = generateId('doc');
@@ -493,14 +502,12 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     let conversion: MinuteModelTransition | null = null;
     for (const candidate of tryOrder) {
       try {
-        const rawPayload = payloadFromInput(candidate);
-        const p = prepareLoadedPayload(rawPayload, { recompute: true });
-        applyRecordedDatesOnLoad(rawPayload.tasks, p, candidate, candidate.datesAsRecorded);
+        const { raw: rawPayload, prepared: p } = restoredPayload(candidate);
         const a = materializeLibraryBoundary({
           payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
         });
         conversion = minuteModelTransition(rawPayload, a.payload,
-          () => captureRecordedDates(rawPayload.tasks, candidate.recordedFields, candidate.recordedTimes));
+          () => conversionRecordedDates(rawPayload.tasks, candidate));
         a.payload = conversion.after;
         active = candidate;
         prepared = conversion.after;
@@ -517,9 +524,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       if (active && d.id === active.id) continue;
       if (skippedIds.includes(d.id)) continue;
       try {
-        const sleeping = payloadFromInput(d);
-        if (d.datesAsRecorded) applyRestoredRecordedMode(sleeping, d);
-        sleepingById.set(d.id, sleeping);
+        sleepingById.set(d.id, d.datesAsRecorded ? restoredPayload(d).prepared : payloadFromInput(d));
       } catch (err) {
         console.error('Recovery: hersteld document kon niet worden voorbereid — overgeslagen:', d.id, err);
         skippedIds.push(d.id);

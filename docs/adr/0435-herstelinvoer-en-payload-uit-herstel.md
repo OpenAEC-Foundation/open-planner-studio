@@ -20,8 +20,8 @@ veldmapping en standaardwaarden hebben (ADR 0434), en zet daarna alleen wat bij 
   de planner gaat verder met F5.
 - `datesAsRecorded` zet `payloadFromInput` niet: samen met `scheduleStale: true` is dat een verboden combinatie (regel
   `state`, *Datums zoals opgeslagen*, punt 2; `check-recorded-dates.ts` 11d tot en met 11g). De modus komt er pas na
-  de payloadbouw op, met `applyRecordedDatesOnLoad` voor het actieve document en `applyRestoredRecordedMode` voor een
-  slapend document (`documentActivation.ts`). In de metadata is `datesAsRecorded` een feit uit het manifest, geen
+  de payloadbouw op, met `applyRecordedDatesOnLoad` (`documentActivation.ts`) voor het actieve en voor een slapend
+  document in de modus (`restoredPayload` in `documentSlice.ts`, ADR 0831). In de metadata is `datesAsRecorded` een feit uit het manifest, geen
   projectdata (ADR 0195).
 - `foreignSourceMark`: met `sourceRestored` (alleen gezet nadat de herstelroute de volledige bron teruglas en de hash
   controleerde; geen manifestveld) komt het kenmerk uit de teruggelezen bron, met het doel uit de metadata. Anders komt
