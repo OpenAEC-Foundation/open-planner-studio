@@ -1,4 +1,5 @@
 import { classOf, classify, pinnedPsetOwner, type Classification } from './classify';
+import { releaseOfSet } from './registerRelease';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
@@ -125,27 +126,43 @@ function ownNameInOutput(source: StepIndex, sourceClasses: Classification, index
   return [...expected].every(([key, count]) => (shown.get(key) ?? 0) >= count);
 }
 
-function changeListProblems(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, index: StepIndex, classes: Classification,
-  bytes: Uint8Array, listed: ReadonlyMap<number, Exclude<ForeignChange, RestoredForeignPiece>>, gone: ReadonlySet<number>,
-  restored: ReadonlyMap<number, Uint8Array>, checks: Checks): string[] {
-  const problems: string[] = [];
-  const removed = new Set(gone);
-  const releasedOwner = new Map<number, number>();
+interface Releases {
+  readonly owner: ReadonlyMap<number, number>;
+  readonly leave: ReadonlyMap<number, ReadonlySet<number>>;
+}
+
+function releasesOf(source: StepIndex, sourceClasses: Classification, index: StepIndex, classes: Classification, gone: ReadonlySet<number>): Releases {
+  const owner = new Map<number, number>(), leave = new Map<number, Set<number>>();
+  const id = (chunk: number) => Number(source.id(chunk));
+  const isP = (chunk: number) => sourceClasses.classes[chunk] === 1;
+  const relatedAfter = (relation: number) => {
+    const related = source.refsAt(relation, 4).filter(x => x >= 0 && !gone.has(id(x)));
+    return related.length > 0 ? related : undefined;
+  };
   for (const s of sourceClasses.pinnedPsets) {
     const o = index.chunkOf(source.id(s));
     if (o >= 0 && classes.classes[o] === 1) continue;
-    const owner = pinnedPsetOwner(source, c => sourceClasses.classes[c] === 1, s, sourceClasses.selection.project,
-      sourceClasses.selection.liveSchedules[0] ?? -1);
-    if (owner < 0) continue;
-    releasedOwner.set(Number(source.id(s)), Number(source.id(owner)));
-    if (o < 0) removed.add(Number(source.id(s)));
+    const by = pinnedPsetOwner(source, isP, s, sourceClasses.selection.project, sourceClasses.selection.liveSchedules[0] ?? -1);
+    if (by < 0) continue;
+    owner.set(id(s), id(by));
+    const release = releaseOfSet(source, s, by, isP, relatedAfter);
+    if (release.kind !== 'losgelaten') continue;
+    for (const [relation, away] of release.leave) {
+      let set = leave.get(id(relation));
+      if (!set) leave.set(id(relation), set = new Set());
+      for (const x of away) set.add(id(x));
+    }
   }
-  const ownerLeaving = (chunk: number): number[] => {
-    if (source.type(chunk) !== 'IFCRELDEFINESBYPROPERTIES') return [];
-    const sets = source.refsAt(chunk, 5).map(x => Number(source.id(x)));
-    const owner = releasedOwner.get(sets[0]);
-    return owner !== undefined && sets.every(x => x === sets[0]) ? [owner] : [];
-  };
+  return { owner, leave };
+}
+
+function changeListProblems(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, index: StepIndex, classes: Classification,
+  bytes: Uint8Array, listed: ReadonlyMap<number, Exclude<ForeignChange, RestoredForeignPiece>>, gone: ReadonlySet<number>,
+  restored: ReadonlyMap<number, Uint8Array>, checks: Checks, releases: Releases): string[] {
+  const problems: string[] = [];
+  const removed = new Set(gone);
+  for (const set of releases.owner.keys()) if (index.chunkOf(String(set)) < 0) removed.add(set);
+  const releaseLeaving = (id: number): ReadonlySet<number> => releases.leave.get(id) ?? new Set();
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
     chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
@@ -165,15 +182,14 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
     }
   }
   const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
-  const byReleased = (set: number, id: number): boolean => {
-    const value = pending.find(piece => piece.id === id)?.value;
-    const owner = releasedOwner.get(set);
-    return value !== undefined && placeTriggers(value).lists.every(list => list.every(ref => ref === owner || removed.has(ref)));
+  const byReleased = (id: number): boolean => {
+    const value = pending.find(piece => piece.id === id)?.value, away = releaseLeaving(id);
+    return value !== undefined && placeTriggers(value).lists.every(list => list.every(ref => away.has(ref) || removed.has(ref)));
   };
   const justified = new Set<number>(), queue = [...removed];
   for (let i = 0; i < queue.length; i++) {
     for (const { id, list } of watchers.get(queue[i]!) ?? []) {
-      if (!list && releasedOwner.has(queue[i]!) && !byReleased(queue[i]!, id)) continue;
+      if (!list && releases.owner.has(queue[i]!) && !byReleased(id)) continue;
       if ((list && --list.left > 0) || justified.has(id)) continue;
       justified.add(id);
       if (!removed.has(id)) { removed.add(id); queue.push(id); }
@@ -181,7 +197,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   }
   for (const piece of pending) {
     if (justified.has(piece.id)) continue;
-    const leaving = checks.leaving(chunkOfId.get(piece.id)!);
+    const leaving = new Set([...checks.leaving(chunkOfId.get(piece.id)!), ...releaseLeaving(piece.id)]);
     const lists = piece.value ? placeTriggers(piece.value).lists : [];
     if (leaving.size > 0 && lists.some(list => list.every(id => removed.has(id) || leaving.has(id)))) continue;
     if (ownNameInOutput(source, sourceClasses, index, classes, chunkOfId.get(piece.id)!, checks)) continue;
@@ -194,7 +210,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       problems.push(`wijzigingslijst: gewijzigd stuk #${change.id} is niet te lezen`);
       continue;
     }
-    const lost = new Set([...removed, ...checks.leaving(chunk), ...ownerLeaving(chunk)]);
+    const lost = new Set([...removed, ...checks.leaving(chunk), ...releaseLeaving(change.id)]);
     const want = serializeStepValue(withoutRemovedMembers(before, lost, checks.leavingAt(chunk)));
     if (losesItsPlace(before, lost)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar vervalt volgens §4.7`);
     else if (want === serializeStepValue(before)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar verliest geen lid`);
@@ -559,13 +575,33 @@ export function keptRecordedHistory(source: StepIndex, sourceClasses: Classifica
   return kept;
 }
 
+function sameTokens(source: StepIndex, s: number, index: StepIndex, i: number): boolean {
+  if (source.type(s) !== index.type(i)) return false;
+  const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
+  return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
+}
+
+export function adoptedPieces(source: StepIndex, sourceClasses: Classification, index: StepIndex, classification: Classification,
+  adopted: ReadonlySet<number>): Set<number> {
+  const kept = new Set<number>();
+  const stack = [...adopted].map(id => index.chunkOf(String(id))).filter(c => c >= 0);
+  while (stack.length > 0) {
+    const i = stack.pop()!;
+    for (let k = index.outStart(i); k < index.outEnd(i); k++) {
+      const t = index.outTarget(k);
+      if (t < 0 || kept.has(t) || classification.classes[t] !== 1) continue;
+      const s = source.chunkOf(index.id(t));
+      if (s < 0 || sourceClasses.classes[s] === 1 || !sameTokens(source, s, index, t)) continue;
+      kept.add(t);
+      stack.push(t);
+    }
+  }
+  return kept;
+}
+
 export function releasedPinnedSets(source: StepIndex, sourceClasses: Classification, index: StepIndex,
   classification: Classification): Set<number> {
-  const same = (s: number, i: number) => {
-    if (source.type(s) !== index.type(i)) return false;
-    const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
-    return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
-  };
+  const same = (s: number, i: number) => sameTokens(source, s, index, i);
   const released = new Set<number>();
   for (const s of sourceClasses.pinnedPsets) {
     const i = index.chunkOf(source.id(s));
@@ -640,12 +676,17 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       if (problem) problems.push(problem);
     }
   }
+  const releases = releasesOf(source, sourceClasses, index, classification, gone);
   for (const problem of changeListProblems(source, sourceClasses, sourceBytes, index, classification, bytes, listed, gone, restored,
-    checksFor(source, sourceClasses, options.planning))) problems.push(problem);
+    checksFor(source, sourceClasses, options.planning), releases)) problems.push(problem);
   for (const member of sourceClasses.foreignMembers) {
     if (listed.get(member)?.kind === 'vervallen') continue;
     const id = source.id(member), expected = bindings(source, id), shown = bindings(index, id);
     for (const key of [...expected.keys()]) if (gone.has(Number(JSON.parse(key)[0]))) expected.delete(key);
+    for (let k = source.inStart(member); k < source.inEnd(member); k++) {
+      const parent = source.inSource(k), owner = releases.owner.get(Number(source.id(parent)));
+      if (owner !== undefined && source.inArg(k) === 4) expected.delete(JSON.stringify([String(owner), source.name(parent)]));
+    }
     if (expected.size !== shown.size || [...expected].some(([key, count]) => shown.get(key) !== count)) {
       problems.push(`vreemd lid #${id} hangt niet meer aan hetzelfde object en dezelfde psetnaam`);
     }

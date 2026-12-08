@@ -818,7 +818,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   const shared = new Map<number, number>();
   for (const [o, list] of holders) {
     const ps = list.filter(isP);
-    if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
+    if (ps.length > 1 && !ps.every(s => COPY_TYPES.has(index.type(s)))) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
   return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };

@@ -79,7 +79,8 @@ import { openMergePlanning } from '@/state/ifcMergePlanning';
 import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
-import { keptRecordedHistory, releasedPinnedSets, psetOwners, validateMergeOutput } from './mergeValidation';
+import { adoptedPieces, keptRecordedHistory, releasedPinnedSets, psetOwners, validateMergeOutput } from './mergeValidation';
+import { releaseOfSet } from './registerRelease';
 import { assignmentBindingProblems, boundRowsChanged, departuresOf, sourceDepartures, type Departures } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
@@ -465,6 +466,12 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     const name = index.name(i) ?? '';
     const kind = PSET_OWNER_KIND_BY_NAME.get(name);
     if (kind === undefined) continue;
+    for (let k = index.inStart(i); k < index.inEnd(i); k++) {
+      const from = index.inSource(k);
+      if (from < 0 || isP(from) || index.type(from) !== DEFINES) continue;
+      const guid = index.decodedGlobalId(from);
+      if (guid) retainedPsetGuids.add(guid);
+    }
     if (!isP(i)) {
       const guid = index.decodedGlobalId(i);
       if (guid) retainedPsetGuids.add(guid);
@@ -760,18 +767,18 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     for (const [id, pinned] of ids.pinnedPsets) {
       if (written.idMap.get(pinned.psetKey) === id || byId.has(id)) continue;
       const set = index.chunkOf(String(id));
-      const owner = index.chunkOf(String(pinned.owner));
-      let referred = false;
-      for (let k = index.inStart(set); k < index.inEnd(set); k++) {
-        const from = index.inSource(k);
-        if (from < 0 || isP(from) || rule.dropped.has(sid(from))) continue;
-        if (index.type(from) !== DEFINES || index.inArg(k) !== 5 || index.refsAt(from, 5).some(x => x !== set)) { referred = true; continue; }
+      const release = releaseOfSet(index, set, index.chunkOf(String(pinned.owner)), isP, from => {
+        if (rule.dropped.has(sid(from))) return undefined;
         const lost = rule.trimmed.get(sid(from));
-        const related = index.refsAt(from, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
-        if (related.includes(owner)) leave(from, [owner]);
-        if (related.some(x => x !== owner)) referred = true;
+        return index.refsAt(from, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
+      });
+      if (release.kind === 'niet-te-splitsen') {
+        caseAt('gemengde-relatie', release.relation, `${label(release.relation)} koppelt ${label(set)} en andere psets aan de eigenaar en`
+          + ' aan andere objecten; de pset kan er niet uit zonder een koppeling van een ander te verliezen');
+        continue;
       }
-      if (!referred) continue;
+      for (const [from, away] of release.leave) leave(from, away);
+      if (!release.carried) continue;
       const tokens = index.argTokens(set);
       const memberTokens = pinned.members.map(m => {
         const c = index.chunkOf(String(m));
@@ -1059,7 +1066,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
     const ownPsetsOf = indexOwnPsets(lines, byId);
-    const foreignMember = new Set(cls.foreignMembers);
     for (let r = 0; r < n; r++) {
       if (!index.isEntity(r) || isP(r) || index.type(r) !== DEFINES || rule.dropped.has(sid(r))) continue;
       const pset = index.refAt(r, 5);
@@ -1069,7 +1075,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (kind === undefined) continue;
       const pinnedOwner = ids.pinnedPsets.get(sid(pset))?.owner;
       const want = pinnedOwner === undefined || carriedPinned.has(sid(pset))
-        ? sourceProps(index, pset, p => !foreignMember.has(p))
+        ? sourceProps(index, pset, p => cls.ownMember(name, p))
         : ownPsetsOf.get(`${pinnedOwner}|${name}`)?.props;
       for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind) && sid(x) !== pinnedOwner)) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
@@ -1234,7 +1240,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   for (const a of pending) caseAt(...a);
   const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index);
   const changes = foreignChangeList(ruleOut, index, source.bytes);
-  const adopted = adoptedRelations(index, ruleOut, ids.pinnedPsets, built.idMap);
+  const adopted = adoptedRelations(index, cls, ruleOut, ids.pinnedPsets, built.idMap);
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
@@ -1428,10 +1434,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const writerLines = new Set(outLines.map(line => line.id));
     const keptHistory = new Set([...keptRecordedHistory(index, cls, actual.index, actual.classification),
       ...releasedPinnedSets(index, cls, actual.index, actual.classification)].map(c => Number(actual.index.id(c))));
+    const adoptedWith = new Set([...adopted, ...[...adoptedPieces(index, cls, actual.index, actual.classification, adopted)]
+      .map(c => Number(actual.index.id(c)))]);
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     for (let k = 0; k < ids.length; k++) {
       if (ids[k] < 0 || (classes[k] === 1) === writerLines.has(ids[k]) || (classes[k] !== 1 && keptHistory.has(ids[k]))
-        || (classes[k] === 1 && adopted.has(ids[k]))) continue;
+        || (classes[k] === 1 && adoptedWith.has(ids[k]))) continue;
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: classes[k] === 1
         ? `#${ids[k]} is in de uitvoer een eigen stuk, maar de writer schreef het niet`
         : `#${ids[k]} schreef de writer, maar in de uitvoer is het geen eigen stuk` }]);
@@ -1565,7 +1573,7 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
   readonly adoptedRelations?: ReadonlySet<number>;
 }
 
-function adoptedRelations(index: StepIndex, outcome: ForeignRuleOutcome, pinnedPsets: MergeIdPlan['pinnedPsets'],
+function adoptedRelations(index: StepIndex, cls: Classification, outcome: ForeignRuleOutcome, pinnedPsets: MergeIdPlan['pinnedPsets'],
   idMap: ReadonlyMap<string, number>): ReadonlySet<number> {
   const adopted = new Set<number>();
   const sid = (chunk: number) => Number(index.id(chunk));
@@ -1578,6 +1586,16 @@ function adoptedRelations(index: StepIndex, outcome: ForeignRuleOutcome, pinnedP
     if (pinned.ownRel || idMap.get(pinned.psetKey) !== id) continue;
     const rel = ownedRelation(index, index.chunkOf(String(id)), relatedAfter, x => sid(x) === pinned.owner);
     if (rel >= 0) adopted.add(sid(rel));
+  }
+  for (const id of outcome.trimmed.keys()) {
+    const r = index.chunkOf(String(id));
+    if (cls.classes[r] === 1 || index.type(r) !== DEFINES) continue;
+    const set = index.refAt(r, 5);
+    if (set < 0 || cls.classes[set] === 1 || index.type(set) !== 'IFCPROPERTYSET') continue;
+    const kind = PSET_OWNER_KIND_BY_NAME.get(index.name(set) ?? '');
+    const related = relatedAfter(r);
+    if (kind === undefined || related.length !== 1 || cls.selection.inD[related[0]] !== 1 || !isOwnerOfKind(index.type(related[0]), kind)) continue;
+    if (ownedRelation(index, set, relatedAfter, x => x === related[0]) === r) adopted.add(id);
   }
   return adopted;
 }

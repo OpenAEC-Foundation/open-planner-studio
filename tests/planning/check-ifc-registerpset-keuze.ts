@@ -349,6 +349,18 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
 }
 
 {
+  const label = '19 de gedeelde relatie van schema en taak naar OPS_Baselines, de taak gewist';
+  const shared = (related: string) => `#323=IFCRELDEFINESBYPROPERTIES('1zZxOkei4KLh9Y2N3Upoj$',#6,$,$,(${related}),#322);`;
+  const src = replace(eigen, shared('#43'), shared('#43,#51'));
+  await saved(label, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
+  }), [shared('#43')], (reread) => {
+    eq(`${label}: heropend zonder de taak, met de baseline`, [reread.tasks.some(t => t.name === 'Set up site'), reread.baselines?.length ?? 0], [false, 1]);
+  });
+}
+
+{
   const input = readIFC(readFileSync(join(ROOT, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8'));
   const written = writeIfcProjection(input, new Date('2026-12-07T10:00:00Z'));
   const keyOf = new Map([...written.idMap].map(([key, id]) => [id, key]));

@@ -70,6 +70,7 @@ export interface Classification {
   /** D- en R-stukken waarvan de owner history niet naar de applicatie `'OPS'` wijst (§4.5). */
   readonly foreignOrigin: readonly number[];
   readonly pinnedPsets: readonly number[];
+  readonly ownMember: (psetName: string, prop: number) => boolean;
 }
 
 export function classOf(c: Classification, i: number): ChunkClass | undefined {
@@ -598,5 +599,5 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   // Een vreemd lid dat via een ander eigen pad toch Own is, telt niet (het is dan P of C).
   const foreignMembers: number[] = [];
   for (let i = 0; i < n; i++) if (memberFlag[i] && !inOwn[i]) foreignMembers.push(i);
-  return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin, pinnedPsets };
+  return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin, pinnedPsets, ownMember: ownProperty };
 }
