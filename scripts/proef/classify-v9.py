@@ -163,12 +163,30 @@ plans = {min(allplans, key=lambda i: pos[i])} if allplans else set()  # de lezer
 agg_sched = set()
 for i in ents:
     if ty[i] == 'IFCRELAGGREGATES' and r1(i, 4) in plans: agg_sched |= {x for x in rl(i, 5) if x in sched}
-proj = {i for i in ents if ty[i] == 'IFCPROJECT'}
+def eigen_project():
+    projecten = sorted((i for i in ents if ty[i] == 'IFCPROJECT'), key=lambda i: pos[i])
+    if len(projecten) < 2: return projecten[0] if projecten else None
+    eerste_live = min(live, key=lambda i: pos[i]) if live else None
+    plan = min(allplans, key=lambda i: pos[i]) if allplans else None
+    planning = {x for x in (plan, eerste_live) if x is not None}
+    def oh(i):
+        r = r1(i, 1) if len(args[i]) > 1 else None
+        return r if r in ents else None
+    kop = plan if plan is not None else eerste_live
+    plan_oh = oh(kop) if kop is not None else None
+    def verklaart(p): return any(ty[i] == 'IFCRELDECLARES' and r1(i, 4) == p and any(x in planning for x in rl(i, 5)) for i in ents)
+    def met_plan(p): return plan_oh is not None and (oh(p) == plan_oh or any(ty[i].startswith('IFCREL') and oh(i) == plan_oh and p in refs[i] for i in ents))
+    for toets in (verklaart, met_plan):
+        raak = [p for p in projecten if toets(p)]
+        if raak: return raak[0]
+    return projecten[0]
+eigen = eigen_project()
+proj = {eigen} if eigen is not None else set()
 pset_rels = defaultdict(list)
 for i in ents:
     if ty[i] == 'IFCRELDEFINESBYPROPERTIES':
         for x in rl(i, 5): pset_rels[x].append(i)
-owner_of = {'project': min(proj, key=lambda i: pos[i]) if proj else None, 'schedule': min(live, key=lambda i: pos[i]) if live else None}
+owner_of = {'project': eigen, 'schedule': min(live, key=lambda i: pos[i]) if live else None}
 chosen = {}
 for i in sorted(ents, key=lambda i: pos[i]):
     if ty[i] != 'IFCPROPERTYSET' or OWNER_KIND.get(name(i)) not in owner_of or name(i) in chosen: continue
@@ -274,6 +292,10 @@ vreemde_herkomst = {i for i in D | R if len(args[i]) > 1 and app_of(r1(i, 1)) !=
 oh_starts = [r1(i, 1) for i in vreemde_herkomst if r1(i, 1) is not None]
 # v20: Creators (argument 7) van werkplan en werkschema is een constant #-slot; zijn doelen zijn startpunten van Ext.
 oh_starts += [x for i in D if ty[i] in ('IFCWORKPLAN', 'IFCWORKSCHEDULE') for x in rl(i, 7)]
+eerste_plan = min(allplans, key=lambda i: pos[i]) if allplans else None
+plan_eigenaar = r1(eerste_plan, 1) if eerste_plan is not None and len(args[eerste_plan]) > 1 else None
+if plan_eigenaar in ents:
+    oh_starts += [i for i in ents if ty[i] == 'IFCPROJECT' and (r1(i, 1) if len(args[i]) > 1 else None) != plan_eigenaar]
 Ext, todo = set(), [i for i in ents if i not in Own] + oh_starts
 seen = set()
 while todo:

@@ -356,7 +356,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   };
   return {
     prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds, recoveryPlan },
-    index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule] }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
+    index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule], project: index.chunkOf(String(recovery.project)) }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
         rootGuids: departed.size || newRoots.size

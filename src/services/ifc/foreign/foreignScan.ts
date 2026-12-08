@@ -25,6 +25,7 @@ interface ForeignScanSelection {
   readonly workPlan: number;
   /** Het eerste werkschema dat geen baseline is (het schema dat de lezer kiest), of -1. */
   readonly liveSchedule: number;
+  readonly project: number;
   readonly tasks: Int32Array;
   readonly resources: Int32Array;
   readonly calendars: Int32Array;
@@ -39,10 +40,10 @@ export interface ForeignScanResult {
   readonly chunkIds: Int32Array;
   /** Klasse per stuk: 0 = geen entiteit, 1 = P, 2 = C, 3 = A, 4 = V. */
   readonly classes: Uint8Array;
-  /** Het stuk van het `IfcProject` als dat V is en er precies één is (een model zonder planning, of een eigen bestand
+  /** Het stuk van het eigen `IfcProject` als dat V is (een model zonder planning, of een eigen bestand
    *  van vóór `87ebd4d46`), anders -1. De lezer leest het als context (§4.2, Gevolgen): naam, omschrijving en GlobalId. */
   readonly projectContext: number;
-  /** Het eerste `IfcProject` is er en is niet P: het project van een model, of een eigen project dat de merge-writer niet
+  /** Het eigen `IfcProject` is er en is niet P: het project van een model, of een eigen project dat de merge-writer niet
    *  zelf schreef (§4.4). Alleen dan leest de lezer naam, omschrijving, auteur en bedrijf uit `OPS_ProjectSettings`
    *  (`projectDataInSettings`, fixronde 1 van #867, BLOKKEERT 1). */
   readonly projectNotP: boolean;
@@ -138,22 +139,15 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
   const n = index.count;
   const chunkStarts = new Uint32Array(n + 1);
   const chunkIds = new Int32Array(n);
-  let projects = 0;
-  let project = -1;
-  let firstProject = -1;
   for (let i = 0; i < n; i++) {
     chunkStarts[i] = index.start(i);
     const id = index.id(i);
     chunkIds[i] = id === '' ? -1 : Number(id);
-    if (index.isEntity(i) && index.type(i) === 'IFCPROJECT') {
-      projects++;
-      project = i;
-      if (firstProject < 0) firstProject = i;
-    }
   }
+  const project = cls.selection.project;
   // §4.2, Gevolgen: de lezer leest het enige `IfcProject` altijd als context, ook als het V is. Alleen dat stuk, niet zijn
   // eenheden of context: de lezer volgt van het project geen verwijzing.
-  const projectContext = projects === 1 && cls.classes[project] === 4 ? project : -1;
+  const projectContext = project >= 0 && cls.classes[project] === 4 ? project : -1;
   const mixedPsetChunks = mixedPsetChunksOf(index, cls);
   const alsoRead = new Set(mixedPsetChunks);
   let readerTypeHidden = false;
@@ -171,12 +165,13 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkIds,
     classes: cls.classes,
     projectContext,
-    projectNotP: firstProject >= 0 && cls.classes[firstProject] !== 1,
+    projectNotP: project >= 0 && cls.classes[project] !== 1,
     mixedPsetChunks,
     readerTypeHidden,
     selection: {
       workPlan: sel.workPlan,
       liveSchedule: sel.liveSchedules.length > 0 ? sel.liveSchedules[0] : -1,
+      project,
       tasks: Int32Array.from(sel.tasks),
       resources: Int32Array.from(sel.resources),
       calendars: Int32Array.from(sel.calendars),
@@ -254,12 +249,13 @@ export function readerBytes(bytes: Uint8Array, scan: ForeignScanResult): Uint8Ar
 }
 
 export function readerOptions(scan: ForeignScanResult): {
-  planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
+  planningTaskStepIds: Set<string>; projectDataInSettings: boolean; projectStepId?: string;
 } {
   const idOf = (chunk: number) => String(scan.chunkIds[chunk]);
   return {
     planningTaskStepIds: new Set(Array.from(scan.selection.tasks, idOf)),
     projectDataInSettings: scan.projectNotP,
+    ...(scan.selection.project >= 0 ? { projectStepId: idOf(scan.selection.project) } : {}),
   };
 }
 

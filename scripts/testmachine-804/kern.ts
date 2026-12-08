@@ -1441,7 +1441,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
 const FASE2_WEIGERING = /^IFC export refused \(merge-needs-phase2: (.+?)\): the building model or data from other programs would not be fully preserved\./;
 export const NOG_NIET_ONDERSTEUND: ReadonlySet<string> = new Set([
   'vreemde-herkomst', 'niet-gedragen', 'verwijderd', 'verwijzing-naar-p', 'gemengde-relatie', 'vreemd-lid', 'entiteittype',
-  'meer-projecten', 'projectgegevens', 'niet-eenduidig', 'duur-deels-gelezen', 'tijd-deels-gelezen', 'id-te-groot',
+  'projectgegevens', 'niet-eenduidig', 'duur-deels-gelezen', 'tijd-deels-gelezen', 'id-te-groot',
   'bronvorm-leest-anders', 'verstopt-stuk',
 ]);
 

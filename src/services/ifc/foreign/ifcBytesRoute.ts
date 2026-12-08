@@ -198,7 +198,10 @@ export function readFitsScan(early: ReadBeforeScan, scan: ForeignScanResult): bo
 }
 
 function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult): boolean {
-  return sameIds(early.facts().planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks));
+  const facts = early.facts();
+  const project = scan.selection.project;
+  return facts.projectStepId === (project >= 0 ? String(scan.chunkIds[project]) : undefined)
+    && sameIds(facts.planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks));
 }
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */

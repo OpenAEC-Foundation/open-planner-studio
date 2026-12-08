@@ -936,10 +936,11 @@ END-ISO-10303-21;
 #90030=IFCPROJECT('0Ander0project00000000',$,'Unrelated title',$,$,$,$,$,$);
 `));
   const taskInCopy = (store: Store) => rename(store, 'Bewerkt in de kopie');
-  const titledDuring = await duplicated(false, twoProjects, 'ander-project-kopie', taskInCopy);
-  const titledAfter = await duplicated(true, twoProjects, 'ander-project-kopie', taskInCopy);
-  check('een los IfcProject vóór het eigen project, een kopie en een kopie daarvan zonder eigen naam tijdens de scan: de kopieën heten zoals bij een kopie na de scan, en alle tabbladen houden hun bron',
-    titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter),
+  const titledDuring = await atFixedNow('2026-12-07T08:00:00.000Z', () => duplicated(false, twoProjects, 'ander-project-kopie', taskInCopy));
+  const titledAfter = await atFixedNow('2026-12-07T08:00:00.000Z', () => duplicated(true, twoProjects, 'ander-project-kopie', taskInCopy));
+  check('een los IfcProject vóór het eigen project, een kopie en een kopie daarvan zonder eigen naam tijdens de scan: de kopieën heten zoals bij een kopie na de scan, alle tabbladen houden hun bron, en kopie en origineel worden geschreven',
+    titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter)
+      && titledDuring.copy === '1 downloads: notifications.savedViaDownload' && titledDuring.original.startsWith('1 keer'),
     differences(titledDuring, titledAfter));
 
   const twoCopies = async (settledFirst: boolean) => {

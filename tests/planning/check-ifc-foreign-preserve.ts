@@ -749,7 +749,11 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     d.tasks.unshift({ ...structuredClone(base), id: 'wortel-1b', name: 'Nieuwe wortel', parentId: null, childIds: [], wbsCode: '0', resourceIds: [] });
   });
 }
-await expectRefusal('twee IfcProject', enc.encode(withLines(baseText, ["#907=IFCPROJECT('0tweedeProject00000000',#903,'Ander project',$,$,$,$,$,$);"])), 'meer-projecten');
+{
+  const second = "#907=IFCPROJECT('0tweedeProject00000000',#903,'Ander project',$,$,$,$,$,$);";
+  const r = await roundTrip('twee IfcProject', enc.encode(withLines(baseText, [second])), rewrite);
+  if (r) eq('twee IfcProject: het tweede project staat er precies één keer', new TextDecoder().decode(r.out).split('\n').filter(l => l === second).length, 1);
+}
 
 // ── 5b. De verliesbewaking vergelijkt met de bron (fixronde 1 van #867, `lossCheck.ts`) ──
 const LONG_57 = "#57=IFCTASK('urgPb5NfMvjfZ9SFNfwJQl',#6,'Externe bronactiviteit',$,$,'1','Lange omschrijving',$,$,.F.,$,#56,.CONSTRUCTION.);";

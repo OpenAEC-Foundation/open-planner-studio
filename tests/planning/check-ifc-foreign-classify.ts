@@ -37,6 +37,7 @@ import {
   REGISTER_PSET_NAMES, classOf, classify, isOwnAssignmentKey, type ChunkClass, type Classification,
 } from '@/services/ifc/foreign/classify';
 import { scanForeign, foreignScanFrom } from '@/services/ifc/foreign/foreignScan';
+import { VREEMD_PROJECT_VORMEN } from './vreemdProjectVormen';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
@@ -782,6 +783,16 @@ eq('corpus: elke weigering van de bytes-route bestaat nog', Object.keys(ROUTE_RE
     eq(`anders gerelateerde registerpset: ${label}: vaste psets`, c.pinnedPsets.map(i => scanned.id(i)), pinned);
     compareWithPython(`anders gerelateerde registerpset: ${label}`, tmpFile(`registerpset-${label}.ifc`, bytes), scanned);
   }
+}
+for (const vorm of VREEMD_PROJECT_VORMEN) {
+  const bytes = new Uint8Array(Buffer.from(vorm.src, 'latin1'));
+  const scanned = scanOrError(bytes);
+  if (scanned instanceof StepScanError) { ok(`vreemd project: ${vorm.label}: scant`, false); continue; }
+  const c = classify(scanned);
+  eq(`vreemd project: ${vorm.label}: eigen project`, scanned.id(c.selection.project), String(vorm.eigen));
+  const got = classById(scanned, c);
+  eq(`vreemd project: ${vorm.label}: klassen`, Object.fromEntries(Object.keys(vorm.klassen).map(id => [id, got[id]])), vorm.klassen);
+  compareWithPython(`vreemd project: ${vorm.label}`, tmpFile(`vreemd-project-${vorm.label}.ifc`, bytes), scanned);
 }
 // 8. Synthetische invoer (ook de weigeringen) tegen de voorproef.
 if (WITH_PYTHON) {
