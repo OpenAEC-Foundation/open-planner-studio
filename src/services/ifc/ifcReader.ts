@@ -3635,10 +3635,18 @@ function orderTasksByNests(
 ): void {
   if (tasks.length < 2 || controlEntities.length === 0) return;
   const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args))?.id;
+  if (schedule === undefined) return;
+  const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule && ownOriginSchedule(rel, entityMap));
+  if (own.length !== 1) return;
+  const list = own[0].args[4] || '';
+  if (refsFollowKeys(list, taskStepIdMap.keys())) return;
+  const members = new Set(parseRefs(list));
+  if (members.size !== taskStepIdMap.size) return;
+  for (const ref of taskStepIdMap.keys()) if (!members.has(ref)) return;
   const rootIds: string[] = [];
   const listed = new Set<string>();
   for (const nest of nestEntities) {
-    if (schedule === undefined || parseRef(nest.args[4] || '') !== schedule) continue;
+    if (parseRef(nest.args[4] || '') !== schedule) continue;
     for (const ref of parseRefs(nest.args[5] || '')) {
       const id = taskStepIdMap.get(ref);
       if (id === undefined || listed.has(id) || taskById.get(id)?.parentId) continue;
@@ -3659,11 +3667,6 @@ function orderTasksByNests(
     seen.set(task.parentId, k + 1);
   }
   if (follows) return;
-  const own = controlEntities.filter(rel => parseRef(rel.args[6] || '') === schedule && ownOriginSchedule(rel, entityMap));
-  if (own.length !== 1) return;
-  const members = new Set(parseRefs(own[0].args[4] || ''));
-  if (members.size !== taskStepIdMap.size || [...taskStepIdMap.keys()].some(ref => !members.has(ref))) return;
-  if (refsFollowKeys(own[0].args[4] || '', taskStepIdMap.keys())) return;
   root = 0;
   const roots = tasks.filter(task => !task.parentId).map(task => listed.has(task.id) ? taskById.get(rootIds[root++])! : task);
   const ordered: Task[] = [];
