@@ -39,7 +39,7 @@ import type { RecoveryManifestDoc } from '@/services/recovery/recoveryPaths';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { loadRecovery, clearRecovery, holdRecoveryForLater, RecoverySessionError } from '@/services/recovery/recoveryStore';
-import { forgetSourceCopies } from '@/services/recovery/recoverySourceCopyRequests';
+import { forgetSourceCopies, sourceCopyRequested } from '@/services/recovery/recoverySourceCopyRequests';
 import { flushRecoveryNow, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
@@ -2561,6 +2561,33 @@ await check('PR E ronde 2, 1 desktop: een los geopend bestand met dezelfde bytes
     await flushRecoveryNow();
     assert.deepEqual(archivesIn(appData), [], 'na het sluiten van de kopie verdwijnt de bewaarde bron');
     assert.equal(diskHash(second), hash(bytes));
+  } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 3, 1 desktop: een gesloten kopie van de beschermde kopie laat geen aanvraag voor de bron achter', async () => {
+  const { appData, ipc, store, unregister } = await desktopOriginal('pr-e-r3-sluiten.ifc');
+  try {
+    const { originalId, copyId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(errorKeys(store), []);
+    store.getState().switchDocument(copyId);
+    const sha256 = store.getState().ifcSource?.sha256;
+    assert(sha256);
+    assert.equal(sourceCopyRequested({ documentId: copyId, sha256 }), true, 'de beschermde kopie vraagt haar bron');
+    const closed: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const id = store.getState().duplicateDocument();
+      assert.equal(sourceCopyRequested({ documentId: id, sha256 }), true, 'Dupliceren erft de aanvraag');
+      store.getState().closeDocument(id);
+      closed.push(id);
+    }
+    await flushRecoveryNow();
+    assert.deepEqual(closed.filter(documentId => sourceCopyRequested({ documentId, sha256 })), [], 'een gesloten tabblad houdt geen aanvraag');
+    assert.equal(sourceCopyRequested({ documentId: copyId, sha256 }), true, 'de open kopie houdt haar aanvraag');
+    assert.equal((await loadRecovery()).docs.find(d => d.id === copyId)?.ifcSource?.archived, true);
+    assert.equal(archivesIn(appData).length, 1);
   } finally { unregister(); await clearRecovery(); ipc.dispose(); }
 });
 

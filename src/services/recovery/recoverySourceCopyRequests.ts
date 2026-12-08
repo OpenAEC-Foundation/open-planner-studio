@@ -15,6 +15,10 @@ export function inheritSourceCopy(from: string, to: string): void {
   if (sha256) requested.set(to, sha256);
 }
 
+export function dropSourceCopyRequest(documentId: string): void {
+  requested.delete(documentId);
+}
+
 export function sourceCopyRequested({ documentId, sha256 }: SourceReference): boolean {
   return requested.get(documentId) === sha256;
 }
