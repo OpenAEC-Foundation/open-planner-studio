@@ -434,7 +434,10 @@ de gebruiker gaf is een gewone bewerking. De tabbladen die de scan dragen worden
 dus in de volgorde waarin ze ontstonden, los van welk tabblad actief is: zo krijgen de kopieën hun variantnummers zoals
 dezelfde kopieën na de scan. De route maakt vóór de eerste lezing één tijdstempel en geeft die als terugval
 (`projectTimestampFallback`) aan elke lezing van dat bestand, de eerste en de gefilterde, zodat een tijd uit een record dat
-de scan weglaat niet in de gefilterde lezing belandt. Kreeg het document sinds openen
+de scan weglaat niet in de gefilterde lezing belandt. Beide lezingen kiezen een registerpset met dezelfde eigenaarregel
+(`registerPsetsRead`), dus een losse of anders gerelateerde registerpset maakt de lezingen niet verschillend; de proeven
+van het omzetten hieronder geven de gefilterde lezing daarom met `filteredReadOf` (`check-ifc-scan-na-openen.ts`) een
+ander rekenprofiel of tijdmodel. Kreeg het document sinds openen
 niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
 lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
 van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
