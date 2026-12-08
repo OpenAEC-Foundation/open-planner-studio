@@ -106,12 +106,16 @@ const isBaselineHead = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.so
 function refs(view: OwnLinesView, token: string | undefined): number[] {
   return refsOutsideText(token ?? '').filter(id => view.line(id) !== undefined || view.typeOf(id) === 'IFCPROJECT');
 }
-function withValue(view: OwnLinesView, ids: readonly number[]): number[] {
-  return ids.filter(id => { const line = view.line(id); return !(line?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(line.args[2])); });
+function withValue(view: OwnLinesView, pset: OutLine, ids: readonly number[]): number[] {
+  const name = unquote(pset.args[2]);
+  return ids.filter(id => {
+    const line = view.line(id);
+    return !(line?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(name, unquote(line.args[0]), line.args[2]));
+  });
 }
 function onlyEmptyValues(view: OwnLinesView, rel: OutLine): boolean {
   const pset = view.line(refs(view, rel.args[5])[0] ?? -1);
-  return pset?.type === 'IFCPROPERTYSET' && withValue(view, refs(view, pset.args[4])).length === 0 && refs(view, pset.args[4]).length > 0;
+  return pset?.type === 'IFCPROPERTYSET' && withValue(view, pset, refs(view, pset.args[4])).length === 0 && refs(view, pset.args[4]).length > 0;
 }
 /**
  * Een ledenlijst die niet leeg is en uitsluitend naar vreemde stukken wijst. Zo'n pset of `IfcRelDeclares` schreef de
@@ -209,7 +213,7 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
     const list = /^\(([\s\S]*)\)$/.exec(t);
     if (list && /^#\d+(\s*,\s*#\d+)*$/.test(list[1].trim())) {
       const members = l.type === 'IFCPROPERTYSET' && k === 4;
-      const parts = (members ? withValue(view, refs(view, list[1])) : refs(view, list[1])).map(x => tree(x, depth + 1, below(at, k, x)));
+      const parts = (members ? withValue(view, l, refs(view, list[1])) : refs(view, list[1])).map(x => tree(x, depth + 1, below(at, k, x)));
       if (members) parts.sort();
       return `(${parts.join(',')})`;
     }

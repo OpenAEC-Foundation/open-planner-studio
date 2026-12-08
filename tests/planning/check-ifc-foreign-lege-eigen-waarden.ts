@@ -16,7 +16,6 @@ const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { ifcGuid128, writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { ifcStr } = await import('@/services/ifc/ifcPsets');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
-const { isEmptyOwnValue } = await import('@/services/ifc/foreign/emptyOwnValues');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
@@ -34,11 +33,6 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const end = (t: string, body: string) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${body}\nENDSEC;\nEND-ISO-10303-21;\n`);
 type Store = ReturnType<typeof createAppStoreContext>['store'];
 
-for (const [token, want] of [
-  ["IFCTEXT('{}')", true], ["IFCTEXT('[]')", true], ["IFCTEXT('[ ]')", true], ["IFCLABEL('')", true], ['$', true],
-  ["IFCTEXT('{\"a\":1}')", false], ["IFCTEXT('[1]')", false], ["IFCLABEL('x')", false], ['IFCBOOLEAN(.F.)', false], ['IFCINTEGER(0)', false],
-] as const) eq(`lege waarde ${token}`, isEmptyOwnValue(token), want);
-
 const PROJ = 'proj-mvp6ekykczhm1287', TASK = 'task-mvp6ekzn9tj51307';
 const base = readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/r8sol-zonder-lege-notitie-pset.ifc'), 'utf8');
 const SEEDS: Record<string, [string, string]> = {
@@ -49,6 +43,7 @@ const SEEDS: Record<string, [string, string]> = {
   OPS_ExternalLink: [`pset_extl_${TASK}`, `rel_extl_${TASK}`], OPS_TaskNotes: [`pset_notes_${TASK}`, `rel_notes_${TASK}`],
   OPS_TaskSplits: [`pset_splits_${TASK}`, `rel_splits_${TASK}`], OPS_TimephasedContours: [`pset_contours_${TASK}`, `rel_contours_${TASK}`],
   OPS_WorkRule: [`pset_wrl_${TASK}`, `rel_wrl_${TASK}`], OPS_TaskAppearance: [`pset_appear_${TASK}`, `rel_appear_${TASK}`],
+  OPS_Library: ['pset_library', 'rel_library'],
 };
 const own = (owner: string, name: string, props: [string, string][], project = PROJ, history = '#6', first = 90001, seeds = SEEDS[name]) => (t: string) => end(t, [
   ...props.map(([prop, value], i) => `#${first + i}=IFCPROPERTYSINGLEVALUE('${prop}',$,${value},$);`),
@@ -75,9 +70,15 @@ const shapes: [string, (t: string) => string][] = [
   ['ExternalLink []', own('#52', 'OPS_ExternalLink', [['Links', "IFCTEXT('[]')"]])],
   ['TaskNotes []', own('#52', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]])],
   ['TaskNotes [ ] aan twee taken', own('#52,#54', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[ ]')"]])],
+  ['TaskNotes [] met een lange beschrijving', t => own('#52', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]])(t)
+    .replace("#90001=IFCPROPERTYSINGLEVALUE('Notes',$,", `#90001=IFCPROPERTYSINGLEVALUE('Notes','${'Lege notitielijst van een ander programma. '.repeat(5)}',`)],
+  ['TaskNotes [] met commentaar in het lid', t => own('#52', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]])(t)
+    .replace("#90001=IFCPROPERTYSINGLEVALUE('Notes',$,", "#90001=IFCPROPERTYSINGLEVALUE('Notes',/* lege lijst */$,")],
   ['TaskSplits []', own('#52', 'OPS_TaskSplits', [['Splits', "IFCTEXT('[]')"]])],
   ['Contours []', own('#52', 'OPS_TimephasedContours', [['Contours', "IFCTEXT('[]')"]])],
   ['WorkRule {}', own('#52', 'OPS_WorkRule', [['DayMeasureDurations', "IFCTEXT('{}')"], ['ExactMinutes', "IFCTEXT('{}')"]])],
+  ['WorkRule {} met de leden in omgekeerde volgorde', t => own('#52', 'OPS_WorkRule', [['DayMeasureDurations', "IFCTEXT('{}')"], ['ExactMinutes', "IFCTEXT('{}')"]])(t)
+    .replace(',(#90001,#90002));', ',(#90002,#90001));')],
   ['TaskAppearance leeg', own('#52', 'OPS_TaskAppearance', [['Color', "IFCLABEL('')"]])],
   ['ProjectSettings StatusDate $', attach(559, 'StatusDate', '$', 4)],
   ['ProjectSettings CompanyName leeg', attach(559, 'CompanyName', "IFCLABEL('')")],
@@ -85,6 +86,17 @@ const shapes: [string, (t: string) => string][] = [
   ['Calendar Region leeg', attach(44, 'Region', "IFCLABEL('')")],
   ['Resource LibraryOrigin {}', attach(248, 'LibraryOrigin', "IFCTEXT('{}')")],
   ['Resource UnitOfMeasure leeg', attach(248, 'UnitOfMeasure', "IFCLABEL('')", 1)],
+  ['Baselines ComparedBaselineIds []', own('#47', 'OPS_Baselines', [['ComparedBaselineIds', "IFCTEXT('[]')"]])],
+  ['Baselines ActiveBaselineId leeg', own('#47', 'OPS_Baselines', [['ActiveBaselineId', "IFCTEXT('')"]])],
+  ['Sequences ExactMinuteLags {}', own('#47', 'OPS_Sequences', [['ExactMinuteLags', "IFCTEXT('{}')"]])],
+  ['Library pool {}', own('#13', 'OPS_Library', [['pool', "IFCTEXT('{}')"]])],
+  ['Calendar LibraryOrigin {}', attach(44, 'LibraryOrigin', "IFCTEXT('{}')")],
+  ['ProjectSettings CompanyId leeg', attach(559, 'CompanyId', "IFCTEXT('')")],
+  ['ProjectSettings P6ProjectCode leeg', attach(559, 'P6ProjectCode', "IFCTEXT('')")],
+  ['ProjectSettings DependentProjectsFolder leeg', attach(559, 'DependentProjectsFolder', "IFCTEXT('')")],
+  ['ProjectSettings IfcSchemaUnconfirmed leeg', attach(559, 'IfcSchemaUnconfirmed', "IFCLABEL('')")],
+  ['Resource AvailabilitySteps leeg', attach(248, 'AvailabilitySteps', "IFCTEXT('')")],
+  ['Resource ParentGuid leeg', attach(248, 'ParentGuid', "IFCTEXT('')")],
 ];
 
 async function opened(bytes: Uint8Array, flags: boolean) {
@@ -158,6 +170,13 @@ const routes: { label: string; source: string; task: string; make: (t: string) =
     make: own('#47', 'OPS_SchedulingOptions', [['SchedulingOptions', "IFCTEXT('{}')"]]), pset: '#90008' },
   { label: 'model met planning, TaskNotes []', source: base, task: TASK, value: /Notitie/, make: own('#52', 'OPS_TaskNotes', [['Notes', "IFCTEXT('[]')"]]), pset: '#90008',
     fill: notes(TASK, [{ id: 'n1', text: 'Notitie', done: false }]), clear: notes(TASK, []) },
+  ...([['[]', /'Veld',\$,IFCTEXT\('\[\]'\)/], ['{}', /'Veld',\$,IFCTEXT\('\{\}'\)/], ['', /'Veld',\$,IFCTEXT\(''\)/]] as const).map(([literal, value]) => ({
+    label: `model met planning, tekstveld met de tekst '${literal}'`, source: base, task: TASK, make: (t: string) => t, value,
+    fill: (s: Store) => { s.getState().setTaskCustomField(TASK, s.getState().addCustomField('Veld', 'text'), literal); },
+    clear: (s: Store) => { s.getState().setTaskCustomField(TASK, s.getState().customFieldDefs[0].id, null); },
+  })),
+  { label: "model met planning, bedrijfsnaam met de tekst '[]'", source: base, task: TASK, make: t => t, value: /'CompanyName',\$,IFCTEXT\('\[\]'\)/,
+    fill: s => { s.getState().setProject({ companyName: '[]' }); }, clear: s => { s.getState().setProject({ companyName: undefined }); } },
   { label: 'model met planning, StatusDate $', source: base, task: TASK, value: /2027-04-01/, make: attach(559, 'StatusDate', '$', 4),
     fill: s => { s.getState().setProject({ statusDate: '2027-04-01' }); }, clear: s => { s.getState().setProject({ statusDate: undefined }); } },
 ];
@@ -183,7 +202,7 @@ for (const route of routes) {
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; state.ui.foreignChangesQuestion = false; });
     await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
     await settledAfterOpen(store);
-    if (route.make(route.source) === route.source) eq(`${route.label}: het bewijs bij openen`, await activation.proof(), true);
+    if (route.source === bench.text && route.make(route.source) === route.source) eq(`${route.label}: het bewijs bij openen`, await activation.proof(), true);
     const save = async (what: string) => {
       await store.getState().saveFile();
       const errors = store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);

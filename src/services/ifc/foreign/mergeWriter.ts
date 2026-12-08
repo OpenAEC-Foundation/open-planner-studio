@@ -1403,10 +1403,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(index, cls, stepIds, outLines, departures);
-    const carriedEmpty = carriedEmptyLines(built.carriedEmpty, remap, placed, textOf);
-    const assembleWith = (text: (line: OutLine) => string) => concatParts(assemble(source, index, cls, placed.block.map(text), undefined, outputEdits,
-      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(text)])), back.appended));
-    const assembled = assembleWith(textOf);
+    const carriedEmpty = carriedEmptyLines(index, source.bytes, built.carriedEmpty, remap, placed, textOf);
+    const outText = (line: OutLine) => carriedEmpty.get(line.id) ?? textOf(line);
+    const assembled = concatParts(assemble(source, index, cls, placed.block.map(outText), undefined, outputEdits,
+      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(outText)])), back.appended));
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
@@ -2009,18 +2009,22 @@ function unquote(token: string | undefined): string {
   return t.startsWith("'") && t.endsWith("'") && t.length >= 2 ? t.slice(1, -1).replace(/''/g, "'") : '';
 }
 
-function carriedEmptyLines(carried: readonly OwnLine[], remap: ReadonlyMap<number, number>,
+function carriedEmptyLines(index: StepIndex, bytes: Uint8Array, carried: ReadonlyMap<OwnLine, number>, remap: ReadonlyMap<number, number>,
   placed: { readonly block: readonly OutLine[]; readonly after: ReadonlyMap<number, readonly OutLine[]> }, textOf: (line: OutLine) => string): Map<number, string> {
   const out = new Map<number, string>();
-  if (carried.length === 0) return out;
+  if (carried.size === 0) return out;
   const byOutId = new Map<number, OutLine>();
   for (const line of placed.block) byOutId.set(line.id, line);
   for (const moved of placed.after.values()) for (const line of moved) byOutId.set(line.id, line);
-  for (const line of carried) {
+  const decoder = new TextDecoder();
+  for (const [line, chunk] of carried) {
     if (line.drop) continue;
     const id = remap.get(line.id), placedLine = id === undefined ? undefined : byOutId.get(id);
     if (!placedLine) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `de lege eigen waarde #${line.id} staat niet in de uitvoer` }]);
-    out.set(placedLine.id, textOf(placedLine));
+    const tokens = chunk < 0 ? undefined : index.argTokens(chunk);
+    const unchanged = tokens !== undefined && placedLine.id === Number(index.id(chunk)) && placedLine.type === index.type(chunk)
+      && tokens.length === placedLine.args.length && tokens.every((token, k) => token === placedLine.args[k]);
+    out.set(placedLine.id, unchanged ? decoder.decode(bytes.subarray(index.entityStart(chunk), index.end(chunk))) : textOf(placedLine));
   }
   return out;
 }
@@ -2037,8 +2041,8 @@ function carriedEmptyProblem(carried: ReadonlyMap<number, string>, out: StepInde
 
 function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], lines: OwnLine[], byId: Map<number, OwnLine>,
   ownPsetsOf: Map<string, OwnPset>, ownerHistory: number | undefined, firstId: number, reserved: ReadonlySet<number>,
-  exists: (owner: number) => boolean): OwnLine[] {
-  const carried: OwnLine[] = [];
+  exists: (owner: number) => boolean): Map<OwnLine, number> {
+  const carried = new Map<OwnLine, number>();
   if (groups.length === 0) return carried;
   let next = firstId;
   for (const line of lines) if (line.id >= next) next = line.id + 1;
@@ -2049,7 +2053,11 @@ function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], 
     byId.set(line.id, line);
     return line;
   };
-  const copy = (chunk: number) => add(index.type(chunk), index.argTokens(chunk)!);
+  const copy = (chunk: number) => {
+    const line = add(index.type(chunk), index.argTokens(chunk)!);
+    carried.set(line, chunk);
+    return line;
+  };
   const valueOf = (line: OwnLine) => propValue(line.args, t => decodeStepText(unquote(t)));
   for (const group of groups) {
     const name = index.name(group.pset) ?? '';
@@ -2072,7 +2080,7 @@ function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], 
       relArgs[5] = `#${pset.id}`;
       const own: OwnPset = { pset, propLines: props, rels: [add(DEFINES, relArgs)], props: new Map(props.map(p => [unquote(p.args[0]), valueOf(p)])) };
       for (const o of owners) ownPsetsOf.set(`${index.id(o)}|${name}`, own);
-      carried.push(...props, pset, ...own.rels);
+      carried.set(pset, group.pset).set(own.rels[0], group.rel);
       continue;
     }
     if (owners.length !== 1) continue;
@@ -2091,12 +2099,11 @@ function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], 
       members.splice(at, 0, line.id);
       own.propLines.push(line);
       own.props.set(unquote(line.args[0]), valueOf(line));
-      carried.push(line);
     }
     const args = [...own.pset.args];
     args[4] = formatRefs(members);
     setArgs(own.pset, args);
-    carried.push(own.pset, ...own.rels);
+    for (const line of [own.pset, ...own.rels]) carried.set(line, -1);
   }
   return carried;
 }

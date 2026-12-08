@@ -686,8 +686,15 @@ is PR B van stap 5 deel 2, geparkeerd (knownbug 1953). Proef:
 
 De writer laat een eigen eigenschap weg als haar waarde leeg is (`'{}'`, `'[]'`, `''` of `$`), en een pset zonder leden
 helemaal. Een bestand met zo'n lege eigen waarde (met de hand gemaakt of van een ander programma; OPS schreef ze in geen
-enkele versie) gaf daardoor bij elke bewerking `niet-gedragen`. Eén regel, dezelfde als de weglating van de writer:
-`isEmptyOwnValue` herkent het lege token, `emptyOwnPsets` zoekt de eigen psets (P) met zulke leden. In `buildLines`
+enkele versie) gaf daardoor bij elke bewerking `niet-gedragen`. Of een waarde leeg is, hangt af van hoe de lezer díe
+eigenschap leest: één tabel per pset en eigenschap (`READS_ABSENT`), met per eigenschap de vorm die de lezer als afwezig
+leest: een JSON-lijst (`'[]'`), een JSON-object (`'{}'`) of een tekst (`''`); `$` en `''` tellen bij alle drie. Een
+eigenschap buiten de tabel heeft nooit een lege waarde: de tekst `[]` of `''` in een vrij veld (`OPS_CustomFields`, een
+bedrijfsnaam) is een waarde, die de planner gewoon moet kunnen wissen. Elke regel in de tabel staat als open-, opslaan- en
+heropenvorm in de proef. Bewust niet in de tabel: `WorkingExceptionKeysV1` en `P6NonWorkPenaltyDates` (`OPS_Calendar`; daar
+betekent de eigenschap al iets door er te staan), `ExactFloat` (`OPS_Analysis`; de writer rekent die waarde zelf) en de
+psets met vrije namen (`OPS_CustomFields`, `OPS_ActivityCodes`). Een lege waarde daar weigert zoals vóór deze regel. Dezelfde tabel geldt voor de drie plekken hieronder: `isEmptyOwnValue(pset, eigenschap, token)`,
+`emptyOwnPsets` zoekt de eigen psets (P) uit de tabel met zulke leden, in de volgorde van hun ledenlijst. In `buildLines`
 (vóór stap 6) draagt `carryEmptyOwnValues` ze mee:
 - schrijft de writer de pset niet en bevat de bron-pset alleen lege eigen leden, dan gaan lid, pset en relatie
   bytegelijk mee (de nummering zet `preserveAuxiliaryIdentities` terug), op dezelfde eigenaren;
@@ -701,11 +708,13 @@ en psets met alleen lege leden over in de boom (`withValue`, `onlyEmptyValues` i
 hun groep, zodat de andere toets (a′) een waarde die de planner invult als bijwerking ziet. De indeling verandert niet.
 Wat `carryEmptyOwnValues` droeg, toetst de uitvoercontrole op de uiteindelijke bytes (`carriedEmptyProblem` in
 `checkedBytes`): elke gedragen regel (lid, pset, relatie, met hun `#id`, GlobalId en eigenaren) staat er precies zo in als
-gepland; een uitvoer zonder die regels of met een ander GlobalId weigert met `uitvoer-controle`. Stap 6 hangt een vreemd
+gepland. Een gedragen regel die na het hernummeren gelijk is aan zijn bronregel (zelfde `#id`, type en argumenten), gaat
+met de bronbytes mee, dus met een STEP-commentaar erin (`carriedEmptyLines`); die bytes zijn ook de verwachte waarde; een uitvoer zonder die regels of met een ander GlobalId weigert met `uitvoer-controle`. Stap 6 hangt een vreemd
 lid op zijn plaats in de bronvolgorde (`inSourceOrder`: direct na het eigen lid dat er in de bron voor stond), niet
 achteraan; zo schrijft een eigen pset met een vreemd lid vóór of tussen de eigen leden bytegelijk.
-Proef: `check-ifc-foreign-lege-eigen-waarden.ts` (24 vormen; openen, opslaan, heropenen met de vlag aan en uit; de
-routes naam → waarde → wissen in de opslagworker). Grens: een eigen bestand met zo'n waarde krijgt bij openen geen
+Proef: `check-ifc-foreign-lege-eigen-waarden.ts` (38 vormen, ook een lid met een lange beschrijving, met STEP-commentaar en in
+omgekeerde volgorde; openen, opslaan, heropenen met de vlag aan en uit; de routes naam → waarde → wissen in de opslagworker,
+ook voor een tekstveld met de tekst `[]`, `{}` of `''` en een bedrijfsnaam met `[]`). Grens: een eigen bestand met zo'n waarde krijgt bij openen geen
 bewijs voor de bewezen route (`nativeRenameIndex` kent alleen de precieze writervorm); de eerste opslag gaat bewaakt,
 daarna zoals een eigen bestand.
 
