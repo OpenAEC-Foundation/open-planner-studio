@@ -30,7 +30,7 @@ import {
 } from './ifcConstants';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
+import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -854,6 +854,7 @@ type CarriedOwnerKind = 'project-structure' | 'project-library-pool' | 'task' | 
 const carriedKey = (pset: string, name: string): string => `${pset}\u0000${name}`;
 const CARRIED_OWNER_KIND = new Map<string, CarriedOwnerKind>([
   [carriedKey(PSET.StructureMeta, PROP.StructureMeta.structure), 'project-structure'],
+  [carriedKey(PSET.StructureMeta, PROP.StructureMeta.structureUpdate), 'project-structure'],
   [carriedKey(PSET.Library, PROP.Library.pool), 'project-library-pool'],
   [carriedKey(PSET.TaskNotes, PROP.TaskNotes.Notes), 'task'],
   [carriedKey(PSET.ExternalLink, PROP.ExternalLink.Links), 'task'],
@@ -922,7 +923,9 @@ function ownedJsonArgs(value: CarriedOpsJson, owners: readonly unknown[]): (stri
   const kind = CARRIED_OWNER_KIND.get(carriedKey(value.pset, value.name));
   return value.owners.map((_, at) => {
     const owner = owners[2 * at];
-    if (kind === 'project-structure') return structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]);
+    if (kind === 'project-structure') {
+      return value.name === PROP.StructureMeta.structure ? structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]) : null;
+    }
     if (kind === 'project-library-pool') return libraryPoolArgs(owner as WriteIFCInput['libraryPool']);
     if (owner === undefined) return null;
     if (kind === 'cal' || kind === 'res') return libraryOriginArgs(value.name, (owner as WorkCalendar | Resource).libraryOrigin);
@@ -973,11 +976,6 @@ function writtenJson(args: string): Record<string, unknown> | undefined {
     ? parsed.value as Record<string, unknown> : undefined;
 }
 
-type Memberwise =
-  | { readonly kind: 'kept'; readonly args: string }
-  | { readonly kind: 'replaced' }
-  | { readonly kind: 'unbounded'; readonly released: boolean; readonly companion: string | undefined };
-
 const NO_STRUCTURE: Record<string, unknown> = Object.fromEntries([...STRUCTURE_KEYS].map(key => [key, []]));
 
 interface CarriedRecord {
@@ -1001,28 +999,30 @@ function recordReading(carried: CarriedRecord, span: { start: number; end: numbe
   return carried.reading ??= stepJsonReading(carried.record.slice(span.start, span.end), STRUCTURE_KEYS);
 }
 
-function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, now: string | null): Memberwise | undefined {
-  if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return undefined;
+interface Memberwise {
+  readonly args: string | undefined;
+  readonly update: readonly string[];
+}
+
+function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, now: string | null): Memberwise {
   const carried = carriedRecord(value);
   const { record, span } = carried;
   const before = regenerated ? writtenJson(regenerated) : NO_STRUCTURE, after = now === null ? NO_STRUCTURE : writtenJson(now);
-  if (!span || !before || !after) {
-    const companion = regenerated === now ? undefined : now ?? `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(NO_STRUCTURE)))}),$`;
-    return { kind: 'unbounded', released: false, companion };
-  }
+  const kept = value.companionKeys ?? [];
+  if (!span || !before || !after) return { args: record, update: regenerated === now ? kept : [...STRUCTURE_KEYS] };
   const same = (key: string) => JSON.stringify(before[key]) === JSON.stringify(after[key]);
+  const update = [...STRUCTURE_KEYS].filter(key => !same(key) || kept.includes(key));
   const reading = recordReading(carried, span);
   const members = reading.members;
   if (!members) {
-    const set = new Set([...STRUCTURE_KEYS].filter(key => !same(key) || value.companionKeys?.includes(key)));
-    const companion = set.size === 0 ? undefined
-      : `${ifcStr(value.name)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(Object.fromEntries([...set].map(key => [key, after[key] ?? []])))))}),$`;
-    return { kind: 'unbounded', released: [...reading.unseen].every(key => set.has(key)), companion };
+    const released = regenerated !== now && !reading.unknownMembers && [...reading.unseen].every(key => update.includes(key));
+    return released ? { args: undefined, update: [] } : { args: record, update };
   }
+  if (regenerated === now) return { args: record, update: kept };
   const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
   const out: string[] = [];
   const replaced = new Set<string>();
-  let unreadableKept = false;
+  let carriedKept = false;
   for (const member of members) {
     if (!(member.key in after)) {
       if (member.key in before) continue;
@@ -1032,37 +1032,63 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
       continue;
     }
     out.push(member.raw);
-    if (!member.readable && STRUCTURE_KEYS.has(member.key)) unreadableKept = true;
+    if (!STRUCTURE_KEYS.has(member.key) || !member.readable || readsLiterally(member, before[member.key])) carriedKept = true;
   }
-  if (!unreadableKept) return { kind: 'replaced' };
+  if (!carriedKept) return { args: undefined, update: [] };
   for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
-  return { kind: 'kept', args: `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}` };
+  return { args: `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}`, update: kept };
 }
 
 function readByPlanning(value: CarriedOpsJson): boolean {
   if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return false;
   const carried = carriedRecord(value);
-  return !!carried.span && recordReading(carried, carried.span).unseen.size === 0;
+  return !!carried.span && [...recordReading(carried, carried.span).unseen].every(key => value.companionKeys?.includes(key));
 }
 
 export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | null | undefined): readonly UnreadableOpsJson[] {
   return (entries ?? []).filter(entry => entry.values.some(value => !readByPlanning(value)));
 }
 
-interface CarriedArgs {
-  readonly args: string;
-  readonly companion: string | undefined;
+const isMemberwise = (value: CarriedOpsJson): boolean => MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`);
+const isStructureUpdate = (value: CarriedOpsJson): boolean =>
+  value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.structureUpdate;
+
+interface CarriedPlan {
+  readonly args: ReadonlyMap<CarriedOpsJson, readonly (string | undefined)[]>;
+  readonly updates: ReadonlyMap<string, string>;
 }
 
-function carriedArgsFor(value: CarriedOpsJson, at: number, now: string | null): CarriedArgs | undefined {
-  const regenerated = value.regenerated?.[at] ?? null;
-  const original = carriedRecord(value).record;
-  const memberwise = memberwiseCarried(value, regenerated, now);
-  if (memberwise?.kind === 'unbounded') {
-    return regenerated !== now && memberwise.released ? undefined : { args: original, companion: memberwise.companion };
+function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOpsJson) => readonly (string | null)[]): CarriedPlan {
+  const args = new Map<CarriedOpsJson, (string | undefined)[]>();
+  const keys = new Map<string, { keys: Set<string>; now: string | null }>();
+  const updates: CarriedOpsJson[] = [];
+  for (const value of values) {
+    if (value.superseded) continue;
+    if (isStructureUpdate(value)) { updates.push(value); continue; }
+    const now = nowOf(value);
+    const original = carriedRecord(value).record;
+    args.set(value, value.owners.map((seed, at) => {
+      const regenerated = value.regenerated?.[at] ?? null;
+      if (!isMemberwise(value)) return regenerated === now[at] ? original : undefined;
+      const memberwise = memberwiseCarried(value, regenerated, now[at]);
+      if (memberwise.args !== undefined && memberwise.update.length > 0) {
+        const found = keys.get(seed) ?? { keys: new Set<string>(), now: now[at] };
+        for (const key of memberwise.update) found.keys.add(key);
+        keys.set(seed, found);
+      }
+      return memberwise.args;
+    }));
   }
-  if (regenerated === now) return { args: original, companion: undefined };
-  return memberwise?.kind === 'kept' ? { args: memberwise.args, companion: undefined } : undefined;
+  const written = new Map([...keys].map(([seed, found]) => {
+    const after = (found.now === null ? undefined : writtenJson(found.now)) ?? NO_STRUCTURE;
+    const update = Object.fromEntries([...STRUCTURE_KEYS].filter(key => found.keys.has(key)).map(key => [key, after[key] ?? []]));
+    return [seed, `${ifcStr(PROP.StructureMeta.structureUpdate)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(update)))}),$`] as const;
+  }));
+  for (const value of updates) {
+    const original = carriedRecord(value).record;
+    args.set(value, value.owners.map(seed => (written.has(seed) ? undefined : original)));
+  }
+  return { args, updates: written };
 }
 
 export function survivingUnreadableJson(input: WriteIFCInput, keepBaseline = false): readonly UnreadableOpsJson[] | undefined {
@@ -1074,6 +1100,7 @@ export function survivingUnreadableJsonWith(
 ): readonly UnreadableOpsJson[] | undefined {
   if (!entries?.length) return entries;
   let superseded = false;
+  const plan = carriedPlan(entries.flatMap(entry => entry.values), generated);
   const kept = entries.flatMap(entry => {
     const values = entry.values.flatMap((value): CarriedOpsJson[] => {
       if (value.superseded) {
@@ -1081,8 +1108,7 @@ export function survivingUnreadableJsonWith(
         superseded = true;
         return [];
       }
-      const now = generated(value);
-      const keep = value.owners.map((_, at) => carriedArgsFor(value, at, now[at]) !== undefined);
+      const keep = plan.args.get(value)!.map(args => args !== undefined);
       if (keep.every(Boolean)) return [value];
       superseded = true;
       const owners = value.owners.filter((_, at) => keep[at]);
@@ -1136,52 +1162,69 @@ function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], 
     pset.props.splice(at, 0, ...ids);
     ctx.lines[pset.line] = ctx.lines[pset.line].replace(/\([#\d,]*\)\);$/, `(${pset.props.map(prop => `#${prop}`).join(',')}));`);
   };
-  values.forEach((value, k) => {
-    if (value.superseded) return;
-    const record = value.args.join(',');
-    const written = new Map<string, number>();
-    const prop = (args: string, at: number) => {
-      let id = written.get(args);
-      if (id === undefined) {
-        id = addLine(ctx, args === record ? `_carried_json_${k}` : `_carried_json_${k}_${at}`, `IFCPROPERTYSINGLEVALUE(${args})`);
-        written.set(args, id);
-      }
+  const owners = new Map(values.map(value => [value, value.owners.map(seed => lookup.ownerId(seed))]));
+  const generated = new Map(values.map(value => [value, owners.get(value)!.map(owner => (owner === undefined ? undefined : generatedProp(lookup, owner, value)))]));
+  const nowArgs = new Map([...generated].map(([value, props]) => [value, props.map(prop => (prop ? propArgs(ctx.lines[prop.line]) : null))]));
+  const plan = carriedPlan(values, value => nowArgs.get(value)!);
+  interface Group { readonly seed: string; readonly owner: number; readonly value: CarriedOpsJson; readonly members: { readonly value: CarriedOpsJson; readonly at: number }[] }
+  const groups = new Map<string, Group>();
+  for (const value of values) {
+    if (value.superseded) continue;
+    value.owners.forEach((seed, at) => {
+      const owner = owners.get(value)![at];
+      if (owner === undefined) return;
+      const key = `${owner}\u0000${value.pset}\u0000${value.name}`;
+      const group = groups.get(key) ?? { seed, owner, value, members: [] };
+      group.members.push({ value, at });
+      groups.set(key, group);
+    });
+  }
+  const shared = new Map<CarriedOpsJson, Map<string, number>>();
+  [...groups.values()].forEach(({ seed, owner, value, members }, g) => {
+    const generatedLine = generated.get(value)![members[0].at];
+    const records: { args: string; value?: CarriedOpsJson }[] = [];
+    let replacedAt = -1;
+    for (const member of members) {
+      const args = plan.args.get(member.value)![member.at];
+      if (args === undefined) replacedAt = records.length;
+      else records.push({ args, value: member.value });
+    }
+    if (generatedLine && replacedAt >= 0) records.splice(replacedAt, 0, { args: propArgs(ctx.lines[generatedLine.line]) });
+    const update = isMemberwise(value) ? plan.updates.get(seed) : undefined;
+    if (records.length === 0 && update === undefined) return;
+    const line = (args: string, k: number, record?: CarriedOpsJson) => {
+      if (!record) return addLine(ctx, `_carried_json_${g}_${k}`, `IFCPROPERTYSINGLEVALUE(${args})`);
+      let ids = shared.get(record);
+      if (!ids) shared.set(record, ids = new Map());
+      let id = ids.get(args);
+      if (id === undefined) ids.set(args, id = addLine(ctx, `_carried_json_${g}_${k}`, `IFCPROPERTYSINGLEVALUE(${args})`));
       return id;
     };
-    value.owners.forEach((seed, at) => {
-      const owner = lookup.ownerId(seed);
-      if (owner === undefined) return;
-      const generated = generatedProp(lookup, owner, value);
-      const carriedArgs = carriedArgsFor(value, at, generated ? propArgs(ctx.lines[generated.line]) : null);
-      if (carriedArgs === undefined) return;
-      const companion = (): number[] => carriedArgs.companion === undefined ? []
-        : [addLine(ctx, `_carried_json_now_${k}_${at}`, `IFCPROPERTYSINGLEVALUE(${carriedArgs.companion})`)];
-      if (generated) {
-        const line = ctx.lines[generated.line];
-        ctx.lines[generated.line] = `${line.slice(0, line.indexOf('(') + 1)}${carriedArgs.args});`;
-        const pset = (psetsOf.get(owner) ?? []).map(setId => psets.get(setId))
-          .find(entry => entry?.name === value.pset && entry.props.includes(generated.id));
-        const ids = companion();
-        if (pset && ids.length > 0) placeIn(pset, pset.props.indexOf(generated.id) + 1, ids);
-        return;
-      }
-      const id = prop(carriedArgs.args, at);
-      const ids = [id, ...companion()];
-      const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)
-        .filter((entry): entry is readonly [number, { line: number; name: string; props: number[] }] => entry[1]?.name === value.pset);
-      if (named.length > 0) {
-        const [, pset] = named[0];
-        const next = pset.props.findIndex(prop => value.followedBy.includes(lookup.props.get(prop)?.name ?? ''));
-        placeIn(pset, next < 0 ? pset.props.length : next, ids);
-        return;
-      }
-      const setId = addLine(ctx, `_carried_pset_${k}_${seed}`,
-        `IFCPROPERTYSET(${ifcStr(guidOf(ctx, `carried_pset_${seed}_${value.pset}`))},#${ownerHistId},${ifcStr(value.pset)},$,(${ids.map(id => `#${id}`).join(',')}))`);
-      addLine(ctx, `_carried_rel_${k}_${seed}`,
-        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, `carried_rel_${seed}_${value.pset}`))},#${ownerHistId},$,$,(#${owner}),#${setId})`);
-      psets.set(setId, { line: ctx.lines.length - 2, name: value.pset, props: ids });
-      psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), setId]);
-    });
+    const updateIds = update === undefined ? [] : [addLine(ctx, `_carried_json_update_${g}`, `IFCPROPERTYSINGLEVALUE(${update})`)];
+    if (generatedLine && records.length > 0) {
+      const text = ctx.lines[generatedLine.line];
+      ctx.lines[generatedLine.line] = `${text.slice(0, text.indexOf('(') + 1)}${records[0].args});`;
+      const ids = [...records.slice(1).map((record, k) => line(record.args, k + 1, record.value)), ...updateIds];
+      const pset = (psetsOf.get(owner) ?? []).map(setId => psets.get(setId))
+        .find(entry => entry?.name === value.pset && entry.props.includes(generatedLine.id));
+      if (pset && ids.length > 0) placeIn(pset, pset.props.indexOf(generatedLine.id) + 1, ids);
+      return;
+    }
+    const ids = [...records.map((record, k) => line(record.args, k, record.value)), ...updateIds];
+    const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)
+      .filter((entry): entry is readonly [number, { line: number; name: string; props: number[] }] => entry[1]?.name === value.pset);
+    if (named.length > 0) {
+      const [, pset] = named[0];
+      const next = pset.props.findIndex(prop => value.followedBy.includes(lookup.props.get(prop)?.name ?? ''));
+      placeIn(pset, next < 0 ? pset.props.length : next, ids);
+      return;
+    }
+    const setId = addLine(ctx, `_carried_pset_${g}`,
+      `IFCPROPERTYSET(${ifcStr(guidOf(ctx, `carried_pset_${seed}_${value.pset}`))},#${ownerHistId},${ifcStr(value.pset)},$,(${ids.map(id => `#${id}`).join(',')}))`);
+    addLine(ctx, `_carried_rel_${g}`,
+      `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, `carried_rel_${seed}_${value.pset}`))},#${ownerHistId},$,$,(#${owner}),#${setId})`);
+    psets.set(setId, { line: ctx.lines.length - 2, name: value.pset, props: ids });
+    psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), setId]);
   });
 }
 

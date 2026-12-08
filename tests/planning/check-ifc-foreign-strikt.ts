@@ -274,9 +274,61 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   ok(`fixronde 8: na de verstopte wand #402 is het eerste nieuwe id ${afterWall}, verwacht boven 402`, Number.isFinite(afterWall) && afterWall > 402);
   const afterString = await firstNew(variants[3][1]);
   ok(`fixronde 8: na 'zie #999999' is het eerste nieuwe id ${afterString}, verwacht boven 999999`, Number.isFinite(afterString) && afterString > 999999);
-  // Een getal net onder de grens: de nieuwe regels passen er niet meer onder. De scanner weigert een groter id (knownbug
-  // 1007), dus de merge weigert getypeerd.
-  await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'id-te-groot', rewrite);
+  await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'schrijft', rewrite, once);
+  const belowLimit = await firstNew(before('/* #2147483600 */\n'));
+  ok(`fixronde 8: na '#2147483600' is het eerste nieuwe id ${belowLimit}, verwacht in het vrije bereik eronder`, Number.isFinite(belowLimit) && belowLimit > 402 && belowLimit < 2147483600);
+
+  const stepIds = (s: string) => [...s.matchAll(/^#(\d+)=/gm)].map(m => Number(m[1]));
+  const resource = resBy(eigenOpened, 110);
+  const rate = (resource.costPerHour ?? 0) + 7;
+  const rateEdit = (x: Domain) => storeEdit(x, state => state.updateResource(resource.id, { costPerHour: rate }));
+  const fieldEdit = (x: Domain) => storeEdit(x, state => state.addCustomField('Grensveld', 'text'));
+  const freshCount = (source: string, out: Uint8Array) => { const own = new Set(stepIds(source)); return stepIds(text(out)).filter(id => !own.has(id)).length; };
+  const plainRate = (await merge('id-grens · tarief zonder grensrijen', latin1(eigen), rateEdit)).out!;
+  const plainField = (await merge('id-grens · veld zonder grensrijen', latin1(eigen), fieldEdit)).out!;
+  const boundary = (source: string, kept: readonly string[], reopened: (o: Opened) => boolean, plain?: Uint8Array) => async (out: Uint8Array) => {
+    const written = text(out), ids = stepIds(written);
+    if (new Set(ids).size !== ids.length) return 'een #id staat er twee keer in';
+    if (ids.some(id => id > 2147483647)) return 'een #id boven 2147483647';
+    const lost = kept.find(line => !written.includes(line));
+    if (lost) return `de bewaarde regel ${lost} staat er niet byte-gelijk`;
+    const sourceNumbers = new Set([...source.matchAll(/#(\d+)/g)].map(m => Number(m[1])));
+    const sourceIds = new Set(stepIds(source));
+    const fresh = ids.filter(id => !sourceIds.has(id));
+    if (fresh.length === 0) return 'geen nieuw #id';
+    const reused = fresh.filter(id => sourceNumbers.has(id));
+    if (reused.length > 0) return `het nieuwe #${reused[0]} komt in de bron voor`;
+    if (plain && fresh.length !== freshCount(eigen, plain)) return `${fresh.length} nieuwe ids, zonder grensrijen ${freshCount(eigen, plain)}`;
+    return reopened(await openForeign(out)) ? undefined : 'de bewerking staat er na heropenen niet in';
+  };
+  const rateBack = (o: Opened) => o.resources.find(r => r.name === resource.name)?.costPerHour === rate;
+  const fieldBack = (o: Opened) => (o.customFieldDefs ?? []).some(def => def.name === 'Grensveld');
+  const BIG_ROWS = ["#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", "#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"];
+  ok('id-grens: eigen-plus-model heeft Pset_WallCommon (#397,#398) en resource #110', eigen.includes('(#397,#398));') && /^#110=IFCLABORRESOURCE\(/m.test(eigen));
+  const bigRows = withLines(eigen.replace('(#397,#398));', '(#397,#398,#2147483646));'), BIG_ROWS);
+  await proof('id-grens', 'vreemde rijen op #2147483646 en #2147483647, een tariefwijziging', latin1(bigRows), 'schrijft', rateEdit,
+    boundary(bigRows, BIG_ROWS, rateBack, plainRate));
+  const comment = before('/* #2147483600 */\n');
+  await proof('id-grens', 'commentaar met #2147483600, een tariefwijziging', comment, 'schrijft', rateEdit,
+    boundary(text(comment), ['/* #2147483600 */'], rateBack, plainRate));
+  const highResource = withLines(eigen.replace(/#110(?!\d)/g, '#2147483646').replace('(#397,#398));', '(#397,#398,#2147483647));'),
+    ["#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"]);
+  ok('id-grens: de resource staat op #2147483646', /^#2147483646=IFCLABORRESOURCE\(/m.test(highResource) && !/#110(?!\d)/.test(highResource));
+  await proof('id-grens', 'een eigen resource op #2147483646 en een vreemde rij op #2147483647, een tariefwijziging', latin1(highResource), 'schrijft',
+    async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483646).id, { costPerHour: rate })),
+    boundary(highResource, ["#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
+  const splitHigh = withLines(eigen.replace(/#110(?!\d)/g, '#2147483647')
+    .replace("#145=IFCRELASSIGNSTOPROCESS('0qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#109,#2147483647),$,#63,$);", "#145=IFCRELASSIGNSTOPROCESS('0qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#109),$,#63,$);")
+    .replace('(#397,#398));', '(#397,#398,#2147483646));'),
+  ["#9000=IFCRELASSIGNSTOPROCESS('1qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#2147483647),$,#63,$);", "#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"]);
+  ok('id-grens: #145 is gesplitst en de resource staat op #2147483647', splitHigh.includes('(#109),$,#63,$);') && /^#2147483647=IFCLABORRESOURCE\(/m.test(splitHigh));
+  await proof('id-grens', 'een gesplitste toewijzingsrelatie, de resource op #2147483647 en een vreemde rij op #2147483646, een tariefwijziging', latin1(splitHigh), 'schrijft',
+    async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483647).id, { costPerHour: rate })),
+    boundary(splitHigh, ["#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
+  const reservedText = withLines(eigen.replace('(#397,#398));', '(#397,#398,#2147483500));'),
+    ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */']);
+  await proof('id-grens', 'een vreemde rij op #2147483500 en #2147483501 in commentaar, een nieuw veld', latin1(reservedText), 'schrijft', fieldEdit,
+    boundary(reservedText, ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */'], fieldBack, plainField));
 }
 
 // ── B2: een duur met dagen vóór T (knownbug 1027, opgelost met #871), en een duur met weken (knownbug 1028) ──
