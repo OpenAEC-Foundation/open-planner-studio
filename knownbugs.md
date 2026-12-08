@@ -8043,7 +8043,7 @@ en noem het in je rapport of PR-tekst.
       de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
       vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B
 
-2923. **Een eigen veld verwijderen waarvan een waarde een Description van een ander programma draagt, weigert de merge.**
+2928. **Een eigen veld verwijderen waarvan een waarde een Description van een ander programma draagt, weigert de merge.**
       Maak in `tests/fixtures/ifc-foreign/eigen-plus-model.ifc` met de flag `ifcForeignContent` aan een veld `Uniek` met een
       waarde bij een taak, sla bewaakt op, zet in de uitvoer een Description op die waarde
       (`IFCPROPERTYSINGLEVALUE('Uniek','Uit de bron',…)`), open opnieuw, verwijder het veld en sla op: `prepareIfcWrite`
