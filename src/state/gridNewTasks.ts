@@ -12,6 +12,7 @@ import type { Project } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { GridMutationOptions } from '@/state/gridTransaction';
+import type { TaskGridPastePlan } from '@/engine/taskGrid/clipboard';
 import type { CellValidationError, GridIntent, GridResult } from '@/types/taskGrid';
 
 export interface NewRowTemplateInput {
@@ -37,6 +38,17 @@ export function newRowTemplate(input: NewRowTemplateInput): Task {
   settleNewTaskMeasure(task, project, false, hoursPerDay);
   seedNewHourTaskFinish(task, undefined, calendar);
   return task;
+}
+
+export function newRowNames(plan: TaskGridPastePlan, defaultName: string): Map<string, string> {
+  const names = new Map((plan.newTaskIds ?? []).map(id => [id, defaultName] as const));
+  for (const write of plan.writes) {
+    if (write.kind === 'cell-edit' && write.columnId === 'task.name' && names.has(write.taskId)
+      && typeof write.value === 'string') {
+      names.set(write.taskId, write.value);
+    }
+  }
+  return names;
 }
 
 const notCreated: GridResult<never, readonly CellValidationError[]> = {

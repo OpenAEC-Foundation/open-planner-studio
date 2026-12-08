@@ -63,7 +63,7 @@ import { signedWorkDaysBetween } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
 import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
-import { newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
+import { newRowNames, newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
 import { requestRelationAssign } from '@/state/relationActions';
 import {
   appendGhostRow,
@@ -79,7 +79,7 @@ import { useAppStore } from '@/state/appStore';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
-import { isGridCopyText, liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
+import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { buildImportLabels } from '@/i18n/importLabels';
@@ -166,13 +166,17 @@ function askActualStartAndRetry(
   errors: readonly CellValidationError[],
   run: (intents: readonly GridIntent[]) => GridResult<void, readonly CellValidationError[]>,
   onRetryError: (error: CellValidationError) => void,
+  newRowNames: ReadonlyMap<string, string> = new Map(),
 ): boolean {
   if (errors.length === 0 || errors.some(error => error.code !== 'actualStartRequired')) return false;
   const tasks = useAppStore.getState().tasks;
   const items = errors.flatMap((error) => {
-    const task = tasks.find(candidate => candidate.id === error.taskId);
+    const taskName = newRowNames.get(error.taskId ?? '')
+      ?? tasks.find(candidate => candidate.id === error.taskId)?.name;
     const value = error.value as { statusDate: string; latest: string };
-    return task ? [{ taskId: task.id, taskName: task.name, statusDate: value.statusDate, latest: value.latest }] : [];
+    return error.taskId && taskName !== undefined
+      ? [{ taskId: error.taskId, taskName, statusDate: value.statusDate, latest: value.latest }]
+      : [];
   });
   if (items.length !== errors.length) return false;
   void askActualStart(items).then((answers) => {
@@ -1313,19 +1317,16 @@ export function TaskGridSurface({
             return;
           }
           const exactLags = readTaskGridExactLags(event.clipboardData.getData(EXACT_LAG_CLIPBOARD_TYPE), text);
-          const planned = planTaskGridPaste(text, clipboardEnvironment(), {
-            skipReadOnlyCells: true, exactLags, finalLineBreakEndsBlock: !isGridCopyText(taskClipboard, text),
-          });
+          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true, exactLags });
           if (!planned.ok) {
             setSurfaceError(validationMessage(planned.errors[0], 'taskGrid.validation.pasteNotPossible'));
             return;
           }
           event.preventDefault();
           const newTaskIds = planned.value.newTaskIds ?? [];
+          const newTaskName = tTask('defaultTask', { defaultValue: 'Nieuwe taak' });
           const run = (intents: readonly GridIntent[]): GridResult<void, readonly CellValidationError[]> => {
-            const created = runGridMutationWithNewTasks(
-              intents, newTaskIds, tTask('defaultTask', { defaultValue: 'Nieuwe taak' }), progressEntryOptions(),
-            );
+            const created = runGridMutationWithNewTasks(intents, newTaskIds, newTaskName, progressEntryOptions());
             if (!created.ok) return created;
             setSurfaceError(null);
             if (created.value.length > 0) selectTasks([...created.value], false, created.value[0]);
@@ -1335,6 +1336,7 @@ export function TaskGridSurface({
           if (!result.ok && !askActualStartAndRetry(
             [planned.value], result.errors, run,
             error => setSurfaceError(validationMessage(error, 'taskGrid.validation.pasteFailed')),
+            newRowNames(planned.value, newTaskName),
           )) {
             setSurfaceError(validationMessage(result.errors[0], 'taskGrid.validation.pasteFailed'));
           }

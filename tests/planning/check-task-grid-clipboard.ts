@@ -27,11 +27,11 @@ import {
   parseGridDateTime,
 } from '@/engine/taskGrid/editors';
 import type { Task } from '@/types/task';
-import type { TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
+import type { GridIntent, TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { readTaskGridExactLags } from '@/engine/taskGrid/exactLagClipboard';
 import { appendGhostRow, GHOST_ROW_KEY, GHOST_TASK_ID } from '@/engine/taskGrid/ghostRow';
-import { newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
+import { newRowNames, newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
 import { snapshotsEqual } from '@/state/transaction';
 import { createSnapshot } from '@/state/snapshot';
 import { checkVoltooid } from './checkKit';
@@ -62,7 +62,19 @@ function ok(label: string, value: boolean): void {
   eq('TSV roundtrip met tabs/newlines/quotes/trailing lege rij', parsed.ok ? parsed.value : parsed.errors, matrix);
   eq('TSV accepteert LF als rijgrens', parseTaskGridTsv('a\tb\nc\td'), { ok: true, value: [['a', 'b'], ['c', 'd']] });
   eq('TSV behoudt CRLF binnen quotes', parseTaskGridTsv('"a\r\nb"\tc'), { ok: true, value: [['a\r\nb', 'c']] });
-  eq('TSV behoudt twee trailing lege rijen', parseTaskGridTsv('a\r\n\r\n'), { ok: true, value: [['a'], [''], ['']] });
+  eq('TSV: één regeleinde aan het slot sluit het blok af, een lege rij ervoor blijft',
+    parseTaskGridTsv('a\r\n\r\n'), { ok: true, value: [['a'], ['']] });
+  eq('TSV: een kolom met een lege slotcel krijgt een extra regeleinde en komt heel terug',
+    [serializeTaskGridTsv([['Install frame'], ['']]), parseTaskGridTsv(serializeTaskGridTsv([['Install frame'], ['']]))],
+    ['Install frame\r\n\r\n', { ok: true, value: [['Install frame'], ['']] }]);
+  eq('TSV: zonder lege slotcel blijft de kopie zonder regeleinde aan het slot',
+    [serializeTaskGridTsv([['Ruwbouw']]), serializeTaskGridTsv([['a', ''], ['', '']])], ['Ruwbouw', 'a\t\r\n\t']);
+  eq('TSV: één lege cel blijft één lege cel', parseTaskGridTsv(serializeTaskGridTsv([['']])), { ok: true, value: [['']] });
+  for (const [source, text] of [
+    ['Excel', 'A\t1\r\nB\t2\r\n'], ['LibreOffice', 'A\t1\nB\t2\n'], ['VS Code', 'A\t1\nB\t2'],
+  ] as const) {
+    eq(`TSV: een blok uit ${source} leest als twee rijen`, parseTaskGridTsv(text), { ok: true, value: [['A', '1'], ['B', '2']] });
+  }
   const twoByThree = [['a', '', 'c'], ['d', 'e', 'f']];
   eq('TSV roundtript een exacte 2x3-rechthoek', parseTaskGridTsv(serializeTaskGridTsv(twoByThree)), {
     ok: true, value: twoByThree,
@@ -1427,8 +1439,8 @@ function newRowCell(taskId: string, columnId: TaskColumnId): string {
   return copyGridEditorValue(descriptors.get(columnId)!, task, context, 'dmy', { true: 'Ja', false: 'Nee' });
 }
 
-function newRowPaste(text: string, env: TaskGridClipboardEnvironment, finalLineBreakEndsBlock = false) {
-  const planned = planTaskGridPaste(text, env, { skipReadOnlyCells: true, finalLineBreakEndsBlock });
+function newRowPaste(text: string, env: TaskGridClipboardEnvironment) {
+  const planned = planTaskGridPaste(text, env, { skipReadOnlyCells: true });
   if (!planned.ok) return { planned: planned.errors.map(error => error.code) };
   const created = runGridMutationWithNewTasks([planned.value], planned.value.newTaskIds ?? [], NEW_NAME, TODAY);
   return created.ok ? { created: created.value } : { failed: created.errors.map(error => error.code) };
@@ -1562,6 +1574,9 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
 
 {
   newRowPlan();
+  S().setProject({ startDate: '2027-04-12', statusDate: '2027-04-05' });
+  S().runCPM();
+  useAppStore.setState({ isDirty: false });
   const before = createSnapshot(S());
   const historyBefore = S().historyEvents.length;
   const result = newRowPaste('Gestart\t5d\t\t\t50%\r\nOok gestart\t5d\t\t\t40%',
@@ -1615,14 +1630,56 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
 {
   newRowPlan();
   const excel = 'Kozijnen\t3d\r\nAfbouw\t4d\r\n';
-  eq('Zonder de regel voor een slotregeleinde weigert de rechthoekcontrole het blok',
-    newRowPaste(excel, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName })), { planned: ['tsvRectangle'] });
-  const result = newRowPaste(excel, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }), true);
+  const result = newRowPaste(excel, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }));
   eq('Een blok uit een spreadsheet of editor met een regeleinde aan het slot plakt twee taken',
     'created' in result ? result.created?.map(id => newRowCell(id, nrName)) : result, ['Kozijnen', 'Afbouw']);
-  eq('Een kolom met een regeleinde aan het slot maakt geen extra lege taak',
-    parseTaskGridTsv('A\r\nB\r\n', { finalLineBreakEndsBlock: true }), { ok: true, value: [['A'], ['B']] });
-  eq('De eigen kopie houdt haar lege slotrij', parseTaskGridTsv('A\r\n'), { ok: true, value: [['A'], ['']] });
+  const gaps = newRowPaste('Gevel\t2d\r\n\t\r\nDak\t3d', newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }));
+  eq('Een lege rij midden in het blok wordt geen taak',
+    'created' in gaps ? gaps.created?.map(id => newRowCell(id, nrName)) : gaps, ['Gevel', 'Dak']);
+}
+
+{
+  const { last } = newRowPlan();
+  const description = taskColumnId('task.description');
+  const second = S().addTask({ name: 'Definitief ontwerp', position: { anchorId: last, where: 'below' } });
+  const third = S().addTask({ name: 'Bestek', position: { anchorId: second, where: 'below' } });
+  const fourth = S().addTask({ name: 'Aanbesteding', position: { anchorId: third, where: 'below' } });
+  S().updateTask(last, { description: 'Install frame' });
+  S().updateTask(third, { description: 'Oud' });
+  S().updateTask(fourth, { description: 'Ook oud' });
+  const columns = [description, nrName];
+  const copied = copyTaskGridSelection(newRowEnvironment(
+    { rowKey: last, columnId: description }, { columns, end: { rowKey: second, columnId: description } }));
+  const pasted = copied.ok ? newRowPaste(copied.value, newRowEnvironment(
+    { rowKey: third, columnId: description }, { columns, end: { rowKey: fourth, columnId: description } })) : copied;
+  eq('Twee eigen cellen met een lege tweede plakken als een waarde en een lege cel, ook vanuit een andere app',
+    ['created' in pasted, newRowCell(third, description), newRowCell(fourth, description)], [true, 'Install frame', '']);
+}
+
+{
+  const { last } = newRowPlan();
+  newRowPaste('2d', newRowEnvironment({ rowKey: last, columnId: nrDuration }));
+  const result = newRowPaste('5d\r\n5d', newRowEnvironment({ rowKey: last, columnId: nrDuration }));
+  eq('Een overlooprij met de standaardduur van een nieuwe taak wordt toch een taak',
+    ['created' in result ? result.created?.map(id => newRowCell(id, nrDuration)) : result, newRowCell(last, nrDuration)],
+    [['5d'], '5d']);
+}
+
+{
+  const { last } = newRowPlan();
+  S().setProject({ wbsAutoNumber: true });
+  const milestone = taskColumnId('task.isMilestone');
+  const kind = taskColumnId('task.milestoneKind');
+  const result = newRowPaste('\tInspect\tNee', newRowEnvironment(
+    { rowKey: last, columnId: nrWbs }, { columns: [nrWbs, nrName, milestone] }));
+  eq('Met de mijlpaalkolom in het blok slaat de app een lege automatische WBS-cel nog steeds over',
+    ['created' in result, newRowCell(last, nrName)], [true, 'Inspect']);
+  const kindEnv = newRowEnvironment({ rowKey: last, columnId: milestone }, { columns: [milestone, kind] });
+  eq('Blijft een taak geen mijlpaal, dan slaat de app een onleesbare mijlpaalsoort over',
+    planTaskGridPaste('Nee\tonzin', kindEnv, { skipReadOnlyCells: true }).ok, true);
+  const becomes = planTaskGridPaste('Ja\tonzin', kindEnv, { skipReadOnlyCells: true });
+  eq('Wordt de taak in hetzelfde blok een mijlpaal, dan meldt de app een onleesbare mijlpaalsoort',
+    becomes.ok ? 'geplakt' : becomes.errors.map(error => error.columnId), [kind]);
 }
 
 {
@@ -1631,23 +1688,31 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
   S().runCPM();
   useAppStore.setState({ isDirty: false });
   const env = newRowEnvironment({ rowKey: last, columnId: nrCompletion }, { columns: [nrCompletion, nrName] });
-  const planned = planTaskGridPaste('50%\tVoorlopig ontwerp\r\n0%\tNieuw', env, { skipReadOnlyCells: true });
-  eq('Het blok maakt één nieuwe taak', planned.ok ? planned.value.newTaskIds?.length : planned.errors, 1);
+  const planned = planTaskGridPaste('50%\tVoorlopig ontwerp\r\n40%\tNieuw', env, { skipReadOnlyCells: true });
+  const newIds = planned.ok ? planned.value.newTaskIds ?? [] : [];
+  eq('Het blok maakt één nieuwe taak', newIds.length, 1);
   const historyBefore = S().historyEvents.length;
   const today = { progressEntry: { today: '2027-04-05' } };
-  const first = planned.ok
-    ? runGridMutationWithNewTasks([planned.value], planned.value.newTaskIds ?? [], NEW_NAME, today)
+  const first = planned.ok ? runGridMutationWithNewTasks([planned.value], newIds, NEW_NAME, today) : planned;
+  const asked = first.ok ? [] : first.errors;
+  eq('Een blok voorbij de laatste rij vraagt de werkelijke start van de bestaande en de nieuwe taak',
+    asked.map(error => [error.code, error.taskId]), [['actualStartRequired', last], ['actualStartRequired', newIds[0]]]);
+  eq('De vraag noemt de nieuwe taak bij de geplakte naam',
+    planned.ok ? [...newRowNames(planned.value, NEW_NAME)] : [], [[newIds[0], 'Nieuw']]);
+  const starts = asked.map((error): GridIntent => ({
+    kind: 'cell-edit', taskId: error.taskId!, columnId: taskColumnId('task.time.actualStart'), route: 'task-progress',
+    value: (error.value as { latest: string }).latest,
+  }));
+  const retried = planned.ok
+    ? runGridMutationWithNewTasks([planned.value, ...starts], newIds, NEW_NAME, today)
     : planned;
-  eq('Een blok voorbij de laatste rij vraagt de werkelijke start van de bestaande taak, zoals één cel',
-    first.ok ? 'geplakt' : first.errors.map(error => [error.code, error.taskId]), [['actualStartRequired', last]]);
-  const answer = !first.ok && first.errors[0]?.value as { latest?: string } | undefined;
-  const retried = planned.ok ? runGridMutationWithNewTasks([planned.value, {
-    kind: 'cell-edit', taskId: last, columnId: taskColumnId('task.time.actualStart'), route: 'task-progress',
-    value: (answer && answer.latest) || '2027-04-05',
-  }], planned.value.newTaskIds ?? [], NEW_NAME, today) : planned;
-  eq('Met het antwoord slaagt het hele blok', retried.ok ? retried.value.length : retried.errors, 1);
+  eq('Met de antwoorden slaagt het hele blok', retried.ok ? retried.value.length : retried.errors, 1);
   eq('Ook dan is het één stap in de geschiedenis', S().historyEvents.length, historyBefore + 1);
-  eq('De bestaande taak heeft haar voortgang', newRowCell(last, nrCompletion), '50%');
+  const created = retried.ok ? retried.value[0] : '';
+  eq('Beide taken hebben hun voortgang en een werkelijke start',
+    [newRowCell(last, nrCompletion), newRowCell(created, nrCompletion), newRowCell(created, nrName),
+      !!S().tasks.find(task => task.id === created)?.time.actualStart],
+    ['50%', '40%', 'Nieuw', true]);
 }
 
 {
