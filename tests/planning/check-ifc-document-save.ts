@@ -2875,7 +2875,8 @@ for (const route of ['site', 'handle', 'path'] as const) {
       const written = route === 'site' ? versions : route === 'handle' ? [fileOf(opened!.name)] : [new Uint8Array(readFileSync(path))];
       assert.equal(written.length, 1, 'één versie');
       const lines = Buffer.from(written[0]).toString('latin1').split('\n');
-      assert.equal(lines.find(line => line.startsWith('#9112=')), "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000',#6,$,$,(#52),#9111);");
+      const own = /^#52=IFCTASK\('[^']*',(#\d+),/.exec(lines.find(line => line.startsWith('#52=')) ?? '')?.[1];
+      assert.equal(lines.find(line => line.startsWith('#9112=')), `#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000',${own},$,$,(#52),#9111);`);
       assert.equal(lines.filter(line => line.includes("'OPS_TaskNotes'")).length, 1);
       assert.equal(lines.some(line => line.startsWith('#54=')), false, '#54 is weg');
       assert.equal(hash(store.getState().ifcSource!.bytes), hash(written[0]));

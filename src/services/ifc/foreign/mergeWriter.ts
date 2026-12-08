@@ -47,7 +47,7 @@ import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, isOwnPsetMember, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
+import { classify, hasOwnOrigin, isOwnPsetMember, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -68,6 +68,7 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { entityValue, losesItsPlace } from './stepValue';
 import { freeStepIdGap, freshIds, freshRange, outsideFreshRange, type StepIdRange } from './freshStepIds';
 import { pushAll } from '@/utils/pushAll';
 import { MergeNeedsPhase2Error } from './mergeErrors';
@@ -82,10 +83,10 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { adoptedPieces, keptRecordedHistory, releasedPinnedSets, psetOwners, validateMergeOutput } from './mergeValidation';
-import { releaseOfSet } from './registerRelease';
+import { releaseOfSets } from './registerRelease';
 import { assignmentBindingProblems, boundRowsChanged, departuresOf, sourceDepartures, type Departures } from './departures';
 import {
-  detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
+  adoptedReturn, detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
 } from './detached';
 import {
@@ -231,7 +232,8 @@ function editedPieces(index: StepIndex, changes: readonly ForeignChange[]): Read
 }
 
 function withLeaving(rule: ForeignRuleOutcome, leaving: ReadonlyMap<number, ReadonlySet<number>>,
-  leavingAt: ReadonlyMap<number, ReadonlyMap<number, ReadonlySet<number>>>, readAsOwn: ReadonlySet<number>, index: StepIndex): ForeignRuleOutcome {
+  leavingAt: ReadonlyMap<number, ReadonlyMap<number, ReadonlySet<number>>>, readAsOwn: ReadonlySet<number>, index: StepIndex,
+  bytes: Uint8Array): ForeignRuleOutcome {
   if (leaving.size === 0 && readAsOwn.size === 0) return rule;
   const dropped = new Set([...rule.dropped, ...readAsOwn]), trimmed = new Map(rule.trimmed), trimmedAt = new Map(rule.trimmedAt);
   for (const [id, away] of leaving) {
@@ -239,9 +241,10 @@ function withLeaving(rule: ForeignRuleOutcome, leaving: ReadonlyMap<number, Read
     const chunk = index.chunkOf(String(id));
     const type = index.type(chunk);
     const lost = new Set([...(rule.trimmed.get(id) ?? []), ...away]);
-    const related = index.refsAt(chunk, type === DEFINES ? 4 : relationRoles(type)!.related);
-    const at = leavingAt.get(id);
-    if (!at && related.every(m => lost.has(Number(index.id(m))))) {
+    const at = leavingAt.get(id), value = entityValue(bytes, index.entityStart(chunk), index.end(chunk));
+    const empties = value ? losesItsPlace(value, lost)
+      : index.refsAt(chunk, type === DEFINES ? 4 : relationRoles(type)!.related).every(m => lost.has(Number(index.id(m))));
+    if (!at && empties) {
       dropped.add(id);
       trimmed.delete(id);
     } else {
@@ -778,21 +781,23 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       for (const m of away) set.add(sid(m));
     };
     const carriedPinned = new Set<number>();
+    const releasedPinned = new Map<number, number>();
     for (const [id, pinned] of ids.pinnedPsets) {
-      if (written.idMap.get(pinned.psetKey) === id || byId.has(id)) continue;
-      const set = index.chunkOf(String(id));
-      const release = releaseOfSet(index, set, index.chunkOf(String(pinned.owner)), isP, from => {
-        if (rule.dropped.has(sid(from))) return undefined;
-        const lost = rule.trimmed.get(sid(from));
-        return index.refsAt(from, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
-      });
-      if (release.kind === 'niet-te-splitsen') {
-        caseAt('gemengde-relatie', release.relation, `${label(release.relation)} koppelt ${label(set)} en andere psets aan de eigenaar en`
-          + ' aan andere objecten; de pset kan er niet uit zonder een koppeling van een ander te verliezen');
-        continue;
-      }
-      for (const [from, away] of release.leave) leave(from, away);
-      if (!release.carried) continue;
+      if (written.idMap.get(pinned.psetKey) !== id && !byId.has(id)) releasedPinned.set(index.chunkOf(String(id)), index.chunkOf(String(pinned.owner)));
+    }
+    const release = releaseOfSets(index, releasedPinned, isP, from => {
+      if (rule.dropped.has(sid(from))) return undefined;
+      const lost = rule.trimmed.get(sid(from));
+      return index.refsAt(from, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
+    });
+    for (const [set, relation] of release.unsplittable) {
+      caseAt('gemengde-relatie', relation, `${label(relation)} koppelt ${label(set)} en andere psets aan de eigenaar en`
+        + ' aan andere objecten; de pset kan er niet uit zonder een koppeling van een ander te verliezen');
+    }
+    for (const [from, away] of release.leave) leave(from, away);
+    for (const set of releasedPinned.keys()) {
+      const id = sid(set), pinned = ids.pinnedPsets.get(id)!;
+      if (!release.carried.has(set) || release.unsplittable.has(set)) continue;
       const tokens = index.argTokens(set);
       const memberTokens = pinned.members.map(m => {
         const c = index.chunkOf(String(m));
@@ -1131,7 +1136,16 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           if (carriedPinned.has(sid(parent))) continue;
           const line = byId.get(sid(parent));
           if (!line || line.drop) {
-            caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)}, maar de writer schrijft die niet`);
+            const owner = releasedPinned.get(parent) ?? -1;
+            const ownerLine = owner >= 0 ? byId.get(sid(owner)) : undefined;
+            if (owner < 0 || rule.gone.has(sid(owner)) || (isP(owner) && (!ownerLine || ownerLine.drop))) {
+              caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)}, maar de writer schrijft die niet`);
+              continue;
+            }
+            const key = `${sid(owner)}|${name}`;
+            let extra = extraPsets.get(key);
+            if (!extra) extraPsets.set(key, extra = { owner: sid(owner), pset: parent, rel: ownRelationOf(index, parent, owner, isP), members: [] });
+            extra.members.push(sid(m));
             continue;
           }
           const args = [...line.args];
@@ -1204,7 +1218,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
-      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers };
+      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, carriedPinned, releasedPinned };
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
@@ -1241,15 +1255,26 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   }
   for (const a of pending) caseAt(...a);
-  const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index);
-  const changes = foreignChangeList(ruleOut, index, source.bytes);
-  const adopted = adoptedRelations(index, cls, ruleOut, ids.pinnedPsets, built.idMap);
+  const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes);
+  const adopted = adoptedRelations(index, cls, ruleOut, ids.pinnedPsets, built.idMap, built.byId, built.carriedPinned, built.releasedPinned);
+  for (const id of adopted) {
+    const set = index.refAt(index.chunkOf(String(id)), 5), line = set >= 0 ? built.byId.get(sid(set)) : undefined;
+    if (!line || !built.carriedPinned.has(sid(set)) || built.owner === undefined || !hasOwnOrigin(index, set)) continue;
+    setArgs(line, [line.args[0], `#${built.owner}`, ...line.args.slice(2)]);
+  }
+  const changes = withAdoptedHistory(index, source.bytes, foreignChangeList(ruleOut, index, source.bytes), adopted, built.owner, isP);
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
   const writerIds = writerStepIds(input, built.idMap);
   const sourceView = sourceViewOf(source, index, cls, rule.dropped);
-  const returning = restorablePieces(source.detached, seed => writerIds[seed] !== undefined, sourceView);
+  const deadopted = new Set<number>();
+  const returning = restorablePieces(source.detached, seed => writerIds[seed], sourceView, component => {
+    const drop = adoptedReturn(component, { lines, byId, idOf: seed => writerIds[seed] });
+    for (const id of drop ?? []) deadopted.add(id);
+    return drop !== undefined;
+  });
+  for (const id of deadopted) byId.get(id)!.drop = true;
   withoutRestoredMembers(returning, { lines, idOf: seed => writerIds[seed], scheduleSeed: `ws:${input.project.id}`, tasks: input.tasks }, sourceView);
   withReturnedSlots(source.detached?.objects, byId, seed => writerIds[seed], id => isP(index.chunkOf(String(id))));
   const carriedRelations = carriedRelationsOf(index, cls, sourceSlots, bySource);
@@ -1310,6 +1335,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
     assignmentOrigin: built.origin, ownGone: departures.ownGone,
+    ...(returning.some(p => p.adopted) ? { returned: new Set(returning.flatMap(p => (p.adopted && p.at !== undefined ? [index.chunkOf(String(p.at))] : []))) } : {}),
     // Fixronde 1 van #886: "de planner wijzigde dit" tegenover wat de app na het openen liet zien, met de invoer van de
     // planner (niet `domain`, waarin de bronvorm al staat).
     ...(source.opened ? { plannerChanged } : {}),
@@ -1335,7 +1361,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   // `IfcProject` van een ander programma), leest het type uit de bron.
   const chosen = built.chosen.filter(e => byId.get(e.id)?.drop === false);
   const restored = restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen);
-  const preview = renderedRestorations(returning, seed => writerIds[seed], freshAfter(lines.map(l => l.id)), sourceView);
+  const preview = renderedRestorations(returning, seed => writerIds[seed], freshAfter(lines.map(l => l.id)), sourceView, id => byId.get(id)?.drop === false);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const readBlock = () => lines.filter(line => !line.drop).map(line => ({ id: line.id, text: line.text }));
   const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
@@ -1397,7 +1423,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const stepIds = writerStepIds(input, built.idMap, id => remap.get(id) ?? id);
     const textOf = (line: OutLine) => ('text' in line && typeof line.text === 'string' ? line.text : `#${line.id}=${line.type}(${line.args.join(',')});`);
     const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, freshAfter(candidate.map(l => l.id)));
-    const back = renderedRestorations(returning, seed => stepIds[seed], freshAfter(outLines.map(l => l.id)), sourceView);
+    const taken = new Set(outLines.map(l => l.id));
+    const back = renderedRestorations(returning, seed => stepIds[seed], freshAfter(taken), sourceView, id => taken.has(id));
     const outside = outLines.find(line => outsideRange(line.id))?.id
       ?? returning.map(piece => (piece.at === undefined ? back.placed.get(piece.key) : undefined)).find(id => id !== undefined && outsideRange(id));
     if (outside !== undefined) {
@@ -1495,6 +1522,13 @@ function sourceViewOf(source: IfcSource, index: StepIndex, cls: Classification, 
   const foreignChunk = (id: number) => { const c = index.chunkOf(String(id)); return c >= 0 && cls.classes[c] !== 1 ? c : -1; };
   return {
     kept: id => foreignChunk(id) >= 0 && !dropped.has(id),
+    own: id => { const c = index.chunkOf(String(id)); return c >= 0 && cls.classes[c] === 1; },
+    ownBytes: id => { const c = index.chunkOf(String(id)); return c >= 0 && cls.classes[c] === 1 ? source.bytes.subarray(index.start(c), index.end(c)) : undefined; },
+    refs: id => {
+      const c = index.chunkOf(String(id)), refs: number[] = [];
+      if (c >= 0) for (let k = index.outStart(c); k < index.outEnd(c); k++) if (index.outTarget(k) >= 0) refs.push(Number(index.id(index.outTarget(k))));
+      return refs;
+    },
     chunkBytes: id => { const c = foreignChunk(id); return c >= 0 ? source.bytes.subarray(index.start(c), index.end(c)) : undefined; },
     type: id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; },
   };
@@ -1582,10 +1616,13 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
 }
 
 function adoptedRelations(index: StepIndex, cls: Classification, outcome: ForeignRuleOutcome, pinnedPsets: MergeIdPlan['pinnedPsets'],
-  idMap: ReadonlyMap<string, number>): ReadonlySet<number> {
+  idMap: ReadonlyMap<string, number>, written: ReadonlyMap<number, OwnLine>, carriedPinned: ReadonlySet<number>,
+  releasedPinned: ReadonlyMap<number, number>): ReadonlySet<number> {
   const adopted = new Set<number>();
   const sid = (chunk: number) => Number(index.id(chunk));
+  const isP = (chunk: number) => cls.classes[chunk] === 1;
   const relatedAfter = (r: number) => {
+    if (isP(r)) return written.get(sid(r))?.drop === false ? index.refsAt(r, 4) : [];
     if (outcome.dropped.has(sid(r))) return [];
     const lost = outcome.trimmed.get(sid(r));
     return index.refsAt(r, 4).filter(x => x >= 0 && !lost?.has(sid(x)));
@@ -1597,15 +1634,76 @@ function adoptedRelations(index: StepIndex, cls: Classification, outcome: Foreig
   }
   for (const id of outcome.trimmed.keys()) {
     const r = index.chunkOf(String(id));
-    if (cls.classes[r] === 1 || index.type(r) !== DEFINES) continue;
+    if (isP(r) || index.type(r) !== DEFINES) continue;
     const set = index.refAt(r, 5);
-    if (set < 0 || cls.classes[set] === 1 || index.type(set) !== 'IFCPROPERTYSET') continue;
+    if (set < 0 || (isP(set) && !carriedPinned.has(sid(set))) || index.type(set) !== 'IFCPROPERTYSET') continue;
     const kind = PSET_OWNER_KIND_BY_NAME.get(index.name(set) ?? '');
     const related = relatedAfter(r);
     if (kind === undefined || related.length !== 1 || cls.selection.inD[related[0]] !== 1 || !isOwnerOfKind(index.type(related[0]), kind)) continue;
     if (ownedRelation(index, set, relatedAfter, x => x === related[0]) === r) adopted.add(id);
   }
+  const relatesAfter = (set: number, owner: number) => {
+    for (let k = index.inStart(set); k < index.inEnd(set); k++) {
+      const r = index.inSource(k);
+      if (r >= 0 && index.inArg(k) === 5 && index.type(r) === DEFINES && relatedAfter(r).includes(owner)) return true;
+    }
+    return false;
+  };
+  for (const [released, owner] of releasedPinned) {
+    const name = index.name(released) ?? '', kind = PSET_OWNER_KIND_BY_NAME.get(name);
+    if (kind !== 'project' && kind !== 'schedule') continue;
+    for (let c = 0; c < index.count; c++) {
+      if (c === released || !index.isEntity(c) || index.type(c) !== 'IFCPROPERTYSET' || index.name(c) !== name || !relatesAfter(c, owner)) continue;
+      const rel = isP(c) ? -1 : ownedRelation(index, c, relatedAfter, x => x === owner);
+      if (rel >= 0 && !isP(rel)) adopted.add(sid(rel));
+      break;
+    }
+  }
   return adopted;
+}
+
+function withOwnerHistory(bytes: Uint8Array, owner: number): Uint8Array | undefined {
+  const text = latin1(bytes);
+  const open = text.indexOf('(', text.indexOf('='));
+  const guidEnd = text.indexOf("'", text.indexOf("'", open) + 1);
+  const from = text.indexOf(',', guidEnd), to = text.indexOf(',', from + 1);
+  if (open < 0 || guidEnd < 0 || from < 0 || to < 0 || !/^\s*#\d+\s*$/.test(text.slice(from + 1, to))) return undefined;
+  const swapped = `${text.slice(0, from + 1)}#${owner}${text.slice(to)}`;
+  return swapped === text ? undefined : Uint8Array.from(swapped, c => c.charCodeAt(0));
+}
+
+const latin1 = (bytes: Uint8Array): string => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return s;
+};
+
+function withAdoptedHistory(index: StepIndex, bytes: Uint8Array, changes: ForeignChange[], adopted: ReadonlySet<number>, owner: number | undefined,
+  isP: (chunk: number) => boolean): ForeignChange[] {
+  if (adopted.size === 0 || owner === undefined) return changes;
+  const pieces = new Set<number>();
+  for (const id of adopted) {
+    const r = index.chunkOf(String(id));
+    if (!isP(r)) pieces.add(id);
+    const set = index.refAt(r, 5);
+    if (set >= 0 && !isP(set)) pieces.add(Number(index.id(set)));
+  }
+  const out = changes.map(change => {
+    if (change.kind !== 'gewijzigd' || !pieces.has(change.id)) return change;
+    pieces.delete(change.id);
+    const newBytes = withOwnerHistory(change.newBytes, owner);
+    return newBytes ? { ...change, newBytes } : change;
+  });
+  const added: ForeignChange[] = [];
+  for (const id of pieces) {
+    const chunk = index.chunkOf(String(id)), oldBytes = bytes.slice(index.start(chunk), index.end(chunk));
+    const newBytes = withOwnerHistory(oldBytes, owner);
+    if (newBytes) added.push({ kind: 'gewijzigd', id, oldBytes, newBytes });
+  }
+  if (added.length === 0) return out;
+  const unused = (change: ForeignChange) => change.kind === 'vervallen' && change.unusedKeyOfTask !== undefined;
+  const at = (change: ForeignChange) => index.chunkOf(String(change.id));
+  return [...[...out.filter(c => !unused(c)), ...added].sort((a, b) => at(a) - at(b)), ...out.filter(unused)];
 }
 
 /** Alleen voor proeven: de volledige uitvoercontrole van `prepareIfcWrite` op gegeven uitvoerbytes (ook een gemuteerde
@@ -2059,6 +2157,14 @@ function sameProps(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string
 }
 
 /** De (eerste) `IfcRelDefinesByProperties` van een pset in de bron, of -1. */
+function ownRelationOf(index: StepIndex, pset: number, owner: number, isP: (chunk: number) => boolean): number {
+  for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+    const rel = index.inSource(k);
+    if (rel >= 0 && isP(rel) && index.type(rel) === DEFINES && index.inArg(k) === 5 && index.refsAt(rel, 4).includes(owner)) return rel;
+  }
+  return -1;
+}
+
 function psetRel(index: StepIndex, pset: number): number {
   for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
     const rel = index.inSource(k);

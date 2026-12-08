@@ -8083,3 +8083,10 @@ en noem het in je rapport of PR-tekst.
       op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
       `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
       van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+
+2925. **Opslaan vat een eigen owner history met een andere CreationDate samen met die van de writer.** In
+      `eigen-plus-model.ifc` een tweede `IFCOWNERHISTORY(#3,#5,…,1793000000)` naast `#6` en taak `#47` daarop, dan alleen
+      de projectnaam wijzigen: de merge schrijft, `#47` krijgt de nieuwe owner history van de writer en de aparte
+      CreationDate is weg. `#6` hangt daar ook aan vreemde stukken; zonder die (alleen het planningsdeel plus een losse
+      wand) weigert de merge wel met `niet-eenduidig`. Gelijk op main (`a34010765`) en op #1664, gemeten met een proef in
+      `tests/planning`. Gezien bij bevinding 1 van #1664 ronde 1. — B

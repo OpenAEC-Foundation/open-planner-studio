@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { installDeterminism } from './ifcPariteitKern';
 import { canon, cloneDomain, doubleMemberships, firstDiff, mergeProblems, openForeign, reopenPlain, shownAfterOpen, tryMerge, type Domain, type Opened } from './ifcMergeKern';
 import { storeEdit } from './ifcAppRoute';
+import { desktopRoute } from './ifcDetachedRoute';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { registerPsetKeys, writeIfcProjection } from '@/services/ifc/ifcWriter';
 import { PSET_OWNER_KIND_BY_NAME } from '@/services/ifc/ifcPsets';
@@ -33,14 +34,19 @@ const replace = (t: string, from: string, to: string) => {
   return t.replace(from, () => to);
 };
 const lineOf = (t: string, id: number) => t.split('\n').find(l => l.startsWith(`#${id}=`))!;
+type Kept = string | { readonly adopted: string };
+const adopted = (line: string): Kept => ({ adopted: line });
+const writerHistory = (out: string) => /^#\d+=IFCTASK\('[^']*',(#\d+),/m.exec(out)?.[1] ?? '?';
+const keptLine = (kept: Kept, out: string) => typeof kept === 'string' ? kept
+  : kept.adopted.replace(/^(#\d+=IFC\w+\('[^']*',)#\d+,/, (_, head: string) => `${head}${writerHistory(out)},`);
 const rename = (d: Domain) => { d.project.name = 'Eigen projectnaam'; };
 
-async function saved(label: string, src: string, edit: (d: Domain) => Promise<Domain | void> | void, kept: readonly string[],
+async function saved(label: string, src: string, edit: (d: Domain) => Promise<Domain | void> | void, kept: readonly Kept[],
   check?: (reread: Opened, opened: Opened, out: string) => void): Promise<void> {
   await savedOnce(label, src, edit, kept, check).catch((error: unknown) => eq(`${label}: zonder fout`, (error as Error).message, ''));
 }
 
-async function savedOnce(label: string, src: string, edit: (d: Domain) => Promise<Domain | void> | void, kept: readonly string[],
+async function savedOnce(label: string, src: string, edit: (d: Domain) => Promise<Domain | void> | void, kept: readonly Kept[],
   check?: (reread: Opened, opened: Opened, out: string) => void): Promise<void> {
   const bytes = enc.encode(src);
   const opened = await openForeign(bytes);
@@ -54,7 +60,7 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
   eq(`${label}: invarianten`, mergeProblems(bytes, out, r.changes), []);
   eq(`${label}: geen nieuw dubbel lidmaatschap`, doubleMemberships(out).filter(k => !doubleMemberships(bytes).includes(k)), []);
   const lines = text(out).split('\n');
-  eq(`${label}: elke regel van een ander precies één keer`, kept.filter(l => lines.filter(x => x === l).length !== 1), []);
+  eq(`${label}: elke regel van een ander precies één keer`, kept.map(l => keptLine(l, text(out))).filter(l => lines.filter(x => x === l).length !== 1), []);
   const reread = await openForeign(out);
   const want = canon(await shownAfterOpen(d), reseed);
   const got = canon(reread, reseed);
@@ -92,7 +98,7 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), ["#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);"], (reread) => {
+  }), [adopted("#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);")], (reread) => {
     eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
   });
 }
@@ -202,7 +208,7 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), [shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13'), shared(90091, g('0Tweede0gedeeld'), '#13')], (reread) => {
+  }), [adopted(shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13')), shared(90091, g('0Tweede0gedeeld'), '#13')], (reread) => {
     eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
   });
 }
@@ -214,7 +220,7 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), [rel('#13')], (reread) => {
+  }), [adopted(rel('#13'))], (reread) => {
     eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
   });
 }
@@ -332,14 +338,14 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
   const name = { 52: 'Set up site', 54: 'Stakeholder management' } as const;
   for (const [what, base, vendor] of [['gedeelde notitieset', toewijzing, false], ['gedeelde notitieset met een vreemd lid', notitie, true]] as const) {
     const src = shared(base);
-    const kept = vendor ? [lineOf(src, 9100), lineOf(src, 9110), lineOf(src, 9111)] : [lineOf(src, 9110), lineOf(src, 9111)];
-    await saved(`18 ${what} van #52 en #54, de projectnaam`, src, rename, [...kept, lineOf(src, 9112)]);
+    const kept = vendor ? [lineOf(src, 9100), lineOf(src, 9110)] : [lineOf(src, 9110)];
+    await saved(`18 ${what} van #52 en #54, de projectnaam`, src, rename, [...kept, lineOf(src, 9111), lineOf(src, 9112)]);
     for (const [goneStep, stays] of [[54, 52], [52, 54]] as const) {
       const label = `18 ${what} van #52 en #54, #${goneStep} gewist`;
       await saved(label, src, (d) => storeEdit(d, s => {
         s.setProject({ name: 'Eigen projectnaam' });
         s.deleteTask(d.tasks.find(t => t.name === name[goneStep])!.id);
-      }), [...kept, lineOf(src, 9112).replace('(#52,#54)', `(#${stays})`)], (reread, _opened, out) => {
+      }), [...kept, adopted(lineOf(src, 9111)), adopted(lineOf(src, 9112).replace('(#52,#54)', `(#${stays})`))], (reread, _opened, out) => {
         eq(`${label}: heropend zonder de taak, met de notitie`, [reread.tasks.some(t => t.name === name[goneStep]),
           reread.tasks.find(t => t.name === name[stays])?.notes?.map(n => n.text)], [false, ['Bouwhek plaatsen']]);
         eq(`${label}: precies één OPS_TaskNotes`, out.split('\n').filter(l => l.includes("'OPS_TaskNotes'")).length, 1);
@@ -355,9 +361,125 @@ async function savedOnce(label: string, src: string, edit: (d: Domain) => Promis
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), [shared('#43')], (reread) => {
+  }), [adopted(shared('#43'))], (reread) => {
     eq(`${label}: heropend zonder de taak, met de baseline`, [reread.tasks.some(t => t.name === 'Set up site'), reread.baselines?.length ?? 0], [false, 1]);
   });
+}
+
+const note = JSON.stringify([{ id: 'n1', text: 'Bouwhek plaatsen', done: false }]);
+const filled = (t: string) => replace(t, "IFCTEXT('[]')", `IFCTEXT('${note}')`);
+const toewijzing = fixture('council/r7sol-vreemd-lid-bij-toewijzing.ifc');
+const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name)!.id;
+const notesOf = (reread: Opened, name: string) => reread.tasks.find(t => t.name === name)?.notes?.map(n => n.text) ?? [];
+const wipe = (d: Domain) => storeEdit(d, s => {
+  s.setProject({ name: 'Eigen projectnaam' });
+  for (const b of [...s.baselines]) s.deleteBaseline(b.id);
+});
+const withVendorNote = (id: number) => after(replace(eigen, "#322=IFCPROPERTYSET('3g2zSB_eMDC7XrKK4BoXvn',#6,'OPS_Baselines',$,(#319,#320,#321));",
+  `#322=IFCPROPERTYSET('3g2zSB_eMDC7XrKK4BoXvn',#6,'OPS_Baselines',$,(#319,#320,#321,#${id}));`), '#321=',
+[`#${id}=IFCPROPERTYSINGLEVALUE('VendorNote',$,IFCLABEL('van een ander'),$);`]);
+
+{
+  const label = '20 een taak met een eigen owner history met een andere CreationDate, naast een los vreemd stuk';
+  const planning = `${eigen.slice(0, eigen.indexOf('\n#324=') + 1)}ENDSEC;\nEND-ISO-10303-21;\n`;
+  const src = replace(atEnd(after(planning, '#6=', ['#90201=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793000000);']),
+    [`#90202=IFCWALL('${g('0Losse0wand')}',$,'Wand',$,$,$,$,$,$);`]),
+  "#47=IFCTASK('36RbcbAThP5yCTg$1WDASf',#6,", "#47=IFCTASK('36RbcbAThP5yCTg$1WDASf',#90201,");
+  const opened = await openForeign(enc.encode(src));
+  const d = cloneDomain(opened);
+  rename(d);
+  const r = await tryMerge(d, opened.ifcSource!);
+  eq(`${label}: weigert, want de twee eigen histories zijn niet één`, r.ok ? 'geschreven' : r.error.cases.map(c => c.kind).filter(k => k === 'niet-eenduidig').length, 2);
+}
+
+{
+  const label = '21 notities en kleur van een taak leeg, beide sets ook samen in één definitieset';
+  const src = atEnd(filled(toewijzing), [
+    "#90211=IFCPROPERTYSINGLEVALUE('Color',$,IFCTEXT('#ff0000'),$);",
+    `#90212=IFCPROPERTYSET('${g('0Kleur0set')}',#6,'OPS_TaskAppearance',$,(#90211));`,
+    `#90213=IFCRELDEFINESBYPROPERTIES('${g('0Kleur0rel')}',#6,$,$,(#52),#90212);`,
+    `#90214=IFCRELDEFINESBYPROPERTIES('${g('0Beide0sets')}',#6,$,$,(#52),IFCPROPERTYSETDEFINITIONSET((#9111,#90212)));`,
+  ]);
+  await saved(label, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.updateTask(taskNamed(d, 'Set up site'), { notes: [], color: undefined });
+  }), [], (reread, _opened, out) => {
+    const task = reread.tasks.find(t => t.name === 'Set up site');
+    eq(`${label}: heropend zonder notities en kleur, de definitieset weg`, [task?.notes ?? [], task?.color, out.includes(g('0Beide0sets'))], [[], undefined, false]);
+  });
+}
+
+{
+  const label = '22 de notities van #52 leeg, terwijl een tweede relatie de set ook aan #54 geeft';
+  const shared = (related: string) => `#90221=IFCRELDEFINESBYPROPERTIES('${g('0Gedeeld0notities')}',#6,$,$,(${related}),#9111);`;
+  const src = atEnd(filled(toewijzing), [shared('#52,#54')]);
+  await saved(label, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.updateTask(taskNamed(d, 'Set up site'), { notes: [] });
+  }), [adopted(shared('#54')), adopted(lineOf(src, 9111))], (reread) => {
+    eq(`${label}: heropend met de notitie alleen bij #54`, [notesOf(reread, 'Set up site'), notesOf(reread, 'Stakeholder management')], [[], ['Bouwhek plaatsen']]);
+  });
+}
+
+{
+  const label = '23 een vreemd lid in twee OPS_Baselines van het schema, de gekozen set ook aan een taak, de laatste baseline gewist';
+  const src = atEnd(withVendorNote(90231), [
+    `#90232=IFCPROPERTYSET('${g('0Tweede0baselines')}',#6,'OPS_Baselines',$,(#90231));`,
+    `#90233=IFCRELDEFINESBYPROPERTIES('${g('0Tweede0rel')}',#6,$,$,(#43),#90232);`,
+    `#90234=IFCRELDEFINESBYPROPERTIES('${g('0Taak0baselines')}',#6,$,$,(#47),#322);`,
+  ]);
+  await saved(label, src, wipe, [lineOf(src, 322), lineOf(src, 90231), adopted(lineOf(src, 90232)), adopted(lineOf(src, 90233)), lineOf(src, 90234)], (reread) => {
+    eq(`${label}: heropend zonder baselines`, reread.baselines?.length ?? 0, 0);
+  });
+}
+
+{
+  const label = '24 een vreemd lid in OPS_Baselines, de set alleen nog in een definitieset met de kalenderpset, de laatste baseline gewist';
+  const wrapper = (sets: string) => `#90242=IFCRELDEFINESBYPROPERTIES('${g('0Schema0setdef')}',#6,$,$,(#43),IFCPROPERTYSETDEFINITIONSET((${sets})));`;
+  const src = atEnd(withVendorNote(90241), [wrapper('#322,#40')]);
+  await saved(label, src, wipe, [lineOf(src, 90241), wrapper('#40')], (reread, _opened, out) => {
+    const set = /^#(\d+)=IFCPROPERTYSET\('3g2zSB_eMDC7XrKK4BoXvn',#\d+,'OPS_Baselines',\$,\(#90241\)\);$/m.exec(out)?.[1];
+    eq(`${label}: het vreemde lid blijft in OPS_Baselines van het schema`, set !== undefined && new RegExp(`^#\\d+=IFCRELDEFINESBYPROPERTIES\\('[^']*',#\\d+,\\$,\\$,\\(#43\\),#${set}\\);$`, 'm').test(out), true);
+    eq(`${label}: heropend zonder baselines`, reread.baselines?.length ?? 0, 0);
+  });
+}
+
+{
+  const label = '25 een gedeelde notitierelatie met een owner history van Bonsai, een taak gewist en daarna nog eens opgeslagen';
+  const bonsai = ["#90251=IFCAPPLICATION(#4,'0.8','Bonsai','Bonsai');", '#90252=IFCOWNERHISTORY(#3,#90251,$,.NOCHANGE.,$,$,$,1793014275);'];
+  const src = replace(after(replace(filled(toewijzing), '$,$,(#52),#9111);', '$,$,(#52,#54),#9111);'), '#6=', bonsai),
+    "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000',#6,", "#9112=IFCRELDEFINESBYPROPERTIES('1rel200000000000000000',#90252,");
+  await saved(label, src, (d) => storeEdit(d, s => {
+    s.setProject({ name: 'Eigen projectnaam' });
+    s.deleteTask(taskNamed(d, 'Stakeholder management'));
+  }), [...bonsai, adopted(lineOf(src, 9112).replace('(#52,#54)', '(#52)'))], (reread) => {
+    eq(`${label}: heropend met de notitie van #52`, notesOf(reread, 'Set up site'), ['Bouwhek plaatsen']);
+  });
+}
+
+{
+  const label = '26 Ctrl+Z na het wissen van een taak uit een gedeelde notitierelatie met een vreemd lid';
+  const src = replace(filled(fixture('council/r7sol-vreemd-lid-bij-notitie.ifc')), '$,$,(#52),#9111);', '$,$,(#52,#54),#9111);');
+  const doc = await desktopRoute().open(enc.encode(src));
+  try {
+    const state = doc.store.getState, id = state().tasks.find(t => t.name === 'Stakeholder management')!.id;
+    state().deleteTask(id);
+    eq(`${label}: na het wissen schrijft Ctrl+S`, await doc.ctrlS(), true);
+    state().setProject({ name: 'Eigen projectnaam' });
+    eq(`${label}: een tweede opslag zonder de taak schrijft`, await doc.ctrlS(), true);
+    state().undo();
+    state().undo();
+    eq(`${label}: Ctrl+Z bracht de taak terug`, state().tasks.some(t => t.id === id), true);
+    eq(`${label}: na Ctrl+Z schrijft Ctrl+S`, await doc.ctrlS(), true);
+    const out = text(doc.file()), step = state().ifcSource!.stepIds[`task:${id}`];
+    eq(`${label}: de relatie en de set staan er weer met de bytes van de bron`, [lineOf(out, 9112), lineOf(out, 9111), lineOf(out, 9110)],
+      [lineOf(src, 9112).replace('(#52,#54)', `(#52,#${step})`), lineOf(src, 9111), lineOf(src, 9110)]);
+    const reread = await openForeign(doc.file());
+    eq(`${label}: heropend met de notitie van beide taken`, [notesOf(reread, 'Set up site'), notesOf(reread, 'Stakeholder management')], [['Bouwhek plaatsen'], ['Bouwhek plaatsen']]);
+    state().setProject({ name: 'Nog een naam' });
+    eq(`${label}: een volgende opslag schrijft`, await doc.ctrlS(), true);
+    eq(`${label}: geen weigering onderweg`, doc.refusals, []);
+  } finally { doc.close(); }
 }
 
 {
