@@ -192,7 +192,8 @@ opslag met de flag schrijft zo'n bestand met de nieuwe namen; de verliesbewaking
 en de waarden op hun definitie, en laat alleen de waarde vallen die de lezer van main nooit las. Draagt zo'n overschaduwde
 waarde meer dan naam en waarde (een Description, een Unit of een tweede verwijzer), dan telt de classificatie haar als
 vreemd lid (`shadowedFieldProperty`, `carriesMoreThanValue` in `classify.ts`): de merge laat haar op haar plek in de pset
-staan, haar naam blijft bezet, en heropenen leest zoals main. De verliesbewaking paart
+staan (stap 6 van `mergeWriter.ts` zet elk vreemd lid van een eigen pset of sjabloon op zijn plaats in de bronvolgorde,
+`inSourceOrder`, direct na het eigen lid dat er in de bron voor stond), haar naam blijft bezet, en heropenen leest zoals main. De verliesbewaking paart
 elke waarde en elk sjabloon van een eigen veld op de definitie, niet op de naam, zodra een geschreven naam verandert of
 een andere definitie (ook na het verwijderen van de oude) die naam overneemt, zodat bijvoorbeeld een Description bij
 haar veld blijft. De uitvoercontrole weigert een `OPS_CustomFields`-set met een dubbele naam die de bron niet had;

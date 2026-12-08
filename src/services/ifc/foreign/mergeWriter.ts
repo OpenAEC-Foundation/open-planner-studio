@@ -70,7 +70,7 @@ import {
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { MAX_STEP_ID, NAME_POSITION, StepIndex } from './stepScanner';
 import { MergeNeedsPhase2Error } from './mergeErrors';
 export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
@@ -1173,22 +1173,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
       return false;
     };
-    const inSourcePlace = (list: readonly number[], parent: number, m: number): number[] => {
-      const members = index.refsAt(parent, 4);
-      const at = members.indexOf(m);
-      if (!members.slice(at + 1).some(x => x >= 0 && isP(x))) return [...list, sid(m)];
-      const before = members.slice(0, at).filter(x => x >= 0);
-      const ownBefore = before.filter(isP).length;
-      const foreignBefore = new Set(before.filter(x => !isP(x)).map(sid));
-      const foreignHere = new Set(members.filter(x => x >= 0 && !isP(x)).map(sid));
-      let place = 0, own = 0;
-      list.forEach((id, i) => {
-        if (foreignHere.has(id)) { if (foreignBefore.has(id)) place = i + 1; }
-        else if (own < ownBefore) { own++; place = Math.max(place, i + 1); }
-      });
-      return [...list.slice(0, place), sid(m), ...list.slice(place)];
-    };
     const readAsOwnMembers = new Set<number>();
+    const attached = new Map<OwnLine, { parent: number; at: number; members: number[] }>();
+    const attach = (line: OwnLine, parent: number, at: number, m: number) => {
+      const entry = attached.get(line);
+      if (entry) entry.members.push(sid(m));
+      else attached.set(line, { parent, at, members: [sid(m)] });
+    };
     for (const m of cls.foreignMembers) {
       for (let k = index.inStart(m); k < index.inEnd(m); k++) {
         const parent = index.inSource(k);
@@ -1203,9 +1194,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
             caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)}, maar de writer schrijft die niet`);
             continue;
           }
-          const args = [...line.args];
-          args[4] = formatRefs([...refList(args[4]), sid(m)]);
-          setArgs(line, args);
+          attach(line, parent, 4, m);
           continue;
         }
         const owners = ptype === 'IFCPROPERTYSET' && index.inArg(k) === 4 ? psetOwners(index, parent) : undefined;
@@ -1235,20 +1224,21 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
             extra.members.push(sid(m));
             continue;
           }
-          const args = [...own.pset.args];
-          args[4] = formatRefs(inSourcePlace(refList(args[4]), parent, m));
-          setArgs(own.pset, args);
+          attach(own.pset, parent, 4, m);
         } else if (ptype === 'IFCPROPERTYSETTEMPLATE' && index.inArg(k) === 6) {
           const tmpl = lines.find(l => !l.drop && l.type === 'IFCPROPERTYSETTEMPLATE' && unquote(l.args[2]) === name);
           if (!tmpl) {
             caseAt('vreemd-lid', m, `${label(m)} hoort bij het template ${name}, maar de writer schrijft dat niet`);
             continue;
           }
-          const args = [...tmpl.args];
-          args[6] = formatRefs([...refList(args[6]), sid(m)]);
-          setArgs(tmpl, args);
+          attach(tmpl, parent, 6, m);
         }
       }
+    }
+    for (const [line, { parent, at, members }] of attached) {
+      const args = [...line.args];
+      args[at] = formatRefs(inSourceOrder(index, parent, at, refList(args[at]), members, byId));
+      setArgs(line, args);
     }
 
     if (extraPsets.size > 0) {
@@ -2052,6 +2042,25 @@ function* refsInLine(line: OwnLine): Generator<number> {
   for (const arg of line.args) yield* refsOutsideText(arg);
 }
 
+
+function inSourceOrder(index: StepIndex, parent: number, at: number, written: readonly number[], foreign: readonly number[],
+  byId: ReadonlyMap<number, OwnLine>): number[] {
+  const names = new Map(written.map(id => {
+    const line = byId.get(id);
+    return [id, line ? stepText(line.args[NAME_POSITION[line.type] ?? 0]) : undefined] as const;
+  }));
+  const out = [...written], rest = new Set(foreign), anchored = new Set<number>();
+  let after = -1;
+  for (const c of index.refsAt(parent, at)) {
+    const id = Number(index.id(c));
+    if (rest.delete(id)) { out.splice(++after, 0, id); continue; }
+    const name = index.name(c) ?? '';
+    const match = out.findIndex(m => names.get(m) === name && !anchored.has(m));
+    if (match >= 0) { anchored.add(out[match]); after = match; }
+  }
+  out.push(...rest);
+  return out;
+}
 
 function unquote(token: string | undefined): string {
   const t = (token ?? '').trim();
