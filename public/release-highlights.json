@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-07T21:23:37.367Z",
+  "generated": "2026-12-08T12:01:40.143Z",
   "releases": [
     {
       "version": "2026.50.0",
@@ -988,6 +988,41 @@
               "category": "ການນຳເຂົ້າ",
               "title": "ນຳເຂົ້າຈາກ MS Project ແລະ P6 ໄດ້ດີຂຶ້ນ",
               "description": "ປະຕິທິນ, ປະເພດວຽກ ແລະ WBS ຈາກ MS Project XML ແລະ P6 XML ເຂົ້າມາຖືກຕ້ອງ.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "PLANEJAMENTO",
+            "title": "Planeje tarefas manualmente",
+            "description": "Uma tarefa manual mantém suas datas e as sucessoras continuam sendo calculadas a partir delas.",
+            "icon": "tasks",
+            "docsId": "howto-handmatig-plannen"
+          },
+          "secondary": [
+            {
+              "category": "TABELA",
+              "title": "Ordene pelo cabeçalho da coluna",
+              "description": "Clique em um cabeçalho para ordenar; Shift+clique adiciona um nível. Um novo esquema oculta o trabalho concluído.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELATÓRIOS",
+              "title": "Pondere o progresso pelos custos",
+              "description": "Curva de progresso por dias úteis ou custos, período próprio na impressão do Gantt e mais formatos de papel.",
+              "icon": "examples"
+            },
+            {
+              "category": "CALENDÁRIOS",
+              "title": "Feriados de mais dez países",
+              "description": "Espanha, Itália, Polônia, Portugal, Tchéquia, países nórdicos e Canadá.",
+              "icon": "library"
+            },
+            {
+              "category": "IMPORTAÇÃO",
+              "title": "Melhor importação do MS Project e do P6",
+              "description": "Calendários, tipos de tarefa e EAP do MS Project XML e do P6 XML chegam corretamente.",
               "icon": "import"
             }
           ]
@@ -1982,6 +2017,41 @@
               "icon": "import"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "RELAÇÕES",
+            "title": "Vincule tarefas como no MS Project e no P6",
+            "description": "Ctrl+F2 vincula a seleção na ordem da lista; o menu de contexto atribui predecessoras ou sucessoras.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATAS",
+              "title": "Escolha datas em um calendário",
+              "description": "Os campos de data e as células da tabela abrem um calendário com números de semana.",
+              "icon": "tasks"
+            },
+            {
+              "category": "CONFIGURAÇÕES",
+              "title": "Encontre cada configuração",
+              "description": "Pesquisa, oito grupos, imagens e redefinição de cada configuração alterada.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Agrupe marcos em uma linha",
+              "description": "As séries de marcos são recolhidas e as categorias de trabalho próprias têm sua cor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SALVAMENTO",
+              "title": "Salve em segundo plano",
+              "description": "A barra de status mostra o salvamento e o fechamento espera que ele termine.",
+              "icon": "import"
+            }
+          ]
         }
       }
     },
@@ -2970,6 +3040,41 @@
               "category": "ຄວາມໝັ້ນໃຈ",
               "title": "ຮັກສາເວລາໃຫ້ແມ່ນຍຳຂຶ້ນ",
               "description": "ປັບປຸງປະຕິທິນ IFC, ການເລືອກວຽກ ແລະການຄັດລອກລະຫວ່າງແຜນ.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "RELATÓRIOS",
+            "title": "Do planejamento ao papel",
+            "description": "Cinco passos, layouts, datas junto às barras e sua própria fonte.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "CUSTOS",
+              "title": "Atribua valores fixos",
+              "description": "Os recursos de custo atribuem valores a tarefas ou marcos, sem horas.",
+              "icon": "library"
+            },
+            {
+              "category": "RELAÇÕES",
+              "title": "Crie e siga a cadeia",
+              "description": "Adicione várias relações e navegue até as predecessoras e sucessoras.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDIÇÃO",
+              "title": "Retire uma tarefa da cadeia",
+              "description": "Dissolver volta a vincular as tarefas anteriores e posteriores.",
+              "icon": "tasks"
+            },
+            {
+              "category": "CONFIABILIDADE",
+              "title": "Preserve os horários com precisão",
+              "description": "Melhorias nos calendários IFC, na seleção e na cópia entre planejamentos.",
               "icon": "import"
             }
           ]
@@ -3964,6 +4069,41 @@
               "icon": "tasks"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "CÁLCULO",
+            "title": "Veja por que as tarefas se deslocam",
+            "description": "F5 mostra as datas de término alteradas e os motivos. Abra a lista de deslocamentos ou restaure as datas anteriores.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PROGRESSO",
+              "title": "Compare a planilha com o plano",
+              "description": "Resolva alterações conflitantes do Excel e consulte o progresso previsto e real no relatório de curva S.",
+              "icon": "examples"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Exporte para o Primavera P6",
+              "description": "Experimente a exportação XER experimental, com avisos claros sobre perdas em XER e P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASSISTENTE DE IA",
+              "title": "Claude com ou sem o aplicativo",
+              "description": "Uma extensão do Desktop trabalha no plano aberto ou inicia seu próprio planejador na pasta escolhida.",
+              "icon": "library"
+            },
+            {
+              "category": "ÁREA DE TRABALHO",
+              "title": "Modos de exibição mais claros e comandos simples",
+              "description": "Cinzas neutros, linhas de base distintas e menus nativos do macOS.",
+              "icon": "tasks"
+            }
+          ]
         }
       }
     },
@@ -4952,6 +5092,41 @@
               "category": "ການກູ້ຄືນ",
               "title": "ເຮັດວຽກຕໍ່ຢ່າງປອດໄພຂຶ້ນ",
               "description": "ປັບປຸງການກູ້ຄືນຫຼັງຂັດຂ້ອງ, ການອັບເດດ ແລະການໃຊ້ໄຟລ໌ຜ່ານ MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "PLANEJAMENTO",
+            "title": "Dias e horas na mesma escala",
+            "description": "Planeje sempre em horas, use frações de dia e encadeie tarefas sem espera.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "LINHAS DE BASE",
+              "title": "Compare três linhas de base",
+              "description": "Mostre a linha de base ativa e duas versões anteriores no Gantt e na impressão.",
+              "icon": "examples"
+            },
+            {
+              "category": "DESEMPENHO",
+              "title": "Menos espera com planos grandes",
+              "description": "Melhorias específicas em IFC, Gantt, modos de exibição de recursos e pesquisa de dependências.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Preserve duração, tempo restante e latência",
+              "description": "Troca mais precisa com MS Project e P6, com avisos mais claros sobre perdas na exportação.",
+              "icon": "import"
+            },
+            {
+              "category": "RECUPERAÇÃO",
+              "title": "Continue trabalhando com mais segurança",
+              "description": "Melhorias na recuperação, nas atualizações e nas operações de arquivos via MCP.",
               "icon": "library"
             }
           ]
@@ -5946,6 +6121,41 @@
               "icon": "examples"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "MCP",
+            "title": "Conecte o Claude Desktop",
+            "description": "Instale a nova extensão e trabalhe no planejamento aberto a partir do Claude Desktop.",
+            "icon": "relations",
+            "docsId": "howto-ai-assistent-koppelen"
+          },
+          "secondary": [
+            {
+              "category": "DESEMPENHO",
+              "title": "Trabalhe mais rápido com planos grandes",
+              "description": "Abra IFC, recalcule com F5 e consulte propostas de nivelamento com mais eficiência.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RECUPERAÇÃO",
+              "title": "Proteja as cópias de recuperação",
+              "description": "Dados de recuperação ilegíveis ou mais recentes ficam protegidos contra substituição e limpeza.",
+              "icon": "library"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Importações e cálculos mais confiáveis",
+              "description": "Correções para IFC, Microsoft Project, planilhas de progresso e relações externas.",
+              "icon": "import"
+            },
+            {
+              "category": "LINUX",
+              "title": "Mais integrado ao Linux",
+              "description": "Um pacote AUR para Arch Linux e uma entrada de menu com ícone para o AppImage.",
+              "icon": "examples"
+            }
+          ]
         }
       }
     },
@@ -6934,6 +7144,41 @@
               "category": "ລາຍງານ",
               "title": "ລາຍງານ ແລະ ຮູບແບບໃໝ່",
               "description": "ແຜນພາບຊັບພະຍາກອນ, ການກວດ DCMA ແລະ ຮູບແບບດ້ວຍຄລິກດຽວ.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "IMPORTAR P6",
+            "title": "Abra arquivos do Primavera P6",
+            "description": "Abra .xer diretamente, um projeto por aba, com as datas calculadas pelo P6.",
+            "icon": "import",
+            "docsId": "howto-xer-openen"
+          },
+          "secondary": [
+            {
+              "category": "PERFIS DE CÁLCULO",
+              "title": "Calcule como o P6 ou o MS Project",
+              "description": "Escolha um perfil de cálculo e veja as datas como o outro programa as salvou.",
+              "icon": "relations"
+            },
+            {
+              "category": "TAREFAS",
+              "title": "Mais controle sobre as tarefas",
+              "description": "Escolha o que fica fixo em cada tarefa e divida barras no Gantt.",
+              "icon": "tasks"
+            },
+            {
+              "category": "PROGRESSO",
+              "title": "Progresso por meio de uma planilha",
+              "description": "Exporte e importe o progresso em CSV ou .xlsx.",
+              "icon": "examples"
+            },
+            {
+              "category": "RELATÓRIOS",
+              "title": "Novos relatórios e layouts",
+              "description": "Diagrama de recursos, verificação DCMA e layouts com um clique.",
               "icon": "library"
             }
           ]

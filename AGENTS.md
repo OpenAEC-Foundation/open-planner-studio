@@ -465,7 +465,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   extension UI and HTML strings in `src/`; imported component CSS and fonts still build normally.
   Add an explicit source there if runtime utility classes move outside these paths; scripts, tests and
   docs must not generate app utilities. The legacy `tailwind.config.js` is not loaded by the v4 build.
-- **Text:** always via `t(...)`, never hard-coded; a PR needs `nl` + `en`, a release all 28 locales
+- **Text:** always via `t(...)`, never hard-coded; a PR needs `nl` + `en`, a release all 29 locales
   (translation pipeline, `verify:translations`). Text sizes only via the six roles
   (`text-caption`…`text-title`); `text-xs`/`text-sm` no longer exist and silently do nothing.
 - **Settings:** `localStorage` under `ops-` keys (no store plugin: the npm dependency `@tauri-apps/plugin-store`
@@ -625,7 +625,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `ifc`, `report`, `ai` (only with `ui.aiMode`). Source: `slices/types.ts`.
 - Backstage sections (`BackstageSection`): `recent`, `examples`, `export`, `import`, `print`, `project-info`,
   `settings`, `extensions`, `library`, `help`.
-- 28 locales (`nl, en, fr, de, es, zh, it, pt, pl, tr, ar, ja, ko, fa, ru, uk, cs, sk, sr, hr, bg, hu, ro, sv, nb, da, fi, lo`), each with four namespaces;
+- 29 locales (`nl, en, fr, de, es, zh, it, pt, pl, tr, ar, ja, ko, fa, ru, uk, cs, sk, sr, hr, bg, hu, ro, sv, nb, da, fi, lo, pt-BR`), each with four namespaces;
   `ar`/`fa` are RTL; `sr` is Serbian in Cyrillic script; `no`/`nn` in the browser pick `nb`. A missing plural form falls back to English, not to `_other`.
 - MCP: The 42 `planner_*` tools live in `src/services/mcp/tools/`. New tool: `docs/recepten/mcp-tool.md`.
 

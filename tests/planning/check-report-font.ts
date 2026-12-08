@@ -216,7 +216,7 @@ const CYRILLIC_TITLE = 'Фундамент — график';
 
 console.log('── C. elke letter uit het vaste setje');
 
-const OWN_SCRIPT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'it', 'pt', 'pl', 'tr', 'ru', 'uk', 'cs', 'sk', 'sr', 'hr', 'bg', 'hu', 'ro', 'sv', 'nb', 'da', 'fi'];
+const OWN_SCRIPT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'it', 'pt', 'pt-BR', 'pl', 'tr', 'ru', 'uk', 'cs', 'sk', 'sr', 'hr', 'bg', 'hu', 'ro', 'sv', 'nb', 'da', 'fi'];
 const appLetters = (() => {
   const letters = new Map<number, string>();
   const walk = (v: unknown, loc: string) => {

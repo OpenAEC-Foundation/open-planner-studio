@@ -48,7 +48,7 @@ Installed apps update themselves when a new version is out (Windows, macOS, `.de
 - **Scheduling rules you can choose.** Calculate with Primavera P6, Microsoft Project or Open Planner Studio conventions, per project.
 - **Built for construction.** Public holidays, building-trade holidays, work calendars, inspection milestones, phasing, resource levelling.
 - **MCP.** A built-in MCP server lets an AI assistant read and edit your schedule, with safety switches you control.
-- **Multilingual.** 28 languages, including right-to-left Arabic and Persian.
+- **Multilingual.** 29 languages, including right-to-left Arabic and Persian.
 
 ## Screenshots
 
@@ -119,7 +119,7 @@ See [Connecting an AI assistant](public/docs/en/howto-ai-assistent-koppelen.md) 
 - **Five suites** run behind `npm test`: `planning`, `library`, `mcp`, `dev-server` and `browser`.
 - CI runs the whole gate (`npm run verify`) on every pull request. A red suite blocks the deploy and the release.
 
-Count sources: [`public/docs/manifest.json`](public/docs/manifest.json) (published articles; drafts excluded), [`src/i18n/locales.ts`](src/i18n/locales.ts) (28 languages), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) and its registered modules (41 tools). Scheduling and browser counts use the file patterns above.
+Count sources: [`public/docs/manifest.json`](public/docs/manifest.json) (published articles; drafts excluded), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 languages), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) and its registered modules (41 tools). Scheduling and browser counts use the file patterns above.
 
 ## Current limitations
 
