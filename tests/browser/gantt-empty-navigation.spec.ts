@@ -31,4 +31,24 @@ test('Gantt viewport: een lege kalender blijft zoomen en naar een verre feestdag
   await page.mouse.wheel(0, 200_000);
 
   await expect.poll(() => state(page).then(snapshot => snapshot.view.scrollX)).toBeGreaterThan(150_000);
+
+  const viewport = () => state(page).then(({ view }) => ({ zoom: view.zoom, scrollX: view.scrollX, scrollY: view.scrollY }));
+  const panned = await viewport();
+  const startBefore = await page.evaluate(() => window.__OPS__!.store.getState().project.startDate);
+  await page.locator('[data-ops-ribbon-tab="planning"]').click();
+  await page.locator('[data-ops-ribbon-item="moveProject"]').click();
+  const dialog = page.locator('[data-ops-move-project-dialog]');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('group', { name: /^(New project start|Nieuwe projectstart)$/ }).locator('input').first().click();
+  await page.keyboard.type('04012027');
+  await page.keyboard.press('Tab');
+  await dialog.getByRole('button', { name: /^(Calculate preview|Voorbeeld berekenen)$/ }).click();
+  await dialog.getByRole('button', { name: /^(Move|Verplaatsen)$/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().project.startDate)).not.toBe(startBefore);
+  await expect.poll(() => state(page).then(snapshot => snapshot.view.pendingFit)).toBe(false);
+  expect(await viewport()).toEqual(panned);
+
+  await page.locator('[data-tour-anchor="status-bar"] [data-ops-status-zoom="fit"]').click();
+  await expect.poll(viewport).toEqual({ zoom: 30, scrollX: 0, scrollY: 0 });
 });

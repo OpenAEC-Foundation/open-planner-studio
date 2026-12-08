@@ -921,7 +921,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           criticalTasks: activation.payload.tasks.filter(task => task.time.isCritical).length,
         });
       }
-      if (opts.fit) get().requestFitToProject();
+      if (opts.fit) get().requestFitToProject('automatic');
       if (duplicateIds > 0) {
         get().notify({
           severity: 'info',

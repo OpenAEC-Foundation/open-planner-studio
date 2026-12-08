@@ -39,6 +39,7 @@ import type {
   GanttViewportCoordinatorOutput,
 } from './ganttCoordinatorTypes';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import type { FitRequest } from '@/types/view';
 
 function hScrollViewportWidth(element: HTMLElement): number {
   return element.parentElement?.clientWidth ?? element.clientWidth;
@@ -187,12 +188,12 @@ export function useGanttViewportCoordinator(
     current.setScroll(0, 0);
   }, []);
 
-  const fitToProject = useCallback(() => {
+  const fitToProject = useCallback((request: FitRequest = 'explicit') => {
     const current = latest.current;
     const container = primaryContainerRef.current;
     if (!container) return;
     if (current.tasks.length === 0) {
-      resetZoom();
+      if (request === 'explicit') resetZoom();
       return;
     }
     const rect = container.getBoundingClientRect();
@@ -233,10 +234,11 @@ export function useGanttViewportCoordinator(
 
   useEffect(() => {
     const current = latest.current;
-    if (!current.view.pendingFit) return;
+    const request = current.view.pendingFit;
+    if (!request) return;
     if (!primaryContainerRef.current) return;
     current.clearPendingFit();
-    fitToProject();
+    fitToProject(request);
   }, [input.view.pendingFit, input.tasks, input.enableQuarterHourZoom, fitToProject]);
 
   useEffect(() => {

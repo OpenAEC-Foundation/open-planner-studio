@@ -20,7 +20,7 @@ export function StatusZoomButton({ control }: { control: ZoomControl }) {
     },
     fit: {
       icon: 'view.fit', label: t('ribbon.zoomFit'), title: t('ribbon.zoomFitTitle'),
-      run: () => useAppStore.getState().requestFitToProject(),
+      run: () => useAppStore.getState().requestFitToProject('explicit'),
     },
   };
   const { icon, label, title, run } = spec[control];

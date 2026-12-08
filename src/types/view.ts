@@ -88,6 +88,8 @@ export interface SplitViewState {
   secondaryScrollX: number;
 }
 
+export type FitRequest = 'explicit' | 'automatic';
+
 export interface ViewState {
   scrollX: number;
   scrollY: number;
@@ -102,7 +104,7 @@ export interface ViewState {
   splitView?: SplitViewState;
   showRelations?: boolean;
   layoutSession?: LayoutSession;
-  pendingFit?: boolean;
+  pendingFit?: FitRequest;
   pendingFocusTaskId?: string;
   pendingFocusTaskPreserveZoom?: boolean;
 }
