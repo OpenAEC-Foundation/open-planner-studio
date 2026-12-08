@@ -833,10 +833,16 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
 }
 
-function goneObjects(input: LossCheckInput): ((chunk: number) => boolean) | undefined {
+function goneObjects(input: LossCheckInput, changed: ChangedScopes): ((chunk: number) => boolean) | undefined {
   if (!input.objects1) return undefined;
+  const removed = new Set<string>();
+  for (const key of changed.keys) if (key.endsWith('#@') && (key.startsWith('task:') || key.startsWith('res:'))) removed.add(key.slice(0, -2));
+  if (removed.size === 0) return undefined;
   const written = new Set(input.objects1.values()), gone = new Set<number>();
-  for (const [id, o] of input.bySource) if ((o.kind === 'res' || o.kind === 'task') && !written.has(`${o.kind}:${o.id}`)) gone.add(id);
+  for (const [id, o] of input.bySource) {
+    const key = `${o.kind}:${o.id}`;
+    if (removed.has(key) && !written.has(key)) gone.add(id);
+  }
   return gone.size === 0 ? undefined : (c: number) => gone.has(Number(input.index.id(c)));
 }
 
@@ -844,7 +850,7 @@ function goneObjects(input: LossCheckInput): ((chunk: number) => boolean) | unde
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact, input.ownGone, goneObjects(input));
+  const paired = pairOutput(input, lines, exact, input.ownGone, goneObjects(input, changed));
   unstableLists(input, p0, paired);
   return paired;
 }
