@@ -362,7 +362,7 @@ for (const fixture of ['periode-oude-minuutfractie.ifc', 'periode-oude-minuutfra
   await b5.getState().openOpenedFile({ name: 'b5-bronklok.ifc', content: withTask, ref: { kind: 'handle', handle: b5File.handle } });
   eq('1120 B5: de kalender is echt hersteld', effective(b5.getState().calendar), effective(before));
   eq('1120 B5: een echte omzettingsstap', b5.getState().historyEvents.length, 1);
-  for (const [action, pending] of [['open', false], ['undo', true], ['redo', false]] as const) {
+  for (const [action, pending] of [['open', false], ['undo', false], ['redo', false]] as const) {
     if (action === 'undo') b5.getState().undo();
     if (action === 'redo') b5.getState().redo();
     eq(`1120 B5 ${action}: omzettingsvlag`, b5.getState().minuteModelPending, pending);

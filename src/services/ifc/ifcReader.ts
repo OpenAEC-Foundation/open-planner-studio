@@ -62,7 +62,7 @@ import {
   type ExactMinutesRecords,
 } from './dayMeasureIo';
 import {
-  IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
+  IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
   type RecordedFieldKey, type TaskTimeReadHelpers,
 } from './ifcTaskSlots';
 import { normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
@@ -1714,7 +1714,7 @@ function readRemainingMinutes(t: Task, e: StepEntity | undefined): void {
 
 function recordedSlotsOf(e: StepEntity): RecordedFieldKey[] {
   const out: RecordedFieldKey[] = [];
-  for (const key of ALL_RECORDED_SLOT_KEYS) {
+  for (const key of [...ALL_RECORDED_SLOT_KEYS, ...RECORDED_SPAN_SLOT_KEYS]) {
     const arg = e.args[TASKTIME_SLOT[key]];
     if (arg && arg !== '$') out.push(key);
   }
