@@ -19,13 +19,14 @@
  */
 import type { StepIndex } from './stepScanner';
 import { parsedJson } from '../jsonMembers';
-import { STRUCTURE_KEYS, stepJsonReading } from '../stepJsonMembers';
+import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
 import {
-  ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
+  ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
   isXerArchiveChunkName, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
+import { pushAll } from '@/utils/pushAll';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
 
@@ -125,12 +126,6 @@ export function isOwnPsetMember(index: StepIndex, structure: OwnStructure, psetN
 }
 
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
-/** Zet alle elementen van `src` achter `dst`. Geen `dst.push(...src)`: dat loopt bij een brede relatie (130.000 leden en
- *  meer) vast op de grens van de call stack (`RangeError`; review van #863, Sol en Terra). */
-function pushAll(dst: number[], src: readonly number[]): void {
-  for (let k = 0; k < src.length; k++) dst.push(src[k]);
-}
-
 function targetsAt(index: StepIndex, i: number, arg: number): number[] {
   const out: number[] = [];
   for (let k = index.outStart(i); k < index.outEnd(i); k++) if (index.outArg(k) === arg) out.push(index.outTarget(k));
@@ -353,24 +348,51 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
+function structureTemplates(index: StepIndex): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
+  const codeTypes: { name: string; codes: string[] }[] = [];
+  const fieldNames: string[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
+    const setName = index.name(i);
+    for (const tmpl of index.refsAt(i, 6)) {
+      if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
+      const name = index.name(tmpl) ?? '';
+      const templateType = index.templateType(tmpl);
+      if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') fieldNames.push(name);
+      else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
+        const en = index.refAt(tmpl, 7);
+        codeTypes.push({ name, codes: en >= 0 && index.type(en) === 'IFCPROPERTYENUMERATION' ? index.enumValues(en) ?? [] : [] });
+      }
+    }
+  }
+  return { codeTypes, fieldNames };
+}
+
 function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
   const unreadable = new Set<string>();
+  let templates: ReturnType<typeof structureTemplates> | undefined;
+  const fromTemplates = () => templates ??= structureTemplates(index);
+  const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
   const meta = registerPsets.get(PSET.StructureMeta);
   for (const i of meta === undefined ? [] : [meta]) {
-    for (const prop of index.refsAt(i, 4)) {
-      if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE') continue;
+    const props = index.refsAt(i, 4).filter(prop => index.type(prop) === 'IFCPROPERTYSINGLEVALUE');
+    const isUpdate = (prop: number) => index.name(prop) === PROP.StructureMeta.structureUpdate;
+    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
       const raw = index.propertyText(prop);
       if (raw === undefined) continue;
       const whole = parsedJson(raw);
       let meta: { activityCodeTypes?: unknown; customFieldDefs?: unknown } = {};
+      const body = /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(index.argTokens(prop)?.[2]?.trim() ?? '')?.[1];
       if (whole.ok) {
-        if (whole.value !== null && typeof whole.value === 'object') meta = whole.value as typeof meta;
+        if (whole.value !== null && typeof whole.value === 'object') {
+          meta = body === undefined || Array.isArray(whole.value) ? whole.value as typeof meta
+            : fittedStructure(whole.value as Record<string, unknown>, body, evidence);
+        }
       } else {
-        const body = /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(index.argTokens(prop)?.[2]?.trim() ?? '')?.[1];
         if (body === undefined) continue;
-        const reading = stepJsonReading(body, STRUCTURE_KEYS);
+        const reading = stepJsonReading(body, STRUCTURE_KEYS, evidence);
         for (const key of reading.unreadable) unreadable.add(key);
         meta = reading.values;
       }
@@ -394,23 +416,8 @@ function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, num
   }
   const codesFromTemplates = codeTypes.length === 0 && (fieldNames.length === 0 || unreadable.has('activityCodeTypes'));
   const fieldsFromTemplates = fieldNames.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
-  if (codesFromTemplates || fieldsFromTemplates) {
-    for (let i = 0; i < index.count; i++) {
-      if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
-      const setName = index.name(i);
-      for (const tmpl of index.refsAt(i, 6)) {
-        if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
-        const name = index.name(tmpl) ?? '';
-        const templateType = index.templateType(tmpl);
-        if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE' && fieldsFromTemplates) fieldNames.push(name);
-        else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE' && codesFromTemplates) {
-          const en = index.refAt(tmpl, 7);
-          const codes = en >= 0 && index.type(en) === 'IFCPROPERTYENUMERATION' ? index.enumValues(en) ?? [] : [];
-          codeTypes.push({ name, codes });
-        }
-      }
-    }
-  }
+  if (codesFromTemplates) pushAll(codeTypes, fromTemplates().codeTypes);
+  if (fieldsFromTemplates) pushAll(fieldNames, fromTemplates().fieldNames);
   return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 
