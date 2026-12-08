@@ -39,6 +39,7 @@ import type { RecoveryManifestDoc } from '@/services/recovery/recoveryPaths';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { loadRecovery, clearRecovery, holdRecoveryForLater, RecoverySessionError } from '@/services/recovery/recoveryStore';
+import { forgetSourceCopies } from '@/services/recovery/recoverySourceCopyRequests';
 import { flushRecoveryNow, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
@@ -1098,6 +1099,7 @@ class FakeHandle {
   }
 }
 let failManifest = false, failSources = false;
+const sourceReferenceKeys: string[] = [];
 const hydrateHandles = (value: unknown): void => {
   if (!value || typeof value !== 'object') return;
   if (Reflect.get(value, 'kind') === 'file' && handleFiles.has(Reflect.get(value, 'name'))) Object.setPrototypeOf(value, FakeHandle.prototype);
@@ -1108,6 +1110,7 @@ const recoveryIdb = installFakeRecoveryIndexedDb({
   onPut: (store, value) => {
     if (failManifest && store === 'records' && Reflect.get(value, 'kind') === 'manifest') throw new Error('IndexedDB weigert');
     if (failSources && store === 'sources') throw new Error('IndexedDB weigert de bron');
+    if (store === 'references') sourceReferenceKeys.push(String(Reflect.get(value, 'documentKey')));
   },
 });
 const sessionValues = new Map<string, string>();
@@ -1126,6 +1129,7 @@ function recoveryRounds(store: Store, afterRound?: () => void) {
   });
 }
 async function restoreFrom(loaded: Awaited<ReturnType<typeof loadRecovery>>) {
+  forgetSourceCopies();
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const inputs = [];
@@ -2449,6 +2453,14 @@ await check('PR E ronde 1, 2 desktop: een kopie van de kopie erft de bewaarde br
     restoredRounds = recoveryRounds(restored);
     await flushRecoveryNow();
     assert.equal((await loadRecovery()).docs.find(d => d.id === secondId)?.ifcSource?.archived, true, 'na het herstel blijft de bron bewaard');
+    restored.getState().updateTask(leaf(restored).id, { name: 'Taak na het herstel' });
+    await flushRecoveryNow();
+    assert.equal((await loadRecovery()).docs.find(d => d.id === secondId)?.ifcSource?.archived, true, 'ook na een bewerking van de herstelde kopie');
+    const thirdId = restored.getState().duplicateDocument();
+    restored.getState().closeDocument(secondId);
+    await flushRecoveryNow();
+    assert.equal((await loadRecovery()).docs.find(d => d.id === thirdId)?.ifcSource?.archived, true, 'een kopie van de herstelde kopie erft de bewaarde bron');
+    assert.equal(archivesIn(appData).length, 1);
   } finally { unregister(); restoredRounds?.(); await clearRecovery(); ipc.dispose(); }
 });
 
@@ -2522,6 +2534,56 @@ await check('PR E ronde 1, 6 desktop: weigert de herstelronde bij het apart bewa
     assert.equal(diskHash(path), hash(bytes), 'het bestand blijft ongemoeid');
     assert.equal(store.getState().isDirty, true);
   } finally { ipc.faults.renameError = null; unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 2, 1 desktop: een los geopend bestand met dezelfde bytes houdt de bewaarde bron van de kopie niet vast', async () => {
+  const { appData, ipc, store, unregister } = await desktopOriginal('pr-e-r2-eerste.ifc');
+  const second = join(dir, 'pr-e-r2-tweede.ifc'); writeFileSync(second, bytes);
+  try {
+    const originalId = store.getState().activeDocumentId;
+    store.getState().newDocument();
+    await store.getState().openOpenedFile({ name: 'pr-e-r2-tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second } });
+    await settledAfterOpen(store);
+    const secondId = store.getState().activeDocumentId;
+    assert.equal(store.getState().filePath, second);
+    store.getState().switchDocument(originalId);
+    const { copyId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store);
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(errorKeys(store), []);
+    assert.equal(archivesIn(appData).length, 1, 'de bron van de kopie staat apart bewaard');
+    await flushRecoveryNow();
+    const docs = (await loadRecovery()).docs;
+    assert.equal(docs.find(d => d.id === copyId)?.ifcSource?.archived, true);
+    assert.equal(docs.find(d => d.id === secondId)?.ifcSource?.archived, undefined, 'het losse bestand leunt op zijn eigen pad');
+    store.getState().closeDocument(copyId);
+    await flushRecoveryNow();
+    assert.deepEqual(archivesIn(appData), [], 'na het sluiten van de kopie verdwijnt de bewaarde bron');
+    assert.equal(diskHash(second), hash(bytes));
+  } finally { unregister(); await clearRecovery(); ipc.dispose(); }
+});
+
+await check('PR E ronde 2, 1 web: een los geopend bestand met dezelfde bytes krijgt geen eigen bewaarde bron', async () => {
+  const { store } = await openHandle(), unregister = recoveryRounds(store);
+  const name = `model-${++handleCount}.ifc`, handle = new FakeHandle(name);
+  handleFiles.set(name, bytes);
+  try {
+    const originalId = store.getState().activeDocumentId;
+    store.getState().newDocument();
+    await store.getState().openOpenedFile({ name, content: '', bytes, ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    await settledAfterOpen(store);
+    const secondId = store.getState().activeDocumentId;
+    store.getState().switchDocument(originalId);
+    const { copyId } = withCopy(store);
+    store.getState().switchDocument(originalId);
+    longer(store); clearNotices(store); sourceReferenceKeys.length = 0;
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(errorKeys(store), []);
+    await flushRecoveryNow();
+    assert(sourceReferenceKeys.some(key => key.endsWith(`::doc::${copyId}`)), 'de bron van de kopie staat apart bewaard');
+    assert(!sourceReferenceKeys.some(key => key.endsWith(`::doc::${secondId}`)), 'het losse bestand leunt op zijn eigen handle');
+  } finally { unregister(); await clearRecovery(); }
 });
 
 await check('doelcontrole: de uitzondering "eigen doel" alleen voor de eigen handle of het eigen pad, nooit voor een export', async () => {

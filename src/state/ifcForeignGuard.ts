@@ -341,7 +341,7 @@ async function isOwnLocalFile(
 let securing: Promise<boolean> | null = null;
 
 function startSecuring(references: readonly SourceReference[]): Promise<boolean> {
-  for (const reference of references) requestSourceCopy(reference.sha256);
+  for (const reference of references) requestSourceCopy(reference);
   const round = flushRecoveryNow().then(() => true, (error: unknown) => {
     console.error('Recovery: kon de bron van een ander tabblad niet apart bewaren:', error);
     return false;

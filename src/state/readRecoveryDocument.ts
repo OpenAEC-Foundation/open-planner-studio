@@ -162,7 +162,7 @@ export async function readRecoveryDocument(
       const archived = reference.archived ? await readRecoverySourceArchive(reference.sha256) : null;
       if (!archived) return snapshot;
       const restored = await recoveryDocumentWithSource(archived, snapshot, reference, labels, preserveTaskGlobalIds);
-      requestSourceCopy(restored.ifcSource?.sha256 ?? reference.sha256);
+      requestSourceCopy({ documentId: document.id, sha256: restored.ifcSource?.sha256 ?? reference.sha256 });
       return { ...restored, filePath: null };
     }
     if (!document.sourceCopyDocumentKey) return snapshot;
@@ -171,9 +171,7 @@ export async function readRecoveryDocument(
     if (!copy) return snapshot;
     const siteFileId = snapshot.foreignSource?.siteFileId;
     const withSite = { ...snapshot, siteFileVersion: siteFileId && copy.siteFileId === siteFileId ? copy.siteFileVersion : null };
-    const restored = await recoveryDocumentWithSource(copy.bytes, withSite, reference, labels, preserveTaskGlobalIds);
-    requestSourceCopy(restored.ifcSource?.sha256 ?? reference.sha256);
-    return restored;
+    return await recoveryDocumentWithSource(copy.bytes, withSite, reference, labels, preserveTaskGlobalIds);
   } catch {
     return snapshot;
   }

@@ -1191,8 +1191,9 @@ een bestand dat zo'n ander open document alleen als bron noemt (het heeft het ni
 de doelcontrole dat niet meer: met `WriteTargetDeps.securesSources` (Ctrl+S en *Opslaan* in de sluitvraag op het eigen
 doel, Opslaan als op de desktop, Automatisch opslaan met een gebouwmodel) laat `refusedTargetIdentity` zo'n document
 buiten de regels 'open-document' en 'open-source'. Weigert geen andere regel, dan vraagt het voor elk zo'n document een
-bronkopie aan (`requestSourceCopy`, `recoverySourceCopyRequests.ts`, per sha256: een kopie van de kopie met dezelfde
-bronbytes krijgt dezelfde bewaarde bron) en laat het een herstelronde lopen als die er nog niet is (`flushRecoveryNow`).
+bronkopie aan (`requestSourceCopy`, `recoverySourceCopyRequests.ts`, per document-id met de sha256; een kopie van
+de kopie erft het verzoek via `duplicateDocument`, een uit het herstel gelezen document vraagt het opnieuw; een los
+geopend bestand met dezelfde bytes vraagt niets, alleen de bytes delen één blob per sha256) en laat het een herstelronde lopen als die er nog niet is (`flushRecoveryNow`).
 De eerste toets van Ctrl+S (`securesSources: 'start'`) start die ronde naast de merge; de toets na de merge en
 `stopBeforeWrite` wachten haar af. Een mislukte ronde of kopie wordt `source-not-secured`; de desktop probeert een
 mislukt archief bij de volgende ronde opnieuw, het web houdt bij een mislukte kopie de bronhandle. De

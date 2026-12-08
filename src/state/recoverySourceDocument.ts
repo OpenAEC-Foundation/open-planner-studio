@@ -30,7 +30,7 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
     ...recoverySaveTarget(payload),
     ...recoveryIfcSourceFields(payload, saveTargetRef(payload), enabled, pendingIfcSourceSha256(id)),
     ...(enabled && payload.ifcSource?.foreign && !payload.foreignSourceMark?.sourceMissing
-      && (copyRequired || sourceCopyRequested(payload.ifcSource.sha256)) ? { sourceCopy: {
+      && (copyRequired || sourceCopyRequested({ documentId: id, sha256: payload.ifcSource.sha256 })) ? { sourceCopy: {
         bytes: payload.ifcSource.bytes, siteFileId: payload.siteFileId, siteFileVersion: payload.siteFileVersion,
         ...(copyRequired ? {} : { optional: true as const }),
       } } : {}),
