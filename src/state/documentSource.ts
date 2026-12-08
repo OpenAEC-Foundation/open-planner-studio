@@ -16,14 +16,39 @@ export interface SourceScanTarget {
   readonly fileHandle: FileSystemFileHandle | null;
 }
 
+type ScanRead = {
+  readonly pending: PendingIfcSource;
+  readonly opened: DocumentPayload;
+  readonly reopen: (into: AppState, result: ImportResult) => void;
+};
+
 export class SourceScan {
+  private read: ScanRead | null;
+
   constructor(
-    readonly pending: PendingIfcSource,
-    readonly opened: DocumentPayload,
+    pending: PendingIfcSource,
+    opened: DocumentPayload,
     readonly target: SourceScanTarget,
     readonly fingerprinted: boolean,
-    readonly reopen: (into: AppState, result: ImportResult) => void,
-  ) {}
+    reopen: (into: AppState, result: ImportResult) => void,
+  ) {
+    this.read = { pending, opened, reopen };
+  }
+
+  get pending(): PendingIfcSource { return this.held().pending; }
+  get opened(): DocumentPayload { return this.held().opened; }
+  get reopen(): (into: AppState, result: ImportResult) => void { return this.held().reopen; }
+
+  end(): void {
+    this.read?.pending.release();
+    this.read = null;
+    openedDocuments.delete(this);
+  }
+
+  private held(): ScanRead {
+    if (!this.read) throw new Error('SourceScan: de scan is al afgerond');
+    return this.read;
+  }
 
   refusedMark(sha256: string): ForeignSourceMark {
     return {

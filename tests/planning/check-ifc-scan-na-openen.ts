@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkVoltooid } from './checkKit';
+import { retainedPerItem } from './heapVasthouden';
 import { loadStore } from './ifcAppRoute';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
@@ -1498,6 +1499,22 @@ END-ISO-10303-21;
         `${inWindow.bytes.length} tegen ${after.bytes.length} tekens, gesloten ${inWindow.closed}/${after.closed}`);
     }
   }
+}
+
+{
+  const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
+  const scans = await retainedPerItem(async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'oud.ifc', content: '', bytes: showcase.slice(), ref: null });
+    const scan = store.getState().documents.find(document => document.sourceScan)?.sourceScan;
+    await releaseScans();
+    await store.getState().ifcSourceOf(store.getState().activeDocumentId);
+    return { scan, settled: !sourceScanPending(store.getState()) };
+  }, ({ scan, settled }) => scan !== undefined && settled, { buffers: true });
+  check('een oude staat die de afgeronde scan nog draagt, houdt de bytes en de vroege lezing van het bestand niet vast',
+    scans.ready && scans.retained < showcase.byteLength / 4,
+    `${Math.round(scans.retained)} bytes per scan vastgehouden bij een bestand van ${showcase.byteLength} bytes`);
 }
 
 clearTimeout(watchdog);

@@ -756,7 +756,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       done = (async () => {
         const found = await scan.pending.settle();
         applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
-        scan.pending.release();
+        scan.end();
       })();
       settling.set(scan, done);
     }

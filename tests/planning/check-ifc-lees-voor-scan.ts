@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { retainedPerItem } from './heapVasthouden';
 import { IfcForeignOpenError, readAhead, readBeforeScan, readFitsScan, readIfcBytesDetailed, SCAN_WORKER_START_WAIT_MS, type ReadBeforeScan } from '@/services/ifc/foreign/ifcBytesRoute';
 import { isDeepStrictEqual } from 'node:util';
 import { readerOptions, scanForeign, scanForeignToOpenLiterally, type ForeignScanResult } from '@/services/ifc/foreign/foreignScan';
@@ -380,37 +379,6 @@ else {
     && probes < 64, `${probes} zoekstappen in ${example.byteLength} bytes`);
 }
 
-setFlagsFromString('--expose-gc');
-const collect = runInNewContext('gc') as () => void;
-const collectedHeap = async () => {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  collect();
-  collect();
-  return process.memoryUsage().heapUsed;
-};
-const settledHeap = async () => {
-  let before = await collectedHeap();
-  for (let round = 0; round < 20; round++) {
-    const after = await collectedHeap();
-    if (Math.abs(after - before) < 32_768) return after;
-    before = after;
-  }
-  return before;
-};
-const readings = 5;
-async function retainedPerItem<T>(make: () => Promise<T>, ready: (item: T) => boolean): Promise<{ retained: number; ready: boolean }> {
-  let least = Infinity;
-  let allReady = true;
-  for (let trial = 0; trial < 3; trial++) {
-    let items: T[] | null = [];
-    for (let n = 0; n < readings; n++) items.push(await make());
-    allReady &&= items.every(ready);
-    const held = await settledHeap();
-    items = null;
-    least = Math.min(least, (held - await settledHeap()) / readings);
-  }
-  return { retained: least, ready: allReady };
-}
 const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
 const showcaseText = new TextDecoder().decode(showcase);
 {
