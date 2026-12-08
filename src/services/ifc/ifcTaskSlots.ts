@@ -159,7 +159,9 @@ export const RECORDED_INPUT_SLOT_KEYS = ['scheduleStart', 'scheduleFinish'] as c
 
 type RecordedInputSlotKey = typeof RECORDED_INPUT_SLOT_KEYS[number];
 
-export type RecordedFieldKey = RecordedSlotKey | RecordedInputSlotKey;
+export const RECORDED_SPAN_SLOT_KEYS = ['scheduleDuration'] as const satisfies readonly (keyof TaskTimeInput)[];
+
+export type RecordedFieldKey = RecordedSlotKey | RecordedInputSlotKey | typeof RECORDED_SPAN_SLOT_KEYS[number];
 
 export const ALL_RECORDED_SLOT_KEYS: readonly RecordedFieldKey[] = [...RECORDED_SLOT_KEYS, ...RECORDED_INPUT_SLOT_KEYS];
 

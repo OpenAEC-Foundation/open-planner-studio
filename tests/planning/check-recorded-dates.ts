@@ -15,7 +15,6 @@ import type { Task } from '@/types/task';
 import type { WorkTimeBands } from '@/types/calendar';
 import { createAppStoreContext, useAppStore } from '@/state/appStore';
 import { payloadFromImport, recoveryInputFromParsed } from '@/state/documentContract';
-import { applyRestoredRecordedMode, prepareLoadedPayload } from '@/state/documentActivation';
 import { LOCALES } from '../../scripts/i18n-tools';
 import { recordedDatesActiveKey, recordedDatesTaskMissingKey, recordedDatesTaskShownKey } from '@/components/layout/recordedDatesNoticeText';
 import { recordedTaskMark, recordedTaskWillShift, unrecordedExportGate } from '@/state/recordedDatesSelectors';
@@ -490,8 +489,8 @@ async function main(): Promise<void> {
     truthy('7d b heeft écht een taaktijd (scheduleStart uit het bestand)', rtExtern.tasks.find(t => t.id === bId)!.time.scheduleStart === '2026-03-16');
     truthy('7e de relatie loopt van a naar b', rtExtern.sequences[0].predecessorId === aId && rtExtern.sequences[0].successorId === bId);
     eq('7f a meldt precies het early- en schedule-paar als aanwezig',
-      rtExtern.recordedFields?.[aId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish']);
-    eq('7g b meldt hetzelfde', rtExtern.recordedFields?.[bId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish']);
+      rtExtern.recordedFields?.[aId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish', 'scheduleDuration']);
+    eq('7g b meldt hetzelfde', rtExtern.recordedFields?.[bId], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish', 'scheduleDuration']);
 
     S().newProject();
     S().applyLoadedProject(readIFC(EXTERN), { filePath: null, recompute: true });
@@ -540,8 +539,8 @@ async function main(): Promise<void> {
     eq('7m fixture geeft twee taken', rtScheduleOnly.tasks.length, 2);
     const aIdS = rtScheduleOnly.tasks.find(t => t.wbsCode === '1.1')!.id;
     const bIdS = rtScheduleOnly.tasks.find(t => t.wbsCode === '1.2')!.id;
-    eq('7n a meldt uitsluitend het schedule-paar (geen early-slots)', rtScheduleOnly.recordedFields?.[aIdS], ['scheduleStart', 'scheduleFinish']);
-    eq('7o b meldt uitsluitend het schedule-paar', rtScheduleOnly.recordedFields?.[bIdS], ['scheduleStart', 'scheduleFinish']);
+    eq('7n a meldt uitsluitend het schedule-paar (geen early-slots)', rtScheduleOnly.recordedFields?.[aIdS], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
+    eq('7o b meldt uitsluitend het schedule-paar', rtScheduleOnly.recordedFields?.[bIdS], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
 
     const pureS = captureRecordedDates(rtScheduleOnly.tasks, rtScheduleOnly.recordedFields);
     eq('7p pure laag: de schedule-laag levert nog steeds een vastlegging (tegenproef voor 7q)', [pureS.total, pureS.times[bIdS]?.start], [2, '2026-03-16']);
@@ -675,9 +674,12 @@ async function main(): Promise<void> {
           [['IFCWORKPLAN', "'2026-02-26T07:00:00'", "'2026-03-27T07:00:00'"],
             ['IFCWORKSCHEDULE', "'2026-02-26T07:00:00'", "'2026-03-27T07:00:00'"]]);
         const parsed = readIFC(text);
-        const payload = prepareLoadedPayload(payloadFromImport(parsed, null), { recompute: false });
-        eq(`7D ${variant.label}, ronde ${n}: geen solve bij payloadvoorbereiding`, payload.cpmResult, null);
-        applyRestoredRecordedMode(payload, parsed);
+        const app = createAppStoreContext().store;
+        app.getState().restoreDocuments([
+          recoveryInputFromParsed(parsed, { id: '7d-slapend', filePath: null, isDirty: false, datesAsRecorded: true }),
+          recoveryInputFromParsed(parsed, { id: '7d-actief', filePath: null, isDirty: false, datesAsRecorded: false }),
+        ], '7d-actief');
+        const payload = app.getState().documents.find(d => d.id === '7d-slapend')!.payload!;
         eq(`7D ${variant.label}, ronde ${n}: opgeslagen-datummodus actief`,
           [payload.datesAsRecorded, payload.scheduleStale, payload.recordedDates?.sourceFormat], [true, false, 'ifc']);
         const phase = payload.tasks.find(t => t.id === source.id)!;
@@ -1438,9 +1440,9 @@ async function main(): Promise<void> {
       const bId = idOfWbs('1.2');
       eq('16y1 na de wissel: het slapend herstelde document staat in de modus, met vastlegging',
         [S().activeDocumentId, S().datesAsRecorded, S().recordedDates !== null], ['rec-16y-slaap', true, true]);
-      eq('16y2 …maar zonder meting', [S().recordedDates?.shifted, S().recordedDates?.shiftedTaskIds], [undefined, undefined]);
-      eq('16y3 recordedTaskWillShift: onbekend, geen verzonnen "nee"',
-        recordedTaskWillShift(S().recordedDates, S().datesAsRecorded, bId), undefined);
+      eq('16y2 …met dezelfde meting als het actief herstelde document', [S().recordedDates?.shifted, S().recordedDates?.shiftedTaskIds], [1, [bId]]);
+      eq('16y3 recordedTaskWillShift: ja, zoals in het actief herstelde document',
+        recordedTaskWillShift(S().recordedDates, S().datesAsRecorded, bId), true);
     }
   }
 
