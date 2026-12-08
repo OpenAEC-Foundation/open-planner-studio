@@ -759,7 +759,7 @@ export function parseWrittenNamesRecord(value: unknown): WrittenNamesRecord | un
   for (const key of ['customFieldDefs', 'activityCodeTypes'] as const) {
     const names = (parsed as Record<string, unknown>)[key];
     if (names === null || typeof names !== 'object' || Array.isArray(names)) continue;
-    out[key] = Object.fromEntries(Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''));
+    out[key] = Object.fromEntries(Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0));
   }
   return out;
 }
