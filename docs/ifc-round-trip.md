@@ -175,7 +175,7 @@ wordt het `text`.
 
 Een eigen veld schrijft zijn waarde in `OPS_CustomFields` onder zijn geschreven naam. IFC eist een eigen naam per
 property in een pset en per sjabloon in een sjabloonset, van hoogstens 255 tekens. De regel staat op één plek
-(`distinctPropertyNames` in `ifcPsets.ts`, voor codetypen dezelfde): een definitie houdt haar naam als zij de laatste
+(`distinctPropertyNames` in `ifcPsets.ts`): een definitie houdt haar naam als zij de laatste
 met die naam is en geen bewaard vreemd lid in die set dezelfde naam houdt; elke andere krijgt de eerste vrije naam
 `<naam> (2)`, `<naam> (3)`, … die geen definitie en geen bewaard lid van die set (van welk type ook) draagt, met het
 label ingekort tot de naam binnen 255 tekens past. Een vreemd lid met de naam van een nieuw veld vervalt alleen als het
