@@ -20,7 +20,10 @@
 import type { StepIndex } from './stepScanner';
 import { parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
-import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, isXerArchiveChunkName } from '../ifcPsets';
+import {
+  ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
+  isXerArchiveChunkName, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
+} from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
@@ -50,6 +53,8 @@ interface PlanningSelection {
   readonly sequences: readonly number[];
   /** D als vlag per stuk (1 = in D). */
   readonly inD: Uint8Array;
+  readonly registerPsets: ReadonlyMap<string, number>;
+  readonly project: number;
 }
 
 export interface Classification {
@@ -65,6 +70,7 @@ export interface Classification {
   readonly foreignMembers: readonly number[];
   /** D- en R-stukken waarvan de owner history niet naar de applicatie `'OPS'` wijst (§4.5). */
   readonly foreignOrigin: readonly number[];
+  readonly pinnedPsets: readonly number[];
 }
 
 export function classOf(c: Classification, i: number): ChunkClass | undefined {
@@ -112,6 +118,36 @@ export function hasOwnOrigin(index: StepIndex, i: number): boolean {
   return app >= 0 && index.application(app)?.identifier === 'OPS';
 }
 
+function relatesTo(index: StepIndex, pset: number, owner: number): boolean {
+  for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+    const rel = index.inSource(k);
+    if (index.inArg(k) === 5 && index.type(rel) === 'IFCRELDEFINESBYPROPERTIES' && index.refsAt(rel, 4).includes(owner)) return true;
+  }
+  return false;
+}
+
+export function ownedRelation(index: StepIndex, pset: number, relatedOf: (rel: number) => readonly number[],
+  isOwner: (x: number) => boolean): number {
+  let chosen = -1;
+  for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+    const rel = index.inSource(k);
+    if (rel < 0 || (chosen >= 0 && rel > chosen) || index.inArg(k) !== 5 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES'
+      || !index.lastArgIsPlainRef(rel)) continue;
+    const related = relatedOf(rel);
+    if (related.length === 1 && isOwner(related[0])) chosen = rel;
+  }
+  return chosen;
+}
+
+export function pinnedPsetOwner(index: StepIndex, isP: (i: number) => boolean, pset: number, project: number, liveSchedule: number): number {
+  for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+    const from = index.inSource(k);
+    if (from >= 0 && isP(from) && index.inArg(k) === 5 && index.type(from) === 'IFCRELDEFINESBYPROPERTIES') return index.refAt(from, 4);
+  }
+  const kind = PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '');
+  return kind === 'project' ? project : kind === 'schedule' ? liveSchedule : -1;
+}
+
 /** Is dit werkschema een baseline? Op het slot `PredefinedType` (`workControlSlots`), zoals de lezer. */
 function isBaselineSchedule(index: StepIndex, i: number): boolean {
   const wc = index.workControl(i);
@@ -145,10 +181,20 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const allTasks: number[] = [];
   const resources: number[] = [];
   const calendars: number[] = [];
+  const registerCandidates = new Map<string, number[]>();
+  let project = -1;
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i)) continue;
     const t = index.type(i);
-    if (t === 'IFCWORKSCHEDULE') {
+    if (t === 'IFCPROPERTYSET') {
+      const name = index.name(i) ?? '';
+      if (isOnePerOwnerPset(name)) {
+        const list = registerCandidates.get(name);
+        if (list) list.push(i); else registerCandidates.set(name, [i]);
+      }
+    } else if (t === 'IFCPROJECT') {
+      if (project < 0) project = i;
+    } else if (t === 'IFCWORKSCHEDULE') {
       schedules.push(i);
       if (isBaselineSchedule(index, i)) baseline[i] = 1; else live[i] = 1;
     } else if (t === 'IFCWORKPLAN') {
@@ -205,6 +251,14 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   }
   const tasks = allTasks.filter(i => !excluded[i]);
   for (const i of tasks) inD[i] = 1;
+  const firstLive = schedules.find(s => live[s]) ?? -1;
+  const registerPsets = new Map<string, number>();
+  for (const [name, candidates] of registerCandidates) {
+    const owner = registerPsetOwner(name, { project: () => project, schedule: () => firstLive }) ?? -1;
+    if (owner < 0) continue;
+    const pset = readRegisterPset(candidates, c => relatesTo(index, c, owner));
+    if (pset !== undefined) registerPsets.set(name, pset);
+  }
 
   // Eigen baselinekoppen: onder het D-werkplan geaggregeerd, Name en CreationDate gelijk aan een item in
   // `OPS_Baselines`, en geen taken eronder. `OPS_Baselines` zoals `extractBaselines`: de laatste geldige lijst.
@@ -215,7 +269,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
     const t = index.type(i);
     if (t === 'IFCRELAGGREGATES' && workPlan >= 0 && index.refAt(i, 4) === workPlan) {
       for (const s of index.refsAt(i, 5)) if (index.type(s) === 'IFCWORKSCHEDULE') aggregated[s] = 1;
-    } else if (t === 'IFCPROPERTYSET' && index.name(i) === PSET.Baselines) {
+    } else if (t === 'IFCPROPERTYSET' && index.name(i) === PSET.Baselines && registerPsets.get(PSET.Baselines) === i) {
       for (const prop of index.refsAt(i, 4)) {
         if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== 'Baselines') continue;
         const raw = index.propertyText(prop);
@@ -267,7 +321,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
       && index.type(pred) === 'IFCTASK' && index.type(succ) === 'IFCTASK') sequences.push(i);
   }
   for (const s of sequences) inD[s] = 1;
-  return { workPlan, liveSchedules, ownBaselines, tasks, resources, calendars, sequences, inD };
+  return { workPlan, liveSchedules, ownBaselines, tasks, resources, calendars, sequences, inD, registerPsets, project };
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
@@ -291,15 +345,15 @@ function structureTemplates(index: StepIndex): { codeTypes: { name: string; code
   return { codeTypes, fieldNames };
 }
 
-function structureNames(index: StepIndex): { codes: Map<string, Set<string>>; fields: Set<string> } {
+function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
   const unreadable = new Set<string>();
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const fromTemplates = () => templates ??= structureTemplates(index);
   const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
-  for (let i = 0; i < index.count; i++) {
-    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET' || index.name(i) !== PSET.StructureMeta) continue;
+  const meta = registerPsets.get(PSET.StructureMeta);
+  for (const i of meta === undefined ? [] : [meta]) {
     const props = index.refsAt(i, 4).filter(prop => index.type(prop) === 'IFCPROPERTYSINGLEVALUE');
     const isUpdate = (prop: number) => index.name(prop) === PROP.StructureMeta.structureUpdate;
     for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
@@ -352,10 +406,19 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   const dTask = (i: number) => i >= 0 && inD[i] === 1 && index.type(i) === 'IFCTASK';
   const dResource = (i: number) => i >= 0 && inD[i] === 1 && RESOURCE_TYPES.has(index.type(i));
   const dSchedule = (i: number) => i >= 0 && inD[i] === 1 && index.type(i) === 'IFCWORKSCHEDULE';
-  const structure = structureNames(index);
+  const ownerOfKind = (x: number, kind: Exclude<PsetOwnerKind, 'project' | 'schedule'>): boolean => {
+    switch (kind) {
+      case 'task': return dTask(x);
+      case 'resource': return dResource(x);
+      case 'calendar': return x >= 0 && inD[x] === 1 && isType(x, 'IFCWORKCALENDAR');
+    }
+  };
+  const structure = structureNames(index, selection.registerPsets);
 
   // ── Stap 2: R ──
   const inR = new Uint8Array(n);
+  const ownedRel = new Int32Array(n).fill(-1);
+  const ownedSets: number[] = [];
   const fitsPattern = (i: number): boolean => {
     switch (index.type(i)) {
       case 'IFCRELNESTS': {
@@ -379,9 +442,20 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
         return isType(index.refAt(i, 4), 'IFCPROJECT') && targetsAt(index, i, 5)
           .every(x => isType(x, 'IFCPROPERTYSETTEMPLATE') && TEMPLATE_NAMES.has(index.name(x) ?? ''));
       case 'IFCRELDEFINESBYPROPERTIES': {
-        if (!targetsAt(index, i, 4).every(x => x >= 0 && (inD[x] === 1 || index.type(x) === 'IFCPROJECT'))) return false;
         const pset = index.refAt(i, 5);
-        return isType(pset, 'IFCPROPERTYSET') && REGISTER_PSET_NAMES.has(index.name(pset) ?? '');
+        if (!isType(pset, 'IFCPROPERTYSET')) return false;
+        const name = index.name(pset) ?? '';
+        const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+        if (kind === undefined) return false;
+        if (ownedRel[pset] === -1) {
+          const isOwner = kind === 'project' || kind === 'schedule'
+            ? (x: number) => x === (kind === 'project' ? selection.project : selection.liveSchedules[0]) && selection.registerPsets.get(name) === pset
+            : (x: number) => ownerOfKind(x, kind);
+          const chosen = ownedRelation(index, pset, r => targetsAt(index, r, 4), isOwner);
+          ownedRel[pset] = chosen >= 0 ? chosen : -2;
+          if (chosen >= 0) ownedSets.push(pset);
+        }
+        return ownedRel[pset] === i;
       }
       default:
         return false;
@@ -417,6 +491,23 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   const inOwn = new Uint8Array(n);
   const memberFlag = new Uint8Array(n);
   const stack: number[] = [];
+  const pinned = new Uint8Array(n);
+  const pinnedPsets: number[] = [];
+  const pin = (pset: number) => {
+    if (pinned[pset]) return;
+    for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
+      if (index.inSource(k) === ownedRel[pset]) continue;
+      pinned[pset] = 1;
+      pinnedPsets.push(pset);
+      return;
+    }
+  };
+  for (const pset of selection.registerPsets.values()) {
+    stack.push(pset);
+    pin(pset);
+  }
+  for (const pset of ownedSets) pin(pset);
+  pinnedPsets.sort((a, b) => a - b);
   for (let i = 0; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
   while (stack.length > 0) {
     const x = stack.pop()!;
@@ -483,7 +574,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       if (x < 0 || seen[x]) continue;
       seen[x] = 1;
       if (inOwn[x]) inExt[x] = 1;
-      if (inD[x] || inR[x]) continue; // Ext loopt niet door D ∪ R heen: die houden hun #id.
+      if (inD[x] || inR[x] || pinned[x]) continue; // Ext loopt niet door D ∪ R heen: die houden hun #id.
       for (let k = index.outStart(x); k < index.outEnd(x); k++) stack.push(index.outTarget(k));
     }
   };
@@ -495,7 +586,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   const counts: Record<ChunkClass, number> = { P: 0, C: 0, A: 0, V: 0 };
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i)) continue;
-    if (inD[i] || inR[i] || (inOwn[i] && !inExt[i])) classes[i] = P;
+    if (inD[i] || inR[i] || pinned[i] || (inOwn[i] && !inExt[i])) classes[i] = P;
     else if (inOwn[i]) classes[i] = C;
   }
   for (let i = 0; i < n; i++) {
@@ -514,5 +605,5 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   // Een vreemd lid dat via een ander eigen pad toch Own is, telt niet (het is dan P of C).
   const foreignMembers: number[] = [];
   for (let i = 0; i < n; i++) if (memberFlag[i] && !inOwn[i]) foreignMembers.push(i);
-  return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin };
+  return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin, pinnedPsets };
 }
