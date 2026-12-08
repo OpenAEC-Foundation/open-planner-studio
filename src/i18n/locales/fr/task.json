@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Définissez un type de contrainte avant de saisir une date de contrainte.",
       "constraintHardUnavailable": "Une contrainte stricte nécessite un type de contrainte avec une date.",
       "hammockUnavailable": "Cette tâche ne peut pas devenir une tâche hamac.",
+      "manualSchedulingSummary": "Une tâche récapitulative suit ses sous-tâches et ne peut pas être planifiée manuellement. Passez les tâches situées en dessous en mode manuel.",
+      "manualSchedulingHammock": "Un hamac suit ses relations et ne peut pas être planifié manuellement.",
       "activityCode": "Choisissez une valeur de ce code d'activité.",
       "activityCodeAmbiguous": "Cette valeur de code d'activité apparaît plusieurs fois. Choisissez-la dans la liste.",
       "activityCodeTypeNotFound": "Ce code d'activité n'existe plus.",
@@ -269,6 +271,12 @@
       "pin": "Épingler",
       "unpin": "Désépingler",
       "autoFit": "Ajuster automatiquement",
+      "sortColumn": "Trier par {{column}} (Maj+clic ajoute un niveau)",
+      "sortAscending": "Tri croissant",
+      "sortDescending": "Tri décroissant",
+      "clearSort": "Effacer le tri de cette colonne",
+      "sortRankAscending": "Niveau de tri {{level}}, croissant",
+      "sortRankDescending": "Niveau de tri {{level}}, décroissant",
       "search": "Rechercher",
       "searchResults": "Résultats de recherche",
       "noResults": "Aucun résultat"
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Date d'ancrage planifiée — le début calculé résulte de la logique de planification.",
     "duration": "Durée (jours)",
     "constraint": "Contrainte",
+    "summaryConstraintWarning": "Les contraintes et échéances d'une phase ne sont pas prises en compte dans le calcul. Vérifiez manuellement les dates de la phase et le planning.",
     "constraintDate": "Date de contrainte",
     "hardPin": "Obligatoire (logique de verrouillage)",
     "hardPinTip": "Uniquement pour MSO/MFO — verrouille la date de force et outrepasse la logique des relations (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "Les contraintes primaire et secondaire ne peuvent pas borner le même côté."
     },
     "hammock": "Hammock (durée dérivée)",
+    "manuallyScheduled": "Planifiée manuellement",
+    "manuallyScheduledHint": "Le début et la fin restent en place : les relations, les contraintes et le calendrier ne déplacent pas cette tâche. Les successeurs tiennent toutefois compte de ces dates.",
     "hammockDerivedHint": "Durée dérivée — l'intervalle entre le driver de début et de fin (lecture seule).",
     "startDriver": "Driver de début",
     "finishDriver": "Driver de fin",
@@ -561,6 +572,15 @@
       "leveling": "nivellement",
       "unitDays": "jours ouvrés",
       "unitHours": "heures"
+    },
+    "elementLinks": {
+      "linked_one": "Lié à {{count}} élément de bâtiment",
+      "linked_many": "Lié à {{count}} éléments de bâtiment",
+      "linked_other": "Lié à {{count}} éléments de bâtiment",
+      "notFound_one": "{{count}} d'entre eux introuvable dans ce fichier",
+      "notFound_many": "{{count}} d'entre eux introuvables dans ce fichier",
+      "notFound_other": "{{count}} d'entre eux introuvables dans ce fichier",
+      "unchecked": "Liaisons aux éléments non vérifiées."
     }
   },
   "relations": {
@@ -779,5 +799,16 @@
     "successor": "Successeur là-bas",
     "predecessor": "Prédécesseur là-bas",
     "anchor": "utilise {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Début réel, saisi comme avancement",
+    "actualFinish": "Fin réelle, saisie comme avancement",
+    "constraint": "Contrainte sur cette date : {{type}}, {{date}}",
+    "legend": "A = date réelle · * = contrainte"
+  },
+  "barDates": {
+    "range": "{{start}} à {{finish}}",
+    "from": "à partir de {{start}}",
+    "until": "jusqu'au {{finish}}"
   }
 }

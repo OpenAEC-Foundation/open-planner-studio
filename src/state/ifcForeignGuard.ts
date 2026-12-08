@@ -18,6 +18,8 @@ import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { hasCommittedSourceCopy, requestSourceCopy, type SourceReference } from '@/services/recovery/recoverySourceCopyRequests';
+import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import type { NotifyInput } from './slices/types';
 
 /** De melding bij een geweigerde opslag: een weigering (eigenaarsbesluit 2026-10-17: rood, blijft staan tot het
@@ -161,6 +163,11 @@ export const IFC_FOREIGN_TARGET_SAVE_NOTICE: NotifyInput = refusalNotice({
 export const IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetOpenInTab',
   dedupeKey: 'ifc-foreign-target-open-in-tab',
+});
+
+export const IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.ifcForeignSourceNotSecured',
+  dedupeKey: 'ifc-foreign-source-not-secured',
 });
 
 /** Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat. */
@@ -331,6 +338,67 @@ async function isOwnLocalFile(
   return target.kind === 'path' && !own.fileHandle && own.filePath === target.path && mark.filePath === target.path;
 }
 
+let securing: Promise<boolean> | null = null;
+
+function startSecuring(references: readonly SourceReference[]): Promise<boolean> {
+  for (const reference of references) requestSourceCopy(reference);
+  const round = flushRecoveryNow().then(() => true, (error: unknown) => {
+    console.error('Recovery: kon de bron van een ander tabblad niet apart bewaren:', error);
+    return false;
+  });
+  securing = round;
+  void round.then(() => { if (securing === round) securing = null; });
+  return round;
+}
+
+async function securedSources(
+  securable: readonly SourceReference[], writer: string | null | undefined, wait = true,
+): Promise<boolean> {
+  const others = securable.filter(reference => reference.documentId !== writer);
+  if (others.every(hasCommittedSourceCopy)) return true;
+  if (!wait) {
+    void startSecuring(others);
+    return true;
+  }
+  if (securing && await securing && others.every(hasCommittedSourceCopy)) return true;
+  return await startSecuring(others) && others.every(hasCommittedSourceCopy);
+}
+
+export async function sourceReferencesSecured(
+  s: Pick<WriteTargetState, 'getOpenDocumentPayloads' | 'ui'>, target: FileRef, writer: string,
+  identityFs: () => Promise<FileIdentityFs | undefined>,
+): Promise<boolean> {
+  if (target.kind === 'site' || !ifcForeignContentEnabled(s.ui.featureFlags)) return true;
+  return securedSources(await sourceOnlyReferences(s, target, writer, identityFs), writer);
+}
+
+function hasNoSaveTarget(payload: Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId'>): boolean {
+  return !payload.filePath && !payload.fileHandle && !payload.siteFileId;
+}
+
+async function sourceOnlyReferences(
+  s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: Exclude<FileRef, { kind: 'site' }>,
+  writer: string | null | undefined, identityFs: () => Promise<FileIdentityFs | undefined>,
+): Promise<SourceReference[]> {
+  const candidates = s.getOpenDocumentPayloads().filter(({ id, payload }) => (id !== writer || hasNoSaveTarget(payload))
+    && payload.foreignSourceMark
+    && !payload.foreignSourceMark.sourceMissing && hasForeignContent(payload.ifcSource)
+    && payload.ifcSource!.sha256 === payload.foreignSourceMark.sha256);
+  if (candidates.length === 0) return [];
+  let fs: FileIdentityFs | undefined;
+  try { fs = target.kind === 'path' ? await identityFs() : undefined; } catch { fs = undefined; }
+  const deps = fs ? { identityFs: fs } : {};
+  const out: SourceReference[] = [];
+  for (const { id, payload } of candidates) {
+    if (!await isForeignSourceTarget(target, [payload.foreignSourceMark!], deps)) continue;
+    const holdsTarget = target.kind === 'handle'
+      ? !!payload.fileHandle && (payload.fileHandle === target.handle || await sameEntry(payload.fileHandle, target.handle))
+      : !!payload.filePath && !payload.fileHandle && !payload.siteFileId && await sameLocalFile(target.path, payload.filePath, deps);
+    if (!holdsTarget) out.push({ documentId: id, sha256: payload.ifcSource!.sha256 });
+  }
+  return out;
+}
+
 /** Wat de doelcontrole nodig heeft: de open documenten en de flag. */
 interface WriteTargetState {
   getOpenDocumentPayloads(): readonly { readonly id: string; readonly payload: Pick<DocumentPayload,
@@ -360,6 +428,7 @@ export interface WriteTargetDeps {
    *  niet. Regel 1 en 3 en een onleesbaar doel blijven weigeren. */
   chosenTarget?: Pick<PickedSaveTarget, 'path' | 'current'>;
   protectModelTargets?: boolean;
+  securesSources?: boolean | 'start';
   ownBomVersion?: OwnBomVersion | null;
   writesIfcx?: boolean;
   knownVersion?: boolean;
@@ -400,16 +469,18 @@ export async function refusedWriteTarget(
   deps: WriteTargetDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null> {
-  const identity = await refusedTargetIdentity(s, target, deps, ownVersion);
+  const { reason: identity, secure } = await targetIdentity(s, target, deps, ownVersion);
   if (identity !== null && identity !== 'check-content') return identity;
+  let content: WriteTargetRefusal | null = null;
   if (deps.writesIfcx) {
     const ifcx = deps.knownVersion ? null : await ifcxTargetRefusal(target, deps.readers(), deps.classifyIfcx);
-    return ifcx === null ? null : ifcx === 'unreadable' ? 'unreadable-target' : 'foreign-content';
-  }
-  return identity === 'check-content' ? refusedTargetContent(target, deps) : identity;
+    content = ifcx === null ? null : ifcx === 'unreadable' ? 'unreadable-target' : 'foreign-content';
+  } else if (identity === 'check-content') content = await refusedTargetContent(target, deps);
+  return content ?? (await secure() ? null : 'source-not-secured');
 }
 
-export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target';
+export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target'
+  | 'source-not-secured';
 
 function modelRefs(s: WriteTargetState): FileRef[] {
   return s.getOpenDocumentPayloads().flatMap(({ payload }) => ifcxModelSession(payload.ifcxReferences)?.ref ?? []);
@@ -437,10 +508,37 @@ async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityF
 }
 type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
 
+type IdentityDeps = Omit<WriteTargetDeps, 'readers' | 'chosenTarget' | 'protectModelTargets' | 'ownBomVersion' | 'knownVersion' | 'classifyIfcx'>;
+
 export async function refusedTargetIdentity(
-  s: WriteTargetState,
-  target: FileRef,
-  deps: Omit<WriteTargetDeps, 'readers' | 'chosenTarget' | 'protectModelTargets' | 'ownBomVersion' | 'knownVersion' | 'classifyIfcx'>,
+  s: WriteTargetState, target: FileRef, deps: IdentityDeps, ownVersion?: OwnTargetVersion,
+): Promise<WriteTargetRefusal | null | 'check-content'> {
+  const { reason, secure } = await targetIdentity(s, target, deps, ownVersion);
+  if (reason !== null && reason !== 'check-content') return reason;
+  return await secure() ? reason : 'source-not-secured';
+}
+
+const nothingToSecure = async () => true;
+
+async function targetIdentity(
+  s: WriteTargetState, target: FileRef, deps: IdentityDeps, ownVersion?: OwnTargetVersion,
+): Promise<{ reason: WriteTargetRefusal | null | 'check-content'; secure: () => Promise<boolean> }> {
+  let secure = nothingToSecure;
+  let sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'> = s;
+  if (deps.securesSources && target.kind !== 'site' && ifcForeignContentEnabled(s.ui.featureFlags)) {
+    const writer = ownVersion?.documentId ?? deps.openDocumentsExcept;
+    const securable = await sourceOnlyReferences(s, target, writer, deps.identityFs);
+    if (securable.length > 0) {
+      secure = () => securedSources(securable, writer, deps.securesSources !== 'start');
+      const kept = new Set(securable.map(reference => reference.documentId));
+      sources = { getOpenDocumentPayloads: () => s.getOpenDocumentPayloads().filter(d => !kept.has(d.id)) };
+    }
+  }
+  return { reason: await identityRefusal(s, sources, target, deps, ownVersion), secure };
+}
+
+async function identityRefusal(
+  s: WriteTargetState, sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef, deps: IdentityDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null | 'check-content'> {
   if (await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
@@ -454,7 +552,7 @@ export async function refusedTargetIdentity(
     && !!ownVersion.baseVersion && own.siteFileVersion === ownVersion.baseVersion
     && own.foreignSourceMark!.siteFileId === target.id;
   if (ownSource && !own.siteFileId && await isOwnLocalFile(own, target)) {
-    return await isOpenForeignSourceTarget(allBut(s, ownVersion.documentId), target, deps.identityFs) ? 'open-document' : null;
+    return await isOpenForeignSourceTarget(allBut(sources, ownVersion.documentId), target, deps.identityFs) ? 'open-document' : null;
   }
   // Fixronde 1 van #1071, alleen met de flag aan (fixronde 2): het open tabblad gaat voor. Is het doel het bestand of de
   // bron van een ANDER open document, dan is de reden 'open-document', ook als dat document een gebouwmodel heeft;
@@ -464,9 +562,9 @@ export async function refusedTargetIdentity(
     if (target.kind === 'path' && await isOpenDocumentPath(s, target.path, deps.identityFs, deps.openDocumentsExcept)) {
       return 'open-document';
     }
-    if (await isOpenForeignSourceTarget(allBut(s, deps.openDocumentsExcept), target, deps.identityFs)) return 'open-document';
+    if (await isOpenForeignSourceTarget(allBut(sources, deps.openDocumentsExcept), target, deps.identityFs)) return 'open-document';
   }
-  const openSource = await isOpenForeignSourceTarget(s, target, deps.identityFs);
+  const openSource = await isOpenForeignSourceTarget(sources, target, deps.identityFs);
   if (openSource && !isOwnVersion) return 'open-source';
   if (isOwnVersion) return null;
   // Met de flag uit regel 3 hier, na regel 1, zoals main.

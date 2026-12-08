@@ -1,13 +1,13 @@
 import type { RecoverySourceCopy } from './recoverySourceCopies';
 import { createSerialQueue } from '@/services/asyncUtil';
-import { ifcSourceMetaFields, sameRecoveryIfcSource, type RecoveryIfcSource } from './recoveryIfcSource';
+import { ifcSourceMetaFields, sameRecoveryIfcSource } from './recoveryIfcSource';
 import { ifcxMetaFields, sameRecoveryIfcx } from './recoveryIfcx';
 import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
 import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { foreignSourceTargetOf } from '@/services/ifc/foreign/foreignSourceMark';
 import {
   foreignSourceMetaFields, sameRecoveryForeignSource, sameRecoverySiteMeta, siteMetaFields,
-  type RecoveryArchiveSupplier, type RecoveryDocContent, type RecoveryDocMetadata, type RecoverySaveInput,
+  type RecoveryArchiveSupplier, type RecoveryDocContent, type RecoveryDocMetadata, type RecoverySaveInput, type RecoveryWritten,
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
 import type { RecoverySnapshot } from './recoverySnapshotInput';
@@ -131,6 +131,7 @@ export class RecoveryDeltaTracker {
   private readonly serialized = new Map<string, { source: IFCSaveSource } & CachedSnapshot>();
   private readonly prefetched = new Map<string, { source: IFCSaveSource; snapshot: Promise<string | RecoverySnapshot | undefined> }>();
   private committed = new Map<string, SnapshotIdentities>();
+  private recordedPending: ReadonlyMap<string, string> = new Map();
   private upserted = new Map<string, SnapshotIdentities>();
   private readonly skipped = new Set<string>();
   private readonly queue = createSerialQueue();
@@ -233,10 +234,11 @@ export class RecoveryDeltaTracker {
   forgetPersisted(): void {
     this.persisted = null;
     this.committed = new Map();
+    this.recordedPending = new Map();
   }
 
-  persistedIfcSource(documentId: string): RecoveryIfcSource | undefined {
-    return this.persisted?.documents.find(d => d.id === documentId)?.ifcSource;
+  recordedPendingSha256(documentId: string): string | undefined {
+    return this.recordedPending.get(documentId);
   }
 
   prepare(
@@ -265,9 +267,11 @@ export class RecoveryDeltaTracker {
     };
   }
 
-  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], retryCopies?: ReadonlySet<string>): void {
+  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], written?: RecoveryWritten): void {
     const retained = this.recoverableDocuments(documents);
     this.persisted = persistedRecoveryState(this.recoverableActiveId(activeDocumentId, retained), retained);
+    this.recordedPending = written?.pending ?? new Map();
+    const retryCopies = written?.retryCopies;
     if (retryCopies?.size) {
       this.persisted.copyVersions = new Map([...this.persisted.copyVersions ?? []].filter(([id]) => !retryCopies.has(id)));
     }

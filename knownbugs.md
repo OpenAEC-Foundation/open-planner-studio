@@ -5028,13 +5028,31 @@ en noem het in je rapport of PR-tekst.
       #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
       Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
 
-2913. **Na het ongedaan maken van de omzetting naar minuten weigert de merge de opslag van een bestand met een tweede `IfcApplication`.**
-      Open `tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc` met een extra regel
-      `IFCAPPLICATION(#4,'2026','Revit','REVIT')` en de flag `ifcForeignContent` aan, maak de geschiedenisstap
-      "Omzetting naar minuten" van het openen ongedaan en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2:
-      eigen-uitvoer` (de eigen groep `OPS_Project` leest niet terug tot wat de writer ervan maakt). Zonder de tweede
-      applicatie slaagt dezelfde stap. Op main (`9c2361ca9`) en op #1451 gelijk, gemeten met dezelfde proef op beide
-      bomen (tweede pas van ronde 3 van #1451). — B
+2917. **Een nieuw eigen veld met de naam van een vreemd lid in een `OPS_CustomFields`-pset van een taak weigert de merge.**
+      Zet in de showcase `showcase-appartementencomplex.ifc` een vreemde `IFCPROPERTYSINGLEVALUE('VendorVeld',…)` in de
+      pset `OPS_CustomFields` van een taak (#1588), open met de flag `ifcForeignContent` aan, maak een eigen veld
+      `VendorVeld` en sla op: `prepareIfcWrite` weigert met `uitvoer-controle: wijzigingslijst: #9002 vervalt, maar geen
+      verwijderd stuk laat het vervallen`. Bij een vreemd lid in het template (`IFCPROPERTYSETTEMPLATE`) laat dezelfde
+      bewerking het lid wel vervallen (`check-ifc-foreign-preserve.ts`, "de planner maakt een veld met de naam van een
+      vreemd lid"). Op main (`c19a6f8bd`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen (fixronde 1 van
+      #1641). — B
+
+2920. **Een vreemd `IfcProject` vóór het eigen project met een `OPS_ProjectSettings` eraan: de planner leest die pset en
+      Opslaan weigert met `meer-projecten`.**
+      Zet in `public/examples/03-kantoorgebouw-zuidas.ifc` (zonder `CreatedAt`/`ModifiedAt` in de eigen pset) vóór `#13` een
+      `IFCPROJECT('0Ander0project00000000',$,'Unrelated title',…)` met een `OPS_ProjectSettings` (`CreatedAt` 2001) via een
+      `IFCRELDEFINESBYPROPERTIES` aan dat project, open met de flag `ifcForeignContent` aan, hernoem het project en sla op:
+      lezer en classificatie nemen het eerste `IfcProject` als eigenaar, het document toont `CreatedAt` 2001 uit het vreemde
+      project, en `prepareIfcWrite` weigert met `merge-needs-phase2: meer-projecten (1)`. Zonder de pset aan het vreemde
+      project slaagt dezelfde stap. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
+
+2921. **Een eigen `OPS_SchedulingProfile` met verkorte JSON in een bestand met vreemde inhoud: het profiel wijzigen of
+      wissen weigert de merge.**
+      Hang in `public/examples/03-kantoorgebouw-zuidas.ifc` met een losse vreemde pset een eigen `OPS_SchedulingProfile` met
+      `'{"baseId":"p6","id":"p6"}'` (owner history `#6`) aan werkplan `#47`, open met de flag `ifcForeignContent` aan, zet een
+      ander rekenprofiel of wis het en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2: niet-gedragen`. Hernoemen
+      slaagt, en met het profiel in de vorm die de writer schrijft slaagt ook wijzigen en wissen. Geen bekende OPS-versie
+      schrijft de verkorte vorm. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
 
 ## Rondleiding, Help en extensie-gidsen
 
@@ -5275,7 +5293,9 @@ en noem het in je rapport of PR-tekst.
      `tests/planning/fixtures/projectnaam-in-settings/` met een externe pset aan het project: de tekstlezer neemt de
      projectnaam uit `IfcProject`, de bytes-route uit `OPS_ProjectSettings`; (3) dezelfde woning met de naam gelijk en
      een andere `ProjectDescription` in `OPS_ProjectSettings`; (4) het voorbeeld met een tweede `OPS_ProjectSettings` aan
-     een vreemde pset: de tekstlezer leest haar `CreatedAt`, de bytes-lezer niet. De HTTP-API gebruikt alleen de
+     een vreemde pset: de tekstlezer leest haar `CreatedAt`, de bytes-lezer niet; (5) een registerpset van het project of het
+     live-schema aan een ander object, of een tweede met dezelfde naam (blokkerende PR F): de bytes-lezer leest alleen de
+     pset die `readRegisterPset` kiest, de tekstlezer elke pset met die naam. De HTTP-API gebruikt alleen de
      tekstroute, dus daar speelt dit niet; een latere terugval naar de bytes-route in de API moet er wel rekening mee
      houden. Richting: de lezing van de bytes-route en de tekstlezer voor bestanden met vreemde inhoud gelijktrekken.
      Review van #1184 ronde 4, 5 en 6 (GPT-6.2-Sol, xhigh). — B
@@ -8015,14 +8035,6 @@ en noem het in je rapport of PR-tekst.
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
 
-2905. **Ctrl+Z direct na het openen van een bestand met model, dan opslaan: de merge weigert met `eigen-uitvoer`.**
-      Openen van `tests/fixtures/ifc-foreign/bonsai-4d.ifc` met `ifcForeignContent` aan zet de omzetting naar het
-      minutenmodel als stap die Ctrl+Z terugdraait (`minuteModelPending` gaat van `false` naar `true`, de taaktijden
-      terug naar de vorm van vóór de omzetting). Opslaan daarna weigert met `eigen-uitvoer`: "de eigen groep OPS_Project
-      leest niet terug tot wat de writer ervan maakt". Gezien met de fuzz van de toewijzingsvolgorde (#804, vervolg op
-      #1620) op main `9c2361ca9` en op de branch; het hangt niet af van toewijzingen. Richting: de merge laat een
-      document met `minuteModelPending` de vorm van de bron houden, of Ctrl+Z gaat niet terug vóór de omzetting. — B
-
 2906. **Een eigen toewijzingsrelatie met een ongeldig GlobalId weigert elke opslag op de merge-route (`niet-gedragen`).**
       Een `IFCRELASSIGNSTOPROCESS` met OPS als programma in de eigenaarsgeschiedenis en een GlobalId van 23 tekens
       (`'0Rv1620TrailingTilers01'`) krijgt bij opslaan van de writer een nieuw GlobalId. `ownAuxGuid` in `lossCheck.ts`
@@ -8046,3 +8058,28 @@ en noem het in je rapport of PR-tekst.
       47744196129 op dezelfde commit; groen op `b792ed7bb` (47730866265, 47741694979) en op main (vrijdagrun 47425438230).
       De code onder de test is in die commits gelijk: een nieuw project zonder gedragen JSON, waar de markering meteen
       stopt. Gezien in de zesde pas van ronde 3 van #1451. — S
+
+2915. **Een kopie die tijdens de vervanging van haar bronbestand ontstaat, krijgt haar bron niet apart bewaard.** De
+      opslag van het origineel (Ctrl+S, Opslaan als, Automatisch opslaan) toetst de documenten die het bestand alleen als
+      bron noemen voor het laatst na de eerste herstelronde (`stopBeforeWrite` met `securesSources`, browser vlak vóór
+      `close()`). Dupliceert de planner het origineel daarna, terwijl de desktop het bestand nog plaatst, dan noemt het
+      herstel de nieuwe kopie zonder bewaarde bron; een crash vóór de volgende herstelronde laat die kopie zonder bron
+      terugkomen (`sourceMissing`, Opslaan als zonder model). De laatste synchrone toets (`refuseBeforePlace`) kan geen
+      herstelronde laten lopen. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
+2916. **Op de desktop krijgt een herstelde kopie het bestand van het origineel als opslagdoel.** `readRecoveryDocument`
+      herstelt een document met een gebouwmodel via `foreignSource.filePath` en `recoveryDocumentWithSource` zet dat pad
+      als `filePath`. Het manifest onderscheidt niet of dat pad het eigen opslagdoel was of alleen de bron (de browser
+      heeft daarvoor `handleIsSaveTarget`). Een kopie (`duplicateDocument`, geen eigen doel) die na een crash herstelt
+      terwijl het bestand nog de bron is, schrijft met Ctrl+S dus naar het bestand van het origineel (via de vervanging
+      van het eigen pad, die de bron eerst vergelijkt); staat het origineel ook open, dan weigert de doelcontrole met het
+      open tabblad. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
+2919. **Alle velden en codes wissen en daarna ongedaan maken, dan opslaan: de merge weigert als een veldnaam alleen letterlijk leest.**
+      Een gemengd 0.1-bestand met de veldnaam `C:\\map` in `OPS_StructureMeta` (de sjablonen standaard gecodeerd, vlag
+      `ifcForeignContent` aan): elk veld en elke code wissen, alles ongedaan maken en opslaan geeft `niet-gedragen` op de
+      sjabloonset `OPS_CustomFields` (`HasPropertyTemplates`, argument 6) en op de pset `OPS_CustomFields` (`HasProperties`):
+      zes nieuwe sjablonen en properties naast één bewaarde (`(#287,…,#292)` → `(#9233,…,#9238,#287)`). Zonder wissen schrijft hetzelfde bestand. Gelijk
+      op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
+      `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
+      van de veldsjablonen terugzetten zoals bij de structuur zelf. — B

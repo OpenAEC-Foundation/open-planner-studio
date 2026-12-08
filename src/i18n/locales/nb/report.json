@@ -195,7 +195,16 @@
       "includeCompleted": "Ta med fullførte aktiviteter",
       "wbsLevel": "Nivå:",
       "wbsLevelAll": "Hele WBS",
-      "includeActivities": "Vis aktiviteter"
+      "includeActivities": "Vis aktiviteter",
+      "taskSource": "Aktiviteter:",
+      "taskSourceAll": "Alle aktiviteter",
+      "taskSourceView": "Som visningen",
+      "taskSourceViewText": "Med filteret i ditt nåværende Gantt-diagram.",
+      "taskSourceLayout": "Oppsett: {{name}}",
+      "taskSourceLayoutUnresolved": "Oppsett (ikke lest ennå)",
+      "weighting": "Vekting:",
+      "weighting_workDays": "Arbeidsdager",
+      "weighting_cost": "Kostnad"
     },
     "periodPresets": {
       "nextWeek": "Neste uke",
@@ -394,9 +403,13 @@
     },
     "progressCurve": {
       "title": "Fremdriftskurve",
+      "costSubtitle": "Vektet etter kostnad",
       "kpiComplete": "Ferdig",
       "kpiPlanned_baseline": "planlagt {{value}}",
       "kpiPlanned_current": "planlagt {{value}} (gjeldende tidsplan)",
+      "kpiEarnedCost": "Opptjent kostnad (anslag)",
+      "kpiCostDetail": "planlagt {{planned}}",
+      "totalCost": "Total kostnad",
       "kpiLate": "For sent",
       "kpiLateCritical": "herav kritiske: {{value}}",
       "kpiNegativeFloat": "Negativ slakk",
@@ -410,15 +423,38 @@
       "noMilestone": "ingen åpen milepæl",
       "chartLabel": "S-kurve for kumulativ fremdrift",
       "seriesPlanned": "Planlagt (grunnlinje)",
+      "seriesPlannedEstimate": "Planlagt (grunnlinje, anslag)",
       "seriesActual": "Faktisk",
+      "seriesActualEstimate": "Faktisk (anslag)",
       "seriesEarly": "Tidligste datoer",
       "band": "Målbånd: tidligste til seneste datoer",
+      "bandCredits": "Målbånd: kostnad på tidligste og seneste datoer",
       "actualFootnote": "Den faktiske kurven er et anslag: per aktivitet, lineært fra faktisk start til gjeldende fullføringsgrad.",
+      "costActualFootnote": "Faktisk er et anslag fra den oppgitte prosent fullført: per aktivitet den delen av kostnaden ved den fullføringsgraden, fordelt over tid slik arbeidet er ført, fra faktisk start til statusdato eller faktisk slutt.",
+      "costFootnote": "100 % = de nåværende totale kostnadene ({{total}}).",
+      "costBaselineSavedFootnote": "Planlagt følger kostnadsfordelingen som ble lagret med grunnlinjen; senere endringer i tidsplanen endrer ikke den linjen.",
+      "costBaselineEstimateFootnote": "Planlagt er et anslag: denne grunnlinjen lagrer ingen kostnadsfordeling (en eldre eller importert grunnlinje). Per aktivitet er de nåværende kostnadene jevnt fordelt over arbeidstiden mellom lagret start og lagret slutt. Lagre grunnlinjen på nytt for en nøyaktig linje.",
+      "creditBandFootnote": "Dette prosjektet har kreditbeløp. Målbåndet viser da to kostnadsscenarioer: alle aktiviteter på sine tidligste datoer, og alle aktiviteter på sine seneste datoer. En tidsplan uten forsinkelse kan falle utenfor, for eksempel når en kreditering kommer tidlig og arbeidet kommer sent. Faktisk under båndet betyr da ikke nødvendigvis forsinkelse.",
       "emptyChart": "Ingen aktiviteter med varighet: det er ingen kurve å tegne.",
+      "noCostChart": "Dette prosjektet har ingen kostnader: det er ingen kostnadskurve å tegne.",
+      "costNotPositiveChart": "Kostnadene summerer til null eller mindre: det er ingen kostnadskurve å tegne.",
+      "costNearZeroChart": "Kostnadene summerer til nesten null: for nær null til å tegne en kostnadskurve.",
       "noBaselineNote": "Ingen aktiv grunnlinje: det finnes ingen planlagt kurve. Planlagt kommer fra gjeldende tidsplan.",
       "noProgressNote": "Ingen fremdrift registrert ennå: den faktiske kurven står på 0 %.",
+      "noCostNote": "Dette prosjektet har ingen kostnader. Gi ressursene en standardsats, eller tildel en kostnadsressurs med et beløp, eller velg under Vekting: Arbeidsdager.",
+      "costNotPositiveNote": "Kostnadene for dette prosjektet summerer til {{total}}: negative standardsatser (kreditbeløp) opphever de positive kostnadene helt eller er større. Det finnes da ingen brukbar 100 %, og dermed ingen kostnadskurve. Velg under Vekting: Arbeidsdager, eller kontroller de negative satsene.",
+      "costNearZeroNote": "Kostnadene for dette prosjektet summerer til {{total}}: negative standardsatser (kreditbeløp) opphever de positive kostnadene nesten helt. Det totalet er for nær null til å tegne en kostnadskurve. Velg under Vekting: Arbeidsdager, eller kontroller de negative satsene.",
+      "noCostKpi": "ingen kostnader",
+      "costNotPositiveKpi": "kostnad null eller negativ",
+      "costNearZeroKpi": "kostnad for nær null",
       "riskHeading": "Aktiviteter i risiko: for sent eller negativ slakk",
       "riskEmpty": "Ingen aktiviteter for sent og ingen negativ slakk."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} av {{total}} aktiviteter, filtrert som visningen.",
+      "noteLayout": "{{shown}} av {{total}} aktiviteter, filtrert med oppsettet ‘{{name}}’.",
+      "held_loading": "Oppsettet for denne rapporten leses ennå. Rapporten og PDF-en følger så snart filteret er kjent.",
+      "held_unreadable": "Oppsettene kunne ikke leses, så filteret for denne rapporten er ukjent. Velg under Aktiviteter: Alle aktiviteter eller en annen kilde, eller åpne rapporten på nytt senere."
     }
   },
   "reportFontFamily": {
@@ -533,7 +569,7 @@
       "onBars": "På stolpene",
       "names": "Aktivitetsnavn ved stolpene",
       "dates": "Datoer ved stolpene",
-      "datesSub": "Startdato til venstre, sluttdato til høyre for stolpen",
+      "datesSub": "Én etikett per stolpe: navn | start til slutt, inne i stolpen hvis det får plass, ellers etter den",
       "completion": "Fremdrift i stolpen",
       "completionSub": "Den delen som er ferdig, mørk i stolpen",
       "criticalSub": "Kritiske avhengighetslinjer i rødt, og den kritiske linjen i forklaringen. Fargen på stolpene velger du under Stolpefarger.",
@@ -674,6 +710,23 @@
       "postscriptOutlines": "PostScript-konturer (.otf); PDF-eksporten kan ikke ta med dem ennå",
       "noRegular": "bare kursiv, ingen vanlig stil",
       "unreadable": "ikke en lesbar skriftfil"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA arkitektur (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} tommer"
     }
   }
 }

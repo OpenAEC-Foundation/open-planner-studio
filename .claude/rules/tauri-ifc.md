@@ -236,6 +236,30 @@ Besluiten van het register en de descriptors per taak: `docs/adr/0420-ifc-eigen-
 `0421-ifc-eigen-taakpset-alleen-als-hij-iets-zegt.md`, `0422-ifc-eigen-taakpset-lezen.md` en
 `0423-ifc-waarden-in-een-eigen-property.md`.
 
+Elke registerpset heeft één soort eigenaar (`PSET_OWNER_KIND` in `ifcPsets.ts`: project, live-schema, kalender,
+resource of taak), de soort waar de writer hem met een eigen relatie op zet. De indeling (`classify.ts`) noemt een
+`IfcRelDefinesByProperties` alleen R met precies één related van die soort; een registerpset aan een ander object is
+vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Eén keuze per eigenaar en naam geldt in
+lezer, indeling, vastzetten, id-plan, writer en uitvoercontrole (ontwerp §4.2, *Eén keuze per eigenaar en naam*). Voor
+project en live-schema kiest `readRegisterPset` per naam de eerste pset in bestandsvolgorde die aan het eerste
+`IfcProject` of het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
+(`registerPsets`) en de lezer (`registerPsetsRead`, ook voor `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`)
+gebruiken die ene functie, de lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit
+leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n` in de
+STEP-tokens, commentaar telt als witruimte: `StepIndex.lastArgIsPlainRef`) met precies de eigenaar als related
+(`ownedRelation` in `classify.ts`, ook voor de merge); elke andere is vreemd. Wijst een ander stuk dan die
+relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: P, de merge houdt `#id` en GlobalId
+(`registerPsetKeys` in `ifcWriter.ts`, `WriterMergeIds.pinnedPsetGuids`), vreemde leden gaan mee op de vaste pset zelf,
+en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
+(c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
+(`adoptedRelations`, merge en controle (c), alleen de eerste volgens `ownedRelation`; (c) toetst haar naam en omschrijving
+tegen de bron). Een vaste pset die de writer niet meer schrijft, verliest zijn eigenaar uit elke vreemde directe relatie
+(een relatie die dan leeg is vervalt) en gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft
+(`releasedPinnedSets` en `pinnedPsetOwner` in `mergeValidation.ts`); anders gaat hij met de wissing weg. De GlobalIds van
+vreemde registerpsets zijn voor nieuwe psets gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
+(de gevallen van #1641 ronde 1 en 2 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
+`check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
+
 ### Losse services direct in `src/services/`
 
 Besluiten: `docs/adr/0760-fetch-met-een-tijdslimiet.md` (`fetchWithTimeout.ts`),
@@ -399,10 +423,54 @@ de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUncha
 (MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
 vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
 `replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
-(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
-(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
-lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
-volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
+(`reread`), dan rondt de app eerst open veldinvoer af en leest het bestand gefilterd opnieuw (`runInScratchDocument`,
+ook als het document in een ander tabblad slaapt), voor elk tabblad dat de scan draagt apart, alleen zolang dat tabblad
+nog op zijn vastgelegde doel staat (`onOpenedTarget`). Bij openen legt de app per tabblad vast wat ze las (`openedDocument`
+en `rememberOpened` in `documentSource.ts`): de ruwe lezing, de stand na de openingsstappen (de minutenomzetting), de plek
+van die openingsstap in de geschiedenis, het doel en de meldingen die het openen gaf of ophoogde (op objectidentiteit, dus
+ook een samengevoegde melding met hetzelfde id); daarvoor reserveert elke opening met een scan één volgnummer, ook zonder
+omzetting. Een kopie tijdens de scan (`duplicateDocument`) krijgt een eigen vastlegging
+(`rememberCopy`): dezelfde lezingen, geen openingsstap, als doel geen bestand, de lezing waarop het origineel op dat moment
+stond, en of de app de naam van de kopie maakte (`copiedTitle`, met de naam waarvan ze is afgeleid; een kopie van zo'n kopie
+gaat terug naar dezelfde naam). Een gemaakte naam is geen bewerking: `rebaseCopiedTitle` zet de afgeleide naam om en maakt
+de variantnaam opnieuw (`copyTitle` in `copyTitle.ts`) als de gefilterde lezing een andere projectnaam geeft; een naam die
+de gebruiker gaf is een gewone bewerking. De tabbladen die de scan dragen worden herlezen in de volgorde van de tabbladen,
+dus in de volgorde waarin ze ontstonden, los van welk tabblad actief is: zo krijgen de kopieën hun variantnummers zoals
+dezelfde kopieën na de scan. De route maakt vóór de eerste lezing één tijdstempel en geeft die als terugval
+(`projectTimestampFallback`) aan elke lezing van dat bestand, de eerste en de gefilterde, zodat een tijd uit een record dat
+de scan weglaat niet in de gefilterde lezing belandt. Beide lezingen kiezen een registerpset met dezelfde eigenaarregel
+(`registerPsetsRead`), dus een losse of anders gerelateerde registerpset maakt de lezingen niet verschillend; de proeven
+van het omzetten hieronder geven de gefilterde lezing daarom met `filteredReadOf` (`check-ifc-scan-na-openen.ts`) een
+ander rekenprofiel of tijdmodel. Kreeg het document sinds openen
+niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
+lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
+van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
+waarde van de gebruiker; waar ze verschillen en de gebruiker nog de oude lezing heeft, komt de nieuwe; heeft de gebruiker
+zo'n veld zelf veranderd, dan is dat een conflict, behalve `project` en `calendar`, die per eigenschap samengaan.
+`project.modifiedAt` is een aanraakstempel: heeft de gebruiker het project bewerkt, dan blijft zijn tijd, zonder conflict.
+Toewijzingen tellen gelijk zonder hun gegenereerde id's. Een gemengde uitkomst zet `scheduleStale`. Van welke lezing de
+gebruiker uitgaat, volgt uit de openingsstap (`userLineage`): toegepast, dan de stand na openen; ongedaan gemaakt, dan staat
+de huidige stand op de ruwe lezing, terwijl de latere stappen in de geschiedenis op de stand na openen zijn gemaakt. Is de
+openingsstap uit de geschiedenis verdwenen, dan is onbekend van welke lezing een waarde komt en wordt dubbelzinnigheid een
+conflict.
+`reconcileOpeningHistory` (`sessionHistory.ts`) zet de openingsstap van de nieuwe lezing op de oorspronkelijke plek
+(vervangt de oude stap, of voegt hem in op het gereserveerde volgnummer), met dezelfde toegepaste of ongedaan gemaakte
+stand, en houdt de latere stappen van de gebruiker in hun volgorde; daarna snoeit ze zoals elke nieuwe stap
+(`pruneSessionHistory`: 100 per document en het bytebudget). Ongedaan maken, opnieuw en F5 vóór de scan blijven zo werken;
+heeft F5 een verschuivingsrapport met Ongedaan maken en blijft de berekening, dan krijgt het rapport de omgezette stand
+vóór en na en de belasting vóór (`rebasedScheduleShift` en `rebaseScheduleShift` in `scheduleShift.ts`). Elke belasting gaat
+door één regel: is de invoer van de omgezette stand inhoudelijk gelijk aan die van de gefilterde lezing
+(`resourceLoadInputsEqual` in `resourceLoadReuse.ts`: taken op de velden die de belasting raken, toewijzingen zonder hun
+gegenereerde id's, resources, kalenders, rekenprofiel en -opties, statusdatum, en uit de berekening alleen de fout en
+`remainingStartByTaskId`), dan blijft de belasting van de gefilterde lezing; anders rekent `resourceLoadOf` haar uit op de
+omgezette stand. De belasting die de app vóór de scan had telt niet: na een taakbewerking rekent de app haar niet opnieuw uit. De meldingen van de nieuwe lezing die het openen nog niet gaf gaan één keer uit (`noticeSignature`: alles wat de melding
+toont, ook de details van een rekenfout zoals het kringpad), ook als meer tabbladen de scan
+dragen, en voor het actieve document haar hostgebeurtenissen (`projectLoaded`, `scheduleCalculated`), met de aantallen van
+het gepubliceerde document. Een conflict laat de bewerking staan, zet de bron op ontbrekend
+en meldt `notifications.ifcForeignRereadConflict` (Opslaan als kan). De vastlegging hoort bij de scan: vervangt iemand de
+inhoud of laat hij de scan los, dan verdwijnt ze met hem. Elke wachter op een scan (`ifcSourceOf`, en daarmee
+`untilSourceSettled` en `untilAllSourcesSettled`) houdt op zodra het document die scan loslaat (`scanDropped`: sluiten,
+Nieuw project, `replaceDocumentContent`) en kijkt dan opnieuw in het register. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
@@ -743,6 +811,10 @@ deel van) weigert de merge dan, want per lid, per sleutel of per deel samenvoege
 Paart het stuk in O1 niet eenduidig, of heeft de regel in O1 een ander type of een andere vorm, dan weigert de merge ook.
 De merge leest de planning met de bronwaarden erin terug (`mergeWriter.ts`); geeft dat een andere planning dan zonder,
 dan weigert hij.
+Het waardeslot van `TimeModel` in `OPS_Project` verklaart de verliescontrole met de omzetting zelf (`minutenmodel` in
+`explainField`): staat het document in het minutenmodel (`minuteModelPending` uit), dan schrijft de writer `MINUTES-1`,
+ook waar de bron een ander label droeg (zoals `MINUTES-0`); de bronwaarde terugzetten zou de omgezette datums bij heropenen
+opnieuw omzetten (knownbug 2914).
 
 ### Gemengde en bewaarde relaties (#804 fase 2, PR 8)
 
@@ -872,7 +944,8 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
 de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
-`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
+`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit, en op de bytes-route
+alleen de eerste zo'n set (`readRegisterPset`, zie *Het register van de eigen psets*). Op de bytes-route winnen
 `Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge
 (`projectSettingsChoice`): de merge-writer schrijft naast `Author`/`Organization` altijd `ProjectDataInSettings` =
 `IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder
@@ -912,14 +985,26 @@ oorspronkelijke record (`values`), en `writeCarriedJson` (`ifcWriter.ts`, ook in
 dezelfde eigenaar, tenzij de writer die property daar zelf schrijft (dan heeft de planner het gegeven opnieuw ingesteld).
 `structure` gaat per JSON-lid (`memberwiseCarried`, lezer `structureMembers`): een nieuw eigen veld laat de
 onleesbare codes staan. Lezer, writer en de classificatie van de merge (`structureNames`) delen één lezing,
-`stepJsonReading` (`stepJsonMembers.ts`): leden verankerd op de bekende sleutels, anders op elke sleutel zonder backslash
-(iteratief, lineair in het aantal leden), elk lid met de lezing die het begrenst. Een lid dat alleen letterlijk leest,
-krijgt de planning letterlijk, zoals main (omschrijving, kleur en id van codes blijven zichtbaar en gaan bij een wijziging
-volledig mee); het origineel blijft byte-gelijk zolang de planner dat lid niet zet, en zo'n structuur staat niet in de
-melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige ledengrens leest de lezer het hele record
-letterlijk als dat kan; een sleutel zonder enige lezing (`unseen`) houdt het origineel byte-gelijk, met erna een tweede
-`structure`-property met alleen de leden die de planner zette (de lezer neemt de laatste leesbare en onthoudt die sleutels
-als `companionKeys`). Het origineel laat los zodra de planner elke sleutel zonder lezing zette, ook over sessies heen.
+`stepJsonReading` (`stepJsonMembers.ts`): leden verankerd op de bekende sleutels, anders op elke JSON-sleutel, gelezen
+als JSON-string, letterlijk en na STEP-decodering (`\u`-escapes, `\"`, `\\`, `\X2\`; iteratief, lineair in het aantal
+leden), elk lid met de lezing die het begrenst. De letterlijke lezing kiest de lezer alleen als ze bij de sjablonen past
+(ook in een bestand dat een latere writer opsloeg: het gedragen record blijft letterlijk). De sjablonen leest
+`extractStructure` hooguit één keer per bestand; het beslist ook welk structuurrecord gedragen wordt (een onbekend lid of
+een letterlijke lezing) en geeft dat door aan `unreadableOpsJson`, dat zelf niets meer past.
+Een lid dat alleen letterlijk leest, krijgt de planning letterlijk, zoals main (omschrijving, kleur en id van codes
+blijven zichtbaar en gaan bij een wijziging volledig mee); het origineel blijft byte-gelijk zolang de planner dat lid niet
+zet, en zo'n structuur staat niet in de melding over onleesbare gegevens (`noticedUnreadableJson`). Zonder eenduidige
+ledengrens leest de lezer het hele record letterlijk als dat kan; een record met een sleutel zonder enige lezing
+(`unseen`) of een onbekend lid blijft byte-gelijk, en de leden die de planner zette staan in de property
+`structureUpdate` van dezelfde pset (de writer schrijft er hooguit één per pset; twee gedragen `structure`-records uit de bron blijven elk staan, dus daar blijft de dubbele naam van de bron). De lezer leest eerst elke `structure`
+in volgorde en daarna `structureUpdate`, en onthoudt de sleutels van elk structuurrecord dat hij niet draagt als
+`companionKeys`; de writer zet die opnieuw in `structureUpdate`, ook in het lid-voor-lid-pad. Een bestand met de tweede
+`structure`-property van #1451 leest zo als voorheen en krijgt bij opslaan de nieuwe vorm; de verliescontrole van de
+merge staat het vervangen van zo'n eigen record toe (`ownStructureRewritten`). Het origineel laat los zodra de planner
+elke sleutel zonder lezing zette en een lezing toont dat het geen onbekend lid heeft (ook over sessies heen); een record
+dat geen lezing kan lezen, blijft staan. Meer gedragen structuurrecords in één pset houdt de writer elk op hun eigen plek
+(`carriedPlan`, `writeCarriedJson`): de waarde van de planner komt uit zijn eigen uitvoer, en vervalt een record, dan
+komt de structuur van de planner op de plek van het laatste vervallen record.
 `ifcUnreadableJson` heeft snapshotrol `data`: de gedragen waarde en de markering volgen ongedaan maken en opnieuw.
 `markSupersededJson` (`state/supersededJson.ts`, vanuit `finishMutation`) zet de markering `superseded` al in de stap die
 de waarde vervangt; vervangen en daarna wissen houdt de oude waarde dus weg, met en zonder herstel na een crash. Blijft de bron na een opslag dezelfde (browserdownload), dan blijft een vervangen waarde als
@@ -1143,6 +1228,32 @@ openacties in de browser: knownbug 2041; een late toets: 2062), dus de doelbewak
 nieuw sitebestand (geen `id`), dus daar is geen bestaand doel om te vergelijken. Het eigen bestand van het document
 blijft een gewoon doel. Proeven: `check-ifc-own-file-replace.ts` (#1022, knownbug 1907, de bibliotheek),
 `check-ifc-foreign-target.ts` (#1022 browser), `cases-doc-file.ts` en `cases-headless-server.ts` (`planner_export_ifc`).
+
+**Een ander tabblad dat dit bestand alleen als bron gebruikt (#804, PR E).** Een kopie van een document
+(`duplicateDocument`) deelt de bron en het bronkenmerk van het origineel, zonder eigen opslagdoel. Vervangt een opslag
+een bestand dat zo'n ander open document alleen als bron noemt (het heeft het niet als eigen pad of handle), dan weigert
+de doelcontrole dat niet meer: met `WriteTargetDeps.securesSources` (Ctrl+S en *Opslaan* in de sluitvraag op het eigen
+doel, Opslaan als op de desktop, Automatisch opslaan met een gebouwmodel) laat `refusedTargetIdentity` zo'n document
+buiten de regels 'open-document' en 'open-source'. Weigert geen andere regel, dan vraagt het voor elk zo'n document een
+bronkopie aan (`requestSourceCopy`, `recoverySourceCopyRequests.ts`, per document-id met de sha256; een kopie van
+de kopie erft het verzoek via `duplicateDocument`, een uit het herstel gelezen document vraagt het opnieuw, en
+`closeDocument` laat het vallen (`dropSourceCopyRequest`), zodat de verzoeken alleen open documenten noemen; een los
+geopend bestand met dezelfde bytes vraagt niets, alleen de bytes delen één blob per sha256) en laat het een herstelronde lopen als die er nog niet is (`flushRecoveryNow`).
+De eerste toets van Ctrl+S (`securesSources: 'start'`) start die ronde naast de merge; de toets na de merge en
+`stopBeforeWrite` wachten haar af. Een mislukte ronde of kopie wordt `source-not-secured`; de desktop probeert een
+mislukt archief bij de volgende ronde opnieuw, het web houdt bij een mislukte kopie de bronhandle. De
+kopie gaat in het herstel zoals bij een browserbestand zonder handle: web de IndexedDB-kopieën, desktop een
+content-adressed blob naast de XER-archieven (`recovery[.<slug>].xerarchive.<sha256>.bin`, `archived: true` op de
+`ifcSource` van het manifest). Pas als het manifest die kopie noemt (`hasCommittedSourceCopy`) schrijft de opslag; de
+toets loopt opnieuw na de eerste herstelronde (`stopBeforeWrite`, browser vlak vóór `close()` via `sourcesSecured`).
+Lukt het bewaren niet, dan weigert de opslag met `ifcForeignSourceNotSecured`, die de uitweg noemt. Na een crash leest
+het herstel de bron van het document uit de kopie als het bestand intussen een andere versie heeft; het document krijgt
+dan geen opslagdoel. De blob verdwijnt met het laatste document dat hem noemt, en bij het wissen van het herstel. Een
+document dat het bestand zelf als pad of handle heeft (twee tabbladen op één bestand), blijft de doelcontrole weigeren. Het
+schrijvende document zelf telt alleen mee als het geen eigen opslagdoel heeft (een kopie die Opslaan als doet over
+haar eigen bron): het krijgt geen kopie, want het legt na het schrijven zijn nieuwe bron vast.
+Exports, MCP en Opslaan als in de browser vragen geen kopie en weigeren zoals voorheen. Het gat tussen de laatste toets
+en het plaatsen: knownbug 2915. Proef: de blokken "PR E" in `check-ifc-document-save.ts`.
 
 **De vervanging (5a).** `replaceOwnPathWithRecovery` (`state/ownFileReplace.ts`, binnen `runProjectFileWrite`) doet ontwerp
 §4.10 stap 0–6. Een gelinkt doel weigert vooraf (`linkedOwnFile`, een snelle voorcontrole; op Windows ziet die een harde

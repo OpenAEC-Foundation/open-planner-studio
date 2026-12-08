@@ -195,7 +195,16 @@
       "includeCompleted": "Medtag fuldførte opgaver",
       "wbsLevel": "Niveau:",
       "wbsLevelAll": "Fuld WBS",
-      "includeActivities": "Vis opgaver"
+      "includeActivities": "Vis opgaver",
+      "taskSource": "Opgaver:",
+      "taskSourceAll": "Alle opgaver",
+      "taskSourceView": "Som visningen",
+      "taskSourceViewText": "Med filteret fra dit aktuelle Gantt-diagram.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (endnu ikke læst)",
+      "weighting": "Vægtning:",
+      "weighting_workDays": "Arbejdsdage",
+      "weighting_cost": "Omkostninger"
     },
     "periodPresets": {
       "nextWeek": "Næste uge",
@@ -394,9 +403,13 @@
     },
     "progressCurve": {
       "title": "Fremdriftskurve",
+      "costSubtitle": "Vægtet efter omkostninger",
       "kpiComplete": "Færdig",
       "kpiPlanned_baseline": "planlagt {{value}}",
       "kpiPlanned_current": "planlagt {{value}} (aktuel tidsplan)",
+      "kpiEarnedCost": "Opnåede omkostninger (skøn)",
+      "kpiCostDetail": "planlagt {{planned}}",
+      "totalCost": "Samlede omkostninger",
       "kpiLate": "For sent",
       "kpiLateCritical": "heraf kritisk: {{value}}",
       "kpiNegativeFloat": "Negativ slæk",
@@ -410,15 +423,38 @@
       "noMilestone": "ingen åben milepæl",
       "chartLabel": "S-kurve for den kumulative fremdrift",
       "seriesPlanned": "Planlagt (oprindelig plan)",
+      "seriesPlannedEstimate": "Planlagt (oprindelig plan, skøn)",
       "seriesActual": "Faktisk",
+      "seriesActualEstimate": "Faktisk (skøn)",
       "seriesEarly": "Tidligste datoer",
       "band": "Målbånd: tidligste til seneste datoer",
+      "bandCredits": "Måleområde: omkostninger på tidligste og seneste datoer",
       "actualFootnote": "Den faktiske kurve er et skøn: pr. opgave lineært fra faktisk startdato til den aktuelle færdiggørelsesgrad.",
+      "costActualFootnote": "Faktisk er et skøn ud fra den indtastede % færdigt: pr. opgave den del af omkostningerne ved den pågældende færdiggørelsesgrad, fordelt over tid som arbejdet er booket, fra faktisk startdato til statusdato eller faktisk slutdato.",
+      "costFootnote": "100 % = de nuværende samlede omkostninger ({{total}}).",
+      "costBaselineSavedFootnote": "Planlagt følger omkostningsfordelingen, som er gemt med den oprindelige plan; senere ændringer i tidsplanen ændrer ikke den linje.",
+      "costBaselineEstimateFootnote": "Planlagt er et skøn: denne oprindelige plan gemmer ingen omkostningsfordeling (en ældre eller importeret plan). Pr. opgave er de nuværende omkostninger jævnt fordelt over arbejdstiden mellem den gemte startdato og den gemte slutdato. Gem den oprindelige plan igen for en nøjagtig linje.",
+      "creditBandFootnote": "Dette projekt har kreditbeløb. Måleområdet viser da to omkostningsscenarier: alle opgaver på deres tidligste datoer og alle opgaver på deres seneste datoer. En tidsplan uden forsinkelse kan falde uden for området, for eksempel når en kredit falder tidligt og arbejdet sent. Faktisk under måleområdet betyder så ikke nødvendigvis forsinkelse.",
       "emptyChart": "Ingen opgaver med varighed: der er ingen kurve at tegne.",
+      "noCostChart": "Dette projekt har ingen omkostninger: der er ingen omkostningskurve at tegne.",
+      "costNotPositiveChart": "Omkostningerne summerer til nul eller mindre: der er ingen omkostningskurve at tegne.",
+      "costNearZeroChart": "Omkostningerne summerer til næsten nul: for tæt på nul til at tegne en omkostningskurve.",
       "noBaselineNote": "Ingen aktiv oprindelig plan: der er ingen planlagt kurve. Planlagt kommer fra den aktuelle tidsplan.",
       "noProgressNote": "Der er endnu ingen fremdrift indtastet: den faktiske kurve står på 0 %.",
+      "noCostNote": "Dette projekt har ingen omkostninger. Giv ressourcer en standardsats pr. time, eller tildel en omkostningsressource med et beløb, eller vælg under Vægtning: Arbejdsdage.",
+      "costNotPositiveNote": "Omkostningerne for dette projekt summerer til {{total}}: negative standardsatser (kreditbeløb) udligner de positive omkostninger helt eller overstiger dem. Der er så ingen brugbar 100 %, og dermed ingen omkostningskurve. Vælg under Vægtning: Arbejdsdage, eller kontrollér de negative standardsatser.",
+      "costNearZeroNote": "Omkostningerne for dette projekt summerer til {{total}}: negative standardsatser (kreditbeløb) udligner de positive omkostninger næsten helt. Det samlede beløb ligger for tæt på nul til at tegne en omkostningskurve. Vælg under Vægtning: Arbejdsdage, eller kontrollér de negative standardsatser.",
+      "noCostKpi": "ingen omkostninger",
+      "costNotPositiveKpi": "omkostninger nul eller negative",
+      "costNearZeroKpi": "omkostninger for tæt på nul",
       "riskHeading": "Risikoopgaver: for sent eller negativ slæk",
       "riskEmpty": "Ingen opgaver for sent og ingen negativ slæk."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} af {{total}} opgaver, filtreret som visningen.",
+      "noteLayout": "{{shown}} af {{total}} opgaver, filtreret med layoutet ‘{{name}}’.",
+      "held_loading": "Layoutet for denne rapport læses endnu. Rapporten og pdf-filen følger, så snart filteret er kendt.",
+      "held_unreadable": "Layoutene kunne ikke læses, så filteret for denne rapport er ukendt. Vælg Alle opgaver eller en anden kilde under Opgaver:, eller åbn rapporten igen senere."
     }
   },
   "reportFontFamily": {
@@ -533,7 +569,7 @@
       "onBars": "På bjælkerne",
       "names": "Opgavenavne ved bjælkerne",
       "dates": "Datoer ved bjælkerne",
-      "datesSub": "Startdato til venstre, slutdato til højre for bjælken",
+      "datesSub": "Én label pr. bjælke: navn | startdato til slutdato, inde i bjælken hvis der er plads, ellers efter den",
       "completion": "Fremdrift i bjælken",
       "completionSub": "Den færdige del, mørk i bjælken",
       "criticalSub": "Kritiske afhængighedslinjer i rødt, og den kritiske vej i forklaringen. Du vælger bjælkefarverne under „Bjælkefarver“.",
@@ -674,6 +710,23 @@
       "postscriptOutlines": "PostScript-konturer (.otf); PDF-eksporten kan dem endnu ikke indeholde",
       "noRegular": "kun kursiv, ingen almindelig skriftstil",
       "unreadable": "ingen læsbar skriftfil"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "US (ANSI)",
+      "arch": "US arkitektur (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

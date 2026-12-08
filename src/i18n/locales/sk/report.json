@@ -199,7 +199,16 @@
       "includeCompleted": "Zahrnúť dokončené úlohy",
       "wbsLevel": "Úroveň:",
       "wbsLevelAll": "Úplná WBS",
-      "includeActivities": "Zobraziť úlohy"
+      "includeActivities": "Zobraziť úlohy",
+      "taskSource": "Úlohy:",
+      "taskSourceAll": "Všetky úlohy",
+      "taskSourceView": "Ako zobrazenie",
+      "taskSourceViewText": "S filtrom vášho aktuálneho diagramu Gantt.",
+      "taskSourceLayout": "Rozloženie: {{name}}",
+      "taskSourceLayoutUnresolved": "Rozloženie (ešte nenačítané)",
+      "weighting": "Váženie:",
+      "weighting_workDays": "Pracovné dni",
+      "weighting_cost": "Náklady"
     },
     "periodPresets": {
       "nextWeek": "Nasledujúci týždeň",
@@ -398,9 +407,13 @@
     },
     "progressCurve": {
       "title": "Krivka postupu",
+      "costSubtitle": "Vážené podľa nákladov",
       "kpiComplete": "Dokončené",
       "kpiPlanned_baseline": "plánované {{value}}",
       "kpiPlanned_current": "plánované {{value}} (súčasný plán)",
+      "kpiEarnedCost": "Zarobené náklady (odhad)",
+      "kpiCostDetail": "plánované {{planned}}",
+      "totalCost": "Celkové náklady",
       "kpiLate": "Oneskorené",
       "kpiLateCritical": "z toho kritické: {{value}}",
       "kpiNegativeFloat": "Záporná časová rezerva",
@@ -418,15 +431,38 @@
       "noMilestone": "žiadny otvorený medzník",
       "chartLabel": "S-krivka kumulatívneho postupu",
       "seriesPlanned": "Plánované (pôvodný plán)",
+      "seriesPlannedEstimate": "Plánované (pôvodný plán, odhad)",
       "seriesActual": "Skutočné",
+      "seriesActualEstimate": "Skutočné (odhad)",
       "seriesEarly": "Najskoršie dátumy",
       "band": "Cieľové pásmo: najskoršie až neskoré dátumy",
+      "bandCredits": "Cieľové pásmo: náklady pri skorých a pri neskorých dátumoch",
       "actualFootnote": "Skutočná krivka je odhadnutá: pri každej úlohe lineárne od skutočného začiatku po súčasné percento dokončenia.",
+      "costActualFootnote": "Skutočné je odhad zo zadaného percenta dokončenia: pre každú úlohu časť nákladov pri tomto dokončení, rozložená v čase tak, ako je práca zaúčtovaná, od skutočného začiatku po dátum kontroly stavu alebo skutočné dokončenie.",
+      "costFootnote": "100 % = aktuálne celkové náklady ({{total}}).",
+      "costBaselineSavedFootnote": "Plánované sleduje rozloženie nákladov uložené s pôvodným plánom; neskoršie zmeny v pláne túto čiaru nemenia.",
+      "costBaselineEstimateFootnote": "Plánované je odhad: tento pôvodný plán neuchováva rozloženie nákladov (starší alebo importovaný pôvodný plán). Pre každú úlohu sú aktuálne náklady rovnomerne rozložené na pracovný čas medzi uloženým začiatkom a uloženým dokončením. Uložte pôvodný plán znova, aby bola čiara presná.",
+      "creditBandFootnote": "Tento projekt má kreditné sumy. Cieľové pásmo potom zobrazuje dva scenáre nákladov: všetky úlohy na ich skorých dátumoch a všetky úlohy na ich neskorých dátumoch. Plán bez oneskorenia môže ležať mimo neho, napríklad keď kredit pripadne skoro a práca neskoro. Skutočné pod pásmom preto neznamená nevyhnutne oneskorenie.",
       "emptyChart": "Žiadne úlohy s trvaním: nie je možné nakresliť krivku.",
+      "noCostChart": "Tento projekt nemá náklady: nie je čo nakresliť nákladovú krivku.",
+      "costNotPositiveChart": "Náklady sa sčítajú na nulu alebo menej: nie je čo nakresliť nákladovú krivku.",
+      "costNearZeroChart": "Náklady sa sčítajú na takmer nulu: príliš blízko nule na kreslenie nákladovej krivky.",
       "noBaselineNote": "Žiadny aktívny pôvodný plán: nie je plánovaná krivka. Plánované hodnoty pochádzajú zo súčasného plánu.",
       "noProgressNote": "Zatiaľ nie je zadaný postup: skutočná krivka je na 0 %.",
+      "noCostNote": "Tento projekt nemá náklady. Priraďte zdrojom hodinovú sadzbu alebo priraďte nákladový zdroj s sumou, prípadne vyberte pri „Váženie“ možnosť „Pracovné dni“.",
+      "costNotPositiveNote": "Náklady tohto projektu sa sčítajú na {{total}}: záporné sadzby (kreditné sumy) úplne vyrovnajú kladné náklady alebo ich prekročia. Potom nie je použiteľných 100 % a nakreslenie nákladovej krivky nie je možné. Vyberte pri „Váženie“ možnosť „Pracovné dni“ alebo skontrolujte záporné sadzby.",
+      "costNearZeroNote": "Náklady tohto projektu sa sčítajú na {{total}}: záporné sadzby (kreditné sumy) takmer úplne vyrovnajú kladné náklady. Tento súčet je príliš blízko nule na kreslenie nákladovej krivky. Vyberte pri „Váženie“ možnosť „Pracovné dni“ alebo skontrolujte záporné sadzby.",
+      "noCostKpi": "žiadne náklady",
+      "costNotPositiveKpi": "náklady nulové alebo záporné",
+      "costNearZeroKpi": "náklady príliš blízko nule",
       "riskHeading": "Rizikové úlohy: oneskorené alebo záporná časová rezerva",
       "riskEmpty": "Žiadne oneskorené úlohy a žiadna záporná časová rezerva."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} z {{total}} úloh, filtrovaných ako zobrazenie.",
+      "noteLayout": "{{shown}} z {{total}} úloh, filtrovaných rozložením „{{name}}“.",
+      "held_loading": "Rozloženie tejto zostavy sa ešte načítava. Zostava a PDF nasledujú, len čo bude známy jej filter.",
+      "held_unreadable": "Rozloženia sa nepodarilo načítať, takže filter tejto zostavy nie je známy. Vyberte pri „Úlohy“ možnosť „Všetky úlohy“ alebo iný zdroj, prípadne zostavu neskôr znova otvorte."
     }
   },
   "reportFontFamily": {
@@ -561,7 +597,7 @@
       "onBars": "Na pruhoch",
       "names": "Názvy úloh pri pruhoch",
       "dates": "Dátumy pri pruhoch",
-      "datesSub": "Dátum začiatku vľavo, dátum dokončenia vpravo od pruhu",
+      "datesSub": "Jeden popisok na pruh: názov | začiatok až dokončenie, v pruhu, ak sa tam zmestí, inak za ním",
       "completion": "Postup v pruhu",
       "completionSub": "Hotová časť, tmavá v pruhu",
       "criticalSub": "Kritické závislosti sú červené a kritická cesta je v legende. Farbu pruhov zvolíte v časti „Farby pruhov“.",
@@ -726,6 +762,23 @@
       "postscriptOutlines": "obrysy PostScript (.otf); export do PDF ich zatiaľ nedokáže obsahovať",
       "noRegular": "iba kurzíva, nie bežný rez",
       "unreadable": "nie je čitateľný súbor písma"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA architektúra (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

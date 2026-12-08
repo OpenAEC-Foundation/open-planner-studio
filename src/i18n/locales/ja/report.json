@@ -193,7 +193,16 @@
       "includeCompleted": "完了タスクを含める",
       "wbsLevel": "レベル:",
       "wbsLevelAll": "WBS 全体",
-      "includeActivities": "アクティビティを表示"
+      "includeActivities": "アクティビティを表示",
+      "taskSource": "タスク:",
+      "taskSourceAll": "すべてのタスク",
+      "taskSourceView": "表示と同じ",
+      "taskSourceViewText": "現在のGanttチャートのフィルターを適用します。",
+      "taskSourceLayout": "レイアウト: {{name}}",
+      "taskSourceLayoutUnresolved": "レイアウト（まだ読み込まれていません）",
+      "weighting": "重み付け:",
+      "weighting_workDays": "稼働日",
+      "weighting_cost": "コスト"
     },
     "periodPresets": {
       "nextWeek": "来週",
@@ -392,9 +401,13 @@
     },
     "progressCurve": {
       "title": "進捗曲線",
+      "costSubtitle": "コストで重み付け",
       "kpiComplete": "完了",
       "kpiPlanned_baseline": "計画された {{value}}",
       "kpiPlanned_current": "計画された {{value}}（現在のスケジュール）",
+      "kpiEarnedCost": "獲得コスト（概算）",
+      "kpiCostDetail": "計画 {{planned}}",
+      "totalCost": "合計コスト",
       "kpiLate": "遅延",
       "kpiLateCritical": "うちクリティカル: {{value}}",
       "kpiNegativeFloat": "負のフロート",
@@ -406,15 +419,38 @@
       "noMilestone": "未完了のマイルストーンはありません",
       "chartLabel": "累積進捗のSカーブ",
       "seriesPlanned": "計画された（ベースライン）",
+      "seriesPlannedEstimate": "計画（ベースライン、概算）",
       "seriesActual": "実績",
+      "seriesActualEstimate": "実績（概算）",
       "seriesEarly": "最も早い日付",
       "band": "目標帯: 最も早い日付から遅い日付まで",
+      "bandCredits": "目標帯: 最も早い日付と遅い日付のコスト",
       "actualFootnote": "実績曲線は概算です。タスクごとに、実績開始日から現在の完了率まで直線で示しています。",
+      "costActualFootnote": "実績は入力された完了率からの概算です。タスクごとに、その完了時点のコストの割合を、作業が記録されている時間配分に従って、実績開始日から状態日または実績終了日までに配分します。",
+      "costFootnote": "100% = 現在の合計コスト（{{total}}）。",
+      "costBaselineSavedFootnote": "計画は、ベースラインを保存したときに保存されたコスト配分に従います。その後のスケジュールの変更では、その線は変わりません。",
+      "costBaselineEstimateFootnote": "計画は概算です。このベースラインにはコスト配分が保存されていません（古い、またはインポートされたベースライン）。タスクごとに、現在のコストを保存された開始日と終了日の間の稼働時間に均等に配分しています。正確な線にするには、ベースラインを保存し直してください。",
+      "creditBandFootnote": "このプロジェクトにはクレジット額があります。目標帯には2つのコストシナリオが表示されます。すべてのタスクを最も早い日付に置いた場合と、すべてのタスクを遅い日付に置いた場合です。遅延のないスケジュールでも、クレジットが早く発生し作業が遅く行われる場合などは帯の外に出ることがあります。その場合、帯より下の実績が必ずしも遅延を意味するとは限りません。",
       "emptyChart": "期間のあるタスクがないため、曲線を描けません。",
+      "noCostChart": "このプロジェクトにはコストがないため、コスト曲線を描けません。",
+      "costNotPositiveChart": "コストの合計がゼロ以下のため、コスト曲線を描けません。",
+      "costNearZeroChart": "コストの合計がほぼゼロのため、コスト曲線を描くにはゼロに近すぎます。",
       "noBaselineNote": "有効なベースラインがないため、計画された曲線はありません。計画された値は現在のスケジュールから取得されます。",
       "noProgressNote": "まだ進捗が入力されていないため、実績曲線は0%です。",
+      "noCostNote": "このプロジェクトにはコストがありません。リソースに単価を設定するか、金額のあるコストリソースを割り当てるか、重み付けで稼働日を選択してください。",
+      "costNotPositiveNote": "このプロジェクトのコストの合計は {{total}} です。負の単価（クレジット）が正のコストを完全に打ち消すか、それを上回っています。そのため使用できる100%がなく、コスト曲線も描けません。重み付けで稼働日を選ぶか、負の単価を確認してください。",
+      "costNearZeroNote": "このプロジェクトのコストの合計は {{total}} です。負の単価（クレジット）が正のコストほぼすべてを打ち消しています。この合計はコスト曲線を描くにはゼロに近すぎます。重み付けで稼働日を選ぶか、負の単価を確認してください。",
+      "noCostKpi": "コストなし",
+      "costNotPositiveKpi": "コストがゼロ以下",
+      "costNearZeroKpi": "コストがゼロに近すぎる",
       "riskHeading": "リスクのあるタスク: 遅延または負のフロート",
       "riskEmpty": "遅延タスクも負のフロートもありません。"
+    },
+    "taskSource": {
+      "noteView": "表示と同じフィルターで、{{total}} 件のタスクのうち {{shown}} 件を表示しています。",
+      "noteLayout": "{{total}} 件のタスクのうち {{shown}} 件、レイアウト「{{name}}」でフィルター済み。",
+      "held_loading": "このレポートのレイアウトはまだ読み込み中です。フィルターがわかり次第、レポートとPDFが表示されます。",
+      "held_unreadable": "レイアウトを読み込めなかったため、このレポートのフィルターは不明です。「タスク:」で「すべてのタスク」または別のソースを選ぶか、後でレポートを開き直してください。"
     }
   },
   "reportFontFamily": {
@@ -519,7 +555,7 @@
       "onBars": "バーに表示",
       "names": "バーの横にタスク名",
       "dates": "バーの横に日付",
-      "datesSub": "開始日はバーの左、終了日はバーの右",
+      "datesSub": "バーごとにラベルは1つ: 名前 | 開始から終了まで。バーに収まる場合はバー内、収まらない場合はその後ろに表示します",
       "completion": "バー内の進捗",
       "completionSub": "完了した部分をバー内で濃く表示します",
       "criticalSub": "クリティカルな関係線は赤で表示され、凡例にはクリティカルパスが表示されます。バーの色は「バーの色」で選択できます。",
@@ -648,6 +684,23 @@
       "postscriptOutlines": "PostScriptの輪郭（.otf）です。PDF出力ではまだ含められません",
       "noRegular": "斜体のみで、標準の字形がありません",
       "unreadable": "読み取れるフォントファイルではありません"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "米国 (ANSI)",
+      "arch": "米国建築 (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} inch"
     }
   }
 }
