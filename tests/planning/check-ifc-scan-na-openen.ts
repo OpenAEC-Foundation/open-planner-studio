@@ -174,6 +174,14 @@ async function atFixedNow<T>(iso: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
+async function atFixedClock<T>(run: () => Promise<T>): Promise<T> {
+  const RealDate = Date, fixed = RealDate.UTC(2026, 11, 1, 12);
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) { if (args.length === 0) super(fixed); else super(...(args as [number])); }
+    static now(): number { return fixed; }
+  } as DateConstructor;
+  try { return await run(); } finally { globalThis.Date = RealDate; }
+}
 async function savedWithRecovery(store: Store): Promise<string[]> {
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
@@ -859,14 +867,6 @@ END-ISO-10303-21;
       && calculated?.criticalTasks === grownState.tasks.filter(task => task.time.isCritical).length && calculated.hasError === !!grownState.cpmResult?.error,
     `${JSON.stringify(loaded)}, ${JSON.stringify(calculated)}; document ${grownState.tasks.length} taken`);
 
-  const atFixedClock = async <T,>(run: () => Promise<T>): Promise<T> => {
-    const RealDate = Date, fixed = RealDate.UTC(2026, 11, 1, 12);
-    globalThis.Date = class extends RealDate {
-      constructor(...args: unknown[]) { if (args.length === 0) super(fixed); else super(...(args as [number])); }
-      static now(): number { return fixed; }
-    } as DateConstructor;
-    try { return await run(); } finally { globalThis.Date = RealDate; }
-  };
   const duplicated = async (settledFirst: boolean, bytes = COUNCIL, label = 'r7sol-kopie', edit = (store: Store) => store.getState().setProject({ name: 'Bewerkt in de kopie' })) => {
     const { store, handle } = await opened(bytes, `${label}${settledFirst ? '-na-de-scan' : ''}.ifc`);
     const originalId = store.getState().activeDocumentId;
@@ -971,12 +971,12 @@ END-ISO-10303-21;
     check(`oud bestand, ${steps.join(' en ')} vóór de scan: daarna werken ongedaan maken en opnieuw nog op dezelfde datums`,
       (undone ? stepped === converted : stepped !== converted && stepped.includes('2027-03-12')) && stakeholder(store) === before,
       `stap ${stepped}; terug ${stakeholder(store)}`);
-    const saved = await savedWithRecovery(store);
+    const saved = await atFixedClock(() => savedWithRecovery(store));
     const { store: control, handle: controlHandle } = await opened(legacy, `oud-${steps.join('-')}-na-de-scan.ifc`);
     await releaseScans();
     await untilAllSourcesSettled(control.getState);
     for (const step of steps) control.getState()[step]();
-    const controlSaved = await savedWithRecovery(control);
+    const controlSaved = await atFixedClock(() => savedWithRecovery(control));
     check(`oud bestand, ${steps.join(' en ')} vóór de scan: Opslaan doet daarna hetzelfde als na dezelfde stappen na de scan, zonder ontbrekende bron`,
       handle.writes === controlHandle.writes && JSON.stringify(saved) === JSON.stringify(controlSaved) && (undone || handle.writes === 1)
         && !saved.includes('notifications.ifcForeignSourceMissing') && text(handle.box.bytes) === text(controlHandle.box.bytes),
