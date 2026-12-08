@@ -675,6 +675,31 @@ await check('bevinding 4 van ronde 2: een oud bestand met twee velden Fase en ee
   for (const [taskId, values] of Object.entries(expected)) assert.deepEqual(fieldsOf(back.store.getState(), taskId), values, `na een tweede opslag: taak ${taskId}`);
 });
 
+await check('samengevoegd met #1635: een 0.1-bestand met een veldnaam die alleen letterlijk past en twee velden Fase leest na een bewaakte opslag nog letterlijk', async () => {
+  const TWO = '\\\\';
+  const defs: CustomFieldDef[] = [{ id: 'cfd-0', name: TWO, type: 'text' }, { id: 'cfd-1', name: 'Fase', type: 'text' }, { id: 'cfd-2', name: 'Fase', type: 'text' }];
+  const written = asMainWriter(writeIFC({ ...BRON, tasks: BRON.tasks.map(t => ({ ...t, activityCodes: undefined, customFields: undefined })),
+    activityCodeTypes: [{ id: 'act-0', name: 'Code', values: [] }], customFieldDefs: defs }));
+  const structure = /(IFCPROPERTYSINGLEVALUE\('structure',\$,IFCTEXT\(')((?:[^']|'')*)('\),\$\))/;
+  const found = structure.exec(written);
+  assert.ok(found, 'een structuurrecord');
+  const literal = decodeStepText(unescapeStepQuotes(found[2])).replace(/'/g, "''");
+  const source = withLines(written.replace(structure, (_, open: string, _body: string, close: string) => open + literal + close)
+    .replace(/IFCAPPLICATION\((#\d+),'[^']*','Open Planner Studio','OPS'\)/, (_, org: string) => `IFCAPPLICATION(${org},'0.1','Open Planner Studio','OPS')`), [REVIT]);
+  const names = (o: Opened) => o.store.getState().customFieldDefs.map(def => def.name);
+  const opened = await open(source, true);
+  assert.deepEqual(names(opened), [TWO, 'Fase', 'Fase'], 'geopend: de letterlijke lezing');
+  opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+  const saved = await saveAs(opened);
+  uniqueNamesPerSet(saved);
+  assert.match(saved, /'Fase \(2\)'/, 'het tweede veld Fase krijgt een eigen naam');
+  for (const flag of FLAGS) {
+    const back = await open(saved, flag);
+    assert.equal(back.store.getState().project.description, 'Nieuwe omschrijving');
+    assert.deepEqual(names(back), [TWO, 'Fase', 'Fase'], `heropend met de flag ${flagName(flag)}: nog de letterlijke lezing`);
+  }
+});
+
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 if (failed > 0) process.exit(1);
 checkVoltooid();
