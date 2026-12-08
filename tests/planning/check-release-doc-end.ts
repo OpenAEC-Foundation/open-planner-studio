@@ -49,7 +49,7 @@ if (!timingStopLine) throw new Error('Stoptijd in de reparatieparagraaf ontbreek
 
 const cases: Array<[string, string, number | undefined]> = [
   [REPAIR_SKILL, wrappedTiming, undefined],
-  [REPAIR_SKILL, wrappedBlockage.replaceAll('\n', '\r\n'), undefined],
+  [REPAIR_SKILL, wrappedBlockage.replace(/\n/g, '\r\n'), undefined],
   [REPAIR_SKILL, wrappedTimingWithClaim, timingStopLine],
   [release, '# Release\nStop om 14:00.', 2],
   [release, '# Release\nStel de deadline vast.', 2],
