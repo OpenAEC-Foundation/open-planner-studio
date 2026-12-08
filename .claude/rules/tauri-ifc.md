@@ -784,6 +784,10 @@ deel van) weigert de merge dan, want per lid, per sleutel of per deel samenvoege
 Paart het stuk in O1 niet eenduidig, of heeft de regel in O1 een ander type of een andere vorm, dan weigert de merge ook.
 De merge leest de planning met de bronwaarden erin terug (`mergeWriter.ts`); geeft dat een andere planning dan zonder,
 dan weigert hij.
+Het waardeslot van `TimeModel` in `OPS_Project` verklaart de verliescontrole met de omzetting zelf (`minutenmodel` in
+`explainField`): staat het document in het minutenmodel (`minuteModelPending` uit), dan schrijft de writer `MINUTES-1`,
+ook waar de bron een ander label droeg (zoals `MINUTES-0`); de bronwaarde terugzetten zou de omgezette datums bij heropenen
+opnieuw omzetten (knownbug 2914).
 
 ### Gemengde en bewaarde relaties (#804 fase 2, PR 8)
 

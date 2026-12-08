@@ -5018,14 +5018,6 @@ en noem het in je rapport of PR-tekst.
       #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
       Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
 
-2913. **Na het ongedaan maken van de omzetting naar minuten weigert de merge de opslag van een bestand met een tweede `IfcApplication`.**
-      Open `tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc` met een extra regel
-      `IFCAPPLICATION(#4,'2026','Revit','REVIT')` en de flag `ifcForeignContent` aan, maak de geschiedenisstap
-      "Omzetting naar minuten" van het openen ongedaan en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2:
-      eigen-uitvoer` (de eigen groep `OPS_Project` leest niet terug tot wat de writer ervan maakt). Zonder de tweede
-      applicatie slaagt dezelfde stap. Op main (`9c2361ca9`) en op #1451 gelijk, gemeten met dezelfde proef op beide
-      bomen (tweede pas van ronde 3 van #1451). — B
-
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
@@ -8013,24 +8005,9 @@ en noem het in je rapport of PR-tekst.
       (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
       dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
 
-2905. **Ctrl+Z direct na het openen van een bestand met model, dan opslaan: de merge weigert met `eigen-uitvoer`.**
-      Openen van `tests/fixtures/ifc-foreign/bonsai-4d.ifc` met `ifcForeignContent` aan zet de omzetting naar het
-      minutenmodel als stap die Ctrl+Z terugdraait (`minuteModelPending` gaat van `false` naar `true`, de taaktijden
-      terug naar de vorm van vóór de omzetting). Opslaan daarna weigert met `eigen-uitvoer`: "de eigen groep OPS_Project
-      leest niet terug tot wat de writer ervan maakt". Gezien met de fuzz van de toewijzingsvolgorde (#804, vervolg op
-      #1620) op main `9c2361ca9` en op de branch; het hangt niet af van toewijzingen. Richting: de merge laat een
-      document met `minuteModelPending` de vorm van de bron houden, of Ctrl+Z gaat niet terug vóór de omzetting. — B
-
 2912. **`mijlpalenreeks.spec.ts:20` hapert op Shift-klik na F2 en Esc.** Stap 115 verwacht na Esc en een Shift-klik op
       `Fundering` de selectie `Fundering` + `Keuring wapening`, maar krijgt soms alleen `Fundering`: het Shift-beginpunt
       ging verloren (zelfde route als 1875). Op `1b795fc2e` rood in browserrun 47736732205 (twee pogingen) en groen in
       47744196129 op dezelfde commit; groen op `b792ed7bb` (47730866265, 47741694979) en op main (vrijdagrun 47425438230).
       De code onder de test is in die commits gelijk: een nieuw project zonder gedragen JSON, waar de markering meteen
       stopt. Gezien in de zesde pas van ronde 3 van #1451. — S
-2914. **Opslaan weigert na het ongedaan maken van de minutenomzetting bij openen van een bestand met model.**
-      Open `r7sol-vreemd-lid-bij-notitie.ifc` met `TimeModel` `MINUTES-0` (vlag `ifcForeignContent` aan), laat de scan
-      klaar zijn en maak de omzetting naar minuten ongedaan (Ctrl+Z): Ctrl+S geeft `notifications.ifcForeignMergeRefused`
-      en schrijft niets. Het document staat dan weer op de opgenomen datums (`datesAsRecorded`), en die stand bewaart de
-      merge niet. Gelijk op main (`16d87002d`) en met #1540 vervolg, gemeten in een proef op beide bomen. Richting: de
-      onomgezette stand als letterlijke kalender schrijven, of het ongedaan maken van de omzetting bij een bron met
-      vreemd deel niet aanbieden. — B

@@ -2715,6 +2715,8 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(stepText(index.argTokens(s)?.[0]))) {
     return 'de waarden van een code';
   }
+  if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && name === PROP.Project.TimeModel && psetNameOf(index, s) === PSET.Project
+    && !input.domain.minuteModelPending) return 'minutenmodel';
   const live = input.fixed.has(Number(index.id(s))) && !isBaselineHead(index, s);
   if ((type === 'IFCPROJECT' || (type === 'IFCWORKPLAN' && live)) && arg === 2 && field('name')) return 'projectnaam';
   if ((type === 'IFCPROJECT' || (type === 'IFCWORKPLAN' && live)) && arg === 3 && field('description')) return 'projectomschrijving';
