@@ -571,10 +571,6 @@ async function main(): Promise<void> {
       ['2 de vergeleken baseline wissen', s => { s.deleteBaseline(s.comparedBaselineIds.find((id: any) => id)); }, 'schrijft'],
     ]);
   }
-  // Knownbug 1708: op `ifc-arity-oude-writer.ifc` (+ wand) verandert het openen `OPS_Baselines` in de ruwe vorm, niet in de
-  // bronvorm. In een variant met de StartTime van de koppen zoals de writer hem schrijft (de baselines zelf blijven in hun oude
-  // vorm) valt `OPS_Baselines` met (a′) op de bronvorm onder de toets en beweegt de kop mee; met (a′) op de ruwe vorm gold de
-  // controle van main, en die verklaart een kop die wegvalt niet.
   await one('arity: één baseline wissen', arity, wisEen, 'schrijft');
   const arityKoppen = (() => {
     let n = 0;
