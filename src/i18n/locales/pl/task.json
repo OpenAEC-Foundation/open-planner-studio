@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Ustaw typ ograniczenia, zanim wprowadzisz datę ograniczenia.",
       "constraintHardUnavailable": "Twarde ograniczenie wymaga typu ograniczenia z datą.",
       "hammockUnavailable": "To zadanie nie może stać się zadaniem hamakowym.",
+      "manualSchedulingSummary": "Zadanie sumaryczne podąża za swoimi podzadaniami i nie może być planowane ręcznie. Ustaw podległe zadania jako planowane ręcznie.",
+      "manualSchedulingHammock": "Hamak podąża za swoimi relacjami i nie może być planowany ręcznie.",
       "activityCode": "Wybierz wartość z tego kodu czynności.",
       "activityCodeAmbiguous": "Ta wartość kodu czynności występuje więcej niż raz. Wybierz ją z listy.",
       "activityCodeTypeNotFound": "Ten kod czynności już nie istnieje.",
@@ -269,6 +271,12 @@
       "pin": "Przypnij",
       "unpin": "Odepnij",
       "autoFit": "Dopasuj automatycznie",
+      "sortColumn": "Sortuj według {{column}} (Shift+kliknięcie dodaje poziom)",
+      "sortAscending": "Sortuj rosnąco",
+      "sortDescending": "Sortuj malejąco",
+      "clearSort": "Wyczyść sortowanie tej kolumny",
+      "sortRankAscending": "Poziom sortowania {{level}}, rosnąco",
+      "sortRankDescending": "Poziom sortowania {{level}}, malejąco",
       "search": "Szukaj",
       "searchResults": "Wyniki wyszukiwania",
       "noResults": "Brak wyników"
@@ -421,6 +429,7 @@
     "scheduleStartHint": "Zaplanowana data zakotwiczenia — obliczony początek wynika z logiki harmonogramowania.",
     "duration": "Czas trwania (dni)",
     "constraint": "Ograniczenie",
+    "summaryConstraintWarning": "Ograniczenia i terminy ostateczne zadania sumarycznego nie są uwzględniane w obliczeniach. Sprawdź daty fazy i zaplanuj ręcznie.",
     "constraintDate": "Data ograniczenia",
     "hardPin": "Obowiązkowe (twarde przypięcie)",
     "hardPinTip": "Tylko dla MSO/MFO — sztywno przypina datę i nadpisuje logikę relacji (P6 Mandatory).",
@@ -436,6 +445,8 @@
       "secondary-same-side": "Ograniczenie podstawowe i drugorzędne nie mogą ograniczać tej samej strony."
     },
     "hammock": "Hamak (czas trwania pochodny)",
+    "manuallyScheduled": "Planowane ręcznie",
+    "manuallyScheduledHint": "Początek i zakończenie pozostają bez zmian: relacje, ograniczenia i kalendarz nie przesuwają tego zadania. Następniki nadal liczą od tych dat.",
     "hammockDerivedHint": "Czas trwania pochodny — odstęp między driverem początku i końca (tylko do odczytu).",
     "startDriver": "Driver początku",
     "finishDriver": "Driver końca",
@@ -571,6 +582,17 @@
       "leveling": "bilansowanie",
       "unitDays": "dni robocze",
       "unitHours": "godziny"
+    },
+    "elementLinks": {
+      "linked_one": "Powiązano z {{count}} elementem budowlanym",
+      "linked_few": "Powiązano z {{count}} elementami budowlanymi",
+      "linked_many": "Powiązano z {{count}} elementami budowlanymi",
+      "linked_other": "Powiązano z {{count}} elementu budowlanego",
+      "notFound_one": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_few": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_many": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_other": "{{count}} z nich nie znaleziono w tym pliku",
+      "unchecked": "Powiązania z elementami budowlanymi nie zostały sprawdzone."
     }
   },
   "relations": {
@@ -802,5 +824,16 @@
     "successor": "Następnik tam",
     "predecessor": "Poprzednik tam",
     "anchor": "używa {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Rzeczywiste rozpoczęcie, wprowadzone jako postęp",
+    "actualFinish": "Rzeczywiste zakończenie, wprowadzone jako postęp",
+    "constraint": "Ograniczenie na tej dacie: {{type}}, {{date}}",
+    "legend": "A = rzeczywista data · * = ograniczenie"
+  },
+  "barDates": {
+    "range": "{{start}} do {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

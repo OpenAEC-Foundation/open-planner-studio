@@ -294,8 +294,9 @@ expect('6f ... en vergeet de opgeslagen datums (geen aanbod-stand meer, eigenaar
     slapend?.scheduleStale === false);
   expect('6t ... met een cpmResult uit de vastlegging, niet uit een solve (geen lege planning)',
     slapend?.cpmResult !== null);
-  expect('6v het SLAPENDE herstelde document draagt zijn vastlegging, zonder verzonnen teller',
-    slapend?.recordedDates !== null && slapend?.recordedDates?.shifted === undefined
+  expect('6v het SLAPENDE herstelde document draagt zijn vastlegging, met de teller van een berekening zoals het actieve',
+    slapend?.recordedDates !== null && slapend?.recordedDates?.shifted !== undefined
+      && slapend?.recordedDates?.shifted === slapend?.recordedDates?.shiftedTaskIds?.length
       && slapend?.recordedDates?.origin === 'xer-archive'
       && Object.keys(slapend?.recordedDates?.times ?? {}).length === Object.keys(originalTimes).length);
   expect('6w ... zodat de export-poort ook dáár actief is (geen verzonnen speling naar CSV/MCP)',

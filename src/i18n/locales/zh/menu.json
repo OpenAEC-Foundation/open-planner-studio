@@ -40,6 +40,11 @@
     "milestoneTitle": "新建里程碑",
     "relationTitle": "添加依赖",
     "schedule": "进度",
+    "scheduleMode": "计划模式",
+    "manualSchedule": "手动",
+    "autoSchedule": "自动",
+    "manualScheduleTitle": "手动排程所选任务：它们保留当前的开始和完成日期。",
+    "autoScheduleTitle": "重新自动排程所选任务：关系、约束和日历决定它们的日期。",
     "calculate": "计算",
     "calculateTitle": "运行 CPM (F5)",
     "zoom": "缩放",
@@ -494,5 +499,12 @@
     "cut": "剪切",
     "fullscreen": "切换全屏",
     "bringAllToFront": "全部前置"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "文件类型",
+      "fileTypeHint": "如需使用其他文件类型，请在桌面应用中选择 文件 → 另存为。",
+      "schemaForIfcx": "IFCX 没有 IFC 模式。若你之后将计划另存为 IFC，则此模式适用。"
+    }
   }
 }

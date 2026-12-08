@@ -399,10 +399,51 @@ de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUncha
 (MCP: `DOC_DRIFT`, of dat het document veranderde) als intussen een ander tabblad actief is of de inhoud van het tabblad werd
 vervangen. De scan landt alleen in de inhoud waarvoor hij begon: wie de inhoud van een tabblad vervangt (Nieuw project,
 `replaceDocumentContent`), laat de wachtende scan los; een nieuwe opening zet zijn eigen scan. Leest de scan opnieuw
-(`reread`), dan rondt de app eerst open veldinvoer af en toetst daarna dat het document sinds openen geen bewerking kreeg
-(`untouchedSinceOpen`: dezelfde `isDirty`, geen `document-data`-stap in de geschiedenis); alleen dan vervangt de gefilterde
-lezing het document, ook als het in een ander tabblad slaapt (`runInScratchDocument`). Anders blijft de bewerking staan en
-volgt de route van een bewerkt document (geen bron, Opslaan als kan). Een basis geldt alleen voor de worker die
+(`reread`), dan rondt de app eerst open veldinvoer af en leest het bestand gefilterd opnieuw (`runInScratchDocument`,
+ook als het document in een ander tabblad slaapt), voor elk tabblad dat de scan draagt apart, alleen zolang dat tabblad
+nog op zijn vastgelegde doel staat (`onOpenedTarget`). Bij openen legt de app per tabblad vast wat ze las (`openedDocument`
+en `rememberOpened` in `documentSource.ts`): de ruwe lezing, de stand na de openingsstappen (de minutenomzetting), de plek
+van die openingsstap in de geschiedenis, het doel en de meldingen die het openen gaf of ophoogde (op objectidentiteit, dus
+ook een samengevoegde melding met hetzelfde id); daarvoor reserveert elke opening met een scan één volgnummer, ook zonder
+omzetting. Een kopie tijdens de scan (`duplicateDocument`) krijgt een eigen vastlegging
+(`rememberCopy`): dezelfde lezingen, geen openingsstap, als doel geen bestand, de lezing waarop het origineel op dat moment
+stond, en of de app de naam van de kopie maakte (`copiedTitle`, met de naam waarvan ze is afgeleid; een kopie van zo'n kopie
+gaat terug naar dezelfde naam). Een gemaakte naam is geen bewerking: `rebaseCopiedTitle` zet de afgeleide naam om en maakt
+de variantnaam opnieuw (`copyTitle` in `copyTitle.ts`) als de gefilterde lezing een andere projectnaam geeft; een naam die
+de gebruiker gaf is een gewone bewerking. De tabbladen die de scan dragen worden herlezen in de volgorde van de tabbladen,
+dus in de volgorde waarin ze ontstonden, los van welk tabblad actief is: zo krijgen de kopieën hun variantnummers zoals
+dezelfde kopieën na de scan. De route maakt vóór de eerste lezing één tijdstempel en geeft die als terugval
+(`projectTimestampFallback`) aan elke lezing van dat bestand, de eerste en de gefilterde, zodat een tijd uit een record dat
+de scan weglaat niet in de gefilterde lezing belandt. Kreeg het document sinds openen
+niets (`untouchedSinceOpen`: dezelfde `isDirty`, dezelfde geschiedenis, dezelfde momentopname), dan vervangt de nieuwe
+lezing het (`rereadKeepingLive` met de tabel `KEPT_ON_REREAD`). Anders zet `rereadRebase` (`openingReread.ts`) de stand
+van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: waar beide lezingen gelijk zijn, blijft de
+waarde van de gebruiker; waar ze verschillen en de gebruiker nog de oude lezing heeft, komt de nieuwe; heeft de gebruiker
+zo'n veld zelf veranderd, dan is dat een conflict, behalve `project` en `calendar`, die per eigenschap samengaan.
+`project.modifiedAt` is een aanraakstempel: heeft de gebruiker het project bewerkt, dan blijft zijn tijd, zonder conflict.
+Toewijzingen tellen gelijk zonder hun gegenereerde id's. Een gemengde uitkomst zet `scheduleStale`. Van welke lezing de
+gebruiker uitgaat, volgt uit de openingsstap (`userLineage`): toegepast, dan de stand na openen; ongedaan gemaakt, dan staat
+de huidige stand op de ruwe lezing, terwijl de latere stappen in de geschiedenis op de stand na openen zijn gemaakt. Is de
+openingsstap uit de geschiedenis verdwenen, dan is onbekend van welke lezing een waarde komt en wordt dubbelzinnigheid een
+conflict.
+`reconcileOpeningHistory` (`sessionHistory.ts`) zet de openingsstap van de nieuwe lezing op de oorspronkelijke plek
+(vervangt de oude stap, of voegt hem in op het gereserveerde volgnummer), met dezelfde toegepaste of ongedaan gemaakte
+stand, en houdt de latere stappen van de gebruiker in hun volgorde; daarna snoeit ze zoals elke nieuwe stap
+(`pruneSessionHistory`: 100 per document en het bytebudget). Ongedaan maken, opnieuw en F5 vóór de scan blijven zo werken;
+heeft F5 een verschuivingsrapport met Ongedaan maken en blijft de berekening, dan krijgt het rapport de omgezette stand
+vóór en na en de belasting vóór (`rebasedScheduleShift` en `rebaseScheduleShift` in `scheduleShift.ts`). Elke belasting gaat
+door één regel: is de invoer van de omgezette stand inhoudelijk gelijk aan die van de gefilterde lezing
+(`resourceLoadInputsEqual` in `resourceLoadReuse.ts`: taken op de velden die de belasting raken, toewijzingen zonder hun
+gegenereerde id's, resources, kalenders, rekenprofiel en -opties, statusdatum, en uit de berekening alleen de fout en
+`remainingStartByTaskId`), dan blijft de belasting van de gefilterde lezing; anders rekent `resourceLoadOf` haar uit op de
+omgezette stand. De belasting die de app vóór de scan had telt niet: na een taakbewerking rekent de app haar niet opnieuw uit. De meldingen van de nieuwe lezing die het openen nog niet gaf gaan één keer uit (`noticeSignature`: alles wat de melding
+toont, ook de details van een rekenfout zoals het kringpad), ook als meer tabbladen de scan
+dragen, en voor het actieve document haar hostgebeurtenissen (`projectLoaded`, `scheduleCalculated`), met de aantallen van
+het gepubliceerde document. Een conflict laat de bewerking staan, zet de bron op ontbrekend
+en meldt `notifications.ifcForeignRereadConflict` (Opslaan als kan). De vastlegging hoort bij de scan: vervangt iemand de
+inhoud of laat hij de scan los, dan verdwijnt ze met hem. Elke wachter op een scan (`ifcSourceOf`, en daarmee
+`untilSourceSettled` en `untilAllSourcesSettled`) houdt op zodra het document die scan loslaat (`scanDropped`: sluiten,
+Nieuw project, `replaceDocumentContent`) en kijkt dan opnieuw in het register. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets. Een nieuwe
 worker voor de gewone writer krijgt de basis op het volgende rustmoment. Een job onthoudt bij het in de rij zetten
 hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
@@ -743,6 +784,10 @@ deel van) weigert de merge dan, want per lid, per sleutel of per deel samenvoege
 Paart het stuk in O1 niet eenduidig, of heeft de regel in O1 een ander type of een andere vorm, dan weigert de merge ook.
 De merge leest de planning met de bronwaarden erin terug (`mergeWriter.ts`); geeft dat een andere planning dan zonder,
 dan weigert hij.
+Het waardeslot van `TimeModel` in `OPS_Project` verklaart de verliescontrole met de omzetting zelf (`minutenmodel` in
+`explainField`): staat het document in het minutenmodel (`minuteModelPending` uit), dan schrijft de writer `MINUTES-1`,
+ook waar de bron een ander label droeg (zoals `MINUTES-0`); de bronwaarde terugzetten zou de omgezette datums bij heropenen
+opnieuw omzetten (knownbug 2914).
 
 ### Gemengde en bewaarde relaties (#804 fase 2, PR 8)
 
