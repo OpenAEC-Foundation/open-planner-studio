@@ -23,9 +23,9 @@
 //      hulpstuk (besluit 1, 5i) en de drie smalle soorten lay-out, schrijfvelden en toevoegingen (besluit 3, 5f);
 //   6. de invarianten zelf: een uitvoer met een weggelaten, verschoven, verwisseld of gewijzigd vreemd stuk is rood.
 // Sinds fixronde 3 schrijft een eigen bestand van een oudere versie zonder wijziging: een slot dat de lezer niet draagt,
-// krijgt zijn bronwaarde terug (b), en een eigen hulpstuk mag een andere GlobalId krijgen. Wat dan nog weigert, staat in
-// `OWN_REFUSED` (sectie 1). `settle` blijft voor de bronnen van de proeven; voor een bestand dat al schrijft, verandert het
-// niets.
+// krijgt zijn bronwaarde terug (b), en een eigen hulpstuk mag een andere GlobalId krijgen. Een eigen waarde die de writer
+// als leeg weglaat (`emptyOwnValues.ts`), gaat bytegelijk mee. `settle` blijft voor de bronnen van de proeven; voor een
+// bestand dat al schrijft, verandert het niets.
 // Exit 0 = alles groen.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -165,15 +165,6 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
   'council/fix2-vendor-ops.ifc': ['niet-gedragen', 'vreemde-herkomst'],
   'council/r6sol-losse-bonsai-toewijzing.ifc': BONSAI,
 };
-/** Eigen bestanden die ook met (b) weigeren (`niet-gedragen`), met het geval. Elk ander eigen bestand haalt zonder
- *  wijziging de hele ronde (`roundTrip`). */
-const OWN_REFUSED: Readonly<Record<string, RegExp>> = {
-  // Een lege notitielijst (`'[]'`): de writer schrijft dan geen `OPS_TaskNotes` (knownbug 1101; OPS schreef die nooit).
-  // Een stuk zonder tegenhanger is geen slot; (b) zet het niet terug.
-  'council/r7sol-vreemd-lid-bij-notitie.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
-  'council/r7sol-vreemd-lid-bij-toewijzing.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
-};
-
 /** Wat de lezer naast de planning geeft (de vorm van het bestand) en de store na openen zet (de omzetting is gedaan, de
  *  herkomst van een import): geen planning, en de writer leidt het niet uit het domein af. */
 const READ_ONLY_KEYS: ReadonlySet<string> = new Set([
@@ -192,17 +183,15 @@ for (const file of corpus) {
   try { opened = await openForeign(bytes); } catch { continue; } // het IFC2X3-model blijft geweigerd bij openen
   if (!opened.ifcSource?.foreign) continue;
   const foreignWant = REFUSED[file];
-  const ownWant = OWN_REFUSED[file];
-  if (foreignWant || ownWant) {
+  if (foreignWant) {
     const unchanged = await tryMerge(cloneDomain(opened), opened.ifcSource);
     ok(`${file}: zonder bewerking schrijft dezelfde bronbytes`, unchanged.ok && sameBytes(unchanged.bytes, bytes));
     const outcome = await tryMerge(await rewrite(cloneDomain(opened)), opened.ifcSource);
     if (outcome.ok) { diffs.push(`${file}: met gewijzigde projectbeschrijving werd weigeren verwacht`); checks++; continue; }
-    eq(`${file}: de gevallen van de weigering`, outcome.kinds, foreignWant ?? ['niet-gedragen']);
+    eq(`${file}: de gevallen van de weigering`, outcome.kinds, foreignWant);
     eq(`${file}: de vaste code`, outcome.error.code, 'merge-needs-phase2');
     ok(`${file}: elk geval heeft een id en een uitleg`, outcome.error.cases.every(c => c.detail.length > 0));
     ok(`${file}: elk niet-gedragen geval heeft het veld`, outcome.error.cases.every(c => c.kind !== 'niet-gedragen' || c.field !== undefined));
-    if (ownWant) ok(`${file}: het geval noemt ${ownWant} (${outcome.error.cases.map(c => c.detail).slice(0, 2).join(' | ')})`, outcome.error.cases.some(c => ownWant.test(c.detail)));
     refused++;
     continue;
   }
@@ -243,8 +232,8 @@ for (const file of corpus) {
     .filter(k => !READ_ONLY_KEYS.has(k));
   eq(`${file}: zonder bewerking verandert er niets (O1)`, changed.slice(0, 3), []);
 }
-eq('corpus: elk bestand uit REFUSED, OWN_REFUSED en BONSAI_WRITES bestaat',
-  [...Object.keys(REFUSED), ...Object.keys(OWN_REFUSED), ...BONSAI_WRITES].filter(f => !corpus.includes(f)), []);
+eq('corpus: elk bestand uit REFUSED en BONSAI_WRITES bestaat',
+  [...Object.keys(REFUSED), ...BONSAI_WRITES].filter(f => !corpus.includes(f)), []);
 ok(`corpus: minstens negentien eigen bestanden schrijven zonder wijziging (${ownWritten})`, ownWritten >= 19);
 
 // ── 2. Varianten met een eigen planning ──

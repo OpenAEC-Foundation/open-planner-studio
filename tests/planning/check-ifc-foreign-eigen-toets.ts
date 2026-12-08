@@ -243,8 +243,15 @@ async function main(): Promise<void> {
   // Buiten de eigen groepen: een vreemd lid in een per-taak-pset (r7sol), de volgorde in `IfcRelNests` en de kalender.
   for (const file of ['r7sol-vreemd-lid-bij-notitie', 'r7sol-vreemd-lid-bij-toewijzing']) {
     const bytes = read(`tests/fixtures/ifc-foreign/council/${file}.ifc`);
+    const lines = (b: Uint8Array) => new TextDecoder().decode(b).split('\n');
+    const source = lines(bytes), at = (all: string[], id: number) => all.find(line => line.startsWith(`#${id}=`));
     for (const kind of ['hernoemen', 'duur'] as const) {
-      await one(`buiten de groepen: ${file}, ${kind}`, bytes, d => applyEdit(ordinaryEdits(d).find(e => e.kind === kind)!, d), 'weigert');
+      const { o } = await one(`buiten de groepen: ${file}, ${kind}`, bytes, d => applyEdit(ordinaryEdits(d).find(e => e.kind === kind)!, d), 'schrijft');
+      if (!o.ok) continue;
+      const out = lines(o.bytes);
+      ok(`${clock.mode} buiten de groepen: ${file}, ${kind}: lege notitielijst, pset en relatie bytegelijk en één keer`,
+        [9100, 9110, 9111, 9112].every(id => at(out, id) === at(source, id))
+          && out.filter(line => line.includes("'OPS_TaskNotes'")).length === 1);
     }
   }
   {

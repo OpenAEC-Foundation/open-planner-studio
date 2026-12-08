@@ -24,6 +24,7 @@ import { decodeStepText } from '../stepText';
 import { PSET } from '../ifcPsets';
 import { isRootLine, refsOutsideText, type OutLine, type SlotEdit } from './lossCheck';
 import type { StepIndex } from './stepScanner';
+import { isEmptyOwnValue } from './emptyOwnValues';
 
 /** De tweede vorm van `OPS_Baselines`: de baselinekoppen en de aggregatie waarin ze staan (die van het eigen werkplan). */
 export const BASELINE_HEADS = `kop:${PSET.Baselines}`;
@@ -104,6 +105,13 @@ const isBaselineHead = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.so
  */
 function refs(view: OwnLinesView, token: string | undefined): number[] {
   return refsOutsideText(token ?? '').filter(id => view.line(id) !== undefined || view.typeOf(id) === 'IFCPROJECT');
+}
+function withValue(view: OwnLinesView, ids: readonly number[]): number[] {
+  return ids.filter(id => { const line = view.line(id); return !(line?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(line.args[2])); });
+}
+function onlyEmptyValues(view: OwnLinesView, rel: OutLine): boolean {
+  const pset = view.line(refs(view, rel.args[5])[0] ?? -1);
+  return pset?.type === 'IFCPROPERTYSET' && withValue(view, refs(view, pset.args[4])).length === 0 && refs(view, pset.args[4]).length > 0;
 }
 /**
  * Een ledenlijst die niet leeg is en uitsluitend naar vreemde stukken wijst. Zo'n pset of `IfcRelDeclares` schreef de
@@ -201,7 +209,7 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
     const list = /^\(([\s\S]*)\)$/.exec(t);
     if (list && /^#\d+(\s*,\s*#\d+)*$/.test(list[1].trim())) {
       const members = l.type === 'IFCPROPERTYSET' && k === 4;
-      const parts = refs(view, list[1]).map(x => tree(x, depth + 1, below(at, k, x)));
+      const parts = (members ? withValue(view, refs(view, list[1])) : refs(view, list[1])).map(x => tree(x, depth + 1, below(at, k, x)));
       if (members) parts.sort();
       return `(${parts.join(',')})`;
     }
@@ -209,7 +217,7 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   });
   const groups = new Map<string, string[]>();
   const add = (g: string, t: string) => { const a = groups.get(g) ?? []; a.push(t); groups.set(g, a); };
-  for (const [g, roots] of groupRoots(view)) for (const l of roots) add(g, tree(l.id, 0, `${g}|${l.type}`));
+  for (const [g, roots] of groupRoots(view)) for (const l of roots) if (!onlyEmptyValues(view, l)) add(g, tree(l.id, 0, `${g}|${l.type}`));
   for (const l of view.lines) {
     // De kop met de aggregaties waarin hij staat (knownbug 1705): een kop in een andere aggregatie dan die van het eigen
     // werkplan (die van het project, of een vreemde) leest anders dan wat de writer schrijft.

@@ -68,6 +68,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
 import { MergeNeedsPhase2Error } from './mergeErrors';
+import { emptyOwnPsets, type EmptyOwnPset } from './emptyOwnValues';
 export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -667,6 +668,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // ── 2–6. De regels van de writer voor een domein, met de bewaarde en gemengde relaties en de vreemde leden. De merge
   // doet dit voor het bewerkte domein (O1) en voor het domein zoals de lezer het las (O0, de verliesbewaking). ──
   const keptD = new Set(keep.values());
+  const emptyOwn = emptyOwnPsets(index, cls.classes);
   function buildLines(input: WriteIFCInput, caseAt: (kind: MergePhase2Kind, chunk: number, detail: string) => void, rule: ForeignRuleOutcome,
     departures: Departures, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
     // ── 2. Het domein ──
@@ -988,6 +990,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         for (const rel of own.rels) rel.drop = true;
       }
     }
+
+    carryEmptyOwnValues(index, emptyOwn, lines, byId, ownPsetsOf, written.idMap.get('_owner'), plan.firstId, reserved,
+      owner => !isP(owner) || (byId.has(sid(owner)) && !byId.get(sid(owner))!.drop));
 
     // ── 6. Vreemde leden aan de eigen pset of template hangen ──
     const extraPsets = new Map<string, { owner: number; pset: number; rel: number; members: number[] }>();
@@ -1826,6 +1831,67 @@ function* refsInLine(line: OwnLine): Generator<number> {
 function unquote(token: string | undefined): string {
   const t = (token ?? '').trim();
   return t.startsWith("'") && t.endsWith("'") && t.length >= 2 ? t.slice(1, -1).replace(/''/g, "'") : '';
+}
+
+function carryEmptyOwnValues(index: StepIndex, groups: readonly EmptyOwnPset[], lines: OwnLine[], byId: Map<number, OwnLine>,
+  ownPsetsOf: Map<string, OwnPset>, ownerHistory: number | undefined, firstId: number, reserved: ReadonlySet<number>,
+  exists: (owner: number) => boolean): void {
+  if (groups.length === 0) return;
+  let next = firstId;
+  for (const line of lines) if (line.id >= next) next = line.id + 1;
+  const add = (type: string, args: readonly string[]) => {
+    while (reserved.has(next)) next++;
+    const line = parseLine(`#${next++}=${type}(${args.join(',')});`);
+    lines.push(line);
+    byId.set(line.id, line);
+    return line;
+  };
+  const copy = (chunk: number) => add(index.type(chunk), index.argTokens(chunk)!);
+  const valueOf = (line: OwnLine) => propValue(line.args, t => decodeStepText(unquote(t)));
+  for (const group of groups) {
+    const name = index.name(group.pset) ?? '';
+    const owners = group.owners.filter(exists);
+    if (owners.length === 0) continue;
+    const owns = owners.map(o => {
+      const own = ownPsetsOf.get(`${index.id(o)}|${name}`);
+      return own && !own.pset.drop ? own : undefined;
+    });
+    if (owns.every(own => own === undefined)) {
+      if (!group.onlyEmpty || group.rel < 0 || ownerHistory === undefined) continue;
+      const props = group.props.map(copy);
+      const psetArgs = [...index.argTokens(group.pset)!];
+      psetArgs[1] = `#${ownerHistory}`;
+      psetArgs[4] = formatRefs(props.map(p => p.id));
+      const pset = add('IFCPROPERTYSET', psetArgs);
+      const relArgs = [...index.argTokens(group.rel)!];
+      relArgs[1] = `#${ownerHistory}`;
+      relArgs[4] = formatRefs(owners.map(o => Number(index.id(o))));
+      relArgs[5] = `#${pset.id}`;
+      const own: OwnPset = { pset, propLines: props, rels: [add(DEFINES, relArgs)], props: new Map(props.map(p => [unquote(p.args[0]), valueOf(p)])) };
+      for (const o of owners) ownPsetsOf.set(`${index.id(o)}|${name}`, own);
+      continue;
+    }
+    if (owners.length !== 1) continue;
+    const own = owns[0]!;
+    const missing = group.props.filter(p => !own.props.has(index.name(p) ?? ''));
+    if (missing.length === 0) continue;
+    const order = index.refsAt(group.pset, 4);
+    const members = refList(own.pset.args[4]);
+    for (const p of missing) {
+      const line = copy(p);
+      let at = 0;
+      for (let j = order.indexOf(p) - 1; j >= 0 && at === 0; j--) {
+        const before = index.name(order[j]);
+        at = members.findIndex(id => byId.get(id)?.args[0] !== undefined && unquote(byId.get(id)!.args[0]) === before) + 1;
+      }
+      members.splice(at, 0, line.id);
+      own.propLines.push(line);
+      own.props.set(unquote(line.args[0]), valueOf(line));
+    }
+    const args = [...own.pset.args];
+    args[4] = formatRefs(members);
+    setArgs(own.pset, args);
+  }
 }
 
 /** De eigen psets van de writer per `eigenaar-id|psetnaam`, met hun property-regels en relaties. */

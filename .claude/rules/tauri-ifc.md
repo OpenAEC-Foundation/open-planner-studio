@@ -655,6 +655,26 @@ projectgroepen (taken, relaties, kalenders, resources). De oude verklaringen (li
 is PR B van stap 5 deel 2, geparkeerd (knownbug 1953). Proef:
 `check-ifc-foreign-eigen-toets.ts`; de verliescontrole los op een nagebootste fout in O1: `lossProbe` in `ifcMergeKern.ts`.
 
+### Lege eigen waarden (#804, blocker-PR J, `foreign/emptyOwnValues.ts`)
+
+De writer laat een eigen eigenschap weg als haar waarde leeg is (`'{}'`, `'[]'`, `''` of `$`), en een pset zonder leden
+helemaal. Een bestand met zo'n lege eigen waarde (met de hand gemaakt of van een ander programma; OPS schreef ze in geen
+enkele versie) gaf daardoor bij elke bewerking `niet-gedragen`. Eén regel, dezelfde als de weglating van de writer:
+`isEmptyOwnValue` herkent het lege token, `emptyOwnPsets` zoekt de eigen psets (P) met zulke leden. In `buildLines`
+(vóór stap 6) draagt `carryEmptyOwnValues` ze mee:
+- schrijft de writer de pset niet en bevat de bron-pset alleen lege eigen leden, dan gaan lid, pset en relatie
+  bytegelijk mee (de nummering zet `preserveAuxiliaryIdentities` terug), op dezelfde eigenaren;
+- schrijft de writer de pset wel (de planner heeft er nu een waarde, of de pset heeft ook gevulde leden), dan komt
+  het lege lid er bytegelijk bij, op zijn plaats in de bronvolgorde; een lid dat de writer nu wel schrijft, wordt in
+  place bijgewerkt (pset houdt `#id` en GlobalId).
+Wist de planner later de waarde, dan valt de pset weg: dat leest gelijk (leeg = afwezig). Controle (c) slaat lege leden
+en psets met alleen lege leden over in de boom (`withValue`, `onlyEmptyValues` in `ownGroups.ts`); ze blijven wel lid van
+hun groep, zodat de andere toets (a′) een waarde die de planner invult als bijwerking ziet. De indeling verandert niet.
+Proef: `check-ifc-foreign-lege-eigen-waarden.ts` (24 vormen; openen, opslaan, heropenen met de vlag aan en uit; de
+routes naam → waarde → wissen in de opslagworker). Grens: een eigen bestand met zo'n waarde krijgt bij openen geen
+bewijs voor de bewezen route (`nativeRenameIndex` kent alleen de precieze writervorm); de eerste opslag gaat bewaakt,
+daarna zoals een eigen bestand.
+
 ### Koppelingen taak↔bouwdeel (#804 fase 2, `elementLinks`)
 
 `ifcSource.elementLinks` (ontwerp §4.6) is een afgeleide, alleen-lezen weergave per taak-id: `{ direction, target, found }[]`,

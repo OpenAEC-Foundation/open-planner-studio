@@ -107,7 +107,18 @@ const saved = await tryMerge(d, source);
 // E23/E24: dezelfde fixture met een andere getypeerde weigering is rood; groepen volgen de uitkomst.
 {
   const { matchesRefusal, tallyGroup, TALLY_GROUPS } = await import('./ifcMergeTellingKern');
-  const input = await openForeign(new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc', import.meta.url))));
+  const notesBytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc', import.meta.url)));
+  const notes = await openForeign(notesBytes);
+  const notesEdited = await storeEdit(cloneDomain(notes), state => {
+    state.setProject({ description: `${notes.project.description ?? ''} (herleestoets)` });
+  });
+  const notesSaved = await tryMerge(notesEdited, notes.ifcSource!);
+  assert(notesSaved.ok, 'de lege notitielijst schrijft na een echte bewerking');
+  const lines = (b: Uint8Array) => new TextDecoder().decode(b).split('\n');
+  const before = lines(notesBytes), after = lines(notesSaved.bytes), at = (all: string[], id: number) => all.find(l => l.startsWith(`#${id}=`));
+  for (const id of [9100, 9110, 9111, 9112]) assert.equal(at(after, id), at(before, id), `#${id} bytegelijk`);
+  assert.equal(after.filter(l => l.includes("'OPS_TaskNotes'")).length, 1, 'één OPS_TaskNotes');
+  const input = await openForeign(new Uint8Array(readFileSync(new URL('./fixtures/ifc-arity-oude-writer-merged.ifc', import.meta.url))));
   const untouched = await tryMerge(cloneDomain(input), input.ifcSource!);
   assert(untouched.ok, 'zonder bewerking gaan de gecontroleerde bronbytes terug');
   assert.deepEqual(untouched.bytes, input.ifcSource!.bytes);
@@ -115,10 +126,24 @@ const saved = await tryMerge(d, source);
     state.setProject({ description: `${input.project.description ?? ''} (herleestoets)` });
   });
   const result = await tryMerge(edited, input.ifcSource!);
-  assert(!result.ok, 'de bekende, gemaakte lege-notitiefixture weigert na een echte bewerking');
-  const expected = { reason: 'lege notitielijst, knownbug 1101', cases: [
-    'niet-gedragen | 9111 | IFCPROPERTYSET #9111 (OPS_TaskNotes), argument 4 | 4 |  |  | 4 | false',
-    'niet-gedragen | 9110 | IFCPROPERTYSINGLEVALUE #9110 (Notes) | -1 | ontbreekt |  |  | false',
+  assert(!result.ok, 'het door IfcOpenShell herschreven oude bestand weigert na een echte bewerking (knownbug 1108)');
+  const expected = { reason: 'werktijd zonder eenduidige tegenhanger, knownbug 1108', cases: [
+    'niet-gedragen | 358 | IFCWORKTIME #358, argument 3 | 3 |  |  | 3 | false',
+    'niet-gedragen | 284 | IFCWORKTIME #284, argument 3 | 3 |  |  | 3 | false',
+    'niet-gedragen | 205 | IFCRELASSIGNSTOCONTROL #205, argument 4 | 4 |  |  | 4 | false',
+    'niet-gedragen | 256 | IFCRELNESTS #256, argument 5 | 5 |  |  | 5 | false',
+    'niet-gedragen | 288 | IFCPROPERTYSET #288 (OPS_Calendar), argument 4 | 4 |  |  | 4 | false',
+    'niet-eenduidig | 291 | IFCWORKSCHEDULE #291 (Baseline plan), argument 12 | 12 |  |  | 11 | true',
+    'niet-eenduidig | 291 | IFCWORKSCHEDULE #291 (Baseline plan), argument 13 van de uitvoer (geen slot in de bron) | 13 |  | uitvoer | 13 | true',
+    'niet-eenduidig | 292 | IFCWORKSCHEDULE #292 (Herplanning), argument 12 | 12 |  |  | 11 | true',
+    'niet-eenduidig | 292 | IFCWORKSCHEDULE #292 (Herplanning), argument 13 van de uitvoer (geen slot in de bron) | 13 |  | uitvoer | 13 | true',
+    'niet-gedragen | 363 | IFCPROPERTYSET #363 (OPS_Calendar), argument 4 | 4 |  |  | 4 | false',
+    'niet-gedragen | 282 | IFCTIMEPERIOD #282 | -1 | ontbreekt |  |  | false',
+    'niet-gedragen | 283 | IFCRECURRENCEPATTERN #283 | -1 | ontbreekt |  |  | false',
+    'niet-gedragen | 287 | IFCPROPERTYSINGLEVALUE #287 (WorkingExceptionIds) | -1 | ontbreekt |  |  | false',
+    'niet-gedragen | 356 | IFCTIMEPERIOD #356 | -1 | ontbreekt |  |  | false',
+    'niet-gedragen | 357 | IFCRECURRENCEPATTERN #357 | -1 | ontbreekt |  |  | false',
+    'niet-gedragen | 362 | IFCPROPERTYSINGLEVALUE #362 (WorkingExceptionIds) | -1 | ontbreekt |  |  | false',
   ] };
   assert(matchesRefusal(result.error.cases, expected));
   assert(matchesRefusal([...result.error.cases].reverse(), expected), 'meldingvolgorde is geen ander geval');
@@ -130,7 +155,7 @@ const saved = await tryMerge(d, source);
   assert.equal(tallyGroup('weigert (planning-na-openen)'), TALLY_GROUPS[1], 'planning-na-openen komt in de weigeraarsgroep');
   assert.equal(tallyGroup('schrijft'), TALLY_GROUPS[0]);
   assert.equal(tallyGroup(undefined), TALLY_GROUPS[2]);
-  console.log('OK E23/E24: echte fixture, andere soort/velden/dubbele melding rood; groep volgt werkelijke uitkomst');
+  console.log('OK E23/E24: lege notitielijst schrijft bytegelijk; echte weigerfixture, andere soort/velden/dubbele melding rood; groep volgt werkelijke uitkomst');
 }
 
 // E20: beproef de zuivere getalbewaking zelf, ook waar de writer-canon al eerder zou weigeren.
