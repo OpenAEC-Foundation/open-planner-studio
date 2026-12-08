@@ -157,6 +157,8 @@ function filteredReadOf(store: Store, change: (result: ImportResult) => ImportRe
   }
 }
 
+const withTimeModel = (timeModel: string) => (result: ImportResult): ImportResult => ({ ...result, timeModel });
+
 const RealDate = Date;
 async function atFixedNow<T>(iso: string, work: () => Promise<T>): Promise<T> {
   const fixed = RealDate.parse(iso);
@@ -555,22 +557,41 @@ END-ISO-10303-21;
       && text(editedHandle.box.bytes).includes('0Losse0instellingen0000'),
     `${editedHandle.writes} keer, ${editedSaved.join(', ')}`);
 
-  const profiled = new TextEncoder().encode(text(loose).replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90003=IFCPROPERTYSINGLEVALUE('SchedulingProfile',$,IFCTEXT('{"baseId":"p6","id":"p6"}'),$);
+  const LOOSE_PROFILE = `#90003=IFCPROPERTYSINGLEVALUE('SchedulingProfile',$,IFCTEXT('{"baseId":"p6","id":"p6"}'),$);
 #90004=IFCPROPERTYSET('0Losse0rekenprofiel00000',$,'OPS_SchedulingProfile',$,(#90003));
-ENDSEC;
+`;
+  const looseProfiled = new TextEncoder().encode(text(loose).replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${LOOSE_PROFILE}ENDSEC;
 END-ISO-10303-21;
 `));
-  const filteredProfile = JSON.stringify((await readIfcBytesDetailed(profiled, {}, { createWorker: () => null })).result.project.schedulingProfile ?? null);
   const profileOf = (store: Store) => JSON.stringify(store.getState().project.schedulingProfile ?? null);
-  const { store: profileOpened } = await opened(profiled, 'los-rekenprofiel.ifc');
+  const looseWaiting = JSON.stringify((await readIfcBytesDetailed(looseProfiled, {}, { createWorker: () => null })).result.project.schedulingProfile ?? null);
+  const { store: looseOpened, handle: looseHandle } = await opened(looseProfiled, 'los-rekenprofiel-genegeerd.ifc');
+  const looseAtOpen = profileOf(looseOpened);
+  looseOpened.getState().setProject({ name: 'Naast een los profiel' });
+  await releaseScans();
+  await untilAllSourcesSettled(looseOpened.getState);
+  const looseSaved = await savedWithRecovery(looseOpened);
+  const looseOut = text(looseHandle.box.bytes).split('\n');
+  check('een losse OPS_SchedulingProfile aan geen enkel object: de eerste lezing leest haar niet, net als de gefilterde lezing, en Opslaan neemt haar ongewijzigd mee',
+    looseAtOpen === 'null' && looseWaiting === 'null' && profileOf(looseOpened) === 'null' && !looseOpened.getState().scheduleStale
+      && hasForeignContent(looseOpened.getState().ifcSource) && !notices(looseOpened).includes('notifications.ifcForeignRereadConflict')
+      && looseHandle.writes === 1 && LOOSE_PROFILE.trim().split('\n').every(line => looseOut.filter(out => out === line).length === 1),
+    `${looseAtOpen} → ${profileOf(looseOpened)}, wachtend ${looseWaiting}, ${looseHandle.writes} keer, ${looseSaved.join(', ')}`);
+
+  const P6: SchedulingProfile = { baseId: 'p6', id: 'p6', name: '', overrides: {} };
+  const withProfile = (result: ImportResult): ImportResult => ({ ...result, project: { ...result.project, schedulingProfile: P6 } });
+  const filteredProfile = JSON.stringify(P6);
+  const { store: profileOpened } = await opened(looseProfiled, 'los-rekenprofiel.ifc');
+  filteredReadOf(profileOpened, withProfile);
   const openedProfile = profileOf(profileOpened);
   await releaseScans();
   await untilAllSourcesSettled(profileOpened.getState);
-  check('een losse OPS_SchedulingProfile die de scan weglaat: de eerste lezing leest haar, na de scan staat het rekenprofiel van de gefilterde lezing',
+  check('een OPS_SchedulingProfile die de gefilterde lezing anders leest: de eerste lezing leest haar, na de scan staat het rekenprofiel van de gefilterde lezing',
     openedProfile !== filteredProfile && profileOf(profileOpened) === filteredProfile && hasForeignContent(profileOpened.getState().ifcSource),
     `${openedProfile} → ${profileOf(profileOpened)}, gefilterd ${filteredProfile}`);
 
-  const { store: renamedProject, handle: renamedHandle } = await opened(profiled, 'los-rekenprofiel-naam.ifc');
+  const { store: renamedProject, handle: renamedHandle } = await opened(looseProfiled, 'los-rekenprofiel-naam.ifc');
+  filteredReadOf(renamedProject, withProfile);
   renamedProject.getState().setProject({ name: 'Eigen naam naast het profiel' });
   await releaseScans();
   await untilAllSourcesSettled(renamedProject.getState);
@@ -582,10 +603,11 @@ END-ISO-10303-21;
   check('dezelfde file, vóór de scan de projectnaam bewerkt: de naam blijft, het rekenprofiel komt uit de gefilterde lezing, de berekening is verouderd, en Opslaan en heropenen houden beide',
     renamedAfter.project.name === 'Eigen naam naast het profiel' && profileOf(renamedProject) === filteredProfile && renamedAfter.scheduleStale
       && hasForeignContent(renamedAfter.ifcSource) && !notices(renamedProject).includes('notifications.ifcForeignRereadConflict')
-      && renamedHandle.writes === 1 && renamedReopened.getState().project.name === 'Eigen naam naast het profiel' && profileOf(renamedReopened) === filteredProfile,
+      && renamedHandle.writes === 1 && renamedReopened.getState().project.name === 'Eigen naam naast het profiel' && renamedReopened.getState().project.schedulingProfile?.id === P6.id,
     `${renamedAfter.project.name}, ${profileOf(renamedProject)}, verouderd ${renamedAfter.scheduleStale}, ${renamedHandle.writes} keer, ${renamedSaved.join(', ')}`);
 
-  const { store: clashing } = await opened(profiled, 'los-rekenprofiel-botsing.ifc');
+  const { store: clashing } = await opened(looseProfiled, 'los-rekenprofiel-botsing.ifc');
+  filteredReadOf(clashing, withProfile);
   const ownProfile: SchedulingProfile = { baseId: 'msproject', id: 'msproject', name: '', overrides: {} };
   clashing.getState().setProject({ schedulingProfile: ownProfile });
   await releaseScans();
@@ -641,8 +663,8 @@ END-ISO-10303-21;
     ...result, resources: result.resources.map(resource => ({ ...resource, maxUnits: resource.maxUnits + 11 })),
   });
   const capacities = (store: Store) => JSON.stringify(store.getState().resources.map(resource => resource.maxUnits));
-  const { store: shifted } = await opened(profiled, 'f5-rapport-voor-de-scan.ifc');
-  filteredReadOf(shifted, moreCapacity);
+  const { store: shifted } = await opened(looseProfiled, 'f5-rapport-voor-de-scan.ifc');
+  filteredReadOf(shifted, result => withProfile(moreCapacity(result)));
   const openedCapacities = capacities(shifted);
   lengthen(shifted);
   const beforeF5 = finishes(shifted);
@@ -652,8 +674,8 @@ END-ISO-10303-21;
   await untilAllSourcesSettled(shifted.getState);
   const offered = canUndoScheduleShift(shifted.getState());
   shifted.getState().undoScheduleShift();
-  const { store: shiftedControl } = await opened(profiled, 'f5-rapport-na-de-scan.ifc');
-  filteredReadOf(shiftedControl, moreCapacity);
+  const { store: shiftedControl } = await opened(looseProfiled, 'f5-rapport-na-de-scan.ifc');
+  filteredReadOf(shiftedControl, result => withProfile(moreCapacity(result)));
   await releaseScans();
   await untilAllSourcesSettled(shiftedControl.getState);
   lengthen(shiftedControl);
@@ -743,13 +765,14 @@ END-ISO-10303-21;
     !!inCycle && cycleOf(renamedCycle).includes(`${inCycle} (gefilterd)`) && shownPath === solvedPath,
     `melding ${shownPath}; berekening ${solvedPath}`);
 
-  const stamped = new TextEncoder().encode(text(PLAIN).replace('#556,#557,#558', '#558')
-    .replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `#90010=IFCGROUP('0Losse0groep0000000000',#6,'Groep',$,$);
+  const GROUP_SETTINGS = `#90010=IFCGROUP('0Losse0groep0000000000',#6,'Groep',$,$);
 #90011=IFCPROPERTYSINGLEVALUE('CreatedAt',$,IFCTEXT('2001-01-01T00:00:00.000Z'),$);
 #90012=IFCPROPERTYSINGLEVALUE('ModifiedAt',$,IFCTEXT('2001-01-02T00:00:00.000Z'),$);
 #90013=IFCPROPERTYSET('0Losse0groepinstelling',#6,'OPS_ProjectSettings',$,(#90011,#90012));
 #90014=IFCRELDEFINESBYPROPERTIES('0Losse0groeprelatie000',#6,$,$,(#90010),#90013);
-ENDSEC;
+`;
+  const stamped = new TextEncoder().encode(text(PLAIN).replace('#556,#557,#558', '#558')
+    .replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${GROUP_SETTINGS}ENDSEC;
 END-ISO-10303-21;
 `));
   const stampsAfterSave = (settledFirst: boolean) => atFixedNow('2026-12-07T08:00:00.000Z', async () => {
@@ -768,17 +791,23 @@ END-ISO-10303-21;
     const { store: reopened } = await opened(handle.box.bytes!, `tijdstempel-uit-groep-terug${settledFirst ? '-na-de-scan' : ''}.ifc`);
     await releaseScans();
     await untilAllSourcesSettled(reopened.getState);
+    const out = text(handle.box.bytes).split('\n');
     return {
       openedStamps, writes: handle.writes, saved: saved.join(', '), conflict: notices(store).includes('notifications.ifcForeignRereadConflict'),
       source: hasForeignContent(store.getState().ifcSource),
+      group: GROUP_SETTINGS.trim().split('\n').every(line => out.filter(written => written === line).length === 1),
+      written: [['CreatedAt', store.getState().project.createdAt], ['ModifiedAt', store.getState().project.modifiedAt]]
+        .map(([name, value]) => out.filter(line => line.includes(`IFCPROPERTYSINGLEVALUE('${name}',$,IFCTEXT('${value}')`)).length).join(' '),
       stamps: `${reopened.getState().project.createdAt} ${reopened.getState().project.modifiedAt}`, name: reopened.getState().project.name,
     };
   });
   const stampDuring = await stampsAfterSave(false);
   const stampAfter = await stampsAfterSave(true);
   const stampWaiting = await atFixedNow('2026-12-07T08:00:00.000Z', async () => (await readIfcBytesDetailed(stamped, {}, { createWorker: () => null })).result.project.createdAt);
-  check('CreatedAt en ModifiedAt alleen in een OPS_ProjectSettings aan een losse groep, de projectnaam bewerkt vóór de scan: geen botsing, met bron, en Opslaan en heropenen geven dezelfde tijden als na de scan, niet die uit de groep',
-    stampDuring.openedStamps.includes('2001') && !stampDuring.conflict && stampDuring.source && stampDuring.writes === 1
+  check('CreatedAt en ModifiedAt alleen in een OPS_ProjectSettings aan een losse groep, de projectnaam bewerkt vóór de scan: de eerste lezing leest de groep niet, geen botsing, met bron, Opslaan schrijft de tijden van de planner bij het project en de groep ongewijzigd, en heropenen geeft dezelfde tijden als na de scan',
+    stampDuring.openedStamps === `${stampWaiting} ${stampWaiting}` && stampAfter.openedStamps === stampDuring.openedStamps
+      && stampDuring.group && stampAfter.group && stampDuring.written === '1 1' && stampAfter.written === '1 1'
+      && !stampDuring.conflict && stampDuring.source && stampDuring.writes === 1
       && stampDuring.stamps === stampAfter.stamps && stampDuring.stamps.startsWith(`${stampWaiting} `) && stampDuring.name === 'Hernoemd naast de groep'
       && stampAfter.writes === 1,
     `vóór de scan ${JSON.stringify(stampDuring)}; na de scan ${JSON.stringify(stampAfter)}; wachtende lezing ${stampWaiting}`);
@@ -1006,14 +1035,22 @@ END-ISO-10303-21;
   }
 
   {
-    const shadowed = new TextEncoder().encode(text(COUNCIL).replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'")
-      .replace('DATA;\n', `DATA;
-#90001=IFCPROPERTYSINGLEVALUE('TimeModel',$,IFCLABEL('MINUTES-0'),$);
+    const shadowed = new TextEncoder().encode(text(legacy).replace('DATA;\n', `DATA;
+#90001=IFCPROPERTYSINGLEVALUE('TimeModel',$,IFCLABEL('MINUTES-1'),$);
 #90002=IFCPROPERTYSET('0Losse0tijdmodel00000000',#6,'OPS_Project',$,(#90001));
 `));
     const [layout] = builtinLayouts(key => key);
+    const looseIgnored = await opened(shadowed, 'schaduw-los-genegeerd.ifc');
+    const ignoredAtOpen = notices(looseIgnored.store).includes('notifications.minuteModelConverted');
+    await releaseScans();
+    await untilAllSourcesSettled(looseIgnored.store.getState);
+    check('een losse OPS_Project-pset met MINUTES-1 naast de eigen MINUTES-0: beide lezingen lezen het eigen tijdmodel, de omzetting komt bij openen en het herlezen meldt haar niet nog eens',
+      ignoredAtOpen && notices(looseIgnored.store).filter(key => key === 'notifications.minuteModelConverted').length === 1
+        && hasForeignContent(looseIgnored.store.getState().ifcSource) && !notices(looseIgnored.store).includes('notifications.ifcForeignRereadConflict'),
+      notices(looseIgnored.store).join(', '));
     for (const edited of [false, true]) {
       const { store, handle } = await opened(shadowed, `schaduw-ongedaan${edited ? '-bewerkt' : ''}.ifc`);
+      filteredReadOf(store, withTimeModel('MINUTES-1'));
       const offered = notices(store).includes('notifications.minuteModelConverted') && store.getState().historyEvents.length > 0;
       if (edited) {
         store.getState().applyLayout(layout);
@@ -1027,6 +1064,7 @@ END-ISO-10303-21;
       const redone = store.getState().view.group.length > 0;
       const saved = await savedWithRecovery(store);
       const { store: control, handle: controlHandle } = await opened(shadowed, `schaduw-ongedaan${edited ? '-bewerkt' : ''}-na-de-scan.ifc`);
+      filteredReadOf(control, withTimeModel('MINUTES-1'));
       await releaseScans();
       await untilAllSourcesSettled(control.getState);
       const controlDates = stakeholder(control);
@@ -1036,7 +1074,7 @@ END-ISO-10303-21;
         control.getState().redo();
       }
       const controlSaved = await savedWithRecovery(control);
-      check(`losse OPS_Project-pset met MINUTES-0 vóór de eigen MINUTES-1, de omzetting van het openen ongedaan vóór de scan${edited ? ' na een ongedane layout' : ''}: na de scan staat het document zoals de gefilterde lezing het leest${edited ? ', Opnieuw zet de layout terug' : ''} en Opslaan schrijft hetzelfde als na de scan`,
+      check(`eigen MINUTES-0 die de gefilterde lezing als MINUTES-1 leest, de omzetting van het openen ongedaan vóór de scan${edited ? ' na een ongedane layout' : ''}: na de scan staat het document zoals de gefilterde lezing het leest${edited ? ', Opnieuw zet de layout terug' : ''} en Opslaan schrijft hetzelfde als na de scan`,
         offered && settledDates === controlDates && redone === edited && (control.getState().view.group.length > 0) === edited
           && hasForeignContent(store.getState().ifcSource) && store.getState().foreignSourceMark?.sourceMissing !== true
           && !notices(store).includes('notifications.ifcForeignRereadConflict')
@@ -1077,14 +1115,20 @@ END-ISO-10303-21;
   }
 
   {
-    const layered = new TextEncoder().encode(text(legacy).replace('DATA;\n', `DATA;
-#90001=IFCPROPERTYSINGLEVALUE('TimeModel',$,IFCLABEL('MINUTES-1'),$);
+    const layered = new TextEncoder().encode(text(COUNCIL).replace("'2027-03-11T07:00:00','2027-03-17T16:00:00'", "'2027-03-12T07:00:00','2027-03-18T16:00:00'")
+      .replace('DATA;\n', `DATA;
+#90001=IFCPROPERTYSINGLEVALUE('TimeModel',$,IFCLABEL('MINUTES-0'),$);
 #90002=IFCPROPERTYSET('0Losse0tijdmodel00000000',#6,'OPS_Project',$,(#90001));
 `));
+    const openedLayered = async (name: string) => {
+      const route = await opened(layered, name);
+      filteredReadOf(route.store, withTimeModel('MINUTES-0'));
+      return route;
+    };
     const [resourceDiagram] = builtinLayouts(key => key);
     const grouped = (store: Store) => store.getState().view.group.length > 0;
     for (const asleep of [false, true]) {
-      const { store } = await opened(layered, `tijdmodel-los-${asleep ? 'slaap' : 'actief'}.ifc`);
+      const { store } = await openedLayered(`tijdmodel-los-${asleep ? 'slaap' : 'actief'}.ifc`);
       const id = store.getState().activeDocumentId;
       const openedDates = stakeholder(store);
       const atOpen = store.getState().historyEvents.filter(event => event.deltas.some(delta => delta.kind === 'document-data')).length;
@@ -1112,7 +1156,7 @@ END-ISO-10303-21;
       const secondUndo = stakeholder(store);
       store.getState().redo();
       store.getState().redo();
-      check(`losse OPS_Project-pset met MINUTES-1 vóór de eigen (${asleep ? 'slapend' : 'actief'}): de omzetting van de gefilterde lezing staat op de plek van het openen, de eerste Ctrl+Z neemt de layout terug, de tweede de omzetting`,
+      check(`eigen MINUTES-1 die de gefilterde lezing als MINUTES-0 leest (${asleep ? 'slapend' : 'actief'}): de omzetting van de gefilterde lezing staat op de plek van het openen, de eerste Ctrl+Z neemt de layout terug, de tweede de omzetting`,
         atOpen === 0 && openedDates === settled && settled.includes('2027-03-11') && !firstUndo.grouped && firstUndo.dates === settled
           && secondUndo.includes('2027-03-12') && grouped(store) && stakeholder(store) === settled && hasForeignContent(store.getState().ifcSource),
         `open ${openedDates}; na de scan ${settled}; eerste undo ${JSON.stringify(firstUndo)}; tweede ${secondUndo}; ${store.getState().historyEvents.map(event => `${event.sequence}:${event.state}:${event.label}`).join(' ')}`);
@@ -1127,18 +1171,18 @@ END-ISO-10303-21;
     const alternate = (store: Store) => {
       for (let turn = 0; turn < 100; turn++) store.getState().applyLayout(turn % 2 === 0 ? first : second);
     };
-    const { store: busy } = await opened(layered, 'tijdmodel-los-honderd-layouts.ifc');
+    const { store: busy } = await openedLayered('tijdmodel-los-honderd-layouts.ifc');
     alternate(busy);
     await releaseScans();
     await untilAllSourcesSettled(busy.getState);
-    const { store: busyControl } = await opened(layered, 'tijdmodel-los-honderd-layouts-na-de-scan.ifc');
+    const { store: busyControl } = await openedLayered('tijdmodel-los-honderd-layouts-na-de-scan.ifc');
     await releaseScans();
     await untilAllSourcesSettled(busyControl.getState);
     alternate(busyControl);
     check('honderd layoutwissels vóór de scan: na de scan houdt de geschiedenis zich aan dezelfde grens als na dezelfde wissels na de scan',
       documentEvents(busy).length <= 100 && JSON.stringify(documentEvents(busy)) === JSON.stringify(documentEvents(busyControl)),
       `${documentEvents(busy).length} stappen tegen ${documentEvents(busyControl).length}`);
-    const { store } = await opened(layered, 'tijdmodel-los-layout-terug.ifc');
+    const { store } = await openedLayered('tijdmodel-los-layout-terug.ifc');
     store.getState().applyLayout(resourceDiagram);
     store.getState().undo();
     await releaseScans();
