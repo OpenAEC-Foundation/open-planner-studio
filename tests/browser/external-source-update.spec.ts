@@ -413,7 +413,8 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await expect(refreshError).toHaveCount(0);
   expect(await peerAnchors()).toEqual([freshAnchor, '2027-01-04T07:00']);
   await linkMenuButton.click();
-  await expect(status).toContainText('2 sources not read.');
+  await expect(status.getByText('Last ribbon refresh: 0 anchor(s) refreshed, 0 outdated', { exact: true })).toBeVisible();
+  await expect(status.getByText('2 sources not read.', { exact: true })).toBeVisible();
   await expect(chooseFromRibbon).toBeVisible();
   await page.keyboard.press('Escape');
   const viewport = page.viewportSize()!;
@@ -422,6 +423,21 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   const deleteBeforeResize = (await deleteRelation.boundingBox())!;
   const shortHeight = Math.floor(deleteBeforeResize.y + deleteBeforeResize.height / 2);
   await page.setViewportSize({ width: viewport.width, height: shortHeight });
+  await expect(deleteRelation).toBeInViewport({ ratio: 1 });
+  const menuBounds = (await page.locator('.task-grid-relation-context').boundingBox())!;
+  const deleteBounds = (await deleteRelation.boundingBox())!;
+  const deleteBottomFromMenuTop = deleteBounds.y + deleteBounds.height - menuBounds.y;
+  await page.keyboard.press('Escape');
+  await expect(deleteRelation).toHaveCount(0);
+  const target = await relation.evaluate(chip => {
+    const rect = chip.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    return { x, y, hitsChip: chip.contains(document.elementFromPoint(x, y)) };
+  });
+  expect(target.hitsChip).toBe(true);
+  expect(target.y + deleteBottomFromMenuTop).toBeGreaterThan(shortHeight);
+  await page.mouse.click(target.x, target.y, { button: 'right' });
   await expect(deleteRelation).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
   await page.setViewportSize(viewport);

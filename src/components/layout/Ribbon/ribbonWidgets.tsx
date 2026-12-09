@@ -435,7 +435,6 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
     : [
         tTask('externalLinks.refreshedToast', { refreshed: lastResult.refreshed, missing: lastResult.missing }),
         ...(unmatched > 0 ? [tTask('externalLinks.chosenUnmatched', { count: unmatched })] : []),
-        ...(unreadCount > 0 ? [tTask('externalLinks.unreadSources', { count: unreadCount })] : []),
       ].join(' '));
   const canChooseSources = unreadProjectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
@@ -538,7 +537,12 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
           <span>{item.label}</span>
         </button>
       ))}
-      {refreshStatus && <div className="ribbon-relation-menu-status" role="status">{refreshStatus}</div>}
+      {refreshStatus && (
+        <div className="ribbon-relation-menu-status" role="status">
+          <div>{tTask('externalLinks.lastRibbonRefresh', { summary: refreshStatus })}</div>
+          {unreadCount > 0 && <div>{tTask('externalLinks.unreadSources', { count: unreadCount })}</div>}
+        </div>
+      )}
       {refreshStatus && canChooseSources && (
         <button
           type="button"
