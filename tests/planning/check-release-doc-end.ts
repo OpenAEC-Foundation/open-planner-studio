@@ -4,7 +4,24 @@ import { REPAIR_SKILL, staleReleaseDocLine } from '../../scripts/lib/release-doc
 
 const release = '.claude/skills/release/referentie.md';
 const repair = readFileSync(REPAIR_SKILL, 'utf8');
-const repairLines = repair.split(/\r?\n/);
+function rewrapParagraph(lines: string[], prefix: string, before: string, after: string): string[] {
+  const start = lines.findIndex(line => line.startsWith(prefix));
+  const end = lines.findIndex((line, i) => i > start && !line.trim());
+  if (start < 0 || end < 0) throw new Error('Bestaande reparatieparagraaf ontbreekt');
+  const paragraph = lines.slice(start, end).join(' ');
+  const boundary = before + ' ' + after;
+  if (!paragraph.includes(boundary)) throw new Error('Bestaande tekst voor de regelomslagtest ontbreekt');
+  const wrapped = paragraph.replace(boundary, before + '\n' + after).split('\n');
+  return [...lines.slice(0, start), ...wrapped, ...lines.slice(end)];
+}
+
+const timingPrefix = '**Tijd.**';
+const blockagePrefix = 'Kom je er niet uit';
+const timingEnd = 'door tot uiterlijk';
+const repairLines = rewrapParagraph(
+  rewrapParagraph(repair.split(/\r?\n/), timingPrefix, 'Lukt dat niet, ga dan', timingEnd),
+  blockagePrefix, 'stand bij het', 'stoppen om 14:00',
+);
 function withReleaseSubject(before: string, subject: string): [string, string, number] {
   const index = repairLines.indexOf(before);
   if (index < 0 || !repairLines[index + 1]?.includes('14:00')) {
@@ -37,9 +54,8 @@ function withRepairPassageClaim(startText: string, placement: 'before' | 'after'
   return [REPAIR_SKILL, lines.join(eol), trigger + (before ? 2 : 1)];
 }
 
-const wrappedTiming = repair.replace('Lukt dat niet, ga dan\ndoor tot uiterlijk', 'Lukt dat niet,\nga dan door tot uiterlijk');
-const wrappedBlockage = repair.replace('stand bij het\nstoppen om 14:00', 'stand\nbij het stoppen om 14:00');
-if (wrappedTiming === repair || wrappedBlockage === repair) throw new Error('Bestaande tekst voor de regelomslagtest ontbreekt');
+const wrappedTiming = rewrapParagraph(repairLines, timingPrefix, 'Lukt dat niet,', 'ga dan ' + timingEnd).join('\n');
+const wrappedBlockage = rewrapParagraph(repairLines, blockagePrefix, 'stand', 'bij het stoppen om 14:00').join('\n');
 const wrappedTimingWithClaim = wrappedTiming.replace(
   'en zondag blijven gelden.\n\n', 'en zondag blijven gelden.\nDe maandagrelease stopt dan ook, ook als het werk nog loopt.\n\n',
 );
