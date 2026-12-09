@@ -17,6 +17,7 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -101,7 +102,7 @@ async function main(): Promise<void> {
     ['Fundering', 'Deelproject installaties', 'Oplevering (extern)', 'Reserve']);
   eq('1b verslag', result.msProjectReport, {
     format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 3, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
-    subprojects: 1, externalTasks: 1, manualTasks: 1, levelingDelays: 1, inactiveTasks: 1,
+    subprojects: 1, externalTasks: 1, manualTasks: 1, manualScheduleTexts: 0, levelingDelays: 1, inactiveTasks: 1,
   });
   // Wat de lezer wél overneemt, telt niet: de taakaantekening, baseline 0 en het standaardtarief.
   eq('1c taakaantekening overgenomen', result.tasks[0]?.description, 'Taakaantekening komt mee');
@@ -315,9 +316,10 @@ async function main(): Promise<void> {
       eq(`5 ${loc}: ${key}`, typeof json.notifications[key], 'string');
     }
   }
+  checkVoltooid();
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mspdi-open-notice: ${f}`);
     process.exitCode = 1;

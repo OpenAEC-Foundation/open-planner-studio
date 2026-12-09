@@ -26,6 +26,7 @@ import './domStub';
 import {
   generateBenchmarkProject, BENCHMARK_SIZES, BENCHMARK_RESOURCE_COUNTS, DEFAULT_RESOURCE_COUNT,
 } from '@/services/benchmark/generateProject';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -142,3 +143,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

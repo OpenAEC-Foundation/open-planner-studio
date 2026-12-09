@@ -1,6 +1,6 @@
 ---
 name: nachtvertalingen
-description: Gebruik alleen wanneer de geplande nachttaak (maandag tot en met zaterdag 01:00 op aia09-mp50) deze skill start, of bij een expliciete /nachtvertalingen. Vertaalt de UI-teksten die af zijn in de 26 andere talen, in een eigen PR die zichzelf merget na groene CI. Nooit vanzelf na een commit, merge of release, en niet voor docs.
+description: Gebruik alleen wanneer de geplande nachttaak (maandag tot en met zaterdag 01:00 op aia09-mp50) deze skill start, of bij een expliciete /nachtvertalingen. Vertaalt de UI-teksten die af zijn in de 26 andere talen, in een eigen PR die de nachttaak merget na groene CI en automatische review. Nooit vanzelf na een commit, merge of release, en niet voor docs.
 ---
 
 # Nachtvertalingen — de UI-teksten die af zijn, elke nacht
@@ -16,7 +16,7 @@ definitief zijn". De nacht vertaalt dus alleen wat af is; de release vertaalt de
 `npm run translate -- settled` uit; doe het nooit met de hand.
 
 **Kernregels:** vertaal nooit zelf en pas geen locale met de hand aan. Alles gaat door de straat:
-pakket → Haiku-stations → poort → `apply`. Geen Sol-review op de nachtelijke PR (besluit 2026-11-16).
+pakket → Haiku-stations → poort → `apply`. De nachtelijke PR volgt na CI de vereiste automatische review.
 Node alleen volgens besluit 9, de lijst *Node-uitzondering voor de nachttaak* in
 [referentie.md](../release/referentie.md#node-uitzondering-voor-de-nachttaak).
 
@@ -95,18 +95,61 @@ Niets gestaged: klaar zonder PR. Commit met het ingestelde noreply-adres:
 
 ### 7. PR en merge
 ```bash
-git push -u origin "vertalingen/$(date +%F):vertalingen/$(date +%F)"
-gh pr create --base main --title "UI-vertalingen $(date +%F)" --body-file <tekst>
+BRANCH="vertalingen/$(date +%F)"
+git push -u origin "$BRANCH:$BRANCH"
+HEAD=$(git rev-parse HEAD)
+PR=$(gh pr create --draft --base main --head "$BRANCH" --label zelf-mergen --title "UI-vertalingen $(date +%F)" --body-file "$PR_TEKST")
+NR=${PR##*/}
 ```
-PR-tekst: per taal het aantal vertaalde teksten en bevindingen van de nalezer, de rode/open pakketten
-met de foutregel, en uit `settled` hoeveel teksten te nieuw of van een flag waren. Vermeld dat een
-AI-assistent de PR maakte.
+Zet `PR_TEKST` op het pad van de PR-tekst vóór het aanmaken. Beschrijf per taal het aantal vertaalde teksten
+en bevindingen van de nalezer, de rode/open pakketten met de foutregel, en uit `settled` hoeveel teksten
+te nieuw of van een flag waren. Vermeld dat een AI-assistent de PR maakte.
 
-Wacht in de voorgrond tot de CI op de head klaar is (`gh pr checks <nr> --watch`).
-- Groen: `git fetch origin`. Is `origin/main` nog `$NIEUW`, dan
-  `gh pr merge <nr> --merge --admin --match-head-commit "$(git rev-parse HEAD)"`.
-  Is main verder: sluit de PR met de reden "main is verder; de volgende nacht doet het opnieuw".
-- Rood: geen herstel; sluit de PR met de rode check in de reden.
+Bewaar `$PR` en `$NR` direct na aanmaak, vóór een volgende GitHub-opvraag. Geeft aanmaak een fout of geen URL,
+zoek dan op de eigen branch met `gh pr list --state open --head "$BRANCH" --json number,headRefOid,url`.
+Vind je de PR met `$HEAD`, bewaar zijn nummer en gebruik de afsluitroute hieronder. Maak bij onzekere aanmaak geen tweede PR.
+
+**Afsluitroute:** sluit de PR met `gh pr close "$NR" --comment "$REDEN"` en bevestig met
+`gh pr view "$NR" --json state --jq .state` dat hij `CLOSED` is. Is hij al `MERGED`, rapporteer de merge.
+Is sluiten of bevestigen mislukt, meld direct het PR-nummer en de fout aan wrakko. Rapporteer pas een gesloten PR na bevestiging.
+
+Controleer met `gh pr view "$NR" --json state,isDraft,labels,headRefOid` dat dit de open concept-PR is met het label `zelf-mergen`
+en head `$HEAD`. Zet hem dan op klaar (`gh pr ready "$NR"`). Bij een opvraagfout, verkeerde head, ontbrekend label
+of mislukte overgang naar klaar gebruik je de afsluitroute. Het label laat de merge aan deze taak.
+
+Gebruik één wachttijd van maximaal drie uur voor het verschijnen én voltooien van de PR-run van `ci.yml`.
+Peil in de voorgrond om de twee minuten met:
+
+```bash
+gh api "repos/OpenAEC-Foundation/open-planner-studio/actions/workflows/ci.yml/runs?head_sha=$HEAD&branch=$BRANCH&event=pull_request&per_page=100"
+```
+
+Controleer per gevonden run op die head of de eindjob `test` draait in `gh api
+"repos/OpenAEC-Foundation/open-planner-studio/actions/runs/<run-id>/jobs?filter=latest&per_page=100"`.
+Sla de labelrun met eindjob `label zonder controles` over. Zolang de echte run of de eindjob ontbreekt, is CI in
+afwachting. Gebruik de nieuwste run met eindjob `test` en wacht binnen dezelfde termijn op `status: completed`.
+Zowel de run als `test` moet `conclusion: success` hebben. Controleer de huidige PR-head
+met `gh pr view "$NR" --json headRefOid` bij het peilen en nog eens na groene CI. Gebruik de afsluitroute bij rode CI,
+een opvraagfout, gewijzigde PR-head of verstreken termijn. Lees bij groene CI de commitstatus voor de opgeslagen SHA:
+
+```bash
+gh api "repos/OpenAEC-Foundation/open-planner-studio/commits/$HEAD/status" \
+  --jq '[.statuses[] | select(.context == "review") | .state][0] // "missing"'
+```
+
+Herhaal bij `missing`, `pending` of `error` om de twee minuten, maximaal drie uur. Bij `error` krijgt de reviewer
+tijd voor zijn herpoging. Ga alleen bij `success` door. Gebruik de afsluitroute bij `failure`, een opvraagfout,
+een verlopen wachttijd of een gewijzigde PR-head. Controleer bij succesvolle review vlak vóór de merge opnieuw de basis:
+
+```bash
+git fetch origin &&
+  test "$(git rev-parse origin/main)" = "$NIEUW" &&
+  gh pr merge "$NR" --merge --match-head-commit "$HEAD"
+```
+
+Is main verder, gebruik de afsluitroute met de reden "main is verder; de volgende nacht doet het opnieuw".
+Controleer na de mergepoging met `gh pr view "$NR" --json state` of de PR `MERGED` is. Gebruik de
+afsluitroute voor een nog open PR, met de foutreden, zodat de release er niet op blijft wachten.
 
 ### 8. Eind
 `git worktree remove "$W"` (na de merge of het sluiten), `rm -f "$M"`. Mislukte of vervallen de vorige

@@ -151,7 +151,7 @@
     "groupByType": "Grupare pe tip de resursă",
     "showAssignmentColumns": "Afișare unități de atribuire/zi și curbă",
     "columnsDropped": "Coloanele Unit./zi și Curbă au fost omise: tabelul lăsa prea puțin spațiu pentru axa timpului. Mai mult spațiu oferă hârtie mai mare sau orizontală, o dimensiune de text mai mică sau un tabel mai îngust.",
-    "emptyPeriod": "Nicio activitate în perioada raportului — alegeți altă perioadă sau Întregul proiect.",
+    "emptyPeriod": "Nicio activitate în perioada proprie — alegeți alte date sau dezactivați Perioadă proprie.",
     "outsidePeriod": "În afara perioadei:",
     "empty": "Nicio atribuire de resurse — atribuiți mai întâi resurse activităților.",
     "resources": "Resurse:",
@@ -198,7 +198,16 @@
       "includeCompleted": "Include activitățile finalizate",
       "wbsLevel": "Nivel:",
       "wbsLevelAll": "WBS complet",
-      "includeActivities": "Afișează activitățile"
+      "includeActivities": "Afișează activitățile",
+      "taskSource": "Activități:",
+      "taskSourceAll": "Toate activitățile",
+      "taskSourceView": "Ca vizualizarea",
+      "taskSourceViewText": "Cu filtrul diagramei Gantt curente.",
+      "taskSourceLayout": "Aspect: {{name}}",
+      "taskSourceLayoutUnresolved": "Aspect (încă necitit)",
+      "weighting": "Ponderare:",
+      "weighting_workDays": "Zile lucrătoare",
+      "weighting_cost": "Costuri"
     },
     "periodPresets": {
       "nextWeek": "Săptămâna următoare",
@@ -397,9 +406,13 @@
     },
     "progressCurve": {
       "title": "Curba de progres",
+      "costSubtitle": "Ponderat după costuri",
       "kpiComplete": "Finalizat",
       "kpiPlanned_baseline": "planificat {{value}}",
       "kpiPlanned_current": "planificat {{value}} (planificarea curentă)",
+      "kpiEarnedCost": "Costuri câștigate (estimare)",
+      "kpiCostDetail": "planificat {{planned}}",
+      "totalCost": "Costuri totale",
       "kpiLate": "Întârziate",
       "kpiLateCritical": "din care critice: {{value}}",
       "kpiNegativeFloat": "Marjă negativă",
@@ -415,15 +428,38 @@
       "noMilestone": "niciun jalon deschis",
       "chartLabel": "Curbă S a progresului cumulat",
       "seriesPlanned": "Planificat (referință)",
+      "seriesPlannedEstimate": "Planificat (referință, estimare)",
       "seriesActual": "Real",
+      "seriesActualEstimate": "Real (estimare)",
       "seriesEarly": "Date timpurii",
       "band": "Bandă țintă: date timpurii până la date târzii",
+      "bandCredits": "Bandă țintă: costuri la datele cele mai devreme și la datele târzii",
       "actualFootnote": "Curba reală este o estimare: pe activitate, liniar de la începutul efectiv până la procentul de finalizare curent.",
+      "costActualFootnote": "Real este o estimare din procentul de finalizare introdus: pe activitate, partea din costuri la acea finalizare, distribuită în timp cum este înregistrat lucrul, de la începutul efectiv până la data raportului de stare sau la sfârșitul efectiv.",
+      "costFootnote": "100% = costurile totale curente ({{total}}).",
+      "costBaselineSavedFootnote": "Planificat urmează distribuția costurilor salvată odată cu referința; modificările ulterioare ale planificării nu schimbă această linie.",
+      "costBaselineEstimateFootnote": "Planificat este o estimare: această referință nu păstrează o distribuție a costurilor (o referință mai veche sau importată). Pe activitate, costurile curente sunt repartizate uniform pe timpul de lucru dintre începutul și sfârșitul salvate. Salvați din nou referința pentru o linie exactă.",
+      "creditBandFootnote": "Acest proiect are sume de credit. Banda țintă arată atunci două scenarii de costuri: toate activitățile la datele cele mai devreme și toate activitățile la datele târzii. O planificare fără întârziere poate cădea în afara ei, de exemplu când un credit cade devreme și lucrul cade târziu. Real sub bandă nu înseamnă neapărat întârziere.",
       "emptyChart": "Nu există activități cu durată: nu se poate desena o curbă.",
+      "noCostChart": "Acest proiect nu are costuri: nu se poate desena o curbă a costurilor.",
+      "costNotPositiveChart": "Costurile se adună la zero sau mai puțin: nu se poate desena o curbă a costurilor.",
+      "costNearZeroChart": "Costurile se adună la aproape zero: prea aproape de zero pentru a desena o curbă a costurilor.",
       "noBaselineNote": "Nu există referință activă: nu există curbă planificată. Valorile planificate provin din planificarea curentă.",
       "noProgressNote": "Nu a fost introdus încă niciun progres: curba reală este la 0%.",
+      "noCostNote": "Acest proiect nu are costuri. Acordați resurselor un tarif standard pe oră sau atribuiți o resursă de cost cu o sumă, ori alegeți la Ponderare: Zile lucrătoare.",
+      "costNotPositiveNote": "Costurile acestui proiect se adună la {{total}}: tarifele standard negative (sumele de credit) anulează complet costurile pozitive sau sunt mai mari decât ele. Nu există atunci un 100% utilizabil și deci nicio curbă a costurilor. Alegeți la Ponderare: Zile lucrătoare sau verificați tarifele standard negative.",
+      "costNearZeroNote": "Costurile acestui proiect se adună la {{total}}: tarifele negative (sumele de credit) anulează aproape complet costurile pozitive. Acest total este prea aproape de zero pentru a desena o curbă a costurilor. Alegeți la Ponderare: Zile lucrătoare sau verificați tarifele negative.",
+      "noCostKpi": "fără costuri",
+      "costNotPositiveKpi": "costuri zero sau negative",
+      "costNearZeroKpi": "costuri prea aproape de zero",
       "riskHeading": "Activități cu risc: întârziate sau cu marjă negativă",
       "riskEmpty": "Nu există activități întârziate și nicio marjă negativă."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} din {{total}} activități, filtrate ca vizualizarea.",
+      "noteLayout": "{{shown}} din {{total}} activități, filtrate cu aspectul ‘{{name}}’.",
+      "held_loading": "Aspectul acestui raport este încă citit. Raportul și PDF-ul urmează imediat ce filtrul este cunoscut.",
+      "held_unreadable": "Aspectele nu au putut fi citite, deci filtrul acestui raport este necunoscut. Alegeți „Toate activitățile” sau altă sursă la „Activități”, ori deschideți raportul mai târziu."
     }
   },
   "reportFontFamily": {
@@ -470,7 +506,6 @@
     "pages_few": "{{count}} pagini",
     "pages_other": "{{count}} de pagini",
     "mm": "{{value}} mm",
-    "reportingPeriod": "Perioada raportului",
     "tasks": {
       "title": "Ce activități",
       "all": "Toate activitățile",
@@ -549,7 +584,7 @@
       "onBars": "Pe bare",
       "names": "Numele activităților la bare",
       "dates": "Datele la bare",
-      "datesSub": "Data de început în stânga, data de sfârșit în dreapta barei",
+      "datesSub": "O etichetă pentru fiecare bară: nume | început până la sfârșit, în bară dacă încape, altfel după ea",
       "completion": "Progresul în bară",
       "completionSub": "Partea finalizată apare în bară, în culoare închisă",
       "criticalSub": "Liniile de dependență critice apar în roșu, iar drumul critic în legendă. Culoarea barelor o alegeți la „Culori bare”.",
@@ -671,6 +706,13 @@
       "chart": "Bare și cronologie",
       "footer": "Legendă și subsol",
       "page": "Pagină"
+    },
+    "period": {
+      "hint": "În raport apar doar activitățile din această perioadă. Cronologia acoperă exact perioada; o bară care depășește perioada este tăiată la margine.",
+      "outside_one": "{{count}} activitate este în afara perioadei și nu apare în raport.",
+      "outside_few": "{{count}} activități sunt în afara perioadei și nu apar în raport.",
+      "outside_other": "{{count}} de activități sunt în afara perioadei și nu apar în raport.",
+      "own": "Perioadă proprie"
     }
   },
   "customFont": {
@@ -696,6 +738,23 @@
       "postscriptOutlines": "contururi PostScript (.otf); exportul PDF nu le poate include încă",
       "noRegular": "doar cursiv, fără stil normal",
       "unreadable": "nu este un fișier de font valid"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "SUA (ANSI)",
+      "arch": "SUA arhitectural (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

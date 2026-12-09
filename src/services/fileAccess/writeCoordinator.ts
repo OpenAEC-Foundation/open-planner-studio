@@ -12,8 +12,10 @@
 // - een ronde met een gebouwmodel (`runYieldingProjectFileWrite`) krijgt haar beurt en wijkt alleen voor een handmatige
 //   actie; na haar grens (`YieldingTurn.pass`) loopt ze af.
 // Met de flag uit bestaan er geen modelrondes en is de rij dezelfde als vóór stap 8.
-let busy = false;
-let tail: Promise<void> = Promise.resolve();
+import { createSerialQueue } from '@/services/asyncUtil';
+
+const writeQueue = createSerialQueue();
+let autoSaveWithQuestion: Promise<void> | null = null;
 /** Hoeveel afsluitfasen de poort dicht houden (afsluiten en de updater kunnen elkaar overlappen). */
 let closers = 0;
 /** #804 stap 8: de rondes van Automatisch opslaan met een gebouwmodel die in de rij staan of lopen
@@ -69,7 +71,7 @@ export function claimProjectFileWrite(): () => void {
 }
 
 export function isProjectFileWriteBusy(): boolean {
-  return busy;
+  return writeQueue.isBusy();
 }
 
 /**
@@ -89,18 +91,24 @@ export function whenProjectFilePlacementSettled(): Promise<void> | null {
   return placing;
 }
 
+export function trackAutoSaveWithQuestion(save: Promise<unknown>): void {
+  const clear = () => { if (autoSaveWithQuestion === settled) autoSaveWithQuestion = null; };
+  const settled = save.then(clear, clear);
+  autoSaveWithQuestion = settled;
+}
+
 /**
  * #804 stap 3: `null` als er geen schrijfactie loopt of wacht; anders een belofte die klaar is zodra de rij leeg is
  * (ook een schrijfactie die intussen achteraan aansloot). De ene plek waarop afsluiten, een document sluiten en de
  * updater wachten. Nooit aanroepen en afwachten binnen `runProjectFileWrite`: dan wacht de rij op zichzelf.
  */
-export function whenProjectFileWritesIdle(): Promise<void> | null {
+export function whenProjectFileWritesIdle(reason?: 'close'): Promise<void> | null {
   // #804 stap 8: wie op de rij wacht (een tabblad sluiten, de laatste fase van afsluiten of de updater, een pad openen
   // op de desktop), wacht niet op het rekenen van een ronde van Automatisch opslaan.
-  yieldBackgroundWrites();
-  if (!busy) return null;
-  const last = tail;
-  return last.then(() => whenProjectFileWritesIdle() ?? undefined);
+  const saveWithQuestion = reason === 'close' ? autoSaveWithQuestion : null;
+  if (!saveWithQuestion) yieldBackgroundWrites();
+  const last = saveWithQuestion ?? writeQueue.idle();
+  return last && last.then(() => whenProjectFileWritesIdle(reason) ?? undefined);
 }
 
 /**
@@ -190,22 +198,13 @@ export async function runYieldingProjectFileWrite<T>(work: (turn: YieldingTurn) 
 
 async function enqueue<T>(work: () => Promise<T>, closed: () => T, kind: 'manual' | 'tick' | 'model'): Promise<T> {
   if (closers > 0) return closed();
-  busy = true;
   if (kind === 'manual') manual++;
-  let release: (() => void) | undefined;
-  const turn = new Promise<void>((resolve) => { release = resolve; });
-  const previous = tail;
-  const mine = previous.then(() => turn);
-  tail = mine;
-  await previous;
-  turnsStarted++;
   try {
-    return await work();
+    return await writeQueue.run(async () => {
+      turnsStarted++;
+      return work();
+    });
   } finally {
-    release!();
     if (kind === 'manual') manual--;
-    // Een volgende wachtrijhouder houdt de vlag terecht hoog; pas als dit de staart was is de
-    // volgende timer-run weer toegestaan.
-    if (tail === mine) busy = false;
   }
 }

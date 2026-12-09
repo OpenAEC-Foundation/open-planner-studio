@@ -2,6 +2,10 @@ import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
 import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
+import { clearUnguardedDocumentMarkers, versionGuarded } from '../versionGuard';
+import { clearKnownTargetFingerprint } from '../projectPatch';
+import { clampViewZoom } from '../viewArrangement';
 import { detectSystemPrefersDark } from '@/utils/theme';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
 import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
@@ -177,6 +181,7 @@ export function createDefaultUI(): UIState {
     constructionMode: true,
     dateNotation: 'dmy',
     timeNotation: '24h',
+    dateMarkers: 'auto',
     // Duurinstellingen — gemengd toegestaan,
     // duurweergave automatisch, balk-opsplitsing bij selectie.
     allowMixedDayHour: true,
@@ -200,6 +205,8 @@ export function createDefaultUI(): UIState {
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
     pendingPlanOnlyQuestion: null,
+    pendingForeignChangesQuestion: null,
+    foreignChangesQuestion: true,
     pendingFormatNotice: null,
     formatNoticeHidden: [],
     showPoolImportDialog: false,
@@ -344,6 +351,11 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
           (updates as Partial<UIState>).showPropertiesPanel = true;
         }
       }
+      if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
+        const flags = updates.featureFlags;
+        if (!versionGuarded(flags, s.fileFormat)) clearKnownTargetFingerprint(s);
+        clearUnguardedDocumentMarkers(s, flags);
+      }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';
       Object.assign(s.ui, updates);
       // Wegnavigeren annuleert het sectieverzoek, ook als Help nog lazy laadt. Een verzoek dat
@@ -352,7 +364,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
         s.ui.pendingHelpSection = null;
       }
       const max = maxGanttZoom(s.ui.enableQuarterHourZoom);
-      if (s.view.zoom > max) s.view.zoom = max;
+      clampViewZoom(s, max);
     }),
 
   // Presentation mode: ui-flag + echte Fullscreen-API. De fullscreenchange-listener

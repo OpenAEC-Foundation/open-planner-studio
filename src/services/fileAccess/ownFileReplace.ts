@@ -23,12 +23,14 @@
  * 1795 en 1799).
  */
 import { createOwnTemp, isForbiddenPathError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
+import { errorText } from '@/utils/errors';
 import { missingTarget } from './fileIdentity';
-import type { RefuseBeforePlace } from './index';
+import type { RefuseBeforePlace } from './fileAccessTypes';
 import { sourceTargetContentOfPathTauri } from './tauriBackend';
-import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
+import { placeFileExclusive, placeFileExclusiveWith, type PlaceFileOutcome } from './placeFileExclusive';
 import type { SourceTargetContent } from './sourceTargetContent';
-import type { ReplaceRecord } from './replaceRecords';
+import type { RemnantEvent, ReplaceCopyLabel, ReplaceRecord } from './fileAccessTypes';
+export type { RemnantEvent, ReplaceCopyKind, ReplaceCopyLabel } from './fileAccessTypes';
 
 /** De bestandsbewerkingen van de vervanging; injecteerbaar voor de proeven (`tests/planning/nodeFileIpc.ts`). */
 export interface OwnFileReplaceFs {
@@ -55,11 +57,6 @@ export function recordPreviousPath(record: Pick<ReplaceRecord, 'path' | 'id' | '
   return record.legacyPreviousName ? `${record.path}.ops-vorige-${record.id}` : previousVersionPath(record.path, record.id);
 }
 
-/** De twee kopieën van §4.10, "Namen van de kopieën": de versie van een ander programma en de eigen planning die na
- *  een crash niet op het doel kwam. */
-export type ReplaceCopyKind = 'other-program' | 'unsaved-schedule';
-/** Het deel tussen haakjes, in de taal van de app (`i18n/replaceCopyName.ts`). */
-export type ReplaceCopyLabel = (kind: ReplaceCopyKind) => string;
 
 /** De langste bestandsnaam die elk ondersteund bestandssysteem aanneemt: 255 bytes in UTF-8 (ext4, APFS), en daarmee
  *  ook binnen 255 UTF-16-tekens (NTFS). */
@@ -122,9 +119,11 @@ export type OwnFileReplaceOutcome =
   /** Stap 4: er stond weer een bestand op het doel. Alle drie de bestanden blijven staan. */
   | { code: 'target-taken'; target: string; temp: string; previous: string }
   /** Stap 4 faalde om een andere reden en ook het terugzetten van de vorige versie lukte niet: die staat in `previous`. */
-  | { code: 'previous-stranded'; previous: string; detail: string };
+  | { code: 'previous-stranded'; previous: string; detail: string }
+  | { code: 'planning-changed' }
+  | { code: 'replace-withdrawn' };
 
-export interface OwnFileReplaceInput {
+interface OwnFileReplaceInput {
   /** Het doel: het eigen bestand van het document. */
   path: string;
   /** Het id van de hulpnamen, gelijk aan dat van het herstelrecord. */
@@ -139,6 +138,8 @@ export interface OwnFileReplaceInput {
   label: ReplaceCopyLabel;
   /** Knownbug 1896: vlak vóór stap 3, het opzijzetten van het doel. `true` = stoppen (uitkomst `stopped`). */
   refuseBeforePlace: RefuseBeforePlace;
+  planningChanged?: () => boolean;
+  replaceAllowed?: () => boolean;
 }
 
 /** Is het doel een link (symbolisch, of een harde link met meer namen)? Dan vervangt de app niet (§4.10). Een doel dat
@@ -166,7 +167,7 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
   // Stap 1. Geen terugval naar een directe aanmaak: dit is geen nieuwe naam.
   const created = await createOwnTemp(fs, temp, bytes, input.mode);
   if (created.failed === 'forbidden') return { code: 'save-as-only', why: 'forbidden path', nothingWritten: true };
-  if (created.failed) return { code: 'failed', detail: created.cause instanceof Error ? created.cause.message : String(created.cause) };
+  if (created.failed) return { code: 'failed', detail: errorText(created.cause) };
 
   // Stap 2.
   const content = await fs.content(path, source);
@@ -188,17 +189,23 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
     return { code: 'failed', detail: describePlace(aside) };
   }
 
+  const putBack = async (outcome: OwnFileReplaceOutcome, cause?: PlaceFileOutcome): Promise<OwnFileReplaceOutcome> => {
+    const back = await fs.place(previous, path);
+    if (back.code === 'source-changed') return { code: 'unknown' };
+    await removeOwnTemp();
+    if (!placedOk(back)) return { code: 'previous-stranded', previous, detail: [...(cause ? [cause] : []), back].map(describePlace).join('; ') };
+    return outcome;
+  };
+  if (input.planningChanged?.()) return putBack({ code: 'planning-changed' });
+  if (input.replaceAllowed?.() === false) return putBack({ code: 'replace-withdrawn' });
+
   // Stap 4.
   const placed = await fs.place(temp, path);
   if (!placedOk(placed)) {
     if (placed.code === 'source-changed') return { code: 'unknown' };
     if (placed.code === 'target-exists') return { code: 'target-taken', target: path, temp, previous };
     // Een andere reden: de vorige versie exclusief terug op het doel.
-    const back = await fs.place(previous, path);
-    if (back.code === 'source-changed') return { code: 'unknown' };
-    await removeOwnTemp();
-    if (!placedOk(back)) return { code: 'previous-stranded', previous, detail: `${describePlace(placed)}; ${describePlace(back)}` };
-    return { code: 'failed', detail: describePlace(placed) };
+    return putBack({ code: 'failed', detail: describePlace(placed) }, placed);
   }
 
   // Stap 5. Een aangetroffen symlink niet volgen of verwijderen. Dit is geen atomaire
@@ -250,13 +257,6 @@ export interface ReplaceRemnantsFs {
   place(from: string, to: string): Promise<PlaceFileOutcome>;
 }
 
-/** Wat het afhandelen deed; alleen dat wat de planner moet weten. */
-export type RemnantEvent =
-  /** Het tijdelijke bestand met de volledige nieuwe planning, die niet op het doel kwam, nu onder deze naam. */
-  | { kind: 'unsaved-schedule'; target: string; copy: string }
-  /** Een bestand onder een hulpnaam dat niet aantoonbaar van deze operatie is, of nog niet weg of opzij kon: het
-   *  blijft staan, en het herstelrecord ook. */
-  | { kind: 'left-over'; target: string; path: string };
 
 /** `forbidden`: plugin-fs weigert het pad nu (buiten de scope). */
 type Seen = string | 'missing' | 'unreadable' | 'forbidden';
@@ -329,8 +329,9 @@ export async function settleReplaceRemnants(
 /** De vervanging op plugin-fs en `place_file_exclusive`; bytes als rauwe body (zie `atomicWrite.ts`). */
 export async function tauriOwnFileReplaceFs(): Promise<OwnFileReplaceFs> {
   const fs = await import('@tauri-apps/plugin-fs');
+  const { invoke } = await import('@tauri-apps/api/core');
   const { lstat, createNew, remove } = tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o));
-  return { lstat, createNew, remove, place: placeFileExclusive, content: sourceTargetContentOfPathTauri };
+  return { lstat, createNew, remove, place: (from, to) => placeFileExclusiveWith(invoke, from, to), content: sourceTargetContentOfPathTauri };
 }
 
 /** Het opruimen op plugin-fs: een ontbrekend bestand is `null`, een link wordt niet gelezen. */

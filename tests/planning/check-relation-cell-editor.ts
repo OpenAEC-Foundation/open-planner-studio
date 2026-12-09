@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -14,8 +15,10 @@ const editor = read('src/components/task-grid/RelationCellEditor.tsx');
 const fullGrid = read('src/components/task-grid/FullTaskGrid.tsx');
 const styles = read('src/styles/globals.css');
 const dialog = read('src/components/dialogs/ExternalLinkDialog.tsx');
+const manualLinkForm = read('src/components/dialogs/externalLink/ManualLinkForm.tsx');
 const taskSlice = read('src/state/slices/taskSlice.ts');
 const registry = read('src/engine/taskGrid/taskColumnRegistry.ts');
+const resizeScroll = read('src/hooks/useWindowResizeScroll.ts');
 
 ok('lokale referentie gebruikt exact issue-65 HoverTooltip plus TaskTooltipContent',
   /<HoverTooltip/.test(editor) && /<TaskTooltipContent task=\{hover\.item\.otherTask\}/.test(editor));
@@ -47,7 +50,11 @@ ok('interactieve chipbesturing blijft binnen de editor en start geen rijselectie
 ok('de actieve editorpop-over wordt niet door de ellipsiswrapper van de cel afgeknipt',
   /createPortal\(editor, document\.body\)/.test(editor)
     && /\.task-grid-relation-editor\s*\{[\s\S]*?position:\s*fixed/.test(styles)
-    && /window\.addEventListener\('scroll', updatePosition, true\)/.test(editor));
+    && /useWindowResizeScroll\(updatePosition, rawText === undefined\)/.test(editor));
+ok('grid-scroll met open editor herpositioneert de pop-over via een capture-listener (element-scroll bubbelt niet naar window)',
+  /window\.addEventListener\('scroll', onEvent, true\)/.test(resizeScroll)
+    && /window\.removeEventListener\('scroll', onEvent, true\)/.test(resizeScroll)
+    && /window\.addEventListener\('resize', onEvent\)/.test(resizeScroll));
 ok('volledige tekstvervanging blijft een aparte strikte parserroute',
   /relations-raw/.test(editor)
     && /initialText === undefined[\s\S]*directValue: relationTokens/.test(read('src/components/task-grid/TaskCellEditor.tsx')));
@@ -59,16 +66,16 @@ ok('extern add/editdialoog ontvangt taskId plus optionele linkId en behoudt id v
     && /updateExternalLink\(taskId, linkId, link\)/.test(dialog)
     && /sameExternalLink/.test(taskSlice));
 ok('dialoog gebruikt dag- of datumtijdinput volgens uurmodus',
-  /type=\{hourMode \? 'datetime-local' : 'date'\}/.test(dialog));
+  /type=\{hourMode \? 'datetime-local' : 'date'\}/.test(manualLinkForm));
 ok('native datuminput houdt React-state bij via input en change',
-  /onInput=\{\(e\) => updateManualAnchor\(e\.currentTarget\.value\)\}/.test(dialog)
-    && /onChange=\{\(e\) => updateManualAnchor\(e\.currentTarget\.value\)\}/.test(dialog));
+  /onInput=\{\(e\) => onAnchorChange\(e\.currentTarget\.value\)\}/.test(manualLinkForm)
+    && /onChange=\{\(e\) => onAnchorChange\(e\.currentTarget\.value\)\}/.test(manualLinkForm));
 ok('handmatige bronzijdewisseling vereist een expliciet aangeraakt nieuw anker',
   /sideChanged/.test(dialog)
     && /manualAnchorTouched/.test(dialog)
     && /externalSourceSide\(direction, relType\)/.test(dialog));
 ok('invalid externe lag blokkeert submit voordat de store wordt aangeraakt',
-  /const parsedLag = parseExternalLagInput\(lag\)/.test(dialog)
+  /const parsedLag = [^;\n]*parseExternalLagInput\(lag\);/.test(dialog)
     && /parsedLag !== null/.test(dialog)
     && /if \(!canAdd\) return/.test(dialog));
 ok('predecessor en successor lezen, tonen, kopieren en schrijven via dezelfde relationIndex-set',
@@ -83,3 +90,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK relation-cell-editor: ${checks}/${checks} checks groen`);
+checkVoltooid();

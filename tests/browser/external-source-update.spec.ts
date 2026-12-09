@@ -167,6 +167,14 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await linkDialog.getByRole('button', { name: 'Source file', exact: true }).click();
   await linkDialog.locator('[data-ops-external-source-choose]').click();
   await expect(linkDialog.locator('[data-ops-external-source-chosen]')).toHaveText('Installateur.ifc');
+  const sourceTask = linkDialog.getByLabel('Source task');
+  await sourceTask.selectOption({ index: 1 });
+  const selectedSourceTask = await sourceTask.inputValue();
+  await linkDialog.getByRole('button', { name: /Manual/ }).click();
+  await linkDialog.getByRole('button', { name: 'Source file', exact: true }).click();
+  await expect.soft(sourceTask).toHaveValue(selectedSourceTask, { timeout: 1_000 });
+  await expect.soft(linkDialog.getByTestId('external-link-add')).toBeEnabled({ timeout: 1_000 });
+  await sourceTask.selectOption(selectedSourceTask);
   await linkDialog.getByTestId('external-link-add').click();
   await expect(linkDialog).toHaveCount(0);
   const created = (await linkOf())!;
@@ -246,8 +254,7 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await page.keyboard.press('Escape');
 
   // Een andere browser (geen kiezer, geen handvat): de bron is niet gelezen, de planner kiest het bestand opnieuw.
-  await page.evaluate(async () => {
-    delete (window as unknown as { showOpenFilePicker?: unknown }).showOpenFilePicker;
+  const forgetSources = () => page.evaluate(async () => {
     await new Promise<void>((resolve) => {
       const req = indexedDB.open('ops-external-sources', 1);
       req.onsuccess = () => {
@@ -257,19 +264,190 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
       };
     });
   });
+  await page.evaluate(() => { delete (window as unknown as { showOpenFilePicker?: unknown }).showOpenFilePicker; });
+  expect(await page.evaluate(() => 'showOpenFilePicker' in window)).toBe(false);
+  await forgetSources();
   await makeOld();
+  const secondProjectId = 'test-knownbug-991-project-b';
+  expect(sourceText.split(created.sourceRef.projectId)).toHaveLength(2);
+  const secondSourceText = sourceText.replace(created.sourceRef.projectId, secondProjectId);
+  const secondOldAnchor = '2027-01-08T16:00';
+  await page.evaluate(({ id, projectId, anchorDate }) => {
+    const s = window.__OPS__!.store.getState();
+    const [first] = s.tasks.find(t => t.id === id)!.externalLinks!;
+    s.updateTask(id, { externalLinks: [first, {
+      ...first, id: 'test-knownbug-991-link-b', anchorDate, sourceRef: { ...first.sourceRef, projectId },
+    }] });
+  }, { id: ownTaskId, projectId: secondProjectId, anchorDate: secondOldAnchor });
+  const selectedAnchors = () => page.evaluate((id) =>
+    window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.externalLinks!.map(link => link.anchorDate), ownTaskId);
+  const pathAnchors = () => page.evaluate(() => window.__OPS__!.store.getState().tasks
+    .flatMap(task => task.externalLinks ?? []).filter(link => !!link.sourceRef.filePath)
+    .map(link => ({ id: link.id, path: link.sourceRef.filePath, anchor: link.anchorDate })));
+  const oldPathAnchors = await pathAnchors();
+  expect(oldPathAnchors.length).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
-  await expect(status).toContainText('2 sources not read.');
+  await expect(status).toContainText('3 sources not read.');
   expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.locator('[data-ops-external-sources-choose]').click();
-  const chooser = await chooserPromise;
-  expect(chooser.isMultiple()).toBe(true);
-  await chooser.setFiles(SOURCE_FILE);
+  const documentTab = (id: string) => page.locator(`[data-testid="document-tab"][data-ops-tab="${id}"]`);
+  const [linkedDoc, emptyDoc] = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const linked = s.activeDocumentId;
+    s.setUI({ documentChromeStyle: 'tabs' });
+    const empty = s.newDocument();
+    s.switchDocument(linked);
+    return [linked, empty];
+  });
+  await documentTab(emptyDoc).click();
+  const linkMenu = page.getByRole('button', { name: 'Link', exact: true });
+  await linkMenu.click();
+  await expect.soft(status).toHaveCount(0, { timeout: 1_000 });
+  await expect.soft(page.locator('[data-ops-external-sources-choose]')).toHaveCount(0, { timeout: 1_000 });
+  await documentTab(linkedDoc).click();
+  await linkMenu.click();
+  await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
+  await expect(status).toContainText('3 sources not read.');
+  expect(await selectedAnchors()).toEqual(['2027-01-04T07:00', secondOldAnchor]);
+  const chooseSources = page.locator('[data-ops-external-sources-choose]');
+  const chooseOne = async (file: string | { name: string; mimeType: string; buffer: Buffer }) => {
+    const pending = page.waitForEvent('filechooser');
+    await chooseSources.click();
+    const chooser = await pending;
+    expect(chooser.isMultiple()).toBe(true);
+    await chooser.setFiles(file);
+  };
+  await chooseOne(SOURCE_FILE);
   await expect(status).toContainText('1 anchor(s) refreshed');
-  expect((await linkOf())!.anchorDate).toBe(freshAnchor);
-  await expect(page.locator('[data-ops-external-sources-choose]')).toHaveCount(0);
+  await expect(status).toContainText('2 sources not read.');
+  await expect(chooseSources).toBeVisible();
+  expect(await selectedAnchors()).toEqual([freshAnchor, secondOldAnchor]);
+  expect(await pathAnchors()).toEqual(oldPathAnchors);
+
+  await chooseOne({ name: 'Installateur-B.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(secondSourceText) });
+  await expect(status).toContainText('1 anchor(s) refreshed');
+  await expect(status).toContainText('1 source not read.');
+  await expect(chooseSources).toHaveCount(0);
+  expect(await selectedAnchors()).toEqual([freshAnchor, freshAnchor]);
+  expect(await pathAnchors()).toEqual(oldPathAnchors);
+  await page.evaluate(({ id, projectId }) => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(t => t.id === id)!;
+    s.updateTask(id, { externalLinks: task.externalLinks!.filter(link => link.sourceRef.projectId !== projectId) });
+  }, { id: ownTaskId, projectId: secondProjectId });
+
+  const refreshAll = page.getByRole('menuitem', { name: 'Refresh all external relations' });
+  const { projectId } = created.sourceRef;
+  const remembered = () => page.evaluate(async (id) => (await window.__OPS__!.store.getState().externalSourceHandles()).has(id), projectId);
+  const holdPickerRead = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('Installateur.ifc');
+    Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, writable: true, value: async () => [handle] });
+    const text = File.prototype.text;
+    File.prototype.text = async function (this: File) {
+      if (this.name === handle.name) {
+        File.prototype.text = text;
+        await new Promise<void>((resume) => Object.assign(window, { resumeExternalPickerRead: resume }));
+      }
+      return text.call(this);
+    };
+  });
+  const pickerReading = () => page.evaluate(() => 'resumeExternalPickerRead' in window);
+  const resumePickerRead = () => page.evaluate(() => {
+    const w = window as Window & { resumeExternalPickerRead?: () => void };
+    w.resumeExternalPickerRead!();
+    delete w.resumeExternalPickerRead;
+  });
+  const setPathSource = (filePath: string) => page.evaluate((path) => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(t => t.externalLinks?.some(link => link.sourceRef.filePath))!;
+    s.updateTask(task.id, { externalLinks: task.externalLinks!.map(link => ({
+      ...link, sourceRef: { ...link.sourceRef, filePath: path },
+    })) });
+  }, filePath);
+
+  await makeOld();
+  await refreshAll.click();
+  await expect(status).toContainText('2 sources not read.');
+  await holdPickerRead();
+  await chooseSources.click();
+  await expect.poll(pickerReading).toBe(true);
+  await setPathSource('/projecten/Andere-bron.ifc');
+  await refreshAll.click();
+  await expect(status).toContainText('3 sources not read.');
+  expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
+  expect(await remembered()).toBe(false);
+  await resumePickerRead();
+  await expect.poll(remembered).toBe(true);
+  await expect.poll(async () => (await linkOf())!.anchorDate).toBe(freshAnchor);
+  await expect.soft(status).toContainText('2 sources not read.', { timeout: 1_000 });
+  await expect.soft(chooseSources).toHaveCount(0, { timeout: 1_000 });
+
+  await forgetSources();
+  await makeOld();
+  await setPathSource('/projecten/Installateur.ifc');
+  await refreshAll.click();
+  await expect(status).toContainText('2 sources not read.');
+  await holdPickerRead();
+  await chooseSources.click();
+  await expect.poll(pickerReading).toBe(true);
+  const holdBatchRead = () => page.evaluate(() => {
+    const getAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof getAll>) {
+      const request = getAll.apply(this, args);
+      if (this.transaction.db.name === 'ops-external-sources' && this.name === 'handles') {
+        IDBObjectStore.prototype.getAll = getAll;
+        request.addEventListener('success', (event) => {
+          event.stopImmediatePropagation();
+          const resumeExternalBatchRead = () => request.onsuccess?.call(request, event);
+          Object.assign(window, { resumeExternalBatchRead });
+        }, { once: true });
+      }
+      return request;
+    };
+  });
+  await holdBatchRead();
+  await refreshAll.click();
+  await expect.poll(() => page.evaluate(() => 'resumeExternalBatchRead' in window)).toBe(true);
+  await resumePickerRead();
+  await expect.poll(remembered).toBe(true);
+  await expect(status).toContainText('1 anchor(s) refreshed');
+  await expect(chooseSources).toHaveCount(0);
+  const resumeBatchRead = () => page.evaluate(() => {
+    const resume = (window as Window & { resumeExternalBatchRead?: () => void }).resumeExternalBatchRead;
+    if (!resume) throw new Error('De lopende bronlezing kan niet worden hervat.');
+    delete (window as Window & { resumeExternalBatchRead?: () => void }).resumeExternalBatchRead;
+    resume();
+  });
+  await resumeBatchRead();
+  await expect(status).toContainText('0 anchor(s) refreshed');
+  await expect.soft(status).toContainText('1 source not read.', { timeout: 1_000 });
+  await expect.soft(chooseSources).toHaveCount(0, { timeout: 1_000 });
+  await forgetSources();
+  await makeOld();
+  await refreshAll.click();
+  await expect(status).toContainText('2 sources not read.');
+  await page.evaluate((id) => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(candidate => candidate.id === id)!;
+    const link = task.externalLinks![0];
+    s.updateTask(id, { externalLinks: [link, {
+      ...link, id: 'another-project-link', sourceRef: { ...link.sourceRef, projectId: 'another-project' },
+    }] });
+  }, ownTaskId);
+  await holdBatchRead();
+  await refreshAll.click();
+  await expect.poll(() => page.evaluate(() => 'resumeExternalBatchRead' in window)).toBe(true);
+  await holdPickerRead();
+  await chooseSources.click();
+  await expect.poll(pickerReading).toBe(true);
+  await resumePickerRead();
+  await expect.poll(remembered).toBe(true);
+  await expect(status).toContainText('1 anchor(s) refreshed');
+  await expect(chooseSources).toHaveCount(0);
+  await resumeBatchRead();
+  await expect.soft(status).toContainText('2 sources not read.', { timeout: 1_000 });
+  await expect.soft(chooseSources).toHaveCount(1, { timeout: 1_000 });
 });
 
 // Stap 1.9 (§6.1–6.3 in `docs/relaties-tussen-projecten.md`): een bron in dezelfde map op de site. Een eigen blok:
@@ -466,7 +644,7 @@ test('bronproject: afhankelijke projecten zoeken, het resultaat bij de taak en d
   await expect(section).toContainText('uses 2027-03-19 16:00');
 
   // Ctrl+S ⇒ eerst de vraag: beide ankers worden later (onze taken zijn hun voorgangers).
-  const warning = page.locator('[data-ops-dependent-anchor-warning]');
+  const warning = page.getByRole('dialog', { name: 'Anchors of other projects get tighter', exact: true });
   await page.keyboard.press('ControlOrMeta+s');
   await expect(warning.locator('[data-ops-dependent-anchor-row]')).toHaveCount(2);
   await expect(warning).toContainText('2027-03-19 16:00 → 2027-03-23 16:00');

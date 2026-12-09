@@ -1,17 +1,5 @@
-// Eén tekenregel voor een taakbalk met voortgang, gedeeld door het scherm (`GanttRenderer`) en de
-// afdruk/PDF (`printPreview`): het voltooide deel is bleek en grijs (`doneBarTones`), de rest houdt
-// zijn basiskleur. Bij 100% is de hele balk grijs.
-//
-// Hoeken per kant: een stuk tegen de voortgangsgrens is daar recht, zodat grijs en kleur zonder
-// naad of inkeping aansluiten. Werkt op het canvas én op de afdruk-tekenlaag (`Draw2D.roundRect`
-// met `CornerRadii`).
-//
-// Grijs over een VOLLE gekleurde vulling leggen laat op de afgeronde randen (halve dekking) een
-// gekleurd randje doorschemeren. Daarom ligt de kleur alleen op de rechte grens 1 px onder het grijs.
-
 import { doneBarTones } from './themePalette';
 
-/** Het deel van een 2D-context dat de balk nodig heeft (canvas én `Draw2D`). */
 export interface BarPainter {
   fillStyle: string | CanvasGradient | CanvasPattern;
   beginPath(): void;
@@ -19,10 +7,8 @@ export interface BarPainter {
   fill(): void;
 }
 
-/** Hoe ver (px) de kleur onder het grijs doorloopt, tegen een naad op de voortgangsgrens. */
 const SEAM_OVERLAP = 1;
 
-/** Vult een rechthoek met alleen aan de gekozen zijkanten afgeronde hoeken. */
 function fillSided(d: BarPainter, x1: number, x2: number, y: number, h: number, r: number, roundLeft: boolean, roundRight: boolean): void {
   if (x2 <= x1 || h <= 0) return;
   const rl = roundLeft ? r : 0;
@@ -32,12 +18,6 @@ function fillSided(d: BarPainter, x1: number, x2: number, y: number, h: number, 
   d.fill();
 }
 
-/**
- * Eén balkvlak van `x1` tot `x2` in `base`, met het deel links van `progressX` grijs.
- * `progressX = Infinity` ⇒ helemaal grijs (voltooid), `-Infinity` ⇒ geen voortgang.
- * `roundLeft`/`roundRight`: of dit vlak aan die kant een balkeinde is (in resource-modus liggen
- * kleurstukken tegen elkaar en zijn de binnenkanten recht).
- */
 export function paintProgressBarPiece(
   d: BarPainter,
   x1: number, x2: number, y: number, h: number, r: number,
@@ -45,10 +25,6 @@ export function paintProgressBarPiece(
   roundLeft = true, roundRight = true,
 ): void {
   if (x2 <= x1) return;
-  // De grens blijft fractioneel: afronden op een hele pixel liet het grijze deel bij schuiven met
-  // een pixel verspringen terwijl de balkranden vloeiend meebewogen (wiebelen). Tegen een naad op die
-  // fractionele grens loopt de kleur 1 px onder het grijs door; het grijs komt er daarna overheen.
-  // Die overlap ligt alleen op de rechte grens, nooit onder de ronde buitenhoeken van het grijs.
   const doneTo = Math.max(x1, Math.min(x2, progressX));
   if (x2 > doneTo) {
     const from = doneTo > x1 ? Math.max(x1, doneTo - SEAM_OVERLAP) : x1;
@@ -58,5 +34,41 @@ export function paintProgressBarPiece(
   if (doneTo > x1) {
     d.fillStyle = doneBarTones(base, dark).fill;
     fillSided(d, x1, doneTo, y, h, r, roundLeft, doneTo >= x2 && roundRight);
+  }
+}
+
+export interface BracketPainter {
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  fillRect(x: number, y: number, w: number, h: number): void;
+}
+
+export const MANUAL_BRACKET = { reach: 2, stroke: 1.5, lip: 3 } as const;
+
+export function paintManualBrackets(
+  d: BracketPainter,
+  x1: number, x2: number, y: number, h: number, color: string,
+  sides: { left: boolean; right: boolean } = { left: true, right: true },
+  bounds: { min: number; max: number } = { min: -Infinity, max: Infinity },
+): void {
+  const { reach, stroke, lip } = MANUAL_BRACKET;
+  const top = y - reach;
+  const height = h + 2 * reach;
+  const fill = (x: number, rectY: number, w: number, rectH: number) => {
+    const left = Math.max(x, bounds.min);
+    const right = Math.min(x + w, bounds.max);
+    if (right > left) d.fillRect(left, rectY, right - left, rectH);
+  };
+  d.fillStyle = color;
+  if (sides.left) {
+    const x = Math.max(x1 - reach, bounds.min);
+    fill(x, top, stroke, height);
+    fill(x, top, lip, stroke);
+    fill(x, top + height - stroke, lip, stroke);
+  }
+  if (sides.right) {
+    const x = Math.min(x2 + reach, bounds.max);
+    fill(x - stroke, top, stroke, height);
+    fill(x - lip, top, lip, stroke);
+    fill(x - lip, top + height - stroke, lip, stroke);
   }
 }

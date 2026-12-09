@@ -32,9 +32,7 @@ per resource" = `PrintOptions.pageBreakBeforeGroups`
 → `RenderReportResult.forcedBreakOffsets` → `forcedBreakOffsetsPx` in `tileLayout`, waar een gedwongen
 positie zonder vulgraaddrempel wint — een band direct onder een band (de optionele typelaag
 `groupByType`: eerst een band per resourcetype in de vaste volgorde `RESOURCE_TYPE_BAND_ORDER`) krijgt
-geen eigen gedwongen positie; optie *Rapportageperiode* = de gedeelde `ReportingPeriod` als
-`PrintOptions.timeWindow` (tijdas exact op het venster, geometrie geklemd op het chartgebied want
-`Draw2D` kent geen clip; de rijenbron filtert op overlap en telt `counts.outsidePeriod`); optie
+geen eigen gedwongen positie; de rijenbron filtert op het tijdvak (hieronder) en telt `counts.outsidePeriod`; optie
 *Eenheden/dag en curve tonen* = `PrintOptions.assignmentColumns` + `rowAssignments` (per `rowKey`
 uit `assignmentByRowKey`: eenheden opgeteld, curve alleen bij eensluidende records) als twee
 tabelkolommen achter de naam; de voet
@@ -56,6 +54,51 @@ tijdvenster (look-ahead, voortgang, belasting, toewijzingen) delen de **rapporta
 uit `src/engine/reports/reportingPeriod.ts`, per rapport opgeslagen in `TableReportOptions`, in de
 UI het gedeelde `ReportingPeriodField`, en in de engine opgelost via `resolvePeriodFor(ctx, period)`
 — nooit een eigen weken-getal erbij bouwen.
+
+**Takenbron van de tabelrapporten** (issue #1471). Look-ahead, kritiek, voortgang, resourcetoewijzingen en
+WBS-samenvatting hebben per rapport een `ReportTaskSource` (`*TaskSource` in `TableReportOptions`, sleutel via
+`tableReportTaskSourceKey`; standaard `all`): *Alle taken*, *Zoals de weergave* (`view.filter`) of een layout mét filter.
+`resolveTableReportScope` (`tableReportScope.ts`, puur) kiest het filter uit de gedeelde laadstatus van
+`useReportLayouts` (`loading`/`loaded`/`unreadable`): een eigen layout die nog niet gelezen is houdt voorbeeld en
+PDF-export vast (`held`), ook na een mislukte lezing; pas na een geslaagde lezing valt een verdwenen layout terug op
+`all`, met `reportLayoutGone`. `ReportPanel` leest de layouts één keer voor keuzelijst en rapport;
+`narrowReportContext` (`reportTaskScope.ts`) smalt de `ReportContext` tot de bladtaken die het filter halen plus hun
+ouders (`leavesWithAncestors`, de schermregel) en zet `scope.projectTasks`. Met `scope`: `resolvePeriodFor` houdt de
+projectspanne, het voortgangsrapport neemt baseline- en prognose-einde uit de selectie (laatste einde via `latestFinish`,
+nooit een stringvergelijking), het kritiek-rapport telt alleen paden door een gekozen bladtaak (`selectedLeafIds`), en
+een WBS-element dat niet al zijn bladtaken heeft neemt start, einde en duur uit de getoonde bladtaken mét hammocks
+(één verzameling voor de vergelijking en de spanne), de voortgang zonder hammocks. Het rapport meldt het filter in
+`notes` (`tableReports.taskSource.*`); `scopedActivityCounts` telt met `isLeafTask` (geen lege WBS-elementen), hammocks
+alleen waar het rapport ze als rij toont (`scopeNoteCountOptions`: resourcetoewijzingen, en WBS met *Activiteiten tonen*). *Gepland (baseline)* in het voortgangsrapport staat er alleen als een meegewogen
+activiteit baselinedatums gaf. Gezondheid, curve en belasting blijven op het hele project. Bewaking: `check-reports.ts`
+(blokken 1471).
+
+**Tijdvak van de Gantt-afdruk** (issue #997). Eén `ReportingPeriod` voor elke rijenbron van de stap Taken
+(`ReportSettings.period`). Standaard `project`: de hele duur, zonder keuze. In de UI staat onder de keuze van de rijen
+één vinkje *Eigen periode* (`data-rs-option="ownPeriod"`, besluit eigenaar 2026-11-23: geen keuzelijst en geen vaste
+keuzes); aan zet `custom` met de projectspanne en toont *Van*/*Tot* via `CustomPeriodDates`, dat de tabelrapporten in
+`ReportingPeriodField` met hun keuzelijst delen; uit zet `project`. Een vaste keuze uit oudere opslag (bijv.
+`next4Weeks`) opent met het vinkje aan en blijft bewaard zoals ze is: *Van*/*Tot* tonen haar actuele datums en schuiven
+mee met de statusdatum, tot de planner een datum wijzigt (dan `custom`) of het vinkje uitzet. Openen schrijft niets
+(review ronde 13). Het resourcediagram heeft geen eigen periode meer. Een oude `resourceGantt.period` gaat bij het laden over
+als het meegeleverde Resourcediagram de bron was (`parseGanttPeriod`); anders blijft zij apart bewaard
+(`legacyResourcePeriod`, zoals main haar bij een andere bron bewaarde) en maakt `legacyPeriodPatch` er het tijdvak van
+zodra de bron (in de nieuwste opslag) op resource groepeert, ook na een wissel van bron. Een eigen keuze, ook *Hele project*, wist haar in
+dezelfde schrijfactie (`periodChoicePatch`). Niet `project` ⇒ `StudioRowSource.window` en `PrintOptions.timeWindow`: de
+tijdas exact op het venster, geometrie geklemd op het chartgebied want `Draw2D` kent geen clip (ook de minimumbreedte en
+de haakjes van een fase), relatielijnen per recht stuk afgekapt (`strokeRoute`; een pijlpunt alleen helemaal binnen het
+venster). Of een balk of mijlpaal (ook een baselinemijlpaal) in het venster valt, beslist de TIJD (`barInWindow`,
+`momentInWindow`), niet de x: op de werkdagas valt werk in niet-werktijd tot één punt samen en krijgt dan de
+minimumbreedte, en een ruit op de rand wordt naar binnen geklemd. Ook de status- en voortgangslijn staan er alleen als de statusdatum in het
+tijdvak valt, en dan altijd, net binnen de rand geklemd (de tabelrand wordt erna getekend); zonder tijdvak geldt de zichtbaarheidsregel van vandaag. Welke rijen erin horen, beslist de rijenbron, en
+altijd vóór groeperen en inklappen: alleen de bladtaken die het tijdvak raken (`taskInPeriod`), met hun ouders. Het
+resourcediagram via `window` van `computeResourceGanttRows`, *Zoals de weergave* en een layout via `within` van
+`computeViewRows` (stap 1, naast het filter; de ouders zijn dan niet gedimd), *Alle taken* via `treeRowsInPeriod`
+(`src/engine/reports/reportPeriodRows.ts`). Banden, tellingen, reeksen en ingeklapte rijen gaan zo alleen over het tijdvak;
+een ingeklapte reeks houdt haar sleutel. De melding onder de keuze telt de bladtaken die het filter van de bron halen en
+buiten het tijdvak vallen (`leavesOutsidePeriod`). Staat er alleen een ingeklapte band in het tijdvak, dan tekent de afdruk die band (geen leeg blad). Bij een tijdvak staan ook de dagcijfers van het weekend in de kop, en de verbindingslijn van een onderbroken taak wordt over de hele taak bepaald en daarna afgekapt. `buildPrintRows` zonder rijenlijst gebruikt `taskTreeRows` uit
+hetzelfde bestand. Rond middernacht spreken rijfilter (per dag) en render (per moment) elkaar nog tegen (knownbug 1860).
+Bewaking: `check-report-gantt-period.ts`.
 
 **Voortgangscurve** (issue #689, spec `docs/superpowers/specs/2026-10-27-voortgangscurve-rapport.md`) is
 een tabelrapport (`progressCurve`, rekenlaag `progressCurve.ts`) met twee extra blokken in dezelfde
@@ -110,6 +153,14 @@ een lange Latijnse, een Chinese en gemengde Latijns-Arabische namen in Inter en 
 WebKit (de desktopapp op Linux en macOS) kent canvas-`textRendering` en -`fontKerning` niet; daar kernt het canvas
 Latijnse tekst, dus tekent het smaller dan de meting. Het canvas kapt nog af met zijn eigen meting
 (GSUB-verschillen zoals Carlito "ti", knownbug 968); een CJK-extensie tekent alleen in de PDF (knownbug 967).
+
+**Papierformaten** (issue #1290, besluit Ethan 2026-11-30). Eén tabel: `PAPER_SIZE_SPECS` in
+`src/services/print/paperSizes.ts` (id, standaardnaam, groep ISO A/ISO B/ANSI/ARCH, maat in mm of inch); daaruit komen
+het type `PaperSize`, `PAPER_PT` (pt, op twee decimalen) en `pagePt(formaat, stand)`. Opslag, render, bladindeling en
+beide PDF-routes gebruiken dezelfde id (`A4`, `Letter`, `ANSI-C`, `ARCH-D`, …); geen tweede lijst en geen
+`toLowerCase`-cast. Een onbekende id in `ops-reportSettings` laadt als de standaard A3. De keuzelijst is
+`PaperSizeSelect` (`reports/reportFormPrimitives.tsx`, ook in de stap *Pagina*): groepskoppen via `SelectOption.group`,
+de maat als hint; alleen de groepen en Letter/Legal/Tabloid zijn vertaalbaar. Bewaking: `check-paper-sizes.ts`.
 
 **Rijvenster voor het papier** (issue #817). `renderReport` neemt een optioneel laatste argument
 `rowWindow` (`ReportRowWindowRequest`): het krijgt het renderresultaat (maten liggen vast vóór het tekenen)
@@ -171,3 +222,35 @@ spatie, '/'; Noto Sans Coptic heeft ze niet), in Helvetica (`pageNumberFont` en 
 bron; daarom leidt `tests/planning/run.sh` die ene import (`#binary-trie`) naar de browservariant. Proef:
 `check-custom-report-font.ts` deel G (echt Noto Sans Coptic in `tests/planning/fixtures/fonts/` en Carlito: tekst,
 `/W`, de plaats van elke glyph en het paginanummer met zijn letter uit de PDF teruggelezen).
+
+**Besluiten van de Gantt-afdruk** (`src/services/print/printPreview.ts`): `docs/adr/0230-printlaag-een-renderer-gevoed-door-de-aanroeper.md`,
+`0231-rapportlettergrootte-schaalt-relatief.md`, `0232-afdruk-tekenvolgorde-tekst-boven-vormen.md`,
+`0233-afdruk-tabelkolommen-op-papier.md`, `0234-afdruk-tijdas-en-schaal.md`, `0235-afdruk-relatielijnen.md`,
+`0236-afdruk-bladgrenzen-voet-en-legenda.md`, `0237-afdruk-datums-bij-balken-en-mijlpalenreeks.md` en
+`0238-afdruk-grote-planningen.md`.
+
+**Besluiten van de bladindeling** (`src/services/print/tileLayout.ts`):
+`docs/adr/0350-bladindeling-een-pure-functie-met-kant-en-klare-vensters.md`, `0351-bladindeling-schaal-en-kolommen.md`,
+`0352-bladindeling-herhaalde-kop-en-voet.md` en `0353-bladindeling-waar-een-blad-eindigt.md`.
+
+**Besluiten van de tekenlaag van de vector-PDF** (`src/services/pdf/pdfVectorDraw2d.ts`):
+`docs/adr/0380-vector-pdf-coordinaten-en-eenheden.md`, `0381-vector-pdf-paden-en-afgeronde-rechthoeken.md`,
+`0382-vector-pdf-kleur-en-doorzichtigheid.md`, `0383-vector-pdf-tekst-buiten-het-xobject-en-plaatsing.md`,
+`0384-vector-pdf-tekstwegen-en-de-dekkingspoort.md` en `0385-vector-pdf-letters-inbedden-alleen-wat-getekend-is.md`.
+
+**Besluiten van de rapportletters en het SVG-papier** (`src/services/pdf/reportFont.ts`, `customReportFont.ts`,
+`svgDraw2d.ts`): `docs/adr/0640-rapportletters-en-het-svg-papier.md`.
+
+**Besluiten van de vector-pagineerder** (`src/services/print/paginateVector.ts`):
+`docs/adr/0510-vector-pdf-glyph-ids-van-de-gemeten-bytes.md` en `0511-vector-pdf-weigering-herkend-aan-haar-naam.md`;
+het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders en de letters in ADR 0384 en 0385.
+
+**Besluiten van de rekenlaag van de rapporten** (`src/engine/reports/`):
+`docs/adr/0560-dcma-kritiek-padtest-en-ongeldige-datums.md` en `0561-tabelrapporten-gewicht-vensters-en-tellingen.md`.
+
+**Getallen in rapporten** (`src/utils/reportNumber.ts`): `docs/adr/0620-getallen-in-rapporten-latijnse-cijfers-en-bidi-markering.md`.
+**Besluiten van het Rapport-tabblad** (`src/components/panels/reportStudio/`):
+`docs/adr/0650-rapporttabblad-keuzes-die-verrassen.md`.
+**Besluiten in `ReportPanel.tsx`**: de export pas na de herberekening en de sleepzone buiten de kolom
+(`docs/adr/0691-rapportpaneel-export-na-herberekening-en-sleepzone.md`).
+**Besluiten in `reports/`** (optieblok en lettertypevenster): `docs/adr/0930-rapportopties-labels-boven-het-veld-en-lettertypelijst-na-een-klik.md`.

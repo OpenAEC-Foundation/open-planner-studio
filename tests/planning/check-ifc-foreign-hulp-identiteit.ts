@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ifcGuid128, ifcObjectSeed, writeIFC, writeIfcMergeLines } from '@/services/ifc/ifcWriter';
-import { planningCanon } from '@/services/ifc/foreign/planningCanon';
+import { planningCanon, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { sourceFormProblems } from '@/services/ifc/foreign/sourceForm';
 import { classify } from '@/services/ifc/foreign/classify';
 import { preserveAuxiliaryIdentities, pristineDomain, replaceRefsOutsideText, parseOutLine, type LossCheckInput } from '@/services/ifc/foreign/lossCheck';
+import { assignmentOrigin } from '@/services/ifc/foreign/assignmentOrigin';
 import { mergeIdPlan, MergeNeedsPhase2Error, writeIfcMerge } from '@/services/ifc/foreign/mergeWriter';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { MAX_STEP_ID } from '@/services/ifc/foreign/stepScanner';
@@ -15,8 +16,9 @@ import { psetOwners, validateMergeOutput } from '@/services/ifc/foreign/mergeVal
 import { openInStore, storeEdit, TRIAS_FILES } from './ifcAppRoute';
 import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
-import { applyEdit, cloneDomain, mergeProblems, newObjectEdits, openForeign, ordinaryEdits, tryMerge, type Domain } from './ifcMergeKern';
+import { applyEdit, cloneDomain, mergeProblems, newObjectEdits, openForeign, openForeignRaw, ordinaryEdits, tryMerge, type Domain } from './ifcMergeKern';
 import { readbackDifference } from './ifcReadbackEquality';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
@@ -25,6 +27,16 @@ const check = (message: string, yes: boolean) => { if (!yes) failures.push(messa
 const read = (rel: string) => new Uint8Array(readFileSync(join(root, rel)));
 const model = (text: string) => generatedModel(root, text, 0);
 const basis = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
+{
+  const opened = await openInStore(basis), input = cloneDomain(opened.snapshot(opened.store));
+  const a = cloneDomain(input), b = cloneDomain(input);
+  a.tasks[0].name = "Taak O’Hara\n#41";
+  b.tasks[0].name = "Taak O’Hara\n#42";
+  check('Een andere geschreven taaknaam sluit bronbytes uit, ook met STEP-tekens', !sameWrittenPlanning(a, b)
+    && planningCanon(a) !== planningCanon(b));
+  b.tasks[0].name = a.tasks[0].name;
+  check('Een gelijke taaknaam laat de bestaande canon over de bronbytes beslissen', sameWrittenPlanning(a, b));
+}
 // Deze proef moet werkelijk herschrijven: een ongewijzigde planning geeft sinds
 // PR 8a de bronbytes terug en zou de behoudstap niet meer beproeven.
 const rewrite = (input: Parameters<typeof storeEdit>[0]) => storeEdit(input, state => {
@@ -252,6 +264,26 @@ for (const file of [
 // Twee uitvoerrelaties/psets met dezelfde eigenaar en naam: de bestaande koppeling
 // markeert dit dubbelzinnig. Geen van beide mag willekeurig de bron-GlobalId krijgen.
 const idx = scanForeignStep(office), cls = classify(idx), source = officeDomain.ifcSource!;
+{
+  const cached = scanForeignStep(office), classes = classify(cached).classes;
+  const chunk = classes.findIndex((kind, i) => kind === 1 && cached.type(i) === 'IFCTASK');
+  assert(chunk >= 0);
+  const expected = cached.argTokens(chunk)!;
+  cached.cachePlanningArgs(classes);
+  const decode = TextDecoder.prototype.decode;
+  let reads = 0;
+  TextDecoder.prototype.decode = function (this: TextDecoder, ...args) { reads++; return decode.call(this, ...args); };
+  try {
+    const callerTokens = cached.argTokens(chunk)!;
+    callerTokens[0] = '$';
+    const args = cached.argTokens(chunk)!;
+    const count = cached.argCount(chunk);
+    check('E16 dezelfde bronargumenten eenmaal lezen, ook na een gewijzigde kopie', reads === 1
+      && count === expected.length && args.join('|') === expected.join('|'));
+  } finally {
+    TextDecoder.prototype.decode = decode;
+  }
+}
 const plan = mergeIdPlan(idx, cls, source.stepIds, officeDomain.calendar.id, office);
 const raw = writeIfcMergeLines(cloneDomain(officeDomain), plan.plan);
 const lines = raw.lines.map(text => parseOutLine(text)!);
@@ -260,7 +292,8 @@ const relation = lines.find(l => l.type === 'IFCRELDEFINESBYPROPERTIES' && l.arg
 const last = Math.max(...lines.map(l => l.id));
 const duplicates = [...lines, { ...pset, id: last + 1 }, { ...relation, id: last + 2, args: relation.args.map((v, k) => k === 5 ? `#${last + 1}` : v) }];
 const pairingInput: LossCheckInput = { index: idx, cls, fixed: new Set([...plan.bySource.keys(), ...plan.baselineHeads.values()]), bySource: plan.bySource,
-  o0: duplicates, o1: duplicates, pristine: await pristineDomain(idx, cls, source), domain: cloneDomain(officeDomain) };
+  o0: duplicates, o1: duplicates, pristine: await pristineDomain(idx, cls, source), domain: cloneDomain(officeDomain),
+  assignmentOrigin: assignmentOrigin(idx, plan.bySource, officeDomain, undefined) };
 const ambiguous = preserveAuxiliaryIdentities(pairingInput, duplicates);
 const owner = Number(relation.args[4].replace(/[()#]/g, ''));
 const sourcePset = Array.from({ length: idx.count }, (_, c) => c).find(c => idx.type(c) === 'IFCPROPERTYSET' && idx.name(c) === 'OPS_Resource' && psetOwners(idx, c).some(o => Number(idx.id(o)) === owner))!;
@@ -286,11 +319,12 @@ if (fallback.ok) {
 }
 
 // De eis van Trias: de route zonder vreemd deel is bytegelijk de gewone writer.
-const bare = await openForeign(born);
-assert(bare.ifcSource && !bare.ifcSource.foreign);
+const bare = await openForeign(born), bareSource = (await openForeignRaw(born)).ifcSource!;
+assert(bare.ifcSource === undefined && !bareSource.foreign);
 reseed(0xe16); const ordinary = new TextEncoder().encode(writeIFC(cloneDomain(bare)));
-reseed(0xe16); const unchanged = await writeIfcMerge(cloneDomain(bare), bare.ifcSource);
+reseed(0xe16); const unchanged = await writeIfcMerge(cloneDomain(bare), bareSource);
 check('E16 gewone route: byte voor byte de gewone writer, zonder behoudstap', Buffer.compare(ordinary, unchanged) === 0);
 
 if (failures.length) { for (const failure of failures) console.error(`XX ${failure}`); throw new Error(`${failures.length} afwijkingen in hulpidentiteit`); }
 console.log('OK hulpidentiteit: gekoppelde bron-GlobalIds en bron-ids; dubbelzinnigheid, terugval en gewone bytepariteit');
+checkVoltooid();

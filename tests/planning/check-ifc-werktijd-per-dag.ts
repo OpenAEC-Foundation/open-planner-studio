@@ -1,42 +1,15 @@
-// B7 (docs/onderhoudbaarheid/deelrapporten/rapport-ifc.md) — werkblokken die per weekdag verschillen,
-// door opslaan als IFC en heropenen.
-//
-// Vóór de fix schreef `writeCalendar` alleen de blokken van de eerste werkdag, en stopte de lezer na de
-// eerste `IFCWORKTIME`: een korte vrijdag (ma–do 07–15, vr 07–11) kwam terug als een volle vrijdag. Nu
-// krijgt elke groep weekdagen met dezelfde blokken een eigen `IFCWORKTIME` (het model van IFC 4.3,
-// `IfcWorkCalendar` figuur 1). Een `IFCWORKTIME` met een datum doet niet mee in de week.
-//
-// De writer schrijft IfcWorkCalendar met de 9 attributen van het schema; de lezer leest ook de 8 van
-// oude OPS-bestanden (§5). Zie docs/ifc-round-trip.md, "Schemageldigheid".
-//
-//  §1 round-trip per geval: korte vrijdag, zaterdag, drie groepen, nachtploeg per dag, blok tot 24:00,
-//     zondag die afwijkt (de scalaire dag is niet de eerste groep), de nachtploeg van MS Project (de
-//     eerste werkdag is de afwijkende), IFC 4.3 figuur 1; plus een tweede round-trip.
-//  §2 de vorm van het bestand: één `IFCWORKTIME` per groep, zonder datum, in de volgorde van `workDays`;
-//     geen terugvalweek (besluit orkestrator 2026-10-13, PR #344).
-//  §4 gelijk aan main: een uniforme uurweek (ook met de blokken van één dag in een andere volgorde), een
-//     dagkalender zonder blokken en een scalaire kalender met urentaak (gematerialiseerde blokken). De
-//     verwachte regels zijn gemaakt met de writer van main 1e192b31a, met bewuste verschillen van de
-//     schemafix: REAL met decimale punt, en `Identification` in IfcWorkCalendar. Een andere gewijzigde
-//     byte is een fout, geen reden om de verwachting bij te werken.
-//  §5 de lezer op bestanden zonder `OPS_Calendar`, in beide indelingen van `IfcWorkCalendar` (9
-//     attributen volgens IFC 4.3, 8 in oude OPS-bestanden): één `IFCWORKTIME` per tijdvak, overlap, de
-//     dag-modus (vereniging van werkdagen), de scalaire dag (eerste werkdag met blokken, zoals
-//     MSPDI/.mpp), en werktijden MET datum (zomer-/winterweek, losse werkzaterdag, alleen een StartDate
-//     of alleen een FinishDate): die doen niet mee, tenzij er geen werktijd zonder datum is. Plus de
-//     plek van ExceptionTimes en PredefinedType per indeling.
-//  §6 afgeleide velden en de motor na heropenen: de pauze in de blokken, `hoursPerDay`, en een urentaak
-//     van 16 u vanaf donderdag 07:00 die eindigt op maandag 11:00 (met de oude fout: vrijdag 15:30).
-//  §7 robuustheid: STEP-id's hernummerd (zoals een ander pakket kan doen) en een weggevallen
-//     `OPS_Calendar`-pset.
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { workPlacement } from '@/engine/scheduler/workPlacement';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
+import assert from 'node:assert/strict';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -47,6 +20,11 @@ function same(label: string, got: unknown, want: unknown): void {
   if (JSON.stringify(got) !== JSON.stringify(want)) {
     failures.push(`${label}\n        verwacht ${JSON.stringify(want)}\n        kreeg    ${JSON.stringify(got)}`);
   }
+}
+
+function minutesOn(calendar: WorkCalendar, date: string): number {
+  const start = new Date(date);
+  return new CalendarEngine(calendar).workMinutesBetween(start, new Date(start.getTime() + 86_400_000));
 }
 
 type Band = { start: number; end: number };
@@ -66,7 +44,6 @@ function write(cal: WorkCalendar, tasks: Task[] = []): string {
   const input: ImportResult = { project, calendar: cal, tasks, sequences: [], resources: [], assignments: [] };
   return writeIFC(input);
 }
-/** De kalendervelden die de round-trip ongeschonden moet laten; `workTime` per weekdag. */
 function shape(c: WorkCalendar) {
   return {
     workDays: [...c.workDays], workStartHour: c.workStartHour, workEndHour: c.workEndHour, hoursPerDay: c.hoursPerDay,
@@ -74,7 +51,6 @@ function shape(c: WorkCalendar) {
   };
 }
 
-// ── Mini-STEP-lezer voor de vormchecks (alleen DATA-regels `#n=TYPE(args);`) ─────────────────────────
 type Entity = { type: string; args: string[] };
 function splitTop(s: string): string[] {
   const out: string[] = [];
@@ -83,7 +59,7 @@ function splitTop(s: string): string[] {
     const ch = s[i];
     if (quote) {
       cur += ch;
-      if (ch === "'" && s[i + 1] === "'") cur += s[++i]; // '' is een apostrof binnen de string
+      if (ch === "'" && s[i + 1] === "'") cur += s[++i];
       else if (ch === "'") quote = false;
       continue;
     }
@@ -107,10 +83,7 @@ function parseStep(ifc: string): Map<string, Entity> {
 const refs = (s: string): string[] => [...s.matchAll(/#(\d+)/g)].map((m) => m[1]);
 const ints = (s: string): number[] => s.replace(/[()]/g, '').split(',').filter(Boolean).map(Number);
 const unq = (s: string): string => s.replace(/^'|'$/g, '');
-/** Index van `WorkingTimes` in een `IFCWORKCALENDAR`: 6 bij 9 attributen (IFC 4.3, zo schrijft OPS sinds
- *  de schemafix), 5 bij 8 (oude OPS-bestanden). */
 const workingTimesIndex = (calArgs: string[]): number => (calArgs.length === 9 ? 6 : 5);
-/** De `IFCWORKTIME`'s in `WorkingTimes` van de (enige/eerste) kalender: naam, datums, weekdagen, tijdvakken. */
 function workingTimes(ifc: string) {
   const e = parseStep(ifc);
   const cal = [...e.values()].find((x) => x.type === 'IFCWORKCALENDAR')!;
@@ -126,10 +99,7 @@ function opsCalendarProp(ifc: string, name: string): string | undefined {
   return line ? /,\$,IFC[A-Z]+\((.*)\),\$\);$/.exec(line)?.[1] : undefined;
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §1 Round-trip per geval
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-const MA_DO_PAUZE = [{ start: 420, end: 720 }, { start: 750, end: 960 }]; // 07:00–12:00 + 12:30–16:00 (8,5 u)
+const MA_DO_PAUZE = [{ start: 420, end: 720 }, { start: 750, end: 960 }];
 const CASES: [string, WorkCalendar][] = [
   ['korte vrijdag', hourCal('Korte vrijdag',
     week({ ...on([1, 2, 3, 4], [{ start: 420, end: 900 }]), 5: [{ start: 420, end: 660 }] }),
@@ -146,20 +116,14 @@ const CASES: [string, WorkCalendar][] = [
   ['blok tot 24:00 per dag', hourCal('Avond',
     week({ ...on([1, 2, 3, 4, 5], [{ start: 960, end: 1440 }]), 6: [{ start: 960, end: 1200 }] }),
     { workStartHour: 16, workEndHour: 24, hoursPerDay: 8 })],
-  // De scalaire dag van de lezer (eerste werkdag met blokken, zondag eerst — zoals MSPDI/.mpp) is hier
-  // NIET de eerste groep, en de eerste periode geeft de scalar 7 terug. Zonder `WorkStartHour` werd
-  // het 10 (de zondag).
   ['zondag die afwijkt', hourCal('Zondag',
     week({ ...on([1, 2, 3, 4, 5], MA_DO_PAUZE), 7: [{ start: 600, end: 840 }] }),
     { workStartHour: 7, workEndHour: 16, hoursPerDay: 8.5 })],
-  // De ingebouwde "Night Shift" van MS Project: de eerste werkdag (maandag 23:00–24:00) is de
-  // afwijkende dag, di–vr de grote groep, za een derde.
   ['nachtploeg van MS Project (eerste werkdag wijkt af)', hourCal('Night Shift',
     week({ 1: [{ start: 1380, end: 1440 }],
       ...on([2, 3, 4, 5], [{ start: 0, end: 180 }, { start: 240, end: 480 }, { start: 1380, end: 1440 }]),
       6: [{ start: 0, end: 180 }, { start: 240, end: 480 }] }),
     { workStartHour: 23, workEndHour: 24, hoursPerDay: 8 })],
-  // Het voorbeeld uit IFC 4.3 zelf (`IfcWorkCalendar`, figuur 1).
   ['IFC 4.3 figuur 1 (ma–do 08–12 + 13–17, vr 08–14)', hourCal('IFC figuur 1',
     week({ ...on([1, 2, 3, 4], [{ start: 480, end: 720 }, { start: 780, end: 1020 }]), 5: [{ start: 480, end: 840 }] }),
     { workStartHour: 8, workEndHour: 17, hoursPerDay: 8 })],
@@ -173,11 +137,8 @@ for (const [label, cal] of CASES) {
   same(`§1 ${label}: tweede round-trip gelijk aan de eerste`, shape(rt2), shape(rt1));
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §2 De vorm van het bestand
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 {
-  const ifc = write(CASES[0][1]); // korte vrijdag
+  const ifc = write(CASES[0][1]);
   const wts = workingTimes(ifc);
   same('§2 korte vrijdag: WorkingTimes = twee groepen zonder datum, geen terugvalweek',
     wts.map((w) => ({ name: w.name, dates: w.dates, days: w.days, periods: w.periods })), [
@@ -189,11 +150,6 @@ for (const [label, cal] of CASES) {
     [opsCalendarProp(ifc, 'WorkStartHour'), opsCalendarProp(ifc, 'WorkEndHour')], ['7.', '15.']);
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §4 Gelijk aan main (1e192b31a) bij één groep en bij een kalender zonder blokken
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-/** De kalenderregels van het bestand, met STEP-ids relatief aan de eerste kalenderregel (`#+n`) en
- *  verwijzingen naar eerdere regels als `#<`; zo maakt een extra entiteit vóór de kalender niets uit. */
 function calendarLines(ifc: string): string[] {
   const keep = /=IFC(TIMEPERIOD|RECURRENCEPATTERN|WORKTIME|WORKCALENDAR)\(|'OPS_Calendar'|IFCPROPERTYSINGLEVALUE\('(WorkStartHour|WorkEndHour|HoursPerDay|IsHourCalendar|LiteralTimes|LegacyWorkTimeIds|SimpleBreakStart|SimpleBreakDuration)'/;
   const lines = ifc.split('\n').map((l) => l.trim()).filter((l) => keep.test(l));
@@ -202,8 +158,6 @@ function calendarLines(ifc: string): string[] {
 }
 const uniformWeek = hourCal('Uniforme uurweek', week(on([1, 2, 3, 4, 5], MA_DO_PAUZE)),
   { workStartHour: 7, workEndHour: 16, hoursPerDay: 8.5 });
-// Dezelfde week, maar dinsdag heeft zijn blokken in omgekeerde volgorde. Gelijke blokken zijn één groep,
-// ongeacht de volgorde; main schreef de blokken van maandag, dus het bestand is gelijk aan de vorige.
 const uniformWeekUnsorted = hourCal('Uniforme uurweek',
   week({ ...on([1, 3, 4, 5], MA_DO_PAUZE), 2: [...MA_DO_PAUZE].reverse() }), { workStartHour: 7, workEndHour: 16, hoursPerDay: 8.5 });
 const dayCal: WorkCalendar = {
@@ -215,12 +169,6 @@ const hourTask: Task = {
   isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
   time: createDefaultTaskTime('2026-06-01', 4, 'hours', dayCal),
 };
-// Gemaakt door deze batterij met esbuild te bundelen tegen `src/` van main 1e192b31a (alias `@`) en de
-// §4-uitvoer over te nemen. Zie de kop: een afwijking is een fout in de writer, niet in deze lijst.
-// Bewuste verschillen met main sinds de schemafix (docs/ifc-round-trip.md, alinea "Schemageldigheid"),
-// verder byte-gelijk:
-//  - REAL met decimale punt: `IFCREAL(16.)` en `IFCREAL(8.)` (was `IFCREAL(16)`, `IFCREAL(8)`);
-//  - `Identification` = `$` na ObjectType in `IFCWORKCALENDAR` (9 attributen in plaats van 8).
 const UNIFORM_GOLDEN = [
     "#+0=IFCTIMEPERIOD('07:00:00','12:00:00');",
     "#+1=IFCTIMEPERIOD('12:30:00','16:00:00');",
@@ -262,20 +210,11 @@ for (const [label, writeFor, want] of GOLDEN) {
   same(`§4 ${label}: kalenderregels gelijk aan main (op de schemaverschillen na)`, calendarLines(writeFor()), want);
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §5 De lezer op bestanden zonder OPS_Calendar, in beide indelingen van IfcWorkCalendar
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-/** StartDate en FinishDate van een `IFCWORKTIME`; `null` is een leeg slot (`$`). */
 type Dates = [string | null, string | null];
-/** Een minimaal bestand: één `IFCWORKCALENDAR` met de gegeven `WorkingTimes` (weekdagen + tijdvakken
- *  als 'hh:mm', en optioneel StartDate/FinishDate). `layout` 9 = IFC 4.3, met `Identification` (zo
- *  schrijven bSI, xbim en IfcOpenShell, en OPS sinds de schemafix); 8 = oude OPS-bestanden, zonder.
- *  `opts.exceptions` komen als feestdag-`IFCWORKTIME`'s in ExceptionTimes, `opts.predefinedType` in
- *  PredefinedType. */
 function foreignIfc(
   layout: 8 | 9,
   groups: [number[], [string, string][], Dates?][],
-  opts: { exceptions?: [string, string, string][]; predefinedType?: string } = {},
+  opts: { exceptions?: [string, string, string][]; predefinedType?: string; legacyWeekMarker?: boolean } = {},
 ): string {
   const lines: string[] = [];
   let id = 100;
@@ -295,11 +234,18 @@ function foreignIfc(
   const list = (ids: number[]) => (ids.length > 0 ? `(${ids.map((w) => `#${w}`).join(',')})` : '$');
   const args = ["'3Ext0000000000000000000'", '$', "'Extern'", '$', '$', ...(layout === 9 ? ['$'] : []),
     list(wtIds), list(excIds), opts.predefinedType ?? '.FIRSTSHIFT.'];
-  lines.push(`#${++id}=IFCWORKCALENDAR(${args.join(',')});`);
+  const calendarId = ++id;
+  lines.push(`#${calendarId}=IFCWORKCALENDAR(${args.join(',')});`);
+  if (opts.legacyWeekMarker) {
+    const propertyId = ++id;
+    lines.push(`#${propertyId}=IFCPROPERTYSINGLEVALUE('LegacyWorkTimeIds',$,IFCTEXT('["${wtIds[0]}"]'),$);`);
+    const psetId = ++id;
+    lines.push(`#${psetId}=IFCPROPERTYSET('2LegacyCalendarPset',$,'OPS_Calendar',$,(#${propertyId}));`);
+    lines.push(`#${++id}=IFCRELDEFINESBYPROPERTIES('2LegacyCalendarRelation',$,$,$,(#${calendarId}),#${psetId});`);
+  }
   return `ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`;
 }
 {
-  // Testvoorwaarde: de twee indelingen hebben echt 9 en 8 attributen.
   const calArgs = (layout: 8 | 9) => splitTop(/IFCWORKCALENDAR\((.*)\);/.exec(foreignIfc(layout, []))![1]).length;
   same('§5 testvoorwaarde: IfcWorkCalendar met 9 en met 8 attributen', [calArgs(9), calArgs(8)], [9, 8]);
 }
@@ -307,94 +253,240 @@ for (const layout of [9, 8] as const) {
   const L = `[${layout} attributen]`;
   const read = (groups: Parameters<typeof foreignIfc>[1], opts?: Parameters<typeof foreignIfc>[2]) =>
     readIFC(foreignIfc(layout, groups, opts)).calendar;
-  // (a) Eén IFCWORKTIME per tijdvak (ma–vr 08–12 en ma–vr 13–17): de vereniging per dag.
   const c = read([[[1, 2, 3, 4, 5], [['08:00', '12:00']]], [[1, 2, 3, 4, 5], [['13:00', '17:00']]]]);
   same(`§5a ${L} één IFCWORKTIME per tijdvak: beide tijdvakken op elke werkdag`, shape(c), {
     workDays: [1, 2, 3, 4, 5], workStartHour: 8, workEndHour: 17, hoursPerDay: 8,
     byWeekday: DAYS.map((d) => (d <= 5 ? [[480, 720], [780, 1020]] : [])),
   });
-  // (b) Dag-modus (één blok per dag, geen signaal (a)/(b)/(c)): geen workTime, maar workDays is de
-  //     vereniging van alle groepen, en de scalar komt van de eerste werkdag met blokken.
   const d = read([[[1, 2, 3, 4], [['07:00', '15:00']]], [[5], [['07:00', '11:00']]]]);
   same(`§5b ${L} dag-modus: werkdagen = vereniging van de groepen`, shape(d),
     { workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15, hoursPerDay: 8, byWeekday: null });
-  // (c) Overlap: vrijdag in twee IFCWORKTIME's (07–11 en 08–11:30) wordt één tijdvak 07–11:30.
   const o = read([[[1, 2, 3, 4], [['07:00', '12:00'], ['12:30', '16:00']]], [[5], [['07:00', '11:00']]], [[5], [['08:00', '11:30']]]]);
   same(`§5c ${L} overlap op één weekdag: de vereniging van de tijdvakken`, o.workTime?.byWeekday[5], [{ start: 420, end: 690 }]);
-  // (d) De scalaire dag is de eerste werkdag met blokken in de MSPDI/.mpp-volgorde (zondag eerst),
-  //     onafhankelijk van de volgorde in de SET.
   const s = read([[[1, 2, 3, 4, 5], [['08:00', '12:00'], ['13:00', '17:00']]], [[7], [['10:00', '14:00']]]]);
   same(`§5d ${L} scalaire dag = eerste werkdag met blokken (zondag eerst)`, [s.workStartHour, s.workEndHour], [10, 14]);
 
-  // Werktijden MET datum doen niet mee: datumgebonden werktijden worden (nog) niet gelezen. Als gewone
-  // week zouden ze in elke week gelden.
   const BASIS: [number[], [string, string][]] = [[1, 2, 3, 4, 5], [['08:00', '12:00'], ['13:00', '17:00']]];
   const basis = shape(read([BASIS]));
-  // (e) Een basisweek zonder datum en een zomerweek met datum: alleen de basisweek.
   const zomer = read([BASIS, [[1, 2, 3, 4, 5], [['07:00', '16:00']], ['2026-04-01', '2026-09-30']]]);
-  same(`§5e ${L} zomerweek met datum naast een basisweek: alleen de basisweek telt`, shape(zomer), basis);
-  // (f) Alleen een zomer- en een winterweek, beide met datum (07–16 en 08–17): er is geen werktijd zonder
-  //     datum, dus het eerste patroon met datum (de zomerweek), zoals de lezer vóór de indeling per
-  //     weekdag. Niet de vereniging (07–17, 10 u) en niet de standaardweek (07–16, 8 u).
+  same(`§5e ${L} overlappende zomerweek en basisweek tellen samen zonder dubbeltelling`,
+    [minutesOn(zomer, '2026-06-15'), minutesOn(zomer, '2026-10-05')], [600, 480]);
   const seizoen = read([
     [[1, 2, 3, 4, 5], [['07:00', '16:00']], ['2026-04-01', '2026-09-30']],
     [[1, 2, 3, 4, 5], [['08:00', '17:00']], ['2026-10-01', '2027-03-31']],
   ]);
-  same(`§5f ${L} alleen een zomer- en een winterweek met datum: het eerste patroon (07–16, 9 u)`, shape(seizoen),
-    { workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 16, hoursPerDay: 9, byWeekday: null });
-  // (f2) Het voorbeeld uit de review van #340: één week 08–16 met datums 2026-01-01 t/m 2027-12-31. Main
-  //      las 08–16; zonder deze regel kwam de standaardweek (07–16) binnen.
+  same(`§5f ${L} zomer- en winterweek zonder permanente basis`,
+    [seizoen.workDays, minutesOn(seizoen, '2026-03-31'), minutesOn(seizoen, '2027-04-01')], [[], 0, 0]);
+  const seasonEngine = new CalendarEngine(seizoen);
+  same(`§5f ${L} zomer en winter houden hun eigen beginuur`,
+    ['2026-09-30', '2026-10-01'].map(day => seasonEngine.addWorkMinutes(new Date(day), 60).toISOString()),
+    ['2026-09-30T08:00:00.000Z', '2026-10-01T09:00:00.000Z']);
+  same(`§5f ${L} de laatste werkdag telt volledig door tot na de kalenderhorizon`,
+    seasonEngine.measuredWorkdaysBetween(new Date('2027-03-31'), new Date('2027-04-04')), 1);
+  const seasonOutput = dropOpsCalendarPset(write(seizoen));
+  same(`§5f ${L} na schrijven staan alleen de twee seizoenregels onder WorkingTimes`,
+    workingTimes(seasonOutput).map(rule => rule.dates),
+    ["'2026-04-01','2026-09-30'", "'2026-10-01','2027-03-31'"]);
+  const reopenedSeason = readIFC(seasonOutput).calendar;
+  same(`§5f ${L} IFC zonder OPS-pset blijft seizoensgebonden`,
+    ['2026-03-31', '2026-09-30', '2026-10-01', '2027-04-01'].map(day => minutesOn(reopenedSeason, day)), [0, 540, 540, 0]);
   const eenWeek = read([[[1, 2, 3, 4, 5], [['08:00', '16:00']], ['2026-01-01', '2027-12-31']]]);
-  same(`§5f2 ${L} alleen één week met datum: die week (08–16)`, shape(eenWeek),
-    shape(read([[[1, 2, 3, 4, 5], [['08:00', '16:00']]]])));
+  same(`§5f2 ${L} één patroon met twee grenzen geldt alleen binnen die grenzen`,
+    ['2025-12-31', '2026-01-01', '2027-12-31', '2028-01-03'].map(day => minutesOn(eenWeek, day)), [0, 480, 480, 0]);
   same(`§5f2 ${L} testvoorwaarde: 08–16 is niet de standaardweek`, [eenWeek.workStartHour, eenWeek.workEndHour], [8, 16]);
-  // (g) Een losse werkzaterdag met datum: geen werkzaterdag in elke week, en ook geen feestdag (in een
-  //     kalender met 9 attributen las de lezer vóór de schemafix `WorkingTimes` als ExceptionTimes).
   const zaterdag = read([BASIS, [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]]);
-  same(`§5g ${L} losse werkzaterdag met datum: zaterdag blijft vrij`, [shape(zaterdag), zaterdag.workDays], [basis, [1, 2, 3, 4, 5]]);
+  same(`§5g ${L} werkzaterdag geldt één keer en wijzigt de basisweek niet`,
+    [shape(zaterdag), minutesOn(zaterdag, '2026-06-13'), minutesOn(zaterdag, '2026-06-20')], [basis, 240, 0]);
+  same(`§5g ${L} zes werkuren vanaf vrijdag 15:00 eindigen op zaterdag`,
+    new CalendarEngine(zaterdag).addWorkMinutes(new Date('2026-06-12T15:00Z'), 360).toISOString(),
+    '2026-06-13T12:00:00.000Z');
   same(`§5g ${L} losse werkzaterdag met datum: geen feestdag`, zaterdag.holidays, []);
-  // (h) Alleen een StartDate, of alleen een FinishDate, telt ook als datum (beide slots zijn OPTIONAL).
   const alleenStart = read([BASIS, [[6], [['08:00', '12:00']], ['2026-06-13', null]]]);
-  same(`§5h ${L} werkzaterdag met alleen een StartDate: zaterdag blijft vrij`, [shape(alleenStart), alleenStart.workDays], [basis, [1, 2, 3, 4, 5]]);
+  same(`§5h ${L} werkzaterdag met alleen StartDate`,
+    ['2026-06-06', '2026-06-13', '2026-06-20'].map(day => minutesOn(alleenStart, day)), [0, 240, 240]);
   const alleenEind = read([BASIS, [[6], [['08:00', '12:00']], [null, '2026-06-13']]]);
-  same(`§5h ${L} werkzaterdag met alleen een FinishDate: zaterdag blijft vrij`, [shape(alleenEind), alleenEind.workDays], [basis, [1, 2, 3, 4, 5]]);
-  // (j) Een bestand van main tussen #340 en #344 (niet uitgebracht) heeft vooraan een terugvalweek met
-  //     StartDate = FinishDate = 1900-01-01. Die doet niet mee: het leest gelijk aan zonder.
+  same(`§5h ${L} werkzaterdag met alleen FinishDate`,
+    ['2026-06-06', '2026-06-13', '2026-06-20'].map(day => minutesOn(alleenEind, day)), [240, 240, 0]);
+  same(`§5h ${L} open grenzen blijven open in IFC`,
+    [alleenStart, alleenEind].map(c => workingTimes(write(c)).slice(-1)[0]?.dates),
+    ["'2026-06-13',$", "$,'2026-06-13'"]);
+  const holidaySaturday = read([BASIS, [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]],
+    { exceptions: [['Gesloten', '2026-06-13', '2026-06-13']] });
+  same(`§5i ${L} feestdag sluit de extra werkzaterdag`, minutesOn(holidaySaturday, '2026-06-13'), 0);
+  holidaySaturday.workingExceptions = [{
+    name: 'Toch open', startDate: '2026-06-13', endDate: '2026-06-13', bands: [{ start: 540, end: 600 }],
+  }];
+  same(`§5i ${L} de bestaande werkende uitzondering blijft voorgaan na IFC-rondgang`,
+    minutesOn(readIFC(write(holidaySaturday)).calendar, '2026-06-13'), 60);
   const KORT: [number[], [string, string][]] = [[1, 2, 3, 4], [['07:00', '15:00']]];
   const VR: [number[], [string, string][]] = [[5], [['07:00', '11:00']]];
-  same(`§5j ${L} terugvalweek van main (1900-01-01) doet niet mee`,
-    shape(read([[[1, 2, 3, 4, 5], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']], KORT, VR])), shape(read([KORT, VR])));
-  // (i) ExceptionTimes en PredefinedType staan in elke indeling op hun eigen plek.
+  const sentinel = foreignIfc(layout, [[[1, 2, 3, 4, 5], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']], KORT, VR],
+    { legacyWeekMarker: true })
+    .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
+  same(`§5j ${L} historische OPS-terugvalweek doet niet mee`,
+    readIFC(sentinel).calendar.boundedWorkingTimes, undefined);
+  const unmarked = foreignIfc(layout, [
+    [[1, 2], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']],
+    [[2], [['07:00', '15:00']]], [[1], [['07:00', '11:00']]],
+  ]).replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
+  const extension = readIFC(unmarked).calendar;
+  const reopenedExtension = readIFC(write(extension)).calendar;
+  same(`§5j ${L} een verlengde maandag zonder historische markering blijft behouden bij openen en heropenen`,
+    [extension, reopenedExtension].map(calendar => [calendar.boundedWorkingTimes?.length, minutesOn(calendar, '1900-01-01'),
+      minutesOn(calendar, '1900-01-08')]), [[1, 480, 240], [1, 480, 240]]);
+  const datedOnly = foreignIfc(layout, [[[1], [['08:00', '12:00']], ['1900-01-01', '1900-01-01']]])
+    .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
+  for (const calendar of [datedOnly, datedOnly.replace('.WEEKLY.,$,(1)', '.DAILY.,$,$')]) {
+    const parsed = readIFC(calendar).calendar;
+    const reopened = readIFC(write(parsed)).calendar;
+    const expected = [[], 240, 0];
+    const work = (value: WorkCalendar) => [value.workDays, minutesOn(value, '1900-01-01'), minutesOn(value, '1900-01-02')];
+    same(`§5j ${L} echte losse dag met terugvalnaam bewaart zijn uren bij openen en heropenen`,
+      [work(parsed), work(reopened), reopened.boundedWorkingTimes?.length], [expected, expected, 1]);
+  }
   const metUitzondering = read([BASIS], { exceptions: [['Kerst', '2026-12-25', '2026-12-26']], predefinedType: '.SECONDSHIFT.' });
   same(`§5i ${L} feestdag uit ExceptionTimes en ploeg uit PredefinedType`,
     [metUitzondering.holidays, metUitzondering.shift, shape(metUitzondering)],
     [[{ name: 'Kerst', startDate: '2026-12-25', endDate: '2026-12-26' }], 'SECOND', basis]);
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §6 Afgeleide velden en de motor na heropenen
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 {
-  const MA_DO = [{ start: 420, end: 720 }, { start: 750, end: 930 }]; // 07:00–12:00 + 12:30–15:30 (8 u)
+  const weekdays = [6, 1, 6];
+  const startDate = '2026-06-13';
+  const calendar: WorkCalendar = {
+    ...dayCal, workStartHour: 8, workEndHour: 12, hoursPerDay: 8,
+    boundedWorkingTimes: [{
+      name: 'Werkzaterdag', startDate, endDate: startDate,
+      recurrence: 'WEEKLY', weekdays, bands: [{ start: 480, end: 720 }],
+    }],
+  };
+  const output = write(calendar);
+  same('WeekdayComponent schrijft iedere weekdag eenmaal, in de oorspronkelijke volgorde',
+    workingTimes(output).find(workTime => workTime.name === 'Werkzaterdag')?.days, [6, 1]);
+  same('De IFC-writer laat de weekdagen in het kalenderobject staan', calendar.boundedWorkingTimes?.[0]?.weekdays, [6, 1, 6]);
+  const reopened = readIFC(output).calendar;
+  same('De datumkalender bewaart de scalaire instellingen van de onbruikbare basisweek',
+    [opsCalendarProp(output, 'IsHourCalendar'), shape(reopened)], ['.F.', shape(calendar)]);
+  same('De kalender houdt nul minuten op maandag en 240 minuten op de gedateerde zaterdag',
+    [calendar, reopened].map(c => [minutesOn(c, '2026-06-15'), minutesOn(c, startDate)]), [[0, 240], [0, 240]]);
+
+  const legacyEmptyWeek = write({ ...dayCal, workTime: week({}) });
+  same('De oude expliciete lege week schrijft weekdagen zonder tijdvakken',
+    workingTimes(legacyEmptyWeek).map(time => [time.days, time.periods]), [[[1, 2, 3, 4, 5], []]]);
+  const emptyCalendar = readIFC(legacyEmptyWeek).calendar;
+  same('Een oude lege week opent met weekdagen en lege werkblokken',
+    [emptyCalendar.workDays, emptyCalendar.workTime], [[1, 2, 3, 4, 5], week({})]);
+  const withShift = { ...emptyCalendar, boundedWorkingTimes: [{ ...calendar.boundedWorkingTimes![0], weekdays: [6] }] };
+  const saved = write(withShift);
+  same('Een lege expliciete basisweek schrijft naast de zaterdagdienst geen onbegrensde regel',
+    workingTimes(saved).map(time => time.name), ['Werkzaterdag']);
+  same('Bij heropenen van de bewerkte lege week werkt alleen de gedateerde zaterdag',
+    [withShift, readIFC(saved).calendar].map(c => [minutesOn(c, '2026-06-15'), minutesOn(c, startDate)]),
+    [[0, 240], [0, 240]]);
+}
+
+{
+  const day = (label: string) => new Date(label);
+  const separated = readIFC(foreignIfc(9, [
+    [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']],
+    [[6], [['09:00', '11:00']], ['2028-06-10', '2028-06-10']],
+  ])).calendar;
+  const workingException = {
+    name: 'OPS werkende uitzondering', startDate: '2026-06-02', endDate: '2026-06-04',
+    bands: [{ start: 540, end: 600 }],
+  };
+  const withWorkingException = write({ ...separated, workingExceptions: [workingException] });
+  const dailyException = /IFCRECURRENCEPATTERN\(\.DAILY\.,\$,\$,\$,\$,\$,\$,(\(#[0-9]+\))\)/;
+  same('Testvoorwaarde: één dagelijkse werkende uitzondering met tijdvak', dailyException.test(withWorkingException), true);
+  for (const [label, fixture] of [
+    ['inhoudssleutel', withWorkingException],
+    ['historische id', withWorkingException.replace("'WorkingExceptionKeysV1'", "'AndereKalendereigenschap'")],
+  ] as const) {
+    const recurrence = (interval: string, occurrences: string) => fixture.replace(dailyException, (_, timePeriods: string) =>
+      `IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,${interval},${occurrences},${timePeriods})`);
+    for (const interval of ['$', '1']) {
+      const calendar = readIFC(recurrence(interval, '$')).calendar;
+      const reopened = readIFC(write(calendar)).calendar;
+      same(`Werkende uitzondering (${label}, interval ${interval}) houdt drie opeenvolgende werkdagen na heropenen`,
+        [reopened.workingExceptions, [2, 3, 4].map(d => minutesOn(reopened, `2026-06-0${d}`))],
+        [[workingException], [60, 60, 60]]);
+    }
+    for (const [interval, occurrences] of [['2', '$'], ['1', '2']]) {
+      let refused: unknown;
+      try { readIFC(recurrence(interval, occurrences)); } catch (error) { refused = error; }
+      same(`Werkende uitzondering (${label}, interval ${interval}, limiet ${occurrences}) weigert afwijkend patroon`,
+        refused instanceof IfcParseError ? refused.reason : undefined, 'working-time');
+    }
+  }
+
+  const engine = new CalendarEngine(separated);
+  same('Twee werkzaterdagen met twee jaar ertussen tellen als twee werkdagen',
+    engine.workDaysBetween(day('2026-01-01'), day('2029-01-01')), 2);
+  same('Vooruit tellen springt over een gat van meer dan een jaar',
+    engine.addWorkDaysChecked(day('2026-06-13'), 2).date.toISOString(), '2028-06-10T00:00:00.000Z');
+  same('Achteruit tellen springt over een gat van meer dan een jaar',
+    engine.subtractMeasuredWorkdays(day('2028-06-10T11:00Z'), 2).toISOString(), '2026-06-13T08:00:00.000Z');
+  same('Uren lopen door op de volgende beschikbare werkdag',
+    engine.addWorkMinutes(day('2026-06-13T11:00Z'), 120).toISOString(), '2028-06-10T10:00:00.000Z');
+  same('Na de laatste werkdag kapt de urenloop af',
+    engine.addWorkMinutesChecked(day('2028-06-10T10:00Z'), 120).capped, true);
+  same('Na de laatste werkdag kapt de dagenloop af',
+    engine.addMeasuredWorkdaysChecked(day('2028-06-10T10:00Z'), 1).capped, true);
+  same('Voor de eerste werkdag kappen uren, dagenmaat en werkdagenverschuiving af',
+    [
+      engine.subtractWorkMinutesChecked(day('2026-06-13T10:00Z'), 180).capped,
+      engine.subtractMeasuredWorkdaysChecked(day('2026-06-13T10:00Z'), 1).capped,
+      engine.addWorkingDaysSignedChecked(day('2026-06-13'), -1).capped,
+    ], [true, true, true]);
+  const placed = workPlacement(engine, { start: day('2026-06-13T11:00Z'), measure: 'minutes', duration: 300 });
+  same('Werkplaatsing springt over het datumgat en boekt geen overblijvende minuten op de laatste dag',
+    placed.days.map(({ iso, minutes }) => [iso, minutes]), [['2026-06-13', 60], ['2028-06-10', 120]]);
+
+  const oneDay = foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]]);
+  const utcOffset = oneDay.replace("'08:00:00'", "'08:00:00+14:00'").replace("'12:00:00'", "'12:00:00+14:00'");
+  same('Een geldige maximale UTC-offset blijft bij de IFC-rondgang behouden',
+    workingTimes(write(readIFC(utcOffset).calendar))[0].periods, ['08:00:00+14:00-12:00:00+14:00']);
+  const daily = oneDay.replace('.WEEKLY.,$,(6)', '.DAILY.,$,$');
+  same('Dagelijks patroon houdt zijn klok en datum na IFC-rondgang',
+    readIFC(write(readIFC(daily).calendar)).calendar.boundedWorkingTimes,
+    [{ name: 'Werktijd', startDate: '2026-06-13', endDate: '2026-06-13', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] }]);
+  const nonRecurring = oneDay.replace(",.PREDICTED.,$,#102,'2026-06-13'", ",.PREDICTED.,$,$,'2026-06-13'");
+  const allDay = new CalendarEngine(readIFC(write(readIFC(nonRecurring).calendar)).calendar);
+  same('Niet-terugkerende werktijd zonder klok telt van middernacht tot middernacht',
+    allDay.workMinutesBetween(day('2026-06-12'), day('2026-06-15')), 1440);
+  for (const invalid of [
+    oneDay.replace('.WEEKLY.,$,(6),$,$,$', '.WEEKLY.,$,(6),$,$,2'),
+    oneDay.replace('.WEEKLY.', '.MONTHLY_BY_POSITION.'),
+    oneDay.replace(/2026-06-13/g, '2026-02-31'),
+    oneDay.replace("'08:00:00'", "'08:65:00'"),
+    oneDay.replace("'12:00:00'", "'12:00:65'"),
+    oneDay.replace("'08:00:00'", "'08:00:00+29:99'"),
+    oneDay.replace("'12:00:00'", "'12:00:00-02:60'"),
+    oneDay.replace("'08:00:00'", "'08:00:00+14:01'"),
+    foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]],
+      { exceptions: [['Zonder datum', '2026-06-13', '2026-06-13']] })
+      .replace("IFCWORKTIME('Zonder datum',.PREDICTED.,$,$,'2026-06-13','2026-06-13')",
+        "IFCWORKTIME('Zonder datum',.PREDICTED.,$,#102,$,$)"),
+  ]) {
+    assert.throws(() => readIFC(invalid), (error: unknown) =>
+      error instanceof IfcParseError && error.reason === 'working-time');
+    checks++;
+  }
+}
+
+{
+  const MA_DO = [{ start: 420, end: 720 }, { start: 750, end: 930 }];
   const cal = hourCal('Korte vrijdag met pauze', week({ ...on([1, 2, 3, 4], MA_DO), 5: [{ start: 420, end: 660 }] }),
     { workStartHour: 7, workEndHour: 15.5, hoursPerDay: 8 });
   const rt = readIFC(write(cal)).calendar;
-  // De pauze van een uurkalender is de ruimte tussen zijn blokken. (`inferredSimpleBreak` kijkt na #338
-  // niet meer naar blokken, dus die toetst hier niets.)
   same('§6 de pauze (12:00–12:30) staat na heropenen in de blokken van ma–do, vrijdag houdt één blok',
     [1, 2, 3, 4, 5].map((d) => rt.workTime?.byWeekday[d as Day]), [MA_DO, MA_DO, MA_DO, MA_DO, [{ start: 420, end: 660 }]]);
   same('§6 hoursPerDay = modale dagsom (ma–do 8 u, vr 4 u)', rt.hoursPerDay, 8);
-  // 16 werkuren vanaf donderdag 4 juni 2026 07:00: do 8 u + vr 4 u + ma 4 u ⇒ maandag 8 juni 11:00.
   const finish = new CalendarEngine(rt).addWorkMinutes(new Date('2026-06-04T07:00:00Z'), 16 * 60);
   same('§6 urentaak van 16 u vanaf do 07:00 eindigt ma 11:00 (niet vr 15:30)', finish.toISOString(), '2026-06-08T11:00:00.000Z');
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §7 Robuustheid: hernummerde STEP-id's en een weggevallen OPS_Calendar-pset
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-/** Alle STEP-id's + `shift`, zoals een ander pakket een bestand kan hernummeren. */
 const renumber = (ifc: string, shift: number): string => ifc.replace(/#(\d+)/g, (_, n: string) => `#${Number(n) + shift}`);
-/** Zonder `OPS_Calendar`: de pset en de relatie die hem aan de kalender hangt. */
 function dropOpsCalendarPset(ifc: string): string {
   const psetIds = new Set(ifc.split('\n').flatMap((l) => {
     const m = /^#(\d+)=IFCPROPERTYSET\(.*'OPS_Calendar'/.exec(l.trim());
@@ -414,16 +506,11 @@ function dropOpsCalendarPset(ifc: string): string {
     dropOpsCalendarPset(write(caseCal('korte vrijdag'))).includes("'OPS_Calendar'"), false);
 }
 for (const [label, cal] of CASES) {
-  // (a) Hernummerd (+1000): exact.
   same(`§7a ${label}: hernummerde STEP-id's (+1000) lezen exact`,
     shape(readIFC(renumber(write(cal), 1000)).calendar), shape(cal));
-  // (b) Zonder pset: dezelfde werkdagen (de vereniging van de groepen). Zonder pset ontbreken ook
-  //     `IsHourCalendar` en `WorkStartHour`/`WorkEndHour`; een week met één blok per dag wordt dan een
-  //     dagkalender, net als bij de MSPDI- en `.mpp`-lezer. De blokken per dag toetst (c).
   same(`§7b ${label}: zonder OPS_Calendar dezelfde werkdagen`,
     readIFC(dropOpsCalendarPset(write(cal))).calendar.workDays, cal.workDays);
 }
-// (c) De twee voorbeelden van de review lezen zonder pset exact (meer blokken op een dag ⇒ uurkalender).
 for (const label of ['IFC 4.3 figuur 1', 'nachtploeg van MS Project']) {
   const cal = caseCal(label);
   same(`§7c ${label}: zonder OPS_Calendar exact`, shape(readIFC(dropOpsCalendarPset(write(cal))).calendar), shape(cal));
@@ -437,3 +524,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-werktijd-per-dag: alle ${checks} controles groen`);
+checkVoltooid();

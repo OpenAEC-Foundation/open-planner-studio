@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Set a constraint type before entering a constraint date.",
       "constraintHardUnavailable": "A hard constraint requires a constraint type with a date.",
       "hammockUnavailable": "This task cannot become a hammock task.",
+      "manualSchedulingSummary": "A summary task follows its subtasks and cannot be manually scheduled. Set the tasks below it to manual instead.",
+      "manualSchedulingHammock": "A hammock task follows its relationships and cannot be manually scheduled.",
       "activityCode": "Choose a value from this activity code.",
       "activityCodeAmbiguous": "This activity code value occurs more than once. Choose it from the list.",
       "activityCodeTypeNotFound": "This activity code no longer exists.",
@@ -269,6 +271,12 @@
       "pin": "Pin",
       "unpin": "Unpin",
       "autoFit": "Auto fit",
+      "sortColumn": "Sort by {{column}} (Shift+click adds a level)",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "clearSort": "Clear sort on this column",
+      "sortRankAscending": "Sort level {{level}}, ascending",
+      "sortRankDescending": "Sort level {{level}}, descending",
       "search": "Search",
       "searchResults": "Search results",
       "noResults": "No results"
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planned anchor date — the calculated start follows from the scheduling logic.",
     "duration": "Duration (days)",
     "constraint": "Constraint",
+    "summaryConstraintWarning": "Constraints and deadlines on a summary task are not included in the calculation. Check the phase dates and schedule manually.",
     "constraintDate": "Constraint date",
     "hardPin": "Mandatory (pin logic)",
     "hardPinTip": "Only for MSO/MFO — hard-pins the date and overrides the relationship logic (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primary and secondary may not bound the same side."
     },
     "hammock": "Hammock (derived duration)",
+    "manuallyScheduled": "Manually scheduled",
+    "manuallyScheduledHint": "Start and finish stay where they are: relationships, constraints and the calendar do not move this task. Successors still follow its dates.",
     "hammockDerivedHint": "Derived duration — the span between the start and finish driver (read-only).",
     "startDriver": "Start driver",
     "finishDriver": "Finish driver",
@@ -551,6 +562,13 @@
       "leveling": "leveling",
       "unitDays": "work days",
       "unitHours": "hours"
+    },
+    "elementLinks": {
+      "linked_one": "Linked to {{count}} building element",
+      "linked_other": "Linked to {{count}} building elements",
+      "notFound_one": "{{count}} of them not found in this file",
+      "notFound_other": "{{count}} of them not found in this file",
+      "unchecked": "The element links are unchecked."
     }
   },
   "relations": {
@@ -756,5 +774,16 @@
     "successor": "Successor there",
     "predecessor": "Predecessor there",
     "anchor": "uses {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Actual start, entered as progress",
+    "actualFinish": "Actual finish, entered as progress",
+    "constraint": "Constraint on this date: {{type}}, {{date}}",
+    "legend": "A = actual date · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }
