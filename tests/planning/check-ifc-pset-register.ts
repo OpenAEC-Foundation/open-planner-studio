@@ -30,6 +30,7 @@ const VALUE_LITERALS: ReadonlySet<string> = new Set([
   'P_SINGLEVALUE', 'P_ENUMERATEDVALUE', 'ASAP', 'START', 'FINISH', 'actual', 'remaining', 'leveling', 'user',
   'schema-version', 'truncated',
   '24hour', 'successor', 'projectDefault',
+  'any', 'absent', 'json', 'text',
 ]);
 
 const NAME_EXCEPTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {

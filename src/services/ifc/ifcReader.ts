@@ -2115,7 +2115,7 @@ interface StructureMembers {
 }
 
 function structureMembers(raw: string, rawArg: string | undefined, unreadable: Set<string>,
-  evidence: () => StructureEvidence): StructureMembers {
+  evidence: () => StructureEvidence, update: boolean): StructureMembers {
   const whole = parsedJson(raw);
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
   if (whole.ok) {
@@ -2132,7 +2132,7 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
       if (value.ok) meta[member.key] = value.value;
       else unreadable.add(member.key);
     }
-    return { meta, carried: !members || members.some(member => !STRUCTURE_KEYS.has(member.key)) };
+    return { meta, carried: members ? members.some(member => !STRUCTURE_KEYS.has(member.key)) : !update };
   }
   const reading = stepJsonReading(body, STRUCTURE_KEYS, evidence);
   for (const key of reading.unreadable) unreadable.add(key);
@@ -2199,8 +2199,8 @@ function extractStructure(
     for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
-      const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
-      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && carried) carriedStructure.add(prop);
+      const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence, isUpdate(prop));
+      if (carried) carriedStructure.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }

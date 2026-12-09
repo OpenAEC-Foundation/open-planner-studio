@@ -18,11 +18,11 @@
  * P-stuk, V = de rest.
  */
 import type { StepIndex } from './stepScanner';
-import { parsedJson } from '../jsonMembers';
+import { jsonMembers, parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
 import {
   ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
-  isXerArchiveChunkName, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
+  isXerArchiveChunkName, ownValue, readRegisterPset, typedValueKind, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
@@ -100,6 +100,7 @@ const FIXED_PROPERTIES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** De namen van alle eigen psets. */
 export const REGISTER_PSET_NAMES: ReadonlySet<string> = new Set(FIXED_PROPERTIES.keys());
 const TEMPLATE_NAMES: ReadonlySet<string> = new Set(OWN_TEMPLATE_NAMES);
+const OWN_JSON = { parses: (text: string) => parsedJson(text).ok, splits: (text: string) => jsonMembers(text) !== undefined };
 const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
 
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
@@ -481,7 +482,12 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
     if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
     if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
-    return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
+    if (!(FIXED_PROPERTIES.get(psetName)?.has(name) ?? false)) return false;
+    return ownValue(psetName, name, {
+      kind: () => index.propertyValueKind(prop) ?? typedValueKind(index.argTokens(prop)?.[2] ?? ''),
+      token: () => index.argTokens(prop)?.[2] ?? '',
+      text: () => index.propertyText(prop),
+    }, OWN_JSON) ?? true;
   };
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {
     if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;

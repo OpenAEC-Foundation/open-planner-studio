@@ -39,3 +39,11 @@ export class IfcCalendarTimePrecisionError extends Error {
     this.name = 'IfcCalendarTimePrecisionError';
   }
 }
+
+export class IfcCarriedJsonConflictError extends Error {
+  readonly code = 'IFC_CARRIED_JSON_CONFLICT';
+  constructor(readonly pset: string, readonly property: string) {
+    super(`The file holds an unreadable ${pset}.${property} that cannot be kept next to the changed planning; saving would discard it`);
+    this.name = 'IfcCarriedJsonConflictError';
+  }
+}

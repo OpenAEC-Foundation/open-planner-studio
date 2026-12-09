@@ -137,6 +137,115 @@ export const OPS_JSON_PROPS: ReadonlyMap<string, ReadonlySet<string>> = new Map<
   [PSET.Library, new Set([PROP.Library.pool])],
 ]);
 
+export type OwnValueKind = 'boolean' | 'number' | 'text' | 'json' | 'any';
+
+type OwnValueKinds = { readonly [K in keyof typeof PSET as typeof PSET[K]]: { readonly [N in keyof typeof PROP[K]]: OwnValueKind } };
+
+export const OWN_VALUE_KINDS: OwnValueKinds = {
+  OPS_TaskIdentity: { InternalTaskId: 'text' },
+  OPS_Constraints: { ConstraintType: 'text', ConstraintDate: 'text', Hard: 'boolean', ConstraintType2: 'text', ConstraintDate2: 'text', Deadline: 'text' },
+  OPS_ExternalLink: { Links: 'json' },
+  OPS_Hammock: { IsHammock: 'boolean' },
+  OPS_Milestone: { AtDayEnd: 'boolean', MilestoneKind: 'text', Mandatory: 'boolean' },
+  OPS_Leveling: { LevelingDelay: 'number', LevelingDelayMinutes: 'number', LevelingDelayElapsed: 'boolean' },
+  OPS_TaskNotes: { Notes: 'json' },
+  OPS_TaskAppearance: { Color: 'text' },
+  OPS_Analysis: { InterferingFloat: 'number', IsNearCritical: 'boolean', FloatPath: 'number', ExactFloat: 'json' },
+  OPS_TaskSplits: { Splits: 'json' },
+  OPS_ManualScheduling: { ManuallyScheduled: 'boolean' },
+  OPS_Resume: { Resume: 'text', Stop: 'text' },
+  OPS_TimephasedWindow: { FinishFloor: 'text', StartAnchor: 'text' },
+  OPS_TimephasedDurationWalks: { DurationWalks: 'json' },
+  OPS_TimephasedContours: { Contours: 'json' },
+  OPS_MspTaskType: { MspTaskType: 'text', EffortDriven: 'boolean' },
+  OPS_WorkRule: { WorkRule: 'text', DayMeasureDurations: 'json', ExactMinutes: 'json' },
+  OPS_P6Progress: {
+    ProjectId: 'text', TaskId: 'text', ExplicitTargetWindow: 'boolean', CompletePctType: 'text', ExpectedFinish: 'text', DurationType: 'text',
+    ActivityType: 'text', SuspendResume: 'boolean',
+  },
+  OPS_Summary: { IsSummary: 'boolean' },
+  OPS_ProjectSettings: {
+    InternalProjectId: 'text', wbsAutoNumber: 'boolean', DefaultTaskDurationUnit: 'text', DefaultWorkRule: 'text', StatusDate: 'text',
+    ProgressMode: 'text', ProjectStartDate: 'any', ProjectEndDate: 'any', CreatedAt: 'text', ModifiedAt: 'text', CompanyId: 'text',
+    CompanyName: 'text', IfcSchemaConfirmed: 'boolean', IfcSchemaUnconfirmed: 'text', P6ProjectCode: 'text', DependentProjectsFolder: 'text',
+    AnchorsFromOpenDocuments: 'boolean', ProjectName: 'any', ProjectDescription: 'any', Author: 'any', Organization: 'any',
+    ProjectDataInSettings: 'boolean',
+  },
+  OPS_StructureMeta: { structure: 'json', structureUpdate: 'json' },
+  OPS_TaskTypes: { TaskTypes: 'json' },
+  OPS_CustomFields: {},
+  OPS_ActivityCodes: {},
+  OPS_Resource: {
+    MaxUnits: 'number', CostPerHour: 'number', UnitOfMeasure: 'text', Color: 'text', AvailabilitySteps: 'text', ParentGuid: 'text',
+    LibraryOrigin: 'json',
+  },
+  OPS_Assignments: {},
+  OPS_Timephased: { Windows: 'json' },
+  OPS_Baselines: { Baselines: 'json', ActiveBaselineId: 'text', ComparedBaselineIds: 'json', TaskGuids: 'json' },
+  OPS_SchedulingOptions: { SchedulingOptions: 'json' },
+  OPS_SchedulingProfile: { SchedulingProfile: 'json' },
+  OPS_ImportProvenance: { UnchangedSinceImport: 'any', SourceFormat: 'any' },
+  OPS_XerSourceArchive: {
+    SchemaVersion: 'any', Format: 'any', StorageFormat: 'any', ByteLength: 'any', Sha256: 'any', Encoding: 'any', Bom: 'any', Newline: 'any',
+    ByteChunkSize: 'any', ByteChunkCount: 'any', DiagnosticsByteLength: 'any', DiagnosticsSha256: 'any', DiagnosticsChunkCount: 'any',
+  },
+  OPS_XerDocument: { ArchiveSha256: 'any', SourceProjectId: 'any' },
+  OPS_RecoveryForeignSource: { Sha256: 'any', ByteLength: 'any', SourcePath: 'any', SourceSiteFileId: 'any' },
+  OPS_Sequences: { P6StartAtPredecessorFinishBoundarySequenceGuids: 'json', DayMeasureLags: 'json', ExactMinuteLags: 'json' },
+  OPS_Calendar: {
+    LiteralTimes: 'boolean', RuleSetId: 'text', Region: 'text', BreakChoice: 'text', GeneratedFromYear: 'number', GeneratedToYear: 'number',
+    LibraryOrigin: 'json', HoursPerDay: 'number', WorkStartHour: 'number', WorkEndHour: 'number', SimpleBreakStart: 'number',
+    SimpleBreakDuration: 'number', IsHourCalendar: 'boolean', WorkingExceptionKeysV1: 'any', WorkingExceptionIds: 'json',
+    LegacyWorkTimeIds: 'any', P6Source: 'text', P6NonWorkPenaltyDates: 'text', P6NonWorkPenaltyDatesState: 'text',
+  },
+  OPS_Library: { pool: 'json' },
+  OPS_Project: { TimeModel: 'text' },
+};
+
+const TYPED_VALUE = /^IFC\w+\s*\(([\s\S]*)\)$/i;
+
+export type TypedValueKind = 'boolean' | 'number' | 'text' | 'absent' | 'unknown';
+
+export function typedValueKind(token: string): TypedValueKind {
+  const trimmed = token.trim();
+  if (!trimmed || trimmed === '$') return 'absent';
+  const m = TYPED_VALUE.exec(trimmed);
+  if (!m) return 'unknown';
+  const inner = m[1].trim();
+  if (inner === '$') return 'absent';
+  if (inner === '.T.' || inner === '.F.') return 'boolean';
+  if (inner.startsWith("'")) return 'text';
+  return Number.isFinite(parseFloat(inner)) ? 'number' : 'unknown';
+}
+
+export interface OwnValueSource {
+  readonly kind: () => TypedValueKind;
+  readonly token: () => string;
+  readonly text: () => string | undefined;
+}
+
+export const OWN_JSON_SPLITS_PARTLY: ReadonlySet<string> = new Set([PROP.StructureMeta.structureUpdate]);
+export const OWN_JSON_CARRIED_WHOLE: ReadonlySet<string> = new Set([PROP.StructureMeta.structure]);
+
+export function ownValue(
+  psetName: string, name: string, source: OwnValueSource,
+  json: { readonly parses: (text: string) => boolean; readonly splits: (text: string) => boolean },
+): boolean | undefined {
+  const kind = (OWN_VALUE_KINDS as Readonly<Record<string, Readonly<Record<string, OwnValueKind>>>>)[psetName]?.[name];
+  if (kind === undefined) return undefined;
+  if (kind === 'any') return true;
+  const found = source.kind();
+  if (found === 'absent') return true;
+  if (kind !== 'json') return found === kind;
+  if (found !== 'text') return false;
+  if (psetName === PSET.StructureMeta && OWN_JSON_CARRIED_WHOLE.has(name)) return true;
+  if (source.token().includes('\\')) return true;
+  const value = source.text();
+  if (value === undefined) return false;
+  if (json.parses(value)) return true;
+  return psetName === PSET.StructureMeta && OWN_JSON_SPLITS_PARTLY.has(name) && json.splits(value);
+}
+
 export const XER_ARCHIVE_CHUNK = { bytes: 'ByteChunk', diagnostics: 'DiagnosticsChunk' } as const;
 export type XerArchiveChunkPrefix = typeof XER_ARCHIVE_CHUNK[keyof typeof XER_ARCHIVE_CHUNK];
 export function xerArchiveChunkName(prefix: XerArchiveChunkPrefix, index: number): string {

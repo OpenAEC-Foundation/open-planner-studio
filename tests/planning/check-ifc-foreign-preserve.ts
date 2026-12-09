@@ -1703,7 +1703,7 @@ for (const kind of ['TaskGuids', 'TaskTypes'] as const) {
     let refused = false;
     try { await prepareIfcWrite(d, broken.ifcSource!); } catch (e) {
       if (!(e instanceof MergeNeedsPhase2Error)) throw e;
-      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === 'niet-gedragen');
+      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === (mutation === 'ongeldige-json' ? 'vreemd-lid' : 'niet-gedragen'));
     }
     ok(`${kind}: bronmutatie ${mutation} bij groei weigert op de kaart`, refused);
     console.log(`BEWIJS ${kind} bronmutatie ${mutation}: ${refused ? 'geweigerd' : 'FOUT'}`);
