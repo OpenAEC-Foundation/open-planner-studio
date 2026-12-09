@@ -457,7 +457,7 @@ function AppContent() {
             ) : (
               <Suspense fallback={null}>
                 {activeTab === 'table' && <FullTaskGrid />}
-                {activeTab === 'ifc' && <IFCPanel key={activeDocumentId} />}
+                {activeTab === 'ifc' && <IFCPanel />}
                 {activeTab === 'report' && <ReportWorkspace />}
               </Suspense>
             )}
