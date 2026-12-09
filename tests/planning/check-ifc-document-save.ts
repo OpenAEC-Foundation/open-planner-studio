@@ -6542,6 +6542,54 @@ await check('1996: in een gepauzeerde browser blijft handmatige opslag beschikba
   }
 });
 
+await check('1020: Opslaan als weigert een ongeldige relatie uit een extensie zonder een kapot IFC-bestand te schrijven', async () => {
+  const { createAppStoreContext } = await loadStore();
+  const sw = saveWorker(), context = createAppStoreContext({ ifcSaveCompute: sw.compute });
+  const store = context.store, ipc = desktop();
+  const target = join(dir, 'extensie-relatie.ifc');
+  try {
+    await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
+    await settledAfterOpen(store);
+    const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, context, { app: context, showNotification() {} });
+    const sequences = data.getSequences();
+    assert(sequences.length > 0);
+    const loadRelations = (relations: typeof sequences) => data.loadProject({
+      project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
+      resources: data.getResources(), assignments: data.getAssignments(), sequences: relations,
+    });
+    const invalid = [{ ...sequences[0]!, predecessorId: 'ontbrekende-taak' }, ...sequences.slice(1)];
+    loadRelations(invalid);
+    assert(store.getState().sequences.some(s => s.predecessorId === 'ontbrekende-taak'), 'de invoer van de extensie is geladen');
+    clearNotices(store); ipc.choose(target);
+    await store.getState().saveFileAs();
+    assert.equal(existsSync(target), false, 'geen onleesbaar IFC-bestand op de gekozen plek');
+    assertNotice(store, 'notifications.saveFailed');
+    assert.equal(sw.requests().some(({ job }) => job.kind === 'writer'), true, 'de gewone opslagworker weigerde de invoer');
+    const notice = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.saveFailed')!;
+    assert.equal(notice.detail, undefined, 'geen onvertaalde fouttekst');
+    assert.equal(notice.detailKey, 'notifications.ifcMissingReference');
+    assert.deepEqual(notice.detailParams, { reference: 'task_ontbrekende-taak' });
+    assert.equal(store.getState().isDirty, true, 'de gebruiker blijft zien dat het project niet is opgeslagen');
+    loadRelations(sequences);
+    ipc.choose(target);
+    await store.getState().saveFileAs();
+    const saved = new Uint8Array(readFileSync(target));
+    const reopened = await openInStore(saved);
+    assert.equal(reopened.store.getState().sequences.length, sequences.length, 'geldig bestand heropent met alle relaties');
+    loadRelations(invalid);
+    store.getState().setAutoSaveToFile(true);
+    clearNotices(store);
+    await createFileAutoSaveController({ getState: store.getState, enabled: () => true, compute: sw.compute }).flush();
+    assert.equal(hash(new Uint8Array(readFileSync(target))), hash(saved), 'Automatisch opslaan laat het bestaande IFC-bestand intact');
+    assertNotice(store, 'notifications.autoSaveFailed');
+    const autosave = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.autoSaveFailed')!;
+    assert.equal(autosave.detail, undefined);
+    assert.equal(autosave.detailKey, 'notifications.ifcMissingReference');
+    assert.deepEqual(autosave.detailParams, { reference: 'task_ontbrekende-taak' });
+
+  } finally { ipc.dispose(); sw.client.dispose(); }
+});
+
 rmSync(dir, { recursive: true, force: true });
 console.log(`Documentopslag: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
