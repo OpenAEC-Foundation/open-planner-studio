@@ -376,7 +376,8 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
       <Popover
         open={open}
         onClose={() => close()}
-        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0' }}
+        fitViewport
+        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0', boxSizing: 'border-box', overflowY: 'auto' }}
         trigger={
           <button
             className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
@@ -539,7 +540,8 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
       ))}
       {refreshStatus && (
         <div className="ribbon-relation-menu-status" role="status">
-          <div>{tTask('externalLinks.lastRibbonRefresh', { summary: refreshStatus })}</div>
+          <div>{tTask('externalLinks.lastRibbonRefresh')}</div>
+          <div>{refreshStatus}</div>
           {unreadCount > 0 && <div>{tTask('externalLinks.unreadSources', { count: unreadCount })}</div>}
         </div>
       )}
