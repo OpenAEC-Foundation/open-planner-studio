@@ -318,14 +318,15 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
 
   // Toestemming `prompt`: het vangnet vraagt niets en toont geen balk.
   await page.evaluate(() => {
-    const w = window as unknown as { __permissionRequests: number };
+    const w = window as unknown as { __permissionRequests: number; __allowRefresh: boolean };
     w.__permissionRequests = 0;
+    w.__allowRefresh = false;
     const proto = FileSystemHandle.prototype as unknown as {
       queryPermission: () => Promise<PermissionState>;
       requestPermission: () => Promise<PermissionState>;
     };
     proto.queryPermission = async () => 'prompt';
-    proto.requestPermission = async () => { w.__permissionRequests++; return 'granted'; };
+    proto.requestPermission = async () => { w.__permissionRequests++; return w.__allowRefresh ? 'granted' : 'denied'; };
   });
   const permissionRequests = () => page.evaluate(() => (window as unknown as { __permissionRequests: number }).__permissionRequests);
   await makeOld();
@@ -334,11 +335,132 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await expect(page.locator(STRIP)).toHaveCount(0);
   expect(await permissionRequests()).toBe(0);
 
+  const pathAnchors = () => page.evaluate(() => window.__OPS__!.store.getState().tasks
+    .flatMap(task => task.externalLinks ?? []).filter(link => !!link.sourceRef.filePath)
+    .map(link => ({ id: link.id, path: link.sourceRef.filePath, anchor: link.anchorDate, version: link.sourceVersion })));
+  const beforePathAnchors = await pathAnchors();
+  expect(beforePathAnchors.length).toBeGreaterThan(0);
+  const relationColumn = created.direction === 'successor' ? 'relation.successors' : 'relation.predecessors';
+  await page.evaluate(columnId => {
+    const s = window.__OPS__!.store.getState();
+    const columns = s.taskGridSurfaces['full-task-grid'].columns;
+    if (!columns.some(column => column.id === columnId)) {
+      s.setTaskGridColumns('full-task-grid', [
+        ...columns, { id: columnId, width: 160, pinned: false } as unknown as (typeof columns)[number],
+      ]);
+    }
+  }, relationColumn);
+  await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
+  const relation = page.locator(`[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${ownTaskId}"]`)
+    .locator(`[data-grid-column-id="${relationColumn}"] .task-grid-relation-chip`);
+  const setSiteSource = (siteFileId: string | undefined) => page.evaluate(({ id, siteFileId }) => {
+    const store = window.__OPS__!.store.getState();
+    const link = store.tasks.find(task => task.id === id)!.externalLinks![0];
+    store.updateTask(id, { externalLinks: [{ ...link, sourceRef: { ...link.sourceRef, siteFileId } }] });
+  }, { id: ownTaskId, siteFileId });
+  await setSiteSource('linked-site-file');
+  expect((await linkOf())!.sourceRef.siteFileId).toBe('linked-site-file');
+  await relation.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Edit external relationship…', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Refresh source', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await setSiteSource(undefined);
+  expect((await linkOf())!.sourceRef.siteFileId).toBeUndefined();
+
+  const peers = await page.evaluate(id => {
+    const s = window.__OPS__!.store.getState();
+    const link = s.tasks.find(task => task.id === id)!.externalLinks![0];
+    const peer = s.tasks.find(task => task.id !== id && task.childIds.length === 0)!;
+    const original = peer.externalLinks ?? [];
+    s.updateTask(peer.id, { externalLinks: [...original,
+      { ...link, id: 'cell-refresh-same-project' },
+      { ...link, id: 'cell-refresh-other-project', sourceRef: { ...link.sourceRef, projectId: 'cell-refresh-unread' } },
+    ] });
+    return { id: peer.id, original };
+  }, ownTaskId);
+  const peerAnchors = () => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(task => task.id === id)!
+    .externalLinks!.filter(link => link.id.startsWith('cell-refresh-')).map(link => link.anchorDate), peers.id);
+  const linkMenuButton = page.getByRole('button', { name: 'Link', exact: true });
+  const status = page.locator('.ribbon-relation-menu-status');
+  const chooseFromRibbon = page.locator('[data-ops-external-sources-choose]');
+  await linkMenuButton.click();
+  await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
+  await expect(status).toContainText('3 sources not read.');
+  await expect(chooseFromRibbon).toBeVisible();
+  expect(await permissionRequests()).toBe(1);
+  await page.keyboard.press('Escape');
+  expect(await peerAnchors()).toEqual(['2027-01-04T07:00', '2027-01-04T07:00']);
+
+  const refreshError = page.getByRole('alert').filter({ hasText: 'The source could not be read. The schedule stays as it is.' });
+  const refreshFromMenu = async () => {
+    await relation.click({ button: 'right' });
+    const refreshSource = page.getByRole('menuitem', { name: 'Refresh source', exact: true });
+    await expect(refreshSource).toBeVisible();
+    await refreshSource.click();
+  };
+  const appliedSteps = () => page.evaluate(() => window.__OPS__!.store.getState().historyEvents
+    .filter(event => event.state === 'applied').length);
+  const stepsBeforeRefresh = await appliedSteps();
+  await refreshFromMenu();
+  await expect.poll(permissionRequests).toBe(2);
+  await expect(refreshError).toBeVisible();
+  expect(await appliedSteps()).toBe(stepsBeforeRefresh);
+  expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
+  await page.evaluate(() => { (window as unknown as { __allowRefresh: boolean }).__allowRefresh = true; });
+  await refreshFromMenu();
+  await expect.poll(permissionRequests).toBe(3);
+  await expect.poll(async () => (await linkOf())?.anchorDate).toBe(freshAnchor);
+  await expect(refreshError).toHaveCount(0);
+  expect(await peerAnchors()).toEqual([freshAnchor, '2027-01-04T07:00']);
+  await linkMenuButton.click();
+  await expect(status.getByText('Last ribbon refresh', { exact: true })).toBeVisible();
+  await expect(status.getByText('0 anchor(s) refreshed, 0 outdated', { exact: true })).toBeVisible();
+  await expect(status.getByText('2 sources not read.', { exact: true })).toBeVisible();
+  await expect(chooseFromRibbon).toBeVisible();
+  const viewport = page.viewportSize()!;
+  const chooserBeforeResize = (await chooseFromRibbon.boundingBox())!;
+  const shortRibbonHeight = Math.floor(chooserBeforeResize.y + chooserBeforeResize.height / 2);
+  await page.setViewportSize({ width: viewport.width, height: shortRibbonHeight });
+  await chooseFromRibbon.scrollIntoViewIfNeeded();
+  await expect(chooseFromRibbon).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(viewport);
+  await relation.click({ button: 'right' });
+  const deleteRelation = page.getByRole('menuitem', { name: 'Delete relationship', exact: true });
+  const deleteBeforeResize = (await deleteRelation.boundingBox())!;
+  const shortHeight = Math.floor(deleteBeforeResize.y + deleteBeforeResize.height / 2);
+  await page.setViewportSize({ width: viewport.width, height: shortHeight });
+  await expect(deleteRelation).toBeInViewport({ ratio: 1 });
+  const menuBounds = (await page.locator('.task-grid-relation-context').boundingBox())!;
+  const deleteBounds = (await deleteRelation.boundingBox())!;
+  const deleteBottomFromMenuTop = deleteBounds.y + deleteBounds.height - menuBounds.y;
+  await page.keyboard.press('Escape');
+  await expect(deleteRelation).toHaveCount(0);
+  const target = await relation.evaluate(chip => {
+    const rect = chip.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    return { x, y, hitsChip: chip.contains(document.elementFromPoint(x, y)) };
+  });
+  expect(target.hitsChip).toBe(true);
+  expect(target.y + deleteBottomFromMenuTop).toBeGreaterThan(shortHeight);
+  await page.mouse.click(target.x, target.y, { button: 'right' });
+  await expect(deleteRelation).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(viewport);
+  expect(await pathAnchors()).toEqual(beforePathAnchors);
+  expect(await appliedSteps()).toBe(stepsBeforeRefresh + 1);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await linkOf())?.anchorDate).toBe('2027-01-04T07:00');
+  expect(await peerAnchors()).toEqual(['2027-01-04T07:00', '2027-01-04T07:00']);
+  await page.evaluate(({ id, original }) => window.__OPS__!.store.getState().updateTask(id, { externalLinks: original }), peers);
+  await page.getByRole('button', { name: /^(Home|Start)$/ }).click();
+  await page.evaluate(() => { (window as unknown as { __permissionRequests: number }).__permissionRequests = 0; });
+
   // Alle externe relaties vernieuwen: de klik vraagt toestemming en leest de bron. De bron met pad leest de
   // browser niet; de uitslag zegt dat.
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
-  const status = page.locator('.ribbon-relation-menu-status');
   await expect(status).toContainText('1 source not read.');
   expect(await permissionRequests()).toBe(1);
   expect((await linkOf())!.anchorDate).toBe(freshAnchor);
@@ -374,9 +496,6 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   }, { id: ownTaskId, projectId: secondProjectId, anchorDate: secondOldAnchor });
   const selectedAnchors = () => page.evaluate((id) =>
     window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.externalLinks!.map(link => link.anchorDate), ownTaskId);
-  const pathAnchors = () => page.evaluate(() => window.__OPS__!.store.getState().tasks
-    .flatMap(task => task.externalLinks ?? []).filter(link => !!link.sourceRef.filePath)
-    .map(link => ({ id: link.id, path: link.sourceRef.filePath, anchor: link.anchorDate })));
   const oldPathAnchors = await pathAnchors();
   expect(oldPathAnchors.length).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Link', exact: true }).click();

@@ -14,7 +14,7 @@ import { isTauri } from '@/utils/platform';
 import type { RecentEntry } from '@/services/fileAccess/recentFiles';
 import {
   externalSourceKey, externalSourceKeyOfDoc, externalSourceLocatorOf, externalSourceScope, externalSourceScopeOf,
-  refreshExternalAnchors, refreshFromSources, type ExternalSourceDoc, type ExternalSourceLocator, type MatchedExternalLink,
+  linkMatchesSource, refreshExternalAnchors, refreshFromSources, type ExternalSourceDoc, type ExternalSourceLocator, type MatchedExternalLink,
 } from '@/engine/externalLinks';
 import { clearChangedOnDisk, markChangedOnDisk as markChangedOnDiskIn } from '../../documentSaveState';
 import type { AppSliceFactory, ExternalSourceUpdate } from '../types';
@@ -87,6 +87,8 @@ export interface FileSlice {
   chooseExternalSourceFile: (labels?: ImportLabels) => Promise<ChosenExternalSource>;
   refreshExternalAnchorsFromChosenFiles: (labels?: ImportLabels) => Promise<ChosenFilesRefresh | null>;
   refreshExternalAnchorsFrom: (filePath: string, labels?: ImportLabels) => Promise<{ refreshed: number; missing: number } | null>;
+  subscribeExternalProjectRefresh: (listener: (documentId: string, projectId: string) => void) => () => void;
+  refreshExternalProjectAnchors: (taskId: string, linkId: string, labels?: ImportLabels) => Promise<{ refreshed: number; missing: number } | null>;
   refreshAllExternalAnchors: (labels?: ImportLabels) => Promise<ExternalRefreshAllResult>;
   readExternalSourceUpdate: (
     update: Pick<ExternalSourceUpdate, 'locator' | 'openDocumentId' | 'version'>, labels?: ImportLabels,
@@ -153,6 +155,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   const publishedRefreshes = new Map<string, number>();
   const publishedLinks = new Map<string, number>();
   const updateObservations = new WeakMap<ExternalSourceUpdate, { order: number; source: ExternalSourceDoc }>();
+  const externalProjectRefreshListeners = new Set<(documentId: string, projectId: string) => void>();
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
@@ -449,6 +452,44 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
       refresh.publish([src], result.matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, [{ kind: 'path', filePath }]);
+      return { refreshed: result.refreshed, missing: result.missing };
+    },
+
+    subscribeExternalProjectRefresh: listener => {
+      externalProjectRefreshListeners.add(listener);
+      return () => { externalProjectRefreshListeners.delete(listener); };
+    },
+
+    refreshExternalProjectAnchors: async (taskId, linkId, labels) => {
+      if (isTauri() || siteStorageAvailable()) return null;
+      const tasksAtStart = get().tasks;
+      const selected = tasksAtStart.find(task => task.id === taskId)?.externalLinks?.find(link => link.id === linkId);
+      const locator = selected ? externalSourceLocatorOf(selected.sourceRef) : null;
+      if (locator?.kind !== 'project') return null;
+      const scope = externalSourceScopeOf(locator);
+      const refresh = beginExternalSourceRefresh();
+      const observe = refresh.observe();
+      const src = await readPreferringOpen(locator, labels,
+        () => get().parseExternalProjectSource(locator.projectId, { prompt: true }, labels));
+      if (!src || src.projectId !== locator.projectId || src.filePath || src.siteFileId) return null;
+      observe(src);
+      if (!refresh.isCurrent(src)) return { refreshed: 0, missing: 0 };
+      const { tasks } = get();
+      if (tasks !== tasksAtStart) {
+        const scopedLinks = (rows: readonly Task[]) => new Map(rows.flatMap(task =>
+          (task.externalLinks ?? []).filter(link => linkMatchesSource(link, src, scope))
+            .map(link => [JSON.stringify([task.id, link.id]), link] as const)));
+        const before = scopedLinks(tasksAtStart);
+        const after = scopedLinks(tasks);
+        if (before.size !== after.size || [...before].some(([key, link]) => after.get(key) !== link)) return null;
+      }
+      const result = refreshExternalAnchors(tasks, src, scope, refresh.overlapsNewerRefresh);
+      if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
+      refresh.publish([src], result.matchedLinks);
+      announceUnsavedOpenSources(refresh.documentId, [locator]);
+      if (result.matchedLinks.length > 0) {
+        for (const listener of externalProjectRefreshListeners) listener(refresh.documentId, locator.projectId);
+      }
       return { refreshed: result.refreshed, missing: result.missing };
     },
 

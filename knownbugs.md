@@ -365,13 +365,11 @@ en noem het in je rapport of PR-tekst.
      browserroute (`tests/browser/external-source-update.spec.ts`) en de store-regels; een Tauri-build is op aia nu
      niet toegestaan (zie punt 883). Controle: in de desktop-app een koppeling maken via *Bronbestand kiezen…* met
      een bestand buiten de recente bestanden, en zien dat de koppeling een pad krijgt en de balk werkt. — S
-971. **VERVOLG: een koppeling met pad is in de browser niet te vernieuwen, en een koppeling zonder pad mist *Bron vernieuwen*.**
+971. **VERVOLG: een koppeling met een desktop-pad is in de browser niet te vernieuwen.**
      Een koppeling die op de desktop gemaakt is, heeft een pad; de browser kan dat pad niet lezen en telt haar bij
      *Alle externe relaties vernieuwen* als niet gelezen. *Bronbestanden kiezen…* raakt alleen koppelingen zonder
      pad (een koppeling met pad wijst naar een bepaald bestand), dus die koppeling vernieuwt de planner alleen op de
-     desktop. Omgekeerd toont het rechtsklikmenu van de relatiecel *Bron vernieuwen* alleen bij een koppeling met pad
-     (`src/components/task-grid/FullTaskGrid.tsx`), dus een koppeling zonder pad vernieuwt de planner alleen via
-     *Alle externe relaties vernieuwen*. — B
+     desktop. — B
 980. **VERVOLG: een bron op de site zonder leesrecht krijgt geen blijvende status *Geen toegang tot de bron*.**
      Stap 1.9 (§6.3 in `docs/relaties-tussen-projecten.md`). Lukt `open(id)` niet (`not-found`, geen recht,
      netwerk), dan houdt de koppeling haar anker en telt *Alle externe relaties vernieuwen* de bron als niet
@@ -390,8 +388,8 @@ en noem het in je rapport of PR-tekst.
      `versions` via de echte werkplekbrug met twee projecten in één map, en de browserroute als `open` geen versie
      geeft. — B (nep-host), S (werkplek en versie-loze route)
 983. **VERVOLG: een koppeling op de site mist *Bron vernieuwen* in het rechtsklikmenu.**
-     Net als een koppeling zonder pad (punt 971) toont `src/components/task-grid/FullTaskGrid.tsx` *Bron
-     vernieuwen* alleen bij een koppeling met pad. Een koppeling op de site vernieuwt de planner via de balk of via
+     Het rechtsklikmenu ondersteunt desktopbestanden en in de gewone browser koppelingen zonder pad, maar
+     geen sitebronnen. Een koppeling op de site vernieuwt de planner via de balk of via
      *Alle externe relaties vernieuwen*. Voorstel: één actie per bronplek (`ExternalSourceLocator`) in de store, en
      het menu-item voor elke plek die de app kan lezen. — B
 984. **VERVOLG: een koppeling op de site is in de desktop-app en via MCP niet te vernieuwen.**
