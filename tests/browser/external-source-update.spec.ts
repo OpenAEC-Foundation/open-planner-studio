@@ -265,11 +265,30 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
     });
   });
   await page.evaluate(() => { delete (window as unknown as { showOpenFilePicker?: unknown }).showOpenFilePicker; });
+  expect(await page.evaluate(() => 'showOpenFilePicker' in window)).toBe(false);
   await forgetSources();
   await makeOld();
+  const secondProjectId = 'test-knownbug-991-project-b';
+  expect(sourceText.split(created.sourceRef.projectId)).toHaveLength(2);
+  const secondSourceText = sourceText.replace(created.sourceRef.projectId, secondProjectId);
+  const secondOldAnchor = '2027-01-08T16:00';
+  await page.evaluate(({ id, projectId, anchorDate }) => {
+    const s = window.__OPS__!.store.getState();
+    const [first] = s.tasks.find(t => t.id === id)!.externalLinks!;
+    s.updateTask(id, { externalLinks: [first, {
+      ...first, id: 'test-knownbug-991-link-b', anchorDate, sourceRef: { ...first.sourceRef, projectId },
+    }] });
+  }, { id: ownTaskId, projectId: secondProjectId, anchorDate: secondOldAnchor });
+  const selectedAnchors = () => page.evaluate((id) =>
+    window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.externalLinks!.map(link => link.anchorDate), ownTaskId);
+  const pathAnchors = () => page.evaluate(() => window.__OPS__!.store.getState().tasks
+    .flatMap(task => task.externalLinks ?? []).filter(link => !!link.sourceRef.filePath)
+    .map(link => ({ id: link.id, path: link.sourceRef.filePath, anchor: link.anchorDate })));
+  const oldPathAnchors = await pathAnchors();
+  expect(oldPathAnchors.length).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
-  await expect(status).toContainText('2 sources not read.');
+  await expect(status).toContainText('3 sources not read.');
   expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
   const documentTab = (id: string) => page.locator(`[data-testid="document-tab"][data-ops-tab="${id}"]`);
   const [linkedDoc, emptyDoc] = await page.evaluate(() => {
@@ -288,18 +307,36 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await documentTab(linkedDoc).click();
   await linkMenu.click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
-  await expect(status).toContainText('2 sources not read.');
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.locator('[data-ops-external-sources-choose]').click();
-  const chooser = await chooserPromise;
-  expect(chooser.isMultiple()).toBe(true);
-  await chooser.setFiles(SOURCE_FILE);
+  await expect(status).toContainText('3 sources not read.');
+  expect(await selectedAnchors()).toEqual(['2027-01-04T07:00', secondOldAnchor]);
+  const chooseSources = page.locator('[data-ops-external-sources-choose]');
+  const chooseOne = async (file: string | { name: string; mimeType: string; buffer: Buffer }) => {
+    const pending = page.waitForEvent('filechooser');
+    await chooseSources.click();
+    const chooser = await pending;
+    expect(chooser.isMultiple()).toBe(true);
+    await chooser.setFiles(file);
+  };
+  await chooseOne(SOURCE_FILE);
   await expect(status).toContainText('1 anchor(s) refreshed');
-  expect((await linkOf())!.anchorDate).toBe(freshAnchor);
-  await expect(page.locator('[data-ops-external-sources-choose]')).toHaveCount(0);
+  await expect(status).toContainText('2 sources not read.');
+  await expect(chooseSources).toBeVisible();
+  expect(await selectedAnchors()).toEqual([freshAnchor, secondOldAnchor]);
+  expect(await pathAnchors()).toEqual(oldPathAnchors);
+
+  await chooseOne({ name: 'Installateur-B.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(secondSourceText) });
+  await expect(status).toContainText('1 anchor(s) refreshed');
+  await expect(status).toContainText('1 source not read.');
+  await expect(chooseSources).toHaveCount(0);
+  expect(await selectedAnchors()).toEqual([freshAnchor, freshAnchor]);
+  expect(await pathAnchors()).toEqual(oldPathAnchors);
+  await page.evaluate(({ id, projectId }) => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(t => t.id === id)!;
+    s.updateTask(id, { externalLinks: task.externalLinks!.filter(link => link.sourceRef.projectId !== projectId) });
+  }, { id: ownTaskId, projectId: secondProjectId });
 
   const refreshAll = page.getByRole('menuitem', { name: 'Refresh all external relations' });
-  const chooseSources = page.locator('[data-ops-external-sources-choose]');
   const { projectId } = created.sourceRef;
   const remembered = () => page.evaluate(async (id) => (await window.__OPS__!.store.getState().externalSourceHandles()).has(id), projectId);
   const holdPickerRead = () => page.evaluate(async () => {
