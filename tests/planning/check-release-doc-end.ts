@@ -5,14 +5,23 @@ import { REPAIR_SKILL, staleReleaseDocLine } from '../../scripts/lib/release-doc
 const release = '.claude/skills/release/referentie.md';
 const repair = readFileSync(REPAIR_SKILL, 'utf8');
 function rewrapParagraph(lines: string[], prefix: string, before: string, after: string): string[] {
-  const start = lines.findIndex(line => line.startsWith(prefix));
-  const end = lines.findIndex((line, i) => i > start && !line.trim());
-  if (start < 0 || end < 0) throw new Error('Bestaande reparatieparagraaf ontbreekt');
-  const paragraph = lines.slice(start, end).join(' ');
-  const boundary = before + ' ' + after;
-  if (!paragraph.includes(boundary)) throw new Error('Bestaande tekst voor de regelomslagtest ontbreekt');
-  const wrapped = paragraph.replace(boundary, before + '\n' + after).split('\n');
-  return [...lines.slice(0, start), ...wrapped, ...lines.slice(end)];
+  for (let start = 0; start < lines.length;) {
+    if (!lines[start].trim()) {
+      start++;
+      continue;
+    }
+    let end = start + 1;
+    while (end < lines.length && lines[end].trim()) end++;
+    const paragraph = lines.slice(start, end).join(' ');
+    if (paragraph.startsWith(prefix)) {
+      const boundary = before + ' ' + after;
+      if (!paragraph.includes(boundary)) throw new Error('Bestaande tekst voor de regelomslagtest ontbreekt');
+      const wrapped = paragraph.replace(boundary, before + '\n' + after).split('\n');
+      return [...lines.slice(0, start), ...wrapped, ...lines.slice(end)];
+    }
+    start = end;
+  }
+  throw new Error('Bestaande reparatieparagraaf ontbreekt');
 }
 
 const timingPrefix = '**Tijd.**';
