@@ -1,7 +1,7 @@
 import { errorText } from '@/utils/errors';
 import { isTauri } from '@/utils/platform';
 import { GITHUB_REPO } from '@/services/githubRepo';
-import { flushRecoveryNow, IncompleteRecoveryFlushError } from '@/services/recovery/recoveryFlush';
+import { flushRecoveryNow, IncompleteRecoveryFlushError, type RecoveryBlockedDocument } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
 
@@ -36,7 +36,7 @@ export type UpdateStatus =
   | { kind: 'readyToInstall' }
   | { kind: 'installing' }
   | { kind: 'restarting' }
-  | { kind: 'error'; message: string; recoveryIncomplete?: true };
+  | { kind: 'error'; message: string; recoveryBlockedDocuments?: readonly RecoveryBlockedDocument[] };
 
 export async function checkForUpdates(
   silent: boolean,
@@ -134,7 +134,7 @@ export async function downloadAndInstall(
     const message = errorText(err);
     onStatus?.({
       kind: 'error', message,
-      ...(err instanceof IncompleteRecoveryFlushError ? { recoveryIncomplete: true } : {}),
+      ...(err instanceof IncompleteRecoveryFlushError ? { recoveryBlockedDocuments: err.documents } : {}),
     });
   } finally {
     reopenWrites?.();

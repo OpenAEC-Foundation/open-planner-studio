@@ -238,16 +238,24 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     });
     const sequences = data.getSequences();
     loadRelations([...sequences, { id: 'gebroken-relatie', predecessorId: 'ontbreekt', successorId: taskId, type: 'FINISH_START', lagDays: 0 }]);
+    const refusedId = ctx.store.getState().activeDocumentId;
+    const refusedName = data.getProject().name;
+    const healthyId = ctx.store.getState().newDocument();
+    ctx.store.getState().addTask({ name: 'Gezonde planning tijdens update' });
+    ctx.store.getState().switchDocument(refusedId);
     calls.length = 0;
     statuses.length = 0;
     await install();
     assert.deepEqual(calls, ['download'], 'een teruggevallen herstelkopie verhindert installeren en herstarten');
-    assert.deepEqual(statuses, [{ kind: 'error', message: new IncompleteRecoveryFlushError().message, recoveryIncomplete: true }]);
-    assert.ok((await loadRecovery()).docs[0]!.ifc.includes('Vastgelegd door de opslag'), 'reparatie laat de vorige kopie intact');
+    const blockedDocuments = [{ id: refusedId, name: refusedName, kind: 'missing-reference', reference: 'task_ontbreekt' }];
+    assert.deepEqual(statuses, [{ kind: 'error', message: 'Recovery did not persist every open document.', recoveryBlockedDocuments: blockedDocuments }]);
+    const recovered = (await loadRecovery()).docs;
+    assert.ok(recovered.find(doc => doc.id === refusedId)?.ifc.includes('Vastgelegd door de opslag'));
+    assert.ok(recovered.find(doc => doc.id === healthyId)?.ifc.includes('Gezonde planning tijdens update'));
     loadRelations(sequences);
     await install();
     assert.deepEqual(calls, ['download', 'download', 'install', 'relaunch']);
-    assert.ok(readIFC((await loadRecovery()).docs[0]!.ifc).tasks.some(task => task.name === 'Nieuwe taaknaam vóór update'));
+    assert.ok(readIFC((await loadRecovery()).docs.find(doc => doc.id === refusedId)!.ifc).tasks.some(task => task.name === 'Nieuwe taaknaam vóór update'));
 
   } finally {
     failWrites();

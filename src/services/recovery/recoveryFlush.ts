@@ -1,7 +1,11 @@
 type RecoveryFlush = (requireComplete: boolean) => Promise<void>;
 
+export type RecoveryBlockedDocument = { id: string; name: string } & (
+  { kind: 'missing-reference'; reference: string } | { kind: 'calendar-precision'; minutes: number }
+);
+
 export class IncompleteRecoveryFlushError extends Error {
-  constructor() {
+  constructor(readonly documents: readonly RecoveryBlockedDocument[]) {
     super('Recovery did not persist every open document.');
     this.name = 'IncompleteRecoveryFlushError';
   }

@@ -957,7 +957,9 @@
       "largerLabel": "groter pakket",
       "acknowledge": "Begrepen"
     },
-    "recoveryIncomplete": "De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Sla je wijzigingen op en probeer opnieuw."
+    "recoveryIncomplete": "De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.",
+    "recoveryCalendarPrecision": "De kalendertijd van {{minutes}} minuten kan niet exact worden opgeslagen met de oorspronkelijke brongegevens.",
+    "recoveryUnnamedProject": "Naamloos project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) overschreden",

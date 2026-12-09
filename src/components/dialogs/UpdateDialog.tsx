@@ -211,7 +211,23 @@ export function UpdateDialog() {
                 <Icon id="status.error" size={14} />
                 <span>{t('updates.error')}</span>
               </div>
-              <span className="text-text-secondary break-words">{status.recoveryIncomplete ? t('updates.recoveryIncomplete') : status.message}</span>
+              {status.recoveryBlockedDocuments ? (
+                <>
+                  <span className="text-text-secondary break-words">{t('updates.recoveryIncomplete')}</span>
+                  <ul className="list-disc ps-4 text-text-secondary break-words">
+                    {status.recoveryBlockedDocuments.map(document => (
+                      <li key={document.id}>
+                        <span className="font-medium">{document.name || t('updates.recoveryUnnamedProject')}: </span>
+                        {document.kind === 'missing-reference'
+                          ? t('notifications.ifcMissingReference', { reference: document.reference })
+                          : t('updates.recoveryCalendarPrecision', { minutes: document.minutes })}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <span className="text-text-secondary break-words">{status.message}</span>
+              )}
             </div>
           )}
 

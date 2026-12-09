@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
@@ -33,6 +33,7 @@ export function IFCPanel() {
   const ifcLiteralCalendarIds = useAppStore(s => s.ifcLiteralCalendarIds);
   const ifcUnreadableJson = useAppStore(s => s.ifcUnreadableJson);
   const ifcSource = useAppStore(s => s.ifcSource);
+  const documentId = useAppStore(s => s.activeDocumentId);
   const applyProjectEdit = useAppStore(s => s.applyProjectEdit);
   const foreignContent = useAppStore(s => ifcSaveBlocked(s));
   const notify = useAppStore(s => s.notify);
@@ -49,13 +50,15 @@ export function IFCPanel() {
     }
   }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
 
-  const [generated, setGenerated] = useState(generate);
-  const [content, setContent] = useState(generated.content ?? '');
+  const preview = useMemo(generate, [generate]);
+  const [attempt, setAttempt] = useState<{ run: typeof generate; result: ReturnType<typeof generate> }>();
+  const generated = attempt?.run === generate ? attempt.result : preview;
+  const [content, setContent] = useState(preview.content ?? '');
   const [dirty, setDirty] = useState(false);
 
   const handleGenerate = useCallback(() => {
     const next = generate();
-    setGenerated(next);
+    setAttempt({ run: generate, result: next });
     if (next.content === undefined) return;
     setContent(next.content);
     setDirty(false);
@@ -65,6 +68,7 @@ export function IFCPanel() {
     void (async () => {
       try {
         const data = await readIFCWithXerReconstruction(content, buildImportLabels(tCommon));
+        if (useAppStore.getState().activeDocumentId !== documentId) return;
         applyProjectEdit(data, { viewStartDate: data.project.startDate });
         setDirty(false);
         const archiveNotice = withXerArchiveIssueNotice(undefined, [data.xerArchiveIssue]);
@@ -77,7 +81,7 @@ export function IFCPanel() {
         });
       }
     })();
-  }, [content, applyProjectEdit, notify, tCommon]);
+  }, [content, documentId, applyProjectEdit, notify, tCommon]);
 
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(content);

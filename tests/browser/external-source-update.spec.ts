@@ -1154,8 +1154,17 @@ test('bron ook geopend met niet-opgeslagen wijzigingen: vinkje in Projectinstell
   await expect(generationError).toContainText('Missing IFC reference: task_missing-predecessor.');
   const editor = page.locator('textarea:visible');
   await expect(editor).toHaveValue('');
+  await editor.fill('hand-edited text from the source plan');
+  await toOwn();
+  await expect(generationError).toHaveCount(0);
+  await expect(editor).toHaveValue(/ISO-10303-21/);
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await toSource();
+  await expect(generationError).toContainText('Missing IFC reference: task_missing-predecessor.');
+  await expect(editor).toHaveValue('');
   await page.clock.setFixedTime(new Date('2026-12-09T10:00:00Z'));
   await loadSequences(original);
+  await expect(generationError).toHaveCount(0);
   await page.getByRole('button', { name: 'Generate IFC' }).click();
   await expect(editor).toHaveValue(/FILE_NAME[^\n]*2026-12-09T10:00:00/);
   await page.clock.setFixedTime(new Date('2026-12-09T10:10:00Z'));

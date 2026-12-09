@@ -106,7 +106,10 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     const unregisterFlush = registerRecoveryFlush(async requireComplete => {
       await untilAllSourcesSettled(useAppStore.getState);
       await runAutoSave();
-      if (requireComplete && recoveryDelta.hasSkippedDocuments) throw new IncompleteRecoveryFlushError();
+      if (requireComplete) {
+        const skipped = recoveryDelta.skippedDocuments;
+        if (skipped.length) throw new IncompleteRecoveryFlushError(skipped);
+      }
     }, documentId => {
       if (!enabled() || recoveryStorageUnavailable()) return;
       const state = useAppStore.getState();
