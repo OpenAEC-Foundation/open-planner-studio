@@ -573,7 +573,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       }
       const choice = beginExternalSourceHandleChoice();
       try {
-        const picked = await pickFilesWeb(SOURCE_FILE_FILTERS, false);
+        const picked = await pickFilesWeb(SOURCE_FILE_FILTERS, false, { failOnSelectedReadError: true });
         if (!picked) return { kind: 'cancelled' };
         const [{ file, handle }] = picked;
         const source = await readExternalSourceFile(file, labels, formatReadOptions());

@@ -437,11 +437,6 @@ en noem het in je rapport of PR-tekst.
      cloud krijgt de andere planner ook geen bericht (keuze 3: alleen met de SuperCloud, deel 3). Voorstel: de
      gevonden bestanden opnieuw lezen vlak vóór de waarschuwing (wijzigingstijd vergelijken), of de map bewaken
      zoals stap 1.6. — S
-993. **VERVOLG: na een mislukte keuze van bestand B in de browser blijft bestand A gekozen.** In
-     `ExternalLinkDialog.tsx` (`chooseFile`, bij `chosen.kind === 'failed'`) zet OPS alleen de foutmelding; `picked`
-     blijft A. Na het kiezen kan de planner met Enter A bewaren, bij toevoegen en bij bewerken (review #859, ronde 2;
-     ook al zo in #858). A.ifc blijft zichtbaar als keuze, dus de planner ziet wat hij bewaart. Voorstel: bij een
-     leesfout van B de oude keuze wissen; bij annuleren de oude keuze houden. — B
 994. **VERVOLG: dode site-tak in `sourceVersionAt`.** `sourceVersionAt` (`fileSlice.ts`, rond regel 714) heeft een
      tak voor een bron op de site, maar de enige aanroeper handelt die bron al apart af (review #859, ronde 2).
      Voorstel: de tak schrappen; de helper voor pad en project blijft. — B
