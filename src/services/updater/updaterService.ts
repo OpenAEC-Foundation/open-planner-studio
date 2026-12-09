@@ -1,7 +1,7 @@
 import { errorText } from '@/utils/errors';
 import { isTauri } from '@/utils/platform';
 import { GITHUB_REPO } from '@/services/githubRepo';
-import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
+import { flushRecoveryNow, IncompleteRecoveryFlushError } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
 
@@ -36,7 +36,7 @@ export type UpdateStatus =
   | { kind: 'readyToInstall' }
   | { kind: 'installing' }
   | { kind: 'restarting' }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; recoveryIncomplete?: true };
 
 export async function checkForUpdates(
   silent: boolean,
@@ -125,14 +125,17 @@ export async function downloadAndInstall(
 
     releaseShutdown = await claimShutdownWhenFree('update');
     reopenWrites = await closeProjectFileWrites();
-    await flushRecoveryNow();
+    await flushRecoveryNow(true);
     onStatus?.({ kind: 'installing' });
     await update.install();
     onStatus?.({ kind: 'restarting' });
     await relaunch();
   } catch (err) {
     const message = errorText(err);
-    onStatus?.({ kind: 'error', message });
+    onStatus?.({
+      kind: 'error', message,
+      ...(err instanceof IncompleteRecoveryFlushError ? { recoveryIncomplete: true } : {}),
+    });
   } finally {
     reopenWrites?.();
     releaseShutdown?.();

@@ -5,11 +5,12 @@ import { createAppStoreContext } from '@/state/appStoreFactory';
 import { capturePayload } from '@/state/documentContract';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { createExtensionApi } from '@/extensions/extensionApi';
-import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
+import { errorText } from '@/utils/errors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
-import { recoverySnapshotInput, serializeRecoveryInput, serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
+import { recoverySnapshotInput, serializeRecoveryInput, serializeRecoverySnapshot, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { createRecoverySnapshotSerializer, type RecoveryWorker } from '@/services/recovery/recoverySnapshotSerializer';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from '@/services/recovery/recoverySnapshot.worker';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
@@ -18,7 +19,7 @@ import { clearRecovery, loadRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
-import { checkRecoveryUpdateFlush, checkUpdaterFinalPhase } from './recoveryUpdateChecks';
+import { checkRecoveryUpdateFlush, checkUpdaterFinalPhase, loadModule } from './recoveryUpdateChecks';
 import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
@@ -376,7 +377,23 @@ async function main(): Promise<void> {
     await clearRecovery();
     const tracker = new RecoveryDeltaTracker();
     const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, ctx, { app: ctx, showNotification() {} });
-    await runRecoveryTick(tracker, 'a', [doc(old), { ...doc(old), id: 'b' }]);
+    const workerGlobal = {
+      onmessage: null as ((event: { data: RecoveryWorkerRequest }) => void) | null,
+      postMessage: (data: RecoveryWorkerResponse) => transport.emit(structuredClone(data)),
+    };
+    const transport = new class extends Transport {
+      override postMessage(request: RecoveryWorkerRequest) {
+        super.postMessage(request);
+        queueMicrotask(() => workerGlobal.onmessage!({ data: structuredClone(request) }));
+      }
+    }();
+    loadModule('src/services/recovery/recoverySnapshot.worker.ts', {
+      '@/utils/errors': { errorText },
+      '@/services/ifc/ifcErrors': { IfcCalendarTimePrecisionError, IfcMissingReferenceError },
+      './recoverySnapshotInput': { writeRecoverySnapshot },
+    }, { self: workerGlobal });
+    const client = createRecoverySnapshotSerializer(() => transport);
+    await runRecoveryTick(tracker, 'a', [doc(old), { ...doc(old), id: 'b' }], client.serialize);
     const before = await loadRecovery();
     data.loadProject({
       project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
@@ -387,8 +404,10 @@ async function main(): Promise<void> {
     const warn = console.warn;
     console.warn = () => {};
     try {
-      await runRecoveryTick(tracker, 'b', [doc(invalid), { ...doc(newer), id: 'b' }]);
-    } finally { console.warn = warn; }
+      await runRecoveryTick(tracker, 'b', [doc(invalid), { ...doc(newer), id: 'b' }], client.serialize);
+      assert.equal(transport.terminated, false, 'de worker bleef bruikbaar na de weigering');
+      assert.equal(transport.requests.length, 4, 'beide documenten gingen in beide rondes door de worker');
+    } finally { console.warn = warn; client.dispose(); }
     const after = await loadRecovery();
     assert.equal(after.docs.find(d => d.id === 'a')?.ifc, before.docs.find(d => d.id === 'a')?.ifc);
     assert.equal(readIFC(after.docs.find(d => d.id === 'b')!.ifc).tasks[0]!.name, 'Versie nieuw');

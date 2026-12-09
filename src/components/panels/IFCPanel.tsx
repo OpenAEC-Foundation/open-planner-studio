@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
@@ -37,7 +37,7 @@ export function IFCPanel() {
   const foreignContent = useAppStore(s => ifcSaveBlocked(s));
   const notify = useAppStore(s => s.notify);
 
-  const generated = useMemo(() => {
+  const generate = useCallback(() => {
     try {
       return { content: writeIFC(buildWriteIFCInput({
         project, calendar, tasks, sequences, resources, assignments,
@@ -49,14 +49,17 @@ export function IFCPanel() {
     }
   }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
 
+  const [generated, setGenerated] = useState(generate);
   const [content, setContent] = useState(generated.content ?? '');
   const [dirty, setDirty] = useState(false);
 
   const handleGenerate = useCallback(() => {
-    if (generated.content === undefined) return;
-    setContent(generated.content);
+    const next = generate();
+    setGenerated(next);
+    if (next.content === undefined) return;
+    setContent(next.content);
     setDirty(false);
-  }, [generated]);
+  }, [generate]);
 
   const handleApply = useCallback(() => {
     void (async () => {

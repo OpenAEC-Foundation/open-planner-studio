@@ -211,7 +211,7 @@ export function UpdateDialog() {
                 <Icon id="status.error" size={14} />
                 <span>{t('updates.error')}</span>
               </div>
-              <span className="text-text-secondary break-words">{status.message}</span>
+              <span className="text-text-secondary break-words">{status.recoveryIncomplete ? t('updates.recoveryIncomplete') : status.message}</span>
             </div>
           )}
 

@@ -1,4 +1,11 @@
-type RecoveryFlush = () => Promise<void>;
+type RecoveryFlush = (requireComplete: boolean) => Promise<void>;
+
+export class IncompleteRecoveryFlushError extends Error {
+  constructor() {
+    super('Recovery did not persist every open document.');
+    this.name = 'IncompleteRecoveryFlushError';
+  }
+}
 let registered: { flush: RecoveryFlush; prepare?: (documentId: string) => void } | null = null;
 
 export function registerRecoveryFlush(flush: RecoveryFlush, prepare?: (documentId: string) => void): () => void {
@@ -7,8 +14,8 @@ export function registerRecoveryFlush(flush: RecoveryFlush, prepare?: (documentI
   return () => { if (registered === entry) registered = null; };
 }
 
-export async function flushRecoveryNow(): Promise<void> {
-  if (registered) await registered.flush();
+export async function flushRecoveryNow(requireComplete = false): Promise<void> {
+  if (registered) await registered.flush(requireComplete);
 }
 
 export function prepareRecoveryForReplacement(documentId: string): void {

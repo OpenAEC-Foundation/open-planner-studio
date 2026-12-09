@@ -160,9 +160,9 @@ export class RecoveryDeltaTracker {
     documents: readonly RecoverySourceDocument[],
     serialize: SerializeRecovery,
   ): Promise<RecoverySaveInput | null> {
+    this.skipped.clear();
     const delta = this.delta(activeDocumentId, documents);
     if (!delta.needsPersist) return null;
-    this.skipped.clear();
     for (const document of delta.changedDocuments) {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
@@ -225,6 +225,10 @@ export class RecoveryDeltaTracker {
 
   private recoverableActiveId(id: string | null, documents: readonly RecoverySourceDocument[]): string | null {
     return documents.some(d => d.id === id) ? id : documents[0]?.id ?? null;
+  }
+
+  get hasSkippedDocuments(): boolean {
+    return this.skipped.size > 0;
   }
 
   get hasPersistedSnapshot(): boolean {

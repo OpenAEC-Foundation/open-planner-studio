@@ -956,7 +956,8 @@
       "smallerLabel": "kleiner pakket",
       "largerLabel": "groter pakket",
       "acknowledge": "Begrepen"
-    }
+    },
+    "recoveryIncomplete": "De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Sla je wijzigingen op en probeer opnieuw."
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) overschreden",

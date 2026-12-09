@@ -956,7 +956,8 @@
       "smallerLabel": "smaller package",
       "largerLabel": "larger package",
       "acknowledge": "Got it"
-    }
+    },
+    "recoveryIncomplete": "The update was not installed because not all open projects could be preserved. Save your changes and try again."
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) missed",
