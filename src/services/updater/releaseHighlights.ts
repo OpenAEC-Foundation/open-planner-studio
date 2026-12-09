@@ -1,32 +1,20 @@
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { isRecord } from '@/utils/guards';
 
-/** Lokale, versiegebonden gegevens voor de visuele update-dialoog.
- *
- * Dit is nadrukkelijk geen tweede changelog. Elke release krijgt één nieuw blok
- * met precies vijf onderwerpen en alle locale copy; een volgende release raakt
- * het blok van een uitgebrachte versie dus niet.
- */
 export const HIGHLIGHT_ICONS = ['import', 'library', 'relations', 'tasks', 'examples'] as const;
 export type HighlightIcon = (typeof HIGHLIGHT_ICONS)[number];
 
-// Besluit eigenaar 2026-10-19: vanaf v2026.10.0 krijgt elk versieblok copy in alle UI-talen
-// (de lijst `LOCALES`, geen tweede lijst). Blokken van vóór 2026.10.0 zijn uitgebracht met de
-// veertien oorspronkelijke talen en blijven zo; die eisen we ook niet achteraf in 28 talen.
-// Een ontbrekende locale valt bij het tonen terug op `en` (zie getReleaseHighlightsFromCatalog).
 export const RELEASE_HIGHLIGHT_LOCALES = LOCALES;
 export type ReleaseHighlightLocale = Locale;
-export const LEGACY_RELEASE_HIGHLIGHT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'zh', 'it', 'pt', 'pl', 'tr', 'ar', 'ja', 'ko', 'fa'] as const;
-export type LegacyReleaseHighlightLocale = (typeof LEGACY_RELEASE_HIGHLIGHT_LOCALES)[number];
-/** Eerste versie waarvoor alle UI-talen verplicht zijn. */
-export const ALL_LOCALES_FROM_VERSION = '2026.10.0';
+const LEGACY_RELEASE_HIGHLIGHT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'zh', 'it', 'pt', 'pl', 'tr', 'ar', 'ja', 'ko', 'fa'] as const;
+type LegacyReleaseHighlightLocale = (typeof LEGACY_RELEASE_HIGHLIGHT_LOCALES)[number];
+const ALL_LOCALES_FROM_VERSION = '2026.10.0';
 
 function versionParts(version: string): number[] {
   return version.replace(/^v/i, '').split('.').map(part => Number.parseInt(part, 10) || 0);
 }
 
-/** Locales die het versieblok van `version` verplicht moet bevatten. */
-export function requiredHighlightLocales(version: string): readonly ReleaseHighlightLocale[] {
+function requiredHighlightLocales(version: string): readonly ReleaseHighlightLocale[] {
   const a = versionParts(version);
   const b = versionParts(ALL_LOCALES_FROM_VERSION);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -36,14 +24,13 @@ export function requiredHighlightLocales(version: string): readonly ReleaseHighl
   return RELEASE_HIGHLIGHT_LOCALES;
 }
 
-export interface LocalizedReleaseHighlight {
+interface LocalizedReleaseHighlight {
   readonly category: string;
   readonly title: string;
   readonly description: string;
 }
 
-/** Eén primary en exact vier secondary-kaarten: de vaste U4-layout. */
-export type LocalizedReleaseCopy = readonly [
+type LocalizedReleaseCopy = readonly [
   LocalizedReleaseHighlight,
   LocalizedReleaseHighlight,
   LocalizedReleaseHighlight,
@@ -51,18 +38,16 @@ export type LocalizedReleaseCopy = readonly [
   LocalizedReleaseHighlight,
 ];
 
-/** Alleen de prominente kaart mag naar een in-app gids verwijzen. */
-export interface PrimaryHighlightDefinition {
+interface PrimaryHighlightDefinition {
   readonly icon: HighlightIcon;
   readonly docsId?: string;
 }
 
-/** Compacte kaarten kennen bewust geen docsId en dus geen gidsknop. */
-export interface SecondaryHighlightDefinition {
+interface SecondaryHighlightDefinition {
   readonly icon: HighlightIcon;
 }
 
-export type FourSecondaryHighlightDefinitions = readonly [
+type FourSecondaryHighlightDefinitions = readonly [
   SecondaryHighlightDefinition,
   SecondaryHighlightDefinition,
   SecondaryHighlightDefinition,
@@ -75,52 +60,78 @@ export interface ReleaseStats {
   readonly addedCodeLines: number;
 }
 
-/** De enige gegevens die een volgende release toevoegt: één volledig versieblok. */
 export interface VersionedReleaseHighlights {
   readonly primary: PrimaryHighlightDefinition;
   readonly secondary: FourSecondaryHighlightDefinitions;
   readonly stats: ReleaseStats;
-  /** De oorspronkelijke veertien talen zijn altijd verplicht; de rest vanaf 2026.10.0 (runtime-validatie). */
   readonly copy: Readonly<Record<LegacyReleaseHighlightLocale, LocalizedReleaseCopy>> & Partial<Record<ReleaseHighlightLocale, LocalizedReleaseCopy>>;
 }
 
 export type ReleaseHighlightCatalog = Readonly<Record<string, VersionedReleaseHighlights>>;
 
-/** Contextueel getypeerde ingang: ontbrekende locales, een vijfde kaart of een secondary docsId falen bij typecheck. */
 export function defineReleaseHighlightCatalog(catalog: Record<string, VersionedReleaseHighlights>): ReleaseHighlightCatalog {
   return catalog;
 }
 
-/**
- * Leesvorm voor de bestaande, onveranderde U4-component. De catalogus en de
- * specifiekere varianten hieronder begrenzen waar een docsId terecht mag komen.
- */
 export interface ReleaseHighlight extends LocalizedReleaseHighlight {
   readonly icon: HighlightIcon;
   readonly docsId?: string;
 }
 
-export interface PrimaryReleaseHighlight extends ReleaseHighlight, PrimaryHighlightDefinition {}
-export interface SecondaryReleaseHighlight extends ReleaseHighlight, SecondaryHighlightDefinition {
+interface PrimaryReleaseHighlight extends ReleaseHighlight, PrimaryHighlightDefinition {}
+interface SecondaryReleaseHighlight extends ReleaseHighlight, SecondaryHighlightDefinition {
   readonly docsId?: never;
 }
-export type FourSecondaryReleaseHighlights = readonly [
+type FourSecondaryReleaseHighlights = readonly [
   SecondaryReleaseHighlight,
   SecondaryReleaseHighlight,
   SecondaryReleaseHighlight,
   SecondaryReleaseHighlight,
 ];
 
-export interface ReleaseHighlights {
+interface ReleaseHighlights {
   readonly version: string;
   readonly primary: PrimaryReleaseHighlight;
   readonly secondary: FourSecondaryReleaseHighlights;
   readonly stats: ReleaseStats;
 }
 
-// Cijfers zijn bij v2026.8.1 uit v2026.8.0..v2026.8.1 bepaald: git rev-list
-// --count en git diff --numstat met docs, i18n, lock- en gegenereerde bestanden uitgesloten.
 export const RELEASE_HIGHLIGHT_CATALOG = defineReleaseHighlightCatalog({
+  '2026.50.0': {
+    primary: { icon: 'tasks', docsId: 'howto-handmatig-plannen' },
+    secondary: [{ icon: 'tasks' }, { icon: 'examples' }, { icon: 'library' }, { icon: 'import' }],
+    stats: { daysSincePrevious: 15, commitsSincePrevious: 3899, addedCodeLines: 134440 },
+    copy: {
+      nl: [{"category": "PLANNING", "title": "Plan taken handmatig", "description": "Een handmatige taak houdt zijn datums; opvolgers rekenen er nog steeds vanaf."}, {"category": "TABEL", "title": "Sorteer op de kolomkop", "description": "Klik op een kop om te sorteren, Shift+klik voegt een niveau toe. Een nieuwe layout verbergt voltooid werk."}, {"category": "RAPPORTEN", "title": "Voortgang gewogen naar kosten", "description": "S-curve op werkdagen of kosten, een eigen periode voor de Gantt-afdruk en meer papierformaten."}, {"category": "KALENDERS", "title": "Feestdagen voor tien landen erbij", "description": "Spanje, Italië, Polen, Portugal, Tsjechië, de Noordse landen en Canada."}, {"category": "IMPORT", "title": "Betere import uit MS Project en P6", "description": "Kalenders, taaktypes en WBS uit MS Project XML en P6 XML komen goed binnen."}],
+      en: [{"category": "SCHEDULING", "title": "Schedule tasks manually", "description": "A manual task keeps its dates while its successors still calculate from them."}, {"category": "TABLE", "title": "Sort by column header", "description": "Click a header to sort, Shift+click adds a level. A new layout hides completed work."}, {"category": "REPORTS", "title": "Weight progress by cost", "description": "Progress curve by work days or cost, a custom Gantt print period and more paper sizes."}, {"category": "CALENDARS", "title": "Holidays for ten more countries", "description": "Spain, Italy, Poland, Portugal, Czechia, the Nordic countries and Canada."}, {"category": "IMPORT", "title": "Better MS Project and P6 import", "description": "Calendars, task types and WBS from MS Project XML and P6 XML come in correctly."}],
+      fr: [{"category": "PLANIFICATION", "title": "Planifiez des tâches manuellement", "description": "Une tâche manuelle garde ses dates, et ses successeurs se calculent toujours à partir d’elles."}, {"category": "TABLEAU", "title": "Triez par en-tête de colonne", "description": "Cliquez sur un en-tête pour trier, Maj+clic ajoute un niveau. Une nouvelle disposition masque le travail terminé."}, {"category": "RAPPORTS", "title": "Pondérez l’avancement par les coûts", "description": "Courbe d’avancement par jours ouvrés ou coûts, période libre pour l’impression Gantt et plus de formats de papier."}, {"category": "CALENDRIERS", "title": "Jours fériés de dix pays de plus", "description": "Espagne, Italie, Pologne, Portugal, Tchéquie, pays nordiques et Canada."}, {"category": "IMPORT", "title": "Meilleur import MS Project et P6", "description": "Calendriers, types de tâches et WBS de MS Project XML et P6 XML arrivent correctement."}],
+      de: [{"category": "PLANUNG", "title": "Vorgänge manuell planen", "description": "Ein manueller Vorgang behält seine Termine; Nachfolger rechnen weiter von ihnen aus."}, {"category": "TABELLE", "title": "Per Spaltenkopf sortieren", "description": "Klick auf einen Kopf sortiert, Umschalt+Klick fügt eine Ebene hinzu. Ein neues Layout blendet Erledigtes aus."}, {"category": "BERICHTE", "title": "Fortschritt nach Kosten gewichten", "description": "Fortschrittskurve nach Arbeitstagen oder Kosten, eigener Zeitraum im Gantt-Druck und mehr Papierformate."}, {"category": "KALENDER", "title": "Feiertage für zehn weitere Länder", "description": "Spanien, Italien, Polen, Portugal, Tschechien, die nordischen Länder und Kanada."}, {"category": "IMPORT", "title": "Besserer Import aus MS Project und P6", "description": "Kalender, Vorgangsarten und PSP aus MS Project XML und P6 XML kommen korrekt an."}],
+      es: [{"category": "PLANIFICACIÓN", "title": "Programe tareas manualmente", "description": "Una tarea manual conserva sus fechas y sus sucesoras siguen calculándose a partir de ellas."}, {"category": "TABLA", "title": "Ordene por encabezado de columna", "description": "Haga clic en un encabezado para ordenar; Mayús+clic añade un nivel. Un nuevo diseño oculta el trabajo terminado."}, {"category": "INFORMES", "title": "Pondere el avance por costes", "description": "Curva de avance por días laborables o costes, período propio al imprimir el Gantt y más tamaños de papel."}, {"category": "CALENDARIOS", "title": "Festivos de diez países más", "description": "España, Italia, Polonia, Portugal, Chequia, los países nórdicos y Canadá."}, {"category": "IMPORTACIÓN", "title": "Mejor importación de MS Project y P6", "description": "Calendarios, tipos de tarea y EDT de MS Project XML y P6 XML llegan correctamente."}],
+      zh: [{"category": "计划", "title": "手动计划任务", "description": "手动任务保留自己的日期，后续任务仍以这些日期计算。"}, {"category": "表格", "title": "点击列标题排序", "description": "点击标题即可排序，Shift+点击添加排序级别。新布局可隐藏已完成的工作。"}, {"category": "报表", "title": "按成本加权进度", "description": "进度曲线可按工作日或成本加权，甘特图打印可选自定义时段，纸张尺寸也更多。"}, {"category": "日历", "title": "新增十个国家的节假日", "description": "西班牙、意大利、波兰、葡萄牙、捷克、北欧国家和加拿大。"}, {"category": "导入", "title": "改进 MS Project 和 P6 导入", "description": "MS Project XML 和 P6 XML 中的日历、任务类型和 WBS 能正确导入。"}],
+      it: [{"category": "PIANIFICAZIONE", "title": "Pianificare le attività a mano", "description": "Un’attività manuale mantiene le sue date e le successive continuano a calcolarsi da esse."}, {"category": "TABELLA", "title": "Ordinare dall’intestazione di colonna", "description": "Un clic sull’intestazione ordina, Maiusc+clic aggiunge un livello. Un nuovo layout nasconde il lavoro completato."}, {"category": "REPORT", "title": "Pesare l’avanzamento sui costi", "description": "Curva di avanzamento per giorni lavorativi o costi, periodo personalizzato nella stampa Gantt e più formati carta."}, {"category": "CALENDARI", "title": "Festività per altri dieci paesi", "description": "Spagna, Italia, Polonia, Portogallo, Cechia, paesi nordici e Canada."}, {"category": "IMPORTAZIONE", "title": "Importazione migliore da MS Project e P6", "description": "Calendari, tipi di attività e WBS da MS Project XML e P6 XML arrivano correttamente."}],
+      pt: [{"category": "PLANEAMENTO", "title": "Planeie tarefas manualmente", "description": "Uma tarefa manual mantém as suas datas e as sucessoras continuam a ser calculadas a partir delas."}, {"category": "TABELA", "title": "Ordene pelo cabeçalho da coluna", "description": "Clique num cabeçalho para ordenar; Shift+clique acrescenta um nível. Um novo esquema oculta o trabalho concluído."}, {"category": "RELATÓRIOS", "title": "Pondere o progresso pelos custos", "description": "Curva de progresso por dias úteis ou custos, período próprio na impressão Gantt e mais formatos de papel."}, {"category": "CALENDÁRIOS", "title": "Feriados de mais dez países", "description": "Espanha, Itália, Polónia, Portugal, Chéquia, países nórdicos e Canadá."}, {"category": "IMPORTAÇÃO", "title": "Melhor importação do MS Project e do P6", "description": "Calendários, tipos de tarefa e EDT do MS Project XML e do P6 XML chegam corretamente."}],
+      pl: [{"category": "PLANOWANIE", "title": "Planuj zadania ręcznie", "description": "Zadanie ręczne zachowuje swoje daty, a następniki nadal liczą się od nich."}, {"category": "TABELA", "title": "Sortuj nagłówkiem kolumny", "description": "Kliknij nagłówek, aby sortować; Shift+klik dodaje poziom. Nowy układ ukrywa ukończoną pracę."}, {"category": "RAPORTY", "title": "Postęp ważony kosztami", "description": "Krzywa postępu wg dni roboczych lub kosztów, własny okres wydruku Gantta i więcej formatów papieru."}, {"category": "KALENDARZE", "title": "Święta dla dziesięciu kolejnych krajów", "description": "Hiszpania, Włochy, Polska, Portugalia, Czechy, kraje nordyckie i Kanada."}, {"category": "IMPORT", "title": "Lepszy import z MS Project i P6", "description": "Kalendarze, typy zadań i WBS z MS Project XML i P6 XML wczytują się poprawnie."}],
+      tr: [{"category": "PLANLAMA", "title": "Görevleri elle planlayın", "description": "Elle planlanan görev tarihlerini korur; ardılları yine bu tarihlerden hesaplanır."}, {"category": "TABLO", "title": "Sütun başlığından sıralayın", "description": "Sıralamak için başlığa tıklayın, Shift+tıklama bir düzey ekler. Yeni bir düzen tamamlanan işi gizler."}, {"category": "RAPORLAR", "title": "İlerlemeyi maliyetle ağırlıklandırın", "description": "İş günü veya maliyete göre ilerleme eğrisi, Gantt baskısı için özel dönem ve daha fazla kâğıt boyutu."}, {"category": "TAKVİMLER", "title": "On ülke daha için tatiller", "description": "İspanya, İtalya, Polonya, Portekiz, Çekya, Nordik ülkeler ve Kanada."}, {"category": "İÇE AKTARMA", "title": "Daha iyi MS Project ve P6 içe aktarma", "description": "MS Project XML ve P6 XML'den takvimler, görev türleri ve WBS doğru gelir."}],
+      ar: [{"category": "الجدولة", "title": "جدولة المهام يدويًا", "description": "تحتفظ المهمة اليدوية بتواريخها، وتظل المهام اللاحقة تُحسب منها."}, {"category": "الجدول", "title": "الفرز من رأس العمود", "description": "انقر على رأس العمود للفرز، وShift+نقر يضيف مستوى. تخطيط جديد يُخفي العمل المكتمل."}, {"category": "التقارير", "title": "ترجيح التقدم حسب التكلفة", "description": "منحنى التقدم حسب أيام العمل أو التكلفة، وفترة مخصصة لطباعة مخطط جانت، ومقاسات ورق إضافية."}, {"category": "التقويمات", "title": "عطلات لعشر دول إضافية", "description": "إسبانيا وإيطاليا وبولندا والبرتغال والتشيك ودول الشمال الأوروبي وكندا."}, {"category": "الاستيراد", "title": "استيراد أفضل من MS Project وP6", "description": "تصل التقويمات وأنواع المهام وWBS من MS Project XML وP6 XML بشكل صحيح."}],
+      ja: [{"category": "スケジュール", "title": "タスクを手動でスケジュール", "description": "手動タスクは日付を保ち、後続タスクはその日付から計算されます。"}, {"category": "テーブル", "title": "列見出しで並べ替え", "description": "見出しをクリックで並べ替え、Shift+クリックで条件を追加。完了した作業を隠す新しいレイアウトも。"}, {"category": "レポート", "title": "コストで進捗を加重", "description": "稼働日またはコストによる進捗曲線、ガント印刷の任意期間、用紙サイズの追加。"}, {"category": "カレンダー", "title": "10か国の祝日を追加", "description": "スペイン、イタリア、ポーランド、ポルトガル、チェコ、北欧諸国、カナダ。"}, {"category": "インポート", "title": "MS Project と P6 の読み込みを改善", "description": "MS Project XML と P6 XML のカレンダー、タスクの種類、WBS を正しく読み込みます。"}],
+      ko: [{"category": "일정", "title": "작업을 수동으로 일정 지정", "description": "수동 작업은 날짜를 유지하고, 후속 작업은 그 날짜로 계속 계산됩니다."}, {"category": "표", "title": "열 머리글로 정렬", "description": "머리글을 클릭해 정렬하고 Shift+클릭으로 수준을 추가합니다. 새 레이아웃은 완료된 작업을 숨깁니다."}, {"category": "보고서", "title": "비용으로 진척 가중", "description": "작업일 또는 비용 기준 진척 곡선, 간트 인쇄의 사용자 지정 기간, 더 많은 용지 크기."}, {"category": "달력", "title": "10개국 공휴일 추가", "description": "스페인, 이탈리아, 폴란드, 포르투갈, 체코, 북유럽 국가, 캐나다."}, {"category": "가져오기", "title": "MS Project와 P6 가져오기 개선", "description": "MS Project XML과 P6 XML의 달력, 작업 유형, WBS가 올바르게 들어옵니다."}],
+      fa: [{"category": "زمان‌بندی", "title": "زمان‌بندی دستی وظایف", "description": "وظیفهٔ دستی تاریخ‌هایش را نگه می‌دارد و پسین‌ها همچنان از آن محاسبه می‌شوند."}, {"category": "جدول", "title": "مرتب‌سازی با سرستون", "description": "برای مرتب‌سازی روی سرستون کلیک کنید؛ Shift+کلیک یک سطح می‌افزاید. چیدمانی تازه کار تمام‌شده را پنهان می‌کند."}, {"category": "گزارش‌ها", "title": "وزن‌دهی پیشرفت با هزینه", "description": "منحنی پیشرفت بر پایهٔ روز کاری یا هزینه، بازهٔ دلخواه برای چاپ گانت و اندازه‌های کاغذ بیشتر."}, {"category": "تقویم‌ها", "title": "تعطیلات ده کشور دیگر", "description": "اسپانیا، ایتالیا، لهستان، پرتغال، چک، کشورهای شمال اروپا و کانادا."}, {"category": "ورود داده", "title": "ورود بهتر از MS Project و P6", "description": "تقویم‌ها، نوع وظایف و WBS از MS Project XML و P6 XML درست وارد می‌شوند."}],
+      ru: [{"category": "ПЛАНИРОВАНИЕ", "title": "Ручное планирование задач", "description": "Ручная задача сохраняет свои даты, а последователи по-прежнему рассчитываются от них."}, {"category": "ТАБЛИЦА", "title": "Сортировка по заголовку столбца", "description": "Щёлкните заголовок для сортировки, Shift+щелчок добавляет уровень. Новый макет скрывает завершённую работу."}, {"category": "ОТЧЁТЫ", "title": "Прогресс с весом по стоимости", "description": "Кривая прогресса по рабочим дням или стоимости, свой период для печати Ганта и больше форматов бумаги."}, {"category": "КАЛЕНДАРИ", "title": "Праздники ещё десяти стран", "description": "Испания, Италия, Польша, Португалия, Чехия, страны Северной Европы и Канада."}, {"category": "ИМПОРТ", "title": "Улучшенный импорт из MS Project и P6", "description": "Календари, типы задач и WBS из MS Project XML и P6 XML загружаются правильно."}],
+      uk: [{"category": "ПЛАНУВАННЯ", "title": "Ручне планування задач", "description": "Ручна задача зберігає свої дати, а наступники й далі розраховуються від них."}, {"category": "ТАБЛИЦЯ", "title": "Сортування за заголовком стовпця", "description": "Клацніть заголовок, щоб сортувати, Shift+клацання додає рівень. Новий макет приховує завершену роботу."}, {"category": "ЗВІТИ", "title": "Прогрес із вагою за вартістю", "description": "Крива прогресу за робочими днями або вартістю, власний період для друку Ганта й більше форматів паперу."}, {"category": "КАЛЕНДАРІ", "title": "Свята ще десяти країн", "description": "Іспанія, Італія, Польща, Португалія, Чехія, країни Північної Європи та Канада."}, {"category": "ІМПОРТ", "title": "Кращий імпорт із MS Project і P6", "description": "Календарі, типи задач і WBS із MS Project XML та P6 XML завантажуються правильно."}],
+      cs: [{"category": "PLÁNOVÁNÍ", "title": "Plánujte úkoly ručně", "description": "Ruční úkol si drží svá data a následníci se z nich dál počítají."}, {"category": "TABULKA", "title": "Řazení podle záhlaví sloupce", "description": "Klikněte na záhlaví pro řazení, Shift+klik přidá úroveň. Nové rozvržení skryje dokončenou práci."}, {"category": "SESTAVY", "title": "Postup vážený náklady", "description": "Křivka postupu podle pracovních dnů nebo nákladů, vlastní období tisku Ganttu a více formátů papíru."}, {"category": "KALENDÁŘE", "title": "Svátky dalších deseti zemí", "description": "Španělsko, Itálie, Polsko, Portugalsko, Česko, severské země a Kanada."}, {"category": "IMPORT", "title": "Lepší import z MS Project a P6", "description": "Kalendáře, typy úkolů a WBS z MS Project XML a P6 XML se načtou správně."}],
+      sk: [{"category": "PLÁNOVANIE", "title": "Plánujte úlohy ručne", "description": "Ručná úloha si drží svoje dátumy a nasledovníci sa z nich ďalej počítajú."}, {"category": "TABUĽKA", "title": "Triedenie podľa hlavičky stĺpca", "description": "Kliknutím na hlavičku triedite, Shift+klik pridá úroveň. Nové rozloženie skryje dokončenú prácu."}, {"category": "ZOSTAVY", "title": "Postup vážený nákladmi", "description": "Krivka postupu podľa pracovných dní alebo nákladov, vlastné obdobie tlače Ganttu a viac formátov papiera."}, {"category": "KALENDÁRE", "title": "Sviatky ďalších desiatich krajín", "description": "Španielsko, Taliansko, Poľsko, Portugalsko, Česko, severské krajiny a Kanada."}, {"category": "IMPORT", "title": "Lepší import z MS Project a P6", "description": "Kalendáre, typy úloh a WBS z MS Project XML a P6 XML sa načítajú správne."}],
+      sr: [{"category": "ПЛАНИРАЊЕ", "title": "Планирајте задатке ручно", "description": "Ручни задатак задржава своје датуме, а следбеници се и даље рачунају од њих."}, {"category": "ТАБЕЛА", "title": "Сортирање по заглављу колоне", "description": "Кликните заглавље за сортирање, Shift+клик додаје ниво. Нови распоред скрива завршен посао."}, {"category": "ИЗВЕШТАЈИ", "title": "Напредак пондерисан трошковима", "description": "Крива напретка по радним данима или трошковима, сопствени период штампе Ганта и више формата папира."}, {"category": "КАЛЕНДАРИ", "title": "Празници за још десет земаља", "description": "Шпанија, Италија, Пољска, Португалија, Чешка, нордијске земље и Канада."}, {"category": "УВОЗ", "title": "Бољи увоз из MS Project и P6", "description": "Календари, типови задатака и WBS из MS Project XML и P6 XML стижу исправно."}],
+      hr: [{"category": "PLANIRANJE", "title": "Planirajte zadatke ručno", "description": "Ručni zadatak zadržava svoje datume, a sljedbenici se i dalje računaju od njih."}, {"category": "TABLICA", "title": "Sortiranje po zaglavlju stupca", "description": "Kliknite zaglavlje za sortiranje, Shift+klik dodaje razinu. Novi raspored skriva dovršen posao."}, {"category": "IZVJEŠTAJI", "title": "Napredak ponderiran troškovima", "description": "Krivulja napretka po radnim danima ili troškovima, vlastito razdoblje ispisa Gantta i više formata papira."}, {"category": "KALENDARI", "title": "Praznici za još deset zemalja", "description": "Španjolska, Italija, Poljska, Portugal, Češka, nordijske zemlje i Kanada."}, {"category": "UVOZ", "title": "Bolji uvoz iz MS Projecta i P6", "description": "Kalendari, vrste zadataka i WBS iz MS Project XML-a i P6 XML-a stižu ispravno."}],
+      bg: [{"category": "ПЛАНИРАНЕ", "title": "Ръчно планиране на задачи", "description": "Ръчната задача запазва датите си, а наследниците продължават да се изчисляват от тях."}, {"category": "ТАБЛИЦА", "title": "Сортиране по заглавие на колона", "description": "Щракнете заглавие за сортиране, Shift+щракване добавя ниво. Нов изглед скрива завършената работа."}, {"category": "ОТЧЕТИ", "title": "Напредък, претеглен по разходи", "description": "Крива на напредъка по работни дни или разходи, собствен период за печат на Гант и повече формати хартия."}, {"category": "КАЛЕНДАРИ", "title": "Празници за още десет държави", "description": "Испания, Италия, Полша, Португалия, Чехия, северните страни и Канада."}, {"category": "ВНОС", "title": "По-добър внос от MS Project и P6", "description": "Календари, типове задачи и WBS от MS Project XML и P6 XML се зареждат правилно."}],
+      hu: [{"category": "ÜTEMEZÉS", "title": "Feladatok kézi ütemezése", "description": "A kézi feladat megtartja a dátumait, az utódok továbbra is ezekből számolnak."}, {"category": "TÁBLÁZAT", "title": "Rendezés oszlopfejléccel", "description": "Kattintson egy fejlécre a rendezéshez, a Shift+kattintás új szintet ad. Új elrendezés rejti el a befejezett munkát."}, {"category": "JELENTÉSEK", "title": "Költséggel súlyozott előrehaladás", "description": "Előrehaladási görbe munkanapok vagy költség szerint, saját időszak a Gantt-nyomtatáshoz és több papírméret."}, {"category": "NAPTÁRAK", "title": "Ünnepnapok tíz további országhoz", "description": "Spanyolország, Olaszország, Lengyelország, Portugália, Csehország, az északi országok és Kanada."}, {"category": "IMPORTÁLÁS", "title": "Jobb importálás MS Projectből és P6-ból", "description": "A naptárak, feladattípusok és a WBS helyesen érkeznek MS Project XML-ből és P6 XML-ből."}],
+      ro: [{"category": "PLANIFICARE", "title": "Planificați sarcini manual", "description": "O sarcină manuală își păstrează datele, iar succesoarele se calculează în continuare din ele."}, {"category": "TABEL", "title": "Sortare după antetul coloanei", "description": "Clic pe antet pentru sortare, Shift+clic adaugă un nivel. Un aspect nou ascunde munca finalizată."}, {"category": "RAPOARTE", "title": "Progres ponderat după costuri", "description": "Curba de progres pe zile lucrătoare sau costuri, perioadă proprie pentru tipărirea Gantt și mai multe formate de hârtie."}, {"category": "CALENDARE", "title": "Sărbători pentru încă zece țări", "description": "Spania, Italia, Polonia, Portugalia, Cehia, țările nordice și Canada."}, {"category": "IMPORT", "title": "Import mai bun din MS Project și P6", "description": "Calendarele, tipurile de sarcini și WBS din MS Project XML și P6 XML ajung corect."}],
+      sv: [{"category": "PLANERING", "title": "Planera aktiviteter manuellt", "description": "En manuell aktivitet behåller sina datum, och efterföljarna räknas fortfarande från dem."}, {"category": "TABELL", "title": "Sortera med kolumnrubriken", "description": "Klicka på en rubrik för att sortera, Skift+klick lägger till en nivå. En ny layout döljer slutfört arbete."}, {"category": "RAPPORTER", "title": "Vikta förloppet efter kostnad", "description": "Förloppskurva efter arbetsdagar eller kostnad, egen period för Gantt-utskrift och fler pappersformat."}, {"category": "KALENDRAR", "title": "Helgdagar för tio länder till", "description": "Spanien, Italien, Polen, Portugal, Tjeckien, de nordiska länderna och Kanada."}, {"category": "IMPORT", "title": "Bättre import från MS Project och P6", "description": "Kalendrar, aktivitetstyper och WBS från MS Project XML och P6 XML kommer in rätt."}],
+      nb: [{"category": "PLANLEGGING", "title": "Planlegg oppgaver manuelt", "description": "En manuell oppgave beholder datoene sine, og etterfølgerne beregnes fortsatt fra dem."}, {"category": "TABELL", "title": "Sorter med kolonneoverskriften", "description": "Klikk på en overskrift for å sortere, Shift+klikk legger til et nivå. Et nytt oppsett skjuler fullført arbeid."}, {"category": "RAPPORTER", "title": "Vekt fremdrift etter kostnad", "description": "Fremdriftskurve etter arbeidsdager eller kostnad, egen periode for Gantt-utskrift og flere papirformater."}, {"category": "KALENDERE", "title": "Helligdager for ti land til", "description": "Spania, Italia, Polen, Portugal, Tsjekkia, de nordiske landene og Canada."}, {"category": "IMPORT", "title": "Bedre import fra MS Project og P6", "description": "Kalendere, oppgavetyper og WBS fra MS Project XML og P6 XML kommer riktig inn."}],
+      da: [{"category": "PLANLÆGNING", "title": "Planlæg opgaver manuelt", "description": "En manuel opgave beholder sine datoer, og efterfølgerne beregnes stadig ud fra dem."}, {"category": "TABEL", "title": "Sortér med kolonneoverskriften", "description": "Klik på en overskrift for at sortere, Skift+klik tilføjer et niveau. Et nyt layout skjuler færdigt arbejde."}, {"category": "RAPPORTER", "title": "Vægt fremdrift efter omkostning", "description": "Fremdriftskurve efter arbejdsdage eller omkostninger, egen periode til Gantt-udskrift og flere papirformater."}, {"category": "KALENDERE", "title": "Helligdage for ti lande mere", "description": "Spanien, Italien, Polen, Portugal, Tjekkiet, de nordiske lande og Canada."}, {"category": "IMPORT", "title": "Bedre import fra MS Project og P6", "description": "Kalendere, opgavetyper og WBS fra MS Project XML og P6 XML kommer korrekt ind."}],
+      fi: [{"category": "AIKATAULUTUS", "title": "Aikatauluta tehtäviä käsin", "description": "Käsin aikataulutettu tehtävä pitää päivämääränsä, ja seuraajat lasketaan yhä niistä."}, {"category": "TAULUKKO", "title": "Lajittele sarakeotsikosta", "description": "Lajittele napsauttamalla otsikkoa, Vaihto+napsautus lisää tason. Uusi asettelu piilottaa valmiin työn."}, {"category": "RAPORTIT", "title": "Edistyminen kustannuksilla painotettuna", "description": "Edistymiskäyrä työpäivien tai kustannusten mukaan, oma jakso Gantt-tulosteelle ja lisää paperikokoja."}, {"category": "KALENTERIT", "title": "Pyhäpäivät kymmeneen uuteen maahan", "description": "Espanja, Italia, Puola, Portugali, Tšekki, Pohjoismaat ja Kanada."}, {"category": "TUONTI", "title": "Parempi tuonti MS Projectista ja P6:sta", "description": "Kalenterit, tehtävätyypit ja WBS tulevat oikein MS Project XML- ja P6 XML -tiedostoista."}],
+      lo: [{"category": "ການວາງແຜນ", "title": "ວາງແຜນວຽກດ້ວຍຕົນເອງ", "description": "ວຽກແບບກຳນົດເອງຮັກສາວັນທີຂອງມັນ ແລະ ວຽກຕໍ່ມາຍັງຄິດໄລ່ຈາກວັນທີນັ້ນ."}, {"category": "ຕາຕະລາງ", "title": "ຈັດລຽງດ້ວຍຫົວຖັນ", "description": "ຄລິກຫົວຖັນເພື່ອຈັດລຽງ, Shift+ຄລິກເພີ່ມອີກລະດັບ. ໂຄງຮ່າງໃໝ່ເຊື່ອງວຽກທີ່ສຳເລັດແລ້ວ."}, {"category": "ລາຍງານ", "title": "ຖ່ວງນ້ຳໜັກຄວາມຄືບໜ້າຕາມຕົ້ນທຶນ", "description": "ເສັ້ນໂຄ້ງຄວາມຄືບໜ້າຕາມວັນເຮັດວຽກ ຫຼື ຕົ້ນທຶນ, ໄລຍະເວລາເອງສຳລັບການພິມ Gantt ແລະ ຂະໜາດເຈ້ຍເພີ່ມເຕີມ."}, {"category": "ປະຕິທິນ", "title": "ວັນພັກຂອງອີກສິບປະເທດ", "description": "ສະເປນ, ອິຕາລີ, ໂປແລນ, ປອກຕຸຍການ, ເຊັກ, ປະເທດນໍດິກ ແລະ ການາດາ."}, {"category": "ການນຳເຂົ້າ", "title": "ນຳເຂົ້າຈາກ MS Project ແລະ P6 ໄດ້ດີຂຶ້ນ", "description": "ປະຕິທິນ, ປະເພດວຽກ ແລະ WBS ຈາກ MS Project XML ແລະ P6 XML ເຂົ້າມາຖືກຕ້ອງ."}],
+    },
+  },
   '2026.48.0': {
     primary: { icon: 'relations', docsId: 'howto-relaties-leggen' },
     secondary: [{ icon: 'tasks' }, { icon: 'examples' }, { icon: 'tasks' }, { icon: 'import' }],
@@ -379,7 +390,7 @@ export function getReleaseHighlightsFromCatalog(catalog: ReleaseHighlightCatalog
   const normalizedVersion = version.replace(/^v/i, '');
   const release = catalog[normalizedVersion];
   if (!release) return null;
-  const copy = release.copy[locale.split('-')[0] as ReleaseHighlightLocale] ?? release.copy.en; // terugval op en voor een ontbrekende locale
+  const copy = release.copy[locale.split('-')[0] as ReleaseHighlightLocale] ?? release.copy.en;
   const [primaryCopy, secondaryOne, secondaryTwo, secondaryThree, secondaryFour] = copy;
   return {
     version: normalizedVersion,
@@ -402,7 +413,6 @@ export function isSafeHighlightIcon(icon: string): icon is HighlightIcon {
   return (HIGHLIGHT_ICONS as readonly string[]).includes(icon);
 }
 
-/** Alleen volledige CalVer-tags tellen mee als voorganger van een stabiele release. */
 export function isStableReleaseTag(tag: string): boolean {
   return /^v\d+\.\d+\.\d+$/.test(tag);
 }
@@ -411,7 +421,6 @@ function unexpectedFields(value: unknown, allowed: readonly string[]): string[] 
   return isRecord(value) ? Object.keys(value).filter(key => !allowed.includes(key)) : ['(geen object)'];
 }
 
-/** Runtime-tegenhanger van het TypeScript-contract voor de taggebonden releasepoort. */
 export function validateReleaseHighlightCatalog(catalog: ReleaseHighlightCatalog, version: string): string[] {
   const normalizedVersion = version.replace(/^v/i, '');
   const release = catalog[normalizedVersion] as unknown;
@@ -473,7 +482,6 @@ export function validateReleaseHighlightCatalog(catalog: ReleaseHighlightCatalog
   return errors;
 }
 
-/** Vergelijk de bewaarde releasecijfers met de reproduceerbare Git-meting van de releasepoort. */
 export function validateReleaseHighlightStats(catalog: ReleaseHighlightCatalog, version: string, measured: ReleaseStats): string[] {
   const normalizedVersion = version.replace(/^v/i, '');
   const configured = catalog[normalizedVersion];

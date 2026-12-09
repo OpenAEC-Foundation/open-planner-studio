@@ -1,113 +1,81 @@
-/**
- * `PdfTable` — generieke, data-gedreven tabel-render voor het `renderReport`-patroon van de
- * vector-PDF-export. Tekent tegen `Draw2D` (net als `printPreview.renderReport` voor de Gantt),
- * zodat `paginateVectorToPdfBytes` 'm kan pagineren zonder aparte code-paden: dit bestand levert
- * alleen een `(makeDraw2D) => RenderReportResult`-functie, precies het contract dat de vector-
- * pagineerder van de Gantt-render kent.
- *
- * Levert voor de tabelrapporten (mijlpalen, afwijkingen, …) échte vector-tekst i.p.v. een
- * DOM-screenshot — de renderer hieronder is puur data → tekening, dus deterministisch en
- * onafhankelijk van het geladen thema (bewust altijd wit/donker-op-wit: een PDF is een papieren
- * artefact, geen thema-weergave).
- */
 import type { Draw2D } from './draw2d';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { ellipsize } from '@/engine/renderer/textFit';
+import { ellipsize, wrapText } from '@/engine/renderer/textFit';
 import { DEFAULT_REPORT_FONT_STACK } from './reportFont';
 import {
   CURVE_CHART_FOOTNOTE_HEIGHT, CURVE_CHART_HEIGHT, CURVE_CHART_LEGEND_HEIGHT, CURVE_CHART_WIDTH, type CurveChartSpec,
   drawCurveChart, drawCurveLegend, layoutCurveChart,
 } from './pdfCurveChart';
 
-export type PdfTableAlign = 'left' | 'right' | 'center';
+type PdfTableAlign = 'left' | 'right' | 'center';
+
+export interface PdfCellMarker {
+  glyph: string;
+}
 
 export interface PdfTableColumn<Row> {
-  /** Kolomkop-tekst (al vertaald door de aanroeper — deze module doet geen i18n). */
   header: string;
-  /** Kolombreedte in logische px (zelfde eenheid als de Gantt-render — zie `printPreview.ts`). */
   width: number;
   align: PdfTableAlign;
-  /** Celtekst voor deze rij (al geformatteerd door de aanroeper — datums/afkortingen/…). */
   text(row: Row): string;
-  /** Optionele celkleur (CSS-kleur, bv. een statusbadge of rood bij negatieve speling); `undefined`
-   * (of geen `color`-functie) valt terug op de standaard tekstkleur. */
+  marker?(row: Row): PdfCellMarker | undefined;
   color?(row: Row): string | undefined;
-  /** Optioneel vetgedrukt (bv. status-badges, of speling/delta < 0 resp. > 0). */
   bold?(row: Row): boolean;
-  /** Optionele inspringing (logische px) vóór de celtekst — WBS-hiërarchie; DOM zet 'm als
-   *  `paddingLeft`, de PDF schuift de tekst op. Nooit als spaties in de tekst (die vouwt HTML weg). */
   indent?(row: Row): number;
 }
 
-export interface PdfTableSpec<Row> {
-  /** Optionele titel boven de tabel (spiegelt de DOM `<h3 class="ui-card-header">`). */
+interface PdfTableSpec<Row> {
   title?: string;
   columns: PdfTableColumn<Row>[];
   rows: Row[];
-  /** Tekst voor de lege-staat-rij (spiegelt de DOM `rows.length === 0`-rij). */
   emptyText?: string;
 }
 
-/** Eén sectie van een gesectioneerd rapport: optionele kop + eigen tabel (eigen kolomspec). */
-export interface PdfReportSection<Row = unknown> {
+interface PdfReportSection<Row = unknown> {
   heading?: string;
   columns: PdfTableColumn<Row>[];
   rows: Row[];
   emptyText?: string;
 }
 
-/**
- * Gesectioneerd tabelrapport: titel, een blok
- * samenvattingsregels ("label: waarde", met optionele nadrukkleur) en nul of meer secties met
- * elk een kop en een tabel. Spiegelt `TableReportView.tsx` — DOM en PDF delen de kolomspec.
- */
 export interface PdfSectionedReportSpec {
   title: string;
-  /** Kleine regel onder de titel (bv. de periode of de statusdatum). */
   subtitle?: string;
-  /** Meldingen (niet berekend, geen statusdatum, …) — elk op een eigen regel, nooit ingekort tot
-   *  één ellipsis-regel: het zijn correctheidsmeldingen over de getallen eronder. */
   notes?: string[];
   summary: { label: string; value: string; color?: string }[];
-  /** Kerncijfers als kaarten op één rij, onder de samenvatting (voortgangscurve). */
   kpis?: PdfReportKpi[];
-  /** Curvegrafiek onder de kerncijfers (voortgangscurve). */
   chart?: { spec?: CurveChartSpec; emptyText?: string };
   sections: PdfReportSection[];
+  footnote?: string;
 }
 
-/** Eén kerncijfer: label, groot getal, regel eronder. Spiegelt de kaart in `TableReportView`. */
 export interface PdfReportKpi {
   label: string;
   value: string;
   detail?: string;
-  /** Nadrukkleur van het getal (CSS-kleur). */
   color?: string;
 }
 
-// De fontstack komt als parameter binnen (zelfde stack als de Gantt-render, `printPreview.ts`);
-// zonder parameter geldt het gevendorde Inter (`DEFAULT_REPORT_FONT_STACK`, uitleg in `reportFont.ts`).
-
-/** Print-kleurenschema — puur wit-op-papier, GEEN thema-afhankelijkheid (dit is het hele punt: de
- * DOM-screenshot moest een thema forceren, de vector-tekening hoeft dat niet). */
 const COLORS = {
   bg: '#ffffff',
-  note: '#D97706',      // spiegelt de oranje meldingsregel in TableReportView
+  note: '#D97706',
   text: '#111827',
-  textMuted: '#6b7280', // spiegelt --theme-text-muted (headers)
-  textDim: '#9ca3af',   // spiegelt --theme-text-dim (lege-staat-tekst)
-  headerBorder: '#9ca3af', // spiegelt de DOM 2px solid var(--theme-border)
-  rowBorder: '#e5e7eb',    // spiegelt de DOM 1px solid var(--theme-border-light)
+  textMuted: '#6b7280',
+  textDim: '#9ca3af',
+  headerBorder: '#9ca3af',
+  rowBorder: '#e5e7eb',
 };
 
 const TITLE_FONT_SIZE = 15;
 const HEADER_FONT_SIZE = 11;
 const BODY_FONT_SIZE = 11;
+const MARKER_FONT_SIZE = 9;
+const MARKER_GAP = 2;
 const CELL_PAD_X = 8;
 const ROW_HEIGHT = 26;
 const HEADER_HEIGHT = 30;
 const TITLE_HEIGHT = 36;
-const TITLE_BASELINE_GAP = 12; // afstand van de titel-baseline tot de onderkant van het titelblok
+const TITLE_BASELINE_GAP = 12;
 const SUBTITLE_HEIGHT = 20;
 const SUMMARY_LINE_HEIGHT = 18;
 const SUMMARY_GAP = 10;
@@ -118,39 +86,41 @@ const KPI_HEIGHT = 66;
 const KPI_GAP = 10;
 const BLOCK_GAP = 14;
 
-/** Meet tekst op een letter (CSS-fontstring) — het paneel levert dit vanuit een canvas. */
-export type MeasureText = (text: string, font: string) => number;
+type MeasureText = (text: string, font: string) => number;
 
-/** De letter van een kolomkop — `drawTable` tekent ermee en {@link fitColumnsToHeaders} meet ermee. */
 function columnHeaderFont(fontStack: string): string {
   return `bold ${HEADER_FONT_SIZE}px ${fontStack}`;
 }
 
-/**
- * Verbreed elke kolom die haar eigen KOP niet kwijt kan. De kolombreedtes in een spec zijn een
- * ontwerpkeuze die voor de Nederlandse/Engelse brontekst gemeten is; vertaalde koppen zijn langer
- * en zouden door `drawTable` met een beletselteken afgekapt worden — in het Engels al "Duration (wd)"
- * (73 px in een kolom van 70, dus 54 px beschikbaar), in het Pools "Czas trwania (dr)" (92 px) en
- * in het Arabisch bijna elke speling-/duurkop. Een kop is kort, vast en informatiedragend; die
- * hoort niet af te kappen. De DOM-weergave (`TableReportView`) heeft dit probleem niet — een
- * `<table>` meet zichzelf — dus dit brengt de PDF in lijn met wat het scherm toont.
- *
- * Bewust ALLEEN verbreden, nooit versmallen: de pagineerder perst de tabel op papierbreedte
- * (`mode: 'fit-width'`, schaal = printbreedte / tabelbreedte, zonder bovengrens), dus een smallere
- * tabel zou de tekst niet netter maken maar groter — en een kolom die met de inhoud meekrimpt zou
- * de lettergrootte per rapport laten verspringen. Celinhoud kapt dus gewoon af (dat is bij
- * een vrije-tekstkolom als "Naam" of "Resources" ook de bedoeling); alleen de kop krijgt de ruimte
- * die hij nodig heeft.
- */
+function markerFont(fontStack: string): string {
+  return `bold ${MARKER_FONT_SIZE}px ${fontStack}`;
+}
+
+function markedCellWidth<Row>(col: PdfTableColumn<Row>, rows: readonly Row[], measure: MeasureText, fontStack: string): number {
+  if (!col.marker) return 0;
+  const bodyFont = `${BODY_FONT_SIZE}px ${fontStack}`;
+  let widest = 0;
+  for (const row of rows) {
+    const marker = col.marker(row);
+    if (!marker) continue;
+    const width = measure(col.text(row), bodyFont) + MARKER_GAP + measure(marker.glyph, markerFont(fontStack));
+    widest = Math.max(widest, width);
+  }
+  return widest > 0 ? Math.ceil(widest + 2 * CELL_PAD_X + 1) : 0;
+}
+
 export function fitColumnsToHeaders<Row>(
   columns: PdfTableColumn<Row>[],
   measure: MeasureText,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
+  rows: readonly Row[] = [],
 ): PdfTableColumn<Row>[] {
   const headerFont = columnHeaderFont(fontStack);
   return columns.map(col => {
-    // +1: afronding van subpixel-breedtes mag nooit nét een beletselteken uitlokken.
-    const needed = Math.ceil(measure(col.header, headerFont) + 2 * CELL_PAD_X + 1);
+    const needed = Math.max(
+      Math.ceil(measure(col.header, headerFont) + 2 * CELL_PAD_X + 1),
+      markedCellWidth(col, rows, measure, fontStack),
+    );
     return needed > col.width ? { ...col, width: needed } : col;
   });
 }
@@ -161,15 +131,38 @@ function cellX(align: PdfTableAlign, colX: number, colW: number): number {
   return colX + colW / 2;
 }
 
-/** Tabelhoogte (header + rijen) zonder titel — gedeeld door beide render-makers hieronder. */
 function tableHeight(rowCount: number): number {
   return HEADER_HEIGHT + Math.max(1, rowCount) * ROW_HEIGHT;
 }
 
-/**
- * Tekent één tabel (kolomkoppen + rijen of lege-staat) op `y` en geeft de nieuwe `y` terug. Beide
- * render-makers delen deze functie, zodat een sectie-tabel pixel-identiek is aan de losse tabel.
- */
+function drawMarkedCell<Row>(
+  d2d: Draw2D,
+  col: PdfTableColumn<Row>,
+  colX: number,
+  midY: number,
+  text: string,
+  marker: PdfCellMarker,
+  color: string,
+  bold: boolean,
+  fontStack: string,
+): void {
+  d2d.font = markerFont(fontStack);
+  const markerWidth = d2d.measureText(marker.glyph).width;
+  d2d.font = `${bold ? 'bold ' : ''}${BODY_FONT_SIZE}px ${fontStack}`;
+  const shown = ellipsize(d2d, text, col.width - 2 * CELL_PAD_X - markerWidth - MARKER_GAP);
+  const textWidth = d2d.measureText(shown).width;
+  const total = textWidth + MARKER_GAP + markerWidth;
+  const left = col.align === 'left' ? colX + CELL_PAD_X
+    : col.align === 'right' ? colX + col.width - CELL_PAD_X - total
+    : colX + (col.width - total) / 2;
+  d2d.textAlign = 'left';
+  d2d.fillStyle = color;
+  d2d.fillText(shown, left, midY);
+  d2d.font = markerFont(fontStack);
+  d2d.fillStyle = COLORS.textMuted;
+  d2d.fillText(marker.glyph, left + textWidth + MARKER_GAP, midY);
+}
+
 function drawTable<Row>(
   d2d: Draw2D,
   y: number,
@@ -181,7 +174,6 @@ function drawTable<Row>(
 ): number {
   const tableWidth = columns.reduce((sum, c) => sum + c.width, 0);
 
-  // ---- Header-rij (bold, 2px onderlijn — spiegelt de DOM `2px solid var(--theme-border)`) ----
   let x = 0;
   d2d.font = columnHeaderFont(fontStack);
   d2d.fillStyle = COLORS.textMuted;
@@ -201,7 +193,6 @@ function drawTable<Row>(
   d2d.stroke();
   y += HEADER_HEIGHT;
 
-  // ---- Data-rijen (of lege-staat) ----
   if (rows.length === 0) {
     d2d.fillStyle = COLORS.textDim;
     d2d.font = `${BODY_FONT_SIZE}px ${fontStack}`;
@@ -222,8 +213,13 @@ function drawTable<Row>(
         d2d.textAlign = col.align;
         d2d.textBaseline = 'middle';
         const indent = col.align === 'left' ? Math.max(0, col.indent?.(row) ?? 0) : 0;
-        const avail = col.width - 2 * CELL_PAD_X - indent;
-        d2d.fillText(ellipsize(d2d, col.text(row), avail), cellX(col.align, cx, col.width) + indent, midY);
+        const marker = col.marker?.(row);
+        if (marker) {
+          drawMarkedCell(d2d, col, cx, midY, col.text(row), marker, color, bold, fontStack);
+        } else {
+          const avail = col.width - 2 * CELL_PAD_X - indent;
+          d2d.fillText(ellipsize(d2d, col.text(row), avail), cellX(col.align, cx, col.width) + indent, midY);
+        }
         cx += col.width;
       }
       d2d.strokeStyle = COLORS.rowBorder;
@@ -233,28 +229,18 @@ function drawTable<Row>(
       d2d.lineTo(tableWidth, y + ROW_HEIGHT);
       d2d.stroke();
       y += ROW_HEIGHT;
-      // Onder elke rij mag een pagina eindigen — nooit erdoorheen.
       breaks?.push(y);
     }
   }
   return y;
 }
 
-/**
- * Bouw een `renderReport`-compatibele render-functie uit een generieke tabel-spec. Roept
- * `makeDraw2D` exact één keer aan (conventie van de vector-pagineerder: één XObject) zodra de totale
- * (kolom-som) breedte + hoogte (titel + header + rijen×rijhoogte) bekend zijn.
- *
- * Retourneert `tableWidth: 0` — tabellen hebben geen bevroren-kolom (ze tegelen fit-width, 1 kolom
- * breed; de vector-pagineerder herhaalt de bevroren-strip alleen in `'actual'`-modus of bij
- * `timelineColumns > 1`).
- */
 export function makeTableRenderReport<Row>(
   spec: PdfTableSpec<Row>,
   measure?: MeasureText,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
 ): (makeDraw2D: (w: number, h: number) => Draw2D) => RenderReportResult {
-  const columns = measure ? fitColumnsToHeaders(spec.columns, measure, fontStack) : spec.columns;
+  const columns = measure ? fitColumnsToHeaders(spec.columns, measure, fontStack, spec.rows) : spec.columns;
   return (makeDraw2D) => {
     const tableWidth = columns.reduce((sum, c) => sum + c.width, 0);
     const titleH = spec.title ? TITLE_HEIGHT : 0;
@@ -262,7 +248,6 @@ export function makeTableRenderReport<Row>(
 
     const d2d = makeDraw2D(tableWidth, height);
 
-    // Achtergrond — altijd wit (print-artefact, geen thema).
     d2d.fillStyle = COLORS.bg;
     d2d.fillRect(0, 0, tableWidth, height);
 
@@ -283,41 +268,40 @@ export function makeTableRenderReport<Row>(
     d2d.textAlign = 'left';
     d2d.textBaseline = 'alphabetic';
 
-    // `headerHeight: 0` — een tabel-render heeft géén herhaalbare kopstrook: titel + kolomkoppen
-    // staan bewust alleen bovenaan het eerste vel (de pagineerder herhaalt niets als dit 0 is).
     return { width: tableWidth, height, tableWidth: 0, headerHeight: 0, footerHeight: 0, breakOffsets };
   };
 }
 
-/**
- * Gesectioneerd rapport (titel + samenvatting + secties) als `renderReport`-functie. De breedte is
- * de breedste sectie (minimaal de samenvattingskolom); smallere secties beginnen links uitgelijnd.
- * Zelfde `makeDraw2D`-één-keer-conventie en `headerHeight: 0` als `makeTableRenderReport`.
- */
 export function makeSectionedRenderReport(
   spec: PdfSectionedReportSpec,
   measure?: MeasureText,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
 ): (makeDraw2D: (w: number, h: number) => Draw2D) => RenderReportResult {
   const sections = measure
-    ? spec.sections.map(s => ({ ...s, columns: fitColumnsToHeaders(s.columns, measure, fontStack) }))
+    ? spec.sections.map(s => ({ ...s, columns: fitColumnsToHeaders(s.columns, measure, fontStack, s.rows) }))
     : spec.sections;
   return (makeDraw2D) => {
     const sectionWidths = sections.map(s => s.columns.reduce((sum, c) => sum + c.width, 0));
     const width = Math.max(SUMMARY_COLUMN_WIDTH, ...sectionWidths, spec.chart ? CURVE_CHART_WIDTH : 0);
     const kpis = spec.kpis ?? [];
     const kpiH = kpis.length > 0 ? KPI_HEIGHT + BLOCK_GAP : 0;
+    const noteFont = `${BODY_FONT_SIZE}px ${fontStack}`;
+    const footnoteFont = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+    const linesOf = (texts: readonly string[], font: string): string[] => (measure
+      ? texts.flatMap(text => wrapText({ measureText: s => ({ width: measure(s, font) }) }, text, width))
+      : [...texts]);
     const chartSpec = spec.chart?.spec;
+    const footnotes = linesOf(chartSpec?.footnotes ?? [], footnoteFont);
     const chartH = !spec.chart ? 0
-      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + (chartSpec.footnote ? CURVE_CHART_FOOTNOTE_HEIGHT : 0) + BLOCK_GAP
+      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + footnotes.length * CURVE_CHART_FOOTNOTE_HEIGHT + BLOCK_GAP
       : SUBTITLE_HEIGHT + BLOCK_GAP;
     const subtitleH = spec.subtitle ? SUBTITLE_HEIGHT : 0;
-    const notes = spec.notes ?? [];
+    const notes = linesOf(spec.notes ?? [], noteFont);
     const notesH = notes.length * SUBTITLE_HEIGHT;
-    // Samenvatting in twee kolommen (zoals het DOM-blok): ceil(n/2) regels.
     const summaryLines = Math.ceil(spec.summary.length / 2);
     const summaryH = summaryLines > 0 ? summaryLines * SUMMARY_LINE_HEIGHT + SUMMARY_GAP : 0;
-    let height = TITLE_HEIGHT + subtitleH + notesH + summaryH + kpiH + chartH;
+    const footnoteH = spec.footnote ? SUBTITLE_HEIGHT : 0;
+    let height = TITLE_HEIGHT + subtitleH + notesH + summaryH + kpiH + chartH + footnoteH;
     for (const s of sections) {
       height += (s.heading ? SECTION_HEADING_HEIGHT : 0) + tableHeight(s.rows.length) + SECTION_GAP;
     }
@@ -342,7 +326,7 @@ export function makeSectionedRenderReport(
     }
     for (const note of notes) {
       d2d.fillStyle = COLORS.note;
-      d2d.font = `${BODY_FONT_SIZE}px ${fontStack}`;
+      d2d.font = noteFont;
       d2d.textBaseline = 'middle';
       d2d.fillText(ellipsize(d2d, note, width), 0, y + SUBTITLE_HEIGHT / 2);
       y += SUBTITLE_HEIGHT;
@@ -399,12 +383,12 @@ export function makeSectionedRenderReport(
         y += CURVE_CHART_HEIGHT;
         drawCurveLegend(d2d, chartSpec, 0, y, width, fontStack, COLORS.text);
         y += CURVE_CHART_LEGEND_HEIGHT;
-        if (chartSpec.footnote) {
+        for (const footnote of footnotes) {
           d2d.fillStyle = COLORS.textMuted;
-          d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+          d2d.font = footnoteFont;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
-          d2d.fillText(ellipsize(d2d, chartSpec.footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);
+          d2d.fillText(ellipsize(d2d, footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);
           y += CURVE_CHART_FOOTNOTE_HEIGHT;
         }
       } else {
@@ -418,9 +402,9 @@ export function makeSectionedRenderReport(
       y += BLOCK_GAP;
     }
 
-    // Kop, samenvatting, kerncijfers en grafiek zijn één blok: een pagina breekt er niet doorheen.
     const breakOffsets: number[] = [];
     if (spec.summary.length > 0 || spec.subtitle || notes.length > 0 || kpis.length > 0 || spec.chart) breakOffsets.push(y);
+    let lastRowTop = y;
     for (const s of sections) {
       if (s.heading) {
         d2d.fillStyle = COLORS.text;
@@ -430,11 +414,19 @@ export function makeSectionedRenderReport(
         d2d.fillText(ellipsize(d2d, s.heading, width), 0, y + SECTION_HEADING_HEIGHT / 2 + 4);
         y += SECTION_HEADING_HEIGHT;
       }
-      // Een sectiekop mag niet los onderaan een pagina blijven staan: de breekpositie vóór de kop
-      // vervalt zodra de kop getekend is (de laatste breek vóór de kop was het sectie-einde ervoor).
       y = drawTable(d2d, y, s.columns, s.rows, s.emptyText, fontStack, breakOffsets);
+      lastRowTop = y - ROW_HEIGHT;
       y += SECTION_GAP;
       breakOffsets.push(y);
+    }
+    if (spec.footnote) {
+      while (breakOffsets.length > 0 && breakOffsets[breakOffsets.length - 1] > lastRowTop) breakOffsets.pop();
+      d2d.fillStyle = COLORS.textMuted;
+      d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+      d2d.textAlign = 'left';
+      d2d.textBaseline = 'middle';
+      d2d.fillText(ellipsize(d2d, spec.footnote, width), 0, y + SUBTITLE_HEIGHT / 2);
+      y += SUBTITLE_HEIGHT;
     }
 
     d2d.textAlign = 'left';

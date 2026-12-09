@@ -1,0 +1,245 @@
+import {
+  fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
+  type FileData, type FileFilter, type FileRef, type PickedSaveTarget, type RefuseBeforePlace, type SaveOutcome, type SaveTargetCheck,
+} from '@/services/fileAccess';
+import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { addRecent } from '@/services/fileAccess/recentFiles';
+import { saveQuestionOpen } from '@/state/blockingDialogs';
+import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { basename, isIfcxName } from '@/utils/filePath';
+import { documentContentOf, type DocumentContentRef } from '../../documentSaveState';
+import { refusalNotice } from '@/state/refusalNotice';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
+import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
+import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import {
+  bomMark, prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
+} from '../../prepareIfcOutput';
+import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
+import {
+  EXPORT_TARGET_OPEN_DOCUMENT_NOTICE, EXPORT_TARGET_OPEN_IN_TAB_NOTICE, EXPORT_TARGET_OWN_FILE_NOTICE,
+  IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
+  exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, refusedWriteTarget,
+} from '../../ifcForeignGuard';
+import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
+import { unchangedSaveFields, type IFCWriteInput } from '../../ifcSaveInput';
+import type { DocumentPayload, TargetFingerprint } from '../../documentContract';
+import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, type DocumentFileFormat } from '../../ifcxGuard';
+import { documentFileBase } from '@/utils/documents';
+import { documentProjectCode } from '@/utils/documentProjectCode';
+import type { AppSlice, NotifyInput } from '../types';
+import type { StoreRuntime } from '../../runtime/storeRuntime';
+import type { AppState } from '../../appStore';
+
+export interface FileSliceDeps {
+  readonly runtime: StoreRuntime;
+  readonly set: Parameters<AppSlice<unknown>>[0];
+  readonly get: Parameters<AppSlice<unknown>>[1];
+}
+
+export interface SaveDestination {
+  filePath: string;
+  fileHandle: FileSystemFileHandle | null;
+  siteFileId: string | null;
+  siteFileVersion: string | null;
+  fileFormat: DocumentFileFormat;
+}
+
+export type SaveAsAttempt = { readonly write: IfcOutput; readonly format: DocumentFileFormat; readonly missingSourceSaveAs: boolean };
+
+export type DesktopPlacement = {
+  readonly name: string;
+  readonly filters: FileFilter[];
+  readonly bytes: () => Uint8Array;
+  readonly targetCheck: (picked: PickedSaveTarget) => SaveTargetCheck;
+  readonly refuseBeforePlace: RefuseBeforePlace;
+  readonly replacement: {
+    readonly documentId: string | null;
+    readonly sha256: (bytes: Uint8Array) => string | Promise<string>;
+    readonly planningChanged?: () => boolean;
+    readonly replaceAllowed?: () => boolean;
+    readonly commit: (path: string, written: TargetFingerprint) => void;
+    readonly notices: (result: OwnPathReplaceResult, path: string) => NotifyInput[];
+    readonly failed: (error: unknown) => NotifyInput;
+  };
+  readonly create: (place: () => Promise<boolean>, outcome: SaveOutcome, bytes: Uint8Array) => Promise<boolean>;
+};
+
+export function suggestedFileBase(s: Pick<AppState, 'project' | 'xerImportMetadata'>): string {
+  return documentFileBase(s.project.name, documentProjectCode(s.project, s.xerImportMetadata));
+}
+
+export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xerImportMetadata'>): string {
+  return s.filePath ? basename(s.filePath) : `${suggestedFileBase(s)}.ifc`;
+}
+
+export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
+  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags);
+
+  const refuseIfcxWithoutFlag = (state: AppState = get()): boolean => {
+    if (!ifcxWriteBlocked(state, state.ui.featureFlags)) return false;
+    get().notify(IFCX_FLAG_OFF_NOTICE);
+    return true;
+  };
+
+  const refuseForeignDocumentWrite = (state: AppState = get()): boolean => {
+    if (!ifcFullWriteBlocked(state)) return false;
+    get().notify(ifcWriteBlockedNotice(state));
+    return true;
+  };
+
+  const writerData = (write: Extract<IfcOutput, { readonly content: string }>): FileData => write.bytes ?? write.content;
+  const prepareAppIfcWrite = async (
+    state: AppState, input: IFCWriteInput, planOnly?: PlanOnlyConfirmation, format?: DocumentFileFormat,
+    worker: IfcOutputCompute | undefined = runtime.ifcSaveCompute, notify: AppState['notify'] = notice => get().notify(notice),
+  ): Promise<IfcOutput | null> => {
+    try {
+      return await (format ? prepareDocumentOutput(state, input, format, worker, planOnly)
+        : prepareIfcOutput(state, input, planOnly, worker));
+    }
+    catch (error) {
+      if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
+      else if (error instanceof MergeNeedsPhase2Error) {
+        const source = state.ifcSource, records = source?.planningRepairRecords;
+        notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
+      }
+      else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
+      else if (error instanceof IfcSaveWorkerError) {
+        console.error('De opslagworker faalde:', error);
+        notify(IFC_SAVE_WORKER_FAILED_NOTICE);
+      } else throw error;
+      return null;
+    }
+  };
+
+  const ifcxCopies = new WeakMap<NonNullable<DocumentPayload['ifcxReferences']>, {
+    matches: ReturnType<typeof unchangedSaveFields>;
+    output: Extract<IfcOutput, { readonly content: string }>;
+  } | { openedBytes: Uint8Array; sha256: string }>();
+
+  const SAVE_CHANGED_NOTICE = refusalNotice({ messageKey: 'notifications.ifcSaveChangedWhileWaiting', dedupeKey: 'ifc-save-changed' });
+  const snapshotContent = (snapshot: AppState): DocumentContentRef => documentContentOf(snapshot, snapshot.activeDocumentId)!;
+
+  const foreignTargetCheck = (
+    exceptDocumentId: string | null,
+    { permission, ownFileToSave = false }: { permission?: ReturnType<typeof exportTargetPermission>; ownFileToSave?: boolean } = {},
+  ): SaveTargetCheck => {
+    const readers = permission ? capturedTargetReaders(permission.chosenTarget.current, writeTargetReaders) : writeTargetReaders;
+    return async (target) => {
+      const reason = await refusedWriteTarget(get(), target,
+        { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission });
+      if (!reason) return false;
+      const ownFile = ownFileToSave && reason === 'open-source' && ifcForeignContentEnabled(get().ui.featureFlags);
+      get().notify(reason === 'open-document'
+        ? exceptDocumentId === null ? EXPORT_TARGET_OPEN_DOCUMENT_NOTICE : EXPORT_TARGET_OPEN_IN_TAB_NOTICE
+        : reason === 'unreadable-target' ? IFC_UNREADABLE_TARGET_EXPORT_NOTICE
+          : ownFile ? EXPORT_TARGET_OWN_FILE_NOTICE : IFC_FOREIGN_TARGET_EXPORT_NOTICE);
+      return true;
+    };
+  };
+
+  const pushRecent = async (ref: FileRef | null, name: string) => {
+    if (!ref) return;
+    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences && ifcxEnabled(get().ui.featureFlags));
+    set((s) => { s.recentFiles = list; });
+  };
+
+  const downloadNotice = (outcome: SaveOutcome | null): NotifyInput | null => outcome?.viaDownload ? {
+    severity: 'info',
+    messageKey: 'notifications.savedViaDownload',
+    params: { name: outcome.name },
+    dedupeKey: 'saved-via-download',
+  } : null;
+  const noticeIfDownloaded = (outcome: SaveOutcome | null) => {
+    const notice = downloadNotice(outcome);
+    if (notice) get().notify(notice);
+  };
+
+  const onOwnFile = (target: Parameters<typeof saveTargetRef>[0], fingerprint: TargetFingerprint | null): TargetFingerprint | null => {
+    const ref = saveTargetRef(target);
+    return ref && ref.kind !== 'site' ? fingerprint : null;
+  };
+
+  const saveSourceForDocument = (state: AppState, documentId: string): AppState | DocumentPayload | null => {
+    if (state.activeDocumentId === documentId) return state;
+    return state.documents.find(document => document.id === documentId)?.payload ?? null;
+  };
+
+  const siteQuestionOpen = () => saveQuestionOpen(get().ui);
+
+  const placeOnDesktop = async (placement: DesktopPlacement): Promise<SaveOutcome | null> => {
+    const picked = await pickSaveTarget(placement.name, placement.filters);
+    return picked && placePicked(picked, placement);
+  };
+
+  const placePicked = async (picked: PickedSaveTarget, placement: Omit<DesktopPlacement, 'name' | 'filters'>): Promise<SaveOutcome | null> => {
+    const ref = { kind: 'path', path: picked.path } as const, outcome = { ref, name: basename(picked.path) };
+    const check = placement.targetCheck(picked);
+    if (await check(ref)) return null;
+    // De doelcontrole weigert een onleesbaar doel al (met haar melding); dit houdt de route er ook zonder haar vanaf.
+    if (picked.current === 'unreadable') return null;
+    const bytes = placement.bytes();
+    if (picked.current) return (await replaceExistingPath(placement, bytes, picked.path, picked.current, () => check(ref))) ? outcome : null;
+    return (await placement.create(() => saveNewBytesToRef(ref, bytes, placement.refuseBeforePlace), outcome, bytes)) ? outcome : null;
+  };
+
+  /** De bytes van een documentopslag: de voorbereide merge, of de uitvoer van de gewone writer (tekst als UTF-8, zoals
+   *  plugin-fs `writeTextFile` die schrijft). */
+  const writeBytes = (write: IfcOutput): Uint8Array => {
+    if (write.prepared) return write.prepared.bytes;
+    const data = writerData(write);
+    return typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  };
+
+  const replaceExistingPath = async (
+    placement: Omit<DesktopPlacement, 'name' | 'filters'>, bytes: Uint8Array, path: string, current: Uint8Array, stopBeforeWrite: () => Promise<boolean>,
+  ): Promise<boolean> => {
+    const { replacement } = placement;
+    try {
+      const pending = replacement.sha256(bytes);
+      const prepared = { bytes, sha256: typeof pending === 'string' ? pending : await pending };
+      const result = await replaceOwnPathWithRecovery({
+        documentId: replacement.documentId, path, prepared,
+        source: { bytes: current, sha256: await precomputeSha256(current) }, stopBeforeWrite,
+        refuseBeforePlace: placement.refuseBeforePlace,
+        planningChanged: replacement.planningChanged, replaceAllowed: replacement.replaceAllowed,
+        commit: () => replacement.commit(path, { sha256: prepared.sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) }),
+      });
+      for (const notice of replacement.notices(result, path)) get().notify(notice);
+      return result.code === 'replaced';
+    } catch (err) {
+      get().notify(replacement.failed(err));
+      return false;
+    }
+  };
+
+  return {
+    runtime,
+    set,
+    get,
+    formatReadOptions,
+    refuseIfcxWithoutFlag,
+    refuseForeignDocumentWrite,
+    writerData,
+    prepareAppIfcWrite,
+    ifcxCopies,
+    SAVE_CHANGED_NOTICE,
+    snapshotContent,
+    foreignTargetCheck,
+    pushRecent,
+    downloadNotice,
+    noticeIfDownloaded,
+    onOwnFile,
+    saveSourceForDocument,
+    siteQuestionOpen,
+    documentFileName,
+    placeOnDesktop,
+    placePicked,
+    writeBytes,
+    replaceExistingPath,
+  };
+}
+
+export type FileSliceShared = ReturnType<typeof createFileSliceShared>;

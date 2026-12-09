@@ -10,6 +10,7 @@ import {
   sourceProjectKeyFor,
 } from '@/engine/taskGrid/relationFormat';
 import type { ExternalLink } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -21,8 +22,6 @@ function eq(label: string, got: unknown, want: unknown): void {
 }
 function ok(label: string, value: boolean): void { eq(label, value, true); }
 
-// De acht letterlijke contractvectoren uit §8.5.1. Dit zijn bewust geen host-OS-paden:
-// dezelfde pure normalisatie moet in browser, Node, Windows en Linux exact hetzelfde opleveren.
 const pathVectors: readonly [string, string | null][] = [
   ['C:\\A\\.\\X\\..\\B.ifc', 'c:/a/b.ifc'],
   ['c:/a/b.ifc', 'c:/a/b.ifc'],
@@ -230,3 +229,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  external relation format: ${checks}/${checks} checks groen`);
+checkVoltooid();
