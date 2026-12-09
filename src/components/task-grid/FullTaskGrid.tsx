@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -420,9 +421,22 @@ export function TaskGridSurface({
     if (canRestore) requestAnimationFrame(() => trigger.focus());
   }, [activeDocumentId, externalRelationMenu]);
 
+  useLayoutEffect(() => {
+    const menu = externalRelationMenuRef.current;
+    if (!menu || !externalRelationMenu || externalRelationMenu.documentId !== activeDocumentId) return;
+    const place = () => {
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(0, Math.min(externalRelationMenu.x, document.documentElement.clientWidth - width))}px`;
+      menu.style.top = `${Math.max(0, Math.min(externalRelationMenu.y, document.documentElement.clientHeight - height))}px`;
+    };
+    place();
+    menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [activeDocumentId, externalRelationMenu]);
+
   useEffect(() => {
     if (!externalRelationMenu || externalRelationMenu.documentId !== activeDocumentId) return;
-    externalRelationMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const close = () => closeExternalRelationMenu(false);
     window.addEventListener('pointerdown', close);
     return () => window.removeEventListener('pointerdown', close);

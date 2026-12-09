@@ -333,6 +333,14 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
   const [refreshReport, setRefreshReport] = useState<RelationRefreshReport>({ result: null, unreadProjectIds: [], otherUnread: 0 });
   const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
+  useEffect(() => useAppStore.getState().subscribeExternalProjectRefresh((sourceDocumentId, projectId) => {
+    if (sourceDocumentId !== documentId || useAppStore.getState().activeDocumentId !== documentId) return;
+    const refresh = refreshOrder.current;
+    refresh.lastProjectRead.set(projectId, ++refresh.sequence);
+    setRefreshReport(current => current.unreadProjectIds.includes(projectId)
+      ? { ...current, unreadProjectIds: remainingUnreadSources(current.unreadProjectIds, [projectId]) }
+      : current);
+  }), [documentId]);
   const reportRefresh = (order: number, result: RelationRefreshResult) => {
     if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
     const refresh = refreshOrder.current;

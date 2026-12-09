@@ -87,6 +87,7 @@ export interface FileSlice {
   chooseExternalSourceFile: (labels?: ImportLabels) => Promise<ChosenExternalSource>;
   refreshExternalAnchorsFromChosenFiles: (labels?: ImportLabels) => Promise<ChosenFilesRefresh | null>;
   refreshExternalAnchorsFrom: (filePath: string, labels?: ImportLabels) => Promise<{ refreshed: number; missing: number } | null>;
+  subscribeExternalProjectRefresh: (listener: (documentId: string, projectId: string) => void) => () => void;
   refreshExternalProjectAnchors: (taskId: string, linkId: string, labels?: ImportLabels) => Promise<{ refreshed: number; missing: number } | null>;
   refreshAllExternalAnchors: (labels?: ImportLabels) => Promise<ExternalRefreshAllResult>;
   readExternalSourceUpdate: (
@@ -154,6 +155,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   const publishedRefreshes = new Map<string, number>();
   const publishedLinks = new Map<string, number>();
   const updateObservations = new WeakMap<ExternalSourceUpdate, { order: number; source: ExternalSourceDoc }>();
+  const externalProjectRefreshListeners = new Set<(documentId: string, projectId: string) => void>();
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
@@ -453,6 +455,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       return { refreshed: result.refreshed, missing: result.missing };
     },
 
+    subscribeExternalProjectRefresh: listener => {
+      externalProjectRefreshListeners.add(listener);
+      return () => { externalProjectRefreshListeners.delete(listener); };
+    },
+
     refreshExternalProjectAnchors: async (taskId, linkId, labels) => {
       if (isTauri() || siteStorageAvailable()) return null;
       const tasksAtStart = get().tasks;
@@ -480,6 +487,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
       refresh.publish([src], result.matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, [locator]);
+      if (result.matchedLinks.length > 0) {
+        for (const listener of externalProjectRefreshListeners) listener(refresh.documentId, locator.projectId);
+      }
       return { refreshed: result.refreshed, missing: result.missing };
     },
 
