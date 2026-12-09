@@ -385,11 +385,6 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   expect(await page.evaluate(() => window.__OPS__!.store.getState().documents.length)).toBe(1);
 
   // Opzet: het anker komt uit een oudere versie; een andere planner slaat versie 2 van de bron op.
-  const resetAnchor = () => page.evaluate(({ id, anchorDate }) => {
-    const S = window.__OPS__!.store.getState();
-    const link = S.tasks.find(t => t.id === id)!.externalLinks![0];
-    S.updateTask(id, { externalLinks: [{ ...link, anchorDate }] });
-  }, { id: ownTaskId, anchorDate: expectedV1.anchorDate });
   const focusWindow = async () => {
     await page.waitForTimeout(2_100);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -425,7 +420,10 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   expect(await linkOf()).toMatchObject({ ...expectedV2, sourceRef: { siteFileId: 'site-installateur' } });
 
   // Alle externe relaties vernieuwen leest de site; de bron met pad niet. Geen *Bronbestanden kiezen…* op een site.
-  await resetAnchor();
+  await page.evaluate(({ id, version1Link }) => {
+    window.__OPS__!.store.getState().updateTask(id, { externalLinks: [version1Link] });
+  }, { id: ownTaskId, version1Link: created });
+  expect(await linkOf()).toMatchObject(expectedV1);
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
   const status = page.locator('.ribbon-relation-menu-status');
@@ -436,7 +434,6 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   await page.keyboard.press('Escape');
 
   // De bron is weg van de site (`not-found`): niet gelezen, geteld, en het anker blijft.
-  await resetAnchor();
   await page.evaluate(() => new Promise<void>((resolve) => {
     const req = indexedDB.open('ops-fake-site', 1);
     req.onsuccess = () => {
@@ -448,7 +445,7 @@ test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuw
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
   await expect(status).toContainText('2 sources not read.');
-  expect((await linkOf())!.anchorDate).toBe(expectedV1.anchorDate);
+  expect(await linkOf()).toMatchObject(expectedV2);
 });
 }
 
