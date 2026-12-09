@@ -1,4 +1,5 @@
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
+import { refusalNotice } from '@/state/refusalNotice';
 import { normalizeTaskDates } from '../../migrations/minuteModel';
 import { replaceTasks } from '../../collectionFields';
 import { fileFromHandleWeb, pickFilesWeb } from '@/services/fileAccess/webBackend';
@@ -674,10 +675,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         if (get().activeDocumentId !== refresh.documentId) return null;
         if (!source) {
           candidates.delete(projectId);
-          get().notify({
-            severity: 'error', messageKey: 'notifications.externalOpenSourceUnread',
+          get().notify(refusalNotice({
+            messageKey: 'notifications.externalOpenSourceUnread',
             params: { file: openSourceName(locator, open.payload) },
-          });
+          }));
           continue;
         }
         observe(source);

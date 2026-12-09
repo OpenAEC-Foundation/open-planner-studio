@@ -1192,6 +1192,9 @@ test('bron ook geopend met niet-opgeslagen wijzigingen: vinkje in Projectinstell
   await expect(page.locator('.ops-toast').filter({
     hasText: 'The open file Installateur.ifc could not be read. Its anchors were not refreshed.',
   })).toBeVisible();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.find(
+    n => n.messageKey === 'notifications.externalOpenSourceUnread',
+  )?.refusal)).toBe(true);
   await expect.poll(() => page.evaluate((id) =>
     window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.externalLinks!.map(link => link.anchorDate), ownTaskId))
     .toEqual([later.anchorDate, savedAnchor]);
