@@ -235,7 +235,8 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     : siteMode ? source?.siteFileId === siteFileId : source?.filePath === sourceFile);
   // Hetzelfde anker als "Bron vernieuwen" (`sourceAnchorDate`): een rekendatum, niet de getoonde
   // start; voor een externe opvolger de laatst toelaatbare datum van de brontaak.
-  const anchorPreview = srcTask ? sourceAnchorDate({ direction, relType }, srcTask, source ?? undefined) : chooseFailed && !isTauri() ? '' : manualAnchor;
+  const browserSourceMode = !manual && !siteMode && !isTauri();
+  const anchorPreview = srcTask ? sourceAnchorDate({ direction, relType }, srcTask, source ?? undefined) : browserSourceMode ? '' : manualAnchor;
 
   const parsedLag = existing && sameExternalLagInput(lag, initialLagText) ? externalLagOf(existing) : parseExternalLagInput(lag);
   const originalSide = existing ? externalSourceSide(existing.direction, existing.relType) : null;

@@ -26,7 +26,9 @@ const SOURCE_FILE = fileURLToPath(new URL('./fixtures/ifc/externe-bron/Installat
 const STRIP = '[data-ops-external-source-update]';
 const DIALOG = '[data-ops-external-source-review-dialog]';
 
-async function checkBrowserSourceReplacement(page: Page, dialog: Locator, checkUnchanged: () => Promise<void>) {
+async function checkBrowserSourceReplacement(
+  page: Page, dialog: Locator, checkUnchanged: () => Promise<void>, savedAnchor?: string,
+) {
   await page.evaluate(async () => {
     const pick = window.showOpenFilePicker!;
     const [c] = await pick({ multiple: false });
@@ -45,6 +47,7 @@ async function checkBrowserSourceReplacement(page: Page, dialog: Locator, checkU
       if (calls === 1) return [a];
       if (calls === 2) throw new DOMException('Geannuleerd', 'AbortError');
       if (calls === 3) return [b];
+      if (calls === 4) throw new DOMException('Geannuleerd', 'AbortError');
       window.showOpenFilePicker = pick;
       return [c];
     };
@@ -89,6 +92,23 @@ async function checkBrowserSourceReplacement(page: Page, dialog: Locator, checkU
   await page.keyboard.press('Enter');
   await expect(dialog).toBeVisible();
   await checkUnchanged();
+
+  await choose.click();
+  await expect(choose).toBeEnabled();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(picked).toHaveCount(0);
+  await expect(dialog.getByLabel('Source task')).toHaveCount(0);
+  await expect(dialog.getByText(/^Anchor date:/)).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await checkUnchanged();
+  if (savedAnchor !== undefined) {
+    await dialog.getByRole('button', { name: /Manual/ }).click();
+    const anchor = dialog.getByLabel('Anchor date');
+    const format = await anchor.getAttribute('type');
+    await expect(anchor).toHaveValue(savedAnchor.slice(0, format === 'date' ? 10 : 16));
+    await dialog.getByRole('button', { name: 'Source file', exact: true }).click();
+    await expect(dialog.getByText(/^Anchor date:/)).toHaveCount(0);
+  }
 
   await choose.click();
   await expect(picked).toHaveText('Installateur.ifc');
@@ -562,7 +582,7 @@ test('browserbron bij bewerken: annuleren houdt de keuze, onleesbare bron wist d
   await dialog.getByRole('button', { name: 'Source file', exact: true }).click();
   await checkBrowserSourceReplacement(page, dialog, async () => {
     expect(await storedLinks()).toEqual(before);
-  });
+  }, before[0].anchorDate);
   await dialog.getByTestId('external-link-add').click();
   await expect(dialog).toHaveCount(0);
   const after = await storedLinks();
