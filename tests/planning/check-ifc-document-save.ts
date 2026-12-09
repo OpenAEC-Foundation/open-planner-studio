@@ -6544,7 +6544,8 @@ await check('1996: in een gepauzeerde browser blijft handmatige opslag beschikba
 
 await check('1020: Opslaan als weigert een ongeldige relatie uit een extensie zonder een kapot IFC-bestand te schrijven', async () => {
   const { createAppStoreContext } = await loadStore();
-  const context = createAppStoreContext(), store = context.store, ipc = desktop();
+  const sw = saveWorker(), context = createAppStoreContext({ ifcSaveCompute: sw.compute });
+  const store = context.store, ipc = desktop();
   const target = join(dir, 'extensie-relatie.ifc');
   try {
     await store.getState().openOpenedFile({ name: 'gewoon.ifc', content: plainText(plainBytes()), ref: null });
@@ -6562,6 +6563,11 @@ await check('1020: Opslaan als weigert een ongeldige relatie uit een extensie zo
     await store.getState().saveFileAs();
     assert.equal(existsSync(target), false, 'geen onleesbaar IFC-bestand op de gekozen plek');
     assertNotice(store, 'notifications.saveFailed');
+    assert.equal(sw.requests().some(({ job }) => job.kind === 'writer'), true, 'de gewone opslagworker weigerde de invoer');
+    const notice = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.saveFailed')!;
+    assert.equal(notice.detail, undefined, 'geen onvertaalde fouttekst');
+    assert.equal(notice.detailKey, 'notifications.ifcMissingReference');
+    assert.deepEqual(notice.detailParams, { reference: 'task_ontbrekende-taak' });
     assert.equal(store.getState().isDirty, true, 'de gebruiker blijft zien dat het project niet is opgeslagen');
     data.loadProject({
       project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
@@ -6571,7 +6577,7 @@ await check('1020: Opslaan als weigert een ongeldige relatie uit een extensie zo
     await store.getState().saveFileAs();
     const reopened = await openInStore(new Uint8Array(readFileSync(target)));
     assert.equal(reopened.store.getState().sequences.length, sequences.length, 'geldig bestand heropent met alle relaties');
-  } finally { ipc.dispose(); }
+  } finally { ipc.dispose(); sw.client.dispose(); }
 });
 
 rmSync(dir, { recursive: true, force: true });

@@ -4,6 +4,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { capturePayload } from '@/state/documentContract';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
+import { createExtensionApi } from '@/extensions/extensionApi';
 import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readXER } from '@/services/xer/xerReader';
@@ -370,6 +371,27 @@ async function main(): Promise<void> {
     transport.reply(1);
     parity(old, await next);
     client.dispose();
+  }
+  {
+    await clearRecovery();
+    const tracker = new RecoveryDeltaTracker();
+    const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, ctx, { app: ctx, showNotification() {} });
+    await runRecoveryTick(tracker, 'a', [doc(old), { ...doc(old), id: 'b' }]);
+    const before = await loadRecovery();
+    data.loadProject({
+      project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
+      resources: data.getResources(), assignments: data.getAssignments(),
+      sequences: [{ id: 'extensie-relatie', predecessorId: 'ontbreekt', successorId: taskId, type: 'FINISH_START', lagDays: 0 }],
+    });
+    const invalid = capturePayload(s());
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await runRecoveryTick(tracker, 'b', [doc(invalid), { ...doc(newer), id: 'b' }]);
+    } finally { console.warn = warn; }
+    const after = await loadRecovery();
+    assert.equal(after.docs.find(d => d.id === 'a')?.ifc, before.docs.find(d => d.id === 'a')?.ifc);
+    assert.equal(readIFC(after.docs.find(d => d.id === 'b')!.ifc).tasks[0]!.name, 'Versie nieuw');
   }
   await checkUpdaterFinalPhase();
   console.log('OK  recovery-worker: pariteit, archiefgrens, volgorde, cache, fallback, afzonderlijke kalenderweigering en stopraces groen');

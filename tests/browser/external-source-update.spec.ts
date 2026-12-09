@@ -1131,4 +1131,69 @@ test('bron ook geopend met niet-opgeslagen wijzigingen: vinkje in Projectinstell
   await expect(notice).toHaveCount(1, { timeout: 15_000 });
   await expect(notice.locator('[data-ops-notification-action]')).toHaveCount(0);
   expect([(await linkOf())!.anchorDate, (await linkOf())!.sourceVersion]).toEqual([later.anchorDate, laterVersion]);
+
+  await setCheckbox(true);
+  await toSource();
+  const loadSequences = (original?: import('@/extensions/extTypes').ExtSequence[]) => page.evaluate(async (sequences) => {
+    const apiPath = '/src/extensions/extensionApi.ts', storePath = '/src/state/appStore.ts';
+    const { createExtensionApi } = await import(apiPath) as typeof import('@/extensions/extensionApi');
+    const { appStoreContext: app } = await import(storePath) as typeof import('@/state/appStore');
+    const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, app, { app, showNotification() {} });
+    const before = data.getSequences();
+    if (before.length === 0) throw new Error('Expected a relation in the source plan');
+    data.loadProject({
+      project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
+      resources: data.getResources(), assignments: data.getAssignments(),
+      sequences: sequences ?? [{ ...before[0]!, predecessorId: 'missing-predecessor' }, ...before.slice(1)],
+    });
+    return before;
+  }, original);
+  const original = await loadSequences();
+  await page.getByRole('button', { name: 'IFC', exact: true }).click();
+  const generationError = page.getByRole('alert').filter({ hasText: 'Could not generate IFC.' });
+  await expect(generationError).toContainText('Missing IFC reference: task_missing-predecessor.');
+  const editor = page.locator('textarea:visible');
+  await expect(editor).toHaveValue('');
+  await loadSequences(original);
+  await page.getByRole('button', { name: 'Generate IFC' }).click();
+  await expect(editor).toHaveValue(/ISO-10303-21/);
+  await editor.fill('hand-edited IFC text');
+  await loadSequences();
+  await page.getByRole('button', { name: 'Generate IFC' }).click();
+  await expect(editor).toHaveValue('hand-edited IFC text');
+  await expect(generationError).toBeVisible();
+
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await toOwn();
+  const secondId = 'knownbug-1020-healthy-source';
+  const secondText = sourceText.replace(created.sourceRef.projectId, secondId);
+  expect(secondText).not.toBe(sourceText);
+  await page.evaluate(async ({ text, second, id, secondId }) => {
+    const s = window.__OPS__!.store.getState(), first = s.tasks.find(t => t.id === id)!.externalLinks![0]!;
+    s.updateTask(id, { externalLinks: [first, {
+      ...first, id: 'knownbug-1020-healthy-link', anchorDate: '2027-01-08T16:00',
+      sourceRef: { ...first.sourceRef, projectId: secondId },
+    }] });
+    const root = await navigator.storage.getDirectory();
+    const handles: FileSystemFileHandle[] = [];
+    for (const [name, content] of [['Installateur.ifc', text], ['Tweede bron.ifc', second]] as const) {
+      const handle = await root.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      handles.push(handle);
+    }
+    Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, value: async () => handles });
+  }, { text: sourceText, second: secondText, id: ownTaskId, secondId });
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Choose source files…' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Choose source files…' }).click();
+  await expect(page.locator('.ops-toast').filter({
+    hasText: 'The open file Installateur.ifc could not be read. Its anchors were not refreshed.',
+  })).toBeVisible();
+  await expect.poll(() => page.evaluate((id) =>
+    window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.externalLinks!.map(link => link.anchorDate), ownTaskId))
+    .toEqual([later.anchorDate, savedAnchor]);
+  expect((await linkOf())!.sourceVersion).toBe(laterVersion);
 });

@@ -2,7 +2,7 @@ import type { RecoverySourceCopy } from './recoverySourceCopies';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { ifcSourceMetaFields, sameRecoveryIfcSource } from './recoveryIfcSource';
 import { ifcxMetaFields, sameRecoveryIfcx } from './recoveryIfcx';
-import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { foreignSourceTargetOf } from '@/services/ifc/foreign/foreignSourceMark';
 import {
@@ -176,9 +176,9 @@ export class RecoveryDeltaTracker {
           const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
-          if (!(error instanceof IfcCalendarTimePrecisionError)) throw error;
+          if (!(error instanceof IfcCalendarTimePrecisionError || error instanceof IfcMissingReferenceError)) throw error;
           this.skipped.add(document.id);
-          console.warn('Crashherstel slaat een document met een niet-schrijfbare kalender over; de vorige snapshot blijft staan.', document.id, error);
+          console.warn('Crashherstel slaat een document dat niet als IFC kan worden opgeslagen over; de vorige snapshot blijft staan.', document.id, error);
         }
       }
     }

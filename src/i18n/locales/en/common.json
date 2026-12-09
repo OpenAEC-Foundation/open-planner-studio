@@ -441,7 +441,9 @@
     },
     "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
+    "ifcMissingReference": "Missing IFC reference: {{reference}}.",
+    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",

@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
+import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
@@ -37,25 +38,25 @@ export function IFCPanel() {
   const notify = useAppStore(s => s.notify);
 
   const generated = useMemo(() => {
-    return writeIFC(buildWriteIFCInput({
-      project, calendar, tasks, sequences, resources, assignments,
-      activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
-    }, 'planOnly'));
+    try {
+      return { content: writeIFC(buildWriteIFCInput({
+        project, calendar, tasks, sequences, resources, assignments,
+        activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
+        recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
+      }, 'planOnly')) };
+    } catch (error) {
+      return { error };
+    }
   }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
 
-  const [content, setContent] = useState(generated);
+  const [content, setContent] = useState(generated.content ?? '');
   const [dirty, setDirty] = useState(false);
 
   const handleGenerate = useCallback(() => {
-    const ifc = writeIFC(buildWriteIFCInput({
-      project, calendar, tasks, sequences, resources, assignments,
-      activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
-    }, 'planOnly'));
-    setContent(ifc);
+    if (generated.content === undefined) return;
+    setContent(generated.content);
     setDirty(false);
-  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
+  }, [generated]);
 
   const handleApply = useCallback(() => {
     void (async () => {
@@ -116,6 +117,14 @@ export function IFCPanel() {
         <span className="!text-small" style={{ color: 'var(--theme-text-muted)' }}>{lineCount} {t('ifc.lines')}</span>
       </div>
 
+      {generated.content === undefined && (
+        <p role="alert" className="px-3 py-2 text-small text-text-primary">
+          {t('ifc.generateFailed')}
+          {generated.error instanceof IfcMissingReferenceError && (
+            <> {tCommon('notifications.ifcMissingReference', { reference: generated.error.referenceKey })}</>
+          )}
+        </p>
+      )}
       <div className="flex-1 overflow-hidden relative">
         <textarea
           value={content}

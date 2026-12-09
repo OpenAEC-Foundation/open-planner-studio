@@ -1,7 +1,7 @@
 import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
-import { IfcCalendarTimePrecisionError } from './ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from './ifcErrors';
 import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
@@ -259,7 +259,7 @@ function objectGuid(ctx: WriteContext, kind: IfcObjectKind, id: string): string 
 
 function ref(ctx: WriteContext, key: string): string {
   const id = ctx.idMap.get(key);
-  if (id === undefined) throw new Error(`IFC-verwijzing ontbreekt: ${key}`);
+  if (id === undefined) throw new IfcMissingReferenceError(key);
   return `#${id}`;
 }
 

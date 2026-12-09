@@ -1,3 +1,4 @@
+import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { normalizeTaskDates } from '../../migrations/minuteModel';
 import { replaceTasks } from '../../collectionFields';
 import { fileFromHandleWeb, pickFilesWeb } from '@/services/fileAccess/webBackend';
@@ -268,7 +269,8 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     try {
       return await externalSourceFromOpenDocument(doc.payload, locator, labels);
     } catch (err) {
-      console.error('externalSourceFromOpenDocument: kon het geopende document niet lezen:', err);
+      if (err instanceof IfcMissingReferenceError) console.warn('externalSourceFromOpenDocument: ongeldige IFC-verwijzing:', err.referenceKey);
+      else console.error('externalSourceFromOpenDocument: kon het geopende document niet lezen:', err);
       return null;
     }
   };
@@ -666,11 +668,20 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       for (const [projectId, candidate] of candidates) {
         const observe = refresh.observe();
         const locator: ExternalSourceLocator = { kind: 'project', projectId };
-        const source = await readPreferringOpen(locator, labels, async () => candidate.source);
-        if (source && source !== candidate.source) {
-          observe(source);
-          candidate.source = source;
+        const open = openDirtySource(locator);
+        if (!open) continue;
+        const source = await readOpenSource(open, locator, labels);
+        if (get().activeDocumentId !== refresh.documentId) return null;
+        if (!source) {
+          candidates.delete(projectId);
+          get().notify({
+            severity: 'error', messageKey: 'notifications.externalOpenSourceUnread',
+            params: { file: openSourceName(locator, open.payload) },
+          });
+          continue;
         }
+        observe(source);
+        candidate.source = source;
       }
       const accepted = [...candidates.values()].filter(({ source }) => refresh.isCurrent(source));
       const sourceDocs = accepted.map(({ source }) => source);
