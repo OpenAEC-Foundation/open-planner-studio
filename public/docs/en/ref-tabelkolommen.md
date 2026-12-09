@@ -16,6 +16,21 @@ By default the table next to the Gantt shows *WBS*, *Task name* and *Duration*. 
 - **Yes/No** — a yes/no value appears as *Yes* or *No*; an empty value as a dash (—).
 - **Editing** — type or choose a value. An invalid value is refused with a reason under the cell, for example *Enter a valid duration, such as 5d or 8h.* or *Enter a percentage between 0 and 100.* Pasting a block of cells works cell by cell; read-only cells are skipped and the app reports how many.
 
+## Date markers
+
+With [Date markers](settings://dateMarkers) on, a small grey marker follows a date in *Start* and *Finish*, as in Primavera P6:
+
+- `A` — an actual date, entered as progress. After *Start* for a started task, after *Finish* for a completed task.
+- `*` — the date has a constraint. *Start no earlier than*, *Start no later than* and *Must start on* put the marker after *Start*; *Finish no earlier than*, *Finish no later than* and *Must finish on* after *Finish*. The same applies to the secondary constraint. *As soon as possible* and *As late as possible* have no date and no marker. A milestone without duration has one moment: a constraint on the other side also marks the date that has no constraint of its own, so with only *Must finish on* the marker follows both dates.
+
+An actual date wins: a started task with *Must start on* shows `A` after *Start*. A summary task, a hammock and a manually scheduled task get no constraint marker, because their dates do not follow from the constraint.
+
+Point at the marker and a tooltip says what it means, for example *Actual start, entered as progress* or *Constraint on this date: Start no earlier than (SNET), 12-03-2027*. The tooltip of the column header gives the legend: `A = actual date · * = constraint`. The same markers appear in the *Start* and *Finish* (and *Forecast finish*) columns of the table reports, on screen and in the PDF, with the legend as a footnote below the report.
+
+The marker is not part of the date: copying (also a selection in a table report), the export to CSV or Excel, the cell editor and the AI assistant see only the date. *Fit columns automatically* counts the marker in the width of the column. The Gantt does not change.
+
+The default is *Automatic*: on for a project with the *Primavera P6* scheduling profile (an imported P6 file gets that profile), off otherwise. Choose *Always on* or *Off* to fix it.
+
 ## Task
 
 - **Task name** — the name of the task. Editable; required. A summary task is shown in bold, with a light background tint on the name cell; a milestone is shown in bold in the milestone color (the same color family as the milestone in the Gantt). An ordinary task stays as it is. That is formatting only: selecting, dragging and editing work the same.
@@ -35,6 +50,7 @@ By default the table next to the Gantt shows *WBS*, *Task name* and *Duration*. 
 - **Split gaps** — the number of breaks, as `Split gaps: 2`, or a dash. Read-only; you edit them in the *Properties* panel.
 - **Task type** — the task type of the task; empty is the project default. Editable with a list, but empty and read-only on a milestone, summary task or hammock. Only visible in the picker when the task types are visible (*Use task types*, or the file carries task types).
 - **Hammock (derived duration)** — whether the task is a hammock. Editable, except on a milestone or summary task.
+- **Manually scheduled** — whether the task is manually scheduled. Editable: on keeps the task at its current start and finish. Read-only on a summary task or hammock, with the reason. See [Manually scheduling a task](docs://howto-handmatig-plannen).
 - **Calendar** — the name of the task's calendar. Without its own calendar, the cell shows *Project calendar* followed by the name. Open the cell and choose a calendar by name; choose *Project calendar* to follow the project's calendar again. The stored value and copy/paste still use the calendar id, so identical names are not confused. An unknown id remains visible as a fallback and can be replaced by a valid choice.
 - **Duration type** — *Work time* (the duration counts in working days or working hours of the calendar) or *Elapsed time* (the duration counts in continuous clock time, without a calendar). Editable.
 - **Duration unit** — *Days* or *Hours*. Editable except on a summary task, hammock or milestone; switching only works if the conversion is exact.
@@ -126,7 +142,6 @@ All columns in this category are read-only. They show data the app stores but do
 - **Assignment ID**, **Assignment task ID** and **Assignment resource ID** — the ids of the assignments, tasks and resources of this task.
 - **Duration (minutes)** and **Remaining (minutes)** — the duration and remaining duration in minutes; only filled on a task in hours.
 - **Leveling delay (minutes)** and **Elapsed leveling delay** — the leveling delay from MS Project in minutes, and whether it counts in clock time.
-- **Manually scheduled** — whether the task is manually scheduled.
 - **MS Project task type (import)** and **Effort driven** — the task type and the effort-driven flag as MS Project had them.
 - **Primavera P6 provenance** — the source fields from a Primavera file, as `key: value`.
 - **Explicit summary task** — whether the task is an explicit summary without subtasks (from a Primavera file).

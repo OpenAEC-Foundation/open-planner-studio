@@ -46,12 +46,14 @@ export const STICKY_OPEN_NOTICE_KEYS: ReadonlySet<string> = new Set<Notification
   'notifications.msProjectLostSubprojects',
   'notifications.msProjectLostExternalTasks',
   'notifications.msProjectLostManualTasks',
+  'notifications.msProjectLostManualScheduleTexts',
   'notifications.msProjectLostLevelingDelays',
   'notifications.msProjectLostInactiveTasks',
   'notifications.msProjectLostCriticalSlack',
   // IFC: een onbruikbaar XER-bronarchief is weggelaten (als regel of als eigen melding).
   'notifications.xerArchiveUnusableLine',
   'notifications.xerArchiveUnusable',
+  'notifications.ifcForeignOpenLarge',
   // Alle formaten: dubbele id's hernummerd, relaties die niet meerekenen.
   'notifications.duplicateIdsRenamed',
   'notifications.summaryRelationsDropped',

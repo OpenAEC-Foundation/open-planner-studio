@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Legen Sie zuerst einen Einschränkungstyp fest, bevor Sie ein Einschränkungsdatum eingeben.",
       "constraintHardUnavailable": "Eine harte Einschränkung erfordert einen Einschränkungstyp mit Datum.",
       "hammockUnavailable": "Dieser Vorgang kann kein Hammock-Vorgang werden.",
+      "manualSchedulingSummary": "Ein Sammelvorgang folgt seinen Teilvorgängen und kann nicht manuell geplant werden. Stellen Sie die Vorgänge darunter auf manuell.",
+      "manualSchedulingHammock": "Ein Hammock folgt seinen Beziehungen und kann nicht manuell geplant werden.",
       "activityCode": "Wählen Sie einen Wert aus diesem Aktivitätscode.",
       "activityCodeAmbiguous": "Dieser Aktivitätscode-Wert kommt mehrfach vor. Wählen Sie ihn aus der Liste.",
       "activityCodeTypeNotFound": "Dieser Aktivitätscode existiert nicht mehr.",
@@ -269,6 +271,12 @@
       "pin": "Anheften",
       "unpin": "Lösen",
       "autoFit": "Automatisch anpassen",
+      "sortColumn": "Sortieren nach {{column}} (Umschalt+Klick fügt eine Ebene hinzu)",
+      "sortAscending": "Aufsteigend sortieren",
+      "sortDescending": "Absteigend sortieren",
+      "clearSort": "Sortierung dieser Spalte aufheben",
+      "sortRankAscending": "Sortierebene {{level}}, aufsteigend",
+      "sortRankDescending": "Sortierebene {{level}}, absteigend",
       "search": "Suchen",
       "searchResults": "Suchergebnisse",
       "noResults": "Keine Ergebnisse"
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Geplantes Ankerdatum — der berechnete Start ergibt sich aus der Terminplanungslogik.",
     "duration": "Dauer (Tage)",
     "constraint": "Einschränkung",
+    "summaryConstraintWarning": "Einschränkungen und Stichtage eines Sammelvorgangs werden nicht in die Berechnung einbezogen. Prüfen Sie die Phasentermine und den Terminplan manuell.",
     "constraintDate": "Einschränkungstermin",
     "hardPin": "Verbindlich (Pin-Logik)",
     "hardPinTip": "Nur bei MSO/MFO — pinnt das Datum hart und überschreibt die Beziehungslogik (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primär und sekundär dürfen nicht dieselbe Seite begrenzen."
     },
     "hammock": "Hammock (abgeleitete Dauer)",
+    "manuallyScheduled": "Manuell geplant",
+    "manuallyScheduledHint": "Anfang und Ende bleiben stehen: Beziehungen, Einschränkungen und der Kalender verschieben diesen Vorgang nicht. Nachfolger richten sich weiterhin nach diesen Terminen.",
     "hammockDerivedHint": "Abgeleitete Dauer — die Spanne zwischen Start- und Ende-Treiber (nur lesbar).",
     "startDriver": "Start-Treiber",
     "finishDriver": "Ende-Treiber",
@@ -551,6 +562,13 @@
       "leveling": "Kapazitätsabgleich",
       "unitDays": "Arbeitstage",
       "unitHours": "Stunden"
+    },
+    "elementLinks": {
+      "linked_one": "Mit {{count}} Bauteil verknüpft",
+      "linked_other": "Mit {{count}} Bauteilen verknüpft",
+      "notFound_one": "{{count}} davon in dieser Datei nicht gefunden",
+      "notFound_other": "{{count}} davon in dieser Datei nicht gefunden",
+      "unchecked": "Die Bauteilverknüpfungen sind nicht geprüft."
     }
   },
   "relations": {
@@ -756,5 +774,16 @@
     "successor": "Nachfolger dort",
     "predecessor": "Vorgänger dort",
     "anchor": "rechnet mit {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Ist-Anfang, als Fortschritt eingegeben",
+    "actualFinish": "Ist-Ende, als Fortschritt eingegeben",
+    "constraint": "Einschränkung auf diesem Datum: {{type}}, {{date}}",
+    "legend": "A = Ist-Wert · * = Einschränkung"
+  },
+  "barDates": {
+    "range": "{{start}} bis {{finish}}",
+    "from": "ab {{start}}",
+    "until": "bis {{finish}}"
   }
 }
