@@ -418,12 +418,16 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
 // krijgt vooraf twee projecten: *Aannemer* (het eigen project) en *Installateur* (de bron). Een nieuwe versie van
 // de bron slaat de test op via de host, zoals een andere planner dat op de site doet. De klikken blijven echte
 // klikken.
-test('bron op de site: koppelen aan een project op de site, balk bij een nieuwe versie, vernieuwen en een bron die weg is', async ({ page, ops }) => {
+for (const shape of ['storage', 'supercloud'] as const) {
+test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuwen en een bron die weg is`, async ({ page, ops }) => {
   test.setTimeout(120_000);
   // Aan het eind is de bron weg van de site: de app logt dat lezen mislukte en telt de bron als niet gelezen.
   ops.acceptError(/parseExternalSiteSource: kon de bron op de site niet lezen: site-installateur/);
   const own = await (await page.request.get(`/${DIR}/Aannemer.ifc`)).text();
-  const source = await (await page.request.get(`/${DIR}/Installateur.ifc`)).text();
+  const source = readFileSync(SOURCE_FILE, 'utf8');
+  const sourceV2 = readFileSync(new URL('./fixtures/ifc/externe-bron/Installateur-v2.ifc', import.meta.url), 'utf8');
+  const expectedV1 = { anchorDate: '2027-03-05T16:00', sourceVersion: '1' };
+  const expectedV2 = { anchorDate: '2027-03-12T16:00', sourceVersion: '2' };
   // De nep-site vullen vóór hij start (zonder `fakeSite` opent de app die database niet).
   await page.goto('/');
   await page.evaluate(async ({ own, source }) => {
@@ -448,7 +452,7 @@ test('bron op de site: koppelen aan een project op de site, balk bij een nieuwe 
     db.close();
   }, { own, source });
   // Het nieuwste bestand (Aannemer) is het startbestand.
-  await page.goto('/?fakeSite=1&fakeSiteInitial=1');
+  await page.goto(`/?fakeSite=1&fakeSiteInitial=1&fakeSiteShape=${shape}`);
   await expect.poll(() => page.evaluate(() => window.__OPS__?.store.getState().siteFileId ?? null), { timeout: 30_000 }).toBe('site-aannemer');
   await expect.poll(() => page.evaluate(() => window.__OPS__?.store.getState().cpmResult?.projectEnd ?? ''), { timeout: 30_000 }).not.toBe('');
 
@@ -476,16 +480,22 @@ test('bron op de site: koppelen aan een project op de site, balk bij een nieuwe 
   // Review #859 ronde 1: de planner kiest snel een andere bron en die lezing duurt. Zolang de nieuwe bron niet
   // gelezen is, kan hij niets toevoegen: anders zou de koppeling de vorige bron, taak en het vorige anker krijgen.
   // De nep-site houdt `open` voor Tweede.ifc vast tot de test hem loslaat.
-  await page.evaluate(() => {
-    const storage = (window.openaecHost as { storage: { open: (id: string, version?: string) => Promise<unknown> } }).storage;
-    const open = storage.open.bind(storage);
-    const w = window as unknown as { __releaseSiteOpen?: () => void };
+  await page.evaluate(hostShape => {
+    type TestHost = { open: (id: string, version?: string | number) => Promise<Record<string, unknown>> };
+    const host = window.openaecHost as unknown as TestHost & { storage: TestHost };
+    const layer = hostShape === 'supercloud' ? host : host.storage;
+    const open = layer.open.bind(layer);
+    const w = window as unknown as { __releaseSiteOpen?: () => void; __sourceOpenVersion?: unknown; __sourceReadOnly?: boolean };
     const gate = new Promise<void>((resolve) => { w.__releaseSiteOpen = resolve; });
-    storage.open = async (id, version) => {
+    layer.open = async (id, version) => {
       if (id === 'site-tweede') await gate;
-      return open(id, version);
+      const reply = version === undefined ? await open(id) : await open(id, version);
+      if (hostShape !== 'supercloud' || id !== 'site-installateur') return reply;
+      w.__sourceOpenVersion = reply.version;
+      w.__sourceReadOnly = true;
+      return { ...reply, readOnly: true };
     };
-  });
+  }, shape);
   await picker.selectOption({ label: 'Tweede.ifc' });
   await expect(addButton).toBeDisabled();
   await page.keyboard.press('Enter');
@@ -496,63 +506,75 @@ test('bron op de site: koppelen aan een project op de site, balk bij een nieuwe 
   // Terug naar Installateur.ifc; de rest van de route werkt met die bron.
   await picker.selectOption({ label: 'Installateur.ifc' });
   await expect(addButton).toBeEnabled();
+  await linkDialog.getByLabel('Source task').selectOption('task-mw0y30e1t7626');
   await addButton.click();
   await expect(linkDialog).toHaveCount(0);
   const created = (await linkOf())!;
   expect(created.sourceRef.siteFileId).toBe('site-installateur');
   expect(created.sourceRef.filePath).toBeUndefined();
   expect(created.sourceRef.projectName).toBe('Installateur');
-  expect(created.sourceVersion).toBe('1');
+  expect(created.sourceRef.taskName).toBe('Kabels leggen');
+  expect(created).toMatchObject(expectedV1);
+  if (shape === 'supercloud') {
+    expect(await page.evaluate(() => {
+      const w = window as unknown as { __sourceOpenVersion?: unknown; __sourceReadOnly?: boolean };
+      return [w.__sourceOpenVersion, w.__sourceReadOnly];
+    })).toEqual([1, true]);
+  }
   expect(typeof created.anchorReadAt).toBe('string');
-  const freshAnchor = created.anchorDate;
   // De bron is alleen gelezen, niet als document geopend.
   expect(await page.evaluate(() => window.__OPS__!.store.getState().documents.length)).toBe(1);
 
   // Opzet: het anker komt uit een oudere versie; een andere planner slaat versie 2 van de bron op.
-  const makeOld = () => page.evaluate((id) => {
-    const S = window.__OPS__!.store.getState();
-    const link = S.tasks.find(t => t.id === id)!.externalLinks![0];
-    S.updateTask(id, { externalLinks: [{ ...link, anchorDate: '2027-01-04T07:00' }] });
-  }, ownTaskId);
   const focusWindow = async () => {
     await page.waitForTimeout(2_100);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   };
-  await makeOld();
-  await page.evaluate(async (text) => {
-    const host = window.openaecHost as { storage: { save: (r: { id: string; name: string; data: Blob; baseVersion: string }) => Promise<unknown> } };
-    await host.storage.save({ id: 'site-installateur', name: 'Installateur.ifc', data: new Blob([text]), baseVersion: '1' });
-  }, source);
+  await page.evaluate(async ({ text, hostShape }) => {
+    const host = window.openaecHost as unknown as {
+      storage: { save: (r: { id: string; name: string; data: Blob; baseVersion: string }) => Promise<unknown> };
+      save: (bytes: Uint8Array, options: { id: string; expectedVersion: number }) => Promise<unknown>;
+    };
+    if (hostShape === 'supercloud') {
+      await host.save(new TextEncoder().encode(text), { id: 'site-installateur', expectedVersion: 1 });
+    } else {
+      await host.storage.save({ id: 'site-installateur', name: 'Installateur.ifc', data: new Blob([text]), baseVersion: '1' });
+    }
+  }, { text: sourceV2, hostShape: shape });
   await focusWindow();
   const strip = page.locator('[data-ops-external-source-update="site:site-installateur"]');
   await expect(strip).toHaveCount(1, { timeout: 15_000 });
   await expect(strip).toContainText('Installateur.ifc has a new version on the site (version 2, saved by Nep-site).');
   // De koppelingen met pad (uit de fixture) leest de browser niet: alleen deze balk.
   await expect(page.locator(STRIP)).toHaveCount(1);
+  expect(await linkOf()).toMatchObject(expectedV1);
 
   // Bekijken → Accepteren ⇒ het anker en de versie uit de site, alleen voor deze koppeling.
   await strip.locator('[data-ops-external-source-review]').click();
   const dialog = page.locator(DIALOG);
   await expect(dialog).toContainText('Version 2 on the site, saved by Nep-site.');
   await expect(dialog.locator('[data-ops-external-source-review-links] tbody tr')).toHaveCount(1);
+  expect(await linkOf()).toMatchObject(expectedV1);
   await dialog.locator('[data-ops-external-source-review-accept]').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(STRIP)).toHaveCount(0);
-  expect(await linkOf()).toMatchObject({ anchorDate: freshAnchor, sourceVersion: '2', sourceRef: { siteFileId: 'site-installateur' } });
+  expect(await linkOf()).toMatchObject({ ...expectedV2, sourceRef: { siteFileId: 'site-installateur' } });
 
   // Alle externe relaties vernieuwen leest de site; de bron met pad niet. Geen *Bronbestanden kiezen…* op een site.
-  await makeOld();
+  await page.evaluate(({ id, version1Link }) => {
+    window.__OPS__!.store.getState().updateTask(id, { externalLinks: [version1Link] });
+  }, { id: ownTaskId, version1Link: created });
+  expect(await linkOf()).toMatchObject(expectedV1);
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
   const status = page.locator('.ribbon-relation-menu-status');
   await expect(status).toContainText('1 anchor(s) refreshed');
   await expect(status).toContainText('1 source not read.');
-  expect((await linkOf())!.anchorDate).toBe(freshAnchor);
+  expect(await linkOf()).toMatchObject(expectedV2);
   await expect(page.locator('[data-ops-external-sources-choose]')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // De bron is weg van de site (`not-found`): niet gelezen, geteld, en het anker blijft.
-  await makeOld();
   await page.evaluate(() => new Promise<void>((resolve) => {
     const req = indexedDB.open('ops-fake-site', 1);
     req.onsuccess = () => {
@@ -564,8 +586,9 @@ test('bron op de site: koppelen aan een project op de site, balk bij een nieuwe 
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Refresh all external relations' }).click();
   await expect(status).toContainText('2 sources not read.');
-  expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
+  expect(await linkOf()).toMatchObject(expectedV2);
 });
+}
 
 test('bronproject: afhankelijke projecten zoeken, het resultaat bij de taak en de vraag vóór opslaan', async ({ page, ops: _ops }) => {
   test.setTimeout(90_000);
