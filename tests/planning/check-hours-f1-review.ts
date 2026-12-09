@@ -12,6 +12,7 @@ import { makeBands } from '@/utils/effectiveWorkTime';
 import { parseLagInput } from '@/utils/lagFormat';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -356,3 +357,4 @@ for (const [start, end, moment] of [
 for (const failure of failures) console.log('XX ' + failure);
 console.log(`F1 reviewrondes 1 t/m 4: ${checks} controles, ${failures.length} fouten`);
 if (failures.length) process.exit(1);
+checkVoltooid();

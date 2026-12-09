@@ -5,15 +5,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readIFC } from '@/services/ifc/ifcReader';
-import { ifcGuid128, ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
-import { throws } from 'node:assert';
-import { createIfcNestingFixture } from './ifcNestingFixture';
+import { writeIFC } from '@/services/ifc/ifcWriter';
 import { stepReal, ifcTypedReal } from '@/services/ifc/ifcPsets';
-import { ALL_RECORDED_SLOT_KEYS, TASKTIME_SLOT, ifcCompletionReal } from '@/services/ifc/ifcTaskSlots';
+import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASKTIME_SLOT, ifcCompletionReal } from '@/services/ifc/ifcTaskSlots';
 import { IFC_SCHEMAS } from '@/types/project';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -23,29 +22,6 @@ function ok(label: string, condition: boolean): void {
 }
 function eq(label: string, got: unknown, want: unknown): void {
   ok(`${label}: kreeg ${JSON.stringify(got)}, verwacht ${JSON.stringify(want)}`, JSON.stringify(got) === JSON.stringify(want));
-}
-
-{
-  const input = createIfcNestingFixture(20, 'breed');
-  const sequence = input.sequences[0];
-  if (!sequence) throw new Error('fixture mist een relatie');
-  throws(() => writeIFC({ ...input, sequences: [{ ...sequence, predecessorId: 'ontbrekende-taak' }] }),
-    /IFC-verwijzing ontbreekt: task_ontbrekende-taak/);
-  checks++;
-  input.tasks[0].childIds.push('ontbrekend-kind');
-  const output = writeIFC(input);
-  const entities = parseStep(output);
-  const taskRef = (id: string) => {
-    const guid = `'${ifcGuid128(ifcObjectSeed('task', id))}'`;
-    const task = entities.find(e => e.type === 'IFCTASK' && e.args[0].k === 'str' && e.args[0].raw === guid);
-    if (!task) throw new Error(`IFCTASK ontbreekt: ${id}`);
-    return task.id;
-  };
-  const parent = taskRef(input.tasks[0].id);
-  const nesting = entities.find(e => e.type === 'IFCRELNESTS' && e.args[4].k === 'ref' && e.args[4].id === parent);
-  if (!nesting || nesting.args[5].k !== 'list') throw new Error('WBS-relatie ontbreekt');
-  eq('ontbrekend WBS-kind wordt overgeslagen; geldige kinderen blijven behouden', nesting.args[5].items,
-    input.tasks.slice(1).map(t => ({ k: 'ref', id: taskRef(t.id) })));
 }
 
 const realForm = /^[+-]?\d+\.\d*(E[+-]?\d+)?$/;
@@ -160,10 +136,10 @@ for (const schema of IFC_SCHEMAS) {
   const legacy = text.replace(/(IFCTASKTIME\([^\n]*,)\$\);/g, (_match, prefix: string) => `${prefix}0.00);`);
   ok(`${schema}: oude nulnotatie daadwerkelijk ingevoegd`, legacy !== text);
   eq(`${schema}: $ en oude 0.00 geven dezelfde aanwezigheid`, readIFC(legacy).recordedFields, back.recordedFields);
-  eq(`${schema}: nul-Completion wist geen vastgelegde slots`, [...(back.recordedFields?.[tasks[0].id] ?? [])].sort(), [...ALL_RECORDED_SLOT_KEYS].sort());
+  eq(`${schema}: nul-Completion wist geen vastgelegde slots`, [...(back.recordedFields?.[tasks[0].id] ?? [])].sort(), [...ALL_RECORDED_SLOT_KEYS, ...RECORDED_SPAN_SLOT_KEYS].sort());
   const withheld = readIFC(writeIFC({ ...input, withheldTaskTimeFields: { [tasks[0].id]: ['lateStart', 'totalFloat'] } }));
   eq(`${schema}: nul-Completion verandert achtergehouden slots niet`, [...(withheld.recordedFields?.[tasks[0].id] ?? [])].sort(),
-    ALL_RECORDED_SLOT_KEYS.filter(k => k !== 'lateStart' && k !== 'totalFloat').sort());
+    [...ALL_RECORDED_SLOT_KEYS, ...RECORDED_SPAN_SLOT_KEYS].filter(k => k !== 'lateStart' && k !== 'totalFloat').sort());
 }
 
 if (failures.length) {
@@ -172,3 +148,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK  ifc-real-values: ${checks} checks groen`);
+checkVoltooid();

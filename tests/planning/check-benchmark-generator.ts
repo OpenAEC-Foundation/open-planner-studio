@@ -26,6 +26,7 @@ import './domStub';
 import {
   generateBenchmarkProject, BENCHMARK_SIZES, BENCHMARK_RESOURCE_COUNTS, DEFAULT_RESOURCE_COUNT,
 } from '@/services/benchmark/generateProject';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -39,13 +40,6 @@ const truthy = (label: string, got: boolean) => {
   checks++;
   if (!got) diffs.push(`${label}: verwacht waar, kreeg onwaar`);
 };
-
-for (const size of [1, 2, 3]) {
-  const g = generateBenchmarkProject(size, { seed: 0x1fc });
-  const ids = new Set(g.tasks.map(t => t.id));
-  eq(`klein project ${size}: alle relatie-einden bestaan`,
-    g.sequences.filter(s => !ids.has(s.predecessorId) || !ids.has(s.successorId)).length, 0);
-}
 
 // ── 1. Elke leaf-taak zit in het relatienetwerk ──────────────────────────────
 // Over ALLE aangeboden groottes, want de oude bug werd juist bij de grote zichtbaar.
@@ -149,3 +143,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

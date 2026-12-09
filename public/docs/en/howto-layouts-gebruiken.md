@@ -14,8 +14,8 @@ You filter, group and sort with a layout. The separate buttons *Filter…*, *Gro
 
 ### Using an existing layout
 
-1. Choose the *View* tab. In the *Layout* group there is a button per layout. By default that is *Resource diagram*.
-2. Click it. *Resource diagram* groups the tasks per resource, sorts within each group on start and turns the relationship lines off. A task with two resources appears under both.
+1. Choose the *View* tab. In the *Layout* group there is a button per layout. By default those are *Resource diagram* and *Hide completed*.
+2. Click it. *Resource diagram* groups the tasks per resource, sorts within each group on start and turns the relationship lines off. A task with two resources appears under both. *Hide completed* shows only the tasks whose *Status* is not *Completed*; a phase in which everything is completed disappears with them. A task at 100% that has not been finished yet, for example an in-progress Primavera P6 activity with remaining work, therefore stays visible.
 3. Click again to turn the layout off. The view returns to what it was before your click.
 
 Each click is one step for *Undo* (Ctrl+Z), both turning on and turning off.
@@ -32,7 +32,7 @@ The layout is now a button in the ribbon, but it is not applied yet. Click the b
 
 ### Setting up the filter
 
-Under *Filter* you build rules. Click *+ rule*, choose a *Field*, an *Operator* and a value. If you only want the critical tasks: field *Critical*, operator *equals*, value *Yes*. The fields include *Task Name*, *Start*, *Finish*, *Total Float*, *Progress* and *Milestone*, plus your own activity codes and fields and *Resources*. The operators depend on the kind of field: for text you can choose *contains*, for numbers and dates *between*.
+Under *Filter* you build rules. Click *+ rule*, choose a *Field*, an *Operator* and a value. If you only want the critical tasks: field *Critical*, operator *equals*, value *Yes*. The fields include *Task Name*, *Start*, *Finish*, *Total Float*, *Progress*, *Status* and *Milestone*, plus your own activity codes and fields and *Resources*. The operators depend on the kind of field: for text you can choose *contains*, for numbers and dates *between*.
 
 Which operators you get depends on the kind of field:
 
@@ -59,11 +59,11 @@ In the window click *Apply without saving*. The ticked parts go onto the screen,
 
 ### Changing, copying or removing a layout
 
-Right-click the layout button. You choose *Edit…*, *Duplicate* or *Delete*. *Delete* asks for confirmation first. A copy is called *name (copy)*. A built-in layout, such as *Resource diagram*, you cannot edit or delete; you duplicate it to make your own version.
+Right-click the layout button. You choose *Edit…*, *Duplicate* or *Delete*. *Delete* asks for confirmation first. A copy is called *name (copy)*. A built-in layout, such as *Resource diagram* or *Hide completed*, you cannot edit or delete; you duplicate it to make your own version.
 
 ### More than one layout at a time
 
-Layouts that do not store the same parts can be on together. If you have a layout that only stores the filter *Critical equals Yes* (call it, for example, *Only critical*) and you turn it on together with *Resource diagram* (grouping, sorting, relationship lines), you get the critical tasks per resource. If two layouts store the same part, for example both a filter, the second takes over and the first goes off. If you turn that second one off again, you return to the view from before your first click, not to the first layout.
+Layouts that do not store the same parts can be on together. If you have a layout that only stores the filter *Critical equals Yes* (call it, for example, *Only critical*) and you turn it on together with *Resource diagram* (grouping, sorting, relationship lines), you get the critical tasks per resource. In the same way you combine *Hide completed* with *Resource diagram*: the work that is still open, per resource. If two layouts store the same part, for example both a filter, the second takes over and the first goes off. If you turn that second one off again, you return to the view from before your first click, not to the first layout.
 
 ## Pitfalls and what the app does
 
@@ -78,6 +78,8 @@ Layouts that do not store the same parts can be on together. If you have a layou
 **Indent and outdent are off.** As long as a filter, grouping or sorting is on, the displayed order is not the order of the schedule. *Indent* and *Outdent* are then disabled with the tooltip *Not available while filtering/grouping/sorting*. Turn the layout off to adjust the structure again, as described in [Adjusting the structure](docs://howto-structuur-aanpassen).
 
 **A layout on paper does not change your screen.** On the Report tab you choose a layout for the Gantt chart in the *Tasks and grouping* step. It then applies to the report only: the layout buttons and your Gantt chart stay as they are. The rows follow the layout: if you change the layout later, the report follows. You take over the layout's columns and bar options only with a button. See [The Gantt chart](docs://howto-rapport-maken-en-afdrukken#the-gantt-chart).
+
+**Hide completed replaces your filter.** *Hide completed* stores only a filter. If a filter is already on, from another layout or set by hand, *Hide completed* takes over and that other layout goes off. When you turn *Hide completed* off again, you return to the filter from before your first layout click, not to the filter that was on just before. A filter you set by hand only after turning a layout on is then lost. If you want both at once, make your own layout with your filter plus the rule *Status not equals Completed*.
 
 **The status bar does not follow.** *Tasks:* in the status bar shows the number of tasks of the whole project, even if a filter shows only part of them.
 

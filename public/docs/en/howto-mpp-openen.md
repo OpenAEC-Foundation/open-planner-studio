@@ -28,7 +28,7 @@ If the file contains tasks with splits, leveling or a resource-driven schedule, 
 - hyperlinks;
 - the fixed costs of tasks;
 - the rates of resources: from an `.mpp` no rate at all, from MS Project XML only the standard rate;
-- only with MS Project XML: manually scheduled tasks (the app schedules them automatically), inactive tasks (they are included in the calculation) and the leveling delay.
+- only with MS Project XML: manually scheduled tasks that have started, lack a valid pair of manual dates, have manual dates that differ from their start and finish or from their early start and finish (`EarlyStart`, `EarlyFinish`, when present), or have recorded work that begins on an earlier calendar day than the task or that keeps no time when measured from the task start in its calendar (the app schedules them automatically), text typed as the start, finish or duration of a manually scheduled task (the app uses the dates from the file), inactive tasks (they are included in the calculation) and the leveling delay.
 
 The critical threshold from MS Project is imported as a project setting, for both `.mpp` and XML. It remains in effect after recalculation and saving as IFC.
 

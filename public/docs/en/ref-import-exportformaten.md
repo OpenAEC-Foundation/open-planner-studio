@@ -4,9 +4,9 @@ Per file format: whether you can open, save and export it, what does and does no
 
 ## At a glance
 
-**Opening** works with IFC, CSV, MS Project XML, Primavera P6 XML, `.mpp` and `.xer`. A file with any other extension is treated by the app as IFC.
+**Opening** works by default with IFC, CSV, MS Project XML, Primavera P6 XML, `.mpp` and `.xer`. If you use *File › Open* with an unknown extension, the app tries to read the file as IFC.
 
-**Saving** always writes IFC. Only an opened IFC file becomes the save target; a project from another format has no file after opening, and *Save* then asks where the IFC file should go.
+**Saving** writes IFC by default. With write access, the app can update the IFC file you opened. In Firefox, saving locally downloads a copy. A schedule imported from CSV, XML, `.mpp` or `.xer` gets a new IFC file when you choose *Save*.
 
 **Exporting** works to IFC, MS Project XML, Primavera P6 XML, Primavera XER (`.xer`), CSV and a progress sheet (Excel). An export does not change your project.
 
@@ -16,13 +16,13 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Where.** Opening: *Home › File › Open*, *File › Open* or Ctrl+O. Exporting: *Home › File › Export* or *File › Export*. You read a filled-in progress sheet in via *File › Import*, or with the button *Update progress from a spreadsheet* in the ribbon group *Progress* on the *Planning*, *Table* and *Report* tabs.
 
-**Calculation profile on opening.** Every format opens with a calculation profile; what that is, is in [Calculation options and conventions](docs://ref-rekenopties-en-conventies). `.xer` and P6 XML open with *Primavera P6*, `.mpp` with *Microsoft Project*, and CSV and MS Project XML with *Open Planner Studio*. IFC keeps the profile stored in the file. For `.xer`, P6 XML and `.mpp` the app reports that the project calculates this way. Only IFC carries the calculation profile and all calculation options. Of the calculation options, MS Project XML writes at most the critical threshold; an `.xer` and P6 XML write the scheduling settings of P6. A reopened export to `.xer` or P6 XML calculates as *Primavera P6*, a reopened export of another format as *Open Planner Studio*.
+**Calculation profile on opening.** Every format opens with a calculation profile; what that is, is in [Calculation options and conventions](docs://ref-rekenopties-en-conventies). `.xer` and P6 XML open with *Primavera P6*, `.mpp` with *Microsoft Project*, and CSV and MS Project XML with *Open Planner Studio*. IFC keeps the profile stored in the file. For `.xer`, P6 XML and `.mpp` the app reports that the project calculates this way. Of the formats under *Export*, IFC carries the calculation profile and all calculation options. Of the calculation options, MS Project XML writes at most the critical threshold; an `.xer` and P6 XML write the scheduling settings of P6. A reopened export to `.xer` or P6 XML calculates as *Primavera P6*, a reopened CSV or MS Project XML export as *Open Planner Studio*.
 
 ## IFC
 
-**Open** — yes, `.ifc`. The app reads IFC4 and IFC 4.3 (also ADD2). A file in another schema, such as IFC2X3, opens too. At the first save you then choose a schema that the app can write (see [Choosing the IFC schema](docs://howto-ifc-schema-kiezen)). Calculation profile: the one in the file.
+**Open** — yes, `.ifc`. The app reads IFC4 and IFC 4.3 (also ADD2). A schedule without a building model in another schema, such as IFC2X3, opens too. An IFC2X3 file with a building model does not open. At the first save you then choose a schema that the app can write (see [Choosing the IFC schema](docs://howto-ifc-schema-kiezen)). Calculation profile: the one in the file.
 
-**Save** — yes, and it is the only format that saves. *Save* writes your whole project as an IFC file, in the IFC schema of the project (IFC 4.3 ADD2 by default). The file becomes the save target.
+**Save** — yes, in the project’s IFC schema (IFC 4.3 ADD2 by default). For a plain schedule, *Save* writes back to the file if the app has write access.
 
 **Export** — yes, as *IFC*, in the IFC schema of the project (default IFC 4.3 ADD2). Default name: the project name with the extension `.ifc`. If your project is linked to a resource library, the checkbox *Save library file alongside* is below the cards in *File › Export*. Ticked, the app asks for a place for *projectname-bibliotheek.ifc* after the project. The checkbox is not in the list on the *Home* tab.
 
@@ -31,6 +31,16 @@ Per file format: whether you can open, save and export it, what does and does no
 **Schedule span in other IFC programs.** The work plan and work schedule contain the earliest shown task start and latest shown task finish, including phases. A started task counts from its actual start; a completed task up to its actual finish. Otherwise the calculated dates apply, or the input dates before calculation. In *Dates as recorded*, the schedule currently shown applies. Saving does not recalculate. The start and finish dates you entered in *Project settings* are kept separately, even when empty.
 
 **What does not go along** — how you have set up the screen (zoom, scroll position, selected task, collapsed phases, chosen filter and grouping) and the app settings ([App settings](docs://ref-instellingen)). The *IFC* tab is an editor with the IFC text of your project. *Generate IFC* refreshes it and *Copy* puts it on the clipboard. *Apply* replaces the contents of the current project as a single *Undo* step. The resource library link and the file you save to are preserved. The edit remains *Unsaved* until you save.
+
+## IFCX
+
+**Opening and saving** — with the experimental setting *Open and save IFCX* on, the app opens `.ifcx` schedules it wrote itself. With write access, *Save* updates the opened file. When you use *Save As* locally, or *Save* without a writable file, the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
+
+**What goes along** — with the experimental setting *Open and save IFCX* on, the IFCX format keeps tasks, relations, calendars, resources, assignments and baselines, among other data. When opened, the schedule keeps the saved calculation profile and options.
+
+**What stays behind** — with the experimental setting *Open and save IFCX* on, converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. For a schedule imported from XER, it asks whether to continue without the P6 source archive. An embedded resource library is not included in IFCX.
+
+**Exporting** — with the experimental setting *Open and save IFCX* on, IFCX is available from *File › Save As* in the desktop app. The list under *Export* includes IFC.
 
 ## MS Project XML (MSPDI)
 
@@ -42,9 +52,9 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Export** — yes, as *MS Project XML* (*Opens in Microsoft Project. Full WBS structure.*). Default name: the project name with `.xml`.
 
-**What goes along** — tasks with structure (level and WBS), duration, dates and progress; relations with lag, also in hours or percentages; constraints, including the deadline; calendars, including task and resource calendars; resources and assignments, including the capacity per period and the curve or hour distribution; the status date; the critical threshold, as a whole number of work days of 0 or more or 0 hours, with *Total float ≤ threshold*; the description of a task (as a note); the task type of a task (as the MS Project task type); a custom work category, in a free field (`ExtendedAttribute`) that the app reads back and that MS Project may ignore. Of your baselines only the active one goes along, as baseline 0. A task in hours keeps its unit, and a milestone its kind (start, finish or automatic).
+**What goes along** — tasks with structure (level and WBS), duration, dates and progress; relations with lag, also in hours or percentages; constraints, including the deadline; calendars, including task and resource calendars; resources and assignments, including the capacity per period and the curve or hour distribution; the status date; the critical threshold, as a whole number of work days of 0 or more or 0 hours, with *Total float ≤ threshold*; the description of a task (as a note); the task type of a task (as the MS Project task type); a custom work category, in a free field (`ExtendedAttribute`) that the app reads back and that MS Project may ignore. For every manually scheduled task the app writes the marking *Manually scheduled* with the task's manual dates. When you open the file in the app again, a task stays manually scheduled only if it has not started, its manual start and finish are valid dates equal to its start and finish and, when the file has them, to its early start and finish (`EarlyStart`, `EarlyFinish`), and every period with work in its hour distribution does not begin on an earlier calendar day than the task and, measured from the task start in its calendar, keeps a period longer than zero. Work that disappears in that measurement makes it automatically scheduled. Of your baselines only the active one goes along, as baseline 0. A task in hours keeps its unit, and a milestone its kind (start, finish or automatic).
 
-**What does not go along** — notes (the checklist on a task), external links to other projects, activity codes and custom fields, a second constraint, the marking *Manually scheduled*, the leveling delay, the resume and stop point of an out-of-sequence task, the conventions *Remaining work resumes after the elapsed duration* and *Don't move unstarted tasks to the status date* of an MS Project profile, and the other calculation options. Interrupted tasks without an hour distribution go along without their interruptions.
+**What does not go along** — notes (the checklist on a task), external links to other projects, activity codes and custom fields, a second constraint, *Manually scheduled* for a task that does not meet those conditions (the app reads it back as automatically scheduled and warns before the export), the leveling delay, the resume and stop point of an out-of-sequence task, the conventions *Remaining work resumes after the elapsed duration* and *Don't move unstarted tasks to the status date* of an MS Project profile, and the other calculation options. Interrupted tasks without an hour distribution go along without their interruptions. If a task's calendar has working time (working days with a start and end, work blocks or date-bounded working time), its hour distribution goes along as work per day: the same hours on the same days as in *Resource load*, including work that lands there on a working day from a split or after the task's end. If the task has no working day at all in its calendar, or too little working time to put all the work on a day (for example a calendar with date-bounded working time that stops before the task ends), that work does not go along and the app says so after the export. A calendar without any working time calculates in whole working days; then the hour distribution goes along per whole working day from the task's start, and that notice does not appear.
 
 **Holidays when opening.** A derived calendar inherits the exceptions of its base calendar. A calendar with its own work week and no exceptions gets no holidays. Only a bare calendar, without a base calendar, work week or exceptions, keeps the standard Dutch holidays. If holidays are missing, your finish date can differ: see [Generating holidays and the construction holiday](docs://howto-feestdagen-genereren).
 
@@ -100,7 +110,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **What the export includes** — the WBS structure; activities with duration, planned and actual dates, progress and two constraints; relations with lag; calendars with work times, days off and working exceptions; resources (labor, equipment and material) with rate and availability; assignments with rate, work and work distribution; notes; the status date; the scheduling settings of P6. The calculated dates and the float are also in the file. P6 shows them until you calculate the project again in P6.
 
-**What the export does not include** — baselines, deadlines, activity codes, custom fields, external relationships, task descriptions, the check mark on a note and the names of days off. A relationship with a summary task becomes a relationship between the tasks below it. A percentage lag becomes a fixed lag, a lag in calendar days a lag in working hours. A break is lost. After the export the app reports *The XER export is saved. This was not included, or not exactly:*, with one line and the number per kind.
+**What the export does not include** — baselines, deadlines, activity codes, custom fields, external relationships, task descriptions, the check mark on a note and the names of days off. A relationship with a summary task becomes a relationship between the tasks below it. A percentage lag becomes a fixed lag, a lag in calendar days a lag in working hours. A break is lost. If the app recognises such losses, it reports after the export *The XER export is saved. This was not included, or not exactly:*, with one line per kind. Most kinds show the number; a line about scheduling rules or project details shows none. The message lists only the losses the app recognises.
 
 **Characters.** The app writes the file in Windows-1252, as P6 does. If a character does not fit, such as *Ł*, it writes the whole file in UTF-8 and reports how many characters there are. Then check the text after the import in P6.
 
@@ -158,7 +168,7 @@ A filled date cell in an unrecognised format stops the entire CSV from opening. 
 
 ## See also
 
-- [Files and formats](docs://uitleg-bestanden): why IFC is the own format and what an export loses, with an example.
+- [Files and formats](docs://uitleg-bestanden): what the app keeps in a file and what an export leaves out, with an example.
 - [Opening and saving a file](docs://howto-bestand-openen-en-opslaan): the steps.
 - [Exporting](docs://howto-exporteren): choosing a format and the messages after an export.
 - [Dates as recorded](docs://uitleg-datums-zoals-opgeslagen): why an opened file can show other dates.

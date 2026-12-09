@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -32,7 +33,6 @@ if (fs.existsSync(fullGridPath)) {
     /createTaskGridAdapter/.test(fullGrid));
   ok('FullTaskGrid draagt exact surface-id full-task-grid',
     /surfaceId\s*=\s*["']full-task-grid["']/.test(fullGrid));
-  // `resolveColumnLabel` staat sinds #817 in een gedeelde module: de rapportkolommen gebruiken hetzelfde label.
   ok('Ontbrekende kolomvertalingen vallen terug op een leesbaar label en nooit op de interne sleutel',
     /export function resolveColumnLabel/.test(read('src/engine/taskGrid/columnLabel.ts'))
       && /import\s+\{[^}]*\bresolveColumnLabel\b[^}]*\}\s+from\s+'@\/engine\/taskGrid\/columnLabel'/.test(fullGrid)
@@ -61,7 +61,7 @@ if (fs.existsSync(fullGridPath)) {
       && /Home/.test(fullGrid)
       && /externalRelationMenu\?\.trigger/.test(fullGrid));
   ok('Auto-fit meet de werkelijk gelokaliseerde celtekst en bindt de cache aan document en font',
-    /adapter\.getCell\(row\.rowKey,\s*columnId\)/.test(fullGrid)
+    /adapter\.getCell\((?:row\.)?rowKey,\s*columnId\)/.test(fullGrid)
       && /taskGridAutoFitValueVersion/.test(fullGrid)
       && /activeDocumentId/.test(fullGrid));
   ok('De Gantt-plus gebruikt een lokale kolomkiezer en activeert niet onbedoeld de Tabel-tab',
@@ -108,3 +108,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  full-task-grid-surface: ${checks}/${checks}`);
+checkVoltooid();

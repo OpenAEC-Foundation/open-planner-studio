@@ -30,9 +30,11 @@ import type { Sequence } from '@/types/sequence';
 import type { ImportResult, MultiDocumentImport, XerImportMetadata, XerImportReport } from '@/services/importTypes';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
+import { RecoveryHoldError, RecoverySessionError } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isStickyOpenNotice, withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
@@ -787,6 +789,17 @@ S().newDocument();
 notifyRecoveryError(new IndexedDbUpgradeBlockedError('ops-recovery', 3), S().notify);
 eq('B5 ook na wegklikken en documentwissel geen opslagmeldingsspam', N().length, 0);
 
+const holdError = new RecoveryHoldError(new Error('sessionStorage'));
+eq('1997 de permanente status handelt een uitstelweigering af', notifyRecoveryError(holdError, S().notify), true);
+notifyRecoveryError(holdError, S().notify);
+eq('1997 een uitstelweigering komt niet in de wachtrij van meldingen', N(), []);
+
+const sessionError = new RecoverySessionError(new Error('Web Locks'));
+eq('1996 de permanente sessiestatus handelt een onbewezen herstelsessie af',
+  notifyRecoveryError(sessionError, S().notify), true);
+notifyRecoveryError(sessionError, S().notify);
+eq('1996 de permanente status komt niet in de wachtrij van meldingen', N(), []);
+
 // ── Uitkomst ────────────────────────────────────────────────────────────────
 if (diffs.length) {
   console.log(`XX  notifications: ${diffs.length} van de ${checks} checks FOUT`);
@@ -794,3 +807,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  notifications: alle checks groen (${checks})`);
+checkVoltooid();

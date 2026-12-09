@@ -14,7 +14,7 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearOwnRecovery, clearRecovery, loadRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites, isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
@@ -22,8 +22,10 @@ import { createFileAutoSaveController } from '@/services/actualAutosave/fileAuto
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
-import { recoverySourceDocument } from '@/state/recoverySourceDocument';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
+import * as recoverySource from '@/state/recoverySourceDocument';
+import { untilAllSourcesSettled } from '@/state/documentSource';
+import * as featureFlags from '@/utils/featureFlags';
+import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -78,7 +80,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
         return serializer.serialize(...args);
       } };
     } },
-    '@/services/recovery/recoveryTickQueue': { createRecoveryTickQueue },
+    '@/services/asyncUtil': { createTickQueue },
     '@/services/recovery/recoveryFlush': { registerRecoveryClear, registerRecoveryFlush },
     // Knownbug 1131 stap 1: een lopende vervanging vraagt een ronde, ook in een schone sessie.
     '@/services/recovery/recoveryPendingSource': { hasPendingIfcSource },
@@ -88,11 +90,12 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     '@/services/actualAutosave/fileAutoSave': {},
     '@/services/actualAutosave/fileAutoSaveTimers': {},
     '@/state/textEntryActivity': {},
+    '@/state/documentSource': { untilAllSourcesSettled },
     '@/services/fileAccess/writeCoordinator': {},
     '@/state/recoveryManifestNotice': { notifyRecoveryError },
     // #804 1c: dezelfde momentopname en flagpoort als de echte hook.
-    '@/state/recoverySourceDocument': { recoverySourceDocument },
-    '@/utils/featureFlags': { ifcForeignContentEnabled },
+    '@/state/recoverySourceDocument': recoverySource,
+    '@/utils/featureFlags': featureFlags,
   }, {
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),
@@ -107,6 +110,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
   const updater = loadModule<{ downloadAndInstall: (onStatus: (status: UpdateStatus) => void) => Promise<void> }>(
     'src/services/updater/updaterService.ts', {
       '@/utils/platform': { isTauri: () => true },
+      '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
       '@/services/recovery/recoveryFlush': { flushRecoveryNow },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
@@ -274,6 +278,7 @@ export async function checkUpdaterFinalPhase(): Promise<void> {
   const updater = loadModule<{ downloadAndInstall: (onStatus: (status: UpdateStatus) => void) => Promise<void> }>(
     'src/services/updater/updaterService.ts', {
       '@/utils/platform': { isTauri: () => true },
+      '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
       '@/services/recovery/recoveryFlush': { flushRecoveryNow },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { build, preview } from 'vite';
+import type { SaveWorkerProof } from './fixtures/saveWorkerProof';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { FORBIDDEN_INPUTS } from '../../scripts/lib/headless-bundle.mjs';
 
@@ -70,7 +71,11 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       + `${[...chunks.values()].filter(k => k === 'dynamisch').length} dynamisch, ${Math.round(bytes.dynamisch / 1024)} KiB); `
       + `${modules.size} modules`);
     expect(forbidden, 'verboden modules in de worker, statisch of dynamisch').toEqual([]);
-    expect([...modules.keys()].some(path => path.endsWith('src/state/appStoreFactory.ts')), 'de storefabriek zit erin').toBe(true);
+    const factoryChunks = [...modules].find(([path]) => path.endsWith('src/state/appStoreFactory.ts'))?.[1];
+    expect([...(factoryChunks ?? [])], 'de storefabriek wordt pas dynamisch geladen bij de mergecontrole').toEqual(['dynamisch']);
+    const mergeWriterChunks = [...modules].find(([path]) => path.endsWith('src/services/ifc/foreign/mergeWriter.ts'))?.[1];
+    expect([...(mergeWriterChunks ?? [])], 'de mergewriter wordt pas dynamisch geladen bij een mergejob').toEqual(['dynamisch']);
+    expect([...modules.keys()].some(path => path.endsWith('src/services/ifc/foreign/mergeErrors.ts')), 'de mergefout reist mee').toBe(true);
     expect([...modules.keys()].some(path => path.endsWith('src/state/appStore.ts')), 'de singleton niet').toBe(false);
     expect([...modules.keys()].some(path => path.endsWith('node_modules/zustand/esm/vanilla.mjs')), 'zustand zonder React').toBe(true);
 
@@ -90,10 +95,7 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       await page.waitForFunction(() => 'saveWorkerProof' in window);
       const text = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
       const proof = await page.evaluate(text => (window as unknown as {
-        saveWorkerProof: (text: string) => Promise<{
-          workerUrl: string; started: boolean; answers: number; changed: boolean; sourceIntact: boolean;
-          worker: { sha256: string; bytes: string; length: number }; main: { sha256: string; bytes: string; length: number };
-        }>;
+        saveWorkerProof: (text: string) => Promise<SaveWorkerProof>;
       }).saveWorkerProof(text), text);
       // De uitgegeven worker, niet het bronbestand: hij staat in de bouwuitvoer en meldde zelf `started`.
       expect(proof.workerUrl).toMatch(/\/assets\/ifcSave\.worker-[\w-]+\.js$/);
@@ -103,6 +105,12 @@ test('opslagworker uit de productiebouw: rekent zelf, geeft dezelfde bytes, en b
       expect(proof).toMatchObject({ started: true, answers: 1, changed: true, sourceIntact: true });
       expect(proof.worker).toEqual(proof.main);
       expect(proof.worker.bytes).toBe(proof.worker.sha256);
+      expect(proof.checked.scoped, 'de bewaakte worker bouwt een kandidaat voor het geopende document').toEqual({
+        document: proof.document, checkedRequest: true, candidate: true, bytesEqual: true, changed: true,
+      });
+      expect(proof.checked.renamed, 'dezelfde documentclient schrijft de hernoeming met de bevestigde kandidaat').toEqual({
+        document: proof.document, provenReply: true, bytesEqual: true, name: 'Bewezen hernoeming via de productieworker',
+      });
       expect(errors).toEqual([]);
     } finally {
       await context.close();

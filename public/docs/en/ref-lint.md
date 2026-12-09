@@ -18,8 +18,8 @@ Clicking *File* makes a screen of its own (the Backstage) take over the workspac
 - **Open** — picks a file and opens it as a document. Closes the Backstage.
 - **Recent** — a list of recently opened projects; a click opens one. Only visible when the environment can reopen files: in the desktop app and in browsers that offer file access, such as Chrome and Edge. In other browsers the button is there, but the page stays empty.
 - **Examples** — bundled example schedules, split into *Full showcase schedules* (badge *All features*) and *Simple examples*. A click opens one in a new tab.
-- **Save** — writes the project to the file of this document. If the document has no file yet, you first choose a name and place. A file you opened in a format other than IFC is never overwritten; then *Save* asks for a name and place for an IFC file.
-- **Save As** — picks a new name or place and saves there as IFC.
+- **Save** — updates the project file when the app can write to it. After importing CSV, XML, MPP or XER, the app saves the schedule in a new IFC file. Saving locally in Firefox downloads a copy.
+- **Save As** — saves a copy of the schedule. With the experimental setting *Open and save IFCX* on, you can also choose the file type in the desktop app. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan).
 - **Export** — cards per export format, with a description. A click converts the project and saves it, and takes you back to *Home*. If the schedule has a cycle, the error appears in the Backstage and you stay there. If the project is linked to a resource library, the checkbox *Save library file alongside* appears below; it only works for the IFC card.
 - **Import** — at the top the card *Update progress from a spreadsheet* (disabled without tasks), below it the importers that extensions add.
 - **Print** — the button *Open print preview* takes you to the *Report* tab.
@@ -69,6 +69,13 @@ The *Calculate* button is the same as on *Home*.
 
 - **Move project…** — opens the *Move project* window. Disabled without a project start date. See [Moving a project](docs://howto-project-verplaatsen).
 - **Warnings panel** — shows or hides the *Warnings* panel in the right-hand column. The button lights up while you can see the panel. Turning it on expands a collapsed column. What is in it is described in [Notifications and warnings](docs://ref-meldingen).
+
+### Planning › Scheduling mode
+
+- **Manual** — manually schedules the selected tasks: they keep their current start and finish, and relationships, constraints and the calendar no longer move them. Lights up when all selected tasks are manually scheduled.
+- **Auto** — schedules the selected tasks automatically again. Lights up when all selected tasks are automatically scheduled.
+
+Both are disabled without a selection. A summary task and a hammock do not become manual; the app reports this. See [Manually scheduling a task](docs://howto-handmatig-plannen).
 
 ### Planning › Relations
 
@@ -199,7 +206,7 @@ This group has the same name as the one on *Planning*, but holds the drawing opt
 - **Resource accent** — draws a thin strip in the resource colour under each leaf bar, divided in proportion to the units per day. Default: off.
 - **Float band** — draws the green band after a non-critical bar, up to the task's late finish. Default: on.
 - **Relationship lines** — shows or hides the relationship lines between tasks. Default: on. The choice belongs to the document and to the layout.
-- **Dates beside bars** — puts the start date to the left of each bar and the finish date to the right of it, in your date notation. A milestone gets one date, between the diamond and the name. A name behind the bar comes after the finish date; if there is too little room on the right, it is cut off and the finish date is left out if needed. Default: off. The choice applies to the app, not per document.
+- **Dates beside bars** — puts one label with the name and the dates at each bar, such as *Foundation | 05-01-2026 to 09-01-2026*, in your date notation. Nothing goes to the left of the bar, so incoming relation lines stay clear. If the whole label fits inside the bar, it goes there: the name on the left, the dates on the right. If the bar runs out of view, the part you can see counts. In a split bar or a bar in several colours, the name and the dates each have to sit on a painted part of the bar, never across a pause; each takes the text colour that reads on the colour beneath it. If it does not fit, the whole label goes to the right of the bar; it is never split across the edge of the bar. A milestone gets one date, only beside its full name. A task that starts and finishes on the same day gets one date; if it starts or finishes during the day, both times follow, such as *05-01-2026 10:00 to 14:00*. A task without a finish date shows only its start date. If the label no longer fits in the visible part of the Gantt chart, inside or to the right of the bar, only the name is shown, as without dates; a milestone with a name then shows only its name. A summary bar and a hammock always carry their label to the right of the bar. Default: off. The choice applies to the app, not per document.
 
 ## Settings
 

@@ -3,6 +3,8 @@ paths:
   - "src/engine/scheduler/conventions/**"
   - "src/engine/scheduler/solveInput.ts"
   - "src/engine/scheduler/CPMSolver.ts"
+  - "src/engine/scheduler/CalendarEngine.ts"
+  - "src/engine/scheduler/relationMath.ts"
   - "src/engine/scheduler/p6*"
   - "src/services/ifc/schedulingProfileMigration.ts"
   - "src/services/schedulingProfiles/**"
@@ -67,7 +69,14 @@ splitgaten (0015), kalendertijd (0016), nivelleervertraging (0017), de voorwaart
 zijsporen (0019), late kant, driving en vrije speling (0020), constraints en harde pinnen (0021), externe koppelingen
 (0022), hammocks (0023), handmatig gepland (0024), voortgang zoals MS Project (0025), timephased vensters (0026),
 P6: voltooid werk (0027), lopende taken (0028), relatie- en mijlpaalgrenzen (0029), ALAP (0030), de SF-finishvloer
-(0031).
+(0031). Besluiten in de kalenderrekenkern (`CalendarEngine.ts`): werkdagen rekenkundig tellen (0220), een werkende
+uitzondering wint van een feestdag (0221), een werkblok hoort bij zijn begindag (0222), werkminuten heen en terug als
+elkaars spiegel (0223) en de lopers van de dagenmaat (0224). Besluiten in de relatiewiskunde (`relationMath.ts`): een ingang per richting (0270), mijlpaalgrenzen (0271), FS zonder lag tussen twee kalenders (0272), kalendertijd (0273), een taak in de dagenmaat op een relatiegrens (0274) en de SF-finishvloer alleen voor SF (0275). Besluiten bij de typen in `src/types/project.ts`: nivelleerinstellingen als data (0180), projectopties uit het
+P6-bronbestand (0181), het bewijs achter de conventies (0182) en het rekenprofiel en zijn typen (0183).
+Besluiten bij de taakvelden in `src/types/task.ts` staan in `docs/adr/0300` tot en met `0305`.
+Het oprollen van verzameltaken staat in `docs/adr/0750`; kleinere keuzes elders in `src/engine/scheduler/` (splitgaten
+in dagen, kringtoetsen, lange vrije periodes, de verklaring van een verschuiving, conventies die in elk ingebouwd
+profiel uit staan) in `docs/adr/0751`.
 
 ### Het nivelleringsfundament (projectoptie `leveling`)
 
@@ -91,3 +100,4 @@ nivelleerdialoog rekent in een Web Worker (`src/engine/scheduler/levelingWorker.
 `scheduleSlice.levelingInput`, met Stoppen; een uitkomst op verouderde store-invoer wordt niet toegepast.
 De MCP-tool en de store-actie blijven synchroon (planner_batch rekent op een synchrone bridge).
 Besluiten van de nivelleerder: `docs/adr/0160` tot en met `0165`.
+Waarom `check-conventions-boundary.ts` de poort in het eigen proces laadt via een berekend pad: `docs/adr/1240`.

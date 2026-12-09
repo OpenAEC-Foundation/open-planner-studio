@@ -2,7 +2,7 @@ import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError } from './ifcErrors';
-import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
+import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -13,7 +13,7 @@ import { legacyOptionsBlobFor } from '@/services/ifc/schedulingProfileMigration'
 import { holidayEndDate, WorkCalendar, type WorkTimeBands } from '@/types/calendar';
 import { DEFAULT_CALENDAR_ID } from '@/engine/calendar/defaultCalendar';
 import { ActivityCodeType, CustomFieldDef, CustomFieldType, CustomFieldValue } from '@/types/structure';
-import { Baseline } from '@/types/baseline';
+import { Baseline, baselineStart } from '@/types/baseline';
 import type { CustomTaskType } from '@/types/taskType';
 import { savedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
 import {
@@ -21,12 +21,17 @@ import {
   taskMinutesForWrite,
 } from '@/services/subdayIo';
 import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
-import type { ImportResult, RecordedSourceFormat } from '@/services/importTypes';
+import type { CarriedOpsJson, ImportResult, RecordedSourceFormat, UnreadableOpsJson } from '@/services/importTypes';
 import type { ForeignSourceRecord } from './foreign/foreignSourceMark';
+import { writeRecoveryMarker } from './ifcRecoveryMarker';
+import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey } from './assignmentKeys';
 import {
-  IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC, COST_RESOURCE_OBJECT_TYPE,
+  IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { parsedJson } from './jsonMembers';
+import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
+import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
@@ -39,6 +44,12 @@ import {
 import {
   ifcDurationExact, IFC_TASK_SLOTS, IFC_TASKTIME_SLOTS, type TaskTimeWriteCtx, type TaskWriteCtx, type WithheldTaskTimeField,
 } from './ifcTaskSlots';
+import { writeSlots } from './ifcSlotSoort';
+import {
+  IFC_BASELINE_SCHEDULE_SLOTS, IFC_CALENDAR_SLOTS, IFC_LIVE_SCHEDULE_SLOTS, IFC_WORK_PLAN_SLOTS,
+} from './ifcWorkControlSlots';
+import { IFC_RESOURCE_SLOTS } from './ifcResourceSlots';
+import { IFC_LAG_TIME_SLOTS, IFC_SEQUENCE_SLOTS } from './ifcSequenceSlots';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { groupBy } from '@/utils/collections';
 import { effHoursPerDay } from '@/utils/taskDuration';
@@ -106,7 +117,7 @@ export function ifcGuid128(seed: string): string {
   return out;
 }
 
-function ifcRequiredStr(s: string): string {
+export function ifcRequiredStr(s: string): string {
   return s ? ifcStr(s) : "''";
 }
 
@@ -128,6 +139,20 @@ function taskDateTimeFormatter(task: Task): (iso: string) => string {
   return taskDurationUnit(task) === 'hours' ? ifcDateTimeHour : ifcDateTime;
 }
 
+export function ifcTaskSpan(task: Task): { start: string; finish: string } {
+  const dt = taskDateTimeFormatter(task);
+  if (task.childIds.length === 0 || !task.time.actualStart && !task.time.actualFinish) {
+    return { start: dt(shownStart(task)), finish: dt(shownFinish(task)) };
+  }
+  const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
+  const normalized: Task = { ...task, time: { ...task.time,
+    scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
+    earlyStart: iso(task.time.earlyStart), earlyFinish: iso(task.time.earlyFinish),
+    actualStart: iso(task.time.actualStart), actualFinish: iso(task.time.actualFinish),
+  } };
+  return { start: dt(shownStart(normalized)), finish: dt(shownFinish(normalized)) };
+}
+
 function ifcDayNumber(days: number): string {
   if (!Number.isFinite(days) || Number.isInteger(days)) return `${days}`;
   return `${Math.round(days * 1e6) / 1e6}`;
@@ -142,38 +167,14 @@ function ifcDurationHour(minutes: number): string {
   return `'${minutesToIsoDuration(minutes)}'`;
 }
 
-function workControlArgs(a: {
-  guid: string; ownerHistId: number; name: string; description: string;
-  creationDate: string; predefinedType: 'PLANNED' | 'BASELINE';
-  startTimeArg: string; finishTimeArg: string;
-}): string {
-  return [
-    ifcStr(a.guid), `#${a.ownerHistId}`, ifcStr(a.name), ifcStr(a.description),
-    '$',
-    '$',
-    ifcDateTime(a.creationDate),
-    '$',
-    '$',
-    '$',
-    '$',
-    a.startTimeArg,
-    a.finishTimeArg,
-    `.${a.predefinedType}.`,
-  ].join(',');
-}
-
-function baselineStart(b: Baseline): string {
-  let first = '';
-  for (const t of b.tasks ?? []) if (t.start && (!first || t.start < first)) first = t.start;
-  return first;
-}
-
-export interface WriteContext {
+interface WriteContext {
   literalCalendarIds?: ReadonlySet<string>;
   milestonesAtDayEnd?: ReadonlySet<string>;
   lines: string[];
   nextId: number;
   idMap: Map<string, number>;
+  emitted?: Map<string, number | number[]>;
+  reused?: Map<string, number>;
   guids: Map<string, string>;
   usedGuids: Set<string>;
   preservedGuids: ReadonlyMap<string, string>;
@@ -184,14 +185,29 @@ export interface WriteContext {
 
 export interface WriterMergeIds {
   readonly keep: ReadonlyMap<string, number>;
+  readonly reuseAuxiliary?: ReadonlyMap<string, number | readonly number[]>;
+  readonly reuseTaskRows?: {
+    readonly properties: ReadonlyMap<string, IfcTaskProperties>;
+    readonly record: (key: string) => { id: number; line: string } | undefined;
+    readonly spans?: ReadonlyMap<string, ReturnType<typeof ifcTaskSpan>>;
+    readonly taskIds: ReadonlySet<string>;
+  };
   readonly firstId: number;
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
+  readonly appSourceId?: number;
+  readonly projectPartyInSettings?: boolean;
   readonly baselineHeads: ReadonlyMap<string, number>;
+  readonly pinnedPsetGuids?: ReadonlyMap<string, string>;
+  readonly reservedGlobalIds?: ReadonlySet<string>;
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
+  readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
+  readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
+  readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
+  readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
 }
 
 export interface SourceTaskTime {
@@ -207,8 +223,11 @@ function issueGuid(ctx: WriteContext, key: string, hashSeed: string): string {
   const cached = ctx.guids.get(key);
   if (cached !== undefined) return cached;
   const kept = ctx.preservedGuids.get(key);
+  const source = ctx.merge?.sourceTaskGlobalIds?.get(key);
   let guid: string;
-  if (kept !== undefined && !ctx.usedGuids.has(kept)) {
+  if (source !== undefined) {
+    guid = source;
+  } else if (kept !== undefined && !ctx.usedGuids.has(kept)) {
     guid = kept;
   } else {
     guid = ifcGuid128(hashSeed);
@@ -219,7 +238,15 @@ function issueGuid(ctx: WriteContext, key: string, hashSeed: string): string {
   return guid;
 }
 
-export type IfcObjectKind = 'task' | 'res' | 'cal' | 'seq' | 'proj' | 'wp' | 'ws';
+export type IfcObjectKind = 'task' | 'res' | 'cal' | 'seq' | 'proj' | 'wp' | 'ws' | 'asgn' | 'bl';
+
+export function replacementTaskGlobalId(guid: string, occurrence: number, used: Set<string>): string {
+  let salt = 0;
+  let replacement = ifcGuid128(`task-globalid-repair:${guid}:${occurrence}:${salt}`);
+  while (used.has(replacement)) replacement = ifcGuid128(`task-globalid-repair:${guid}:${occurrence}:${++salt}`);
+  used.add(replacement);
+  return replacement;
+}
 
 export function ifcObjectSeed(kind: IfcObjectKind, id: string): string {
   return `${kind}:${id}`;
@@ -248,14 +275,36 @@ function allocId(ctx: WriteContext, key: string, baselineGuid?: string): number 
   if (kept !== undefined) return kept;
   let id = ctx.nextId++;
   while (merge.reserved.has(id)) id = ctx.nextId++;
-  return id;
+  const choices = merge.reuseAuxiliary?.get(key);
+  if (typeof choices === 'number') return choices;
+  if (!choices || !ctx.reused) return id;
+  const at = ctx.reused.get(key) ?? 0;
+  ctx.reused.set(key, at + 1);
+  return choices[at] ?? id;
 }
 
 function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: string): number {
   const id = allocId(ctx, key, baselineGuid);
+  return recordLine(ctx, key, id, `#${id}=${line};`);
+}
+
+function recordLine(ctx: WriteContext, key: string, id: number, line: string): number {
   ctx.idMap.set(key, id);
-  ctx.lines.push(`#${id}=${line};`);
+  if (ctx.emitted) {
+    const previous = ctx.emitted.get(key);
+    if (typeof previous === 'number') ctx.emitted.set(key, [previous, id]);
+    else if (previous) previous.push(id);
+    else ctx.emitted.set(key, id);
+  }
+  ctx.lines.push(line);
   return id;
+}
+
+function addKeptTaskRow(ctx: WriteContext, key: string): number {
+  const record = ctx.merge?.reuseTaskRows?.record(key);
+  const id = allocId(ctx, key);
+  if (!record || record.id !== id) throw new Error(`Het bewezen taakrecord ${key} ontbreekt.`);
+  return recordLine(ctx, key, id, record.line);
 }
 
 export type WriteIFCInput = ImportResult & {
@@ -273,10 +322,120 @@ export function writeIFCForComparison(input: WriteIFCInput): string {
   return writeIfcParts(input, undefined, new Date('1970-01-01T00:00:00.000Z')).text;
 }
 
-export function writeIFCWithChoices(input: WriteIFCInput): { content: string; literalCalendarIds: string[] } {
-  const { text, literalCalendarIds } = writeIfcParts(input);
-  return { content: text, literalCalendarIds };
+export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
+  content: string; literalCalendarIds: string[]; issuedGlobalIds: ReadonlyMap<string, string>;
+} {
+  const { text, literalCalendarIds, issuedGlobalIds } = writeIfcParts(input, undefined, writtenAt);
+  return { content: text, literalCalendarIds, issuedGlobalIds };
 }
+
+export interface IfcTaskPropertyRecord {
+  readonly id: number;
+  readonly name: string;
+  readonly value: string;
+}
+
+export type IfcTaskProperties = ReadonlyMap<string, readonly IfcTaskPropertyRecord[]>;
+
+export function writeNewIfcTaskRows(input: WriteIFCInput, tasks: Task[], literalCalendarIds: readonly string[], owner: number, firstId: number) {
+  const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
+  if (view.literalCalendarIds.size !== literalCalendarIds.length) return undefined;
+  const emitted = new Map<string, number | number[]>();
+  const ctx: WriteContext = {
+    literalCalendarIds: view.literalCalendarIds, milestonesAtDayEnd: view.atDayEnd, lines: [], nextId: firstId, idMap: new Map(),
+    emitted, guids: new Map(), usedGuids: new Set(), preservedGuids: new Map(), reservedGuids: new Set(), auxSalt: input.project.id,
+  };
+  const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
+  const records = new Map(view.tasks.map(task => [task.id,
+    writeTask(ctx, task, owner, input.project.statusDate, effHoursPerDay(calendar.get(task.id) ?? input.calendar))]));
+  const properties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
+  emitPerTaskPsets(ctx, view.tasks, owner, records, properties);
+  return { emitted, lines: ctx.lines, properties, spans: view.tasks.map(ifcTaskSpan), high: ctx.nextId - 1 };
+}
+
+export function writeIfcResourceRows(input: WriteIFCInput, writeResources: boolean,
+  assignmentGroups: ReadonlyMap<string, ResourceAssignment[]>, owner: number, firstId: number,
+  keep: ReadonlyMap<string, number>, references: Map<string, number>, auxiliaryGuids: ReadonlyMap<string, string>) {
+  const preservedGuids = new Map(auxiliaryGuids);
+  for (const resource of input.resources) {
+    const key = ifcObjectSeed('res', resource.id), guid = input.ifcGlobalIds?.[key];
+    if (guid) preservedGuids.set(key, guid);
+  }
+  const emitted = new Map<string, number | number[]>();
+  const ctx: WriteContext = {
+    lines: [], nextId: firstId, idMap: references, emitted,
+    guids: new Map(), usedGuids: new Set(), preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: input.project.id,
+    merge: { keep, firstId, reserved: new Set(), baselineHeads: new Map() },
+  };
+  if (writeResources) {
+    for (const resource of input.resources) writeResource(ctx, resource, owner);
+    writeResourceMeta(ctx, input.resources, owner);
+    writeCrewNesting(ctx, input.resources, owner);
+  }
+  const resourceRows = ctx.lines;
+  const assignmentRows = new Map<string, { links: string[]; metadata: string[]; timephased: string[] }>();
+  const tasks = assignmentGroups.size ? new Map(input.tasks.filter(task => assignmentGroups.has(task.id)).map(task => [task.id, task])) : undefined;
+  for (const [taskId, assignments] of assignmentGroups) {
+    const task = tasks?.get(taskId);
+    if (!task || !references.has('task_' + taskId)) return undefined;
+    ctx.lines = [];
+    writeAssignments(ctx, assignments, owner);
+    const links = ctx.lines;
+    ctx.lines = [];
+    writeAssignmentMeta(ctx, [task], assignments, owner);
+    const metadata = ctx.lines;
+    ctx.lines = [];
+    writeTimephasedMeta(ctx, [task], assignments, owner);
+    assignmentRows.set(taskId, { links, metadata, timephased: ctx.lines });
+  }
+  return { resourceRows, assignmentRows, emitted, high: ctx.nextId - 1 };
+}
+
+export function writeIfcTaskTimeRows(input: WriteIFCInput, tasks: Task[], literalCalendarIds: readonly string[]): string[] {
+  const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
+  const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
+  return view.tasks.map(task => ifcTaskTimeRow(projectIfcTaskTime(task, input.project.statusDate,
+    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, input.withheldTaskTimeFields?.[task.id]).slots));
+}
+
+export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: WorkCalendar, owner: number, firstId: number,
+  reuseAuxiliary: ReadonlyMap<string, number | readonly number[]>, literalCalendarIds: readonly string[]) {
+  const preservedGuids = new Map<string, string>();
+  const key = ifcObjectSeed('cal', calendar.id), guid = input.ifcGlobalIds?.[key];
+  if (guid) preservedGuids.set(key, guid);
+  const references = new Map<string, number>();
+  for (const [role, id] of reuseAuxiliary) if (typeof id === 'number') references.set(role, id);
+  const emitted = new Map<string, number | number[]>();
+  const literal = new Set(literalCalendarIds);
+  const ctx: WriteContext = {
+    lines: [], nextId: firstId, idMap: references, emitted, reused: new Map(), literalCalendarIds: literal,
+    guids: new Map(), usedGuids: new Set(), preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: input.project.id,
+    merge: { keep: new Map(), firstId, reserved: new Set(), baselineHeads: new Map(), reuseAuxiliary },
+  };
+  writeCalendarLibrary(ctx, [], [], [calendar], owner, literal);
+  return { lines: ctx.lines, emitted, high: ctx.nextId - 1 };
+}
+
+export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds): {
+  header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
+  idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;
+  taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
+  taskProperties: ReadonlyMap<string, IfcTaskProperties>;
+} {
+  const taskProperties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
+  const emitted = new Map<string, number | number[]>();
+  const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } = writeIfcParts(input, merge, writtenAt, taskProperties, emitted);
+  const projected: Map<string, IfcTaskProperties> = merge?.reuseTaskRows ? new Map(taskProperties) : taskProperties;
+  if (merge?.reuseTaskRows) {
+    for (const { id } of input.tasks) {
+      const kept = merge.reuseTaskRows.properties.get(id);
+      if (kept) projected.set(id, kept);
+    }
+  }
+  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties: projected };
+}
+
+const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
 
 export function writeIfcMergeLines(input: WriteIFCInput, merge: WriterMergeIds, writtenAt?: Date): {
   lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: readonly string[];
@@ -285,9 +444,34 @@ export function writeIfcMergeLines(input: WriteIFCInput, merge: WriterMergeIds, 
   return { lines, idMap, literalCalendarIds };
 }
 
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date): {
-  text: string; lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: string[];
-} {
+function writtenLiteralCalendarIds(calendar: WorkCalendar, resourceCalendars: readonly WorkCalendar[], literal: ReadonlySet<string>): string[] {
+  return [...new Set([calendar, ...resourceCalendars].map(cal => cal.id))].filter(id => literal.has(id));
+}
+
+export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
+  const { tasks, calendar, resourceCalendars = [], baselines = [], ifcLiteralCalendarIds } = input;
+  const writeView = minuteModelWriteView({ tasks, calendar, resourceCalendars, baselines },
+    ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {});
+  return writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
+}
+
+interface IfcWriteRows {
+  lines: string[];
+  idMap: ReadonlyMap<string, number>;
+  literalCalendarIds: string[];
+  issuedGlobalIds: ReadonlyMap<string, string>;
+}
+
+type IfcProofTaskProperties = Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>;
+type IfcProjectedRows = IfcWriteRows & { header: string; allocationHigh: number; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[] };
+
+function writeIfcParts(input: WriteIFCInput, merge: WriterMergeIds | undefined, comparisonDate: Date, taskProperties: IfcProofTaskProperties,
+  emitted: Map<string, number | number[]>):
+  IfcProjectedRows;
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date):
+  IfcWriteRows & { text: string };
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties, emitted?: Map<string, number | number[]>):
+  IfcProjectedRows | (IfcWriteRows & { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
     activityCodeTypes = [],
@@ -308,21 +492,28 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     ifcLiteralCalendarIds = undefined,
     xerSourceArchiveStorage = 'embedded',
     recoveryForeignSource = undefined,
+    ifcUnreadableJson = undefined,
   } = input;
-  const writeView = minuteModelWriteView({ tasks: sourceTasks, calendar, resourceCalendars, baselines: sourceBaselines }, {
+  const keptSpans = merge?.reuseTaskRows?.spans;
+  const tasksToNormalize = keptSpans ? sourceTasks.filter(task => !keptSpans.has(task.id)) : sourceTasks;
+  const writeView = minuteModelWriteView({ tasks: tasksToNormalize, calendar, resourceCalendars, baselines: sourceBaselines }, {
     ...(ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {}),
     ...(merge?.sourceTaskTimes ? {
       sourceDurationTaskIds: new Set([...merge.sourceTaskTimes].filter(([, t]) => t.exactDays.has('ScheduleDuration')).map(([id]) => id)),
     } : {}),
     ...(merge?.sourceBandCalendarIds ? { sourceBandCalendarIds: merge.sourceBandCalendarIds } : {}),
   });
-  const { tasks, baselines } = writeView;
+  const { baselines } = writeView;
+  let taskAt = 0;
+  const tasks = keptSpans ? sourceTasks.map(task => keptSpans.has(task.id) ? task : writeView.tasks[taskAt++]) : writeView.tasks;
   const preservedGuids = new Map(Object.entries(ifcGlobalIds ?? {}));
   for (const [baselineId, guid] of merge?.sourceBaselineHeadGuids ?? []) preservedGuids.set('baseline_ws_' + baselineId, guid);
+  for (const [seed, guid] of merge?.pinnedPsetGuids ?? []) preservedGuids.set(seed, guid);
   const ctx: WriteContext = {
     literalCalendarIds: writeView.literalCalendarIds, milestonesAtDayEnd: writeView.atDayEnd,
     lines: [], nextId: merge?.firstId ?? 1, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
-    preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: project.id,
+    emitted, ...(merge?.reuseAuxiliary ? { reused: new Map() } : {}),
+    preservedGuids, reservedGuids: new Set([...preservedGuids.values(), ...merge?.reservedGlobalIds ?? []]), auxSalt: project.id,
     ...(merge ? { merge } : {}),
   };
   const now = (comparisonDate ?? new Date()).toISOString().split('.')[0];
@@ -344,8 +535,13 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const personId = addLine(ctx, '_person', `IFCPERSON($,${ifcRequiredStr(project.author)},$,$,$,$,$,$)`);
   const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,$)`);
   const personOrgId = addLine(ctx, '_personorg', `IFCPERSONANDORGANIZATION(#${personId},#${orgId},$)`);
-  const appOrgId = addLine(ctx, '_apporg', `IFCORGANIZATION($,'OpenAEC Foundation',$,$,$)`);
-  const appId = addLine(ctx, '_app', `IFCAPPLICATION(#${appOrgId},${ifcStr(OPS_APP_VERSION)},'Open Planner Studio','OPS')`);
+  let appId: number;
+  if (merge?.appSourceId !== undefined) {
+    appId = merge.appSourceId;
+  } else {
+    const appOrgId = addLine(ctx, '_apporg', `IFCORGANIZATION($,'OpenAEC Foundation',$,$,$)`);
+    appId = addLine(ctx, '_app', `IFCAPPLICATION(#${appOrgId},${ifcStr(OPS_APP_VERSION)},'Open Planner Studio','OPS')`);
+  }
   const ownerHistId = addLine(ctx, '_owner', `IFCOWNERHISTORY(#${personOrgId},#${appId},$,.NOCHANGE.,$,$,$,${Math.floor((comparisonDate?.getTime() ?? Date.now()) / 1000)})`);
 
   if (merge?.projectSourceId !== undefined) {
@@ -363,24 +559,13 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   }
   if (!input.minuteModelPending) {
     const prop = addLine(ctx, '_time_model', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Project.TimeModel)},$,IFCLABEL(${ifcStr(MINUTE_MODEL_TIME_MODEL)}),$)`);
-    const pset = addLine(ctx, '_time_model_pset', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'time_model'))},#${ownerHistId},${ifcStr(PSET.Project)},$,(#${prop}))`);
-    addLine(ctx, '_time_model_rel', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'time_model_rel'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${pset})`);
+    const pset = addLine(ctx, OWNER_PSET_KEYS.Project.pset, `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.Project.guid))},#${ownerHistId},${ifcStr(PSET.Project)},$,(#${prop}))`);
+    addLine(ctx, OWNER_PSET_KEYS.Project.rel, `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'time_model_rel'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${pset})`);
   }
   writeXerSourceArchive(ctx, ownerHistId, xerSourceArchive, xer?.sourceProjectId ?? xerSourceProjectId, xerSourceArchiveStorage);
   if (recoveryForeignSource) {
-    const props = [
-      addLine(ctx, '_recovery_foreign_sha', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.Sha256)},$,IFCTEXT(${ifcStr(recoveryForeignSource.sha256)}),$)`),
-      addLine(ctx, '_recovery_foreign_len', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.ByteLength)},$,IFCINTEGER(${recoveryForeignSource.byteLength}),$)`),
-    ];
-    const target = recoveryForeignSource.target;
-    if (target?.filePath) {
-      props.push(addLine(ctx, '_recovery_foreign_path', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.SourcePath)},$,IFCTEXT(${ifcStr(target.filePath)}),$)`));
-    }
-    if (target?.siteFileId) {
-      props.push(addLine(ctx, '_recovery_foreign_site', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.SourceSiteFileId)},$,IFCTEXT(${ifcStr(target.siteFileId)}),$)`));
-    }
-    const pset = addLine(ctx, '_recovery_foreign_pset', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'recovery_foreign'))},#${ownerHistId},${ifcStr(PSET.RecoveryForeignSource)},$,(${props.map(p => `#${p}`).join(',')}))`);
-    addLine(ctx, '_recovery_foreign_rel', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'recovery_foreign_rel'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${pset})`);
+    writeRecoveryMarker((seed, body) => addLine(ctx, seed, body), seed => guidOf(ctx, seed),
+      ownerHistId, ref(ctx, '_project'), recoveryForeignSource);
   }
 
   const effCalByTask = effectiveCalendarByTask(tasks, calendar, resourceCalendars);
@@ -390,38 +575,31 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const projectCalWritten = writeCalendar(ctx, calendar, ownerHistId, '_calendar', hourTaskCalendarIds.has(calendar.id));
   writeCalendarGenerationMeta(ctx, calendar, ownerHistId, projectCalWritten);
 
-  const taskSpans = tasks.map(task => {
-    const dt = taskDateTimeFormatter(task);
-    const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
-    const normalized: Task = { ...task, time: { ...task.time,
-      scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
-      earlyStart: iso(task.time.earlyStart), earlyFinish: iso(task.time.earlyFinish),
-      actualStart: iso(task.time.actualStart), actualFinish: iso(task.time.actualFinish),
-    } };
-    return { start: dt(shownStart(normalized)), finish: dt(shownFinish(normalized)) };
-  });
-  const startArgs = taskSpans.map(span => span.start).filter(arg => arg !== '$').sort();
-  const endArgs = taskSpans.map(span => span.finish).filter(arg => arg !== '$').sort();
-
-  const workControlStartArg = startArgs[0] || ifcDateTime(project.startDate || now);
-  const workControlFinishArg = endArgs[endArgs.length - 1] || ifcDateTime(project.endDate);
-  const workPlanId = addLine(ctx, '_workplan', `IFCWORKPLAN(${workControlArgs({
+  const taskSpans = tasks.map(task => keptSpans?.get(task.id) ?? ifcTaskSpan(task));
+  let earliest: string | undefined, latest: string | undefined;
+  for (const { start, finish } of taskSpans) {
+    if (start !== '$' && (earliest === undefined || start < earliest)) earliest = start;
+    if (finish !== '$' && (latest === undefined || finish > latest)) latest = finish;
+  }
+  const workControlStartArg = earliest || ifcDateTime(project.startDate || now);
+  const workControlFinishArg = latest || ifcDateTime(project.endDate);
+  const workPlanId = addLine(ctx, '_workplan', `IFCWORKPLAN(${writeSlots(IFC_WORK_PLAN_SLOTS, {
     guid: objectGuid(ctx, 'wp', project.id), ownerHistId, name: project.name, description: project.description,
-    creationDate: now, startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
+    creationDateArg: ifcDateTime(now), startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
   })})`);
 
-  const workSchedId = addLine(ctx, '_worksched', `IFCWORKSCHEDULE(${workControlArgs({
+  const workSchedId = addLine(ctx, '_worksched', `IFCWORKSCHEDULE(${writeSlots(IFC_LIVE_SCHEDULE_SLOTS, {
     guid: objectGuid(ctx, 'ws', project.id), ownerHistId, name: 'Construction schedule v1.0', description: '',
-    creationDate: now, startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
+    creationDateArg: ifcDateTime(now), startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
   })})`);
 
   const baselineSchedRefs: string[] = [];
   for (const b of baselines) {
     const start = baselineStart(b);
     const guid = guidOf(ctx, 'baseline_ws_' + b.id);
-    const bId = addLine(ctx, `_baseline_ws_${b.id}`, `IFCWORKSCHEDULE(${workControlArgs({
+    const bId = addLine(ctx, `_baseline_ws_${b.id}`, `IFCWORKSCHEDULE(${writeSlots(IFC_BASELINE_SCHEDULE_SLOTS, {
       guid, ownerHistId, name: b.name, description: '',
-      creationDate: b.createdAt || now, startTimeArg: start ? ifcDateTime(start) : workControlStartArg,
+      creationDateArg: ifcDateTime(b.createdAt || now), startTimeArg: start ? ifcDateTime(start) : workControlStartArg,
       finishTimeArg: ifcDateTime(b.projectEnd),
       predefinedType: 'BASELINE',
     })})`, guid);
@@ -455,7 +633,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const exactMinuteLags: [string, ExactMinutesRecord][] = [];
   for (const seq of sequences) {
     const { record, exactMinutes } = writeSequence(ctx, seq, ownerHistId,
-      lagMinutesPerDay(seq, project.schedulingOptions?.lagCalendar, calendar, effCalByTask));
+      ifcLagMinutesPerDay(seq, project.schedulingOptions?.lagCalendar, calendar, effCalByTask));
     if (record) dayMeasureLags.push([objectGuid(ctx, 'seq', seq.id), record]);
     if (exactMinutes) exactMinuteLags.push([objectGuid(ctx, 'seq', seq.id), exactMinutes]);
   }
@@ -488,18 +666,19 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeTaskTypeMeta(ctx, tasks, customTaskTypes, ownerHistId);
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
-  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords);
-  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId);
+  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords, taskProperties);
+  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId, tasks);
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
+  if (ifcUnreadableJson) writeCarriedJson(ctx, ifcUnreadableJson.flatMap(entry => entry.values), ownerHistId);
 
-  const literalCalendarIds = [...new Set([calendar, ...resourceCalendars].map(cal => cal.id))].filter(id => writeView.literalCalendarIds.has(id));
-  if (merge) return { text: '', lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds };
-
-  const footer = '\nENDSEC;\nEND-ISO-10303-21;\n';
-
-  return { text: header + ctx.lines.join('\n') + footer, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds };
+  const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
+  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
+  return {
+    text: merge ? '' : header + ctx.lines.join('\n') + IFC_FOOTER,
+    lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
+  };
 }
 
 function writeXerSourceArchive(
@@ -529,14 +708,516 @@ function writeXerSourceArchive(
     property(PROP.XerSourceArchive.ByteChunkCount, `IFCINTEGER(${archive.byteChunks.length})`);
     archive.byteChunks.forEach((chunk, index) => property(xerArchiveChunkName(XER_ARCHIVE_CHUNK.bytes, index), `IFCTEXT(${ifcStr(chunk)})`));
   }
-  const setId = addLine(ctx, 'pset_xerarchive', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_xerarchive'))},#${ownerHistId},${ifcStr(PSET.XerSourceArchive)},$,(${props.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, 'rel_xerarchive', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerarchive'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${setId})`);
+  const setId = addLine(ctx, OWNER_PSET_KEYS.XerSourceArchive.pset, `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.XerSourceArchive.guid))},#${ownerHistId},${ifcStr(PSET.XerSourceArchive)},$,(${props.map(id => `#${id}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.XerSourceArchive.rel, `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerarchive'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${setId})`);
   const selectorProps: number[] = [];
   const selector = (name: string, value: string) => selectorProps.push(addLine(ctx, `xerdoc_prop_${name}`, `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value},$)`));
   selector(PROP.XerDocument.ArchiveSha256, `IFCTEXT(${ifcStr(archive.sha256)})`);
   selector(PROP.XerDocument.SourceProjectId, `IFCTEXT(${ifcStr(sourceProjectId)})`);
-  const selectorSet = addLine(ctx, 'pset_xerdocument', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_xerdocument'))},#${ownerHistId},${ifcStr(PSET.XerDocument)},$,(${selectorProps.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, 'rel_xerdocument', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerdocument'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${selectorSet})`);
+  const selectorSet = addLine(ctx, OWNER_PSET_KEYS.XerDocument.pset, `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.XerDocument.guid))},#${ownerHistId},${ifcStr(PSET.XerDocument)},$,(${selectorProps.map(id => `#${id}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.XerDocument.rel, `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_xerdocument'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${selectorSet})`);
+}
+
+export const OWNER_PSET_KEYS = {
+  Project: { pset: '_time_model_pset', rel: '_time_model_rel', guid: 'time_model' },
+  XerSourceArchive: { pset: 'pset_xerarchive', rel: 'rel_xerarchive', guid: 'pset_xerarchive' },
+  XerDocument: { pset: 'pset_xerdocument', rel: 'rel_xerdocument', guid: 'pset_xerdocument' },
+  TaskTypes: { pset: '_pset_tasktypes', rel: '_rel_tasktypes', guid: 'pset_tasktypes' },
+  ProjectSettings: { pset: '_pset_projset', rel: '_rel_projset', guid: 'pset_projset' },
+  StructureMeta: { pset: '_pset_structmeta', rel: '_rel_structmeta', guid: 'pset_structmeta' },
+  Library: { pset: '_pset_library', rel: '_rel_library', guid: 'pset_library' },
+  Baselines: { pset: '_pset_baselines', rel: '_rel_baselines', guid: 'pset_baselines' },
+  SchedulingOptions: { pset: '_pset_schedopts', rel: '_rel_schedopts', guid: 'pset_schedopts' },
+  SchedulingProfile: { pset: '_pset_schedprofile', rel: '_rel_schedprofile', guid: 'pset_schedprofile' },
+  ImportProvenance: { pset: '_pset_importprov', rel: '_rel_importprov', guid: 'pset_importprov' },
+  Sequences: { pset: '_pset_sequences', rel: '_rel_sequences', guid: 'pset_sequences' },
+} as const satisfies { readonly [K in keyof typeof PSET]?: { readonly pset: string; readonly rel: string; readonly guid: string } };
+
+export const OWNER_PSET_KEYS_BY_NAME: ReadonlyMap<string, { readonly pset: string; readonly rel: string; readonly guid: string }> = new Map(
+  (Object.keys(OWNER_PSET_KEYS) as (keyof typeof OWNER_PSET_KEYS)[]).map(key => [PSET[key], OWNER_PSET_KEYS[key]]),
+);
+
+const OBJECT_PSET_KEYS: ReadonlyMap<string, readonly [string, string]> = new Map([
+  [PSET.CustomFields, ['cf', 'pset_cf_']], [PSET.ActivityCodes, ['ac', 'pset_ac_']], [PSET.Assignments, ['asgn', 'pset_asgn_']],
+  [PSET.Timephased, ['tp', 'pset_tp_']], [PSET.DurationWalks, ['tpdw', 'pset_tpdw_']], [PSET.Resource, ['res', 'pset_res_']],
+  [PSET.Calendar, ['opscal', 'pset_opscal_']],
+]);
+
+export function registerPsetKeys(name: string, ownerId: string | undefined): { readonly pset: string; readonly rel: string; readonly guid: string } | undefined {
+  const fixed = OWNER_PSET_KEYS_BY_NAME.get(name);
+  if (fixed || ownerId === undefined) return fixed;
+  const desc = PER_TASK_PSET_BY_NAME.get(name);
+  if (desc) return { pset: `_pset_${name}_${ownerId}`, rel: `_rel_${name}_${ownerId}`, guid: desc.psetSeed + ownerId };
+  const keys = OBJECT_PSET_KEYS.get(name);
+  return keys && { pset: `_pset_${keys[0]}_${ownerId}`, rel: `_rel_${keys[0]}_${ownerId}`, guid: keys[1] + ownerId };
+}
+
+const CARRIED_OBJECT_LINE = /^#(\d+)=[A-Z0-9_]+\('([^']{22})',/;
+const CARRIED_PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',#\d+,'((?:[^']|'')*)',.*\(([#\d,]*)\)\);$/;
+const CARRIED_REL_LINE = /^#\d+=IFCRELDEFINESBYPROPERTIES\(.*\(([#\d,]*)\),#(\d+)\);$/;
+const CARRIED_PROP_LINE = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('((?:[^']|'')*)',/;
+
+interface CarriedLookup {
+  readonly psets: Map<number, { line: number; name: string; props: number[] }>;
+  readonly psetsOf: Map<number, number[]>;
+  readonly props: Map<number, { line: number; name: string }>;
+  readonly ownerId: (seed: string) => number | undefined;
+}
+
+function carriedLookup(lines: readonly string[], guids: ReadonlyMap<string, string>, projectId: number | undefined): CarriedLookup {
+  const refsOf = (list: string) => list.split(',').filter(Boolean).map(ref => Number(ref.slice(1)));
+  const objectByGuid = new Map<string, number>();
+  const props = new Map<number, { line: number; name: string }>();
+  const psets = new Map<number, { line: number; name: string; props: number[] }>();
+  const psetsOf = new Map<number, number[]>();
+  lines.forEach((line, at) => {
+    const pset = CARRIED_PSET_LINE.exec(line);
+    if (pset) {
+      psets.set(Number(pset[1]), { line: at, name: pset[2].replace(/''/g, "'"), props: refsOf(pset[3]) });
+      return;
+    }
+    const rel = CARRIED_REL_LINE.exec(line);
+    if (rel) {
+      for (const owner of refsOf(rel[1])) psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), Number(rel[2])]);
+      return;
+    }
+    const prop = CARRIED_PROP_LINE.exec(line);
+    if (prop) {
+      props.set(Number(prop[1]), { line: at, name: prop[2].replace(/''/g, "'") });
+      return;
+    }
+    const object = CARRIED_OBJECT_LINE.exec(line);
+    if (object) objectByGuid.set(object[2], Number(object[1]));
+  });
+  const ownerId = (seed: string): number | undefined => {
+    const guid = guids.get(seed);
+    const id = guid === undefined ? undefined : objectByGuid.get(guid);
+    return id ?? (seed.startsWith('proj:') ? projectId : undefined);
+  };
+  return { psets, psetsOf, props, ownerId };
+}
+
+function generatedProp(lookup: CarriedLookup, owner: number, value: CarriedOpsJson): { id: number; line: number; name: string } | undefined {
+  for (const id of lookup.psetsOf.get(owner) ?? []) {
+    const pset = lookup.psets.get(id);
+    if (pset?.name !== value.pset) continue;
+    for (const prop of pset.props) {
+      const found = lookup.props.get(prop);
+      if (found?.name === value.name) return { id: prop, ...found };
+    }
+  }
+  return undefined;
+}
+
+const propArgs = (line: string): string => line.slice(line.indexOf('(') + 1, line.lastIndexOf(')'));
+
+export function generatedJsonArgs(input: WriteIFCInput): (value: CarriedOpsJson) => (string | null)[] {
+  const { lines, idMap, issuedGlobalIds } = writeIfcParts({ ...input, ifcUnreadableJson: undefined });
+  const lookup = carriedLookup(lines, issuedGlobalIds, idMap.get('_project'));
+  return value => value.owners.map(seed => {
+    const owner = lookup.ownerId(seed);
+    const prop = owner === undefined ? undefined : generatedProp(lookup, owner, value);
+    return prop ? propArgs(lines[prop.line]) : null;
+  });
+}
+
+function structureMetaArgs(activityCodeTypes: readonly ActivityCodeType[], customFieldDefs: readonly CustomFieldDef[]): string | null {
+  if (activityCodeTypes.length === 0 && customFieldDefs.length === 0) return null;
+  return `${ifcStr(PROP.StructureMeta.structure)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify({ activityCodeTypes, customFieldDefs })))}),$`;
+}
+
+function libraryPoolArgs(pool: WriteIFCInput['libraryPool']): string | null {
+  return pool ? `${ifcStr(PROP.Library.pool)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(pool)))}),$` : null;
+}
+
+function libraryOriginArgs(name: string, origin: WorkCalendar['libraryOrigin']): string | null {
+  return origin ? `${ifcStr(name)},$,IFCTEXT(${ifcJson(origin)}),$` : null;
+}
+
+export type CarriedJsonSource = Pick<WriteIFCInput,
+  'project' | 'calendar' | 'tasks' | 'resources' | 'activityCodeTypes' | 'customFieldDefs' | 'resourceCalendars' | 'libraryPool'>
+  & {
+    readonly taskField?: <K extends keyof Task>(index: number, key: K) => Task[K] | undefined;
+    readonly taskIndexOf?: (id: string, hint: number | undefined) => number | undefined;
+  };
+
+type CarriedOwnerKind = 'project-structure' | 'project-library-pool' | 'task' | 'cal' | 'res';
+
+const carriedKey = (pset: string, name: string): string => `${pset}\u0000${name}`;
+const CARRIED_OWNER_KIND = new Map<string, CarriedOwnerKind>([
+  [carriedKey(PSET.StructureMeta, PROP.StructureMeta.structure), 'project-structure'],
+  [carriedKey(PSET.StructureMeta, PROP.StructureMeta.structureUpdate), 'project-structure'],
+  [carriedKey(PSET.Library, PROP.Library.pool), 'project-library-pool'],
+  [carriedKey(PSET.TaskNotes, PROP.TaskNotes.Notes), 'task'],
+  [carriedKey(PSET.ExternalLink, PROP.ExternalLink.Links), 'task'],
+  [carriedKey(PSET.Calendar, PROP.Calendar.LibraryOrigin), 'cal'],
+  [carriedKey(PSET.Resource, PROP.Resource.LibraryOrigin), 'res'],
+]);
+const TASK_JSON_PSETS = new Map(PER_TASK_PSETS.map(desc => [desc.name, desc]));
+const CARRIED_TASK_FIELD = new Map<string, 'notes' | 'externalLinks'>([[PSET.TaskNotes, 'notes'], [PSET.ExternalLink, 'externalLinks']]);
+const ownerHints = new WeakMap<CarriedOpsJson, number[]>();
+
+function uniqueOwner<T extends { readonly id: string }>(list: readonly T[], id: string): T | undefined | null {
+  let found: T | undefined;
+  for (const item of list) {
+    if (item.id !== id) continue;
+    if (found) return null;
+    found = item;
+  }
+  return found;
+}
+
+function plainTaskIndex(tasks: readonly Task[], id: string, hint: number | undefined): number | undefined {
+  if (hint !== undefined && tasks[hint]?.id === id) return hint;
+  const at = tasks.findIndex(task => task.id === id);
+  return at < 0 ? undefined : at;
+}
+
+function taskOwnerIndex(value: CarriedOpsJson, at: number, source: CarriedJsonSource, id: string): number | undefined {
+  let hints = ownerHints.get(value);
+  if (!hints) ownerHints.set(value, hints = []);
+  const index = source.taskIndexOf ? source.taskIndexOf(id, hints[at]) : plainTaskIndex(source.tasks, id, hints[at]);
+  if (index !== undefined) hints[at] = index;
+  return index;
+}
+
+function carriedOwners(value: CarriedOpsJson, source: CarriedJsonSource): readonly unknown[] | null {
+  const kind = CARRIED_OWNER_KIND.get(carriedKey(value.pset, value.name));
+  if (!kind) return null;
+  const owners: unknown[] = [];
+  for (let at = 0; at < value.owners.length; at++) {
+    const seed = value.owners[at];
+    const colon = seed.indexOf(':');
+    const ownerKind = seed.slice(0, colon), id = seed.slice(colon + 1);
+    if (kind === 'project-structure' || kind === 'project-library-pool') {
+      if (ownerKind !== 'proj') return null;
+      if (kind === 'project-structure') owners.push(source.activityCodeTypes ?? [], source.customFieldDefs ?? []);
+      else owners.push(source.libraryPool, undefined);
+      continue;
+    }
+    if (ownerKind !== kind) return null;
+    if (kind === 'task') {
+      const field = CARRIED_TASK_FIELD.get(value.pset);
+      if (!field) return null;
+      const index = taskOwnerIndex(value, at, source, id);
+      owners.push(index === undefined ? undefined : source.taskField ? source.taskField(index, field) : source.tasks[index]?.[field], undefined);
+      continue;
+    }
+    const owner = uniqueOwner<{ readonly id: string }>(kind === 'res' ? source.resources
+      : [source.calendar, ...(source.resourceCalendars ?? []).filter(cal => cal.id !== source.project.calendarId)], id);
+    if (owner === null) return null;
+    owners.push(owner, undefined);
+  }
+  return owners;
+}
+
+function ownedJsonArgs(value: CarriedOpsJson, owners: readonly unknown[]): (string | null)[] {
+  const kind = CARRIED_OWNER_KIND.get(carriedKey(value.pset, value.name));
+  return value.owners.map((_, at) => {
+    const owner = owners[2 * at];
+    if (kind === 'project-structure') {
+      return value.name === PROP.StructureMeta.structure ? structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]) : null;
+    }
+    if (kind === 'project-library-pool') return libraryPoolArgs(owner as WriteIFCInput['libraryPool']);
+    if (owner === undefined) return null;
+    if (kind === 'cal' || kind === 'res') return libraryOriginArgs(value.name, (owner as WorkCalendar | Resource).libraryOrigin);
+    const field = CARRIED_TASK_FIELD.get(value.pset);
+    const spec = field && TASK_JSON_PSETS.get(value.pset)?.write({ [field]: owner } as Partial<Task> as Task)?.find(candidate => candidate.name === value.name);
+    return spec ? propArgs(ifcTaskPropertyRow(spec.name, spec.value)) : null;
+  });
+}
+
+export function carriedJsonDependencies(value: CarriedOpsJson, source: CarriedJsonSource): readonly unknown[] | null {
+  return carriedOwners(value, source);
+}
+
+export type CarriedJsonArgs = (value: CarriedOpsJson) => (string | null)[];
+
+export function carriedJsonArgs(source: CarriedJsonSource, full: () => WriteIFCInput): CarriedJsonArgs {
+  let written: CarriedJsonArgs | undefined;
+  return value => {
+    const owners = carriedOwners(value, source);
+    return owners ? ownedJsonArgs(value, owners) : (written ??= generatedJsonArgs(full()))(value);
+  };
+}
+
+export function withRegeneratedJson(input: WriteIFCInput): readonly UnreadableOpsJson[] | undefined {
+  const entries = input.ifcUnreadableJson;
+  if (!entries?.length || entries.every(entry => entry.values.every(value => value.superseded || value.regenerated))) return entries;
+  const generated = carriedJsonArgs(input, () => input);
+  return entries.map(entry => ({
+    ...entry,
+    values: entry.values.map(value => (value.superseded || value.regenerated ? value : { ...value, regenerated: generated(value) })),
+  }));
+}
+
+const MEMBERWISE_JSON = new Set([`${PSET.StructureMeta}\u0000${PROP.StructureMeta.structure}`]);
+const TEXT_OPEN = "IFCTEXT('";
+
+function textSpan(args: string): { start: number; end: number } | undefined {
+  const start = args.indexOf(TEXT_OPEN);
+  const end = args.lastIndexOf("')");
+  return start < 0 || end < start + TEXT_OPEN.length ? undefined : { start: start + TEXT_OPEN.length, end };
+}
+
+function writtenJson(args: string): Record<string, unknown> | undefined {
+  const span = textSpan(args);
+  if (!span) return undefined;
+  const parsed = parsedJson(decodeStepText(args.slice(span.start, span.end).replace(/''/g, "'")));
+  return parsed.ok && parsed.value !== null && typeof parsed.value === 'object' && !Array.isArray(parsed.value)
+    ? parsed.value as Record<string, unknown> : undefined;
+}
+
+const NO_STRUCTURE: Record<string, unknown> = Object.fromEntries([...STRUCTURE_KEYS].map(key => [key, []]));
+
+interface CarriedRecord {
+  readonly record: string;
+  readonly span: { start: number; end: number } | undefined;
+  reading?: StepJsonReading;
+}
+
+const carriedRecords = new WeakMap<readonly string[], CarriedRecord>();
+
+function carriedRecord(value: CarriedOpsJson): CarriedRecord {
+  let found = carriedRecords.get(value.args);
+  if (!found) {
+    const record = value.args.join(',');
+    carriedRecords.set(value.args, found = { record, span: textSpan(record) });
+  }
+  return found;
+}
+
+function recordReading(carried: CarriedRecord, span: { start: number; end: number }): StepJsonReading {
+  return carried.reading ??= stepJsonReading(carried.record.slice(span.start, span.end), STRUCTURE_KEYS);
+}
+
+interface Memberwise {
+  readonly args: string | undefined;
+  readonly update: readonly string[];
+}
+
+function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, now: string | null): Memberwise {
+  const carried = carriedRecord(value);
+  const { record, span } = carried;
+  const before = regenerated ? writtenJson(regenerated) : NO_STRUCTURE, after = now === null ? NO_STRUCTURE : writtenJson(now);
+  const kept = value.companionKeys ?? [];
+  if (!span || !before || !after) return { args: record, update: regenerated === now ? kept : [...STRUCTURE_KEYS] };
+  const same = (key: string) => JSON.stringify(before[key]) === JSON.stringify(after[key]);
+  const update = [...STRUCTURE_KEYS].filter(key => !same(key) || kept.includes(key));
+  const reading = recordReading(carried, span);
+  const members = reading.members;
+  if (!members) {
+    const released = regenerated !== now && !reading.unknownMembers && [...reading.unseen].every(key => update.includes(key));
+    return released ? { args: undefined, update: [] } : { args: record, update };
+  }
+  if (regenerated === now) return { args: record, update: kept };
+  const fresh = (key: string) => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(after[key])}`));
+  const out: string[] = [];
+  const replaced = new Set<string>();
+  let carriedKept = false;
+  for (const member of members) {
+    if (!(member.key in after)) {
+      if (member.key in before) continue;
+    } else if (!same(member.key)) {
+      if (!replaced.has(member.key)) out.push(fresh(member.key));
+      replaced.add(member.key);
+      continue;
+    }
+    out.push(member.raw);
+    if (!STRUCTURE_KEYS.has(member.key) || !member.readable || readsLiterally(member, before[member.key])) carriedKept = true;
+  }
+  if (!carriedKept) return { args: undefined, update: [] };
+  for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
+  return { args: `${record.slice(0, span.start)}{${out.join(',')}}${record.slice(span.end)}`, update: kept };
+}
+
+function readByPlanning(value: CarriedOpsJson): boolean {
+  if (!MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`)) return false;
+  const carried = carriedRecord(value);
+  return !!carried.span && [...recordReading(carried, carried.span).unseen].every(key => value.companionKeys?.includes(key));
+}
+
+export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | null | undefined): readonly UnreadableOpsJson[] {
+  return (entries ?? []).filter(entry => entry.values.some(value => !readByPlanning(value)));
+}
+
+const isMemberwise = (value: CarriedOpsJson): boolean => MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`);
+const isStructureUpdate = (value: CarriedOpsJson): boolean =>
+  value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.structureUpdate;
+
+interface CarriedPlan {
+  readonly args: ReadonlyMap<CarriedOpsJson, readonly (string | undefined)[]>;
+  readonly updates: ReadonlyMap<string, string>;
+}
+
+function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOpsJson) => readonly (string | null)[]): CarriedPlan {
+  const args = new Map<CarriedOpsJson, (string | undefined)[]>();
+  const keys = new Map<string, { keys: Set<string>; now: string | null }>();
+  const updates: CarriedOpsJson[] = [];
+  for (const value of values) {
+    if (value.superseded) continue;
+    if (isStructureUpdate(value)) { updates.push(value); continue; }
+    const now = nowOf(value);
+    const original = carriedRecord(value).record;
+    args.set(value, value.owners.map((seed, at) => {
+      const regenerated = value.regenerated?.[at] ?? null;
+      if (!isMemberwise(value)) return regenerated === now[at] ? original : undefined;
+      const memberwise = memberwiseCarried(value, regenerated, now[at]);
+      if (memberwise.args !== undefined && memberwise.update.length > 0) {
+        const found = keys.get(seed) ?? { keys: new Set<string>(), now: now[at] };
+        for (const key of memberwise.update) found.keys.add(key);
+        keys.set(seed, found);
+      }
+      return memberwise.args;
+    }));
+  }
+  const written = new Map([...keys].map(([seed, found]) => {
+    const after = (found.now === null ? undefined : writtenJson(found.now)) ?? NO_STRUCTURE;
+    const update = Object.fromEntries([...STRUCTURE_KEYS].filter(key => found.keys.has(key)).map(key => [key, after[key] ?? []]));
+    return [seed, `${ifcStr(PROP.StructureMeta.structureUpdate)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(update)))}),$`] as const;
+  }));
+  for (const value of updates) {
+    const original = carriedRecord(value).record;
+    args.set(value, value.owners.map(seed => (written.has(seed) ? undefined : original)));
+  }
+  return { args, updates: written };
+}
+
+export function survivingUnreadableJson(input: WriteIFCInput, keepBaseline = false): readonly UnreadableOpsJson[] | undefined {
+  return survivingUnreadableJsonWith(input.ifcUnreadableJson, keepBaseline, carriedJsonArgs(input, () => input));
+}
+
+export function survivingUnreadableJsonWith(
+  entries: readonly UnreadableOpsJson[] | undefined, keepBaseline: boolean, generated: CarriedJsonArgs,
+): readonly UnreadableOpsJson[] | undefined {
+  if (!entries?.length) return entries;
+  let superseded = false;
+  const plan = carriedPlan(entries.flatMap(entry => entry.values), generated);
+  const kept = entries.flatMap(entry => {
+    const values = entry.values.flatMap((value): CarriedOpsJson[] => {
+      if (value.superseded) {
+        if (keepBaseline) return [value];
+        superseded = true;
+        return [];
+      }
+      const keep = plan.args.get(value)!.map(args => args !== undefined);
+      if (keep.every(Boolean)) return [value];
+      superseded = true;
+      const owners = value.owners.filter((_, at) => keep[at]);
+      const replaced = value.owners.filter((_, at) => !keep[at]);
+      const { regenerated: _regenerated, ...rest } = value;
+      const marker: CarriedOpsJson[] = keepBaseline ? [{ ...rest, owners: replaced, superseded: true }] : [];
+      if (owners.length === 0) return marker;
+      return [{ ...value, owners, ...(value.regenerated ? { regenerated: value.regenerated.filter((_, at) => keep[at]) } : {}) }, ...marker];
+    });
+    if (values.length === 0) return [];
+    return values.length === entry.values.length && values.every((value, at) => value === entry.values[at]) ? [entry]
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  if (!superseded) return entries;
+  return kept.length > 0 ? kept : undefined;
+}
+
+export function withoutSupersededJson(entries: readonly UnreadableOpsJson[]): readonly UnreadableOpsJson[] | null {
+  const kept = entries.flatMap(entry => {
+    const values = entry.values.filter(value => !value.superseded);
+    if (values.length === entry.values.length) return [entry];
+    return values.length === 0 ? []
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  return kept.length > 0 ? kept : null;
+}
+
+export function supersededSince(
+  source: readonly UnreadableOpsJson[] | null | undefined, current: readonly UnreadableOpsJson[] | undefined,
+): readonly UnreadableOpsJson[] | undefined {
+  const at = (value: CarriedOpsJson, seed: string) => `${value.pset}\u0000${value.name}\u0000${seed}`;
+  const carried = new Set((current ?? []).flatMap(entry => entry.values.flatMap(value => value.owners.map(seed => at(value, seed)))));
+  const markers = (source ?? []).flatMap(entry => {
+    const values = entry.values.flatMap((value): CarriedOpsJson[] => {
+      const owners = value.owners.filter(seed => !carried.has(at(value, seed)));
+      if (owners.length === 0) return [];
+      const { regenerated: _regenerated, ...rest } = value;
+      return [{ ...rest, owners, superseded: true }];
+    });
+    return values.length === 0 ? []
+      : [{ ...entry, ids: [...new Set(values.flatMap(value => value.owners.map(seed => seed.slice(seed.indexOf(':') + 1))))], values }];
+  });
+  return markers.length === 0 ? current : [...(current ?? []), ...markers];
+}
+
+function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], ownerHistId: number): void {
+  if (values.length === 0) return;
+  const lookup = carriedLookup(ctx.lines, ctx.guids, ctx.idMap.get('_project'));
+  const { psets, psetsOf } = lookup;
+  const placeIn = (pset: { line: number; props: number[] }, at: number, ids: readonly number[]) => {
+    pset.props.splice(at, 0, ...ids);
+    ctx.lines[pset.line] = ctx.lines[pset.line].replace(/\([#\d,]*\)\);$/, `(${pset.props.map(prop => `#${prop}`).join(',')}));`);
+  };
+  const owners = new Map(values.map(value => [value, value.owners.map(seed => lookup.ownerId(seed))]));
+  const generated = new Map(values.map(value => [value, owners.get(value)!.map(owner => (owner === undefined ? undefined : generatedProp(lookup, owner, value)))]));
+  const nowArgs = new Map([...generated].map(([value, props]) => [value, props.map(prop => (prop ? propArgs(ctx.lines[prop.line]) : null))]));
+  const plan = carriedPlan(values, value => nowArgs.get(value)!);
+  interface Group { readonly seed: string; readonly owner: number; readonly value: CarriedOpsJson; readonly members: { readonly value: CarriedOpsJson; readonly at: number }[] }
+  const groups = new Map<string, Group>();
+  for (const value of values) {
+    if (value.superseded) continue;
+    value.owners.forEach((seed, at) => {
+      const owner = owners.get(value)![at];
+      if (owner === undefined) return;
+      const key = `${owner}\u0000${value.pset}\u0000${value.name}`;
+      const group = groups.get(key) ?? { seed, owner, value, members: [] };
+      group.members.push({ value, at });
+      groups.set(key, group);
+    });
+  }
+  const shared = new Map<CarriedOpsJson, Map<string, number>>();
+  [...groups.values()].forEach(({ seed, owner, value, members }, g) => {
+    const generatedLine = generated.get(value)![members[0].at];
+    const records: { args: string; value?: CarriedOpsJson }[] = [];
+    let replacedAt = -1;
+    for (const member of members) {
+      const args = plan.args.get(member.value)![member.at];
+      if (args === undefined) replacedAt = records.length;
+      else records.push({ args, value: member.value });
+    }
+    if (generatedLine && replacedAt >= 0) records.splice(replacedAt, 0, { args: propArgs(ctx.lines[generatedLine.line]) });
+    const update = isMemberwise(value) ? plan.updates.get(seed) : undefined;
+    if (records.length === 0 && update === undefined) return;
+    const line = (args: string, k: number, record?: CarriedOpsJson) => {
+      if (!record) return addLine(ctx, `_carried_json_${g}_${k}`, `IFCPROPERTYSINGLEVALUE(${args})`);
+      let ids = shared.get(record);
+      if (!ids) shared.set(record, ids = new Map());
+      let id = ids.get(args);
+      if (id === undefined) ids.set(args, id = addLine(ctx, `_carried_json_${g}_${k}`, `IFCPROPERTYSINGLEVALUE(${args})`));
+      return id;
+    };
+    const updateIds = update === undefined ? [] : [addLine(ctx, `_carried_json_update_${g}`, `IFCPROPERTYSINGLEVALUE(${update})`)];
+    if (generatedLine && records.length > 0) {
+      const text = ctx.lines[generatedLine.line];
+      ctx.lines[generatedLine.line] = `${text.slice(0, text.indexOf('(') + 1)}${records[0].args});`;
+      const ids = [...records.slice(1).map((record, k) => line(record.args, k + 1, record.value)), ...updateIds];
+      const pset = (psetsOf.get(owner) ?? []).map(setId => psets.get(setId))
+        .find(entry => entry?.name === value.pset && entry.props.includes(generatedLine.id));
+      if (pset && ids.length > 0) placeIn(pset, pset.props.indexOf(generatedLine.id) + 1, ids);
+      return;
+    }
+    const ids = [...records.map((record, k) => line(record.args, k, record.value)), ...updateIds];
+    const named = (psetsOf.get(owner) ?? []).map(id => [id, psets.get(id)] as const)
+      .filter((entry): entry is readonly [number, { line: number; name: string; props: number[] }] => entry[1]?.name === value.pset);
+    if (named.length > 0) {
+      const [, pset] = named[0];
+      const next = pset.props.findIndex(prop => value.followedBy.includes(lookup.props.get(prop)?.name ?? ''));
+      placeIn(pset, next < 0 ? pset.props.length : next, ids);
+      return;
+    }
+    const setId = addLine(ctx, `_carried_pset_${g}`,
+      `IFCPROPERTYSET(${ifcStr(guidOf(ctx, `carried_pset_${seed}_${value.pset}`))},#${ownerHistId},${ifcStr(value.pset)},$,(${ids.map(id => `#${id}`).join(',')}))`);
+    addLine(ctx, `_carried_rel_${g}`,
+      `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, `carried_rel_${seed}_${value.pset}`))},#${ownerHistId},$,$,(#${owner}),#${setId})`);
+    psets.set(setId, { line: ctx.lines.length - 2, name: value.pset, props: ids });
+    psetsOf.set(owner, [...(psetsOf.get(owner) ?? []), setId]);
+  });
 }
 
 function writeTaskTypeMeta(
@@ -549,9 +1230,9 @@ function writeTaskTypeMeta(
   const value = JSON.stringify({ definitions, taskTypeIds });
   const propId = addLine(ctx, '_ps_tasktypes_json',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.TaskTypes.TaskTypes)},$,IFCTEXT(${ifcStr(asciiJson(value))}),$)`);
-  const setId = addLine(ctx, '_pset_tasktypes',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_tasktypes'))},#${ownerHistId},${ifcStr(PSET.TaskTypes)},$,(#${propId}))`);
-  addLine(ctx, '_rel_tasktypes',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.TaskTypes.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.TaskTypes.guid))},#${ownerHistId},${ifcStr(PSET.TaskTypes)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.TaskTypes.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_tasktypes'))},#${ownerHistId},$,$,(#${ctx.idMap.get('_project')}),#${setId})`);
 }
 
@@ -642,10 +1323,12 @@ function writeStructure(
     projSettingProps.push(addLine(ctx, '_ps_dependentfolder',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.DependentProjectsFolder)},$,IFCTEXT(${ifcStr(project.dependentProjectsFolder)}),$)`));
   }
-  if (ctx.merge?.projectSourceId !== undefined) {
+  if (ctx.merge?.projectSourceId !== undefined || ctx.merge?.projectPartyInSettings) {
     const projectData: [string, string, string][] = [
-      ['_ps_projectname', PROP.ProjectSettings.ProjectName, project.name],
-      ['_ps_projectdescription', PROP.ProjectSettings.ProjectDescription, project.description],
+      ...(ctx.merge?.projectSourceId !== undefined ? [
+        ['_ps_projectname', PROP.ProjectSettings.ProjectName, project.name],
+        ['_ps_projectdescription', PROP.ProjectSettings.ProjectDescription, project.description],
+      ] as [string, string, string][] : []),
       ['_ps_author', PROP.ProjectSettings.Author, project.author],
       ['_ps_organization', PROP.ProjectSettings.Organization, project.company],
     ];
@@ -653,25 +1336,26 @@ function writeStructure(
       projSettingProps.push(addLine(ctx, key,
         `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value ? `IFCTEXT(${ifcStr(value)})` : '$'},$)`));
     }
+    projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
   }
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.AnchorsFromOpenDocuments)},$,IFCBOOLEAN(.T.),$)`));
   }
   if (projSettingProps.length > 0) {
-    const setId = addLine(ctx, '_pset_projset',
-      `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_projset'))},#${ownerHistId},${ifcStr(PSET.ProjectSettings)},$,(${projSettingProps.map(i => `#${i}`).join(',')}))`);
-    relDefines('_rel_projset', projRef, setId);
+    const setId = addLine(ctx, OWNER_PSET_KEYS.ProjectSettings.pset,
+      `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.ProjectSettings.guid))},#${ownerHistId},${ifcStr(PSET.ProjectSettings)},$,(${projSettingProps.map(i => `#${i}`).join(',')}))`);
+    relDefines(OWNER_PSET_KEYS.ProjectSettings.rel, projRef, setId);
   }
 
-  if (activityCodeTypes.length === 0 && customFieldDefs.length === 0) return;
+  const metaArgs = structureMetaArgs(activityCodeTypes, customFieldDefs);
+  if (metaArgs === null) return;
 
-  const metaJson = JSON.stringify({ activityCodeTypes, customFieldDefs });
-  const metaPropId = addLine(ctx, '_ps_structmeta',
-    `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.structure)},$,IFCTEXT(${ifcStr(asciiJson(metaJson))}),$)`);
-  const metaSetId = addLine(ctx, '_pset_structmeta',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_structmeta'))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}))`);
-  relDefines('_rel_structmeta', projRef, metaSetId);
+  const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
+  const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}))`);
+  relDefines(OWNER_PSET_KEYS.StructureMeta.rel, projRef, metaSetId);
 
   const templateIds: number[] = [];
   if (customFieldDefs.length > 0) {
@@ -746,30 +1430,48 @@ function writeLibraryPool(
   ownerHistId: number,
   pool: import('@/types/library').CompanyPool | undefined,
 ): void {
-  if (!pool) return;
+  const poolArgs = libraryPoolArgs(pool);
+  if (poolArgs === null) return;
   const projRef = ref(ctx, '_project');
-  const json = JSON.stringify(pool);
-  const propId = addLine(ctx, '_ps_library',
-    `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Library.pool)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`);
-  const setId = addLine(ctx, '_pset_library',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_library'))},#${ownerHistId},${ifcStr(PSET.Library)},$,(#${propId}))`);
-  addLine(ctx, '_rel_library',
+  const propId = addLine(ctx, '_ps_library', `IFCPROPERTYSINGLEVALUE(${poolArgs})`);
+  const setId = addLine(ctx, OWNER_PSET_KEYS.Library.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.Library.guid))},#${ownerHistId},${ifcStr(PSET.Library)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.Library.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_library'))},#${ownerHistId},$,$,(${projRef}),#${setId})`);
 }
 
 function emitPerTaskPsets(
   ctx: WriteContext, tasks: Task[], ownerHistId: number, taskRecords: ReadonlyMap<string, PerTaskWriteOptions>,
+  taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
 ): void {
   for (const desc of PER_TASK_PSETS) {
     for (const task of tasks) {
+      const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
+      if (kept) {
+        const members = kept.get(desc.name);
+        if (members) {
+          for (let i = 0; i < members.length; i++) addKeptTaskRow(ctx, `_prop_${desc.name}_${task.id}_${i}`);
+          addKeptTaskRow(ctx, `_pset_${desc.name}_${task.id}`);
+          addKeptTaskRow(ctx, `_rel_${desc.name}_${task.id}`);
+        }
+        continue;
+      }
       const specs = desc.write(task, {
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
       });
       if (!specs || specs.length === 0) continue;
-      const propRefs = specs.map((s, i) =>
-        `#${addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`)}`);
+      const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
+      const propRefs = specs.map((s, i) => {
+        const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`, ifcTaskPropertyRow(s.name, s.value));
+        records?.push({ id, name: s.name, value: s.value });
+        return `#${id}`;
+      });
+      if (records && taskProperties) {
+        let groups = taskProperties.get(task.id);
+        if (!groups) taskProperties.set(task.id, groups = new Map());
+        groups.set(desc.name, records);
+      }
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,
@@ -785,16 +1487,23 @@ function writeBaselineMeta(
   activeBaselineId: string | null,
   comparedBaselineIds: readonly (string | null)[] | undefined,
   ownerHistId: number,
+  tasks: readonly Task[],
 ): void {
   if (baselines.length === 0) return;
   const json = JSON.stringify(baselines);
   const props: number[] = [];
   props.push(addLine(ctx, '_ps_baselines_json',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Baselines.Baselines)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`));
-  const baselineTaskGuids: Record<string, string> = {};
+  const raw = ctx.merge?.rawOrphanTaskGuids;
+  const liveTaskIds = raw && new Set(tasks.map(task => task.id));
+  const baselineTaskGuids: Record<string, unknown> = Object.create(null);
   for (const b of baselines) {
     for (const bt of b.tasks ?? []) {
-      if (bt.taskId) baselineTaskGuids[bt.taskId] = objectGuid(ctx, 'task', bt.taskId);
+      const id = bt.taskId;
+      if (!id) continue;
+      const rawOrphan = raw && Object.prototype.hasOwnProperty.call(raw, id) ? raw[id] : undefined;
+      baselineTaskGuids[id] = rawOrphan !== undefined && !liveTaskIds?.has(id) && !ctx.preservedGuids.has(ifcObjectSeed('task', id))
+        ? rawOrphan : objectGuid(ctx, 'task', id);
     }
   }
   if (Object.keys(baselineTaskGuids).length > 0) {
@@ -809,9 +1518,9 @@ function writeBaselineMeta(
     props.push(addLine(ctx, '_ps_baselines_compared',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Baselines.ComparedBaselineIds)},$,IFCTEXT(${ifcJson([comparedBaselineIds[0] ?? null, comparedBaselineIds[1] ?? null])}),$)`));
   }
-  const setId = addLine(ctx, '_pset_baselines',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_baselines'))},#${ownerHistId},${ifcStr(PSET.Baselines)},$,(${props.map(i => `#${i}`).join(',')}))`);
-  addLine(ctx, '_rel_baselines',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.Baselines.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.Baselines.guid))},#${ownerHistId},${ifcStr(PSET.Baselines)},$,(${props.map(i => `#${i}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.Baselines.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_baselines'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -825,9 +1534,9 @@ function writeSchedulingOptionsMeta(
   const json = JSON.stringify(options);
   const propId = addLine(ctx, '_ps_schedopts',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.SchedulingOptions.SchedulingOptions)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`);
-  const setId = addLine(ctx, '_pset_schedopts',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_schedopts'))},#${ownerHistId},${ifcStr(PSET.SchedulingOptions)},$,(#${propId}))`);
-  addLine(ctx, '_rel_schedopts',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.SchedulingOptions.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.SchedulingOptions.guid))},#${ownerHistId},${ifcStr(PSET.SchedulingOptions)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.SchedulingOptions.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_schedopts'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -841,9 +1550,9 @@ export function writeSchedulingProfileMeta(
   const json = JSON.stringify(schedulingProfileToJson(profile));
   const propId = addLine(ctx, '_ps_schedprofile',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.SchedulingProfile.SchedulingProfile)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`);
-  const setId = addLine(ctx, '_pset_schedprofile',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_schedprofile'))},#${ownerHistId},${ifcStr(PSET.SchedulingProfile)},$,(#${propId}))`);
-  addLine(ctx, '_rel_schedprofile',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.SchedulingProfile.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.SchedulingProfile.guid))},#${ownerHistId},${ifcStr(PSET.SchedulingProfile)},$,(#${propId}))`);
+  addLine(ctx, OWNER_PSET_KEYS.SchedulingProfile.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_schedprofile'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
@@ -864,19 +1573,10 @@ function writeImportProvenanceMeta(
     propIds.push(addLine(ctx, '_ps_importprov_source',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ImportProvenance.SourceFormat)},$,IFCLABEL(${ifcStr(sourceFormat)}),$)`));
   }
-  const setId = addLine(ctx, '_pset_importprov',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_importprov'))},#${ownerHistId},${ifcStr(PSET.ImportProvenance)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, '_rel_importprov',
+  const setId = addLine(ctx, OWNER_PSET_KEYS.ImportProvenance.pset,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.ImportProvenance.guid))},#${ownerHistId},${ifcStr(PSET.ImportProvenance)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
+  addLine(ctx, OWNER_PSET_KEYS.ImportProvenance.rel,
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_importprov'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
-}
-
-function shiftToPredefinedType(shift: WorkCalendar['shift']): string {
-  switch (shift) {
-    case 'SECOND': return '.SECONDSHIFT.';
-    case 'THIRD': return '.THIRDSHIFT.';
-    case 'USERDEFINED': return '.USERDEFINED.';
-    default: return '.FIRSTSHIFT.';
-  }
 }
 
 interface WriteCalendarResult {
@@ -968,7 +1668,12 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
     return calendarClock(band[side], side === 'end');
   };
   const writtenStart = clock('start');
-  return [writtenStart, clock('end')];
+  const writtenEnd = clock('end');
+  if (cal.boundedWorkingTimes?.length) {
+    if (!parseIfcClock(writtenStart, true)) throw new IfcCalendarTimePrecisionError(band.start);
+    if (!parseIfcClock(writtenEnd, true)) throw new IfcCalendarTimePrecisionError(band.end);
+  }
+  return [writtenStart, writtenEnd];
 }
 
 function writeCalendar(
@@ -978,9 +1683,11 @@ function writeCalendar(
   key: string = '_calendar',
   includeEffectiveScalarBands = false,
 ): WriteCalendarResult {
+  const invalidBoundedClock = invalidBoundedIfcClock(cal);
+  if (invalidBoundedClock) throw new IfcCalendarTimePrecisionError(invalidBoundedClock.start);
   const originalLayout = cal.ifcTimePeriods?.[0]?.layout;
-  if (originalLayout !== undefined && originalLayout !== ifcCalendarBandLayout(cal)) {
-    const protectedSource = cal.ifcTimePeriods?.find(p => [p.startText, p.endText].some((text, side) => {
+  if (originalLayout !== undefined && !matchesIfcCalendarBaseBandLayout(cal)) {
+    const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);
       if (!clock || /(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return true;
@@ -993,8 +1700,10 @@ function writeCalendar(
   let multiplePeriods = false;
   let perDayWeek = false;
   let scalarPeriodReadsAsHour = false;
-  const workTime = cal.workTime ?? (includeEffectiveScalarBands ? effectiveWorkTimeBands(cal) : undefined);
+  const bounded = cal.boundedWorkingTimes ?? [];
+  const workTime = cal.workTime ?? (includeEffectiveScalarBands || bounded.length > 0 ? effectiveWorkTimeBands(cal) : undefined);
   const groups = workTime ? weekBandGroups(cal.workDays, workTime, cal) : [];
+  const omitEmptyBaseWeek = bounded.length > 0 && workTime !== undefined && groups.every(group => group.bands.length === 0);
   const workTimeIds: number[] = [];
   const clocks = (band: { start: number; end: number }, day: number, i: number, count: number) => calendarPeriodClocks(cal, band, !cal.workTime && cal.ifcTimePeriods?.some(p => p.binding === 'scalar') ? 'scalar-derived' : `week:${day}:${i}`, !cal.workTime ? [
     ...(i === 0 && band.start === cal.workStartHour * 60 ? ['start' as const] : []),
@@ -1021,7 +1730,7 @@ function writeCalendar(
       const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
       workTimeIds.push(writeWeek(group.days, group.bands, label));
     }
-  } else {
+  } else if (cal.workDays.length > 0 && !omitEmptyBaseWeek) {
     const dayNums = cal.workDays.join(',');
     let timePeriodRefs: string;
     if (workTime) {
@@ -1046,8 +1755,22 @@ function writeCalendar(
         || (s != null && e != null && canonicalizeBands({ 1: [{ start: s, end: e }] }).deviates);
     }
     const recurrenceId = addLine(ctx, '_recurrence',
-      `IFCRECURRENCEPATTERN(.WEEKLY.,$,${dayNums ? `(${dayNums})` : '$'},$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
+      `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${dayNums}),$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
     workTimeIds.push(addLine(ctx, '_worktime', `IFCWORKTIME('Standard work week',.PREDICTED.,$,#${recurrenceId},$,$)`));
+  }
+
+  for (const [ruleIndex, rule] of bounded.entries()) {
+    let pattern = '$';
+    if (rule.recurrence) {
+      const ids = (rule.bands ?? []).map((band, bandIndex) =>
+        writePeriod(calendarPeriodClocks(cal, band, `bounded:${ruleIndex}:${bandIndex}`), '_timeperiod'));
+      const weekdays = rule.weekdays?.length ? `(${[...new Set(rule.weekdays)].join(',')})` : '$';
+      const periods = ids.length > 0 ? `(${ids.map(id => `#${id}`).join(',')})` : '$';
+      const id = addLine(ctx, '_recurrence', `IFCRECURRENCEPATTERN(.${rule.recurrence}.,$,${weekdays},$,$,$,$,${periods})`);
+      pattern = `#${id}`;
+    }
+    workTimeIds.push(addLine(ctx, '_worktime',
+      `IFCWORKTIME(${rule.name ? ifcStr(rule.name) : '$'},.PREDICTED.,$,${pattern},${rule.startDate ? ifcStr(rule.startDate) : '$'},${rule.endDate ? ifcStr(rule.endDate) : '$'})`));
   }
 
   const holidayRefs: string[] = [];
@@ -1071,9 +1794,11 @@ function writeCalendar(
 
   const allExceptionRefs = [...holidayRefs, ...workingExceptionRefs];
   const exceptStr = allExceptionRefs.length > 0 ? `(${allExceptionRefs.join(',')})` : '$';
-  const objectType = cal.shift === 'USERDEFINED' ? ifcStr('USERDEFINED') : '$';
-  const calStepId = addLine(ctx, key,
-    `IFCWORKCALENDAR(${ifcStr(objectGuid(ctx, 'cal', cal.id))},#${ownerHistId},${ifcStr(cal.name)},${ifcStr(cal.description)},${objectType},$,(${workTimeIds.map((i) => `#${i}`).join(',')}),${exceptStr},${shiftToPredefinedType(cal.shift)})`);
+  const workingTimesArg = workTimeIds.length > 0 ? `(${workTimeIds.map((id) => `#${id}`).join(',')})` : '$';
+  const calStepId = addLine(ctx, key, `IFCWORKCALENDAR(${writeSlots(IFC_CALENDAR_SLOTS, {
+    calendar: cal, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'cal', cal.id)),
+    workingTimesArg, exceptionTimesArg: exceptStr,
+  })})`);
   return {
     calStepId,
     workingExceptionStepIds,
@@ -1106,7 +1831,8 @@ function writeCalendarGenerationMeta(
     calStepId, workingExceptionStepIds, readerScalarHours, materializedScalarBands, perDayWeek,
     readerHourCalendarHoursPerDay, scalarPeriodReadsAsHour,
   } = written;
-  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour;
+  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour
+    || cal.workDays.length === 0 || !!cal.boundedWorkingTimes?.length;
   const literalTimes = ctx.literalCalendarIds?.has(cal.id) === true;
   const gen = cal.generation;
   const derivedHoursPerDay = cal.workTime
@@ -1144,10 +1870,8 @@ function writeCalendarGenerationMeta(
     props.push(addLine(ctx, `_opscal_to_${cal.id}`,
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Calendar.GeneratedToYear)},$,IFCINTEGER(${gen.generatedToYear}),$)`));
   }
-  if (cal.libraryOrigin) {
-    props.push(addLine(ctx, `_opscal_lo_${cal.id}`,
-      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Calendar.LibraryOrigin)},$,IFCTEXT(${ifcJson(cal.libraryOrigin)}),$)`));
-  }
+  const libraryOrigin = libraryOriginArgs(PROP.Calendar.LibraryOrigin, cal.libraryOrigin);
+  if (libraryOrigin !== null) props.push(addLine(ctx, `_opscal_lo_${cal.id}`, `IFCPROPERTYSINGLEVALUE(${libraryOrigin})`));
   if (needsHoursPerDayOverride) {
     props.push(addLine(ctx, `_opscal_hpd_${cal.id}`,
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Calendar.HoursPerDay)},$,${ifcTypedReal('IFCREAL', cal.hoursPerDay)},$)`));
@@ -1243,9 +1967,36 @@ function writeTask(
   workHoursPerDay: number, customTaskTypeLabel?: string,
   withheld?: readonly WithheldTaskTimeField[],
 ): PerTaskWriteOptions {
+  const projection = ctx.merge?.reuseTaskRows?.properties.has(task.id) ? undefined
+    : projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
+  const timeKey = `tasktime_${task.id}`;
+  const taskTimeId = projection ? addLine(ctx, timeKey, ifcTaskTimeRow(projection.slots)) : addKeptTaskRow(ctx, timeKey);
+  if (ctx.merge?.reuseTaskRows?.taskIds.has(task.id) && !projection) {
+    addKeptTaskRow(ctx, `task_${task.id}`);
+    return {};
+  }
+  const taskCtx: TaskWriteCtx = {
+    task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
+  };
+  addLine(ctx, `task_${task.id}`,
+    `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
+  return projection?.properties ?? {};
+}
+
+export function ifcTaskTimeRow(slots: TaskTimeWriteCtx): string {
+  return `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, slots)})`;
+}
+
+export function ifcTaskPropertyRow(name: string, value: string): string {
+  return `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value},$)`;
+}
+
+export function projectIfcTaskTime(task: Task, statusDate: string | undefined, workHoursPerDay: number,
+  source?: SourceTaskTime, withheld?: readonly WithheldTaskTimeField[]): {
+  slots: TaskTimeWriteCtx; properties: PerTaskWriteOptions;
+} {
   const t = task.time;
   const isHour = taskDurationUnit(task) === 'hours';
-  const source = ctx.merge?.sourceTaskTimes?.get(task.id);
   const exactDays = isHour ? undefined : source?.exactDays;
   const sourceFloat = source?.exactFloat;
   const sourceDays = exactDays?.has('ScheduleDuration') === true;
@@ -1296,19 +2047,11 @@ function writeTask(
     ...(sourceFloat?.size ? { exactFloat: sourceFloat } : {}),
     ...(withheld && withheld.length > 0 ? { withheld: new Set(withheld) } : {}),
   };
-  const taskTimeId = addLine(ctx, `tasktime_${task.id}`,
-    `IFCTASKTIME(${IFC_TASKTIME_SLOTS.map(s => s.write(ttCtx)).join(',')})`);
-
-  const taskCtx: TaskWriteCtx = {
-    task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
-  };
-  addLine(ctx, `task_${task.id}`,
-    `IFCTASK(${IFC_TASK_SLOTS.map(s => s.write(taskCtx)).join(',')})`);
-  return {
+  return { slots: ttCtx, properties: {
     ...(Object.keys(dayMeasureDurations).length > 0 ? { dayMeasureDurations } : {}),
     ...(Object.keys(exactFloat).length > 0 ? { exactFloat } : {}),
     ...(Object.keys(exactMinutes).length > 0 ? { exactMinutes } : {}),
-  };
+  } };
 }
 
 function writeWBSNesting(ctx: WriteContext, tasks: Task[], ownerHistId: number): void {
@@ -1319,10 +2062,13 @@ function writeWBSNesting(ctx: WriteContext, tasks: Task[], ownerHistId: number):
       .filter((r): r is string => r !== null)
       .join(',');
     if (childRefs) {
-      addLine(ctx, `nest_${task.id}`,
-        `IFCRELNESTS(${ifcStr(guidOf(ctx, 'nest_' + task.id))},#${ownerHistId},${ifcStr('WBS ' + task.name)},$,${ref(ctx, `task_${task.id}`)},( ${childRefs}))`);
+      addLine(ctx, `nest_${task.id}`, ifcTaskNestRow(guidOf(ctx, 'nest_' + task.id), ownerHistId, task.name, ref(ctx, `task_${task.id}`), childRefs));
     }
   }
+}
+
+export function ifcTaskNestRow(guid: string, owner: number, name: string, taskRef: string, childRefs: string): string {
+  return `IFCRELNESTS(${ifcStr(guid)},#${owner},${ifcStr('WBS ' + name)},$,${taskRef},( ${childRefs}))`;
 }
 
 function ifcLagValue(seq: Sequence, minutesPerDay: number, sourceDays = false): { value: string; record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord } {
@@ -1342,7 +2088,7 @@ function ifcLagValue(seq: Sequence, minutesPerDay: number, sourceDays = false): 
   return { value: d < 0 ? `IFCDURATION('-P${ifcDayNumber(-d)}D')` : `IFCDURATION('P${ifcDayNumber(d)}D')` };
 }
 
-function lagMinutesPerDay(
+export function ifcLagMinutesPerDay(
   seq: Sequence,
   lagCalendar: NonNullable<Project['schedulingOptions']>['lagCalendar'],
   projectCalendar: WorkCalendar,
@@ -1355,26 +2101,31 @@ function lagMinutesPerDay(
   return effHoursPerDay(cal) * 60;
 }
 
-function writeSequence(ctx: WriteContext, seq: Sequence, ownerHistId: number, minutesPerDay: number):
-  { record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord } {
-  let lagRef = '$';
-  let record: DayMeasureRecord | undefined;
-  let exactMinutes: ExactMinutesRecord | undefined;
+export function projectIfcSequenceLag(seq: Sequence, minutesPerDay: number, sourceDays: boolean): {
+  body: string; record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord;
+} | undefined {
   const hasPercent = typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent);
   const hasMinutes = typeof seq.lagMinutes === 'number' && Number.isFinite(seq.lagMinutes) && seq.lagMinutes !== 0;
-  if (seq.lagDays !== 0 || hasPercent || hasMinutes) {
-    const durationType = seq.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : 'WORKTIME';
-    const lag = ifcLagValue(seq, minutesPerDay, ctx.merge?.sourceDayLagIds?.has(seq.id) === true);
-    record = lag.record;
-    exactMinutes = lag.exactMinutes;
-    const lagId = addLine(ctx, `lag_${seq.id}`,
-      `IFCLAGTIME('Lag',.PREDICTED.,$,${lag.value},.${durationType}.)`);
-    lagRef = `#${lagId}`;
-  }
+  if (seq.lagDays === 0 && !hasPercent && !hasMinutes) return undefined;
+  const durationType = seq.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : 'WORKTIME';
+  const { value, record, exactMinutes } = ifcLagValue(seq, minutesPerDay, sourceDays);
+  return { body: `IFCLAGTIME(${writeSlots(IFC_LAG_TIME_SLOTS, { lagValueArg: value, durationType })})`,
+    ...(record ? { record } : {}), ...(exactMinutes ? { exactMinutes } : {}) };
+}
 
-  addLine(ctx, `seq_${seq.id}`,
-    `IFCRELSEQUENCE(${ifcStr(objectGuid(ctx, 'seq', seq.id))},#${ownerHistId},$,$,${ref(ctx, `task_${seq.predecessorId}`)},${ref(ctx, `task_${seq.successorId}`)},${lagRef},.${seq.type}.,$)`);
-  return { ...(record ? { record } : {}), ...(exactMinutes ? { exactMinutes } : {}) };
+export function ifcSequenceRow(seq: Sequence, guid: string, ownerHistId: number, predecessor: string, successor: string, lagRef: string): string {
+  return `IFCRELSEQUENCE(${writeSlots(IFC_SEQUENCE_SLOTS, { guidArg: ifcStr(guid), ownerHistId,
+    relatingProcessArg: predecessor, relatedProcessArg: successor, timeLagArg: lagRef, sequenceType: seq.type,
+  })})`;
+}
+
+function writeSequence(ctx: WriteContext, seq: Sequence, ownerHistId: number, minutesPerDay: number):
+  { record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord } {
+  const lag = projectIfcSequenceLag(seq, minutesPerDay, ctx.merge?.sourceDayLagIds?.has(seq.id) === true);
+  const lagRef = lag ? `#${addLine(ctx, `lag_${seq.id}`, lag.body)}` : '$';
+  addLine(ctx, `seq_${seq.id}`, ifcSequenceRow(seq, objectGuid(ctx, 'seq', seq.id), ownerHistId,
+    ref(ctx, `task_${seq.predecessorId}`), ref(ctx, `task_${seq.successorId}`), lagRef));
+  return lag ?? {};
 }
 
 function writeSequenceMeta(
@@ -1388,32 +2139,40 @@ function writeSequenceMeta(
   const boundarySequenceGuids = sequences
     .filter(sequence => sequence.p6StartAtPredecessorFinishBoundary === true)
     .map(sequence => objectGuid(ctx, 'seq', sequence.id));
+  emitIfcSequenceMetadata(boundarySequenceGuids, dayMeasureLags, exactMinuteLags, ownerHistId, workSchedId,
+    (key, body) => addLine(ctx, key, body), key => guidOf(ctx, key));
+}
+
+export function emitIfcSequenceMetadata(
+  boundarySequenceGuids: readonly string[], dayMeasureLags: readonly (readonly [string, DayMeasureRecord])[],
+  exactMinuteLags: readonly (readonly [string, ExactMinutesRecord])[], ownerHistId: number, workSchedId: number,
+  add: (key: string, body: string) => number, guid: (key: string) => string,
+): void {
   const propIds: number[] = [];
   if (boundarySequenceGuids.length > 0) {
-    propIds.push(addLine(ctx, '_ps_seq_boundary',
+    propIds.push(add('_ps_seq_boundary',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids)},$,IFCTEXT(${ifcJson(boundarySequenceGuids)}),$)`));
   }
   if (dayMeasureLags.length > 0) {
-    propIds.push(addLine(ctx, '_ps_seq_daymeasure',
+    propIds.push(add('_ps_seq_daymeasure',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(DAY_MEASURE_LAGS_PROP)},$,IFCTEXT(${ifcJson(Object.fromEntries(dayMeasureLags))}),$)`));
   }
   if (exactMinuteLags.length > 0) {
-    propIds.push(addLine(ctx, '_ps_seq_exactminutes',
+    propIds.push(add('_ps_seq_exactminutes',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(EXACT_MINUTE_LAGS_PROP)},$,IFCTEXT(${ifcJson(Object.fromEntries(exactMinuteLags))}),$)`));
   }
   if (propIds.length === 0) return;
-  const setId = addLine(ctx, '_pset_sequences',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_sequences'))},#${ownerHistId},${ifcStr(PSET.Sequences)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, '_rel_sequences',
-    `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_sequences'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
+  const setId = add(OWNER_PSET_KEYS.Sequences.pset,
+    `IFCPROPERTYSET(${ifcStr(guid(OWNER_PSET_KEYS.Sequences.guid))},#${ownerHistId},${ifcStr(PSET.Sequences)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
+  add(OWNER_PSET_KEYS.Sequences.rel,
+    `IFCRELDEFINESBYPROPERTIES(${ifcStr(guid('rel_sequences'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
 function writeResource(ctx: WriteContext, res: Resource, ownerHistId: number): void {
   const entityName = RESOURCE_TYPE_TO_IFC[res.type] ?? 'IFCCONSTRUCTIONMATERIALRESOURCE';
-  const entity = res.type === 'COST'
-    ? `${entityName}(${ifcStr(objectGuid(ctx, 'res', res.id))},#${ownerHistId},${ifcStr(res.name)},${ifcStr(res.description)},${ifcStr(COST_RESOURCE_OBJECT_TYPE)},$,$,$,$,$,.USERDEFINED.)`
-    : `${entityName}(${ifcStr(objectGuid(ctx, 'res', res.id))},#${ownerHistId},${ifcStr(res.name)},${ifcStr(res.description)},$,$,$,$,$,$,.NOTDEFINED.)`;
-  addLine(ctx, `res_${res.id}`, entity);
+  addLine(ctx, `res_${res.id}`, `${entityName}(${writeSlots(IFC_RESOURCE_SLOTS, {
+    resource: res, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'res', res.id)),
+  })})`);
 }
 
 function writeResourceMeta(ctx: WriteContext, resources: Resource[], ownerHistId: number): void {
@@ -1453,11 +2212,8 @@ function writeResourceMeta(ctx: WriteContext, resources: Resource[], ownerHistId
         `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Resource.ParentGuid)},$,IFCTEXT(${ifcStr(objectGuid(ctx, 'res', res.parentId))}),$)`);
       props.push(`#${id}`);
     }
-    if (res.libraryOrigin) {
-      const id = addLine(ctx, `_reslo_${res.id}`,
-        `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Resource.LibraryOrigin)},$,IFCTEXT(${ifcJson(res.libraryOrigin)}),$)`);
-      props.push(`#${id}`);
-    }
+    const libraryOrigin = libraryOriginArgs(PROP.Resource.LibraryOrigin, res.libraryOrigin);
+    if (libraryOrigin !== null) props.push(`#${addLine(ctx, `_reslo_${res.id}`, `IFCPROPERTYSINGLEVALUE(${libraryOrigin})`)}`);
     if (props.length === 0) continue;
     const setId = addLine(ctx, `_pset_res_${res.id}`,
       `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_res_' + res.id))},#${ownerHistId},${ifcStr(PSET.Resource)},$,(${props.join(',')}))`);
@@ -1503,16 +2259,25 @@ function writeAssignmentMeta(
 ): void {
   const byTask = writtenAssignmentsByTask(ctx, assignments);
   for (const task of tasks) {
-    const list = byTask.get(task.id);
-    if (!list) continue;
+    const list = byTask.get(task.id) ?? [];
+    const unused = ctx.merge?.unusedAssignmentKeys?.get(task.id) ?? [];
+    if (list.length === 0 && unused.length === 0) continue;
     const props = list.map((a, index) => {
       const resGuid = objectGuid(ctx, 'res', a.resourceId);
-      const propName = `${resGuid}#${index}`;
+      const propName = assignmentKeyName(resGuid, index);
       const val = `${a.unitsPerDay}|${a.curve ?? 'UNIFORM'}`;
       const propId = addLine(ctx, `_asgn_${task.id}_${a.id}`,
         `IFCPROPERTYSINGLEVALUE(${ifcStr(propName)},$,IFCTEXT(${ifcStr(val)}),$)`);
       return `#${propId}`;
     });
+    if (unused.length > 0) {
+      const ownNames = list.map((a, index) => assignmentKeyName(objectGuid(ctx, 'res', a.resourceId), index));
+      const unusedNames = unusedAssignmentKeyNames(ownNames, unused.map(key => key.name),
+        ctx.merge?.foreignAssignmentKeyNames?.get(task.id) ?? []);
+      unused.forEach((key, k) => {
+        props.push(`#${addLine(ctx, `_asgn_unused_${task.id}_${k}`, `IFCPROPERTYSINGLEVALUE(${ifcStr(unusedNames[k])},$,${key.value},$)`)}`);
+      });
+    }
     const setId = addLine(ctx, `_pset_asgn_${task.id}`,
       `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_asgn_' + task.id))},#${ownerHistId},${ifcStr(PSET.Assignments)},$,(${props.join(',')}))`);
     addLine(ctx, `_rel_asgn_${task.id}`,
@@ -1540,7 +2305,7 @@ function writeTimephasedMeta(
         && a.plannedWorkMinutes === undefined && a.actualWorkMinutes === undefined && a.remainingWorkMinutes === undefined
         && a.plannedUnitsPerDay === undefined && a.costAmount === undefined) return;
       const resGuid = objectGuid(ctx, 'res', a.resourceId);
-      const propName = `${resGuid}#${index}`;
+      const propName = assignmentKeyName(resGuid, index);
       windows[propName] = {
         ...(a.workWindowStart !== undefined ? { workWindowStart: a.workWindowStart } : {}),
         ...(a.workWindowFinish !== undefined ? { workWindowFinish: a.workWindowFinish } : {}),

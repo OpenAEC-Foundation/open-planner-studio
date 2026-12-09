@@ -1,12 +1,8 @@
 import { forwardRef, type CSSProperties } from 'react';
 import type { TableReportSpec, ReportSection } from './tableReportSpec';
 import { CurveChartView } from './CurveChartView';
+import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 
-/**
- * DOM-weergave van een gesectioneerd tabelrapport. Tekent exact wat `makeSectionedRenderReport`
- * in de PDF zet — zelfde kolomspec, zelfde kleuren, zelfde lege-staat-teksten — in de huisstijl
- * van het mijlpalen-/variance-rapport (`text-small leading-4`-tabel met thema-randen).
- */
 function SectionTable({ s }: { s: ReportSection }) {
   return (
     <table className="w-full text-small leading-4" style={{ borderCollapse: 'collapse' }} data-ops-report-section={s.key}>
@@ -37,6 +33,7 @@ function SectionTable({ s }: { s: ReportSection }) {
               const color = c.color?.(row);
               const bold = c.bold?.(row) ?? false;
               const indent = c.indent?.(row) ?? 0;
+              const marker = c.marker?.(row);
               return (
                 <td
                   key={c.key}
@@ -44,6 +41,7 @@ function SectionTable({ s }: { s: ReportSection }) {
                   style={{ color, fontWeight: bold ? 600 : undefined, whiteSpace: 'nowrap', paddingLeft: indent > 0 ? `${8 + indent}px` : undefined }}
                 >
                   {c.text(row)}
+                  {marker && <DateMarkerTag label={marker} />}
                 </td>
               );
             })}
@@ -54,11 +52,6 @@ function SectionTable({ s }: { s: ReportSection }) {
   );
 }
 
-/**
- * De rapportletter (issue #770) op een DOM-rapport: de letter zelf én de twee UI-fontvariabelen,
- * zodat ook koppen met `font-family: var(--font-heading)` (`.ui-card-header`) hem tonen. Zo laat de
- * schermweergave van mijlpalen, afwijkingen en de tabelrapporten dezelfde letter zien als de PDF.
- */
 export function reportFontStyle(fontStack: string): CSSProperties {
   return { fontFamily: fontStack, '--font-body': fontStack, '--font-heading': fontStack } as CSSProperties;
 }
@@ -112,6 +105,9 @@ export const TableReportView = forwardRef<HTMLDivElement, { spec: TableReportSpe
           </div>
         </div>
       ))}
+      {spec.footnote && (
+        <div className="text-small leading-4" style={{ color: 'var(--theme-text-muted)' }} data-ops-report-footnote>{spec.footnote}</div>
+      )}
     </div>
   );
 });
