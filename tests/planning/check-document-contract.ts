@@ -38,6 +38,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope, latestAppliedDocumentDataDelta } from '@/state/sessionHistory';
 import type { Baseline } from '@/types/baseline';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -159,6 +160,13 @@ const taskB = {
   id: 'tb', name: 'B', parentId: null, childIds: [], resourceIds: ['ra'], isMilestone: false,
   time: createDefaultTaskTime('2030-01-02', 1),
 } as unknown as Task;
+const carriedStructure = {
+  owners: ['2OPSPROJECT000000000001'], pset: 'OPS_StructureMeta', name: 'structure',
+  args: ["'structure'", '$', "IFCTEXT('{\"activityCodeTypes\":[{\"name\":\"C:\\\\Site\\\\\"}],\"customFieldDefs\":[]}')", '$'],
+  followedBy: [], regenerated: [null],
+};
+const unreadableA = [{ label: 'OPS_StructureMeta.structure', ids: ['#40'], values: [carriedStructure] }];
+const unreadableB = [{ label: 'OPS_StructureMeta.structure', ids: ['#40'], values: [{ ...carriedStructure, superseded: true }] }];
 const valuesA: Record<string, unknown> = {
   project: projA,
   calendar: calX,
@@ -171,6 +179,7 @@ const valuesA: Record<string, unknown> = {
   customFieldDefs: [{ id: 'cfa', name: 'CFA', type: 'text', values: {} }],
   customTaskTypes: [{ id: 'tta', name: 'Engineering' }],
   ifcGlobalIds: null,
+  ifcxReferences: null,
   cpmResult: { marker: 'A' },
   resourceLoadResult: null,
   scheduleStale: false,
@@ -180,6 +189,7 @@ const valuesA: Record<string, unknown> = {
   recordedDates: { times: { a: { start: '2026-01-01', finish: '2026-01-05' } }, shifted: 1, total: 1 },
   datesAsRecorded: true,
   minuteModelPending: true,
+  ifcUnreadableJson: unreadableA,
 };
 const valuesB: Record<string, unknown> = {
   project: projB,
@@ -193,6 +203,7 @@ const valuesB: Record<string, unknown> = {
   customFieldDefs: [],
   customTaskTypes: [{ id: 'ttb', name: 'Werkvoorbereiding' }],
   ifcGlobalIds: { 'task:ta': '1BBBBBBBBBBBBBBBBBBBBB' },
+  ifcxReferences: { modelSource: { fileName: 'gevel.ifcx', sha256: 'a'.repeat(64) } },
   cpmResult: { marker: 'B' },
   resourceLoadResult: { marker: 'B' },
   scheduleStale: true,
@@ -202,6 +213,7 @@ const valuesB: Record<string, unknown> = {
   recordedDates: null,
   datesAsRecorded: false,
   minuteModelPending: false,
+  ifcUnreadableJson: unreadableB,
 };
 const setSnapshotFields = (vals: Record<string, unknown>) => {
   useAppStore.setState((s) => {
@@ -266,7 +278,7 @@ const mkInput = (id: string, name: string): RecoveryDocInput => ({
   resourceCalendars: recCalendars,              // pre-2.8a-naam — moet als `calendars` landen
   activityCodeTypes: [{ id: `act-${id}`, name: 'Herstel-code', values: [] }],
   customFieldDefs: [],
-  customTaskTypes: [{ id: `type-${id}`, name: `Type ${name}` }],
+  customTaskTypes: [{ id: `type-${id}`, name: `Type ${name}`, color: '#0D9488' }],
   baselines: [{ id: `bl-${id}`, name: 'Herstel-BL', createdAt: '2031-01-01', tasks: [] } as never],
   activeBaselineId: `bl-${id}`,
   filePath: `/tmp/${id}.ifc`,
@@ -283,7 +295,7 @@ eq('d recovery: project overgenomen', S().project.name, 'DocB');
 eq('d recovery: tasks overgenomen', S().tasks.map(t => t.id), ['task-rec-b']);
 eq('d recovery: resourceCalendars → calendars (alias)', S().calendars.map(c => c.id), ['cal-rec']);
 eq('d recovery: activityCodeTypes overgenomen', S().activityCodeTypes.map(a => a.id), ['act-rec-b']);
-eq('d recovery: customTaskTypes overgenomen', S().customTaskTypes, [{ id: 'type-rec-b', name: 'Type DocB' }]);
+eq('d recovery: customTaskTypes overgenomen', S().customTaskTypes, [{ id: 'type-rec-b', name: 'Type DocB', color: '#0D9488' }]);
 eq('d recovery: activeBaselineId overgenomen', S().activeBaselineId, 'bl-rec-b');
 eq('d recovery: filePath overgenomen', S().filePath, '/tmp/rec-b.ifc');
 truthy('d recovery: isDirty', S().isDirty === true);
@@ -304,7 +316,7 @@ S().switchDocument('rec-a');
 eq('d recovery: switch naar rec-a laadt zijn project', S().project.name, 'DocA');
 eq('d recovery: rec-a tasks correct', S().tasks.map(t => t.id), ['task-rec-a']);
 eq('d recovery: rec-a calendars (alias)', S().calendars.map(c => c.id), ['cal-rec']);
-eq('d recovery: rec-a customTaskTypes uit registry', S().customTaskTypes, [{ id: 'type-rec-a', name: 'Type DocA' }]);
+eq('d recovery: rec-a customTaskTypes uit registry', S().customTaskTypes, [{ id: 'type-rec-a', name: 'Type DocA', color: '#0D9488' }]);
 eq('d recovery: rec-a filePath', S().filePath, '/tmp/rec-a.ifc');
 
 // Direct payloadFromInput-eenheidscheck: alias + verse defaults.
@@ -1062,7 +1074,7 @@ eq('i mutatie na undo wist de redo-stack', S().historyEvents.filter(event => eve
   S().addTask({ name: 'Taak met bron' });
   const source = {
     bytes: new Uint8Array([73, 83, 79]), sha256: 'sha', schemaName: 'IFC4', chunkStarts: new Uint32Array([0, 3]),
-    chunkIds: new Int32Array([-1]), classes: new Uint8Array([0]), stepIds: {}, foreignMembers: [], foreign: true,
+    chunkIds: new Int32Array([-1]), classes: new Uint8Array([0]), stepIds: {}, foreignMembers: [], elementLinks: new Map(), foreign: true,
     foreignObjectCount: 1, buildingModel: true, lineEnding: '\n' as const,
   };
   useAppStore.setState((s) => { s.ifcSource = source; });
@@ -1091,6 +1103,7 @@ eq('i mutatie na undo wist de redo-stack', S().historyEvents.filter(event => eve
 // ── Uitslag ──────────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  document-contract-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  document-contract-check: ${diffs.length} afwijking(en) van ${checks}`);

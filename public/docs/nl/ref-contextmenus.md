@@ -33,9 +33,13 @@ De items staan in deze volgorde. Een lijn tussen groepen is een scheidingslijn i
 
 **Relatie toevoegen** — doet hetzelfde als *Relatie leggen vanaf hier*: zet de relatiemodus aan met deze taak geselecteerd. In de takenlijst is het item uitgeschakeld als de Gantt niet in beeld is, met de tooltip *Alleen beschikbaar als de Gantt in beeld is*.
 
+**Voorgangers toewijzen…** en **Opvolgers toewijzen…** — selecteren deze taak en openen in het paneel *Eigenschappen* het blok *Afhankelijkheden* met een zoekveld, de richting al gekozen. Je kiest er de andere taken, het type en de lag. Werkt ook zonder Gantt in beeld. Zie [Relaties leggen](docs://howto-relaties-leggen).
+
 **Inspringen** en **Uitspringen** — maakt de taken van het bereik een niveau dieper of een niveau hoger in de WBS. Deze twee staan er alleen in de pure boomweergave. Zie [Structuur aanpassen](docs://howto-structuur-aanpassen).
 
 **Mijlpaal aan/uit** — zet de taak om naar een mijlpaal, of terug. De nieuwe stand volgt uit de taak waarop je klikte en geldt voor het hele bereik: is die een taak, dan worden alle taken van het bereik mijlpaal. Een samenvattingstaak en een taak met toewijzingen worden geen mijlpaal; de rest van het bereik wel, en je krijgt een melding per reden.
+
+**Planningswijze ▸** — een submenu met *Handmatig plannen* en *Automatisch plannen*, voor het hele bereik. De huidige stand van de taak waarop je klikte heeft een vinkje. Een handmatig geplande taak houdt haar huidige start en einde; een samenvattingstaak en een hammock worden niet handmatig, de rest van het bereik wel, en je krijgt een melding per reden. Eén *Ongedaan*-stap. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
 
 **Kalender toewijzen ▸** — een submenu met *Projectkalender* (de taak krijgt dan geen eigen kalender) en daaronder de beschikbare kalenders. De huidige keuze heeft een vinkje. Een taak die al op die kalender staat, telt niet mee en maakt geen extra *Ongedaan*-stap. Zie [Een kalender maken en toewijzen](docs://howto-kalender-maken-en-toewijzen).
 

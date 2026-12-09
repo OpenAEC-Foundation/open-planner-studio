@@ -40,6 +40,11 @@
     "milestoneTitle": "新建里程碑",
     "relationTitle": "添加依赖",
     "schedule": "进度",
+    "scheduleMode": "计划模式",
+    "manualSchedule": "手动",
+    "autoSchedule": "自动",
+    "manualScheduleTitle": "手动排程所选任务：它们保留当前的开始和完成日期。",
+    "autoScheduleTitle": "重新自动排程所选任务：关系、约束和日历决定它们的日期。",
     "calculate": "计算",
     "calculateTitle": "运行 CPM (F5)",
     "zoom": "缩放",
@@ -198,9 +203,14 @@
     "splitTaskOnHint": "开启拆分模式，然后在中断开始处点击甘特条",
     "splitTaskOffHint": "关闭拆分模式",
     "ganttOnlyHint": "仅在显示甘特图时可用",
+    "taskListOnlyHint": "仅在任务表可见时可用",
     "relationLinkSelected": "链接所选任务",
-    "relationLinkSelectedHint": "第一个所选任务作为前置任务，第二个作为后续任务（完成-开始 (FS)，延迟 0）",
-    "relationSelectExactlyTwo": "请恰好选择两个任务",
+    "relationLinkSelectedHint": "按列表顺序链接任务：每个任务都会成为下一个任务的前置任务（FS，延隔 0）",
+    "relationSelectAtLeastTwo": "至少选择两个任务",
+    "relationSelectionHidden": "并非所有所选任务都可见（筛选或折叠的阶段）",
+    "relationChainOrderUnclear": "所选任务的顺序不固定：一个任务同时位于另一任务之前和之后（分组），或两个里程碑共用一个折叠的系列",
+    "relationAssignPredecessorsHint": "从可搜索列表中为此任务选择前置任务，并设置类型和延隔",
+    "relationAssignSuccessorsHint": "从可搜索列表中为此任务选择后续任务，并设置类型和延隔",
     "relationAddExternal": "添加外部关系…",
     "relationAddExternalHint": "为所选任务添加外部前置任务或后续任务",
     "relationSelectOne": "请恰好选择一个任务",
@@ -319,6 +329,8 @@
     "scale": "刻度：",
     "zoom": "缩放：{{level}}像素/天",
     "unsaved": "未保存",
+    "saving": "正在保存…",
+    "saved": "已保存 {{time}}",
     "scheduleStale": "已过期 — 请重新计算（F5）"
   },
   "backstage": {
@@ -487,5 +499,12 @@
     "cut": "剪切",
     "fullscreen": "切换全屏",
     "bringAllToFront": "全部前置"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "文件类型",
+      "fileTypeHint": "如需使用其他文件类型，请在桌面应用中选择 文件 → 另存为。",
+      "schemaForIfcx": "IFCX 没有 IFC 模式。若你之后将计划另存为 IFC，则此模式适用。"
+    }
   }
 }

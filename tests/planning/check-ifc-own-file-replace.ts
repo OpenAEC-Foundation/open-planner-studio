@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { documentContentOf } from '@/state/documentSaveState';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
+  existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -20,20 +20,23 @@ import nlCommon from '@/i18n/locales/nl/common.json';
 import enCommon from '@/i18n/locales/en/common.json';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc, type PlaceAnswer } from './nodeFileIpc';
-import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { openSecondTabOn } from './sameFileTabFixture';
+import { buildExportIFCInput, buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
-import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { projectFileWriteTurns, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import {
-  previousVersionPath, tauriOwnFileReplaceFs, type OwnFileReplaceFs, type ReplaceRemnantsFs,
+  placeUniqueReplaceCopy, previousVersionPath, replaceCopyPath, tauriOwnFileReplaceFs, type OwnFileReplaceFs, type ReplaceRemnantsFs,
 } from '@/services/fileAccess/ownFileReplace';
 import {
-  parseReplaceRecord, replaceRecordId, replaceRecordName, serializeReplaceRecord, settlePendingReplaces, tauriReplaceRecords,
+  parseReplaceRecord, pendingReplaceFor, replaceRecordId, replaceRecordName, serializeReplaceRecord, settlePendingReplaces,
+  tauriReplaceRecords,
   type ReplaceRecord, type ReplaceRecordStore,
 } from '@/services/fileAccess/replaceRecords';
 import { readOpenedTauriPath } from '@/services/fileAccess/tauriBackend';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
 import { userFileTempPath } from '@/services/fileAccess/atomicWrite';
-import { readsAsBytes } from '@/services/formatRegistry';
+import { readsAsBytes, type ExportFormat } from '@/services/formatRegistry';
+import type { ExportResult } from '@/state/slices/fileSlice';
 import { readBytesFromRef } from '@/services/fileAccess';
 import {
   ownPathReplaceNotices, remnantNotices, replaceOwnPathWithRecovery, type OwnPathReplaceResult,
@@ -51,10 +54,26 @@ import { createCloseDocumentDialogActions } from '@/components/layout/DocumentCh
 import { castDraft } from 'immer';
 import { mergeProblems } from './ifcMergeKern';
 import { InProcessWorker } from './inProcessSaveWorker';
-import { createIfcSaveWorker, mergesInWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
+import { refusedWriteTarget } from '@/state/ifcForeignGuard';
 import type { IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { createExtensionApi } from '@/extensions/extensionApi';
+import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { saveStatusOf } from '@/state/documentSaveState';
+import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
+
+// Een vaste klok: de schrijver zet de tijd in de kop (`FILE_NAME`, `IFCOWNERHISTORY`), en veel proeven vergelijken wat
+// de opslag zelf rekende met `c.prepared` uit `opened()`. Met een echte klok valt daar onder CI-last soms een seconde
+// tussen (PR #1027, run 44462634098). `new Date(...)` met argumenten blijft gewoon werken.
+{
+  const RealDate = Date, FIXED = new RealDate(2026, 10, 17, 14, 32, 5).getTime();
+  globalThis.Date = class extends RealDate {
+    constructor(...a: unknown[]) { if (a.length === 0) super(FIXED); else super(...(a as [number])); }
+    static now(): number { return FIXED; }
+  } as unknown as DateConstructor;
+}
 
 await i18next.init({ lng: 'nl', fallbackLng: 'en', resources: { nl: { common: nlCommon }, en: { common: enCommon } } });
 await loadStore();
@@ -68,6 +87,10 @@ const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex
 const otherProgram = new Uint8Array(bytes); otherProgram[Buffer.from(otherProgram).indexOf("FILE_NAME('") + 11] ^= 1;
 const otherNew = new Uint8Array([...otherProgram, 10]);
 const NOW = new Date(2026, 10, 17, 14, 32);
+/** Een geldige naam van 240 bytes, zoals de lengteproef in `check-user-file-write.ts` (R1). */
+const LONG_NAME = `${'a'.repeat(236)}.ifc`;
+/** De hulpnaam van de vorige versie in stap 3 (fixronde 3 van #1071): kort en los van de doelnaam. */
+const previousName = (id: string) => `save-${id}.ops-vorige-${id}`;
 const OTHER_COPY = 'model (versie van ander programma 2026-11-17 14.32).ifc';
 const UNSAVED_COPY = 'model (niet opgeslagen planning 2026-11-17 14.32).ifc';
 
@@ -80,15 +103,16 @@ async function check(name: string, action: () => Promise<void>) {
 const ipc = installNodeFileIpc({ appDataDir: appData });
 
 /** Een geopend bestand met een gebouwmodel op een eigen pad, één bewerking, en de herstelronde van `useAutoSave`. */
-async function opened(content: Uint8Array = bytes, ifcSaveCompute?: IfcOutputCompute) {
+async function opened(content: Uint8Array = bytes, ifcSaveCompute?: IfcOutputCompute, name = 'model.ifc') {
   const dir = join(work, `geval-${++cases}`);
   mkdirSync(dir);
-  const path = join(dir, 'model.ifc');
+  const path = join(dir, name);
   writeFileSync(path, content);
   const { createAppStoreContext } = await loadStore();
   const context = createAppStoreContext(ifcSaveCompute ? { ifcSaveCompute } : {}), { store } = context;
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-  await store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: content, ref: { kind: 'path', path } });
+  await store.getState().openOpenedFile({ name, content: '', bytes: content, ref: { kind: 'path', path } });
+  await settledAfterOpen(store);
   assert(store.getState().ifcSource?.foreign, 'geopend met een vreemd deel');
   assert.equal(store.getState().filePath, path);
   const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
@@ -116,14 +140,14 @@ async function replace(
   c: Case, fs?: OwnFileReplaceFs, records?: ReplaceRecordStore, target?: OtherTarget,
 ): Promise<{ result: OwnPathReplaceResult; committed: boolean }> {
   let committed = false;
-  const destination = target && { filePath: target.path, fileHandle: null, siteFileId: null, siteFileVersion: null };
+  const destination = target && { filePath: target.path, fileHandle: null, siteFileId: null, siteFileVersion: null, fileFormat: 'ifc' as const };
   const result = await runProjectFileWrite(() => replaceOwnPathWithRecovery({
     documentId: c.id, path: target?.path ?? c.path, prepared: c.prepared,
     source: target ? { bytes: target.content, sha256: hash(target.content) }
       : { bytes: c.state.ifcSource!.bytes, sha256: c.state.ifcSource!.sha256 },
     commit: () => { committed = c.store.getState().commitSavedDocument(documentContentOf(c.state, c.id)!, c.state, destination, c.prepared); },
     // De doelbewaking na de eerste herstelronde is van de route (`replaceOwnPath`); de proeven onderaan dekken haar.
-    stopBeforeWrite: async () => false,
+    stopBeforeWrite: async () => false, refuseBeforePlace: () => false,
     now: NOW, ...(fs ? { fs } : {}), ...(records ? { records } : {}),
   }), () => { throw new Error('de schrijfpoort is dicht (afsluitfase); deze proef sluit hem nooit'); });
   return { result, committed };
@@ -170,7 +194,8 @@ async function aroundPlace(n: number, when: 'before' | 'after', act: () => void)
 }
 const reject = (code: string, extra: Record<string, string> = {}): { reject: Record<string, string> } => ({ reject: { code, ...extra } });
 const tidy = async (c: Case) => {
-  ipc.faults.place = null; ipc.faults.writeErrorAfter = null; ipc.faults.forbidden = null; ipc.faults.beforeOpen = null;
+  ipc.faults.place = null; ipc.faults.writeErrorAfter = null; ipc.faults.forbidden = null; ipc.faults.forbiddenMeta = false;
+  ipc.faults.beforeOpen = null;
   c.unregister(); await clearRecovery();
   for (const name of readdirSync(appData)) if (replaceRecordId(name) !== null) rmSync(join(appData, name));
 };
@@ -178,7 +203,7 @@ const noticeKeys = (result: OwnPathReplaceResult, path: string) => ownPathReplac
 const tempOf = (c: Case, id: string) => userFileTempPath(c.path, id);
 const helperId = (c: Case) => {
   const name = files(c).find(n => /^save-[0-9a-z]+\.ops-save\.tmp$/.test(n)) ?? files(c).find(n => n.includes('.ops-vorige-'))!;
-  return name.startsWith('save-') ? name.slice(5, -'.ops-save.tmp'.length) : name.slice(name.indexOf('.ops-vorige-') + 12);
+  return name.endsWith('.ops-save.tmp') ? name.slice(5, -'.ops-save.tmp'.length) : name.slice(name.lastIndexOf('.ops-vorige-') + 12);
 };
 /** Een volgende ronde zoals bij de start: de records van schijf afhandelen, met de meldingen. */
 const nextRound = async (fs?: ReplaceRemnantsFs) => remnantNotices(await settlePendingReplaces({ now: NOW, ...(fs ? { fs } : {}) }));
@@ -436,7 +461,7 @@ await check('stap 4 target-exists: alle drie blijven staan, en het record ook, o
     assert.equal(result.code, 'target-taken'); assert.equal(committed, false);
     const id = helperId(c);
     assert.deepEqual(disk(c), {
-      'model.ifc': hash(otherNew), [`model.ifc.ops-vorige-${id}`]: hash(bytes), [`save-${id}.ops-save.tmp`]: c.prepared.sha256,
+      'model.ifc': hash(otherNew), [previousName(id)]: hash(bytes), [`save-${id}.ops-save.tmp`]: c.prepared.sha256,
     }, 'de versie van de ander, de vorige versie en de eigen uitvoer staan er alle drie');
     assert.equal(oneRecord(c).id, id, 'het record noemt de twee hulpbestanden nog');
     const [notice] = ownPathReplaceNotices(result, c.path);
@@ -446,7 +471,7 @@ await check('stap 4 target-exists: alle drie blijven staan, en het record ook, o
     // planning wordt een kopie onder een leesbare naam.
     const notices = await nextRound();
     assert.deepEqual(disk(c), {
-      'model.ifc': hash(otherNew), [`model.ifc.ops-vorige-${id}`]: hash(bytes), [UNSAVED_COPY]: c.prepared.sha256,
+      'model.ifc': hash(otherNew), [previousName(id)]: hash(bytes), [UNSAVED_COPY]: c.prepared.sha256,
     });
     assert.deepEqual(notices.map(n => [n.messageKey, n.params]), [
       ['notifications.ifcForeignReplaceLeftOver', { file: c.path, path: previousVersionPath(c.path, id) }],
@@ -463,7 +488,7 @@ await check('stap 4 source-changed: onbekende stand, niets teruggezet of opgerui
     const { result } = await replace(c);
     assert.deepEqual(result, { code: 'unknown' });
     const id = helperId(c);
-    assert.deepEqual(disk(c), { [`model.ifc.ops-vorige-${id}`]: hash(bytes), [`save-${id}.ops-save.tmp`]: c.prepared.sha256 });
+    assert.deepEqual(disk(c), { [previousName(id)]: hash(bytes), [`save-${id}.ops-save.tmp`]: c.prepared.sha256 });
     assert.equal(oneRecord(c).id, id);
   } finally { await tidy(c); }
 });
@@ -490,7 +515,7 @@ await check('stap 4 faalt en terugzetten ook: het record blijft, en de volgende 
     const { result } = await replace(c);
     assert.equal(result.code, 'previous-stranded');
     const id = helperId(c);
-    assert.deepEqual(disk(c), { [`model.ifc.ops-vorige-${id}`]: hash(bytes) });
+    assert.deepEqual(disk(c), { [previousName(id)]: hash(bytes) });
     const [notice] = ownPathReplaceNotices(result, c.path);
     assert.equal(notice.messageKey, 'notifications.ifcForeignReplacePreviousStranded');
     assert.deepEqual(notice.params, { previous: previousVersionPath(c.path, id) });
@@ -503,6 +528,96 @@ await check('stap 4 faalt en terugzetten ook: het record blijft, en de volgende 
     const loaded = await loadRecovery();
     const restored = await readRecoveryDocument(loaded.docs.find(d => d.id === c.id)!, loaded.archives, true);
     assert.equal(restored.ifcSource?.sha256, hash(bytes), 'herstel vindt de bron weer');
+  } finally { await tidy(c); }
+});
+
+
+await check('1816: andere programmaversie krijgt een vrije naam zonder bestaande kopieën te raken', async () => {
+  const c = await opened();
+  try {
+    const second = 'model (versie van ander programma 2026-11-17 14.32 2).ifc';
+    const third = 'model (versie van ander programma 2026-11-17 14.32 3).ifc';
+    writeFileSync(join(c.dir, OTHER_COPY), bytes);
+    writeFileSync(join(c.dir, second), otherNew);
+    const { result } = await replace(c, await aroundPlace(1, 'before', () => writeFileSync(c.path, otherProgram)));
+    assert.deepEqual(result, { code: 'replaced', otherVersion: join(c.dir, third), leftOver: null });
+    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [OTHER_COPY]: hash(bytes), [second]: hash(otherNew), [third]: hash(otherProgram) });
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+
+await check('1816: alleen botsing herhalen, andere uitkomsten stoppen en aantal pogingen is begrensd', async () => {
+  let attempts = 0;
+  const collision = { place: async () => { attempts++; return { code: 'target-exists' as const }; } };
+  assert.equal(await placeUniqueReplaceCopy(collision, '/map/save-a.ops-save.tmp', '/map/model.ifc', 'kopie'), null);
+  assert.equal(attempts, 100);
+  attempts = 0;
+  const syncWarning = { place: async () => {
+    attempts++;
+    return attempts === 1 ? { code: 'target-exists' as const }
+      : { code: 'dir-not-synced' as const, message: 'test' };
+  } };
+  assert.equal(await placeUniqueReplaceCopy(syncWarning, '/map/save-a.ops-save.tmp', '/map/model.ifc', 'kopie'),
+    '/map/model (kopie 2).ifc');
+  assert.equal(attempts, 2, 'een geplaatste kopie niet opnieuw verplaatsen');
+  attempts = 0;
+  const uncertainAfterCollision = { place: async () => {
+    attempts++;
+    return attempts === 1 ? { code: 'target-exists' as const } : { code: 'source-changed' as const };
+  } };
+  assert.equal(await placeUniqueReplaceCopy(uncertainAfterCollision, '/map/save-a.ops-save.tmp', '/map/model.ifc', 'kopie'), null);
+  assert.equal(attempts, 2, 'onzekere toestand na botsing niet opnieuw proberen');
+  for (const code of ['source-changed', 'io', 'refused', 'unsupported'] as const) {
+    attempts = 0;
+    const fs = { place: async () => {
+      attempts++;
+      if (code === 'io' || code === 'unsupported') return { code, message: 'test' };
+      if (code === 'refused') return { code, reason: 'scope' as const };
+      return { code };
+    } };
+    assert.equal(await placeUniqueReplaceCopy(fs, '/map/save-a.ops-save.tmp', '/map/model.ifc', 'kopie'), null);
+    assert.equal(attempts, 1, code);
+  }
+});
+
+await check('1832: een aangetroffen link onder de vorige naam blijft staan zonder hem te lezen', async () => {
+  const c = await opened();
+  try {
+    let previous = '', readPrevious = false;
+    const base = await aroundPlace(2, 'after', () => {
+      previous = previousVersionPath(c.path, helperId(c));
+      unlinkSync(previous);
+      symlinkSync(c.path, previous);
+    });
+    const fs: OwnFileReplaceFs = { ...base, content: async (path, expected) => {
+      if (path === previous) readPrevious = true;
+      return base.content(path, expected);
+    } };
+    const { result } = await replace(c, fs);
+    assert.deepEqual(result, { code: 'replaced', otherVersion: null, leftOver: previous });
+    assert.equal(readPrevious, false);
+    assert.equal(lstatSync(previous).isSymbolicLink(), true);
+    assert.equal(hash(new Uint8Array(readFileSync(c.path))), c.prepared.sha256);
+    assert.equal(recordsOnDisk().length, 1);
+  } finally { await tidy(c); }
+});
+
+await check('1832: fout bij lstat laat de vorige naam ongemoeid', async () => {
+  const c = await opened(), base = await tauriOwnFileReplaceFs();
+  try {
+    let denied = '', readPrevious = false;
+    const fs: OwnFileReplaceFs = { ...base, lstat: async path => {
+      if (path.includes('.ops-vorige-')) { denied = path; throw new Error('geen toegang'); }
+      return base.lstat(path);
+    }, content: async (path, expected) => {
+      if (path.includes('.ops-vorige-')) readPrevious = true;
+      return base.content(path, expected);
+    } };
+    const { result } = await replace(c, fs);
+    assert.deepEqual(result, { code: 'replaced', otherVersion: null, leftOver: denied });
+    assert.equal(readPrevious, false);
+    assert.equal(hash(new Uint8Array(readFileSync(denied))), hash(bytes));
+    assert.equal(recordsOnDisk().length, 1);
   } finally { await tidy(c); }
 });
 
@@ -582,6 +697,21 @@ function fullVersionOnTarget(c: Case, restored: Awaited<ReturnType<typeof recove
   assert.equal(restored.filePath, c.path, 'en geeft het doel terug');
 }
 const sourceNow = (c: Case) => c.state.ifcSource!.sha256;
+
+await check('1816: niet opgeslagen planning krijgt bij botsing een vrije naam', async () => {
+  const c = await opened();
+  try {
+    const second = 'model (niet opgeslagen planning 2026-11-17 14.32 2).ifc';
+    writeFileSync(join(c.dir, UNSAVED_COPY), otherProgram);
+    await crashAt(c, (_b, crash) => ({ content: crash }));
+    const { notices } = await recover(c);
+    assert.deepEqual(disk(c), { 'model.ifc': hash(bytes), [UNSAVED_COPY]: hash(otherProgram), [second]: c.prepared.sha256 });
+    assert.deepEqual(notices.map(n => [n.messageKey, n.params]), [
+      ['notifications.ifcForeignReplaceUnsavedCopy', { file: c.path, copy: join(c.dir, second) }],
+    ]);
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
 
 await check('crash na stap 0: herstel vindt de oude versie; er is niets op te ruimen en het record gaat weg', async () => {
   const c = await opened();
@@ -665,15 +795,15 @@ await check('crash na stap 3 (doel weg): de vorige versie gaat terug, de nieuwe 
     let calls = 0;
     const record = await crashAt(c, (base, crash) => ({ place: async (f, t) => (++calls === 2 ? crash() : base.place(f, t)) }));
     const id = record.id;
-    assert.deepEqual(disk(c), { [`model.ifc.ops-vorige-${id}`]: hash(bytes), [`save-${id}.ops-save.tmp`]: c.prepared.sha256 });
+    assert.deepEqual(disk(c), { [previousName(id)]: hash(bytes), [`save-${id}.ops-save.tmp`]: c.prepared.sha256 });
     // Restbestanden van een andere vervanging (een ander id): herstel raakt ze niet aan.
     writeFileSync(join(c.dir, 'save-anderid1.ops-save.tmp'), otherNew);
-    writeFileSync(join(c.dir, 'model.ifc.ops-vorige-anderid1'), otherProgram);
+    writeFileSync(join(c.dir, 'save-anderid1.ops-vorige-anderid1'), otherProgram);
     const { notices, restored } = await recover(c);
     fullVersionOnTarget(c, restored, sourceNow(c));
     assert.deepEqual(disk(c), {
       'model.ifc': hash(bytes), [UNSAVED_COPY]: c.prepared.sha256,
-      'model.ifc.ops-vorige-anderid1': hash(otherProgram), 'save-anderid1.ops-save.tmp': hash(otherNew),
+      'save-anderid1.ops-vorige-anderid1': hash(otherProgram), 'save-anderid1.ops-save.tmp': hash(otherNew),
     });
     assert.deepEqual(notices.map(n => n.messageKey), ['notifications.ifcForeignReplaceUnsavedCopy']);
     assert.deepEqual(recordsOnDisk(), []);
@@ -703,7 +833,7 @@ await check('crash na stap 4: de vorige versie blijft staan met een melding (de 
     const record = await crashAt(c, (base, crash) => ({ content: async (p, e) => (++calls === 2 ? crash() : base.content(p, e)) }));
     const { notices, restored } = await recover(c);
     fullVersionOnTarget(c, restored, c.prepared.sha256);
-    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [`model.ifc.ops-vorige-${record.id}`]: hash(bytes) });
+    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [previousName(record.id)]: hash(bytes) });
     assert.deepEqual(notices.map(n => [n.messageKey, n.params]), [
       ['notifications.ifcForeignReplaceLeftOver', { file: c.path, path: previousVersionPath(c.path, record.id) }],
     ]);
@@ -721,10 +851,10 @@ await check('stap 4 target-exists terwijl een ander de nieuwe bytes op het doel 
     assert.equal(committed, false);
     const record = oneRecord(c);
     assert.deepEqual(disk(c), {
-      'model.ifc': c.prepared.sha256, [`model.ifc.ops-vorige-${record.id}`]: hash(bytes), [`save-${record.id}.ops-save.tmp`]: c.prepared.sha256,
+      'model.ifc': c.prepared.sha256, [previousName(record.id)]: hash(bytes), [`save-${record.id}.ops-save.tmp`]: c.prepared.sha256,
     });
     const notices = await nextRound();
-    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [`model.ifc.ops-vorige-${record.id}`]: hash(bytes) },
+    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [previousName(record.id)]: hash(bytes) },
       'alleen het exacte dubbel van de nieuwe uitvoer ging weg');
     assert.deepEqual(notices.map(n => n.params), [{ file: c.path, path: previousVersionPath(c.path, record.id) }]);
     assert.deepEqual(recordsOnDisk(), [record]);
@@ -742,10 +872,10 @@ await check('stap 4 io ná een geslaagde hernoeming (1795), terugzetten faalt: d
     assert.equal(result.code, 'previous-stranded');
     assert.equal(committed, false);
     const record = oneRecord(c);
-    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [`model.ifc.ops-vorige-${record.id}`]: hash(bytes) });
+    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [previousName(record.id)]: hash(bytes) });
     ipc.faults.place = null;
     const notices = await nextRound();
-    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [`model.ifc.ops-vorige-${record.id}`]: hash(bytes) });
+    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [previousName(record.id)]: hash(bytes) });
     assert.deepEqual(notices.map(n => n.params), [{ file: c.path, path: previousVersionPath(c.path, record.id) }]);
     assert.deepEqual(recordsOnDisk(), [record]);
   } finally { await tidy(c); }
@@ -780,7 +910,7 @@ await check('crash na stap 4 met een gewijzigde vorige versie: die blijft onder 
     } }));
     const { notices, restored } = await recover(c);
     fullVersionOnTarget(c, restored, c.prepared.sha256);
-    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [`model.ifc.ops-vorige-${record.id}`]: hash(otherProgram) });
+    assert.deepEqual(disk(c), { 'model.ifc': c.prepared.sha256, [previousName(record.id)]: hash(otherProgram) });
     assert.deepEqual(notices.map(n => [n.messageKey, n.params]), [
       ['notifications.ifcForeignReplaceLeftOver', { file: c.path, path: previousVersionPath(c.path, record.id) }],
     ]);
@@ -819,6 +949,7 @@ await check('Recent: wat bij de start niet lukte, handelt Recent af vóór het o
       s.recentFiles = [{ id: 'recent-test', name: 'model.ifc', ref: { kind: 'path', path: c.path }, addedAt: 1 }];
     });
     await store.getState().openRecentFile('recent-test');
+    await settledAfterOpen(store);
     assert(existsSync(c.path), 'Recent stopt op het ontbrekende doel vóór een nieuwe poging');
     assert.equal(store.getState().filePath, c.path, 'en opent het teruggezette bestand');
     assert.equal(store.getState().ifcSource?.sha256, hash(bytes));
@@ -840,6 +971,7 @@ await check('Recent meldt de veilig gezette nieuwe planning ook als het doel daa
       s.recentFiles = [{ id: 'recent-test', name: 'model.ifc', ref: { kind: 'path', path: c.path }, addedAt: 1 }];
     });
     await store.getState().openRecentFile('recent-test');
+    await settledAfterOpen(store);
     assert.equal(existsSync(c.path), false);
     // Recent gebruikt de echte klok: de kopie heeft de tijd van nu in haar naam.
     const copy = files(c).find(name => name.startsWith('model (niet opgeslagen planning '));
@@ -873,6 +1005,7 @@ await check('Recent houdt de bytekeuze van main: een IFC-bestand met een andere 
     });
     const from = ipc.calls.length;
     await store.getState().openRecentFile('recent-bak');
+    await settledAfterOpen(store);
     assert.equal(store.getState().filePath, path);
     assert.deepEqual(ipc.calls.slice(from).filter(call => call.path === path).map(call => call.command).slice(-1), ['plugin:fs|read_file']);
     assert.equal(store.getState().ifcSource?.sha256, hash(original));
@@ -900,6 +1033,7 @@ await check('dialoog en neerzetten: dezelfde kern handelt af vóór het lezen en
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile(openedFile);
+    await settledAfterOpen(store);
     assert(store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifcForeignReplaceUnsavedCopy'));
     assert.deepEqual(recordsOnDisk(), []);
   } finally { await tidy(c); }
@@ -1133,6 +1267,22 @@ const openViaDrop = async (c: Case) => {
 };
 const otherTab = (c: Case) => c.store.getState().getOpenDocumentPayloads()
   .find(d => d.id !== c.id && d.payload.foreignSourceMark?.filePath === c.path);
+const secondTab = (c: Case, content: Uint8Array = bytes) => openSecondTabOn(c.store, { kind: 'path', path: c.path },
+  () => c.store.getState().openOpenedFile({ name: basename(c.path), content: '', bytes: content, ref: { kind: 'path', path: `${c.path}.kopie` } }));
+const openedVersions = (c: Case) => {
+  const original = c.store.getState().openOpenedFile;
+  const versions: string[] = [];
+  c.store.setState({
+    openOpenedFile: (opened, ...rest) => {
+      if (opened.ref?.kind === 'path' && opened.ref.path === c.path) {
+        versions.push(hash(opened.bytes ?? new TextEncoder().encode(opened.content)));
+      }
+      return original(opened, ...rest);
+    },
+  });
+  return { versions, stop: () => c.store.setState({ openOpenedFile: original }) };
+};
+const changedOnDiskNotices = (c: Case) => c.store.getState().documents.filter(d => d.changedOnDisk).length;
 /** De herstelronde van `opened`, met `during` één keer in de eerste ronde binnen de vervanging (`pendingSha256` staat dan
  *  in het manifest; de controle na de herstelronde komt daarna). */
 function firstPendingRound(c: Case, during: () => void | Promise<void>) {
@@ -1153,22 +1303,23 @@ function firstPendingRound(c: Case, during: () => void | Promise<void>) {
 await check('een vooraf geopend tweede tabblad met hetzelfde bestand stopt Ctrl+S, met nul plaatsingen', async () => {
   const c = await opened();
   try {
-    await openViaDrop(c);
+    await secondTab(c);
     assert(otherTab(c), 'het tweede tabblad is open');
     c.store.getState().switchDocument(c.id);
     clearNotices(c);
     const from = ipc.calls.length;
     const result = await c.store.getState().saveFileForDocument(c.id);
     assert.deepEqual({ result, changed: fileHash(c, 'model.ifc') !== hash(bytes), places: placesSince(from).length, errors: errorKeys(c) },
-      { result: false, changed: false, places: 0, errors: ['notifications.ifcForeignReplaceBlocked'] });
+      { result: false, changed: false, places: 0, errors: ['notifications.ifcForeignTargetOpenInTab'] });
   } finally { await tidy(c); }
 });
 
-await check('een tweede tabblad dat tijdens de eerste herstelronde opengaat, wacht tot de vervanging klaar is en leest de nieuwe versie', async () => {
+await check('een opening die tijdens de eerste herstelronde begint, wacht tot de vervanging klaar is en gaat dan naar het open tabblad', async () => {
   const c = await opened();
   let opening: Promise<void> | undefined;
   // Niet afwachten in de herstelronde: die loopt binnen de schrijfactie, en het openen wacht juist daarop.
   const round = firstPendingRound(c, () => { opening = openViaDrop(c); });
+  const read = openedVersions(c);
   try {
     clearNotices(c);
     const from = ipc.calls.length;
@@ -1178,16 +1329,16 @@ await check('een tweede tabblad dat tijdens de eerste herstelronde opengaat, wac
     const written = fileHash(c, 'model.ifc');
     assert.deepEqual({ result, changed: written !== hash(bytes), places: placesSince(from).length, errors: errorKeys(c) },
       { result: true, changed: true, places: 2, errors: [] }, 'de opslag slaagt');
-    const second = otherTab(c);
-    assert(second, 'het tweede tabblad is open');
-    assert.equal(second.payload.ifcSource?.sha256, written, 'het tweede tabblad las de nieuwe versie');
-  } finally { round.unregister(); await tidy(c); }
+    assert.deepEqual(read.versions, [written], 'het openen las de geschreven versie, pas na de vervanging');
+    assert.equal(otherTab(c), undefined, 'geen tweede tabblad');
+    assert.deepEqual([c.store.getState().activeDocumentId, changedOnDiskNotices(c)], [c.id, 0], 'naar het tabblad dat opsloeg, dezelfde versie, geen melding');
+  } finally { read.stop(); round.unregister(); await tidy(c); }
 });
 
 await check('een tweede tabblad dat er na de eerste herstelronde toch is: de vervanging stopt met nul plaatsingen en de melding van de doelbewaking', async () => {
   const c = await opened();
   // Rechtstreeks in de store (de openactie met bytes, zonder de leesroute), tussen de controle vóór en na de herstelronde.
-  const round = firstPendingRound(c, () => c.store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes, ref: { kind: 'path', path: c.path } }));
+  const round = firstPendingRound(c, async () => { await secondTab(c); });
   try {
     clearNotices(c);
     const from = ipc.calls.length;
@@ -1195,7 +1346,7 @@ await check('een tweede tabblad dat er na de eerste herstelronde toch is: de ver
     assert.equal(round.fired(), true);
     assert(otherTab(c), 'het tweede tabblad is open');
     assert.deepEqual({ result, changed: fileHash(c, 'model.ifc') !== hash(bytes), places: placesSince(from).length, errors: errorKeys(c) },
-      { result: false, changed: false, places: 0, errors: ['notifications.ifcForeignReplaceBlocked'] });
+      { result: false, changed: false, places: 0, errors: ['notifications.ifcForeignTargetOpenInTab'] });
     assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote && call.path?.startsWith(c.dir)), [], 'geen schrijfactie in de projectmap');
     assert.deepEqual(recordsOnDisk(), []);
   } finally { round.unregister(); await tidy(c); }
@@ -1220,7 +1371,7 @@ const throughRecent = (c: Case) => {
   return c.store.getState().openRecentFile('review-recent');
 };
 for (const route of ['dialoog', 'Recent'] as const) {
-  await check(`${route}: opening tijdens herstel wacht en leest wat Ctrl+S schreef`, async () => {
+  await check(`${route}: opening tijdens herstel wacht tot Ctrl+S klaar is en gaat naar het open tabblad`, async () => {
     const c = await opened();
     const invoke = internal.invoke;
     internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(c.path) : invoke(command, ...args);
@@ -1230,15 +1381,19 @@ for (const route of ['dialoog', 'Recent'] as const) {
       await new Promise<void>(resolve => setImmediate(resolve));
       assert.equal(otherTab(c), undefined);
     });
+    const read = openedVersions(c);
     try {
       assert.equal(await c.store.getState().saveFileForDocument(c.id), true);
       assert.ok(opening && round.fired());
       await opening;
       const written = fileHash(c, 'model.ifc');
       assert.notEqual(written, hash(bytes));
-      assert.equal(otherTab(c)?.payload.ifcSource?.sha256, written);
+      assert.deepEqual(read.versions, [written], 'de opening las de geschreven versie, pas na de vervanging');
+      assert.equal(otherTab(c), undefined, 'geen tweede tabblad');
+      assert.deepEqual([c.store.getState().activeDocumentId, changedOnDiskNotices(c)], [c.id, 0], 'naar het tabblad dat opsloeg, dezelfde versie, geen melding');
       assert.deepEqual(errorKeys(c), []);
     } finally {
+      read.stop();
       internal.invoke = invoke;
       round.unregister();
       await tidy(c);
@@ -1246,7 +1401,7 @@ for (const route of ['dialoog', 'Recent'] as const) {
   });
 }
 
-await check('1837: een al begonnen lezing blijft oud, maar Ctrl+S weigert ook nadat het eerste tabblad dicht is', async () => {
+await check('1837: een al begonnen lezing gaat naar het open tabblad; een tabblad met de oude bron weigert Ctrl+S, ook nadat het eerste dicht is', async () => {
   const c = await opened();
   const read = deferredOpen(), release = deferredOpen();
   const invoke = internal.invoke;
@@ -1261,6 +1416,7 @@ await check('1837: een al begonnen lezing blijft oud, maar Ctrl+S weigert ook na
     }
     return invoke(command, ...args);
   };
+  const versions = openedVersions(c);
   const opening = throughRecent(c);
   try {
     await Promise.race([read.promise, opening.then(() => { throw new Error('de route heeft de verwachte leesrand niet geraakt'); })]);
@@ -1270,13 +1426,16 @@ await check('1837: een al begonnen lezing blijft oud, maar Ctrl+S weigert ook na
     assert.notEqual(written, hash(bytes));
     release.resolve();
     await opening;
-    const second = otherTab(c);
-    assert(second, 'het tweede tabblad ging open');
-    assert.equal(second.payload.ifcSource?.sha256, hash(bytes), 'het las de oude bron');
+    assert.deepEqual(versions.versions, [hash(bytes)], 'de lezing van vóór Ctrl+S kreeg de oude versie');
+    versions.stop();
+    assert.equal(otherTab(c), undefined, 'de oude bron kwam niet in een tabblad');
+    assert.deepEqual([c.store.getState().activeDocumentId, changedOnDiskNotices(c)], [c.id, 1], 'naar het tabblad dat opsloeg; de lezing was ouder, dus de melding met de knop');
+    const secondId = await secondTab(c, bytes);
+    assert.equal(otherTab(c)?.payload.ifcSource?.sha256, hash(bytes), 'het tabblad met de oude bron');
     c.store.getState().closeDocument(c.id);
     renameTask(c, 'Bewerking in het achterlopende tabblad');
     const from = ipc.calls.length;
-    assert.equal(await c.store.getState().saveFileForDocument(second.id), false);
+    assert.equal(await c.store.getState().saveFileForDocument(secondId), false);
     assert.equal(fileHash(c, 'model.ifc'), written);
     assert.equal(c.store.getState().isDirty, true);
     assert.equal(placesSince(from).length, 0);
@@ -1284,6 +1443,7 @@ await check('1837: een al begonnen lezing blijft oud, maar Ctrl+S weigert ook na
   } finally {
     release.resolve();
     await opening;
+    versions.stop();
     internal.invoke = invoke;
     await tidy(c);
   }
@@ -1304,15 +1464,30 @@ await check('Ctrl+S met de flag uit (na het openen uitgezet): dezelfde weigering
 });
 
 const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
-const MAIN_CALLS: Record<'aan' | 'uit', string[]> = {
-  // Met de flag aan leest de doelcontrole eerst het bestaande doel (`refusedWriteTarget`), dan de gewone atomaire opslag.
-  aan: ['plugin:fs|open <map>/model.ifc', 'plugin:fs|read ', 'plugin:fs|read ', 'plugin:fs|seek ', 'plugin:fs|read ',
-    'plugin:fs|read ', 'plugin:resources|close ', 'plugin:fs|lstat <map>/model.ifc',
-    'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+const PLAIN_SAVE_CALLS: Record<'aan, onbekend' | 'aan, zelf geschreven' | 'uit', string[]> = {
+  'aan, onbekend': ['plugin:fs|open <map>/model.ifc', 'plugin:fs|read ', 'plugin:fs|read ', 'plugin:fs|seek ', 'plugin:fs|read ',
+    'plugin:fs|read ', 'plugin:resources|close ',
+    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+  'aan, zelf geschreven': ['plugin:fs|stat <map>/model.ifc', 'plugin:fs|read_file <map>/model.ifc',
+    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
   uit: ['plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
 };
+const placedCalls = (calls: string[]): string[] => {
+  const placed = calls.indexOf('plugin:fs|rename ');
+  if (placed < 0) return calls;
+  const after = calls.slice(placed + 1);
+  assert(after.every(call => call === 'plugin:fs|stat <map>/model.ifc') && after.length <= 1, `na de plaatsing hooguit de stat van de stempel: ${JSON.stringify(calls)}`);
+  return calls.slice(0, placed + 1);
+};
+const sameSaveCalls = (calls: string[], expected: string[], overlapping: boolean) => {
+  const seen = placedCalls(calls);
+  if (!overlapping) return assert.deepEqual(seen, expected, JSON.stringify(seen));
+  assert.deepEqual([...seen].sort(), [...expected].sort(), JSON.stringify(seen));
+  assert.equal(seen.at(-1), expected.at(-1), JSON.stringify(seen));
+  assert(seen.indexOf('plugin:fs|lstat <map>/model.ifc') < seen.indexOf('plugin:fs|write_file <map>/save-<id>.ops-save.tmp'), JSON.stringify(seen));
+};
 for (const flag of [true, false]) {
-  await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan' : 'uit'}: dezelfde route en dezelfde aanroepen aan de bestandsrand als main`, async () => {
+  await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan: na openen en op een zelf geschreven versie alleen de toets van de bekende versie, gelijk met de lstat en vóór het schrijven; zonder bekende versie de route van main (de doelscan)' : 'uit: dezelfde route en dezelfde aanroepen aan de bestandsrand als main'}`, async () => {
     const dir = join(work, `geval-${++cases}`);
     mkdirSync(dir);
     const path = join(dir, 'model.ifc');
@@ -1320,20 +1495,44 @@ for (const flag of [true, false]) {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert.equal(store.getState().filePath, path);
     assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
     const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
     store.getState().updateTask(task.id, { name: 'Gewone opslag' });
     store.setState(s => { s.ui.notifications = []; });
     const from = ipc.calls.length;
-    await store.getState().saveFile();
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, ...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    let releaseStat: (() => void) | null = null, overlapped = false;
+    internals.invoke = async (command, ...args) => {
+      const at = (args[0] as { path?: string } | undefined)?.path;
+      if (command === 'plugin:fs|stat' && at === path) {
+        await new Promise<void>(resolve => { releaseStat = resolve; setTimeout(resolve, 1500); });
+        releaseStat = null;
+      }
+      if (command === 'plugin:fs|lstat' && at === path && releaseStat) {
+        overlapped = true;
+        (releaseStat as () => void)();
+      }
+      return invoke(command, ...args);
+    };
+    try { await store.getState().saveFile(); } finally { internals.invoke = invoke; }
     const seen = ipc.calls.slice(from).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seen, MAIN_CALLS[flag ? 'aan' : 'uit'], JSON.stringify(seen));
+    sameSaveCalls(seen, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], flag);
+    assert.equal(overlapped, flag, 'met de flag aan loopt de toets van het doel gelijk op met de lstat van het doel, vóór het schrijven');
     assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
     assert.equal(store.getState().isDirty, false);
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag'));
-    // *Opslaan* in de sluitvraag: dezelfde aanroepen, en het tabblad gaat dicht zoals op main (fixronde 1 van #1008: de
-    // controle vlak vóór het sluiten beslist voor een gewoon document niets anders).
+    store.getState().setFilePath(path);
+    assert.equal(store.getState().knownTargetFingerprint, null, 'zonder bekende versie');
+    store.getState().updateTask(task.id, { name: 'Gewone opslag zonder bekende versie' });
+    const fromUnknown = ipc.calls.length;
+    await store.getState().saveFile();
+    const seenUnknown = ipc.calls.slice(fromUnknown).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
+    assert.deepEqual(placedCalls(seenUnknown), PLAIN_SAVE_CALLS[flag ? 'aan, onbekend' : 'uit'], JSON.stringify(seenUnknown));
+    assert(readFileSync(path).toString('latin1').includes('Gewone opslag zonder bekende versie'));
+    assert.equal(store.getState().knownTargetFingerprint?.origin ?? null, flag ? 'written' : null);
     const id = store.getState().activeDocumentId;
     store.getState().updateTask(task.id, { name: 'Gewone opslag in de sluitvraag' });
     let closed = false;
@@ -1351,7 +1550,7 @@ for (const flag of [true, false]) {
       onSavePendingChange: pending => store.getState().setUI({ closeQuestionSaving: pending }),
     }).save();
     const seenClose = ipc.calls.slice(fromClose).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seenClose, MAIN_CALLS[flag ? 'aan' : 'uit'], JSON.stringify(seenClose));
+    sameSaveCalls(seenClose, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], flag);
     assert.equal(closed, true, 'het tabblad gaat dicht');
     assert.equal(store.getState().getOpenDocumentPayloads().some(d => d.id === id), false);
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag in de sluitvraag'));
@@ -1439,31 +1638,31 @@ await check('Opslaan als: het doel verandert tussen het begin van de opslag en d
   } finally { await tidy(c); }
 });
 
-await check('Opslaan als: een gebouwmodel op het doel na de bestandskiezer: de tweede doelcontrole weigert het, het model blijft', async () => {
+// #804 keuze 4, tweede deel: een gebouwmodel op het doel is geen reden meer om te weigeren (zie onder). Wat wel blijft:
+// wat er na de keuze op het doel verschijnt, weigert de bytevergelijking vlak vóór het opzijzetten (stap 2). Hier zet
+// een ander programma direct na het vastleggen van de verwachte inhoud een gebouwmodel op het doel.
+await check('Opslaan als: een gebouwmodel dat na de keuze op het doel verschijnt: de bytevergelijking weigert, het model blijft', async () => {
   const c = await opened();
   const invoke = internal.invoke;
   try {
     const target = otherFile(c);
     clearNotices(c);
     const source = c.store.getState().ifcSource, from = ipc.calls.length;
-    // Na de doelcontrole in de bestandskiezer, vlak voordat de app de verwachte inhoud leest, zet een ander programma een
-    // gebouwmodel op het doel. Die inhoud wordt de verwachte inhoud; zonder tweede controle zou stap 5 haar weghalen.
-    // De eerste `lstat` op het doel stelt direct na de kiezer vast dat er een bestand staat; de tweede gaat aan het lezen
-    // van de verwachte inhoud vooraf.
-    let swapped = false, lstats = 0;
-    internal.invoke = (command, ...args) => {
-      if (!swapped && command === 'plugin:fs|lstat' && (args[0] as { path?: string })?.path === target.path && ++lstats === 2) {
+    let swapped = false;
+    internal.invoke = async (command, ...args) => {
+      const result = await invoke(command, ...args);
+      if (!swapped && command === 'plugin:fs|read_file' && (args[0] as { path?: string })?.path === target.path) {
         swapped = true;
         writeFileSync(target.path, otherWithModel);
       }
-      return invoke(command, ...args);
+      return result;
     };
     await saveAsTo(c.store, target.path);
-    assert(swapped, 'de wissel gebeurde');
-    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetSave']);
+    assert(swapped, 'de wissel gebeurde direct na het lezen van de verwachte inhoud');
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetChanged']);
     assert.deepEqual(disk(c), { 'ander.ifc': hash(otherWithModel), 'model.ifc': hash(bytes) }, 'het gebouwmodel van de ander staat er nog');
     documentUnchanged(c, source);
-    assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties in de map');
+    assert.deepEqual(placesSince(from), [], 'niets verplaatst');
     assert.deepEqual(recordsOnDisk(), []);
   } finally { internal.invoke = invoke; await tidy(c); }
 });
@@ -1473,12 +1672,13 @@ await check('Opslaan als over de bron van een ander open document: geweigerd met
   try {
     const second = otherFile(c, bytes, 'tweede.ifc');
     await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
     assert.equal(c.store.getState().getOpenDocumentPayloads().length, 2, 'het tweede bestand staat in een eigen tabblad');
     c.store.getState().switchDocument(c.id);
     clearNotices(c);
     const source = c.store.getState().ifcSource, from = ipc.calls.length;
     await saveAsTo(c.store, second.path);
-    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignReplaceBlocked']);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetOpenInTab']);
     assert.deepEqual(disk(c), { 'model.ifc': hash(bytes), 'tweede.ifc': hash(bytes) });
     documentUnchanged(c, source);
     assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
@@ -1494,6 +1694,7 @@ await check('Opslaan als over een gewone planning die in een ander tabblad open 
     const target = otherFile(c);
     internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(target.path) : invoke(command, ...args);
     await c.store.getState().openFile();
+    await settledAfterOpen(c.store);
     internal.invoke = invoke;
     const secondId = c.store.getState().activeDocumentId;
     assert.notEqual(secondId, c.id, 'het bestand staat in een eigen tabblad');
@@ -1508,6 +1709,31 @@ await check('Opslaan als over een gewone planning die in een ander tabblad open 
     documentUnchanged(c, source);
     const second = c.store.getState().getOpenDocumentPayloads().find(d => d.id === secondId)!.payload;
     assert.deepEqual([second.filePath, second.isDirty], [target.path, true], 'het tweede tabblad houdt zijn pad en wijzigingen');
+    assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { internal.invoke = invoke; await tidy(c); }
+});
+
+// Knownbug 1898 (#1022): zonder werkende herstelronde gaf dezelfde keuze de melding van het crashherstel, omdat de controle
+// op open tabbladen pas na de eerste herstelronde draaide. Nu weigert de doelcontrole direct na de bestandskiezer al.
+await check('Opslaan als over een gewone planning die in een ander tabblad open staat, zonder herstelronde: de melding van een open tabblad', async () => {
+  const c = await opened();
+  const invoke = internal.invoke;
+  try {
+    c.unregister();
+    const target = otherFile(c);
+    internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(target.path) : invoke(command, ...args);
+    await c.store.getState().openFile();
+    await settledAfterOpen(c.store);
+    internal.invoke = invoke;
+    assert.notEqual(c.store.getState().activeDocumentId, c.id, 'het bestand staat in een eigen tabblad');
+    c.store.getState().switchDocument(c.id);
+    clearNotices(c);
+    const source = c.store.getState().ifcSource, from = ipc.calls.length;
+    await saveAsTo(c.store, target.path);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetOpenInTab']);
+    assert.deepEqual(disk(c), { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) }, 'het doel houdt zijn bytes');
+    documentUnchanged(c, source);
     assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
     assert.deepEqual(recordsOnDisk(), []);
   } finally { internal.invoke = invoke; await tidy(c); }
@@ -1546,6 +1772,7 @@ await check('Opslaan als naar een vrije naam die een ander tabblad nog als pad o
     const target = otherFile(c);
     internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(target.path) : invoke(command, ...args);
     await c.store.getState().openFile();
+    await settledAfterOpen(c.store);
     internal.invoke = invoke;
     const secondId = c.store.getState().activeDocumentId;
     assert.notEqual(secondId, c.id, 'het bestand staat in een eigen tabblad');
@@ -1594,19 +1821,705 @@ await check('Opslaan als naar een vrije naam waar na de bestandskiezer een besta
   } finally { internal.invoke = invoke; await tidy(c); }
 });
 
-await check('Opslaan als over een bestand met een gebouwmodel van een ander: de doelbescherming weigert, zoals voorheen', async () => {
+// De reeksen aanroepen aan de bestandsrand van Opslaan als zonder vreemd deel, vastgelegd op main (`62e7786d4`); zie
+// de proeven daarvan verderop.
+const MAIN_SAVE_AS_CALLS = {
+  uit: ['plugin:fs|lstat <map>/ander.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+};
+// Fixronde 2 van #1071: met de flag aan vervangt Opslaan als op de desktop elk bestaand gewoon bestand langs de vervanging
+// van Ctrl+S (`replaceOwnFileBytes`), met wat de kiezer las als verwachte versie: het eigen tijdelijke bestand, het doel
+// opzij en het tijdelijke bestand exclusief op het doel (twee plaatsingen), nooit een schrijfactie op het doel zelf, en
+// daarna geen hulpbestand en geen herstelrecord.
+function safeReplace(dir: string, target: string, from: number): void {
+  const calls = ipc.calls.slice(from);
+  assert.deepEqual(calls.filter(call => call.wrote && call.path?.startsWith(dir)).map(call => basename(call.path!).replace(/^save-[0-9a-z]+\./, 'save-<id>.')),
+    ['save-<id>.ops-save.tmp'], 'alleen het eigen tijdelijke bestand geschreven');
+  assert.equal(calls.filter(call => call.command === 'place_file_exclusive' && call.path?.startsWith(dir)).length, 2, 'opzijzetten en plaatsen');
+  assert.equal(calls.some(call => call.wrote && call.path === target), false, 'geen schrijfactie op het doel zelf');
+  assert.deepEqual(readdirSync(dir).filter(name => name.includes('.ops-')), [], 'geen hulpbestand');
+  assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord');
+}
+
+// ── #804 keuze 4, tweede deel (besluit van de eigenaar, 19 november 2026) ───────────────────────────────────────────
+// "Vervangen. De app stelt geen tweede vraag. Geen melding." De bevestiging in de bestandskiezer van Opslaan als geldt
+// voor wat er op het doel staat, ook een gebouwmodel of gegevens van een ander programma. Een document met een vreemd
+// deel vervangt langs de veilige vervanging van Ctrl+S, een document zonder vreemd deel langs de gewone atomaire opslag,
+// zoals met de flag uit. De doelbescherming blijft voor elke andere route.
+/** Een gewone planning met gegevens van een ander programma en zonder gebouwmodel: een vreemde pset (C/A/V). */
+const externalPset = new Uint8Array(Buffer.from(Buffer.from(plain).toString('latin1').replace(/ENDSEC;\nEND-ISO-10303-21;\n?$/,
+  "#99001=IFCPROPERTYSINGLEVALUE('ExternVeld',$,IFCTEXT('behouden'),$);\n"
+  + "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\nENDSEC;\nEND-ISO-10303-21;\n"), 'latin1'));
+const FOREIGN_TARGETS = [
+  ['een gebouwmodel', otherWithModel, 'model'],
+  ['gegevens van een ander programma (C/A/V)', externalPset, 'foreign'],
+] as const;
+
+for (const [label, content, scan] of FOREIGN_TARGETS) {
+  await check(`keuze 4: Opslaan als over een bestaand bestand met ${label}: vervangen, geen melding, het document volgt`, async () => {
+    const c = await opened();
+    try {
+      assert.equal(await scanForeignTargetBytes(content), scan, 'het doel bevat zelf een vreemd deel');
+      const target = otherFile(c, content);
+      renameTask(c, 'Planning over de kopie van vorige week');
+      clearNotices(c);
+      const from = ipc.calls.length;
+      await saveAsTo(c.store, target.path);
+      const output = new Uint8Array(readFileSync(target.path)), s = c.store.getState();
+      assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
+      assert.notEqual(hash(output), hash(content), 'het oude bestand is vervangen');
+      assert(latin1(target.path).includes('Planning over de kopie van vorige week'), 'het nieuwe bestand bevat de planning');
+      assert.deepEqual(mergeProblems(bytes, output), [], 'en het gebouwmodel van het open document, bytegelijk');
+      assert.deepEqual(disk(c), { 'ander.ifc': hash(output), 'model.ifc': hash(bytes) }, 'geen hulpbestand; het geopende bestand ongewijzigd');
+      assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord achtergebleven');
+      assert.deepEqual([s.filePath, s.isDirty, s.foreignSourceMark?.filePath], [target.path, false, target.path], 'het nieuwe pad, schoon');
+      assert.equal(s.ifcSource!.sha256, hash(output), 'de geschreven bytes zijn de bron');
+      assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === target.path), 'Recent kent het nieuwe pad');
+      assert.equal(projectWriteFiles(c, from).length, 1, 'één schrijfactie, in het eigen tijdelijke bestand');
+      assert.equal(placesSince(from).length, 2, 'de veilige vervanging: opzijzetten en plaatsen');
+    } finally { await tidy(c); }
+  });
+  await check(`keuze 4, flag uit (na het openen uitgezet): Opslaan als over ${label}: dezelfde weigering als main, niets aan de bestandsrand`, async () => {
+    const c = await opened();
+    try {
+      const target = otherFile(c, content);
+      c.store.setState(s => { s.ui.featureFlags = {}; });
+      clearNotices(c);
+      const from = ipc.calls.length;
+      await saveAsTo(c.store, target.path);
+      assert.deepEqual(ipc.calls.slice(from).map(call => call.command), [], 'zoals main: niets aan de bestandsrand');
+      assert.deepEqual(errorKeys(c), ['notifications.ifcForeignSaveBlocked']);
+      assert.deepEqual(disk(c), { 'ander.ifc': hash(content), 'model.ifc': hash(bytes) });
+    } finally { await tidy(c); }
+  });
+}
+
+/** Een gewone planning (geen vreemd deel) op `model.ifc` en een bestaand `ander.ifc` met `content`, één bewerking. */
+async function plainWithTarget(flag: boolean, content: Uint8Array) {
+  const dir = join(work, `geval-${++cases}`);
+  mkdirSync(dir);
+  const path = join(dir, 'model.ifc'), target = join(dir, 'ander.ifc');
+  writeFileSync(path, plain); writeFileSync(target, content);
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
+  await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+  await settledAfterOpen(store);
+  assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
+  const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
+  store.getState().updateTask(task.id, { name: 'Gewone planning over een modelbestand' });
+  store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
+  return { dir, path, target, store };
+}
+const callsAtEdge = (dir: string, from: number) => ipc.calls.slice(from)
+  .map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
+for (const [label, content] of FOREIGN_TARGETS) {
+  for (const flag of [true, false]) {
+    await check(`keuze 4: gewone planning, flag ${flag ? 'aan' : 'uit'}, Opslaan als over een bestand met ${label}: vervangen${flag ? ', alleen de gelezen versie' : ' zoals main'}`, async () => {
+      const p = await plainWithTarget(flag, content);
+      const from = ipc.calls.length;
+      await saveAsTo(p.store, p.target);
+      const seen = callsAtEdge(p.dir, from), s = p.store.getState();
+      // Met de flag uit de route van main (`MAIN_SAVE_AS_CALLS.uit`). Met de flag aan de vervanging van Ctrl+S met de
+      // gelezen versie (fixronde 2 van #1071; was in fixronde 1 een eigen vervangroute).
+      if (flag) safeReplace(p.dir, p.target, from);
+      else assert.deepEqual(seen, MAIN_SAVE_AS_CALLS.uit, JSON.stringify(seen));
+      assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
+      assert.deepEqual([s.filePath, s.isDirty], [p.target, false], 'het nieuwe pad, schoon');
+      assert(readFileSync(p.target).toString('latin1').includes('Gewone planning over een modelbestand'), 'het bestand is vervangen');
+      assert.equal(await scanForeignTargetBytes(new Uint8Array(readFileSync(p.target))), 'no-model', 'zonder het vreemde deel van het oude bestand');
+      assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === p.target), 'Recent');
+      assert.deepEqual(readdirSync(p.dir).sort(), ['ander.ifc', 'model.ifc'], 'geen hulpbestand');
+    });
+  }
+}
+
+await check('keuze 4: gewone planning, flag aan, Opslaan als via een symbolische link naar een modelbestand: geweigerd zoals voorheen', async () => {
+  const p = await plainWithTarget(true, otherWithModel);
+  const link = join(p.dir, 'link.ifc');
+  symlinkSync(p.target, link);
+  const from = ipc.calls.length;
+  await saveAsTo(p.store, link);
+  const s = p.store.getState();
+  assert.deepEqual(s.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), ['notifications.ifcForeignTargetSave']);
+  assert.equal(hash(readFileSync(p.target)), hash(otherWithModel), 'het modelbestand is bytegelijk');
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  assert.deepEqual([s.filePath, s.isDirty], [p.path, true]);
+});
+
+// Fixronde 1 van #1071 (besluit van de technisch beslisser, 20 november 2026): vervangen alleen van wat de app gezien
+// heeft. Een gewoon bestand dat de app kan lezen maar dat geen IFC is (een tekstbestand met de naam `notities.ifc`) is een
+// gewoon doel: vervangen. Een doel dat de app niet kan lezen (een STEP-bestand zonder DATA-sectie, een leesfout) blijft
+// met de flag aan geweigerd: daar ontbreekt de verwachte versie voor een veilige vervanging.
+const withoutData = (() => {
+  const text = Buffer.from(plain).toString('latin1');
+  return new Uint8Array(Buffer.from(`${text.slice(0, text.indexOf('\nDATA;') + 1)}END-ISO-10303-21;\n`, 'latin1'));
+})();
+const notesFile = new Uint8Array(Buffer.from('Notities bij het project, geen IFC.\n', 'utf8'));
+await check('fixronde 1: Opslaan als met een gebouwmodel over notities.ifc (leesbaar, geen IFC): vervangen langs de veilige vervanging', async () => {
   const c = await opened();
   try {
+    assert.equal(await scanForeignTargetBytes(notesFile), 'not-ifc');
+    const target = otherFile(c, notesFile, 'notities.ifc');
+    clearNotices(c);
+    const from = ipc.calls.length;
+    await saveAsTo(c.store, target.path);
+    const output = new Uint8Array(readFileSync(target.path)), s = c.store.getState();
+    assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
+    assert.deepEqual(mergeProblems(bytes, output), [], 'met het gebouwmodel van het document');
+    assert.deepEqual([s.filePath, s.isDirty], [target.path, false]);
+    assert.equal(placesSince(from).length, 2, 'de veilige vervanging');
+    assert.deepEqual(files(c), ['model.ifc', 'notities.ifc']);
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+await check('fixronde 1: gewone planning, flag aan, Opslaan als over notities.ifc (leesbaar, geen IFC): vervangen langs de vervanging van Ctrl+S', async () => {
+  const p = await plainWithTarget(true, notesFile);
+  const from = ipc.calls.length;
+  await saveAsTo(p.store, p.target);
+  const seen = callsAtEdge(p.dir, from), s = p.store.getState();
+  // Fixronde 2 van #1071: elk bestaand gewoon bestand langs de vervanging van Ctrl+S (was de route van main).
+  assert.deepEqual(seen.slice(0, 2), ['plugin:fs|lstat <map>/ander.ifc', 'plugin:fs|read_file <map>/ander.ifc'], 'de kiezer las het doel');
+  safeReplace(p.dir, p.target, from);
+  assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
+  assert.deepEqual([s.filePath, s.isDirty], [p.target, false]);
+  assert(readFileSync(p.target).toString('latin1').includes('Gewone planning over een modelbestand'), 'vervangen');
+});
+/** Een leesfout op `path`: plugin-fs `read_file` en `open` van dat pad falen (de schijf of de rechten). */
+function readFailsOn(path: string): () => void {
+  const invoke = internal.invoke;
+  internal.invoke = (command, ...args) => (command === 'plugin:fs|read_file' || command === 'plugin:fs|open')
+    && (args[0] as { path?: string })?.path === path ? Promise.reject(new Error('Input/output error (os error 5)')) : invoke(command, ...args);
+  return () => { internal.invoke = invoke; };
+}
+for (const [label, content, fails] of [['zonder DATA-sectie', withoutData, false], ['dat niet te lezen is (leesfout)', plain, true]] as const) {
+  await check(`fixronde 1: Opslaan als met een gebouwmodel over een bestand ${label}: blijft geweigerd`, async () => {
+    const c = await opened();
+    const target = otherFile(c, content);
+    const restore = fails ? readFailsOn(target.path) : () => {};
+    try {
+      if (!fails) assert.equal(await scanForeignTargetBytes(content), 'unreadable');
+      clearNotices(c);
+      const source = c.store.getState().ifcSource, from = ipc.calls.length;
+      await saveAsTo(c.store, target.path);
+      assert.deepEqual(errorKeys(c), ['notifications.ifcUnreadableTargetSave']);
+      assert.equal(hash(readFileSync(target.path)), hash(content), 'het doel is bytegelijk');
+      documentUnchanged(c, source);
+      assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+      assert.deepEqual(recordsOnDisk(), []);
+    } finally { restore(); await tidy(c); }
+  });
+  await check(`fixronde 1: gewone planning, flag aan, Opslaan als over een bestand ${label}: blijft geweigerd`, async () => {
+    const p = await plainWithTarget(true, content);
+    const restore = fails ? readFailsOn(p.target) : () => {};
+    const from = ipc.calls.length;
+    try { await saveAsTo(p.store, p.target); } finally { restore(); }
+    const s = p.store.getState();
+    assert.deepEqual(s.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), ['notifications.ifcUnreadableTargetSave']);
+    assert.equal(hash(readFileSync(p.target)), hash(content), 'het doel is bytegelijk');
+    assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+    assert.deepEqual([s.filePath, s.isDirty], [p.path, true]);
+  });
+}
+await check('fixronde 1: Exporteren → IFC over een bestand zonder DATA-sectie: blijft weigeren', async () => {
+  const t = await twoPlainTabs(true);
+  const target = join(t.dir, 'zonder-data.ifc');
+  writeFileSync(target, withoutData);
+  const from = ipc.calls.length;
+  await exportTo(t.store, target);
+  assert.deepEqual(t.errors(), ['notifications.ifcUnreadableTargetExport']);
+  assert.equal(hash(readFileSync(target)), hash(withoutData));
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+});
+
+// Fixronde 1 van #1071, A (review van #1071, bevinding 1 en 2): de toestemming van de kiezer hoort bij het gekozen doel
+// en de versie die de kiezer daar zag. Een gewone planning schrijft dan nooit rechtstreeks in een bestand met meer dan
+// één naam, en vlak vóór de plaatsing staat op het doel nog die versie, anders vervangt ze niets.
+await check('fixronde 1, A: gewone planning, flag aan, Opslaan als over een harde link naar een modelbestand: geweigerd, beide namen bytegelijk', async () => {
+  const p = await plainWithTarget(true, plain);
+  const original = join(p.dir, 'origineel-architect.ifc'), picked = join(p.dir, 'gekozen.ifc');
+  writeFileSync(original, otherWithModel);
+  linkSync(original, picked);
+  const from = ipc.calls.length;
+  await saveAsTo(p.store, picked);
+  const s = p.store.getState();
+  assert.deepEqual(s.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), ['notifications.ifcForeignNewTargetOnly']);
+  assert.deepEqual([hash(readFileSync(picked)), hash(readFileSync(original))], [hash(otherWithModel), hash(otherWithModel)], 'beide namen bytegelijk');
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  assert.deepEqual([s.filePath, s.isDirty, s.recentFiles.length], [p.path, true, 0], 'het document blijft gewijzigd, geen Recent');
+  assert.deepEqual(readdirSync(p.dir).sort(), ['ander.ifc', 'gekozen.ifc', 'model.ifc', 'origineel-architect.ifc'], 'geen hulpbestand');
+});
+await check('fixronde 1, A: gewone planning, flag aan, Opslaan als over een modelbestand dat ná de kiezer een andere versie kreeg: niets vervangen', async () => {
+  const p = await plainWithTarget(true, otherWithModel);
+  const next = new Uint8Array([...otherWithModel, 10]);
+  assert.equal(await scanForeignTargetBytes(next), 'model');
+  let swapped = false;
+  ipc.faults.beforeOpen = path => {
+    if (swapped || !path.startsWith(p.dir) || !path.endsWith('.ops-save.tmp')) return;
+    const staged = join(p.dir, 'volgende-versie.ifc');
+    writeFileSync(staged, next);
+    renameSync(staged, p.target);
+    swapped = true;
+  };
+  try { await saveAsTo(p.store, p.target); } finally { ipc.faults.beforeOpen = null; }
+  const s = p.store.getState();
+  assert.equal(swapped, true, 'de andere versie kwam ná de doelcontrole');
+  assert.deepEqual(s.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), ['notifications.ifcForeignTargetChanged']);
+  assert.equal(hash(readFileSync(p.target)), hash(next), 'de nieuwe versie blijft staan');
+  assert.deepEqual([s.filePath, s.isDirty, s.recentFiles.length], [p.path, true, 0], 'het document blijft gewijzigd, geen Recent');
+  assert.deepEqual(readdirSync(p.dir).sort(), ['ander.ifc', 'model.ifc'], 'geen hulpbestand');
+});
+
+// ── Fixronde 2 van #1071 (besluit van de technisch beslisser, 20 november 2026): één vervangroute ─────────────────
+// Met de flag aan bepaalt één doelwaarneming van de kiezer (pad plus wat er stond) wat er gebeurt, voor elk document en
+// elke inhoud van het doel: een bestaand gewoon bestand ⇒ de vervanging van Ctrl+S met die bytes als verwachte versie;
+// een vrije naam (ook een link of een map) ⇒ de exclusieve aanmaak; onleesbaar ⇒ geweigerd.
+/** Een ander programma zet `content` op `target` (nieuw bestand, hernoemd over het doel). */
+function putAt(dir: string, target: string, content: Uint8Array): void {
+  const staged = join(dir, 'van-een-ander-programma.ifc');
+  writeFileSync(staged, content);
+  renameSync(staged, target);
+}
+/** `plainWithTarget` plus een tweede open tabblad, zodat de doelcontrole de open tabbladen langsloopt (`stat`). */
+async function plainWithTargetAndTab(content: Uint8Array) {
+  const p = await plainWithTarget(true, content);
+  const id = p.store.getState().activeDocumentId, third = join(p.dir, 'derde.ifc');
+  writeFileSync(third, plain);
+  await p.store.getState().openOpenedFile({ name: 'derde.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path: third } });
+  await settledAfterOpen(p.store);
+  p.store.getState().switchDocument(id);
+  p.store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
+  return p;
+}
+const plainErrorKeys = (store: Case['store']) => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+/** Het document bleef zoals het was: oud pad, gewijzigd, niets in Recent. */
+function plainUnchanged(p: Awaited<ReturnType<typeof plainWithTarget>>) {
+  const s = p.store.getState();
+  assert.deepEqual([s.filePath, s.isDirty, s.recentFiles.length], [p.path, true, 0], 'het document blijft gewijzigd, geen Recent');
+}
+const noHelpers = (dir: string) => assert.deepEqual(readdirSync(dir).filter(name => name.includes('.ops-')), [], 'geen hulpbestand');
+
+await check('fixronde 2: gewone planning over een gewone planning die tijdens de controle op open tabbladen een model wordt: het model blijft', async () => {
+  const p = await plainWithTargetAndTab(plain);
+  let arrived = false;
+  const invoke = internal.invoke;
+  internal.invoke = (command, ...args) => {
+    if (!arrived && command === 'plugin:fs|stat' && (args[0] as { path?: string })?.path === p.target) {
+      putAt(p.dir, p.target, otherWithModel);
+      arrived = true;
+    }
+    return invoke(command, ...args);
+  };
+  try { await saveAsTo(p.store, p.target); } finally { internal.invoke = invoke; }
+  assert.equal(arrived, true, 'het model kwam tijdens de controle op open tabbladen');
+  assert.deepEqual(plainErrorKeys(p.store), ['notifications.ifcForeignTargetChanged']);
+  assert.equal(hash(readFileSync(p.target)), hash(otherWithModel), 'het model staat er nog, bytegelijk');
+  plainUnchanged(p);
+  noHelpers(p.dir);
+});
+await check('fixronde 2: Opslaan als over een modelbestand dat tijdens de eindvergelijking een andere versie krijgt: die versie blijft bewaard', async () => {
+  const p = await plainWithTarget(true, otherWithModel);
+  const next = new Uint8Array([...otherWithModel, 10]);
+  let rid: unknown, arrived = false;
+  const invoke = internal.invoke;
+  internal.invoke = async (command, ...args) => {
+    const a = args[0] as { path?: string; rid?: number } | undefined;
+    if (!arrived && command === 'plugin:fs|open' && a?.path === p.target) {
+      rid = await invoke(command, ...args);
+      return rid;
+    }
+    if (!arrived && rid !== undefined && command === 'plugin:fs|read' && a?.rid === rid) {
+      putAt(p.dir, p.target, next);
+      arrived = true;
+    }
+    return invoke(command, ...args);
+  };
+  try { await saveAsTo(p.store, p.target); } finally { internal.invoke = invoke; }
+  assert.equal(arrived, true, 'de andere versie kwam terwijl de app het doel las');
+  const kept = readdirSync(p.dir).filter(name => hash(readFileSync(join(p.dir, name))) === hash(next));
+  assert.equal(kept.length, 1, `de andere versie staat nog als bestand (${readdirSync(p.dir).join(', ')})`);
+  assert.notEqual(kept[0], 'ander.ifc', 'naast het doel, als kopie');
+  assert.deepEqual(plainErrorKeys(p.store), ['notifications.ifcForeignReplaceOtherVersion']);
+  assert(readFileSync(p.target).toString('latin1').includes('Gewone planning over een modelbestand'), 'het doel heeft de planning');
+  noHelpers(p.dir);
+});
+// De vier gevallen die al op main bestonden (review van #1071, ronde 2): met de ene route dicht.
+await check('fixronde 2 (al op main): de kiezer las een gewone planning, bij het tijdelijke bestand verschijnt een model: het model blijft', async () => {
+  const p = await plainWithTarget(true, plain);
+  let arrived = false;
+  ipc.faults.beforeOpen = path => {
+    if (arrived || !path.startsWith(p.dir) || !path.endsWith('.ops-save.tmp')) return;
+    putAt(p.dir, p.target, otherWithModel);
+    arrived = true;
+  };
+  try { await saveAsTo(p.store, p.target); } finally { ipc.faults.beforeOpen = null; }
+  assert.equal(arrived, true);
+  assert.deepEqual(plainErrorKeys(p.store), ['notifications.ifcForeignTargetChanged']);
+  assert.equal(hash(readFileSync(p.target)), hash(otherWithModel), 'het model staat er nog, bytegelijk');
+  plainUnchanged(p);
+  noHelpers(p.dir);
+});
+await check('fixronde 2 (al op main): een vrije naam waar bij het tijdelijke bestand een model verschijnt: het model blijft', async () => {
+  const p = await plainWithTarget(true, plain);
+  unlinkSync(p.target);
+  let arrived = false;
+  ipc.faults.beforeOpen = path => {
+    if (arrived || !path.startsWith(p.dir) || !path.endsWith('.ops-save.tmp')) return;
+    putAt(p.dir, p.target, otherWithModel);
+    arrived = true;
+  };
+  try { await saveAsTo(p.store, p.target); } finally { ipc.faults.beforeOpen = null; }
+  assert.equal(arrived, true);
+  assert.deepEqual(plainErrorKeys(p.store), ['notifications.ifcForeignNewTargetOnly']);
+  assert.equal(hash(readFileSync(p.target)), hash(otherWithModel), 'het model staat er nog, bytegelijk');
+  plainUnchanged(p);
+  noHelpers(p.dir);
+});
+await check('fixronde 2 (al op main): Opslaan als over een harde link naar een gewone planning: geweigerd, beide namen bytegelijk', async () => {
+  const p = await plainWithTarget(true, plain);
+  const original = join(p.dir, 'origineel.ifc'), picked = join(p.dir, 'gekozen.ifc');
+  writeFileSync(original, changedPlain);
+  linkSync(original, picked);
+  const from = ipc.calls.length;
+  await saveAsTo(p.store, picked);
+  assert.deepEqual(plainErrorKeys(p.store), ['notifications.ifcForeignNewTargetOnly']);
+  assert.deepEqual([hash(readFileSync(picked)), hash(readFileSync(original))], [hash(changedPlain), hash(changedPlain)], 'beide namen bytegelijk');
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  plainUnchanged(p);
+  noHelpers(p.dir);
+});
+await check('fixronde 2 (al op main): Opslaan als over een symbolische link naar notities: geweigerd, de notities bytegelijk', async () => {
+  const p = await plainWithTarget(true, plain);
+  const notes = join(p.dir, 'notities.txt'), picked = join(p.dir, 'notities.ifc');
+  writeFileSync(notes, notesFile);
+  symlinkSync(notes, picked);
+  await saveAsTo(p.store, picked);
+  assert.deepEqual(plainErrorKeys(p.store), ['notifications.ifcForeignNewTargetOnly']);
+  assert.equal(hash(readFileSync(notes)), hash(notesFile), 'de notities bytegelijk');
+  assert.equal(lstatSync(picked).isSymbolicLink(), true, 'de link staat er nog');
+  plainUnchanged(p);
+  noHelpers(p.dir);
+});
+// Een gewone planning heeft geen bron in het herstelmanifest; haar vervanging (`documentId: null`) legt alleen het
+// herstelrecord vast. Een crash na het opzijzetten: de volgende start zet de vorige versie terug op het doel en bewaart de
+// nieuwe planning als "niet opgeslagen planning". Fixronde 3: de vorige versie staat opzij onder de korte hulpnaam
+// `save-<id>.ops-vorige-<id>`, ook naast een doel met een naam van 240 bytes; de kopie houdt de naam onder 255 bytes.
+for (const name of ['ander.ifc', LONG_NAME]) {
+  await check(`fixronde 2 en 3: gewone planning over een bestaand bestand (${Buffer.byteLength(name)} bytes), crash na het opzijzetten: de vorige versie terug, de nieuwe planning als kopie`, async () => {
+    const dir = join(work, `geval-${++cases}`);
+    mkdirSync(dir);
+    const target = join(dir, name), output = new Uint8Array([...plain, 10, 10]);
+    writeFileSync(target, otherWithModel);
+    const base = await tauriOwnFileReplaceFs();
+    let places = 0, committed = false;
+    const fs: OwnFileReplaceFs = { ...base, place: async (from, to) => (++places === 2 ? Promise.reject(new Crash('crash')) : base.place(from, to)) };
+    await runProjectFileWrite(() => replaceOwnPathWithRecovery({
+      documentId: null, path: target, prepared: { bytes: output, sha256: hash(output) },
+      source: { bytes: otherWithModel, sha256: hash(otherWithModel) },
+      commit: () => { committed = true; }, stopBeforeWrite: async () => false, refuseBeforePlace: () => false, now: NOW, fs,
+    }), () => { throw new Error('de schrijfpoort is dicht'); }).catch(error => { if (!(error instanceof Crash)) throw error; });
+    // Alleen de records van dit doel: een record dat een eerder geval achterliet, telt hier niet mee.
+    const mine = () => recordsOnDisk().filter(record => record.path === target);
+    assert.deepEqual([committed, existsSync(target), mine().map(r => [r.vorigeSha256, r.pendingSha256])],
+      [false, false, [[hash(otherWithModel), hash(output)]]], 'het doel staat opzij, het record ligt vast');
+    const id = mine()[0].id;
+    assert.deepEqual(readdirSync(dir).sort(), [`save-${id}.ops-save.tmp`, previousName(id)].sort(), 'de twee korte hulpnamen');
+    const notices = await nextRound();
+    const after = Object.fromEntries(readdirSync(dir).sort().map(n => [n, hash(readFileSync(join(dir, n)))]));
+    const copy = basename(replaceCopyPath(target, 'niet opgeslagen planning 2026-11-17 14.32'));
+    assert(Buffer.byteLength(copy) <= 255, `de naam van de kopie past (${Buffer.byteLength(copy)} bytes)`);
+    assert(copy.endsWith(' (niet opgeslagen planning 2026-11-17 14.32).ifc'), copy);
+    assert.deepEqual(after, { [name]: hash(otherWithModel), [copy]: hash(output) }, JSON.stringify(after));
+    assert.deepEqual(notices.map(n => n.messageKey), ['notifications.ifcForeignReplaceUnsavedCopy']);
+    assert.deepEqual(mine(), [], 'het record is weg');
+  });
+}
+
+// Fixronde 3 van #1071 (review Sol ronde 3, bevinding 1): de hulpnaam van de vorige versie hangt niet af van de lengte
+// van de doelnaam. Een naam van 240 bytes (zoals `check-user-file-write.ts`, R1) is geldig; `<naam>.ops-vorige-<id>`
+// erachter was dat niet meer (ENAMETOOLONG in stap 3).
+await check('fixronde 3: gewone planning, flag aan, Opslaan als over een bestaand bestand met een naam van 240 bytes: vervangen', async () => {
+  const p = await plainWithTarget(true, plain);
+  const target = join(p.dir, LONG_NAME);
+  writeFileSync(target, plain);
+  const from = ipc.calls.length;
+  await saveAsTo(p.store, target);
+  const s = p.store.getState();
+  assert.deepEqual(plainErrorKeys(p.store), [], 'geen melding');
+  assert.deepEqual([s.filePath, s.isDirty], [target, false], 'het document volgt en is schoon');
+  assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === target), 'in Recent');
+  assert(readFileSync(target, 'latin1').includes('Gewone planning over een modelbestand'), 'de planning staat op het doel');
+  safeReplace(p.dir, target, from);
+  assert.deepEqual(await nextRound(), [], 'de volgende herstelronde heeft niets te melden');
+});
+await check('fixronde 3: modeldocument, Opslaan als over een modelbestand met een naam van 240 bytes: vervangen', async () => {
+  const c = await opened();
+  try {
+    const target = otherFile(c, otherWithModel, LONG_NAME);
+    await saveAsTo(c.store, target.path);
+    const s = c.store.getState();
+    assert.deepEqual(errorKeys(c), [], 'geen melding');
+    assert.deepEqual([s.filePath, s.isDirty, s.foreignSourceMark?.filePath], [target.path, false, target.path], 'het document volgt en is schoon');
+    assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === target.path), 'in Recent');
+    assert.equal(fileHash(c, LONG_NAME), c.prepared.sha256, 'de merge staat op het doel');
+    assert.deepEqual(files(c), [LONG_NAME, 'model.ifc'], 'geen hulpbestand');
+    assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord');
+    assert.deepEqual(await nextRound(), [], 'de volgende herstelronde heeft niets te melden');
+  } finally { await tidy(c); }
+});
+await check('fixronde 3: Ctrl+S van een modeldocument waarvan het eigen bestand een naam van 240 bytes heeft: vervangen', async () => {
+  const c = await opened(bytes, undefined, LONG_NAME);
+  try {
+    await c.store.getState().saveFile();
+    const s = c.store.getState();
+    assert.deepEqual(errorKeys(c), [], 'geen melding');
+    assert.deepEqual([s.filePath, s.isDirty], [c.path, false], 'schoon');
+    assert.deepEqual(disk(c), { [LONG_NAME]: c.prepared.sha256 }, 'de merge op het eigen bestand, geen hulpbestand');
+    assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord');
+    assert.deepEqual(await nextRound(), [], 'de volgende herstelronde heeft niets te melden');
+  } finally { await tidy(c); }
+});
+// Stap 3 faalt zeker zonder dat er een hulpbestand ontstaat: dan blijft er geen record achter dat een volgende ronde als
+// achtergebleven hulpbestand meldt (in de proef van de reviewer: `left-over` voor een bestand dat nooit bestond).
+await check('fixronde 3: stap 3 mislukt zonder hulpbestand naast een doel van 240 bytes: geen record, de volgende ronde meldt niets', async () => {
+  const c = await opened();
+  try {
+    const target = otherFile(c, otherWithModel, LONG_NAME);
+    placeCalls({ 1: () => reject('io', { message: 'gedeeld met een ander programma' }) });
+    await saveAsTo(c.store, target.path);
+    ipc.faults.place = null;
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignReplaceFailed']);
+    assert.equal(fileHash(c, LONG_NAME), hash(otherWithModel), 'het doel bytegelijk');
+    assert.deepEqual(files(c), [LONG_NAME, 'model.ifc'], 'geen hulpbestand');
+    assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord');
+    assert.deepEqual(await nextRound(), [], 'geen melding van een achtergebleven hulpbestand');
+  } finally { await tidy(c); }
+});
+// Een record dat een oudere versie schreef (record versie 1): de vorige versie heet daar `<naam>.ops-vorige-<id>`. Een
+// onderbreking tussen stap 3 en 4: het herstel zet die terug op het doel en bewaart de nieuwe planning als kopie.
+await check('fixronde 3: een record van een oudere versie (`<naam>.ops-vorige-<id>`), onderbroken tussen stap 3 en 4: hersteld', async () => {
+  const dir = join(work, `geval-${++cases}`);
+  mkdirSync(dir);
+  const id = 'oudevorm1', target = join(dir, 'ander.ifc'), output = new Uint8Array([...plain, 10, 10, 10]);
+  writeFileSync(`${target}.ops-vorige-${id}`, otherWithModel);
+  writeFileSync(userFileTempPath(target, id), output);
+  writeFileSync(join(appData, replaceRecordName(id)), JSON.stringify({
+    kind: 'ops-replace', version: 1, id, path: target, vorigeSha256: hash(otherWithModel), pendingSha256: hash(output),
+  }));
+  const notices = await nextRound();
+  const after = Object.fromEntries(readdirSync(dir).sort().map(n => [n, hash(readFileSync(join(dir, n)))]));
+  assert.deepEqual(after, { 'ander.ifc': hash(otherWithModel), 'ander (niet opgeslagen planning 2026-11-17 14.32).ifc': hash(output) }, JSON.stringify(after));
+  assert.deepEqual(notices.map(n => n.messageKey), ['notifications.ifcForeignReplaceUnsavedCopy']);
+  assert.deepEqual(recordsOnDisk().filter(r => r.id === id), [], 'het record is weg');
+});
+
+// Bevinding 3 van ronde 2: met de flag uit precies main, ook als er nog een modeltabblad open staat.
+await check('fixronde 2, flag uit: Opslaan als en Exporteren over het bestand van een open modeltabblad: de reden en aanroepen van main', async () => {
+  const c = await opened();
+  try {
+    c.store.getState().newDocument();
+    c.store.getState().addTask({ name: 'Gewone planning naast het model' });
+    c.store.setState(s => { s.ui.featureFlags = {}; s.ui.notifications = []; });
+    let from = ipc.calls.length;
+    await saveAsTo(c.store, c.path);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetSave'], 'Opslaan als: de melding van main');
+    assert.deepEqual(ipc.calls.slice(from).map(call => call.command), [], 'Opslaan als: geen bestandsaanroep, zoals main');
+    clearNotices(c);
+    from = ipc.calls.length;
+    await exportTo(c.store, c.path);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetExport'], 'Exporteren: de melding van main');
+    assert.deepEqual(ipc.calls.slice(from).map(call => call.command), [], 'Exporteren: geen bestandsaanroep, zoals main');
+    assert.equal(hash(readFileSync(c.path)), hash(bytes), 'het modelbestand bytegelijk');
+  } finally { await tidy(c); }
+});
+
+// Fixronde 1 van #1071, punt 2: de bestandskiezer van Ctrl+S bij een document zonder opslagdoel is Opslaan als en gedraagt
+// zich zo: dezelfde toestemming, dezelfde vervanging, dezelfde weigeringen.
+await check('fixronde 1, punt 2: Ctrl+S van een nieuw project, in de kiezer een bestand met een gebouwmodel: vervangen', async () => {
+  const t = await twoPlainTabs(true);
+  const target = join(t.dir, 'model-van-vorige-week.ifc');
+  writeFileSync(target, otherWithModel);
+  t.store.getState().newDocument();
+  t.store.getState().addTask({ name: 'Nieuw project over het modelbestand' });
+  t.store.setState(s => { s.ui.notifications = []; });
+  assert.equal(await saveWithPick(t.store, target), true, 'opgeslagen');
+  const s = t.store.getState();
+  assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
+  assert.deepEqual([s.filePath, s.isDirty], [target, false]);
+  assert(readFileSync(target).toString('latin1').includes('Nieuw project over het modelbestand'), 'vervangen');
+  assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === target), 'Recent');
+});
+await check('fixronde 1, punt 2 met A: Ctrl+S van een nieuw project zonder opslagdoel: harde link geweigerd, een andere versie blijft staan', async () => {
+  const t = await twoPlainTabs(true);
+  const original = join(t.dir, 'origineel-architect.ifc'), picked = join(t.dir, 'gekozen.ifc');
+  writeFileSync(original, otherWithModel);
+  linkSync(original, picked);
+  t.store.getState().newDocument();
+  t.store.getState().addTask({ name: 'Nieuw project via Ctrl+S' });
+  t.store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
+  const from = ipc.calls.length;
+  assert.equal(await saveWithPick(t.store, picked), false, 'niet opgeslagen');
+  assert.deepEqual(t.errors(), ['notifications.ifcForeignNewTargetOnly']);
+  assert.deepEqual([hash(readFileSync(picked)), hash(readFileSync(original))], [hash(otherWithModel), hash(otherWithModel)], 'beide namen bytegelijk');
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  // Dezelfde kiezer over een gewoon modelbestand dat na de kiezer een andere versie krijgt.
+  const target = join(t.dir, 'model-van-vorige-week.ifc'), next = new Uint8Array([...otherWithModel, 10]);
+  writeFileSync(target, otherWithModel);
+  let swapped = false;
+  ipc.faults.beforeOpen = path => {
+    if (swapped || !path.startsWith(t.dir) || !path.endsWith('.ops-save.tmp')) return;
+    writeFileSync(target, next);
+    swapped = true;
+  };
+  t.store.setState(s => { s.ui.notifications = []; });
+  try { assert.equal(await saveWithPick(t.store, target), false, 'niet opgeslagen'); } finally { ipc.faults.beforeOpen = null; }
+  const s = t.store.getState();
+  assert.equal(swapped, true);
+  assert.deepEqual(t.errors(), ['notifications.ifcForeignTargetChanged']);
+  assert.equal(hash(readFileSync(target)), hash(next), 'de nieuwe versie blijft staan');
+  assert.deepEqual([s.filePath, s.isDirty, s.recentFiles.length], [null, true, 0], 'het nieuwe project blijft gewijzigd, zonder pad');
+  assert.deepEqual(readdirSync(t.dir).filter(name => name.includes('.ops-')), [], 'geen hulpbestand');
+});
+await check('fixronde 1, punt 2: Ctrl+S van een document met een gebouwmodel zonder opslagdoel, in de kiezer een modelbestand: de veilige vervanging', async () => {
+  const c = await opened();
+  try {
+    c.store.setState(s => { s.filePath = null; });
     const target = otherFile(c, otherWithModel);
     clearNotices(c);
+    const from = ipc.calls.length;
+    assert.equal(await saveWithPick(c.store, target.path), true, 'opgeslagen');
+    const output = new Uint8Array(readFileSync(target.path)), s = c.store.getState();
+    assert.deepEqual(s.ui.notifications.map(n => n.messageKey), [], 'geen melding');
+    assert.deepEqual(mergeProblems(bytes, output), [], 'het gebouwmodel van het document bytegelijk');
+    assert.deepEqual([s.filePath, s.isDirty, s.foreignSourceMark?.filePath], [target.path, false, target.path]);
+    assert.equal(placesSince(from).length, 2, 'opzijzetten en plaatsen');
+    assert(s.recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === target.path), 'Recent');
+    assert.deepEqual(files(c), ['ander.ifc', 'model.ifc']);
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+await check('fixronde 1, punt 2: Ctrl+S zonder opslagdoel, in de kiezer het bestand van een ander tabblad met een gebouwmodel: geweigerd', async () => {
+  const c = await opened();
+  try {
+    const second = otherFile(c, bytes, 'tweede.ifc');
+    await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
+    c.store.getState().switchDocument(c.id);
+    c.store.setState(s => { s.filePath = null; });
+    clearNotices(c);
+    const from = ipc.calls.length;
+    assert.equal(await saveWithPick(c.store, second.path), false);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetOpenInTab']);
+    assert.equal(hash(readFileSync(second.path)), hash(bytes), 'bytegelijk');
+    assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+  } finally { await tidy(c); }
+});
+
+// Fixronde 1 van #1071, punt 3: is het doel het bestand van een ander open tabblad, ook met een gebouwmodel, dan noemt de
+// melding het open tabblad (de reden 'open-document' gaat voor 'open-source'), op elke route met `openDocumentsExcept`.
+await check('fixronde 1, punt 3: Exporteren → IFC over het modelbestand van een ander tabblad: de melding van Exporteren voor een open tabblad', async () => {
+  const c = await opened();
+  try {
+    const second = otherFile(c, bytes, 'kopie.ifc');
+    await c.store.getState().openOpenedFile({ name: 'kopie.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
+    c.store.getState().switchDocument(c.id);
+    clearNotices(c);
+    await exportTo(c.store, second.path);
+    assert.deepEqual(errorKeys(c), ['notifications.exportTargetOpenInTab']);
+    assert.equal(hash(readFileSync(second.path)), hash(bytes), 'bytegelijk');
+    // `planner_export_ifc` geeft dezelfde `openDocumentsExcept` mee; de reden bepaalt zijn antwoord.
+    const s = c.store.getState();
+    const { fileIdentityFs, writeTargetReaders } = await import('@/services/fileAccess');
+    assert.equal(await refusedWriteTarget(s, { kind: 'path', path: second.path },
+      { identityFs: fileIdentityFs, readers: writeTargetReaders, openDocumentsExcept: s.activeDocumentId }), 'open-document');
+  } finally { await tidy(c); }
+});
+await check('fixronde 1, punt 3 (knownbug 1897): Opslaan als over het eigen bestand: de melding wijst naar Opslaan', async () => {
+  const c = await opened();
+  try {
+    clearNotices(c);
     const source = c.store.getState().ifcSource, from = ipc.calls.length;
-    await saveAsTo(c.store, target.path);
-    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetSave']);
-    assert.deepEqual(disk(c), { 'ander.ifc': hash(otherWithModel), 'model.ifc': hash(bytes) });
+    await saveAsTo(c.store, c.path);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignReplaceBlocked']);
+    assert.match(i18next.t('common:notifications.ifcForeignReplaceBlocked'), /Gebruik Opslaan om/);
+    assert.equal(hash(readFileSync(c.path)), hash(bytes), 'bytegelijk');
     documentUnchanged(c, source);
     assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
   } finally { await tidy(c); }
 });
+
+// Wat blijft weigeren, elk met het doel bytegelijk.
+await check('keuze 4: gewone planning over het modelbestand van een ander open tabblad: geweigerd, niets geschreven', async () => {
+  const t = await twoPlainTabs(true);
+  const modelTab = join(t.dir, 'tweede-model.ifc');
+  writeFileSync(modelTab, bytes);
+  await t.store.getState().openOpenedFile({ name: 'tweede-model.ifc', content: '', bytes, ref: { kind: 'path', path: modelTab } });
+  await settledAfterOpen(t.store);
+  assert(t.store.getState().ifcSource?.foreign, 'het tweede tabblad heeft een gebouwmodel');
+  t.store.getState().switchDocument(t.firstId);
+  t.store.setState(s => { s.ui.notifications = []; });
+  const from = ipc.calls.length;
+  await saveAsTo(t.store, modelTab);
+  // Fixronde 1 van #1071, punt 3: het open tabblad gaat voor (was `ifcForeignTargetSave`, de reden `open-source`).
+  assert.deepEqual(t.errors(), ['notifications.ifcForeignTargetOpenInTab']);
+  assert.equal(hash(readFileSync(modelTab)), hash(bytes), 'het modelbestand is bytegelijk');
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  assert.deepEqual([t.store.getState().filePath, t.store.getState().isDirty], [t.path, true]);
+});
+
+await check('keuze 4, PR E: Opslaan als over het bronbestand van een ander open document dat zelf geen pad meer heeft: eerst de bron van dat document apart bewaard, dan geschreven', async () => {
+  const c = await opened();
+  try {
+    const second = otherFile(c, bytes, 'tweede.ifc');
+    await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
+    const secondId = c.store.getState().activeDocumentId;
+    c.store.setState(s => { s.filePath = null; });
+    assert.deepEqual([c.store.getState().filePath, c.store.getState().foreignSourceMark?.filePath], [null, second.path]);
+    c.store.getState().switchDocument(c.id);
+    clearNotices(c);
+    await saveAsTo(c.store, second.path);
+    assert.deepEqual(errorKeys(c), []);
+    assert.equal(fileHash(c, 'model.ifc'), hash(bytes), 'het eigen bestand blijft');
+    assert.notEqual(fileHash(c, 'tweede.ifc'), hash(bytes), 'het doel is geschreven');
+    assert.equal((await loadRecovery()).docs.find(d => d.id === secondId)?.ifcSource?.archived, true, 'het herstel van het andere document wijst naar de bewaarde bron');
+    assert(readdirSync(appData).some(n => n.endsWith(`.xerarchive.${hash(bytes)}.bin`)), 'de bron staat naast de XER-archieven');
+  } finally { await tidy(c); }
+});
+
+for (const via of ['een symbolische link', 'een harde link'] as const) {
+  // Een symbolische link is geen gewoon bestand: geen toestemming, dus de doelbescherming van voorheen. Een harde link is
+  // een gewoon bestand met twee namen: de vervanging weigert hem (`save-as-only`).
+  await check(`keuze 4: Opslaan als over een modelbestand via ${via}: niet vervangen`, async () => {
+    const c = await opened();
+    try {
+      const target = otherFile(c, otherWithModel);
+      const link = join(c.dir, 'link.ifc');
+      if (via === 'een symbolische link') symlinkSync(target.path, link); else linkSync(target.path, link);
+      clearNotices(c);
+      const source = c.store.getState().ifcSource, from = ipc.calls.length;
+      await saveAsTo(c.store, link);
+      assert.deepEqual(errorKeys(c), [via === 'een harde link' ? 'notifications.ifcForeignNewTargetOnly' : 'notifications.ifcForeignTargetSave']);
+      assert.equal(hash(readFileSync(target.path)), hash(otherWithModel), 'het modelbestand is bytegelijk');
+      assert.deepEqual(files(c), ['ander.ifc', 'link.ifc', 'model.ifc'], 'geen hulpbestand');
+      documentUnchanged(c, source);
+      assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+      assert.deepEqual(recordsOnDisk(), []);
+    } finally { await tidy(c); }
+  });
+}
+
+for (const [who, own] of [['een gewone planning', plain]] as const) {
+  await check(`keuze 4: Exporteren → IFC van ${who} over een bestand met een gebouwmodel: blijft weigeren`, async () => {
+    const t = await twoPlainTabs(true, own);
+    const target = join(t.dir, 'model-van-ander.ifc');
+    writeFileSync(target, otherWithModel);
+    const from = ipc.calls.length;
+    await exportTo(t.store, target);
+    assert.deepEqual(t.errors(), ['notifications.ifcForeignTargetExport']);
+    assert.equal(hash(readFileSync(target)), hash(otherWithModel), 'het modelbestand is bytegelijk');
+    assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  });
+}
 
 for (const [label, prepare] of [
   ['een map waar het tijdelijke bestand niet mag ontstaan (forbidden path)', () => { ipc.faults.forbidden = isTempPath; }],
@@ -1645,7 +2558,7 @@ for (const [label, where, expected] of [
   ['na stap 4', (base: OwnFileReplaceFs, crash: () => Promise<never>) => {
     let calls = 0;
     return { content: async (p: string, e: Uint8Array) => (++calls === 2 ? crash() : base.content(p, e)) };
-  }, (c: Case, id: string) => ({ 'ander.ifc': c.prepared.sha256, [`ander.ifc.ops-vorige-${id}`]: hash(plain) })],
+  }, (c: Case, id: string) => ({ 'ander.ifc': c.prepared.sha256, [previousName(id)]: hash(plain) })],
 ] as const) {
   await check(`Opslaan als, crash ${label}: na afhandelen een volledig bestand, de oude inhoud terug te vinden`, async () => {
     const c = await opened();
@@ -1661,7 +2574,7 @@ for (const [label, where, expected] of [
       } else assert(Object.values(after).includes(hash(plain)), 'de oude inhoud is terug te vinden');
       // Het herstelde document: het eigen bestand met zijn bron (Opslaan als had het nog niet vastgelegd).
       assert.deepEqual([restored.filePath, restored.ifcSource?.sha256], [c.path, hash(bytes)]);
-      const kept = after[`ander.ifc.ops-vorige-${record.id}`] !== undefined;
+      const kept = after[previousName(record.id)] !== undefined;
       assert.deepEqual(recordsOnDisk().length, kept ? 1 : 0, kept ? 'het record blijft zolang de vorige versie er staat' : 'het record is weg');
       assert.deepEqual(notices.map(n => n.messageKey), kept ? ['notifications.ifcForeignReplaceLeftOver']
         : after[SAVE_AS_UNSAVED_COPY] ? ['notifications.ifcForeignReplaceUnsavedCopy'] : []);
@@ -1685,17 +2598,10 @@ await check('Opslaan als, crash na stap 3: openen van het doel (dialoog of neerz
 });
 
 // Een document zonder vreemd deel, met de flag aan of uit, en een document met een gebouwmodel met de flag uit: Opslaan
-// als over een bestaand bestand loopt zoals op main. De reeksen aanroepen aan de bestandsrand zijn vastgelegd op main
+// als over een bestaand bestand zonder gebouwmodel schrijft zoals op main. De reeksen aanroepen aan de bestandsrand zijn vastgelegd op main
 // (`62e7786d4`), met dezelfde proef.
-const MAIN_SAVE_AS_CALLS: Record<'aan' | 'uit', string[]> = {
-  // Met de flag aan leest de doelcontrole eerst het bestaande doel, dan de gewone atomaire opslag over het doel.
-  aan: ['plugin:fs|open <map>/ander.ifc', 'plugin:fs|read ', 'plugin:fs|read ', 'plugin:fs|seek ', 'plugin:fs|read ',
-    'plugin:fs|read ', 'plugin:resources|close ', 'plugin:fs|lstat <map>/ander.ifc',
-    'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
-  uit: ['plugin:fs|lstat <map>/ander.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
-};
 for (const flag of [true, false]) {
-  await check(`Opslaan als over een bestaand bestand zonder gebouwmodel, flag ${flag ? 'aan' : 'uit'}: dezelfde aanroepen als main`, async () => {
+  await check(`Opslaan als over een bestaand bestand zonder gebouwmodel, flag ${flag ? 'aan' : 'uit'}: ${flag ? 'de vervanging van Ctrl+S' : 'dezelfde aanroepen als main'}`, async () => {
     const dir = join(work, `geval-${++cases}`);
     mkdirSync(dir);
     const path = join(dir, 'model.ifc'), target = join(dir, 'ander.ifc');
@@ -1703,6 +2609,7 @@ for (const flag of [true, false]) {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
     const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
     store.getState().updateTask(task.id, { name: 'Gewoon Opslaan als' });
@@ -1710,33 +2617,329 @@ for (const flag of [true, false]) {
     const from = ipc.calls.length;
     await saveAsTo(store, target);
     const seen = ipc.calls.slice(from).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seen, MAIN_SAVE_AS_CALLS[flag ? 'aan' : 'uit'], JSON.stringify(seen));
+    // Met de flag aan (fixronde 2 van #1071) leest de kiezer het doel en vervangt de app het langs de vervanging van
+    // Ctrl+S; met de flag uit de aanroepen van main.
+    if (flag) safeReplace(dir, target, from);
+    else assert.deepEqual(seen, MAIN_SAVE_AS_CALLS.uit, JSON.stringify(seen));
     assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
     assert.deepEqual([store.getState().filePath, store.getState().isDirty], [target, false]);
     assert(readFileSync(target).toString('latin1').includes('Gewoon Opslaan als'), 'het bestaande bestand is vervangen, zoals op main');
   });
 }
 
-await check('Opslaan als zonder vreemd deel over een bestand dat in een ander tabblad open staat: zoals main, overschreven zonder melding', async () => {
+// #1022 (knownbug 1893): Opslaan als van een document zonder vreemd deel over het bestand van een ander open tabblad.
+// Op main overschreef de gewone atomaire opslag het bestand zonder melding; daarna wezen beide tabbladen naar hetzelfde
+// bestand. Nu weigert de doelcontrole direct na de bestandskiezer dat doel, met de flag uit en aan, voor elk pad naar
+// hetzelfde bestand (ook via een link). Het eigen bestand en een bestand dat niet open staat, blijven gewoon.
+/** Twee gewone planningen in twee tabbladen: A (`model.ifc`, gewijzigd en actief) en B (`ander.ifc`, ook gewijzigd).
+ *  `own`: de inhoud van A; met `bytes` is A een document met een gebouwmodel (knownbug 1907, alleen met de flag aan). */
+async function twoPlainTabs(flag: boolean, own: Uint8Array = plain) {
   const dir = join(work, `geval-${++cases}`);
   mkdirSync(dir);
   const path = join(dir, 'model.ifc'), target = join(dir, 'ander.ifc');
-  writeFileSync(path, plain); writeFileSync(target, changedPlain);
+  writeFileSync(path, own); writeFileSync(target, changedPlain);
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   const open = (p: string, data: Uint8Array) => store.getState().openOpenedFile({
     name: basename(p), content: Buffer.from(data).toString('utf8'), bytes: data, ref: { kind: 'path', path: p } });
-  await open(path, plain);
+  const rename = (name: string) => {
+    const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
+    store.getState().updateTask(task.id, { name });
+  };
+  await open(path, own);
   const firstId = store.getState().activeDocumentId;
   await open(target, changedPlain);
+  const secondId = store.getState().activeDocumentId;
+  assert.notEqual(secondId, firstId, 'het tweede bestand staat in een eigen tabblad');
+  rename('Werk in tabblad B');
   store.getState().switchDocument(firstId);
-  const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
-  store.getState().updateTask(task.id, { name: 'Over het open tabblad' });
-  store.setState(s => { s.ui.notifications = []; });
-  await saveAsTo(store, target);
-  assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
-  assert(readFileSync(target).toString('latin1').includes('Over het open tabblad'), 'main vervangt het bestand van het andere tabblad');
-  assert.deepEqual([store.getState().filePath, store.getState().isDirty], [target, false]);
+  rename('Werk in tabblad A');
+  assert.equal(!!store.getState().ifcSource?.foreign, own !== plain, own === plain ? 'geen vreemd deel' : 'een vreemd deel');
+  store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
+  const errors = () => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+  const docB = () => store.getState().getOpenDocumentPayloads().find(d => d.id === secondId)!.payload;
+  return { dir, path, own, target, store, firstId, secondId, errors, docB };
+}
+/** De bestandskiezer van Ctrl+S kiest `path` (Ctrl+S zonder bruikbaar doel). */
+async function saveWithPick(store: Case['store'], path: string): Promise<boolean> {
+  const invoke = internal.invoke;
+  internal.invoke = (command, ...args) => command === 'plugin:dialog|save' ? Promise.resolve(path) : invoke(command, ...args);
+  try { return await store.getState().saveFileForDocument(store.getState().activeDocumentId); } finally { internal.invoke = invoke; }
+}
+/** Geweigerd met de melding van een open tabblad: niets geschreven, het doel bytegelijk, A houdt zijn pad en blijft
+ *  gewijzigd, B ongemoeid, niets in Recent. */
+function refusedOpenInTab(
+  t: Awaited<ReturnType<typeof twoPlainTabs>>, from: number, ownPath: string | null,
+  notice = 'notifications.ifcForeignTargetOpenInTab',
+) {
+  const s = t.store.getState();
+  assert.deepEqual(t.errors(), [notice], 'de melding van een open tabblad');
+  assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is bytegelijk');
+  assert.equal(hash(readFileSync(t.path)), hash(t.own), 'het bestand van tabblad A is onaangeroerd');
+  assert.deepEqual(readdirSync(t.dir).filter(f => !f.startsWith('link.')).sort(), ['ander.ifc', 'model.ifc'], 'geen hulpbestand');
+  assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+  assert.deepEqual([s.activeDocumentId, s.filePath, s.isDirty], [t.firstId, ownPath, true], 'A houdt zijn bestand en blijft gewijzigd');
+  assert.deepEqual([t.docB().filePath, t.docB().isDirty], [t.target, true], 'B houdt zijn bestand en zijn wijzigingen');
+  assert.deepEqual(s.recentFiles, [], 'niets in Recent');
+}
+for (const flag of [false, true]) {
+  const label = `flag ${flag ? 'aan' : 'uit'}`;
+  await check(`#1022, ${label}: Opslaan als van een gewone planning over het bestand van een ander tabblad: geweigerd, niets geschreven`, async () => {
+    const t = await twoPlainTabs(flag);
+    const from = ipc.calls.length;
+    await saveAsTo(t.store, t.target);
+    refusedOpenInTab(t, from, t.path);
+  });
+  for (const via of ['een symbolische link', 'een harde link'] as const) {
+    await check(`#1022, ${label}: Opslaan als over hetzelfde bestand via ${via}: ook geweigerd`, async () => {
+      const t = await twoPlainTabs(flag);
+      const link = join(t.dir, 'link.ifc');
+      if (via === 'een symbolische link') symlinkSync(t.target, link); else linkSync(t.target, link);
+      const from = ipc.calls.length;
+      await saveAsTo(t.store, link);
+      refusedOpenInTab(t, from, t.path);
+    });
+  }
+  await check(`#1022, ${label}: Ctrl+S van een nieuw document, in de bestandskiezer het bestand van een ander tabblad: geweigerd`, async () => {
+    const t = await twoPlainTabs(flag);
+    t.store.getState().newDocument();
+    const newId = t.store.getState().activeDocumentId;
+    t.store.getState().addTask({ name: 'Nieuw werk' });
+    t.store.setState(s => { s.ui.notifications = []; });
+    const from = ipc.calls.length;
+    assert.equal(await saveWithPick(t.store, t.target), false);
+    refusedOpenInTab({ ...t, firstId: newId }, from, null);
+  });
+  await check(`#1022, ${label}: Opslaan als over het eigen bestand terwijl een ander tabblad open staat: gewoon opgeslagen`, async () => {
+    const t = await twoPlainTabs(flag);
+    await saveAsTo(t.store, t.path);
+    const s = t.store.getState();
+    assert.deepEqual(t.errors(), [], 'geen melding');
+    assert(readFileSync(t.path).toString('latin1').includes('Werk in tabblad A'), 'het eigen bestand is bijgewerkt');
+    assert.deepEqual([s.filePath, s.isDirty], [t.path, false]);
+    assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
+  });
+  await check(`#1022, ${label}: Opslaan als over een bestaand bestand dat niet open staat, met een ander tabblad open: vervangen zoals main`, async () => {
+    const t = await twoPlainTabs(flag);
+    const free = join(t.dir, 'derde.ifc');
+    writeFileSync(free, changedPlain);
+    await saveAsTo(t.store, free);
+    const s = t.store.getState();
+    assert.deepEqual(t.errors(), [], 'geen melding');
+    assert(readFileSync(free).toString('latin1').includes('Werk in tabblad A'), 'het bestaande bestand is vervangen');
+    assert.deepEqual([s.filePath, s.isDirty], [free, false]);
+    assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
+  });
+  await check(`#1022, ${label}: Opslaan als naar een naam die tabblad B nog onthoudt maar waar geen bestand meer staat: aangemaakt zoals main`, async () => {
+    const t = await twoPlainTabs(flag);
+    unlinkSync(t.target);
+    await saveAsTo(t.store, t.target);
+    const s = t.store.getState();
+    assert.deepEqual(t.errors(), [], 'geen melding');
+    assert(readFileSync(t.target).toString('latin1').includes('Werk in tabblad A'), 'het bestand is aangemaakt');
+    assert.deepEqual([s.filePath, s.isDirty], [t.target, false]);
+  });
+}
+
+// Knownbug 1907 (vervolg op #1022): Exporteren over het bestand van een ander open tabblad. Op main vervangt de export
+// dat bestand zonder melding; tabblad B wijst er nog naar, en sluit de planner B zonder wijzigingen, dan staat zijn planning
+// nergens meer. Nu weigert dezelfde doelcontrole als bij Opslaan als (`refusedWriteTarget` met de open tabbladen) direct na
+// de bestandskiezer, voor elk formaat en elk document, met de flag uit en aan. Het eigen bestand en een bestand dat niet
+// open staat, blijven zoals main.
+/** Exporteren → `format`; de bestandskiezer kiest `path`. */
+async function exportTo(store: Case['store'], path: string, format: ExportFormat = 'ifc'): Promise<void> {
+  const invoke = internal.invoke;
+  internal.invoke = (command, ...args) => command === 'plugin:dialog|save' ? Promise.resolve(path) : invoke(command, ...args);
+  try { await store.getState().exportAs(format); } finally { internal.invoke = invoke; }
+}
+const EXPORT_OPEN_IN_TAB = 'notifications.exportTargetOpenInTab';
+for (const flag of [false, true]) {
+  const label = `flag ${flag ? 'aan' : 'uit'}`;
+  await check(`Knownbug 1907, ${label}: Exporteren → IFC van een gewone planning over het bestand van een ander tabblad: geweigerd, niets geschreven`, async () => {
+    const t = await twoPlainTabs(flag);
+    const from = ipc.calls.length;
+    await exportTo(t.store, t.target);
+    refusedOpenInTab(t, from, t.path, EXPORT_OPEN_IN_TAB);
+  });
+  // De kiezer vult de extensie van het formaat aan (`ander.ifc` wordt `ander.ifc.csv`, een nieuw bestand); een ander
+  // formaat komt dus bij het bestand van tabblad B via een naam met die extensie, hier een link.
+  await check(`Knownbug 1907, ${label}: Exporteren → CSV over het bestand van een ander tabblad (via link.csv): geweigerd, niets geschreven`, async () => {
+    const t = await twoPlainTabs(flag);
+    const link = join(t.dir, 'link.csv');
+    symlinkSync(t.target, link);
+    const from = ipc.calls.length;
+    await exportTo(t.store, link, 'csv');
+    refusedOpenInTab(t, from, t.path, EXPORT_OPEN_IN_TAB);
+  });
+  for (const via of ['een symbolische link', 'een harde link'] as const) {
+    await check(`Knownbug 1907, ${label}: Exporteren → IFC over hetzelfde bestand via ${via}: ook geweigerd`, async () => {
+      const t = await twoPlainTabs(flag);
+      const link = join(t.dir, 'link.ifc');
+      if (via === 'een symbolische link') symlinkSync(t.target, link); else linkSync(t.target, link);
+      const from = ipc.calls.length;
+      await exportTo(t.store, link);
+      refusedOpenInTab(t, from, t.path, EXPORT_OPEN_IN_TAB);
+    });
+  }
+  await check(`Knownbug 1907, ${label}: Exporteren → IFC over het eigen bestand terwijl een ander tabblad open staat: zoals main`, async () => {
+    const t = await twoPlainTabs(flag);
+    await exportTo(t.store, t.path);
+    const s = t.store.getState();
+    assert.deepEqual(t.errors(), [], 'geen melding');
+    assert(readFileSync(t.path).toString('latin1').includes('Werk in tabblad A'), 'de export schrijft het eigen bestand');
+    assert.deepEqual([s.filePath, s.isDirty], [t.path, true], 'een export, geen opslag: het document blijft gewijzigd');
+    assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
+  });
+  await check(`Knownbug 1907, ${label}: Exporteren → IFC over een bestaand bestand dat niet open staat, met een ander tabblad open: vervangen zoals main`, async () => {
+    const t = await twoPlainTabs(flag);
+    const free = join(t.dir, 'derde.ifc');
+    writeFileSync(free, changedPlain);
+    await exportTo(t.store, free);
+    assert.deepEqual(t.errors(), [], 'geen melding');
+    assert(readFileSync(free).toString('latin1').includes('Werk in tabblad A'), 'het bestaande bestand is vervangen');
+    assert.deepEqual(t.store.getState().recentFiles.map(r => r.ref), [{ kind: 'path', path: free }], 'in Recent');
+    assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
+  });
+}
+// Knownbug 1907 (uit #1047): de export legt bij het begin vast welk document exporteert. Wisselt de planner (of een
+// extensie of de AI-assistent) van tabblad terwijl de bestandskiezer open staat, dan blijft het bestand van tabblad B
+// geweigerd en het eigen bestand van A toegestaan, voor IFC en voor een ander formaat.
+/** Exporteren → `format` vanuit A; tijdens de bestandskiezer wordt tabblad B actief, daarna kiest de kiezer `path`. */
+async function exportWithSwitch(t: Awaited<ReturnType<typeof twoPlainTabs>>, path: string, format: ExportFormat): Promise<void> {
+  const invoke = internal.invoke;
+  internal.invoke = (command, ...args) => {
+    if (command !== 'plugin:dialog|save') return invoke(command, ...args);
+    t.store.getState().switchDocument(t.secondId);
+    return Promise.resolve(path);
+  };
+  try { await t.store.getState().exportAs(format); } finally { internal.invoke = invoke; }
+  assert.equal(t.store.getState().activeDocumentId, t.secondId, 'tabblad B is actief geworden tijdens de kiezer');
+}
+for (const format of ['ifc', 'csv'] as const) {
+  await check(`Knownbug 1907: Exporteren → ${format.toUpperCase()} vanuit A, tabbladwissel naar B tijdens de kiezer, doel het bestand van B: geweigerd`, async () => {
+    const t = await twoPlainTabs(false);
+    const link = join(t.dir, `link.${format}`);
+    symlinkSync(t.target, link);
+    const from = ipc.calls.length;
+    await exportWithSwitch(t, format === 'ifc' ? t.target : link, format);
+    assert.deepEqual(t.errors(), [EXPORT_OPEN_IN_TAB], 'de melding van een open tabblad');
+    assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is bytegelijk');
+    assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+    assert.deepEqual([t.docB().filePath, t.docB().isDirty], [t.target, true], 'B houdt zijn bestand en zijn wijzigingen');
+    assert.deepEqual(t.store.getState().recentFiles, [], 'niets in Recent');
+  });
+}
+await check('Knownbug 1907: Exporteren → CSV vanuit A, tabbladwissel naar B tijdens de kiezer, doel het eigen bestand van A (via link.csv): zoals main', async () => {
+  const t = await twoPlainTabs(false);
+  const link = join(t.dir, 'link.csv');
+  symlinkSync(t.path, link);
+  await exportWithSwitch(t, link, 'csv');
+  assert.deepEqual(t.errors(), [], 'geen melding');
+  assert.notEqual(hash(readFileSync(t.path)), hash(plain), 'de export schrijft over het eigen bestand van A, zoals main');
+  assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
+});
+// Knownbug 1907, review van #1064 ronde 1 (BLOKKEERT): een bibliotheekbestand bevat alleen de resourcebibliotheek, nooit
+// de planning. Daarom zondert de bibliotheekexport geen document uit: de tweede kiezer van Exporteren → IFC met de
+// resourcebibliotheek en de losse knop Bibliotheek → Exporteren weigeren elk bestand dat een open document als bestand
+// heeft, ook dat van het actieve tabblad A. Op main verving de bibliotheek `A.ifc` zonder melding; A bleef schoon en kon
+// zonder vraag sluiten. De eerste kiezer schrijft de planning van A en houdt de uitzondering voor A.
+const EXPORT_OPEN_DOCUMENT = 'notifications.exportTargetOpenDocument';
+/** Kiest bij elke bestandskiezer het volgende pad uit `picks`; geeft terug hoeveel kiezers er kwamen. */
+async function withPicks(picks: string[], action: () => Promise<unknown>): Promise<number> {
+  const invoke = internal.invoke, queue = [...picks];
+  let asked = 0;
+  internal.invoke = (command, ...args) => {
+    if (command !== 'plugin:dialog|save') return invoke(command, ...args);
+    asked++;
+    return Promise.resolve(queue.shift() ?? null);
+  };
+  try { await action(); } finally { internal.invoke = invoke; }
+  return asked;
+}
+/** Twee tabbladen; het project van A hoort bij een bedrijf met een resourcebibliotheek. */
+async function tabsWithLibrary(flag: boolean) {
+  const t = await twoPlainTabs(flag);
+  const companyId = t.store.getState().addCompany('Bibliotheek 1907');
+  t.store.getState().bindProjectToCompany(companyId);
+  assert(t.store.getState().exportPoolIFC(companyId)?.includes('OPS_Library'), 'de bibliotheek heeft uitvoer');
+  t.store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
+  return { ...t, companyId };
+}
+/** Geweigerd met de melding van een open document: het doel bytegelijk, A en B ongemoeid. */
+function libraryRefused(t: Awaited<ReturnType<typeof tabsWithLibrary>>, target: string, before: string) {
+  const s = t.store.getState();
+  assert.deepEqual(t.errors(), [EXPORT_OPEN_DOCUMENT], 'de melding van een open document');
+  assert.equal(hash(readFileSync(target)), before, 'het doel is bytegelijk');
+  assert(!readFileSync(target).toString('latin1').includes('OPS_Library'), 'er staat geen bibliotheek in het doel');
+  assert.deepEqual([s.activeDocumentId, s.filePath, s.isDirty], [t.firstId, t.path, true], 'A houdt zijn bestand en blijft gewijzigd');
+  assert.deepEqual([t.docB().filePath, t.docB().isDirty], [t.target, true], 'B houdt zijn bestand en zijn wijzigingen');
+}
+for (const flag of [false, true]) {
+  const label = `flag ${flag ? 'aan' : 'uit'}`;
+  for (const which of ['A', 'B'] as const) {
+    const name = which === 'A' ? 'het bestand van het actieve tabblad A' : 'het bestand van tabblad B';
+    await check(`Knownbug 1907, ${label}: Exporteren → IFC met de resourcebibliotheek, tweede kiezer ${name}: geweigerd`, async () => {
+      const t = await tabsWithLibrary(flag);
+      const projectPath = join(t.dir, 'uitgewisseld.ifc'), target = which === 'A' ? t.path : t.target;
+      const before = hash(readFileSync(target));
+      let outcome: ExportResult | undefined;
+      assert.equal(await withPicks([projectPath, target], async () => { outcome = await t.store.getState().exportProjectWithPool(); }), 2, 'twee kiezers');
+      assert(readFileSync(projectPath).toString('latin1').includes('Werk in tabblad A'), 'het eerste bestand is de planning van A');
+      assert.deepEqual(outcome, { ok: true, warnings: [], cancelled: true }, 'geen voltooide export');
+      libraryRefused(t, target, before);
+      assert.deepEqual(t.store.getState().recentFiles.map(r => r.ref), [{ kind: 'path', path: projectPath }], 'alleen de planning in Recent');
+    });
+    await check(`Knownbug 1907, ${label}: Bibliotheek → Exporteren naar ${name}: geweigerd, niets geschreven`, async () => {
+      const t = await tabsWithLibrary(flag);
+      const target = which === 'A' ? t.path : t.target;
+      const before = hash(readFileSync(target)), from = ipc.calls.length;
+      assert.equal(await withPicks([target], () => t.store.getState().exportLibrary(t.companyId)), 1, 'één kiezer');
+      libraryRefused(t, target, before);
+      assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+      assert.deepEqual(t.store.getState().recentFiles, [], 'niets in Recent');
+    });
+  }
+  await check(`Knownbug 1907, ${label}: Exporteren → IFC met de resourcebibliotheek en Bibliotheek → Exporteren naar vrije namen: geschreven zoals main`, async () => {
+    const t = await tabsWithLibrary(flag);
+    const projectPath = join(t.dir, 'uitgewisseld.ifc'), poolPath = join(t.dir, 'bibliotheek.ifc'), loose = join(t.dir, 'los.ifc');
+    writeFileSync(loose, changedPlain);
+    let outcome: ExportResult | undefined;
+    // Review ronde 5 van #1116: beide bibliotheekbestanden in de ene schrijfrij, zodat een startbestand dat intussen
+    // gelezen werd opnieuw gelezen wordt (`projectFileWriteTurns`, `check-launch-files.ts` deel J).
+    const turnsBefore = projectFileWriteTurns();
+    await withPicks([projectPath, poolPath], async () => { outcome = await t.store.getState().exportProjectWithPool(); });
+    assert.deepEqual(outcome, { ok: true, warnings: [] }, 'een voltooide export');
+    assert.equal(projectFileWriteTurns() - turnsBefore, 2, 'met de resourcebibliotheek: twee beurten in de schrijfrij, ook voor de bibliotheek');
+    const turnsLoose = projectFileWriteTurns();
+    await withPicks([loose], () => t.store.getState().exportLibrary(t.companyId));
+    assert.equal(projectFileWriteTurns() - turnsLoose, 1, 'Bibliotheek → Exporteren: één beurt in de schrijfrij');
+    assert.deepEqual(t.errors(), [], 'geen melding');
+    for (const path of [poolPath, loose]) assert(readFileSync(path).toString('latin1').includes('OPS_Library'), `${basename(path)}: de bibliotheek`);
+    assert.equal(hash(readFileSync(t.path)), hash(plain), 'het bestand van A is onaangeroerd');
+    assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van B is onaangeroerd');
+  });
+}
+
+// Review ronde 6 van #1116: CSV, MSPDI, P6-XML en XER opent de app ook. Hun export loopt door de ene schrijfrij, net als
+// IFC: een startbestand dat tijdens de export gelezen wordt, leest daarna opnieuw (`check-launch-files.ts` deel J en L),
+// en afsluiten en de updater wachten op de export.
+await check('Exporteren naar CSV, MSPDI, P6-XML en XER onder een vrije naam: elke export is één beurt in de schrijfrij', async () => {
+  const t = await twoPlainTabs(false);
+  for (const [format, name] of [['csv', 'plan.csv'], ['mspdi', 'plan-msp.xml'], ['p6', 'plan-p6.xml'], ['xer', 'plan.xer']] as const) {
+    const path = join(t.dir, name);
+    const turns = projectFileWriteTurns();
+    await exportTo(t.store, path, format);
+    assert.equal(projectFileWriteTurns() - turns, 1, `${format}: één beurt in de schrijfrij`);
+    assert(readFileSync(path).toString('latin1').includes('Werk in tabblad A'), `${format}: de planning van A staat in het bestand`);
+  }
+  assert.deepEqual(t.errors(), [], 'geen melding');
+});
+
+await check('Knownbug 1907, flag aan: Exporteren → IFC van een document met een gebouwmodel over het bestand van een ander tabblad: geweigerd, niets geschreven', async () => {
+  const t = await twoPlainTabs(true, bytes);
+  const from = ipc.calls.length;
+  await exportTo(t.store, t.target);
+  refusedOpenInTab(t, from, t.path, EXPORT_OPEN_IN_TAB);
 });
 
 await check('Opslaan als met een gebouwmodel en de flag uit (na het openen uitgezet): dezelfde weigering als main, niets aan de bestandsrand', async () => {
@@ -1761,7 +2964,7 @@ for (const moment of ['rekenen', 'herstelronde', 'plaatsing'] as const) {
   await check(`Opslaan als over een bestaande naam; een extensie laadt een ander project bij ${moment}: het nieuwe project krijgt niets van deze opslag`, async () => {
     const workers: InProcessWorker[] = [];
     const client = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('manual'); workers.push(w); return w; } });
-    const c = await opened(bytes, mergesInWorker(client.compute));
+    const c = await opened(bytes, client.compute);
     const loadOther = () => {
       const { data } = createExtensionApi('merge-1019', [], undefined, c.context, { app: c.context, showNotification() {} });
       data.loadProject({
@@ -1808,7 +3011,881 @@ for (const moment of ['rekenen', 'herstelronde', 'plaatsing'] as const) {
   });
 }
 
+// ── #804 stap 6: knownbug 1896. Dezelfde inhoudscontrole (`refuseChangedDocumentWrite`) beslist op het laatste veilige
+// punt van elke schrijfroute: vóór het opzijzetten van een bestaande naam, vóór de exclusieve plaatsing of aanmaak van
+// een vrije naam, en vóór de hernoeming van de gewone atomaire opslag. De twee proeven met een gebouwmodel zijn die van
+// de review van #1020 (ronde 2); daarna dezelfde voor een gewoon document via de opslagworker. ──────────────────────
+function replaceThroughExtension(c: { context: Case['context']; store: Case['store']; id: string; state: Case['state'] }) {
+  const { data } = createExtensionApi('review-r2', [], undefined, c.context, { app: c.context, showNotification() {} });
+  data.loadProject({
+    project: { ...data.getProject(), id: 'review-r2-ander-project', name: 'Ander project' },
+    calendar: data.getCalendar(), tasks: [], sequences: [], resources: [], assignments: [],
+  });
+  assert.equal(c.store.getState().activeDocumentId, c.id);
+  assert.notEqual(c.store.getState().project.id, c.state.project.id);
+}
+const autoWorker = () => createIfcSaveWorker({ createWorker: () => new InProcessWorker('auto') });
+const inRecent = (store: Case['store'], path: string) =>
+  store.getState().recentFiles.some(item => item.ref.kind === 'path' && item.ref.path === path);
+
+await check('1896: ander project tijdens de tweede doellezing van Opslaan als over een bestaande naam: niets verplaatst, het doel houdt zijn bytes', async () => {
+  const client = autoWorker();
+  const c = await opened(bytes, client.compute);
+  try {
+    const target = otherFile(c);
+    const originalHash = hash(readFileSync(target.path));
+    assert.notEqual(c.prepared.sha256, originalHash);
+    let hashAtReplacement: string | undefined, movesAtReplacement: number | undefined;
+    const from = ipc.calls.length;
+    ipc.faults.beforeOpen = p => {
+      if (p !== target.path || !readdirSync(c.dir).some(f => isTempPath(join(c.dir, f)))) return;
+      ipc.faults.beforeOpen = null;
+      hashAtReplacement = hash(readFileSync(target.path));
+      movesAtReplacement = placesSince(from).length;
+      replaceThroughExtension(c);
+    };
+    clearNotices(c);
+    await saveAsTo(c.store, target.path);
+    assert.equal(hashAtReplacement, originalHash, 'het doel was ongewijzigd bij de projectwissel');
+    assert.equal(movesAtReplacement, 0, 'het doel stond nog op zijn plaats');
+    assert.equal(hash(readFileSync(target.path)), originalHash, 'de oude planning vervangt het doel niet meer');
+    assert.deepEqual(placesSince(from), [], 'niets opzijgezet of geplaatst');
+    assert.deepEqual(disk(c), { 'ander.ifc': originalHash, 'model.ifc': hash(bytes) }, 'het tijdelijke bestand is weg');
+    assert.deepEqual(recordsOnDisk(), [], 'het herstelrecord is weg');
+    assert.deepEqual(errorKeys(c), ['notifications.ifcSaveChangedWhileWaiting'], 'de bestaande melding');
+    assert.equal(inRecent(c.store, target.path), false, 'niets in Recent');
+    assert.notEqual(c.store.getState().filePath, target.path);
+  } finally { ipc.faults.beforeOpen = null; client.dispose(); await tidy(c); }
+});
+
+await check('1896: ander project terwijl Opslaan als naar een vrije naam het hulpbestand schreef: de naam ontstaat niet', async () => {
+  const client = autoWorker();
+  const c = await opened(bytes, client.compute);
+  const invoke = internal.invoke;
+  try {
+    const target = join(c.dir, 'vrije-naam.ifc');
+    const from = ipc.calls.length;
+    let atReplacement: { targetExists: boolean; tempHash: string } | undefined;
+    internal.invoke = async (command, ...args) => {
+      const result = await invoke(command, ...args);
+      if (command !== 'plugin:fs|write_file' || atReplacement) return result;
+      const temp = readdirSync(c.dir).find(f => isTempPath(join(c.dir, f)));
+      if (!temp) return result;
+      atReplacement = { targetExists: existsSync(target), tempHash: hash(readFileSync(join(c.dir, temp))) };
+      replaceThroughExtension(c);
+      return result;
+    };
+    clearNotices(c);
+    await saveAsTo(c.store, target);
+    assert.deepEqual(atReplacement, { targetExists: false, tempHash: c.prepared.sha256 });
+    assert.equal(existsSync(target), false, 'de oude planning verschijnt niet onder de vrije naam');
+    assert.deepEqual(placesSince(from), [], 'geen plaatsing');
+    assert.deepEqual(files(c), ['model.ifc'], 'het tijdelijke bestand is weg');
+    assert.deepEqual(errorKeys(c), ['notifications.ifcSaveChangedWhileWaiting']);
+    assert.equal(inRecent(c.store, target), false, 'niets in Recent');
+  } finally { internal.invoke = invoke; client.dispose(); await tidy(c); }
+});
+
+/** Een gewone planning (geen vreemd deel) op een eigen pad, één bewerking, met de opslagworker zoals in de app. */
+async function openedPlain(flag: boolean, ifcSaveCompute: IfcOutputCompute) {
+  const dir = join(work, `geval-${++cases}`);
+  mkdirSync(dir);
+  const path = join(dir, 'model.ifc');
+  writeFileSync(path, plain);
+  const { createAppStoreContext } = await loadStore();
+  const context = createAppStoreContext({ ifcSaveCompute }), { store } = context;
+  store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
+  await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+  await settledAfterOpen(store);
+  assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
+  const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
+  store.getState().updateTask(task.id, { name: 'Gewone planning van project A' });
+  store.setState(s => { s.ui.notifications = []; });
+  return { dir, path, context, store, state: store.getState(), id: store.getState().activeDocumentId };
+}
+type PlainCase = Awaited<ReturnType<typeof openedPlain>>;
+const plainFiles = (p: PlainCase) => readdirSync(p.dir).sort();
+const plainErrors = (p: PlainCase) => p.store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+
+for (const route of ['Ctrl+S op het eigen pad', 'Opslaan als over een bestaande naam', 'Opslaan als naar een vrije naam'] as const) {
+  for (const flag of [false, true]) {
+    await check(`1896, gewoon document (flag ${flag ? 'aan' : 'uit'}), ${route}: ander project terwijl het tijdelijke bestand klaar is: het doel blijft zoals het was`, async () => {
+      const client = autoWorker();
+      const p = await openedPlain(flag, client.compute);
+      const invoke = internal.invoke;
+      try {
+        const target = route === 'Ctrl+S op het eigen pad' ? p.path : join(p.dir, route === 'Opslaan als naar een vrije naam' ? 'vrij.ifc' : 'bestaand.ifc');
+        if (route === 'Opslaan als over een bestaande naam') writeFileSync(target, changedPlain);
+        const before = existsSync(target) ? hash(readFileSync(target)) : null;
+        let loaded = false;
+        internal.invoke = async (command, ...args) => {
+          const result = await invoke(command, ...args);
+          if (loaded || !(command === 'plugin:fs|write_file' || command === 'plugin:fs|write_text_file')) return result;
+          if (!readdirSync(p.dir).some(f => isTempPath(join(p.dir, f)))) return result;
+          loaded = true;
+          replaceThroughExtension(p);
+          return result;
+        };
+        const from = ipc.calls.length, recentBefore = p.store.getState().recentFiles.map(item => item.id);
+        if (route === 'Ctrl+S op het eigen pad') await p.store.getState().saveFile();
+        else await saveAsTo(p.store, target);
+        assert.equal(loaded, true, 'het andere project kwam toen het tijdelijke bestand er stond');
+        assert.equal(existsSync(target) ? hash(readFileSync(target)) : null, before, 'het doel is niet gewijzigd');
+        // Fixronde 2 van #1071: met de flag aan gaat een bestaande naam langs de vervanging van Ctrl+S; haar herstelrecord
+        // in de app-datamap wordt zelf atomair (met een hernoeming daar) geschreven, dus daar telt de plaatsing.
+        if (flag && route === 'Opslaan als over een bestaande naam') assert.deepEqual(placesSince(from), [], 'geen plaatsing');
+        else assert.deepEqual(ipc.calls.slice(from).filter(call => call.command === 'plugin:fs|rename'), [], 'geen hernoeming');
+        assert.equal(plainFiles(p).some(f => isTempPath(join(p.dir, f))), false, 'het tijdelijke bestand is weg');
+        assert.deepEqual(plainErrors(p), ['notifications.ifcSaveChangedWhileWaiting'], 'de bestaande melding');
+        assert.deepEqual(p.store.getState().recentFiles.map(item => item.id), recentBefore, 'niets nieuws in Recent');
+        if (route !== 'Ctrl+S op het eigen pad') assert.notEqual(p.store.getState().filePath, target, 'het nieuwe project krijgt het doel niet');
+        assert.equal(p.store.getState().isDirty, true, 'het nieuwe project is niet als opgeslagen vastgelegd');
+      } finally { internal.invoke = invoke; client.dispose(); }
+    });
+  }
+}
+
+// ── #804 stap 6: knownbug 1902. Buiten het bereik van plugin-fs (buiten de thuismap) weigert plugin-fs zowel de aanmaak
+// van een hulpbestand als `lstat` erop (`forbiddenMeta`). Een geweigerde aanmaak wist het record meteen; een weigering
+// bij de start stelt het herstel uit (fixronde 1 van #1027, besluit Trias): record blijft, geen melding. ────────────
+const outsideHome = (c: { dir: string }) => {
+  ipc.faults.forbidden = path => path.startsWith(`${c.dir}/`) && (isTempPath(path) || path.includes('.ops-vorige-'));
+  ipc.faults.forbiddenMeta = true;
+};
+
+for (const route of ['Opslaan als over een bestaande naam', 'Ctrl+S op het eigen pad'] as const) {
+  await check(`1902, ${route} buiten de thuismap: alleen Opslaan als, niets geschreven, het herstelrecord meteen weg; de volgende start meldt niets`, async () => {
+    const c = await opened();
+    try {
+      const target = route === 'Ctrl+S op het eigen pad' ? null : otherFile(c);
+      outsideHome(c);
+      clearNotices(c);
+      const from = ipc.calls.length;
+      if (target) await saveAsTo(c.store, target.path);
+      else await c.store.getState().saveFile();
+      assert.deepEqual(errorKeys(c), [target ? 'notifications.ifcForeignNewTargetOnly' : 'notifications.ifcForeignReplaceSaveAsOnly'],
+        'de melding van alleen Opslaan als');
+      assert.deepEqual(disk(c), target ? { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) } : { 'model.ifc': hash(bytes) }, 'niets geschreven');
+      assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote && call.path?.startsWith(c.dir)), [], 'nul schrijfacties in de map');
+      assert.deepEqual(recordsOnDisk(), [], 'het herstelrecord is meteen weg');
+      assert.deepEqual(await nextRound(), [], 'de volgende start meldt geen achtergebleven bestanden');
+    } finally { await tidy(c); }
+  });
+}
+
+await check('1902: een record met hulpnamen buiten het bereik blijft stil staan (uitgesteld herstel); met toegang ruimt de start het op', async () => {
+  const c = await opened();
+  try {
+    const record: ReplaceRecord = { id: 'vandevorigeversie1', path: c.path, vorigeSha256: hash(bytes), pendingSha256: c.prepared.sha256 };
+    writeFileSync(join(appData, replaceRecordName(record.id)), serializeReplaceRecord(record));
+    outsideHome(c);
+    assert.deepEqual(await nextRound(), [], 'geen melding over bestanden die de app niet mag lezen');
+    assert.equal(recordsOnDisk().length, 1, 'het record blijft');
+    assert.deepEqual(await nextRound(), [], 'ook de volgende start meldt niets');
+    assert.equal(recordsOnDisk().length, 1, 'en het record staat er nog');
+    assert.deepEqual(disk(c), { 'model.ifc': hash(bytes) }, 'het doel is niet aangeraakt');
+    ipc.faults.forbidden = null;
+    ipc.faults.forbiddenMeta = false;
+    assert.deepEqual(await nextRound(), [], 'met toegang: geen hulpbestand, niets te melden');
+    assert.deepEqual(recordsOnDisk(), [], 'met toegang verdwijnt het record');
+  } finally { await tidy(c); }
+});
+
+await check('1902: binnen het bereik blijft een echt achtergebleven hulpbestand gemeld, met zijn record', async () => {
+  const c = await opened();
+  try {
+    const record: ReplaceRecord = { id: 'echtachtergebleven1', path: c.path, vorigeSha256: hash(bytes), pendingSha256: c.prepared.sha256 };
+    writeFileSync(join(appData, replaceRecordName(record.id)), serializeReplaceRecord(record));
+    writeFileSync(userFileTempPath(c.path, record.id), new Uint8Array([1, 2, 3]));
+    ipc.faults.forbiddenMeta = true; // de scope toetst ook lstat, maar dit pad valt erbinnen
+    assert.deepEqual((await nextRound()).map(n => n.messageKey), ['notifications.ifcForeignReplaceLeftOver']);
+    assert.equal(recordsOnDisk().length, 1, 'het record blijft');
+  } finally { rmSync(userFileTempPath(c.path, 'echtachtergebleven1'), { force: true }); await tidy(c); }
+});
+
+// Review van #1027 (Sol), blokkade 2: een scopeweigering bij de start is uitgesteld herstel, geen afwezigheid.
+await check('review 1902: na opslaan verhuist de projectmap en is het herstel tijdelijk buiten bereik', async () => {
+  const { realpathSync, renameSync } = await import('node:fs');
+  const c = await opened();
+  try {
+    placeCalls({ 2: () => reject('source-changed') });
+    await c.store.getState().saveFile();
+    const record = oneRecord(c);
+    const stranded = {
+      [basename(previousVersionPath(c.path, record.id))]: hash(bytes),
+      [basename(userFileTempPath(c.path, record.id))]: c.prepared.sha256,
+    };
+    assert.deepEqual(disk(c), stranded, 'het doel stond opzij en de nieuwe planning was nog niet geplaatst');
+
+    const relocated = join(work, 'map-buiten-de-thuismap');
+    renameSync(c.dir, relocated);
+    symlinkSync(relocated, c.dir, 'dir');
+    ipc.faults.place = null;
+    ipc.faults.forbiddenMeta = true;
+    let directoryGranted = false;
+    const denied: string[] = [];
+    ipc.faults.forbidden = path => {
+      if (!path.startsWith(c.dir + '/') || directoryGranted) return false;
+      const resolved = existsSync(path) ? realpathSync(path) : join(realpathSync(dirname(path)), basename(path));
+      if (resolved.startsWith(c.dir + '/')) return false;
+      denied.push(basename(path));
+      return true;
+    };
+
+    const whileForbidden = await nextRound();
+    const countWhileForbidden = recordsOnDisk().length;
+    assert(denied.includes(basename(userFileTempPath(c.path, record.id))), 'de herstelronde kreeg forbidden op het bestaande hulpbestand');
+    assert.deepEqual(disk(c), stranded, 'beide versies staan nog fysiek op schijf');
+    directoryGranted = true;
+    const afterGrant = await nextRound();
+    const after = disk(c);
+    assert.equal(countWhileForbidden, 1, 'tijdelijk niet leesbaar: het herstelrecord moet blijven');
+    assert.deepEqual(whileForbidden, [], 'tijdelijk niet leesbaar: geen melding');
+    assert.deepEqual(after, { 'model.ifc': hash(bytes), [UNSAVED_COPY]: c.prepared.sha256 }, 'na toegang moet herstel beide versies terugvinden');
+    assert.deepEqual(afterGrant.map(n => n.messageKey), ['notifications.ifcForeignReplaceUnsavedCopy']);
+  } finally { await tidy(c); }
+});
+
+// ── #804 stap 8: Automatisch opslaan op het eigen pad, langs dezelfde vervanging. ──────────────────────────────────────
+// Fixronde 1 van de review van #1033: wijken is geen optie van de vervanging meer; Automatisch opslaan stopt op de
+// gewone grens `stopBeforeWrite` (na het vastleggen van het herstel; check-ifc-document-save.ts). Het beleid voor een
+// record van een eerdere, onderbroken vervanging ligt bij Automatisch opslaan zelf (`pendingReplaceFor`).
+await check('stap 8: pendingReplaceFor ziet een record voor dit doel, niet een record voor een ander doel', async () => {
+  const c = await opened();
+  const elsewhere: ReplaceRecord = { id: 'eldersvorige1', path: join(c.dir, 'ander.ifc'), vorigeSha256: hash(bytes), pendingSha256: c.prepared.sha256 };
+  const here: ReplaceRecord = { id: 'hiervorige1', path: c.path, vorigeSha256: hash(bytes), pendingSha256: c.prepared.sha256 };
+  try {
+    const records = await tauriReplaceRecords();
+    writeFileSync(join(appData, replaceRecordName(here.id)), serializeReplaceRecord(here));
+    assert.equal(await pendingReplaceFor(records, c.path), true, 'een record voor dit doel');
+    rmSync(join(appData, replaceRecordName(here.id)));
+    writeFileSync(join(appData, replaceRecordName(elsewhere.id)), serializeReplaceRecord(elsewhere));
+    assert.equal(await pendingReplaceFor(records, c.path), false, 'een record van een ander doel telt niet');
+  } finally {
+    rmSync(join(appData, replaceRecordName(elsewhere.id)), { force: true });
+    await tidy(c);
+  }
+});
+
+await check('stap 8: een ronde van Automatisch opslaan terwijl een ander programma het bestand wijzigde; niets vervangen, één melding, geen tweede poging', async () => {
+  const c = await opened();
+  try {
+    writeFileSync(c.path, otherProgram);
+    clearNotices(c);
+    let t = 9_000_000;
+    c.store.getState().setAutoSaveToFile(true);
+    const controller = createFileAutoSaveController({ getState: c.store.getState, enabled: () => true, now: () => t });
+    const round = () => { controller.observe(); t += 31_000; return controller.flushModels(); };
+    const from = ipc.calls.length;
+    await round();
+    assert.deepEqual(disk(c), { 'model.ifc': hash(otherProgram) }, 'de versie van de ander blijft, geen hulpbestand');
+    assert.equal(placesSince(from).length, 0, 'niets verplaatst');
+    assert.deepEqual(recordsOnDisk(), [], 'het herstelrecord is weg');
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignAutoSaveTargetChanged']);
+    assert.equal(c.store.getState().isDirty, true);
+    renameTask(c, 'Nog een wijziging');
+    const again = ipc.calls.length;
+    await round();
+    assert.equal(projectWriteFiles(c, again).length, 0, 'geen tweede poging');
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignAutoSaveTargetChanged'], 'geen tweede melding');
+  } finally { await tidy(c); }
+});
+
+function edgeCalls(from: number, dir: string, own: string, target: string): string[] {
+  const label = (path: string | undefined) => path === undefined ? '-' : path === target ? 'doel' : path === own ? 'eigen'
+    : isTempPath(path) ? 'tijdelijk' : path.includes('.ops-vorige-') ? 'vorige'
+      : path.startsWith(appData) ? `herstel/${basename(path).replace(/[0-9a-z]{8,}/g, '<id>').replace(/-\d+-[0-9a-z]+\.ifc/g, '-<n>.ifc')}`
+        : path.startsWith(dir) ? basename(path) : path;
+  return ipc.calls.slice(from).filter(call => call.command.startsWith('plugin:fs|') || call.command === 'place_file_exclusive')
+    .map(call => `${call.command} ${label(call.path)}`);
+}
+const EDGE_CTRL_S: string[] = [
+  'plugin:fs|lstat doel',
+  'plugin:fs|write_text_file herstel/<id>.test.replace.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|exists herstel/<id>.test.<id>.json',
+  'plugin:fs|read_text_file herstel/<id>.test.<id>.json',
+  'plugin:fs|mkdir herstel/appdata',
+  'plugin:fs|read_dir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|write_file tijdelijk',
+  'plugin:fs|stat doel',
+  'plugin:fs|open doel',
+  'plugin:fs|read -',
+  'plugin:fs|read -',
+  'place_file_exclusive vorige',
+  'place_file_exclusive doel',
+  'plugin:fs|lstat vorige',
+  'plugin:fs|stat vorige',
+  'plugin:fs|open vorige',
+  'plugin:fs|read -',
+  'plugin:fs|read -',
+  'plugin:fs|remove vorige',
+  'plugin:fs|exists herstel/<id>.test.<id>.json',
+  'plugin:fs|read_text_file herstel/<id>.test.<id>.json',
+  'plugin:fs|mkdir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.doc-<id>.<id>-<n>.ifc.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|read_dir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|remove herstel/<id>.test.<id>.doc-<id>.<id>-<n>.ifc',
+  'plugin:fs|lstat tijdelijk',
+  'plugin:fs|lstat vorige',
+  'plugin:fs|remove herstel/<id>.test.replace.<id>.json',
+];
+const EDGE_SAVE_AS_MODEL: string[] = [
+  'plugin:fs|lstat doel',
+  'plugin:fs|read_file doel',
+  'plugin:fs|stat doel',
+  'plugin:fs|stat eigen',
+  'plugin:fs|lstat doel',
+  'plugin:fs|write_text_file herstel/<id>.test.replace.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|exists herstel/<id>.test.<id>.json',
+  'plugin:fs|read_text_file herstel/<id>.test.<id>.json',
+  'plugin:fs|mkdir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.doc-<id>.<id>-<n>.ifc.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|read_dir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|remove herstel/<id>.test.<id>.doc-<id>.<id>-<n>.ifc',
+  'plugin:fs|stat doel',
+  'plugin:fs|stat eigen',
+  'plugin:fs|write_file tijdelijk',
+  'plugin:fs|stat doel',
+  'plugin:fs|open doel',
+  'plugin:fs|read -',
+  'plugin:fs|read -',
+  'place_file_exclusive vorige',
+  'place_file_exclusive doel',
+  'plugin:fs|lstat vorige',
+  'plugin:fs|stat vorige',
+  'plugin:fs|open vorige',
+  'plugin:fs|read -',
+  'plugin:fs|read -',
+  'plugin:fs|remove vorige',
+  'plugin:fs|exists herstel/<id>.test.<id>.json',
+  'plugin:fs|read_text_file herstel/<id>.test.<id>.json',
+  'plugin:fs|mkdir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.doc-<id>.<id>-<n>.ifc.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|read_dir herstel/appdata',
+  'plugin:fs|write_text_file herstel/<id>.test.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|remove herstel/<id>.test.<id>.doc-<id>.<id>-<n>.ifc',
+  'plugin:fs|lstat tijdelijk',
+  'plugin:fs|lstat vorige',
+  'plugin:fs|remove herstel/<id>.test.replace.<id>.json',
+];
+const EDGE_SAVE_AS_PLAIN: string[] = [
+  'plugin:fs|lstat doel',
+  'plugin:fs|read_file doel',
+  'plugin:fs|lstat doel',
+  'plugin:fs|write_text_file herstel/<id>.test.replace.<id>.json.tmp',
+  'plugin:fs|rename -',
+  'plugin:fs|write_file tijdelijk',
+  'plugin:fs|stat doel',
+  'plugin:fs|open doel',
+  'plugin:fs|read -',
+  'plugin:fs|read -',
+  'place_file_exclusive vorige',
+  'place_file_exclusive doel',
+  'plugin:fs|lstat vorige',
+  'plugin:fs|stat vorige',
+  'plugin:fs|open vorige',
+  'plugin:fs|read -',
+  'plugin:fs|read -',
+  'plugin:fs|remove vorige',
+  'plugin:fs|lstat tijdelijk',
+  'plugin:fs|lstat vorige',
+  'plugin:fs|remove herstel/<id>.test.replace.<id>.json',
+];
+await check('de haak van de export: Ctrl+S en Opslaan als houden aan de bestandsrand precies hun aanroepen', async () => {
+  const c = await opened();
+  try {
+    let from = ipc.calls.length;
+    assert.equal(await c.store.getState().saveFileForDocument(c.id), true);
+    const ctrlS = edgeCalls(from, c.dir, c.path, c.path);
+    renameTask(c, 'Daarna Opslaan als');
+    const target = otherFile(c);
+    from = ipc.calls.length;
+    await saveAsTo(c.store, target.path);
+    const saveAs = edgeCalls(from, c.dir, c.path, target.path);
+    const p = await plainWithTarget(true, plain);
+    from = ipc.calls.length;
+    await saveAsTo(p.store, p.target);
+    const plainSaveAs = edgeCalls(from, p.dir, p.path, p.target);
+    assert.deepEqual(ctrlS, EDGE_CTRL_S, 'Ctrl+S');
+    assert.deepEqual(saveAs, EDGE_SAVE_AS_MODEL, 'Opslaan als met een gebouwmodel over een bestaande naam');
+    assert.deepEqual(plainSaveAs, EDGE_SAVE_AS_PLAIN, 'Opslaan als van een gewone planning over een bestaande naam');
+  } finally { await tidy(c); }
+});
+
+const exportOf = async (c: Case) => {
+  const s = c.store.getState();
+  return prepareIfcWrite(buildExportIFCInput(s, 'merge'), s.ifcSource!);
+};
+const exportedFrom = (c: Case) => {
+  const s = c.store.getState();
+  return {
+    source: s.ifcSource, mark: s.foreignSourceMark, literal: s.ifcLiteralCalendarIds, path: s.filePath, dirty: s.isDirty,
+    known: s.knownTargetFingerprint,
+  };
+};
+function exportLeftDocument(c: Case, before: ReturnType<typeof exportedFrom>) {
+  const now = exportedFrom(c);
+  assert(now.source === before.source && now.mark === before.mark && now.literal === before.literal,
+    'de export laat bron, kenmerk en kalenderkeuzes staan');
+  assert(before.known !== null, 'het eigen bestand had een bekende versie');
+  assert.deepEqual(now.known, before.known, 'de bekende versie van het eigen bestand blijft staan');
+  assert.deepEqual([now.path, now.dirty, now.mark?.filePath], [c.path, true, c.path], 'het document houdt zijn pad en blijft gewijzigd');
+}
+async function manifestStillOwnSource(c: Case) {
+  const manifest = (await loadRecovery()).docs.find(d => d.id === c.id)?.ifcSource;
+  assert.deepEqual([manifest?.sha256, manifest?.pendingSha256], [hash(bytes), undefined], 'het herstelmanifest kent nog de eigen bron');
+}
+const inRecents = (c: Case, path: string) => c.store.getState().recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === path);
+
+for (const [label, prepare] of [
+  ['een eerdere export van dit document', async (c: Case): Promise<OtherTarget> => {
+    const path = join(c.dir, 'stand voor aannemer.ifc');
+    await exportTo(c.store, path);
+    assert.deepEqual(errorKeys(c), [], 'de eerste export naar een nieuwe naam slaagt');
+    renameTask(c, 'Stand van deze vrijdag');
+    return { path, content: new Uint8Array(readFileSync(path)) };
+  }],
+  ['een modelbestand van een ander programma', async (c: Case) => otherFile(c, otherWithModel)],
+  ['een gewone planning', async (c: Case) => otherFile(c)],
+] as const) {
+  await check(`Exporteren → IFC over ${label}: vervangen langs de vervanging van Opslaan als, het document blijft zoals het was`, async () => {
+    const c = await opened();
+    try {
+      const target = await prepare(c);
+      c.store.setState(s => { s.recentFiles = []; s.ui.notifications = []; });
+      const before = exportedFrom(c), expected = await exportOf(c);
+      assert.notEqual(expected.sha256, hash(target.content), 'de export verschilt van wat er stond');
+      let atStep3: ReplaceRecord[] | undefined;
+      placeCalls({ 1: () => { atStep3 = recordsOnDisk(); return undefined; } });
+      const from = ipc.calls.length;
+      await exportTo(c.store, target.path);
+      assert.deepEqual(errorKeys(c), [], 'geen melding');
+      const output = new Uint8Array(readFileSync(target.path));
+      assert.equal(hash(output), expected.sha256, 'precies de uitvoer van de export');
+      assert.deepEqual(mergeProblems(bytes, output), [], 'het gebouwmodel bytegelijk');
+      if (label === 'een eerdere export van dit document') assert(latin1(target.path).includes('Stand van deze vrijdag'), 'de nieuwe stand');
+      exportLeftDocument(c, before);
+      assert.deepEqual(atStep3?.map(r => [r.path, r.vorigeSha256, r.pendingSha256]), [[target.path, hash(target.content), expected.sha256]],
+        'het herstelrecord noemt het doel, wat de kiezer las en de export');
+      assert.deepEqual(recordsOnDisk(), [], 'het record is weg');
+      noHelpers(c.dir);
+      assert.equal(projectWriteFiles(c, from).length, 1, 'één schrijfactie, in het eigen tijdelijke bestand');
+      assert.deepEqual(placesSince(from).map(call => call.path), [previousVersionPath(target.path, atStep3![0].id), target.path],
+        'stap 3 en 4, geen gewone schrijfroutine');
+      await manifestStillOwnSource(c);
+      assert(inRecents(c, target.path), 'Recent kent het exportbestand');
+      assert.equal(fileHash(c, 'model.ifc'), hash(bytes), 'het eigen bestand ongewijzigd');
+    } finally { await tidy(c); }
+  });
+}
+
+await check('Exporteren → IFC over een bestaande naam die na de keuze verandert: niet vervangen, de zin van de export', async () => {
+  const c = await opened();
+  try {
+    const target = otherFile(c);
+    clearNotices(c);
+    const before = exportedFrom(c), from = ipc.calls.length;
+    ipc.faults.beforeOpen = p => { if (isTempPath(p)) { writeFileSync(target.path, changedPlain); ipc.faults.beforeOpen = null; } };
+    await exportTo(c.store, target.path);
+    assert.deepEqual(errorKeys(c), ['notifications.exportReplaceTargetChanged']);
+    assert.match(i18next.t('common:notifications.exportReplaceTargetChanged'), /^Niet geëxporteerd\./);
+    assert.deepEqual(disk(c), { 'ander.ifc': hash(changedPlain), 'model.ifc': hash(bytes) }, 'het doel houdt de inhoud van de ander');
+    exportLeftDocument(c, before);
+    assert.deepEqual(placesSince(from), [], 'niets verplaatst');
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+
+await check('Exporteren → IFC over een modelbestand dat tijdens de eindvergelijking een andere versie krijgt: vervangen, die versie blijft als kopie', async () => {
+  const c = await opened();
+  const invoke = internal.invoke;
+  try {
+    const target = otherFile(c, otherWithModel), next = new Uint8Array([...otherWithModel, 10]);
+    clearNotices(c);
+    const before = exportedFrom(c), expected = await exportOf(c);
+    let rid: unknown, arrived = false;
+    internal.invoke = async (command, ...args) => {
+      const a = args[0] as { path?: string; rid?: number } | undefined;
+      if (!arrived && command === 'plugin:fs|open' && a?.path === target.path) {
+        rid = await invoke(command, ...args);
+        return rid;
+      }
+      if (!arrived && rid !== undefined && command === 'plugin:fs|read' && a?.rid === rid) {
+        putAt(c.dir, target.path, next);
+        arrived = true;
+      }
+      return invoke(command, ...args);
+    };
+    await exportTo(c.store, target.path);
+    internal.invoke = invoke;
+    assert.equal(arrived, true, 'de andere versie kwam terwijl de app het doel las');
+    const kept = files(c).filter(name => fileHash(c, name) === hash(next));
+    assert.equal(kept.length, 1, `de andere versie staat nog als bestand (${files(c).join(', ')})`);
+    assert.notEqual(kept[0], 'ander.ifc', 'naast het doel, als kopie');
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignReplaceOtherVersion']);
+    assert.equal(fileHash(c, 'ander.ifc'), expected.sha256, 'het doel heeft de export');
+    exportLeftDocument(c, before);
+    noHelpers(c.dir);
+  } finally { internal.invoke = invoke; await tidy(c); }
+});
+
+await check('Exporteren → IFC over het eigen bestand van het document: geweigerd, de zin wijst naar Opslaan', async () => {
+  const c = await opened();
+  try {
+    clearNotices(c);
+    const before = exportedFrom(c), from = ipc.calls.length;
+    await exportTo(c.store, c.path);
+    assert.deepEqual(errorKeys(c), ['notifications.exportTargetOwnFile']);
+    assert.match(i18next.t('common:notifications.exportTargetOwnFile'), /Gebruik Opslaan/);
+    assert.equal(fileHash(c, 'model.ifc'), hash(bytes), 'bytegelijk');
+    exportLeftDocument(c, before);
+    assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+  } finally { await tidy(c); }
+});
+
+function onceRecordWritten(during: () => void) {
+  const invoke = internal.invoke;
+  let fired = false;
+  internal.invoke = async (command, ...args) => {
+    const result = await invoke(command, ...args);
+    if (!fired && recordsOnDisk().length > 0) { fired = true; during(); }
+    return result;
+  };
+  return { restore: () => { internal.invoke = invoke; }, fired: () => fired };
+}
+for (const [label, during] of [
+  ['een bewerking', (c: Case) => renameTask(c, 'Tijdens de export gewijzigd')],
+  ['een tabbladwissel', (c: Case) => c.store.getState().newDocument()],
+] as const) {
+  await check(`Exporteren → IFC over een bestaande naam, ${label} na het herstelrecord: ${label === 'een bewerking' ? 'gestopt, het doel bytegelijk' : 'precies de export van het eerste tabblad'}`, async () => {
+    const c = await opened();
+    try {
+      const target = otherFile(c);
+      clearNotices(c);
+      const expected = await exportOf(c), from = ipc.calls.length;
+      const hook = onceRecordWritten(() => during(c));
+      try { await exportTo(c.store, target.path); } finally { hook.restore(); }
+      assert.equal(hook.fired(), true, 'de wijziging kwam na het vastleggen van het herstelrecord');
+      if (label === 'een bewerking') {
+        assert.deepEqual(errorKeys(c), ['notifications.ifcExportChangedWhileWaiting']);
+        assert.deepEqual(disk(c), { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) }, 'het doel bytegelijk, geen hulpbestand');
+        assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties in de projectmap');
+      } else {
+        assert.deepEqual(errorKeys(c), []);
+        assert.notEqual(c.store.getState().activeDocumentId, c.id, 'het nieuwe tabblad is actief');
+        assert.equal(fileHash(c, 'ander.ifc'), expected.sha256, 'precies de export van het eerste tabblad');
+        noHelpers(c.dir);
+      }
+      assert.deepEqual(recordsOnDisk(), []);
+    } finally { await tidy(c); }
+  });
+}
+
+for (const via of ['een symbolische link', 'een harde link'] as const) {
+  await check(`Exporteren → IFC over ${via} naar een gewone planning: niet vervangen, de zin van een nieuwe naam in exportwoorden`, async () => {
+    const c = await opened();
+    try {
+      const target = otherFile(c);
+      const link = join(c.dir, 'link.ifc');
+      if (via === 'een symbolische link') symlinkSync(target.path, link); else linkSync(target.path, link);
+      clearNotices(c);
+      const before = exportedFrom(c), from = ipc.calls.length;
+      await exportTo(c.store, link);
+      assert.deepEqual(errorKeys(c), ['notifications.exportReplaceNewTargetOnly']);
+      assert.match(i18next.t('common:notifications.exportReplaceNewTargetOnly'), /^Niet geëxporteerd\./);
+      assert.equal(hash(readFileSync(target.path)), hash(plain), 'de planning bytegelijk');
+      assert.deepEqual(files(c), ['ander.ifc', 'link.ifc', 'model.ifc'], 'geen hulpbestand');
+      exportLeftDocument(c, before);
+      assert.deepEqual(projectWriteFiles(c, from).filter(call => !isTempPath(call.path!)), [], 'nooit een schrijfactie op het doel');
+      assert.deepEqual(recordsOnDisk(), []);
+    } finally { await tidy(c); }
+  });
+}
+
+for (const [label, content, fails] of [['zonder DATA-sectie', withoutData, false], ['dat niet te lezen is (leesfout)', plain, true]] as const) {
+  await check(`Exporteren → IFC met een gebouwmodel over een bestand ${label}: blijft geweigerd`, async () => {
+    const c = await opened();
+    const target = otherFile(c, content);
+    const restore = fails ? readFailsOn(target.path) : () => {};
+    try {
+      clearNotices(c);
+      const before = exportedFrom(c), from = ipc.calls.length;
+      await exportTo(c.store, target.path);
+      assert.deepEqual(errorKeys(c), ['notifications.ifcUnreadableTargetExport']);
+      assert.equal(hash(readFileSync(target.path)), hash(content), 'het doel is bytegelijk');
+      exportLeftDocument(c, before);
+      assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+      assert.deepEqual(recordsOnDisk(), []);
+    } finally { restore(); await tidy(c); }
+  });
+}
+
+const pathOfCall = (command: string, args: unknown[]) => command === 'plugin:fs|write_file'
+  ? decodeURIComponent((args[1] as { headers?: { path?: string } } | undefined)?.headers?.path ?? '')
+  : (args[0] as { path?: string } | undefined)?.path;
+async function exportCrashingAt(c: Case, target: OtherTarget, crashesAt: (command: string, path: string | undefined, placed: number) => boolean) {
+  const invoke = internal.invoke;
+  let placed = 0, diskAtCrash: Record<string, string> | undefined;
+  internal.invoke = async (command, ...args) => {
+    if (diskAtCrash) throw new Crash('na de crash');
+    if (crashesAt(command, pathOfCall(command, args), placed)) {
+      c.unregister();
+      diskAtCrash = disk(c);
+      throw new Crash('crash');
+    }
+    const result = await invoke(command, ...args);
+    if (command === 'place_file_exclusive') placed++;
+    return result;
+  };
+  try { await exportTo(c.store, target.path); } finally { internal.invoke = invoke; }
+  assert(diskAtCrash, 'de crash vond plaats');
+  assert.deepEqual(disk(c), diskAtCrash, 'na de crash veranderde er niets meer in de map');
+  const records = recordsOnDisk();
+  assert.equal(records.length, 1, 'het herstelrecord staat er');
+  assert.deepEqual([records[0].path, records[0].vorigeSha256], [target.path, hash(target.content)]);
+  return records[0];
+}
+for (const [label, crashesAt, expected] of [
+  ['na stap 0', (command: string, path: string | undefined) => command === 'plugin:fs|write_file' && isTempPath(path ?? ''),
+    (_record: ReplaceRecord) => ({ 'ander.ifc': hash(plain) })],
+  ['na stap 2 (vóór het opzijzetten)', (command: string, _path: string | undefined, placed: number) => command === 'place_file_exclusive' && placed === 0,
+    (record: ReplaceRecord) => ({ 'ander.ifc': hash(plain), [SAVE_AS_UNSAVED_COPY]: record.pendingSha256 })],
+  ['na stap 3 (doel weg)', (command: string, _path: string | undefined, placed: number) => command === 'place_file_exclusive' && placed === 1,
+    (record: ReplaceRecord) => ({ 'ander.ifc': hash(plain), [SAVE_AS_UNSAVED_COPY]: record.pendingSha256 })],
+  ['na stap 4', (_command: string, _path: string | undefined, placed: number) => placed === 2,
+    (record: ReplaceRecord) => ({ 'ander.ifc': record.pendingSha256, [previousName(record.id)]: hash(plain) })],
+] as const) {
+  await check(`Exporteren → IFC over een nooit geopende bestaande naam, crash ${label}: na afhandelen een volledig bestand, de oude inhoud terug te vinden`, async () => {
+    const c = await opened();
+    try {
+      const target = otherFile(c), exported = await exportOf(c);
+      const record = await exportCrashingAt(c, target, crashesAt);
+      assert.equal(record.pendingSha256, exported.sha256, 'de komende versie is de export');
+      await manifestStillOwnSource(c);
+      const { notices, restored } = await recover(c);
+      assert.deepEqual(disk(c), { ...expected(record), 'model.ifc': hash(bytes) }, JSON.stringify(disk(c)));
+      const after = disk(c);
+      if (after['ander.ifc'] !== exported.sha256) assert.equal(after['ander.ifc'], hash(plain), 'zolang de export er niet staat, staat de oude versie er');
+      else assert(Object.values(after).includes(hash(plain)), 'de oude inhoud is terug te vinden');
+      assert.deepEqual([restored.filePath, restored.ifcSource?.sha256], [c.path, hash(bytes)], 'het herstelde document: het eigen bestand met zijn bron');
+      const kept = after[previousName(record.id)] !== undefined;
+      assert.deepEqual(recordsOnDisk().length, kept ? 1 : 0, kept ? 'het record blijft zolang de vorige versie er staat' : 'het record is weg');
+      assert.deepEqual(notices.map(n => n.messageKey), kept ? ['notifications.ifcForeignReplaceLeftOver']
+        : after[SAVE_AS_UNSAVED_COPY] ? ['notifications.ifcForeignReplaceUnsavedCopy'] : []);
+    } finally { await tidy(c); }
+  });
+}
+
+await check('P1: Exporteren → IFC van een planning met alleen gegevens van een ander programma over een modelbestand: geweigerd, het model bytegelijk', async () => {
+  const c = await opened(externalPset);
+  try {
+    assert.equal(c.store.getState().ifcSource?.buildingModel, false, 'de bron heeft geen gebouwmodel');
+    const target = otherFile(c, otherWithModel);
+    clearNotices(c);
+    const before = exportedFrom(c), from = ipc.calls.length;
+    await exportTo(c.store, target.path);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignTargetExport']);
+    assert.equal(fileHash(c, 'ander.ifc'), hash(otherWithModel), 'het gebouwmodel bytegelijk');
+    exportLeftDocument(c, before);
+    assert.deepEqual([projectWriteFiles(c, from).length, placesSince(from).length], [0, 0], 'nul schrijfacties');
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+
+async function pickAppearing(store: Case['store'], path: string, content: Uint8Array, when: 'voor' | 'na', saveAs = false): Promise<void> {
+  const invoke = internal.invoke;
+  internal.invoke = async (command, ...args) => {
+    if (command === 'plugin:dialog|save') {
+      if (when === 'voor') writeFileSync(path, content);
+      return path;
+    }
+    if (when === 'na' && command === 'plugin:fs|lstat' && (args[0] as { path?: string } | undefined)?.path === path && !existsSync(path)) {
+      try { return await invoke(command, ...args); } finally { writeFileSync(path, content); }
+    }
+    return invoke(command, ...args);
+  };
+  try { if (saveAs) await store.getState().saveFileAs(); else await store.getState().exportAs('ifc'); } finally { internal.invoke = invoke; }
+}
+await check('Exporteren → IFC naar een vrije naam waar na de lezing direct na de keuze een bestand verschijnt: niet vervangen, het bestand bytegelijk', async () => {
+  const c = await opened();
+  try {
+    const path = join(c.dir, 'nieuw.ifc');
+    clearNotices(c);
+    const before = exportedFrom(c), from = ipc.calls.length;
+    await pickAppearing(c.store, path, plain, 'na');
+    assert.deepEqual(errorKeys(c), ['notifications.exportReplaceNewTargetOnly']);
+    assert.equal(fileHash(c, 'nieuw.ifc'), hash(plain), 'het verschenen bestand bytegelijk');
+    assert.deepEqual(files(c), ['model.ifc', 'nieuw.ifc'], 'geen hulpbestand');
+    exportLeftDocument(c, before);
+    assert.deepEqual(projectWriteFiles(c, from).filter(call => !isTempPath(call.path!)), [], 'nooit een schrijfactie op het doel');
+    assert.deepEqual(placesSince(from).map(call => call.path), [path], 'alleen de exclusieve aanmaak, geen opzijzetten');
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+
+for (const saveAs of [false, true]) {
+  await check(`Grens (knownbug 2208): een bestand dat na de bevestiging en vóór de lezing op de gekozen naam verschijnt, ${saveAs
+    ? 'Opslaan als vervangt het (knownbug 1890)' : 'Exporteren → IFC vervangt het, zoals Opslaan als'}`, async () => {
+    const c = await opened();
+    try {
+      const path = join(c.dir, 'nieuw.ifc');
+      clearNotices(c);
+      const before = exportedFrom(c), expected = await exportOf(c);
+      await pickAppearing(c.store, path, plain, 'voor', saveAs);
+      assert.deepEqual(errorKeys(c), [], 'geen melding');
+      assert.notEqual(fileHash(c, 'nieuw.ifc'), hash(plain), 'het verschenen bestand is vervangen');
+      assert.deepEqual(files(c), ['model.ifc', 'nieuw.ifc'], 'geen hulpbestand, geen kopie');
+      assert.deepEqual(recordsOnDisk(), []);
+      if (saveAs) assert.equal(c.store.getState().filePath, path, 'het document heeft de nieuwe naam');
+      else {
+        assert.equal(fileHash(c, 'nieuw.ifc'), expected.sha256, 'precies de export');
+        exportLeftDocument(c, before);
+      }
+    } finally { await tidy(c); }
+  });
+}
+
+await check('Exporteren → IFC over een bestaande naam die een ander programma bewaart terwijl het venster open staat: de versie bij de keuze wordt vervangen', async () => {
+  const c = await opened();
+  const invoke = internal.invoke;
+  try {
+    const target = otherFile(c), lastWeek = new Date(2026, 10, 10, 9, 0), later = new Date(Date.now() + 60_000);
+    utimesSync(target.path, lastWeek, lastWeek);
+    clearNotices(c);
+    const before = exportedFrom(c), expected = await exportOf(c);
+    internal.invoke = (command, ...args) => {
+      if (command !== 'plugin:dialog|save') return invoke(command, ...args);
+      writeFileSync(target.path, changedPlain);
+      utimesSync(target.path, later, later);
+      return Promise.resolve(target.path);
+    };
+    await c.store.getState().exportAs('ifc');
+    internal.invoke = invoke;
+    assert.deepEqual(errorKeys(c), [], 'geen melding');
+    assert.equal(fileHash(c, 'ander.ifc'), expected.sha256, 'de export staat op de gekozen naam');
+    noHelpers(c.dir);
+    assert.deepEqual(recordsOnDisk(), []);
+    exportLeftDocument(c, before);
+  } finally { internal.invoke = invoke; await tidy(c); }
+});
+
+for (const restored of [true, false]) {
+  await check(`Exporteren → IFC over een bestaande naam, een bewerking terwijl het doel opzij gaat: ${restored
+    ? 'niet vervangen, het doel bytegelijk terug, geen hulpbestand, geen record' : 'terugzetten mislukt: het record en de vorige versie blijven'}`, async () => {
+    const c = await opened();
+    try {
+      const target = otherFile(c);
+      clearNotices(c);
+      const before = exportedFrom(c);
+      const answers: Parameters<typeof placeCalls>[0] = {
+        1: (_from, _to, real) => { const answer = real(); renameTask(c, 'Tijdens het opzijzetten'); return answer; },
+      };
+      if (!restored) answers[2] = () => reject('io', { message: 'nog gedeeld' });
+      placeCalls(answers);
+      await exportTo(c.store, target.path);
+      const records = recordsOnDisk();
+      if (restored) {
+        assert.deepEqual(errorKeys(c), ['notifications.ifcExportChangedWhileWaiting']);
+        assert.deepEqual(disk(c), { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) }, 'het doel bytegelijk terug, geen hulpbestand');
+        assert.deepEqual(records, [], 'het record is weg');
+      } else {
+        assert.deepEqual(errorKeys(c), ['notifications.exportReplacePreviousStranded']);
+        assert.equal(records.length, 1, 'het record blijft');
+        assert.deepEqual(disk(c), { [previousName(records[0].id)]: hash(plain), 'model.ifc': hash(bytes) }, 'de vorige versie staat onder haar hulpnaam');
+      }
+      exportLeftDocument(c, before);
+    } finally { await tidy(c); }
+  });
+}
+
+await check('De laatste controles vóór de definitieve plaatsing en de aanroep van die plaatsing vallen in dezelfde synchrone stap', async () => {
+  const c = await opened();
+  try {
+    const target = otherFile(c);
+    let late = false, lateAtPlace: boolean | undefined, asked = 0;
+    placeCalls({ 2: () => { lateAtPlace = late; return undefined; } });
+    const result = await runProjectFileWrite(() => replaceOwnPathWithRecovery({
+      documentId: null, path: target.path, prepared: c.prepared, source: { bytes: target.content, sha256: hash(target.content) },
+      commit: () => {}, stopBeforeWrite: async () => false, refuseBeforePlace: () => false, now: NOW,
+      planningChanged: () => { asked++; queueMicrotask(() => { late = true; }); return false; },
+      replaceAllowed: () => { asked++; queueMicrotask(() => { late = true; }); return true; },
+    }), () => { throw new Error('de schrijfpoort is dicht'); });
+    assert.equal(lateAtPlace, false, 'geen microtaak tussen de controles en de aanroep van de plaatsing');
+    assert.equal(asked, 2, 'beide controles gevraagd');
+    assert.equal(result.code, 'replaced');
+    assert.equal(fileHash(c, 'ander.ifc'), c.prepared.sha256);
+    noHelpers(c.dir);
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+
+await check('Grens (knownbug 2247): Exporteren → IFC over een bestaande naam, een bewerking terwijl de definitieve plaatsing onderweg is: de planning van de opdracht staat op het doel, de bewerking blijft in het document', async () => {
+  const c = await opened();
+  try {
+    const target = otherFile(c);
+    clearNotices(c);
+    const before = exportedFrom(c), expected = await exportOf(c);
+    placeCalls({ 2: (_from, _to, real) => { const answer = real(); renameTask(c, 'Tijdens de definitieve plaatsing'); return answer; } });
+    await exportTo(c.store, target.path);
+    assert.deepEqual(errorKeys(c), [], 'geen melding');
+    assert.equal(fileHash(c, 'ander.ifc'), expected.sha256, 'precies de export van de planning bij de opdracht');
+    assert(!latin1(target.path).includes('Tijdens de definitieve plaatsing'), 'de latere bewerking staat niet in het exportbestand');
+    assert(c.store.getState().tasks.some(t => t.name === 'Tijdens de definitieve plaatsing'), 'de bewerking staat in het document');
+    assert.deepEqual([c.store.getState().filePath, c.store.getState().isDirty], [before.path, true], 'het document houdt zijn pad en blijft gewijzigd');
+    noHelpers(c.dir);
+    assert.deepEqual(recordsOnDisk(), []);
+  } finally { await tidy(c); }
+});
+
+await check('Exporteren → IFC over een bestaande naam, de flag uit terwijl het doel opzij gaat: niet vervangen, het doel bytegelijk terug, de zin van main', async () => {
+  const c = await opened();
+  try {
+    const target = otherFile(c);
+    clearNotices(c);
+    const before = exportedFrom(c);
+    placeCalls({ 1: (_from, _to, real) => { const answer = real(); c.store.getState().setUI({ featureFlags: {} }); return answer; } });
+    await exportTo(c.store, target.path);
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignSaveBlocked']);
+    assert.deepEqual(disk(c), { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) }, 'het doel bytegelijk terug, geen hulpbestand');
+    assert.deepEqual(recordsOnDisk(), [], 'het record is weg');
+    const now = exportedFrom(c);
+    assert(now.source === before.source && now.mark === before.mark && now.literal === before.literal, 'bron, kenmerk en kalenderkeuzes intact');
+    assert.deepEqual([now.path, now.dirty], [c.path, true], 'het document houdt zijn pad en blijft gewijzigd');
+  } finally { await tidy(c); }
+});
+
+await check('2212: Ctrl+S op het eigen pad van een gebouwmodel met een UTF-8-BOM: de merge houdt de BOM, ook de tweede keer', async () => {
+  const source = new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]), c = await opened(source);
+  try {
+    for (const round of ['eerste', 'tweede'] as const) {
+      if (round === 'tweede') renameTask(c, 'Tweede Ctrl+S met BOM');
+      clearNotices(c);
+      await c.store.getState().saveFile();
+      const output = new Uint8Array(readFileSync(c.path));
+      assert.deepEqual(errorKeys(c), [], `${round}: geen melding`);
+      assert.deepEqual([...output.subarray(0, 3)], [0xef, 0xbb, 0xbf], `${round}: de BOM staat er nog`);
+      assert.deepEqual(mergeProblems(source, output), [], `${round}: het gebouwmodel bytegelijk behouden`);
+      assert.equal(c.store.getState().isDirty, false, `${round}: niet meer gewijzigd`);
+      assert.deepEqual(files(c), ['model.ifc'], `${round}: geen hulpbestand`);
+    }
+    assert(latin1(c.path).includes('Tweede Ctrl+S met BOM'), 'de tweede bewerking staat in het bestand');
+  } finally { await tidy(c); }
+});
+
 ipc.dispose();
 rmSync(work, { recursive: true, force: true });
 console.log(`Eigen bestand vervangen: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

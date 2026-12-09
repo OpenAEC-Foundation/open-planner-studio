@@ -35,34 +35,61 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
     // meldingen voor een onleesbaar doel uit #870: die geeft alleen de doelcontrole met de flag aan
     // (`refusedWriteTarget` in src/state/ifcForeignGuard.ts).
     texts: [
+      'common:documents.changedOnDisk',
+      'common:foreignChangesQuestion.*',
       'common:ifcExportWithoutModel.*',
       'common:ifcMissingSourceSaveAs.*',
       'common:notifications.exportPlanOnly',
+      'common:notifications.exportReplaceFailed',
+      'common:notifications.exportReplaceNewTargetOnly',
+      'common:notifications.exportReplaceNotRecorded',
+      'common:notifications.exportReplacePreviousStranded',
+      'common:notifications.exportReplaceTargetChanged',
+      'common:notifications.exportReplaceTargetGone',
+      'common:notifications.exportReplaceTargetTaken',
+      'common:notifications.exportTargetOwnFile',
       'common:notifications.ifc2x3PlanningOnly',
+      'common:notifications.ifcForeignAutoSaveNotRecorded',
+      'common:notifications.ifcForeignAutoSaveRemnant',
+      'common:notifications.ifcForeignAutoSaveSaveAsOnly',
+      'common:notifications.ifcForeignAutoSaveTargetChanged',
       'common:notifications.ifcForeignDownloadCopy',
       'common:notifications.ifcForeignMergeRefused',
       'common:notifications.ifcForeignNewTargetOnly',
+      'common:notifications.ifcForeignOpenLarge',
       'common:notifications.ifcForeignOpenSchema',
       'common:notifications.ifcForeignOpenUnsafe',
       'common:notifications.ifcForeignPlaceUnknown',
       'common:notifications.ifcForeignReplaceBlocked',
       'common:notifications.ifcForeignReplaceFailed',
       'common:notifications.ifcForeignReplaceNotRecorded',
+      'common:notifications.ifcForeignRereadConflict',
       'common:notifications.ifcForeignSaveBlocked',
+      'common:notifications.ifcForeignScanAfterOpen',
       'common:notifications.ifcForeignSourceMissing',
       'common:notifications.ifcForeignTargetAutoSave',
       'common:notifications.ifcForeignTargetChanged',
       'common:notifications.ifcForeignTargetExport',
       'common:notifications.ifcForeignTargetGone',
-      'common:notifications.ifcForeignTargetOpenInTab',
       'common:notifications.ifcForeignTargetSave',
       'common:notifications.ifcSaveChangedWhileWaiting',
       'common:notifications.ifcSourceCopyFailed',
       'common:notifications.ifcUnreadableTargetAutoSave',
       'common:notifications.ifcUnreadableTargetExport',
       'common:notifications.ifcUnreadableTargetSave',
+      'common:settings.foreignChangesQuestion',
+      'common:settings.foreignChangesQuestionHint',
+      'common:settings.keywords.foreignChangesQuestion',
       'menu:projectInfo.ifcSchema.foreignLocked',
+      'task:properties.elementLinks.*',
     ],
+  },
+  {
+    id: 'ifcx',
+    nameKey: 'settings.ifcx',
+    descriptionKey: 'settings.ifcxHint',
+    writesNewIfcData: true,
+    texts: ['common:ifcx.*', 'menu:ifcx.*'],
   },
 ];
 
@@ -83,4 +110,8 @@ export function parseFeatureFlagValues(raw: unknown): FeatureFlagValues | undefi
 /** Staat de flag `ifcForeignContent` aan (#804)? Eén plek voor de open-routes; zie `FormatReadOptions.ifcBytes`. */
 export function ifcForeignContentEnabled(values: Readonly<FeatureFlagValues>): boolean {
   return isFeatureEnabled(values, 'ifcForeignContent');
+}
+
+export function ifcxEnabled(values: Readonly<FeatureFlagValues>): boolean {
+  return isFeatureEnabled(values, 'ifcx');
 }

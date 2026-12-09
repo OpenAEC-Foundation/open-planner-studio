@@ -47,6 +47,8 @@
     "recentColumns": "최근 사용한 열",
     "noColumns": "+로 열을 추가하세요.",
     "toggleSummary": "요약 작업 펼치기 또는 접기",
+    "toggleMilestones": "마일스톤 펼치기 또는 접기",
+    "milestonesRun": "마일스톤 ({{n}})",
     "calculatedReadOnly": "이 계산 열은 편집할 수 없습니다."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "제약 날짜를 입력하기 전에 제약 유형을 설정하세요.",
       "constraintHardUnavailable": "강제 제약에는 날짜가 있는 제약 유형이 필요합니다.",
       "hammockUnavailable": "이 작업은 해먹 작업이 될 수 없습니다.",
+      "manualSchedulingSummary": "요약 작업은 하위 작업을 따르므로 수동 일정으로 설정할 수 없습니다. 아래의 작업을 수동으로 설정하세요.",
+      "manualSchedulingHammock": "해먹 작업은 관계를 따르므로 수동 일정으로 설정할 수 없습니다.",
       "activityCode": "이 활동 코드에서 값을 선택하세요.",
       "activityCodeAmbiguous": "이 활동 코드 값이 여러 번 나타납니다. 목록에서 선택하세요.",
       "activityCodeTypeNotFound": "이 활동 코드는 더 이상 존재하지 않습니다.",
@@ -267,6 +271,12 @@
       "pin": "고정",
       "unpin": "고정 해제",
       "autoFit": "자동 맞춤",
+      "sortColumn": "{{column}} 기준으로 정렬 (Shift+클릭 시 수준 추가)",
+      "sortAscending": "오름차순 정렬",
+      "sortDescending": "내림차순 정렬",
+      "clearSort": "이 열의 정렬 해제",
+      "sortRankAscending": "정렬 수준 {{level}}, 오름차순",
+      "sortRankDescending": "정렬 수준 {{level}}, 내림차순",
       "search": "검색",
       "searchResults": "검색 결과",
       "noResults": "결과 없음"
@@ -322,7 +332,11 @@
     "rename": "편집",
     "remove": "삭제",
     "addToMine": "내 공종에 추가",
-    "confirmRemove": "이 공종은 열린 프로젝트에서 사용 중입니다. 내 공종에서 삭제하시겠습니까? 프로젝트 사본은 유지됩니다."
+    "confirmRemove": "이 공종은 열린 프로젝트에서 사용 중입니다. 내 공종에서 삭제하시겠습니까? 프로젝트 사본은 유지됩니다.",
+    "renameInProjectTitle": "이 프로젝트에서도 이름을 바꾸시겠습니까?",
+    "renameInProjectMessage": "공종 “{{oldName}}”은(는) 이 프로젝트에서도 사용됩니다. 여기에서도 “{{newName}}”(으)로 부르시겠습니까?",
+    "renameInProjectYes": "이 프로젝트에도",
+    "renameInProjectNo": "내 목록에서만"
   },
   "duration": {
     "label": "기간",
@@ -375,7 +389,15 @@
       "resourceShorter": "추가 리소스를 배정하면 작업이 짧아집니다.",
       "resourceAddsWorkSameDuration": "추가 리소스를 배정하면 작업량이 늘고, 기간은 그대로 유지됩니다."
     },
-    "info": "작업 유형 설명"
+    "info": "작업 유형 설명",
+    "hint": {
+      "intro": "작업 유형은 기간, 단위(하루 인원) 또는 작업량(시간)을 바꿀 때 앱이 무엇을 조정할지 정합니다.",
+      "FIXED_DURATION_RATE": "기간과 단위는 그대로 두고 작업량이 따라 바뀝니다. 예: 2명, 하루 8시간씩 5일 = 80시간.",
+      "FIXED_DURATION_WORK": "기간과 작업량은 그대로 두고 단위가 따라 바뀝니다. 예: 하루 8시간씩 5일에 80시간 = 하루 2명.",
+      "FIXED_WORK": "작업량은 그대로 두고 기간이 따라 바뀝니다. 예: 2명이 80시간 = 5일, 4명이면 2.5일.",
+      "FIXED_RATE": "단위는 그대로 두고 작업량이 기간을 정합니다. 예: 크레인 1대, 작업량 40시간 = 5일, 80시간 = 10일.",
+      "projectDefault": "프로젝트가 기본값으로 쓰는 작업 유형을 따릅니다."
+    }
   },
   "properties": {
     "task": "작업",
@@ -395,6 +417,7 @@
     "scheduleStartHint": "계획된 앵커 날짜 — 계산된 시작일은 일정 로직에 따라 결정됩니다.",
     "duration": "기간 (일)",
     "constraint": "제약 조건",
+    "summaryConstraintWarning": "요약 작업의 제약 조건과 기한은 계산에 포함되지 않습니다. 단계 날짜를 확인하고 일정을 직접 점검하세요.",
     "constraintDate": "제약 날짜",
     "hardPin": "필수(고정 로직)",
     "hardPinTip": "MSO/MFO 전용 — 날짜를 강제로 고정하고 관계 로직을 재정의합니다(P6 Mandatory).",
@@ -410,6 +433,8 @@
       "secondary-same-side": "1차와 2차 제약 조건은 같은 쪽을 제한할 수 없습니다."
     },
     "hammock": "Hammock(파생 기간)",
+    "manuallyScheduled": "수동 일정",
+    "manuallyScheduledHint": "시작과 완료는 그대로 유지됩니다. 관계, 제약 조건, 달력은 이 작업을 이동하지 않습니다. 후속 작업은 여전히 이 날짜를 따릅니다.",
     "hammockDerivedHint": "파생 기간 — 시작 드라이버와 완료 드라이버 사이의 간격(읽기 전용).",
     "startDriver": "시작 드라이버",
     "finishDriver": "완료 드라이버",
@@ -447,6 +472,8 @@
     "interferingFloat": "간섭 여유:",
     "criticalPath": "주공정 경로:",
     "dependencies": "관계",
+    "predecessors_other": "선행 작업 {{count}}개",
+    "successors_other": "후속 작업 {{count}}개",
     "addRelation": "관계 추가",
     "addRelationSearch": "작업 검색…",
     "addRelationConfirm": "관계 만들기",
@@ -525,6 +552,11 @@
       "leveling": "평준화",
       "unitDays": "작업일",
       "unitHours": "시간"
+    },
+    "elementLinks": {
+      "linked_other": "{{count}}개 건축 요소에 연결됨",
+      "notFound_other": "이 중 {{count}}개는 이 파일에서 찾을 수 없습니다",
+      "unchecked": "건축 요소 연결은 확인되지 않았습니다."
     }
   },
   "relations": {
@@ -717,5 +749,16 @@
     "successor": "상대 쪽 후속 작업",
     "predecessor": "상대 쪽 선행 작업",
     "anchor": "{{date}} 사용"
+  },
+  "dateMarkers": {
+    "actualStart": "실제 시작, 진행률로 입력됨",
+    "actualFinish": "실제 완료, 진행률로 입력됨",
+    "constraint": "이 날짜의 제약 조건: {{type}}, {{date}}",
+    "legend": "A = 실제 날짜 · * = 제약 조건"
+  },
+  "barDates": {
+    "range": "{{start}} ~ {{finish}}",
+    "from": "{{start}}부터",
+    "until": "{{finish}}까지"
   }
 }

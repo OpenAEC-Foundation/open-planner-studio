@@ -6,16 +6,21 @@
  * keuze van `selectPlanning` als stukindexen. Puur: geen store, DOM, bestandstoegang of Tauri. De Worker
  * (`foreignScan.worker.ts`) en de synchrone terugval (`foreignScanRunner.ts`) roepen dezelfde functie aan.
  */
-import { COMPLEX_TYPE, StepScanError, type StepIndex, type StepScanReason } from './stepScanner';
+import { COMPLEX_TYPE, StepIndex, StepScanError, stepIndexDataForComparison, type StepIndexData, type StepScanReason } from './stepScanner';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
+import { WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { scanElementLinks, type StepElementLink } from './elementLinks';
+import { scanSourceSlots, type SourceSlots } from './sourceSlots';
+import type { ForeignReferences } from './changeList';
+import { foreignReferences } from './foreignReferences';
+import { standardStepBytesMapped } from '../stepTextCoding';
 
-/** Bestaande grens van de bytes-route en de doelindeling: 300 MiB (fase-0-meting; geen nieuwe grens). */
-export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
+export { IFC_FOREIGN_SCAN_MAX_BYTES } from './stepScanner';
 
 /** De keuze van de lezer (§4.2 stap 1) als stukindexen in bronvolgorde. */
-export interface ForeignScanSelection {
+interface ForeignScanSelection {
   /** Het eerste `IfcWorkPlan`, of -1. */
   readonly workPlan: number;
   /** Het eerste werkschema dat geen baseline is (het schema dat de lezer kiest), of -1. */
@@ -34,9 +39,6 @@ export interface ForeignScanResult {
   readonly chunkIds: Int32Array;
   /** Klasse per stuk: 0 = geen entiteit, 1 = P, 2 = C, 3 = A, 4 = V. */
   readonly classes: Uint8Array;
-  /** Codering per stuk (§4.9 punt 5): 1 = letterlijk. Alleen ingevuld voor wat de lezer krijgt: P, C, A en
-   *  `projectContext`. */
-  readonly literal: Uint8Array;
   /** Het stuk van het `IfcProject` als dat V is en er precies één is (een model zonder planning, of een eigen bestand
    *  van vóór `87ebd4d46`), anders -1. De lezer leest het als context (§4.2, Gevolgen): naam, omschrijving en GlobalId. */
   readonly projectContext: number;
@@ -48,6 +50,7 @@ export interface ForeignScanResult {
    *  `IfcRelDefinesByProperties` (een D-object en een vreemd object), met haar properties en hun enumeraties. Zonder dit
    *  las de lezer `HoursPerDay = 8` niet uit een `OPS_Calendar` die een kalender met een wand deelt. */
   readonly mixedPsetChunks: Int32Array;
+  readonly readerTypeHidden: boolean;
   readonly selection: ForeignScanSelection;
   /** Aantal entiteiten per klasse. */
   readonly counts: { readonly P: number; readonly C: number; readonly A: number; readonly V: number };
@@ -58,25 +61,76 @@ export interface ForeignScanResult {
   readonly buildingModel: boolean;
 }
 
+export interface OpenedForeignScan extends ForeignScanResult {
+  readonly stepElementLinks: readonly StepElementLink[];
+  readonly sourceSlots?: SourceSlots;
+  readonly foreignReferences?: ForeignReferences;
+  readonly mergeIndex?: OpenMergeIndex;
+  readonly standardBoundariesDiffer?: true;
+}
+
+export interface OpenMergeIndex {
+  readonly data: StepIndexData;
+  readonly classification: Classification;
+}
+
+export interface OpenedScanReceipt {
+  readonly outcome: OpenedForeignScanOutcome;
+  readonly sha256: string;
+  readonly release: () => void;
+}
+
+export type ScanIfcForSave = (bytes: Uint8Array) => Promise<OpenedScanReceipt | undefined>;
+
 /** De scanner weigerde de invoer (ongeschikte of onvolledige STEP); de bytes-route valt dan terug (afwijking 7). */
-export interface ForeignScanRefusal {
+interface ForeignScanRefusal {
   readonly ok: false;
   readonly reason: StepScanReason;
   readonly message: string;
 }
 
 export type ForeignScanOutcome = ForeignScanResult | ForeignScanRefusal;
+export type OpenedForeignScanOutcome = OpenedForeignScan | ForeignScanRefusal;
 
-/** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */
-export function scanForeign(bytes: Uint8Array): ForeignScanOutcome {
-  let index;
+function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
   try {
-    index = scanForeignStep(bytes);
+    return scanForeignStep(bytes);
   } catch (err) {
     if (err instanceof StepScanError) return { ok: false, reason: err.reason, message: err.message };
     throw err;
   }
-  return foreignScanFrom(index, classify(index), bytes);
+}
+
+export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
+  retainIndex?: (index: StepIndex, classification: Classification) => void): OpenedForeignScanOutcome {
+  const index = indexOrRefusal(bytes);
+  if (!(index instanceof StepIndex)) return index;
+  const cls = classify(index);
+  const scan = foreignScanFrom(index, cls, bytes);
+  const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
+  const opened = {
+    ...scan, stepElementLinks: scanElementLinks(index),
+    ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
+    ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
+  };
+  if (foreign) retainIndex?.(index, cls);
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && foreign && withMergeIndex) {
+    return { ...opened, mergeIndex: { data: stepIndexDataForComparison(index), classification: cls } };
+  }
+  return opened;
+}
+
+export function scanForeignToOpenLiterally(bytes: Uint8Array): OpenedForeignScanOutcome {
+  const standard = standardStepBytesMapped(bytes);
+  const scan = scanForeignToOpen(standard.bytes);
+  if (!scan.ok) return scan;
+  return { ...scan, chunkStarts: standard.rawOffsets(scan.chunkStarts), ...(standard.sameBoundaries ? {} : { standardBoundariesDiffer: true as const }) };
+}
+
+/** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */
+export function scanForeign(bytes: Uint8Array): ForeignScanOutcome {
+  const index = indexOrRefusal(bytes);
+  return index instanceof StepIndex ? foreignScanFrom(index, classify(index), bytes) : index;
 }
 
 /** De overdraagbare uitkomst uit een index en een indeling die er al zijn (ook voor `mergeWriter.ts`, fase 1b). */
@@ -84,7 +138,6 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
   const n = index.count;
   const chunkStarts = new Uint32Array(n + 1);
   const chunkIds = new Int32Array(n);
-  const literal = new Uint8Array(n);
   let projects = 0;
   let project = -1;
   let firstProject = -1;
@@ -92,8 +145,6 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkStarts[i] = index.start(i);
     const id = index.id(i);
     chunkIds[i] = id === '' ? -1 : Number(id);
-    const c = cls.classes[i];
-    if (c >= 1 && c <= 3 && index.literalText(i)) literal[i] = 1;
     if (index.isEntity(i) && index.type(i) === 'IFCPROJECT') {
       projects++;
       project = i;
@@ -103,9 +154,14 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
   // §4.2, Gevolgen: de lezer leest het enige `IfcProject` altijd als context, ook als het V is. Alleen dat stuk, niet zijn
   // eenheden of context: de lezer volgt van het project geen verwijzing.
   const projectContext = projects === 1 && cls.classes[project] === 4 ? project : -1;
-  if (projectContext >= 0 && index.literalText(projectContext)) literal[projectContext] = 1;
   const mixedPsetChunks = mixedPsetChunksOf(index, cls);
-  for (const i of mixedPsetChunks) if (index.literalText(i)) literal[i] = 1;
+  const alsoRead = new Set(mixedPsetChunks);
+  let readerTypeHidden = false;
+  for (let i = 0; i < n && !readerTypeHidden; i++) {
+    if (cls.classes[i] !== 4 || i === projectContext || alsoRead.has(i) || !index.isEntity(i)) continue;
+    const type = index.type(i);
+    readerTypeHidden = type === COMPLEX_TYPE || WRITER_ENTITY_TYPES.has(type);
+  }
   // Elk byte valt in precies één stuk (§4.1; de poort eist dat), dus het laatste stuk eindigt op de lengte van de bron.
   chunkStarts[n] = bytes.length;
   const sel = cls.selection;
@@ -114,10 +170,10 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkStarts,
     chunkIds,
     classes: cls.classes,
-    literal,
     projectContext,
     projectNotP: firstProject >= 0 && cls.classes[firstProject] !== 1,
     mixedPsetChunks,
+    readerTypeHidden,
     selection: {
       workPlan: sel.workPlan,
       liveSchedule: sel.liveSchedules.length > 0 ? sel.liveSchedules[0] : -1,
@@ -197,16 +253,11 @@ export function readerBytes(bytes: Uint8Array, scan: ForeignScanResult): Uint8Ar
   return out;
 }
 
-/** De leesopties van de bytes-route uit een scan (§4.9 punt 5, §4.2 stap 1): codering per stuk en de taken van
- *  `selectPlanning`, als STEP-ids. */
 export function readerOptions(scan: ForeignScanResult): {
-  literalStepIds: Set<string>; planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
+  planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
 } {
   const idOf = (chunk: number) => String(scan.chunkIds[chunk]);
-  const literalStepIds = new Set<string>();
-  for (let i = 0; i < scan.literal.length; i++) if (scan.literal[i] === 1) literalStepIds.add(idOf(i));
   return {
-    literalStepIds,
     planningTaskStepIds: new Set(Array.from(scan.selection.tasks, idOf)),
     projectDataInSettings: scan.projectNotP,
   };
@@ -216,10 +267,19 @@ export function readerOptions(scan: ForeignScanResult): {
 export function foreignScanTransferables(outcome: ForeignScanOutcome): ArrayBuffer[] {
   if (!outcome.ok) return [];
   const s = outcome.selection;
+  const r = 'foreignReferences' in outcome ? (outcome as OpenedForeignScan).foreignReferences : undefined;
   const arrays = [
-    outcome.chunkStarts, outcome.chunkIds, outcome.classes, outcome.literal, outcome.foreignMembers, outcome.mixedPsetChunks,
+    outcome.chunkStarts, outcome.chunkIds, outcome.classes, outcome.foreignMembers, outcome.mixedPsetChunks,
     s.tasks, s.resources, s.calendars, s.sequences,
+    ...(r ? [r.stepIds, r.groupStart, r.groupSize, r.targetStart, r.targets] : []),
   ];
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+    const index = (outcome as OpenedForeignScan).mergeIndex;
+    if (index) arrays.push(
+      ...Object.values(index.data).filter((value): value is Uint8Array | Int32Array => value instanceof Uint8Array || value instanceof Int32Array),
+      index.classification.inR, index.classification.inOwn, index.classification.inExt, index.classification.selection.inD,
+    );
+  }
   const buffers = new Set<ArrayBuffer>();
   for (const a of arrays) if (a.buffer instanceof ArrayBuffer) buffers.add(a.buffer);
   return [...buffers];

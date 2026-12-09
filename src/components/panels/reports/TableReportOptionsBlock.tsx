@@ -2,33 +2,28 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
 import {
-  TABLE_REPORT_LIMITS, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
+  TABLE_REPORT_LIMITS, tableReportTaskSourceKey, type ReportOrientation, type ReportType, type TableReportOptions,
   type TableReportPeriodKey,
 } from '@/utils/reportSettings';
-import type { ResourceLoadingBucket } from '@/engine/reports';
+import type { ProgressCurveWeighting, ResourceLoadingBucket } from '@/engine/reports';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { ReportingPeriodField } from './ReportingPeriodField';
+import type { ReportLayouts } from '../reportStudio/useReportLayouts';
+import { taskSourceFromKey, taskSourceKey } from '../reportStudio/reportLayouts';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
+import type { PaperSize } from '@/services/print/paperSizes';
 
-/**
- * Optieblok van de tabelrapporten: per rapporttype alleen de knoppen die dat
- * rapport gebruikt. Zelfde rij-opmaak als het Gantt-instellingenblok in `ReportPanel`. De waarden
- * worden via `onChange` als patch teruggegeven; het paneel bewaart ze samen met de overige
- * rapportinstellingen (`reportSettings.tableReports`).
- */
 interface Props {
   reportType: ReportType;
   options: TableReportOptions;
   onChange: (patch: Partial<TableReportOptions>) => void;
-  /** Papier en oriëntatie sturen de PDF-schaal van élk rapport (fit-width): op A4 staand wordt een
-   *  brede tabel 5 pt — de knoppen horen dus ook hier, niet alleen bij de Gantt-afdruk. */
-  paperSize: ReportPaperSize;
+  paperSize: PaperSize;
   orientation: ReportOrientation;
-  onPaperSize: (p: ReportPaperSize) => void;
+  onPaperSize: (p: PaperSize) => void;
   onOrientation: (o: ReportOrientation) => void;
-  /** De rapportletter (issue #770): één keuze voor alle rapporten, dus ook hier, naast het vel. */
   fontFamily: ReportFontChoice;
   onFontFamily: (font: ReportFontChoice) => void;
+  filterLayouts: ReportLayouts;
 }
 
 const range = (min: number, max: number): number[] => Array.from({ length: max - min + 1 }, (_, i) => min + i);
@@ -40,11 +35,6 @@ function clampInt(raw: string, min: number, max: number, fallback: number): numb
   return Math.min(max, Math.max(min, n));
 }
 
-/**
- * Getalveld met een lokale kladwaarde: de gebruiker mag het veld leegmaken en overtypen zonder dat
- * elke toetsaanslag meteen naar de minimumwaarde springt; de waarde wordt bij blur/Enter geklemd
- * en doorgegeven. Een wijziging van buitenaf (hydratatie, ander rapport) zet de klad opnieuw.
- */
 function NumberField({ id, value, min, max, onCommit, dataKey }: {
   id: string; value: number; min: number; max: number; onCommit: (n: number) => void; dataKey: string;
 }) {
@@ -71,9 +61,36 @@ function NumberField({ id, value, min, max, onCommit, dataKey }: {
   );
 }
 
-export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily }: Props) {
+export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily, filterLayouts }: Props) {
   const { t } = useTranslation('report');
   const L = TABLE_REPORT_LIMITS;
+  const sourceKey = tableReportTaskSourceKey(reportType);
+  const chosen = sourceKey ? options[sourceKey] : null;
+  const unresolvedLayout = chosen?.kind === 'layout' && !filterLayouts.layouts.some(layout => layout.id === chosen.id)
+    ? [{ value: taskSourceKey(chosen), label: t('tableReports.options.taskSourceLayoutUnresolved') }]
+    : [];
+
+  const taskSourceRow = sourceKey ? (
+    <div className="flex flex-col gap-1 min-w-0">
+      <label className="text-text-secondary" htmlFor="report-opt-taskSource">{t('tableReports.options.taskSource')}</label>
+      <Select
+        id="report-opt-taskSource"
+        className="w-full min-w-0"
+        aria-label={t('tableReports.options.taskSource')}
+        value={taskSourceKey(options[sourceKey])}
+        onChange={v => onChange({ [sourceKey]: taskSourceFromKey(v) })}
+        options={[
+          { value: 'all', label: t('tableReports.options.taskSourceAll') },
+          { value: 'view', label: t('tableReports.options.taskSourceView'), description: t('tableReports.options.taskSourceViewText') },
+          ...filterLayouts.layouts.map(layout => ({
+            value: taskSourceKey({ kind: 'layout', id: layout.id }),
+            label: t('tableReports.options.taskSourceLayout', { name: layout.name }),
+          })),
+          ...unresolvedLayout,
+        ]}
+      />
+    </div>
+  ) : null;
 
   const numberRow = (
     key: keyof TableReportOptions & ('nearCriticalDays' | 'healthHighFloatDays' | 'healthLongDurationDays' | 'healthLagDays'),
@@ -86,12 +103,10 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
     </ReportFieldRow>
   );
 
-  // Het gedeelde rapportageperiode-control — per rapport een eigen opgeslagen keuze.
   const periodRow = (key: TableReportPeriodKey) => (
     <ReportingPeriodField id={`report-opt-${key}`} value={options[key]} onChange={next => onChange({ [key]: next })} dataKey={key} />
   );
 
-  // Label bóven de keuzelijst, net als bij de rapportageperiode: "Per maand" paste anders niet.
   const aggregationRow = (
     <div className="flex flex-col gap-1 min-w-0">
       <label className="text-text-secondary" htmlFor="report-opt-resourceLoadBucket">{t('tableReports.options.aggregation')}</label>
@@ -130,7 +145,22 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
       body = <>{periodRow('progressPeriod')}{numberRow('nearCriticalDays', t('tableReports.options.nearCriticalDays'), L.nearCriticalDays.min, L.nearCriticalDays.max)}</>;
       break;
     case 'progressCurve':
-      // Geen eigen opties: alleen papier en oriëntatie (spec 2026-10-27-voortgangscurve-rapport.md).
+      body = (
+        <div className="flex flex-col gap-1 min-w-0">
+          <label className="text-text-secondary" htmlFor="report-opt-progressCurveWeighting">{t('tableReports.options.weighting')}</label>
+          <Select
+            id="report-opt-progressCurveWeighting"
+            className="w-full min-w-0"
+            aria-label={t('tableReports.options.weighting')}
+            value={options.progressCurveWeighting}
+            onChange={v => onChange({ progressCurveWeighting: v as ProgressCurveWeighting })}
+            options={[
+              { value: 'workDays', label: t('tableReports.options.weighting_workDays') },
+              { value: 'cost', label: t('tableReports.options.weighting_cost') },
+            ]}
+          />
+        </div>
+      );
       break;
     case 'health':
       body = (
@@ -167,6 +197,10 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
         </>
       );
       break;
+    case 'milestones':
+    case 'variance':
+      body = null;
+      break;
     default:
       return null;
   }
@@ -174,9 +208,6 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
   return (
     <ReportOptionsCard title={t('tableReports.options.sectionTitle')} cardProps={{ 'data-ops-report-options': true }}>
       <div className="flex flex-col gap-2 text-small leading-4">
-        {/* Papier en oriëntatie elk op een eigen rij met het label erboven: naast een `w-32`-label
-            (en ook in twee kolommen) blijft bij de standaardkolom ~53 px over en leest "Landscape"
-            als "Landsc…" (dezelfde meting als bij de rapportageperiode). */}
         <div className="flex flex-col gap-2 min-w-0">
           <div className="flex flex-col gap-1 min-w-0">
             <label className="text-text-secondary" htmlFor="report-opt-paper">{t('paper')}</label>
@@ -191,6 +222,7 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
             <ReportFontSelect id="report-opt-font" className="w-full min-w-0" value={fontFamily} onChange={onFontFamily} />
           </div>
         </div>
+        {taskSourceRow}
         {body}
       </div>
     </ReportOptionsCard>

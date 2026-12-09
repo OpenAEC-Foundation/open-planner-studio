@@ -40,6 +40,11 @@
     "milestoneTitle": "Nouveau jalon",
     "relationTitle": "Ajouter une dépendance",
     "schedule": "Planification",
+    "scheduleMode": "Mode de planning",
+    "manualSchedule": "Manuel",
+    "autoSchedule": "Automatique",
+    "manualScheduleTitle": "Planifier manuellement les tâches sélectionnées : elles gardent leur début et leur fin actuels.",
+    "autoScheduleTitle": "Replanifier automatiquement les tâches sélectionnées : les relations, les contraintes et le calendrier déterminent leurs dates.",
     "calculate": "Calculer",
     "calculateTitle": "Exécuter CPM (F5)",
     "zoom": "Zoom",
@@ -200,9 +205,14 @@
     "splitTaskOnHint": "Activer le mode fractionnement ; cliquez ensuite sur une barre là où l’interruption commence",
     "splitTaskOffHint": "Désactiver le mode fractionnement",
     "ganttOnlyHint": "Disponible uniquement lorsque le diagramme de Gantt est visible",
+    "taskListOnlyHint": "Disponible uniquement si le tableau des tâches est affiché",
     "relationLinkSelected": "Lier les tâches sélectionnées",
-    "relationLinkSelectedHint": "La première sélection devient le prédécesseur et la seconde le successeur (FS, décalage 0)",
-    "relationSelectExactlyTwo": "Sélectionnez exactement deux tâches",
+    "relationLinkSelectedHint": "Liez les tâches dans l’ordre de la liste : chaque tâche devient le prédécesseur de la suivante (FS, décalage 0)",
+    "relationSelectAtLeastTwo": "Sélectionnez au moins deux tâches",
+    "relationSelectionHidden": "Toutes les tâches sélectionnées ne sont pas affichées (filtre ou phase réduite)",
+    "relationChainOrderUnclear": "L'ordre des tâches sélectionnées n'est pas fixe : une tâche se trouve à la fois avant et après une autre (regroupement), ou deux jalons partagent une série réduite",
+    "relationAssignPredecessorsHint": "Choisissez les prédécesseurs de cette tâche dans une liste consultable, avec type et décalage",
+    "relationAssignSuccessorsHint": "Choisissez les successeurs de cette tâche dans une liste consultable, avec type et décalage",
     "relationAddExternal": "Ajouter une relation externe…",
     "relationAddExternalHint": "Ajoutez un prédécesseur ou un successeur externe à la tâche sélectionnée",
     "relationSelectOne": "Sélectionnez exactement une tâche",
@@ -323,6 +333,8 @@
     "scale": "Échelle :",
     "zoom": "Zoom : {{level}}px/jour",
     "unsaved": "Non enregistré",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré {{time}}",
     "scheduleStale": "Obsolète — recalculer (F5)"
   },
   "backstage": {
@@ -491,5 +503,12 @@
     "cut": "Couper",
     "fullscreen": "Basculer en plein écran",
     "bringAllToFront": "Tout mettre au premier plan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Type de fichier",
+      "fileTypeHint": "Pour utiliser un autre type de fichier, choisissez Fichier → Enregistrer sous dans l'application de bureau.",
+      "schemaForIfcx": "IFCX n'a pas de schéma IFC. Ce schéma s'applique lorsque vous enregistrerez plus tard le planning au format IFC."
+    }
   }
 }

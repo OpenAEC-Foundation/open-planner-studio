@@ -47,6 +47,8 @@
     "recentColumns": "Senast använda",
     "noColumns": "Lägg till en kolumn med +.",
     "toggleSummary": "Fälla ut eller fälla ihop sammanfattningsuppgift",
+    "toggleMilestones": "Expandera eller komprimera milstolpar",
+    "milestonesRun": "Milstolpar ({{n}})",
     "calculatedReadOnly": "Den här beräknade kolumnen kan inte redigeras."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Ange först en restriktionstyp innan du anger ett restriktionsdatum.",
       "constraintHardUnavailable": "En hård restriktion kräver en restriktionstyp med ett datum.",
       "hammockUnavailable": "Den här uppgiften kan inte bli en hängmattauppgift.",
+      "manualSchedulingSummary": "En sammanfattningsuppgift följer sina underuppgifter och kan inte vara manuellt schemalagd. Ställ in uppgifterna under den på manuellt schemalagda.",
+      "manualSchedulingHammock": "En hängmatta följer sina samband och kan inte vara manuellt schemalagd.",
       "activityCode": "Välj ett värde från den här uppgiftskoden.",
       "activityCodeAmbiguous": "Det här värdet för uppgiftskoden förekommer mer än en gång. Välj det i listan.",
       "activityCodeTypeNotFound": "Den här uppgiftskoden finns inte längre.",
@@ -267,6 +271,12 @@
       "pin": "Fäst",
       "unpin": "Lossa",
       "autoFit": "Anpassa automatiskt",
+      "sortColumn": "Sortera efter {{column}} (Skift+klick lägger till en nivå)",
+      "sortAscending": "Sortera stigande",
+      "sortDescending": "Sortera fallande",
+      "clearSort": "Rensa sortering på den här kolumnen",
+      "sortRankAscending": "Sorteringsnivå {{level}}, stigande",
+      "sortRankDescending": "Sorteringsnivå {{level}}, fallande",
       "search": "Sök",
       "searchResults": "Sökresultat",
       "noResults": "Inga resultat"
@@ -326,7 +336,11 @@
     "rename": "Redigera",
     "remove": "Ta bort",
     "addToMine": "Lägg till i mina arbetskategorier",
-    "confirmRemove": "Den här arbetskategorin används i det öppna projektet. Ta bort den från Mina arbetskategorier? Projektkopian finns kvar."
+    "confirmRemove": "Den här arbetskategorin används i det öppna projektet. Ta bort den från Mina arbetskategorier? Projektkopian finns kvar.",
+    "renameInProjectTitle": "Byt namn även i det här projektet?",
+    "renameInProjectMessage": "Arbetskategorin ”{{oldName}}” används även i det här projektet. Vill du att den även här ska heta ”{{newName}}”?",
+    "renameInProjectYes": "Även i det här projektet",
+    "renameInProjectNo": "Bara i min lista"
   },
   "duration": {
     "label": "Varaktighet",
@@ -379,7 +393,15 @@
       "resourceShorter": "En extra resurs gör uppgiften kortare.",
       "resourceAddsWorkSameDuration": "En extra resurs lägger till arbete; varaktigheten förblir densamma."
     },
-    "info": "Förklaring till uppgiftstypen"
+    "info": "Förklaring till uppgiftstypen",
+    "hint": {
+      "intro": "Uppgiftstypen avgör vad appen justerar när du ändrar varaktigheten, tilldelningsenheten (personer per dag) eller arbetet (timmar).",
+      "FIXED_DURATION_RATE": "Varaktighet och tilldelningsenhet står kvar, arbetet räknas om. Exempel: 2 personer, 5 dagar à 8 timmar = 80 timmar.",
+      "FIXED_DURATION_WORK": "Varaktighet och arbete står kvar, tilldelningsenheten räknas om. Exempel: 80 timmar på 5 dagar à 8 timmar = 2 personer per dag.",
+      "FIXED_WORK": "Arbetet står kvar, varaktigheten räknas om. Exempel: 80 timmar med 2 personer = 5 dagar, med 4 personer 2,5 dagar.",
+      "FIXED_RATE": "Tilldelningsenheten står kvar, arbetet bestämmer varaktigheten. Exempel: 1 kran, 40 timmars arbete = 5 dagar, 80 timmars arbete = 10 dagar.",
+      "projectDefault": "Följer den uppgiftstyp som projektet använder som standard."
+    }
   },
   "properties": {
     "task": "Uppgift",
@@ -399,6 +421,7 @@
     "scheduleStartHint": "Planerat ankardatum. Den beräknade starten följer av tidsplanslogiken.",
     "duration": "Varaktighet (dagar)",
     "constraint": "Restriktion",
+    "summaryConstraintWarning": "Restriktioner och måldatum på en sammanfattningsuppgift tas inte med i beräkningen. Kontrollera fasdatumen och tidsplanen manuellt.",
     "constraintDate": "Restriktionsdatum",
     "hardPin": "Obligatorisk (pinlogik)",
     "hardPinTip": "Endast vid MSO/MFO. Fäster datumet hårt och åsidosätter sambandslogiken (P6 Mandatory).",
@@ -414,6 +437,8 @@
       "secondary-same-side": "Primär och sekundär får inte begränsa samma sida."
     },
     "hammock": "Hängmatta (härledd varaktighet)",
+    "manuallyScheduled": "Manuellt schemalagd",
+    "manuallyScheduledHint": "Start och slut står kvar: samband, restriktioner och kalendern flyttar inte den här uppgiften. Efterföljande uppgifter följer ändå dess datum.",
     "hammockDerivedHint": "Härledd varaktighet: spannet mellan startdrivande och slutdrivande samband (skrivskyddat).",
     "startDriver": "Startdrivande samband",
     "finishDriver": "Slutdrivande samband",
@@ -451,6 +476,10 @@
     "interferingFloat": "Interfererande slack:",
     "criticalPath": "Kritisk linje:",
     "dependencies": "Samband",
+    "predecessors_one": "{{count}} föregående",
+    "predecessors_other": "{{count}} föregående",
+    "successors_one": "{{count}} efterföljande",
+    "successors_other": "{{count}} efterföljande",
     "addRelation": "Lägg till samband",
     "addRelationSearch": "Sök uppgift…",
     "addRelationConfirm": "Skapa samband",
@@ -533,6 +562,13 @@
       "leveling": "utjämning",
       "unitDays": "arbetsdagar",
       "unitHours": "timmar"
+    },
+    "elementLinks": {
+      "linked_one": "Kopplad till {{count}} byggelement",
+      "linked_other": "Kopplad till {{count}} byggelement",
+      "notFound_one": "{{count}} av dem hittades inte i den här filen",
+      "notFound_other": "{{count}} av dem hittades inte i den här filen",
+      "unchecked": "Kopplingarna är inte kontrollerade."
     }
   },
   "relations": {
@@ -738,5 +774,16 @@
     "successor": "Efterföljande där",
     "predecessor": "Föregående där",
     "anchor": "räknar med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Verklig start, angiven som framdrift",
+    "actualFinish": "Verkligt slut, angivet som framdrift",
+    "constraint": "Restriktion på det här datumet: {{type}}, {{date}}",
+    "legend": "A = verkligt datum · * = restriktion"
+  },
+  "barDates": {
+    "range": "{{start}} till {{finish}}",
+    "from": "från {{start}}",
+    "until": "till {{finish}}"
   }
 }

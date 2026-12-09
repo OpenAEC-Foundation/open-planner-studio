@@ -1,16 +1,14 @@
-// Tests voor het releasescript (scripts/release/): de stappen en de stopcodes, tegen een nagebootst GitHub.
-// Elke aanroep die een test niet voorziet, faalt hard; zo ziet een test ook een onverwachte schrijfstap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DroogStop, ReleaseStop, ReleaseTaak, slotregel } from '../../scripts/release/uitkomst.mjs';
-import { BEGIN, EIND, inWeekendstop, volgRun, verslagTekst } from '../../scripts/release/github.mjs';
+import { BEGIN, EIND, inWeekendstop, volgRun, verslagTekst, wachtOpReview } from '../../scripts/release/github.mjs';
 import {
-  ciCheck, controleerOrigin, gewijzigdePaden, isAfgeschreven, kiesKandidaat, lever, vervolgRun, originTags, release, teksten, vergelijk, vervangBlok, wachtOpReparatie, zetCijfers,
+  ciCheck, controleerOrigin, gewijzigdePaden, isAfgeschreven, kiesKandidaat, lever, vervolgRun, originTags, release, teksten, vergelijk, vervangBlok, wachtOpReparatie, website, websiteBlokkenLive, zetCijfers,
 } from '../../scripts/release/stappen.mjs';
-import { claudeArgs, maakContext, neemSlot } from '../../scripts/release/run.mjs';
+import { maakContext, neemSlot } from '../../scripts/release/run.mjs';
 import { execFileSync } from 'node:child_process';
 
 const REPO = 'OpenAEC-Foundation/open-planner-studio';
@@ -18,7 +16,6 @@ const SHA_TAG = 'a'.repeat(40);
 const SHA_MAIN = 'b'.repeat(40);
 const MAANDAG_0900 = Date.parse('2026-11-23T08:00:00Z');
 
-/** Een nep-omgeving. `gh`/`git`/`run` zijn lijsten [patroon, antwoord]; het eerste passende patroon wint. */
 function nep({ gh = [], git = [], run = [], http = {}, bestanden = {}, droog = false, claude } = {}) {
   const klok = { t: MAANDAG_0900 };
   const spoor = { acts: [], gh: [], claude: 0, meldingen: [] };
@@ -70,8 +67,7 @@ const run = (over = {}) => ({
 const assets = versie => ['Open.Planner.Studio_<v>_amd64.deb', 'Open.Planner.Studio_<v>_x64-setup.exe', 'latest.json', 'open-planner-studio-<v>.mcpb']
   .map(n => ({ name: n.replace('<v>', versie) }));
 
-/** Een vorige tag die helemaal is uitgeleverd: alle runs groen, AUR met het bewezen ontbrekende secret. */
-function uitgeleverd({ snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' }), snapStap = 'success', aurStap = 'skipped', aurNotice = true } = {}) {
+function uitgeleverd({ snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' }), snapStap = 'success' } = {}) {
   return [
     [/releases\/tags\/v2026\.47\.0$/, { draft: false, prerelease: false, published_at: '2026-11-17T04:29:30Z', assets: assets('2026.47.0'), body: '- a\n\n### Downloads' }],
     [/workflows\/release\.yml\/runs/, { workflow_runs: [run({ id: 10 })] }],
@@ -84,11 +80,6 @@ function uitgeleverd({ snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, sna
     [/actions\/runs\/30$/, snap],
     [/actions\/runs\/30\/jobs/, { jobs: [{ id: 300, name: 'build-snap', conclusion: snap.conclusion, steps: snapStappen ?? [{ name: 'Publish to Snap Store', conclusion: snapStap }] }] }],
     [/actions\/jobs\/300\/logs/, snapLog],
-    [/workflows\/aur\.yml\/runs/, { workflow_runs: [run({ id: 40, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' })] }],
-    [/actions\/runs\/40$/, run({ id: 40, event: 'workflow_run' })],
-    [/actions\/runs\/40\/jobs/, { jobs: [{ id: 400, name: 'aur', conclusion: 'success', steps: [{ name: 'Push to AUR', conclusion: aurStap }] }] }],
-    [/check-runs\/400\/annotations/, aurNotice ? [{ annotation_level: 'notice', message: 'AUR-push overgeslagen: secret AUR_SSH_PRIVATE_KEY ontbreekt.' }] : []],
-    [/actions\/jobs\/400\/logs/, '2026-11-17T04:29:52.07Z   VERSION: v2026.47.0\nx Open.Planner.Studio_2026.47.0_amd64.deb: 123'],
     [/releases\?per_page=30/, [{ tag_name: 'v2026.45.0', draft: false, prerelease: false, published_at: '2026-11-09', assets: assets('2026.45.0') }]],
     ['release download v2026.47.0', { version: '2026.47.0', notes: '- a', platforms: { 'linux-x86_64': { url: 'https://dl/1' }, 'windows-x86_64': { url: 'https://dl/1' }, 'darwin-aarch64': { url: 'https://dl/1' } } }],
   ];
@@ -98,7 +89,7 @@ const HTTP = {
   'https://dl/1': '',
   [`https://github.com/${REPO}/releases/latest/download/latest.json`]: '{"version":"2026.47.0"}',
   'https://raw.githubusercontent.com/wiki/OpenAEC-Foundation/open-planner-studio/Changelog.md': '# Changelog\n\n## v2026.47.0 — 2026-11-16\n',
-  'https://open-aec.com/open-planner-studio/': '<section id="whats-new">New in v2026.47.0</section>',
+  'https://open-aec.com/open-planner-studio/': '<section id="whats-new">New in v2026.47.0</section><!-- rn:start -->v2026.47.0<!-- rn:end -->',
 };
 
 const GIT_BASIS = [
@@ -121,8 +112,6 @@ const GH_BASIS = [
 
 const RUN_BASIS = [[/release-ci-check\.mjs --browser/, { status: 0, stdout: 'OK\nBROWSERRUN=9\n', stderr: '' }]];
 
-// ---------------------------------------------------------------------------------------------------
-
 test('uitkomst: vaste slotregels en exitcodes', () => {
   assert.deepEqual(slotregel('v1 uitgebracht'), { regel: 'RELEASE-KLAAR v1 uitgebracht', exit: 0 });
   assert.deepEqual(slotregel(new ReleaseStop('snap-mislukt', 'rood\nna rerun')), { regel: 'RELEASE-STOP snap-mislukt: rood na rerun', exit: 2 });
@@ -133,12 +122,12 @@ test('uitkomst: vaste slotregels en exitcodes', () => {
 });
 
 test('weekendstop: zaterdag 23:00 tot maandag 01:00 Nederlandse tijd', () => {
-  assert.equal(inWeekendstop(Date.parse('2026-11-21T21:59:00Z')), false); // za 22:59
-  assert.equal(inWeekendstop(Date.parse('2026-11-21T22:00:00Z')), true); // za 23:00
-  assert.equal(inWeekendstop(Date.parse('2026-11-22T12:00:00Z')), true); // zondag
-  assert.equal(inWeekendstop(Date.parse('2026-11-22T23:59:00Z')), true); // ma 00:59
-  assert.equal(inWeekendstop(Date.parse('2026-11-23T00:00:00Z')), false); // ma 01:00
-  assert.equal(inWeekendstop(Date.parse('2026-07-04T21:00:00Z')), true); // za 23:00 zomertijd
+  assert.equal(inWeekendstop(Date.parse('2026-11-21T21:59:00Z')), false);
+  assert.equal(inWeekendstop(Date.parse('2026-11-21T22:00:00Z')), true);
+  assert.equal(inWeekendstop(Date.parse('2026-11-22T12:00:00Z')), true);
+  assert.equal(inWeekendstop(Date.parse('2026-11-22T23:59:00Z')), true);
+  assert.equal(inWeekendstop(Date.parse('2026-11-23T00:00:00Z')), false);
+  assert.equal(inWeekendstop(Date.parse('2026-07-04T21:00:00Z')), true);
 });
 
 test('versies: numeriek vergelijken en stabiele origin-tags, gepeld en nieuwste eerst', () => {
@@ -243,6 +232,33 @@ test('cijfers: alleen de stats van het eigen blok', () => {
   assert.throws(() => zetCijfers(tekst, '2026.49.0', { daysSincePrevious: 1, commitsSincePrevious: 1, addedCodeLines: 1 }), e => e.code === 'tekst-checks');
 });
 
+test('website: beide unieke liveblokken moeten de exacte versie noemen', () => {
+  const nieuw = '<section class="x" id="whats-new">Nieuw v2026.47.0</section>';
+  const tijdlijn = '<!-- rn:start -->v2026.47.0<!-- rn:end -->';
+  assert.equal(websiteBlokkenLive(nieuw + tijdlijn, '2026.47.0'), true);
+  assert.equal(websiteBlokkenLive('<footer>v2026.47.0</footer>', '2026.47.0'), false);
+  assert.equal(websiteBlokkenLive(nieuw + '<footer>v2026.47.0</footer>', '2026.47.0'), false);
+  assert.equal(websiteBlokkenLive(tijdlijn + '<footer>v2026.47.0</footer>', '2026.47.0'), false);
+  assert.equal(websiteBlokkenLive(nieuw + tijdlijn.replace('v2026.47.0', 'v2026.47.01'), '2026.47.0'), false);
+  assert.equal(websiteBlokkenLive(nieuw + nieuw + tijdlijn, '2026.47.0'), false);
+  assert.equal(websiteBlokkenLive(nieuw + tijdlijn + tijdlijn, '2026.47.0'), false);
+});
+
+test('website: livecontrole beïnvloedt de echte beslissing, zonder schrijfstap', () => {
+  const url = 'https://open-aec.com/open-planner-studio/';
+  const gh = [...GH_BASIS, ['--head release/', [{ state: 'CLOSED', url: 'https://voorbeeld/pr' }]]];
+  for (const [html, open] of [
+    [HTTP[url], false],
+    ['<footer>v2026.47.0</footer>', true],
+    ['<section id="whats-new">v2026.47.0</section>', true],
+    ['<!-- rn:start -->v2026.47.0<!-- rn:end -->', true],
+  ]) {
+    const { ctx, spoor } = nep({ gh, http: { ...HTTP, [url]: html } });
+    assert.equal(website(ctx, { tag: 'v2026.47.0', versie: '2026.47.0' }).open, open);
+    assert.deepEqual(spoor.acts, []);
+  }
+});
+
 test('website: precies één blok vervangen, anders een fout', () => {
   const doel = '<a><!-- rn:start x -->oud<!-- rn:end --></a>';
   const bron = '<b><!-- rn:start y -->nieuw<!-- rn:end --></b>';
@@ -317,11 +333,6 @@ test('release: Snap groen maar de Store-stap overgeslagen is geen uitlevering', 
   assert.throws(() => release(ctx), e => e instanceof ReleaseStop && e.code === 'snap-mislukt');
 });
 
-test('release: AUR overgeslagen zonder de notice van het ontbrekende secret stopt', () => {
-  const { ctx } = nep({ git: GIT_BASIS, gh: [...GH_BASIS, ...uitgeleverd({ aurNotice: false }), [/issues\/969\/comments/, []]], run: RUN_BASIS, http: HTTP, droog: true });
-  assert.throws(() => release(ctx), e => e instanceof ReleaseStop && e.code === 'aur-mislukt');
-});
-
 test('release (droog): ontbrekende release zonder run stopt vóór de dispatch', () => {
   const gh = [...GH_BASIS, [/releases\/tags\/v2026\.47\.0$/, Object.assign(new Error('HTTP 404'), { stderr: 'gh: Not Found (HTTP 404)' })],
     [/workflows\/release\.yml\/runs/, { workflow_runs: [] }]];
@@ -340,7 +351,7 @@ test('lever: vlak na de tagpush wacht het script op de release-run en start geen
   const regels = [];
   lever(ctx, { tag: 'v2026.47.0', sha: SHA_TAG }, regels);
   assert.deepEqual(spoor.acts, []);
-  assert.equal(regels.length, 6);
+  assert.equal(regels.length, 5);
 });
 
 test('release: een draft zonder release-run is een stop, geen dispatch', () => {
@@ -365,18 +376,22 @@ test('release: nieuwe commits en een rode main-CI na de rerun stopt vóór de we
   assert.deepEqual(spoor.acts, []);
 });
 
-test('release (droog): nieuwe commits en groene main: de eerste schrijfstap is de werkplek', () => {
+test('release (droog): wacht op de pushrun voor de exacte main-SHA vóór de werkplek', () => {
   const groen = run({ id: 60, head_sha: SHA_MAIN, head_branch: 'main' });
-  const gh = [...GH_BASIS, ...uitgeleverd(), [/workflows\/ci\.yml\/runs/, { workflow_runs: [groen] }], [/actions\/runs\/60$/, groen]];
-  const { ctx } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP, droog: true });
+  const oudereRun = run({ id: 59, head_sha: SHA_TAG, head_branch: 'main' });
+  let queries = 0;
+  const gh = [...GH_BASIS, ...uitgeleverd(),
+    [/workflows\/ci\.yml\/runs/, () => ({ workflow_runs: ++queries === 1 ? [oudereRun] : [oudereRun, groen] })],
+    [/actions\/runs\/60$/, groen]];
+  const { ctx, klok } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP, droog: true });
   assert.throws(() => release(ctx), e => e instanceof DroogStop && e.stap === 'werkplek release-werk maken');
+  assert.equal(klok.t - MAANDAG_0900, 60_000);
 });
 
 test('verslag: het script schrijft alleen zijn eigen blok en vult zijn regels aan', () => {
   const eerste = verslagTekst({ tag: 'v1', kop: 'PR groen', regels: ['PR-head groen.', 'Basis x.'], bestaand: '<!-- ops-release:v1 -->\nhandwerk van een agent' });
   assert.ok(eerste.startsWith(`<!-- ops-release:v1 -->\n${BEGIN}\n**v1: PR groen**`));
   assert.ok(eerste.endsWith(`${EIND}\n\nhandwerk van een agent`));
-  // De thread zet er een fix-PR en een review onder; het volgende verslag met een kortere lijst wist niets.
   const metNotitie = `${eerste}\n\nFix-PR #1234, review-taak ABC, VERVOLG: 1801.`;
   const tweede = verslagTekst({ tag: 'v1', kop: 'klaar voor de tag', regels: ['Te taggen SHA y.', 'Basis x.'], bestaand: metNotitie });
   assert.match(tweede, /\*\*v1: klaar voor de tag\*\*\n\n- PR-head groen\.\n- Basis x\.\n- Te taggen SHA y\.\n/);
@@ -409,7 +424,6 @@ test('gewijzigdePaden: echte git-status via de echte adapter, ook het eerste pad
 });
 
 test('vervolgRun: workflow_run op de SHA van main; een overgeslagen run van een mislukte poging telt niet', () => {
-  // v2026.45.0: release op fb617899, Snap op 2a66df33 (de SHA van main op dat moment).
   const release = run({ id: 42683918392, head_sha: 'fb617899c39dcd08089856f43b9a38df434741ad', created_at: '2026-11-09T19:30:02Z' });
   const snap = run({ id: 42688429475, event: 'workflow_run', head_branch: 'main', head_sha: '2a66df33c8854e296b638a3f0d39379280d1afb6', created_at: '2026-11-09T19:58:20Z' });
   const pr = run({ id: 2, event: 'pull_request', head_branch: 'x', created_at: '2026-11-09T19:59:00Z' });
@@ -417,17 +431,15 @@ test('vervolgRun: workflow_run op de SHA van main; een overgeslagen run van een 
   const { ctx, spoor } = nep({ gh: [[/snap\.yml\/runs/, { workflow_runs: [volgendeRelease, pr, snap] }]] });
   assert.equal(vervolgRun(ctx, 'snap.yml', { tag: 'v2026.45.0', releaseRun: release })?.id, 42688429475);
   assert.match(spoor.gh[0], /created=%3E%3D2026-11-09T19%3A30%3A02/);
-  // Poging 1 van de release faalde (vervolgrun 201 overgeslagen), de rerun slaagde (vervolgrun 30 hoort erbij).
   const overgeslagen = run({ id: 201, event: 'workflow_run', head_branch: 'main', created_at: '2026-11-17T04:27:00Z', conclusion: 'skipped' });
   const goed = run({ id: 30, event: 'workflow_run', head_branch: 'main', created_at: '2026-11-17T04:29:37Z' });
   const rerun = nep({ gh: [[/snap\.yml\/runs/, { workflow_runs: [goed, overgeslagen] }]] });
   assert.equal(vervolgRun(rerun.ctx, 'snap.yml', { tag: 'v2026.47.0', releaseRun: run({ run_attempt: 2 }) })?.id, 30);
-  // Vlak na de rerun bestaat run 30 nog niet: dan is er nog geen kandidaat (het script wacht), niet run 201.
   const nogNiet = nep({ gh: [[/snap\.yml\/runs/, { workflow_runs: [overgeslagen] }]] });
   assert.equal(vervolgRun(nogNiet.ctx, 'snap.yml', { tag: 'v2026.47.0', releaseRun: run({ run_attempt: 2 }) }), null);
   const later = run({ id: 3, event: 'workflow_dispatch', head_branch: 'v2026.45.0', created_at: '2026-11-10T08:00:00Z' });
-  const alleenDispatch = nep({ gh: [[/aur\.yml\/runs/, { workflow_runs: [later] }]] });
-  assert.equal(vervolgRun(alleenDispatch.ctx, 'aur.yml', { tag: 'v2026.45.0', releaseRun: release })?.id, 3);
+  const alleenDispatch = nep({ gh: [[/snap\.yml\/runs/, { workflow_runs: [later] }]] });
+  assert.equal(vervolgRun(alleenDispatch.ctx, 'snap.yml', { tag: 'v2026.45.0', releaseRun: release })?.id, 3);
 });
 
 test('lever: een vervolgrun zonder HEAD_BRANCH van de tag in zijn log wordt niet gevolgd en krijgt geen rerun', () => {
@@ -452,12 +464,44 @@ test('slot: één run tegelijk; een dood proces laat geen slot achter', () => {
   }
 });
 
-test('claude -p: Opus 5.5 high, zonder vragen, met alleen de genoemde tools', () => {
-  const args = claudeArgs('doe het', { tools: ['Read', 'Bash'], toegestaan: ['Read', 'Bash(git log:*)'] });
-  const waarde = vlag => args[args.indexOf(vlag) + 1];
-  assert.equal(waarde('--model'), 'claude-opus-5-5');
-  assert.equal(waarde('--effort'), 'high');
-  assert.equal(waarde('--permission-mode'), 'dontAsk');
-  assert.equal(waarde('--tools'), 'Read,Bash');
-  assert.deepEqual(args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--strict-mcp-config')), ['Read', 'Bash(git log:*)']);
+test('claude -p: Opus 5.5 high, zonder vragen, alleen de genoemde tools, en een opdracht groter dan één argument', () => {
+  const map = mkdtempSync(join(tmpdir(), 'ops-claude-'));
+  const pad = process.env.PATH;
+  try {
+    writeFileSync(join(map, 'claude'), `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const waarde = vlag => args[args.indexOf(vlag) + 1];
+let invoer = '';
+process.stdin.on('data', d => { invoer += d; }).on('end', () => {
+  const tools = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--strict-mcp-config')).join(' ');
+  const result = [waarde('--model'), waarde('--effort'), waarde('--permission-mode'), waarde('--tools'), tools, invoer.length].join('|');
+  process.stdout.write(JSON.stringify({ subtype: 'success', result, total_cost_usd: 0 }));
+});
+`, { mode: 0o755 });
+    process.env.PATH = `${map}:${pad}`;
+    const ctx = maakContext({ droog: false, scriptRoot: map, root: map, log: () => {} });
+    const opdracht = 'x'.repeat(300 * 1024);
+    const antwoord = ctx.claude(opdracht, { cwd: map, tools: ['Read', 'Bash'], toegestaan: ['Read', 'Bash(git log:*)'] });
+    assert.deepEqual(antwoord, { ok: true, result: `claude-opus-5-5|high|dontAsk|Read,Bash|Read Bash(git log:*)|${opdracht.length}`, kosten: 0 });
+  } finally {
+    process.env.PATH = pad;
+    rmSync(map, { recursive: true, force: true });
+  }
+});
+
+test('release-PR: wacht op een groene review en stopt bij een nee', () => {
+  const status = staten => {
+    let i = 0;
+    return [[/commits\/h{40}\/status/, () => ({ statuses: [{ context: 'build', state: 'success' }, ...staten[Math.min(i++, staten.length - 1)]] })]];
+  };
+  const head = 'h'.repeat(40);
+  const groen = nep({ gh: status([[], [{ context: 'review', state: 'pending' }], [{ context: 'review', state: 'error' }], [{ context: 'review', state: 'success' }]]) });
+  assert.equal(wachtOpReview(groen.ctx, { sha: head, label: 'PR #1' }).state, 'success');
+  assert.equal(groen.spoor.gh.length, 4);
+  const nee = nep({ gh: status([[{ context: 'review', state: 'failure', description: 'Round 1: 2 to fix' }]]) });
+  assert.throws(() => wachtOpReview(nee.ctx, { sha: head, label: 'PR #1' }),
+    err => err instanceof ReleaseStop && err.code === 'review-nee' && /2 to fix/.test(err.message));
+  const vast = nep({ gh: status([[{ context: 'review', state: 'error', description: 'The review run failed; it will not retry' }]]) });
+  assert.throws(() => wachtOpReview(vast.ctx, { sha: head, label: 'PR #1' }),
+    err => err instanceof ReleaseStop && err.code === 'wacht-te-lang' && /will not retry/.test(err.message));
 });

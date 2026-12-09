@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Legen Sie zuerst einen Einschränkungstyp fest, bevor Sie ein Einschränkungsdatum eingeben.",
       "constraintHardUnavailable": "Eine harte Einschränkung erfordert einen Einschränkungstyp mit Datum.",
       "hammockUnavailable": "Dieser Vorgang kann kein Hammock-Vorgang werden.",
+      "manualSchedulingSummary": "Ein Sammelvorgang folgt seinen Teilvorgängen und kann nicht manuell geplant werden. Stellen Sie die Vorgänge darunter auf manuell.",
+      "manualSchedulingHammock": "Ein Hammock folgt seinen Beziehungen und kann nicht manuell geplant werden.",
       "activityCode": "Wählen Sie einen Wert aus diesem Aktivitätscode.",
       "activityCodeAmbiguous": "Dieser Aktivitätscode-Wert kommt mehrfach vor. Wählen Sie ihn aus der Liste.",
       "activityCodeTypeNotFound": "Dieser Aktivitätscode existiert nicht mehr.",
@@ -269,6 +271,12 @@
       "pin": "Anheften",
       "unpin": "Lösen",
       "autoFit": "Automatisch anpassen",
+      "sortColumn": "Sortieren nach {{column}} (Umschalt+Klick fügt eine Ebene hinzu)",
+      "sortAscending": "Aufsteigend sortieren",
+      "sortDescending": "Absteigend sortieren",
+      "clearSort": "Sortierung dieser Spalte aufheben",
+      "sortRankAscending": "Sortierebene {{level}}, aufsteigend",
+      "sortRankDescending": "Sortierebene {{level}}, absteigend",
       "search": "Suchen",
       "searchResults": "Suchergebnisse",
       "noResults": "Keine Ergebnisse"
@@ -328,7 +336,11 @@
     "rename": "Bearbeiten",
     "remove": "Löschen",
     "addToMine": "Zu meinen Arbeitskategorien hinzufügen",
-    "confirmRemove": "Diese Arbeitskategorie wird im geöffneten Projekt verwendet. Soll sie aus „Meine Arbeitskategorien“ entfernt werden? Die Projektkopie bleibt erhalten."
+    "confirmRemove": "Diese Arbeitskategorie wird im geöffneten Projekt verwendet. Soll sie aus „Meine Arbeitskategorien“ entfernt werden? Die Projektkopie bleibt erhalten.",
+    "renameInProjectTitle": "Auch in diesem Projekt umbenennen?",
+    "renameInProjectMessage": "Die Arbeitskategorie „{{oldName}}“ wird auch in diesem Projekt verwendet. Möchten Sie sie hier ebenfalls „{{newName}}“ nennen?",
+    "renameInProjectYes": "Auch in diesem Projekt",
+    "renameInProjectNo": "Nur in meiner Liste"
   },
   "duration": {
     "label": "Dauer",
@@ -381,7 +393,15 @@
       "resourceShorter": "Eine zusätzliche Ressource verkürzt den Vorgang.",
       "resourceAddsWorkSameDuration": "Eine zusätzliche Ressource fügt Arbeit hinzu; die Dauer bleibt gleich."
     },
-    "info": "Erläuterung zur Vorgangsart"
+    "info": "Erläuterung zur Vorgangsart",
+    "hint": {
+      "intro": "Die Vorgangsart legt fest, was die App anpasst, wenn Sie die Dauer, die Einheiten (Personen pro Tag) oder die Arbeit (Stunden) ändern.",
+      "FIXED_DURATION_RATE": "Dauer und Einheiten bleiben, die Arbeit wird mitberechnet. Beispiel: 2 Personen, 5 Tage à 8 Stunden = 80 Stunden.",
+      "FIXED_DURATION_WORK": "Dauer und Arbeit bleiben, die Einheiten werden mitberechnet. Beispiel: 80 Stunden in 5 Tagen à 8 Stunden = 2 Personen pro Tag.",
+      "FIXED_WORK": "Die Arbeit bleibt, die Dauer wird mitberechnet. Beispiel: 80 Stunden mit 2 Personen = 5 Tage, mit 4 Personen 2,5 Tage.",
+      "FIXED_RATE": "Die Einheiten bleiben, die Arbeit bestimmt die Dauer. Beispiel: 1 Kran, 40 Stunden Arbeit = 5 Tage, 80 Stunden Arbeit = 10 Tage.",
+      "projectDefault": "Folgt der Vorgangsart, die das Projekt als Standard hat."
+    }
   },
   "properties": {
     "task": "Vorgang",
@@ -401,6 +421,7 @@
     "scheduleStartHint": "Geplantes Ankerdatum — der berechnete Start ergibt sich aus der Terminplanungslogik.",
     "duration": "Dauer (Tage)",
     "constraint": "Einschränkung",
+    "summaryConstraintWarning": "Einschränkungen und Stichtage eines Sammelvorgangs werden nicht in die Berechnung einbezogen. Prüfen Sie die Phasentermine und den Terminplan manuell.",
     "constraintDate": "Einschränkungstermin",
     "hardPin": "Verbindlich (Pin-Logik)",
     "hardPinTip": "Nur bei MSO/MFO — pinnt das Datum hart und überschreibt die Beziehungslogik (P6 Mandatory).",
@@ -416,6 +437,8 @@
       "secondary-same-side": "Primär und sekundär dürfen nicht dieselbe Seite begrenzen."
     },
     "hammock": "Hammock (abgeleitete Dauer)",
+    "manuallyScheduled": "Manuell geplant",
+    "manuallyScheduledHint": "Anfang und Ende bleiben stehen: Beziehungen, Einschränkungen und der Kalender verschieben diesen Vorgang nicht. Nachfolger richten sich weiterhin nach diesen Terminen.",
     "hammockDerivedHint": "Abgeleitete Dauer — die Spanne zwischen Start- und Ende-Treiber (nur lesbar).",
     "startDriver": "Start-Treiber",
     "finishDriver": "Ende-Treiber",
@@ -453,6 +476,10 @@
     "interferingFloat": "Interferierender Puffer:",
     "criticalPath": "Kritischer Pfad:",
     "dependencies": "Abhängigkeiten",
+    "predecessors_one": "{{count}} Vorgänger",
+    "predecessors_other": "{{count}} Vorgänger",
+    "successors_one": "{{count}} Nachfolger",
+    "successors_other": "{{count}} Nachfolger",
     "addRelation": "Verknüpfung hinzufügen",
     "addRelationSearch": "Vorgang suchen…",
     "addRelationConfirm": "Verknüpfung anlegen",
@@ -535,6 +562,13 @@
       "leveling": "Kapazitätsabgleich",
       "unitDays": "Arbeitstage",
       "unitHours": "Stunden"
+    },
+    "elementLinks": {
+      "linked_one": "Mit {{count}} Bauteil verknüpft",
+      "linked_other": "Mit {{count}} Bauteilen verknüpft",
+      "notFound_one": "{{count}} davon in dieser Datei nicht gefunden",
+      "notFound_other": "{{count}} davon in dieser Datei nicht gefunden",
+      "unchecked": "Die Bauteilverknüpfungen sind nicht geprüft."
     }
   },
   "relations": {
@@ -740,5 +774,16 @@
     "successor": "Nachfolger dort",
     "predecessor": "Vorgänger dort",
     "anchor": "rechnet mit {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Ist-Anfang, als Fortschritt eingegeben",
+    "actualFinish": "Ist-Ende, als Fortschritt eingegeben",
+    "constraint": "Einschränkung auf diesem Datum: {{type}}, {{date}}",
+    "legend": "A = Ist-Wert · * = Einschränkung"
+  },
+  "barDates": {
+    "range": "{{start}} bis {{finish}}",
+    "from": "ab {{start}}",
+    "until": "bis {{finish}}"
   }
 }

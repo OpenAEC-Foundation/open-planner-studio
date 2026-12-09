@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { SequenceType, SEQUENCE_TYPE_OPTIONS, type Sequence } from '@/types/sequence';
@@ -6,6 +6,7 @@ import { Task } from '@/types/task';
 import { RelationSentence, relationSentenceName } from '@/components/common/RelationSentence';
 import { Select } from '@/components/common/Select';
 import { SequenceLagInput } from '@/components/common/SequenceLagInput';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import { HoverTooltip } from '@/components/canvas/HoverTooltip';
 import { TaskTooltipContent } from '@/components/canvas/TaskTooltipContent';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
@@ -14,27 +15,20 @@ import { relationTaskOptions } from '@/engine/taskGrid/relationCell';
 import { createRelationsWithFeedback } from '@/state/relationActions';
 import { relationStepTarget, type RelationStepDirection } from '@/state/relationStep';
 import { Icon } from '@/components/icons';
+import type { RelationAssignDirection } from '@/state/slices/types';
 
 interface HoverState { x: number; y: number; task: Task; }
 
-/** Richting van de conceptrelatie, gezien vanuit de GEKOZEN taak t.o.v. de huidige taak. */
-type DraftDirection = 'predecessor' | 'successor';
-
 interface RelationDraft {
-  direction: DraftDirection;
-  /** De aangevinkte tegenpartijen, in de volgorde van kiezen (issue #888: meerdere tegelijk). */
+  direction: RelationAssignDirection;
   picked: string[];
-  /** Staat de trefferlijst open? Dicht na een keuze met Enter; typen opent hem weer. */
   listOpen: boolean;
   query: string;
-  /** Index in de zichtbare trefferlijst voor pijltoetsbediening. */
   highlight: number;
   type: SequenceType;
   lag: Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>;
 }
 
-/** Hoeveel treffers de conceptrij tegelijk toont — de rechterrail is smal, een langere lijst
- *  duwt de rest van het paneel weg in plaats van te helpen. */
 const MAX_OPTIONS = 8;
 
 const EMPTY_DRAFT: RelationDraft = {
@@ -47,21 +41,6 @@ const EMPTY_DRAFT: RelationDraft = {
   lag: { lagDays: 0 },
 };
 
-/**
- * Afhankelijkheden (relatietabel: type + lag + driving-badge + verwijderen) — sectie van
- * `TaskPropertiesPanel`. RELATIONEEL/storeful: roept `updateSequence`/
- * `removeSequence` rechtstreeks aan, identiek in paneel én dialoog (dialoog heeft altijd een
- * bestaand `task.id`).
- *
- * Het WBS-nummer van de gekoppelde taak is een knop (alleen het nummer, geen richtingspijl).
- * Hover toont dezelfde `TaskTooltipContent` als het canvas (via de gedeelde, portal-gebaseerde
- * `HoverTooltip`); klik roept `focusOnTask` aan — selecteert de taak, klapt een ingeklapte
- * oudersketen uit, en laat GanttCanvas ernaartoe zoomen/scrollen. Dat laatste heeft een gemonte
- * `GanttCanvas` nodig om het `pendingFocusTaskId`-signaal ooit op te pikken en te wissen — die
- * garantie geldt alleen in het eigenschappenpaneel (`!isFullPanel`, App.tsx), niet in `TaskDialog`
- * (opent op elk tabblad via F2). `interactive=false` valt daarom
- * terug op platte tekst (taaknaam), zonder knop/hover/klik.
- */
 const TYPE_OPTIONS = SEQUENCE_TYPE_OPTIONS.map(o => ({ value: o.value, label: o.label }));
 
 export function TaskDependenciesSection({ taskId, interactive = true }: { taskId: string; interactive?: boolean }) {
@@ -72,20 +51,13 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   const updateSequence = useAppStore(s => s.updateSequence);
   const removeSequence = useAppStore(s => s.removeSequence);
   const focusOnTask = useAppStore(s => s.focusOnTask);
-  // De pijlen lopen de keten af (issue #888): links de voorganger, rechts de opvolger, volgens de
-  // regel in `relationStep.ts` (bij meerdere: de sturende, dan de kritiekste).
+  const lagShown = useLagShown();
   const stepTargets = useMemo(() => ({
     predecessor: relationStepTarget({ tasks, sequences, cpmResult }, taskId, 'predecessor'),
     successor: relationStepTarget({ tasks, sequences, cpmResult }, taskId, 'successor'),
   }), [tasks, sequences, cpmResult, taskId]);
   const [hover, setHover] = useState<HoverState | null>(null);
-  // De uitlegzin staat alleen onder de relatie waar de focus in zit: onder élke regel zou het blok
-  // bij veel relaties twee keer zo lang maken.
   const [focusedSequenceId, setFocusedSequenceId] = useState<string | null>(null);
-  // De zin verschijnt en verdwijnt met de focus, en schuift daarmee de regels eronder. Gebeurt dat
-  // tussen indrukken en loslaten van de muis, dan landt het loslaten naast de knop en gaat de klik
-  // verloren (issue #888: terug, vooruit en verder springen langs de relaties). Daarom wacht een
-  // focuswissel met de muis met de zin tot de knop is losgelaten.
   const pointerHeld = useRef(false);
   const pendingFocus = useRef<string | null>(null);
   const showSentenceFor = (update: (current: string | null) => string | null) => {
@@ -106,36 +78,39 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
     window.addEventListener('pointercancel', release, true);
   };
 
-  // Spooktooltip: onMouseLeave/onClick op de knop zelf zijn niet genoeg. Wisselt de selectie (of
-  // verandert de sequence-lijst) zonder dat de muis de knop verlaat — bv. Ctrl+Z, een pijltoets, of
-  // de AI-assistent die de selectie verzet — dan blijft de tooltip van de vorige taak zweven, ook over dialogen heen (hij
-  // rendert via een portal met een hoge z-index). Elke wissel van context wist 'm daarom expliciet.
   useEffect(() => {
     setHover(null);
   }, [taskId, sequences]);
 
-  // Na een selectiewissel kan de regel met de focus verdwenen zijn zonder blur (React vuurt die niet
-  // bij het weghalen), en zou de zin bij een volgende taak met dezelfde relatie blijven staan terwijl
-  // de focus elders is. Lees daarom opnieuw welke relatie nu echt de focus heeft.
   useEffect(() => {
     const focused = document.activeElement?.closest<HTMLElement>('[data-ops-sequence-id]');
     setFocusedSequenceId(focused?.dataset.opsSequenceId ?? null);
   }, [taskId]);
 
-  // Conceptrelatie: de sectie kan zelf relaties aanmaken. Het concept blijft LOKAAL tot
-  // de bevestiging — dezelfde vorm als `RelationTypePopover` op het canvas — zodat type en lag als
-  // één undoable mutatie landen en Escape niets hoeft terug te draaien.
   const [draft, setDraft] = useState<RelationDraft | null>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
-  // Zelfde reden als de spooktooltip hieronder: een selectiewissel (pijltoets, Ctrl+Z, AI) mag geen
-  // half ingevulde conceptrij van de vórige taak laten staan — die zou bij bevestigen op de nieuwe
-  // taak landen.
+  const documentId = useAppStore(s => s.activeDocumentId);
   useEffect(() => {
     setDraft(null);
-  }, [taskId]);
+  }, [taskId, documentId]);
 
-  // Alleen zoekinvoer bepaalt de treffers; pijlen, type, richting en lag wijzigen het concept ook.
+  const assignRequest = useAppStore(s => s.ui.pendingRelationAssign);
+  const draftRef = useRef<HTMLDivElement>(null);
+  const revealDraft = useRef(false);
+  useEffect(() => {
+    if (!interactive || !assignRequest || assignRequest.taskId !== taskId) return;
+    revealDraft.current = true;
+    setDraft({ ...EMPTY_DRAFT, direction: assignRequest.direction });
+    useAppStore.getState().setUI({ pendingRelationAssign: null });
+  }, [assignRequest, interactive, taskId]);
+  useLayoutEffect(() => {
+    if (!draft || !revealDraft.current) return;
+    revealDraft.current = false;
+    draftRef.current?.scrollIntoView({ block: 'nearest' });
+    draftRef.current?.querySelector<HTMLInputElement>('[data-ops-dependency-search]')?.focus();
+  }, [draft]);
+
   const query = draft?.query;
   const options = useMemo(
     () => (query === undefined ? [] : relationTaskOptions(tasks, taskId, query, MAX_OPTIONS)),
@@ -148,11 +123,16 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   );
   if (taskSequences.length === 0 && !interactive) return null;
 
+  const COLUMN_KEYS = { predecessor: 'properties.predecessors', successor: 'properties.successors' } as const;
+  const sequenceColumns = (['predecessor', 'successor'] as const).map(role => ({
+    role,
+    seqs: taskSequences.filter(seq => (seq.predecessorId === taskId ? 'successor' : 'predecessor') === role),
+  }));
+
   const pickedTasks = (draft?.picked ?? [])
     .map(id => tasks.find(t => t.id === id))
     .filter((task): task is Task => task !== undefined);
   const draftOther = pickedTasks.length === 1 ? pickedTasks[0] : undefined;
-  /** De conceptrelatie met één tegenpartij; type en lag gelden voor elke aangevinkte taak. */
   const draftSequenceWith = (otherId: string): Sequence => ({
     id: 'relation-draft',
     predecessorId: draft?.direction === 'predecessor' ? otherId : taskId,
@@ -162,8 +142,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   });
   const draftSequence = draftSequenceWith(draftOther?.id ?? '');
 
-  /** Vink een treffer aan of uit. Met `close` (Enter) gaat de lijst dicht en staat de keuze in het
-   *  zoekveld, zoals bij één taak; met de muis blijft de lijst open om door te vinken. */
   const toggleOption = (option: { taskId: string; label: string }, close: boolean) => {
     setDraft(current => {
       if (!current) return current;
@@ -190,13 +168,9 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
       const { id: _id, ...relation } = draftSequenceWith(task.id);
       return relation;
     }));
-    // Alleen wat lukte valt weg: een weigering (duplicaat/voorouder/kring) meldt zichzelf via het
-    // gecentraliseerde kanaal en blijft aangevinkt staan, zodat de keuze te corrigeren is.
     const refused = pickedTasks.filter((_task, index) => created[index] === null).map(task => task.id);
     if (refused.length === 0) { setDraft(null); return; }
     setDraft(current => (current ? { ...current, picked: refused } : current));
-    // Kwam er iets bij, dan haalt Ctrl+Z dat terug. In het zoekveld zou Ctrl+Z alleen de tekst
-    // terugdraaien (een tekstveld houdt zijn eigen undo), dus de focus gaat naar het vinkje.
     if (refused.length < pickedTasks.length) confirmRef.current?.focus();
   };
   const directionKey = draft?.direction === 'successor' ? 'Successors' : 'Predecessors';
@@ -216,8 +190,14 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
           </span>
         )}
       </div>
-      <div className="dependency-list">
-        {taskSequences.map(seq => {
+      <div className="dependency-cols">
+        {sequenceColumns.map(({ role, seqs }) => (
+          <div className="dependency-col" key={role} data-ops-dependency-col={role}>
+            <div className="dependency-col-head" data-ops-dependency-col-head={role}>
+              {t(COLUMN_KEYS[role], { count: seqs.length })}
+            </div>
+            <div className="dependency-list">
+        {seqs.map(seq => {
         const other = seq.predecessorId === taskId
           ? tasks.find(t => t.id === seq.successorId)
           : tasks.find(t => t.id === seq.predecessorId);
@@ -287,6 +267,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
             </span>
             <SequenceLagInput
               seq={seq}
+              shown={lagShown.internal(seq)}
               title={t('properties.lag')}
               className="dependency-lag-field input !w-full !text-small !px-1 !py-0.5 text-right"
               onCommit={patch => updateSequence(seq.id, patch)}
@@ -309,9 +290,12 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
           </div>
         );
         })}
+            </div>
+          </div>
+        ))}
       </div>
       {interactive && (draft ? (
-        <div className="dependency-draft" data-ops-dependency-draft>
+        <div ref={draftRef} className="dependency-draft" data-ops-dependency-draft>
           <div className="dependency-draft-head">
             <span className="dependency-draft-direction" data-ops-dependency-direction={draft.direction}>
               <Select
@@ -322,7 +306,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
                   { value: 'successor', label: t('relations.successor') },
                 ]}
                 onChange={value => setDraft(current => (current
-                  ? { ...current, direction: value as DraftDirection }
+                  ? { ...current, direction: value as RelationAssignDirection }
                   : current))}
                 className="ops-select__trigger--compact"
               />
@@ -354,8 +338,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
                   }
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    // Eerst kiezen, dan bevestigen: zolang de trefferlijst open staat betekent
-                    // Enter "vink deze taak aan", daarna pas "leg de relaties vast".
                     const option = draft.listOpen ? options[draft.highlight] : undefined;
                     if (option) toggleOption(option, true);
                     else commitDraft();
@@ -375,8 +357,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
               <Icon id="ui.close" size={10} />
             </button>
           </div>
-          {/* De lijst staat in de rij en niet erboven: met de muis vink je door, en de knop om vast
-              te leggen moet daarbij bereikbaar blijven (schets #888). */}
           {draft.listOpen && options.length > 0 && (
             <ul className="dependency-draft-options" role="listbox" aria-multiselectable="true">
               {options.map((option, index) => {
@@ -439,6 +419,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
             </span>
             <SequenceLagInput
               seq={draftSequence}
+              shown={lagShown.internal(draftSequence)}
               title={t('properties.lag')}
               className="dependency-lag-field input !w-full !text-small !px-1 !py-0.5 text-right"
               onCommit={patch => setDraft(current => (current ? { ...current, lag: patch } : current))}
@@ -486,7 +467,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   );
 }
 
-/** Eén pijl: naar de voorganger (links) of de opvolger (rechts); grijs als er in die richting geen relatie is. */
 function StepButton({ direction, targetId, onStep }: {
   direction: RelationStepDirection;
   targetId: string | null;

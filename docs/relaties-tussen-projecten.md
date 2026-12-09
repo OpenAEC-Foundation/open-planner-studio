@@ -581,8 +581,9 @@ Wat in de bouw anders liep dan hierboven staat:
 - **1.9.** Een koppeling met een site-id leest altijd via de site. Een bron met pad of uit de browser raakt haar
   niet, ook niet bij hetzelfde project-id. Op de site noemt de balk het versienummer en wie de versie opsloeg. Geeft
   de site op `versions` en `open` verschillende versies, dan kan de balk een versie noemen die de app niet las
-  (VERVOLG, `knownbugs.md` punt 992). De desktop-app en de MCP-tool lezen geen site (punt 984). De echte werkplek en
-  de SuperCloud-vorm van de host zijn niet getest (punt 982).
+  (VERVOLG, `knownbugs.md` punt 992). De desktop-app en de MCP-tool lezen geen site (punt 984). De browsertest
+  dekt nep-hosts in beide hostvormen met twee verschillende bronplanningen. De echte werkplek en openen zonder
+  versie blijven ongetest (punt 982).
 - **1.10.** De MCP-tool `planner_refresh_external_links` zet ook de herkomst (bronversie en leestijd), en haalt de
   balk van 1.5 weg voor de bronnen die hij las, zoals de app. Alleen een koppeling naar een bron die echt gelezen is,
   wordt ververst; dat geldt ook voor *Alle externe relaties vernieuwen* in de app. Een koppeling die de planner tijdens
@@ -598,6 +599,13 @@ Wat in de bouw anders liep dan hierboven staat:
   huidige datums (VERVOLG, `knownbugs.md` punt 995). Met gevonden koppelingen kost elke opslag met de hand extra tijd,
   geschat 2 s bij 10.000 taken (VERVOLG, punt 996). Submappen, de MCP-kant en een melding aan de andere planner zijn er
   nog niet (punten 975, 976 en 979).
+- **Na de bouw (#1570).** Een koppeling met een pad herkent haar bron alleen nog op dat pad; alleen een koppeling
+  zonder pad gaat op project-id. Een kopie (zelfde project-id, ander pad) heeft dus haar eigen koppelingen: *Bron
+  vernieuwen* op de ene kopie raakt een koppeling naar de andere niet. Leest *Alle externe relaties vernieuwen* twee
+  bronnen met verschillende paden en hetzelfde project-id, dan ververst geen van die twee een koppeling zonder pad
+  voor dat project-id, omdat niet te zeggen is welke kopie ze bedoelt. Een bron die de actie apart op project-id
+  leest (zoals een geopend document met wijzigingen, met het vinkje van 1.7 aan), ververst zo'n koppeling wel. Een koppeling naar een verplaatst bestand volgt het nieuwe pad
+  niet meer vanzelf via een andere koppeling; de planner zet het nieuwe pad in de koppeling.
 
 ## 10. Keuzes voor Ethan (alle besloten)
 

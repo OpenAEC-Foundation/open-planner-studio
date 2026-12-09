@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Stel eerst een beperkingstype in voordat je een beperkingsdatum invoert.",
       "constraintHardUnavailable": "Een harde beperking vereist een beperkingstype met een datum.",
       "hammockUnavailable": "Deze taak kan geen hangmattaak worden.",
+      "manualSchedulingSummary": "Een samenvattingstaak volgt haar subtaken en kan niet handmatig gepland worden. Zet de taken eronder op handmatig.",
+      "manualSchedulingHammock": "Een hammock volgt zijn relaties en kan niet handmatig gepland worden.",
       "activityCode": "Kies een waarde uit deze activiteitencode.",
       "activityCodeAmbiguous": "Deze activiteitencodewaarde komt meerdere keren voor. Kies hem uit de lijst.",
       "activityCodeTypeNotFound": "Deze activiteitencode bestaat niet meer.",
@@ -269,6 +271,12 @@
       "pin": "Vastzetten",
       "unpin": "Losmaken",
       "autoFit": "Automatisch passend maken",
+      "sortColumn": "Sorteren op {{column}} (Shift+klik voegt een niveau toe)",
+      "sortAscending": "Oplopend sorteren",
+      "sortDescending": "Aflopend sorteren",
+      "clearSort": "Sortering op deze kolom wissen",
+      "sortRankAscending": "Sorteerniveau {{level}}, oplopend",
+      "sortRankDescending": "Sorteerniveau {{level}}, aflopend",
       "search": "Zoeken",
       "searchResults": "Zoekresultaten",
       "noResults": "Geen resultaten"
@@ -385,7 +393,15 @@
       "resourceShorter": "Een extra resource maakt de taak korter.",
       "resourceAddsWorkSameDuration": "Een extra resource voegt werk toe; de duur blijft gelijk."
     },
-    "info": "Uitleg bij het taaktype"
+    "info": "Uitleg bij het taaktype",
+    "hint": {
+      "intro": "Het taaktype bepaalt wat de app aanpast als je de duur, de inzet (mensen per dag) of het werk (uren) wijzigt.",
+      "FIXED_DURATION_RATE": "Duur en inzet blijven, het werk rekent mee. Voorbeeld: 2 mensen, 5 dagen van 8 uur = 80 uur.",
+      "FIXED_DURATION_WORK": "Duur en werk blijven, de inzet rekent mee. Voorbeeld: 80 uur in 5 dagen van 8 uur = 2 mensen per dag.",
+      "FIXED_WORK": "Het werk blijft, de duur rekent mee. Voorbeeld: 80 uur met 2 mensen = 5 dagen, met 4 mensen 2,5 dagen.",
+      "FIXED_RATE": "De inzet blijft, het werk bepaalt de duur. Voorbeeld: 1 kraan, 40 uur werk = 5 dagen, 80 uur werk = 10 dagen.",
+      "projectDefault": "Volgt het taaktype dat het project als standaard heeft."
+    }
   },
   "properties": {
     "task": "Taak",
@@ -405,6 +421,7 @@
     "scheduleStartHint": "Geplande ankerdatum — de berekende start volgt uit de planninglogica.",
     "duration": "Duur (dagen)",
     "constraint": "Constraint",
+    "summaryConstraintWarning": "Constraints en deadlines op een fase worden niet meegenomen in de berekening. Controleer de fasedatums en de planning handmatig.",
     "constraintDate": "Constraint-datum",
     "hardPin": "Verplicht (pin logica)",
     "hardPinTip": "Alleen bij MSO/MFO — pint de datum hard en overschrijft de relatie-logica (P6 Mandatory).",
@@ -420,6 +437,8 @@
       "secondary-same-side": "Primair en secundair mogen niet dezelfde zijde begrenzen."
     },
     "hammock": "Hammock (afgeleide duur)",
+    "manuallyScheduled": "Handmatig gepland",
+    "manuallyScheduledHint": "Start en einde blijven staan: relaties, beperkingen en de kalender verschuiven deze taak niet. Opvolgers rekenen wel vanaf deze datums.",
     "hammockDerivedHint": "Afgeleide duur — de span tussen start- en finish-driver (read-only).",
     "startDriver": "Start-driver",
     "finishDriver": "Finish-driver",
@@ -457,6 +476,10 @@
     "interferingFloat": "Interfererende speling:",
     "criticalPath": "Kritiek pad:",
     "dependencies": "Afhankelijkheden",
+    "predecessors_one": "{{count}} voorganger",
+    "predecessors_other": "{{count}} voorgangers",
+    "successors_one": "{{count}} opvolger",
+    "successors_other": "{{count}} opvolgers",
     "addRelation": "Relatie toevoegen",
     "addRelationSearch": "Zoek taak…",
     "addRelationConfirm": "Relatie vastleggen",
@@ -539,6 +562,13 @@
       "leveling": "nivellering",
       "unitDays": "werkdagen",
       "unitHours": "uren"
+    },
+    "elementLinks": {
+      "linked_one": "Gekoppeld aan {{count}} bouwdeel",
+      "linked_other": "Gekoppeld aan {{count}} bouwdelen",
+      "notFound_one": "{{count}} daarvan niet gevonden in dit bestand",
+      "notFound_other": "{{count}} daarvan niet gevonden in dit bestand",
+      "unchecked": "De bouwdeelkoppelingen zijn ongecontroleerd."
     }
   },
   "relations": {
@@ -663,6 +693,7 @@
     "sourceMissing": "bron niet geladen — her-importeer om te verversen",
     "pickTaskFirst": "Selecteer eerst één taak om een externe koppeling toe te voegen.",
     "refreshedToast": "{{refreshed}} anker(s) ververst, {{missing}} verouderd",
+    "lastRibbonRefresh": "Laatste vernieuwing via het lint",
     "noSourcesToast": "Geen verversbare externe bronnen (bestandspad ontbreekt).",
     "notAvailableWeb": "Bronbestanden lezen kan alleen in de desktop-app; gebruik de handmatige fallback.",
     "source": "Bron",
@@ -744,5 +775,16 @@
     "successor": "Opvolger daar",
     "predecessor": "Voorganger daar",
     "anchor": "rekent op {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Werkelijke start, ingevoerd als voortgang",
+    "actualFinish": "Werkelijk einde, ingevoerd als voortgang",
+    "constraint": "Constraint op deze datum: {{type}}, {{date}}",
+    "legend": "A = werkelijke datum · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} tot {{finish}}",
+    "from": "vanaf {{start}}",
+    "until": "tot {{finish}}"
   }
 }

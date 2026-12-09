@@ -33,9 +33,13 @@ The items are in this order. A line between groups is a separator in the menu.
 
 **Add relation** — does the same as *Start relation from here*: turns on relation mode with this task selected. In the task list the item is disabled if the Gantt is not visible, with the tooltip *Only available when the Gantt chart is visible*.
 
+**Assign predecessors…** and **Assign successors…** — select this task and open the *Dependencies* block in the *Properties* panel with a search field, the direction already chosen. There you choose the other tasks, the type and the lag. Also works without the Gantt in view. See [Creating relations](docs://howto-relaties-leggen).
+
 **Indent** and **Outdent** — moves the tasks of the scope one level deeper or one level higher in the WBS. These two are only in the pure tree view. See [Adjusting the structure](docs://howto-structuur-aanpassen).
 
 **Toggle milestone** — turns the task into a milestone, or back. The new state follows from the task you clicked on and applies to the whole scope: if that one is a task, all tasks in the scope become milestones. A summary task and a task with assignments do not become a milestone; the rest of the scope does, and you get a message per reason.
+
+**Scheduling mode ▸** — a submenu with *Manually schedule* and *Auto schedule*, for the whole scope. The current state of the task you clicked on has a check mark. A manually scheduled task keeps its current start and finish; a summary task and a hammock do not become manual, the rest of the scope does, and you get a message per reason. One *Undo* step. See [Manually scheduling a task](docs://howto-handmatig-plannen).
 
 **Assign calendar ▸** — a submenu with *Project calendar* (the task then has no calendar of its own) and below it the available calendars. The current choice has a check mark. A task that is already on that calendar does not count and makes no extra *Undo* step. See [Creating and assigning a calendar](docs://howto-kalender-maken-en-toewijzen).
 

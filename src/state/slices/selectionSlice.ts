@@ -1,39 +1,27 @@
-// Selectie + klembord.
-//
-// Deze twee horen bij elkaar en niet bij `taskSlice`: het klembord werkt op de selectie, en beide
-// zijn iets anders dan de taken zelf. Het onderscheid dat ze deelt is de UNDO-regel — selectie is
-// GEEN documentdata en pusht dus nooit een undo-snapshot, terwijl plakken dat juist wél doet omdat
-// het taken aanmaakt. Die regel stond eerder verspreid in commentaar tussen 1100 regels
-// taakmutaties; hier is hij de reden dat het bestand bestaat.
-//
-// Documentcontract: `selectedTaskIds` en `activeTaskId` zijn PER DOCUMENT (ze reizen mee bij een documentwissel,
-// `snapshot: 'none'` — je selectie hoort niet in een undo-stap), `taskClipboard` is APP-GLOBAAL,
-// zodat kopiëren en plakken tussen documenten werkt. Beide velden blijven op het top-level van
-// `AppState` staan, dus `documentContract.ts` verandert niet mee: die leest `s.selectedTaskIds`,
-// niet `s.selection.selectedTaskIds`.
-import type { AppSliceFactory } from './types';
+import type { AppSliceFactory, SelectionAnchor, StoredSelectionAnchor } from './types';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { isCostResource, type ResourceAssignment } from '@/types/resource';
 import type { TaskAssignmentResourceKind } from '@/types/taskGrid';
 import { subtreeCollector } from '@/state/taskTree';
 import { generateId } from '@/utils/id';
+import { baseList } from '@/state/immerDraft';
+import { rememberSelectionAnchor, setGridActiveRowKey, setSelectionAnchor } from '../uiFields';
 import {
   assignInsertedWbsCodes, insertRemappedRelations, normalizeInsertedBranch, notifyAssignmentsSkipped, notifyReferencesCleared,
   notifyRelationsSkipped,
 } from '@/state/insertedBranch';
+import { appendTasks } from '@/state/collectionFields';
+import { appendChildLinks } from '@/state/taskTree';
+import { appendAssignments } from '@/state/assignmentMutations';
 import {
+  milestonesInDrawnOrder,
   normalizeTaskRowCursor,
   uniqueTaskIds,
   type TaskRowCursor,
   type ViewRow,
 } from '@/engine/view/visibleRows';
 
-/**
- * Productiegrens tussen een occurrence-cursor en de domeinselectie. Alleen wanneer reconciliatie
- * werkelijk op een andere taak uitkomt, wordt de enkelvoudige taakselectie meegeschoven. Een
- * identieke occurrence met alleen een nieuwe absolute rijindex laat de selectie ongemoeid.
- */
 export function reconcileTaskCursorSelection(
   rows: readonly ViewRow[],
   cursor: TaskRowCursor | null,
@@ -48,53 +36,89 @@ export interface TaskClipboard {
   tasks: Task[];
   sequences: Sequence[];
   assignments: ResourceAssignment[];
-  /** Per resource van `assignments` de soort in het brondocument (issue #815). Het klembord is
-   *  app-globaal: in het doel kan dezelfde id een ander type hebben. Plakken toetst de soort hiertegen,
-   *  niet aan `costAmount` of `curve` (een kostentoewijzing kan zonder bedrag). Een resource die in de
-   *  bron ontbrak, staat er niet in: die soort is onbekend en de toewijzing wordt niet geplakt. */
   resourceKinds: Record<string, TaskAssignmentResourceKind>;
-  /** Kopieerde het raster (de kolommen) deze taken, dan de celtekst die het op het systeemklembord zette
-   *  en de planning waaruit (issue #900). Zie `pastesGridTaskCopy`. */
   fromGrid?: { text: string; documentId: string };
 }
 
 const sameClipboardText = (text: string) => text.replace(/\r\n/g, '\n');
 
-/**
- * Plakt het raster de taken in plaats van celwaarden? Alleen als de tekst op het systeemklembord nog
- * die van de laatste rasterkopie is EN het doel een andere planning is (issue #900). Binnen dezelfde
- * planning, en met tekst van buiten (Excel), blijft het raster celwaarden plakken.
- */
 export function pastesGridTaskCopy(clip: TaskClipboard | null, text: string, documentId: string): boolean {
   return !!clip?.fromGrid && clip.fromGrid.documentId !== documentId
     && clip.fromGrid.text === sameClipboardText(text);
 }
 
+export interface SelectedRow { rowKey?: string; taskIds?: readonly string[] }
+
+function shiftRange(
+  rows: readonly ViewRow[],
+  anchor: SelectionAnchor,
+  clickedId: string,
+  clicked: readonly string[],
+  clickedRowKey: string | undefined,
+): string[] | null {
+  const idsAt = (index: number) => uniqueTaskIds([rows[index]]);
+  const drawnIdsAt = (index: number) => {
+    const row = rows[index];
+    return row.kind === 'milestones' ? milestonesInDrawnOrder(row.tasks).map(task => task.id) : idsAt(index);
+  };
+  const toIdx = rows.findIndex((row, index) => (clickedRowKey === undefined || row.rowKey === clickedRowKey)
+    && idsAt(index).includes(clickedId));
+  const fromIdx = rows.findIndex(row => row.rowKey === anchor.rowKey);
+  if (toIdx < 0 || fromIdx < 0) return null;
+  if (fromIdx === toIdx) {
+    const ids = drawnIdsAt(toIdx);
+    const marks = [...anchor.taskIds, ...clicked].map(taskId => ids.indexOf(taskId)).filter(index => index >= 0);
+    return ids.slice(Math.min(...marks), Math.max(...marks) + 1);
+  }
+  const fromIds = idsAt(fromIdx).filter(taskId => anchor.taskIds.includes(taskId));
+  const toIds = idsAt(toIdx).filter(taskId => clicked.includes(taskId));
+  const between = uniqueTaskIds(rows.slice(Math.min(fromIdx, toIdx) + 1, Math.max(fromIdx, toIdx)));
+  return [...new Set(fromIdx < toIdx ? [...fromIds, ...between, ...toIds] : [...toIds, ...between, ...fromIds])];
+}
+
+interface AnchorState {
+  selectedTaskIds: readonly string[];
+  ui: { selectionAnchor: StoredSelectionAnchor | null };
+}
+
+export function liveSelectionAnchor(s: AnchorState): StoredSelectionAnchor | null {
+  const anchor = s.ui.selectionAnchor;
+  return anchor && baseList(anchor.selection) === baseList(s.selectedTaskIds) ? anchor : null;
+}
+
+function rememberAnchor(s: AnchorState, anchor: SelectionAnchor | null, selection: readonly string[]): void {
+  rememberSelectionAnchor(s, anchor, selection);
+}
+
+type ShiftState = AnchorState & {
+  viewRows: readonly ViewRow[]; activeTaskId: string | null; ui: { gridActiveRowKey: string | null };
+};
+
+export function shiftAnchor(s: ShiftState): SelectionAnchor | null {
+  const anchor = liveSelectionAnchor(s);
+  if (anchor && s.viewRows.some(row => row.rowKey === anchor.rowKey
+    && anchor.taskIds.some(taskId => uniqueTaskIds([row]).includes(taskId)))) return anchor;
+  const taskId = s.activeTaskId !== null && s.selectedTaskIds.includes(s.activeTaskId)
+    ? s.activeTaskId
+    : s.selectedTaskIds[s.selectedTaskIds.length - 1];
+  if (taskId === undefined) return null;
+  const holds = (row: ViewRow) => uniqueTaskIds([row]).includes(taskId);
+  const row = s.viewRows.find(candidate => candidate.rowKey === s.ui.gridActiveRowKey && holds(candidate))
+    ?? s.viewRows.find(holds);
+  return row ? { rowKey: row.rowKey, taskIds: [taskId] } : null;
+}
+
 export interface SelectionSlice {
   selectedTaskIds: string[];
-  /** Taak van de actieve cel/klik. Kan bewust buiten de meervoudige selectie vallen wanneer de
-   * gebruiker die taak met Ctrl/Cmd uit de set togglet; het eigenschappenpaneel blijft hem volgen. */
   activeTaskId: string | null;
   taskClipboard: TaskClipboard | null;
 
-  /** Selecteer één taak. `multi` (Ctrl/Cmd) togglet, `range` (Shift) breidt uit vanaf de laatst
-   *  geselecteerde. Geen undo: selectie is geen documentdata. */
-  selectTask: (id: string, multi?: boolean, range?: boolean) => void;
-  selectTaskRange: (fromId: string, toId: string) => void;
+  selectTask: (id: string, multi?: boolean, range?: boolean, row?: SelectedRow) => void;
   deselectAll: () => void;
-  /** Ctrl/Cmd+A: selecteer alle ZICHTBARE taken — leest `viewRows` (dezelfde
-   *  zichtbaarheids-afleiding als de tabel/Gantt, respecteert dus ingeklapte groepen/summaries).
-   *  Geen undo: selectie is geen documentdata. */
   selectAllTasks: () => void;
-  /** Box-selectie: zet de selectie op precies `ids` (vervangen), of voeg ze
-   *  toe aan de bestaande selectie (`additive`, Ctrl/Cmd tijdens het slepen). Geen undo. */
-  selectTasks: (ids: string[], additive: boolean, activeTaskId?: string | null) => void;
+  selectTasks: (ids: string[], additive: boolean, activeTaskId?: string | null, anchor?: SelectionAnchor) => void;
 
-  /** Kopieer de opgegeven takken (default: de huidige selectie) incl. subtaken naar het klembord.
-   *  `gridText`: de celtekst als het raster kopieert (zie `TaskClipboard.fromGrid`). */
   copyTasks: (ids?: string[], gridText?: string) => void;
-  /** Plak het klembord als nieuwe takken; geeft de nieuwe root-ids terug (leeg als er niets te
-   *  plakken viel). Dit pusht WEL een undo-snapshot — er ontstaan taken. */
   pasteTasks: () => string[];
 }
 
@@ -103,54 +127,32 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
   activeTaskId: null,
   taskClipboard: null,
 
-  selectTask: (id, multi = false, range = false) =>
+  selectTask: (id, multi = false, range = false, row) =>
     set((s) => {
+      const clicked = row?.taskIds ?? [id];
+      const anchor = range ? shiftAnchor(s) : null;
+      const rangeIds = anchor ? shiftRange(s.viewRows, anchor, id, clicked, row?.rowKey) : null;
       s.activeTaskId = id;
-      if (range && s.selectedTaskIds.length > 0) {
-        // Shift+click: select range from last selected to clicked task
-        const lastSelected = s.selectedTaskIds[s.selectedTaskIds.length - 1];
-        const flatIds = s.tasks.map(t => t.id);
-        const fromIdx = flatIds.indexOf(lastSelected);
-        const toIdx = flatIds.indexOf(id);
-        if (fromIdx >= 0 && toIdx >= 0) {
-          const start = Math.min(fromIdx, toIdx);
-          const end = Math.max(fromIdx, toIdx);
-          const rangeIds = flatIds.slice(start, end + 1);
-          // Merge with existing selection (union)
-          const merged = new Set([...s.selectedTaskIds, ...rangeIds]);
-          s.selectedTaskIds = Array.from(merged);
-        } else {
-          s.selectedTaskIds = [id];
-        }
-      } else if (multi) {
-        const idx = s.selectedTaskIds.indexOf(id);
-        if (idx >= 0) {
-          s.selectedTaskIds.splice(idx, 1);
-        } else {
-          s.selectedTaskIds.push(id);
-        }
-      } else {
-        s.selectedTaskIds = [id];
+      if (row?.rowKey !== undefined) setGridActiveRowKey(s, row.rowKey);
+      if (anchor && rangeIds) {
+        const next = [...rangeIds];
+        s.selectedTaskIds = next;
+        rememberAnchor(s, anchor, next);
+        return;
       }
-    }),
-
-  selectTaskRange: (fromId, toId) =>
-    set((s) => {
-      const flatIds = s.tasks.map(t => t.id);
-      const fromIdx = flatIds.indexOf(fromId);
-      const toIdx = flatIds.indexOf(toId);
-      if (fromIdx >= 0 && toIdx >= 0) {
-        const start = Math.min(fromIdx, toIdx);
-        const end = Math.max(fromIdx, toIdx);
-        s.selectedTaskIds = flatIds.slice(start, end + 1);
-        s.activeTaskId = toId;
-      }
+      const next = !(multi && !range) ? [...clicked]
+        : clicked.every(taskId => s.selectedTaskIds.includes(taskId))
+          ? s.selectedTaskIds.filter(taskId => !clicked.includes(taskId))
+          : [...s.selectedTaskIds, ...clicked.filter(taskId => !s.selectedTaskIds.includes(taskId))];
+      s.selectedTaskIds = next;
+      rememberAnchor(s, row?.rowKey !== undefined ? { rowKey: row.rowKey, taskIds: clicked } : null, next);
     }),
 
   deselectAll: () =>
     set((s) => {
       s.selectedTaskIds = [];
       s.activeTaskId = null;
+      setSelectionAnchor(s, null);
     }),
 
   selectAllTasks: () =>
@@ -161,30 +163,22 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       }
     }),
 
-  selectTasks: (ids, additive, activeTaskId) =>
+  selectTasks: (ids, additive, activeTaskId, anchor) =>
     set((s) => {
       const uniqueIds = [...new Set(ids)];
-      if (!additive) {
-        const nextActiveTaskId = activeTaskId === undefined ? (uniqueIds[0] ?? null) : activeTaskId;
-        const unchanged = s.activeTaskId === nextActiveTaskId
-          && s.selectedTaskIds.length === uniqueIds.length
-          && s.selectedTaskIds.every((id, index) => id === uniqueIds[index]);
-        if (unchanged) return;
-        s.selectedTaskIds = uniqueIds;
-        s.activeTaskId = nextActiveTaskId;
-        return;
-      }
-      const merged = new Set([...s.selectedTaskIds, ...uniqueIds]);
-      const nextSelectedTaskIds = Array.from(merged);
+      const nextSelectedTaskIds = additive ? Array.from(new Set([...s.selectedTaskIds, ...uniqueIds])) : uniqueIds;
       const nextActiveTaskId = activeTaskId !== undefined
         ? activeTaskId
+        : !additive ? (uniqueIds[0] ?? null)
         : uniqueIds.length > 0 ? uniqueIds[uniqueIds.length - 1] : s.activeTaskId;
       const unchanged = s.activeTaskId === nextActiveTaskId
         && s.selectedTaskIds.length === nextSelectedTaskIds.length
         && s.selectedTaskIds.every((id, index) => id === nextSelectedTaskIds[index]);
-      if (unchanged) return;
-      s.selectedTaskIds = nextSelectedTaskIds;
-      s.activeTaskId = nextActiveTaskId;
+      if (!unchanged) {
+        s.selectedTaskIds = nextSelectedTaskIds;
+        s.activeTaskId = nextActiveTaskId;
+      }
+      rememberAnchor(s, anchor ?? null, unchanged ? baseList(s.selectedTaskIds) : nextSelectedTaskIds);
     }),
 
   copyTasks: (ids, gridText) =>
@@ -192,14 +186,12 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const sourceIds = ids ?? s.selectedTaskIds;
       if (sourceIds.length === 0) return;
 
-      // Selectie uitbreiden met alle (klein)kinderen, net als bij verwijderen.
-      const collect = subtreeCollector(s.tasks); // één index voor alle bronnen
+      const collect = subtreeCollector(s.tasks);
       const idSet = new Set<string>(sourceIds.flatMap(sid => collect(sid)));
 
       const tasks = s.tasks.filter(t => idSet.has(t.id));
       if (tasks.length === 0) return;
 
-      // Alleen relaties waarvan beide uiteinden mee gekopieerd worden.
       const sequences = s.sequences.filter(
         seq => idSet.has(seq.predecessorId) && idSet.has(seq.successorId),
       );
@@ -208,7 +200,6 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const resourceKinds: Record<string, TaskAssignmentResourceKind> = {};
       for (const r of s.resources) if (usedResourceIds.has(r.id)) resourceKinds[r.id] = isCostResource(r) ? 'cost' : 'work';
 
-      // Deep-clone: het klembord blijft geldig na latere edits/undo van de bron.
       s.taskClipboard = JSON.parse(JSON.stringify({ tasks, sequences, assignments, resourceKinds }));
       if (gridText !== undefined) {
         s.taskClipboard!.fromGrid = { text: sameClipboardText(gridText), documentId: s.activeDocumentId };
@@ -220,21 +211,15 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
     let skippedRelations: string[] = [];
     let clearedReferences = 0;
     let skippedAssignments = 0;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const clip = s.taskClipboard;
-      if (!clip || clip.tasks.length === 0) return;
+      if (!clip || clip.tasks.length === 0) return false;
 
-      runtime.beginUndoable(s);
 
       const copiedIds = new Set(clip.tasks.map(t => t.id));
       const targetById = new Map(s.resources.map(r => [r.id, r] as const));
       const taskById = new Map(clip.tasks.map(t => [t.id, t] as const));
-      // Een toewijzing past alleen als de soort (kosten of werk) van de bronresource bekend is en gelijk
-      // aan die van de doelresource, en een mijlpaal draagt alleen kosten (issue #815). Anders overslaan
-      // en melden, zoals een verwijzing die in het doel niet bestaat. Een resource die in het doel niet
-      // bestaat, valt stil weg (het oude gedrag).
       const fitting: ResourceAssignment[] = [];
-      // Per bron-taak de resources van een overgeslagen toewijzing: die gaan ook uit `resourceIds`.
       const skippedResourceIds = new Map<string, Set<string>>();
       for (const a of clip.assignments) {
         const target = targetById.get(a.resourceId);
@@ -251,17 +236,15 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
         skippedResourceIds.set(a.taskId, ids);
       }
 
-      // Geplakte roots komen als sibling van de (eerst) geselecteerde taak;
-      // zonder selectie op rootniveau.
       const anchor = s.selectedTaskIds.length > 0
         ? s.tasks.find(t => t.id === s.selectedTaskIds[0])
         : undefined;
       const targetParentId = anchor ? anchor.parentId : null;
 
-      // Verse id voor elke gekopieerde taak.
       const idMap = new Map<string, string>();
       for (const t of clip.tasks) idMap.set(t.id, generateId('task'));
 
+      const inserted: Task[] = [];
       for (const src of clip.tasks) {
         const newId = idMap.get(src.id)!;
         const parentInClip = !!src.parentId && copiedIds.has(src.parentId);
@@ -272,46 +255,30 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
           id: newId,
           parentId: parentInClip ? idMap.get(src.parentId!)! : targetParentId,
           childIds: src.childIds.filter(c => copiedIds.has(c)).map(c => idMap.get(c)!),
-          // Verweesde resourceverwijzingen overslaan, en de resources van overgeslagen toewijzingen.
           resourceIds: src.resourceIds.filter(r => targetById.has(r) && !skippedResourceIds.get(src.id)?.has(r)),
         };
-        s.tasks.push(task);
+        inserted.push(task);
       }
+      appendTasks(s, inserted);
 
-      // Nieuwe roots aan de doelouder hangen.
-      if (targetParentId) {
-        const parent = s.tasks.find(t => t.id === targetParentId);
-        if (parent) parent.childIds.push(...newRootIds);
-      }
+      if (targetParentId) appendChildLinks(s, targetParentId, newRootIds);
 
-      // Interne relaties opnieuw aanmaken met de nieuwe ids, getoetst aan de relatieregels —
-      // zonder die toets zou plakken een spookrelatie (bv. uit een IFC-import) eeuwig laten
-      // voortleven. Zie `insertRemappedRelations`.
       skippedRelations = insertRemappedRelations(s, clip.sequences, idMap);
 
-      // Resource-toewijzingen opnieuw aanmaken (resources die niet meer bestaan of niet passen overslaan).
-      // Spread behoudt óók het optionele curve-veld — net als bij sequences hierboven.
-      for (const a of fitting) {
-        s.assignments.push({
-          ...a,
-          id: generateId('asgn'),
-          taskId: idMap.get(a.taskId)!,
-        });
-      }
+      appendAssignments(s, fitting.map(a => ({
+        ...a,
+        id: generateId('asgn'),
+        taskId: idMap.get(a.taskId)!,
+      })));
 
-      // Het klembord is app-globaal: kalenders, eigen taaktypes, activiteitscodes en eigen velden
-      // uit een ander document bestaan hier misschien niet — die verwijzingen leegmaken en melden.
       clearedReferences = normalizeInsertedBranch(s, idMap.values());
 
-      // WBS: geplakte takken zouden anders de codes van hun bron letterlijk dupliceren.
       assignInsertedWbsCodes(s, idMap.values());
 
       s.selectedTaskIds = newRootIds;
       s.activeTaskId = newRootIds[0] ?? null;
-      runtime.finishMutation(s, { stale: true }); // geplakte taken: planning verouderd tot F5.
-    });
+    }, { stale: true });
     get().recomputeViewRows();
-    // Ná `set()`: `get().notify(...)` binnen een actieve producer aanroepen kan niet.
     notifyRelationsSkipped(get().notify, skippedRelations, 'relations-skipped-on-paste');
     notifyReferencesCleared(get().notify, clearedReferences);
     notifyAssignmentsSkipped(get().notify, skippedAssignments);

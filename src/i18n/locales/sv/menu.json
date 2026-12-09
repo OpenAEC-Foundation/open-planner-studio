@@ -40,6 +40,11 @@
     "milestoneTitle": "Ny milstolpe",
     "relationTitle": "Lägg till samband",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplaneringsläge",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planera de markerade uppgifterna manuellt: de behåller sin nuvarande start och slut.",
+    "autoScheduleTitle": "Planera de markerade uppgifterna automatiskt igen: samband, restriktioner och kalendern avgör deras datum.",
     "calculate": "Beräkna",
     "calculateTitle": "Beräkna CPM (F5)",
     "zoom": "Zoom",
@@ -199,9 +204,14 @@
     "splitTaskOnHint": "Slå på delningsläge; klicka sedan på en stapel där avbrottet börjar",
     "splitTaskOffHint": "Stäng av delningsläge",
     "ganttOnlyHint": "Endast tillgänglig när Gantt-diagrammet visas",
+    "taskListOnlyHint": "Endast tillgänglig när uppgiftstabellen är synlig",
     "relationLinkSelected": "Länka valda uppgifter",
-    "relationLinkSelectedHint": "Första markeringen blir föregående; andra markeringen blir efterföljande (FS, fördröjning 0)",
-    "relationSelectExactlyTwo": "Markera exakt två uppgifter",
+    "relationLinkSelectedHint": "Länkar uppgifterna i listans ordning: varje uppgift blir föregående för nästa (FS, fördröjning 0)",
+    "relationSelectAtLeastTwo": "Välj minst två uppgifter",
+    "relationSelectionHidden": "Inte alla valda uppgifter syns (filter eller ihopfälld fas)",
+    "relationChainOrderUnclear": "Ordningen för de valda uppgifterna är inte fast: en uppgift står både före och efter en annan (gruppering), eller två milstolpar delar en ihopfälld serie",
+    "relationAssignPredecessorsHint": "Välj föregående för den här uppgiften i en sökbar lista, med typ och fördröjning",
+    "relationAssignSuccessorsHint": "Välj efterföljande för den här uppgiften i en sökbar lista, med typ och fördröjning",
     "relationAddExternal": "Lägga till externt samband…",
     "relationAddExternalHint": "Lägg till en extern föregående eller efterföljande till den valda uppgiften",
     "relationSelectOne": "Markera exakt en uppgift",
@@ -321,6 +331,8 @@
     "scale": "Skala:",
     "zoom": "Zoom: {{level}} px/dag",
     "unsaved": "Ej sparad",
+    "saving": "Sparar…",
+    "saved": "Sparad {{time}}",
     "scheduleStale": "Inaktuell — beräkna om (F5)"
   },
   "backstage": {
@@ -489,5 +501,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Växla helskärm",
     "bringAllToFront": "Flytta alla till framsidan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtyp",
+      "fileTypeHint": "Välj en annan filtyp i skrivbordsappen med Fil → Spara som.",
+      "schemaForIfcx": "IFCX har inget IFC-schema. Detta schema gäller om du senare sparar tidsplanen som IFC."
+    }
   }
 }

@@ -47,6 +47,8 @@
     "recentColumns": "Nedavno korišteno",
     "noColumns": "Dodajte stupac pomoću +.",
     "toggleSummary": "Proširi ili sažmi zadatak sažetka",
+    "toggleMilestones": "Proširi ili skupi kontrolne točke",
+    "milestonesRun": "Kontrolne točke ({{n}})",
     "calculatedReadOnly": "Ovaj izračunati stupac ne može se uređivati."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Najprije postavite vrstu ograničenja, pa unesite datum ograničenja.",
       "constraintHardUnavailable": "Čvrsto ograničenje zahtijeva vrstu ograničenja s datumom.",
       "hammockUnavailable": "Ovaj zadatak ne može postati hamak.",
+      "manualSchedulingSummary": "Zadatak sažetka slijedi svoje podzadatke i ne može se ručno planirati. Postavite zadatke ispod njega na ručno planiranje.",
+      "manualSchedulingHammock": "Hamak slijedi svoje ovisnosti i ne može se ručno planirati.",
       "activityCode": "Odaberite vrijednost iz ove šifre zadatka.",
       "activityCodeAmbiguous": "Ova vrijednost šifre zadatka pojavljuje se više puta. Odaberite je s popisa.",
       "activityCodeTypeNotFound": "Ova šifra zadatka više ne postoji.",
@@ -267,6 +271,12 @@
       "pin": "Prikvači",
       "unpin": "Otkvači",
       "autoFit": "Automatski prilagodi",
+      "sortColumn": "Sortiraj po {{column}} (Shift+klik dodaje razinu)",
+      "sortAscending": "Sortiraj uzlazno",
+      "sortDescending": "Sortiraj silazno",
+      "clearSort": "Poništi sortiranje ovog stupca",
+      "sortRankAscending": "Razina sortiranja {{level}}, uzlazno",
+      "sortRankDescending": "Razina sortiranja {{level}}, silazno",
       "search": "Traži",
       "searchResults": "Rezultati pretraživanja",
       "noResults": "Nema rezultata"
@@ -330,7 +340,11 @@
     "rename": "Uredi",
     "remove": "Izbriši",
     "addToMine": "Dodaj u moje kategorije radova",
-    "confirmRemove": "Ova kategorija radova koristi se u otvorenom projektu. Želite li je ukloniti iz odjeljka „Moje kategorije radova“? Kopija u projektu ostaje."
+    "confirmRemove": "Ova kategorija radova koristi se u otvorenom projektu. Želite li je ukloniti iz odjeljka „Moje kategorije radova“? Kopija u projektu ostaje.",
+    "renameInProjectTitle": "Promijeniti naziv i u ovom projektu?",
+    "renameInProjectMessage": "Kategorija radova „{{oldName}}” koristi se i u ovom projektu. Želite li je ovdje nazvati „{{newName}}”?",
+    "renameInProjectYes": "I u ovom projektu",
+    "renameInProjectNo": "Samo u mom popisu"
   },
   "duration": {
     "label": "Trajanje",
@@ -383,7 +397,15 @@
       "resourceShorter": "Dodatni resurs skraćuje zadatak.",
       "resourceAddsWorkSameDuration": "Dodatni resurs dodaje rad; trajanje ostaje isto."
     },
-    "info": "Objašnjenje vrste zadatka"
+    "info": "Objašnjenje vrste zadatka",
+    "hint": {
+      "intro": "Vrsta zadatka određuje što aplikacija prilagođava kad promijenite trajanje, jedinice dodjele (broj ljudi po danu) ili rad (sate).",
+      "FIXED_DURATION_RATE": "Trajanje i jedinice dodjele ostaju, rad se prilagođava. Primjer: 2 osobe, 5 dana po 8 sati = 80 sati.",
+      "FIXED_DURATION_WORK": "Trajanje i rad ostaju, jedinice dodjele se prilagođavaju. Primjer: 80 sati u 5 dana po 8 sati = 2 osobe dnevno.",
+      "FIXED_WORK": "Rad ostaje, trajanje se prilagođava. Primjer: 80 sati s 2 osobe = 5 dana, s 4 osobe 2,5 dana.",
+      "FIXED_RATE": "Jedinice dodjele ostaju, rad određuje trajanje. Primjer: 1 dizalica, 40 sati rada = 5 dana, 80 sati rada = 10 dana.",
+      "projectDefault": "Slijedi vrstu zadatka koju projekt koristi kao zadanu."
+    }
   },
   "properties": {
     "task": "Zadatak",
@@ -403,6 +425,7 @@
     "scheduleStartHint": "Planirani datum sidra — izračunati početak slijedi iz logike rasporeda.",
     "duration": "Trajanje (dani)",
     "constraint": "Ograničenje",
+    "summaryConstraintWarning": "Ograničenja i rokovi za dovršetak na zadatku sažetka nisu uključeni u izračun. Provjerite datume faza i raspored ručno.",
     "constraintDate": "Datum ograničenja",
     "hardPin": "Obvezno (logika fiksiranja)",
     "hardPinTip": "Samo za MSO/MFO — čvrsto fiksira datum i nadjačava logiku ovisnosti (P6 Mandatory).",
@@ -418,6 +441,8 @@
       "secondary-same-side": "Primarno i sekundarno ograničenje ne smiju ograničavati istu stranu."
     },
     "hammock": "Hamak (izvedeno trajanje)",
+    "manuallyScheduled": "Ručno planiran",
+    "manuallyScheduledHint": "Početak i završetak ostaju na mjestu: ovisnosti, ograničenja i kalendar ne pomiču ovaj zadatak. Nasljednici se i dalje računaju od ovih datuma.",
     "hammockDerivedHint": "Izvedeno trajanje — raspon između odlučujuće ovisnosti početka i odlučujuće ovisnosti završetka (samo za čitanje).",
     "startDriver": "Odlučujuća ovisnost početka",
     "finishDriver": "Odlučujuća ovisnost završetka",
@@ -455,6 +480,12 @@
     "interferingFloat": "Interferirajuća vremenska rezerva:",
     "criticalPath": "Kritični put:",
     "dependencies": "Ovisnosti",
+    "predecessors_one": "{{count}} prethodnik",
+    "predecessors_few": "{{count}} prethodnika",
+    "predecessors_other": "{{count}} prethodnika",
+    "successors_one": "{{count}} nasljednik",
+    "successors_few": "{{count}} nasljednika",
+    "successors_other": "{{count}} nasljednika",
     "addRelation": "Dodaj ovisnost",
     "addRelationSearch": "Traži zadatak…",
     "addRelationConfirm": "Spremi ovisnost",
@@ -541,6 +572,15 @@
       "leveling": "uravnoteživanje",
       "unitDays": "radni dani",
       "unitHours": "sati"
+    },
+    "elementLinks": {
+      "linked_one": "Povezano s {{count}} građevnim elementom",
+      "linked_few": "Povezano s {{count}} građevna elementa",
+      "linked_other": "Povezano s {{count}} građevnih elemenata",
+      "notFound_one": "{{count}} od njih nije pronađen u ovoj datoteci",
+      "notFound_few": "{{count}} od njih nisu pronađena u ovoj datoteci",
+      "notFound_other": "{{count}} od njih nije pronađeno u ovoj datoteci",
+      "unchecked": "Veze s građevnim elementima nisu provjerene."
     }
   },
   "relations": {
@@ -759,5 +799,16 @@
     "successor": "Nasljednik tamo",
     "predecessor": "Prethodnik tamo",
     "anchor": "računa na {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Stvarni početak, unesen kao napredak",
+    "actualFinish": "Stvarni završetak, unesen kao napredak",
+    "constraint": "Ograničenje na ovom datumu: {{type}}, {{date}}",
+    "legend": "A = stvaran datum · * = ograničenje"
+  },
+  "barDates": {
+    "range": "{{start}} do {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

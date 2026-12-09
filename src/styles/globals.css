@@ -97,6 +97,44 @@
   user-select: none;
 }
 
+.task-grid-column-header[data-grid-sortable="true"] {
+  padding-left: 8px;
+  padding-right: 15px;
+  cursor: pointer;
+}
+
+.task-grid-column-header[data-grid-sortable="true"] .task-grid-remove-column {
+  right: 1px;
+  width: 14px;
+}
+
+.task-grid-column-header[data-grid-sorted="true"] {
+  padding-left: 2px;
+  container: task-grid-sorted-header / inline-size;
+}
+
+.task-grid-column-header[data-grid-sorted="true"] .task-grid-column-sort {
+  margin-inline-start: 2px;
+}
+
+@container task-grid-sorted-header (max-width: 2.2em) {
+  .task-grid-column-header[data-grid-sorted="true"] .task-grid-column-sort {
+    margin-inline-start: 0;
+  }
+}
+
+.task-grid-column-sort {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline-start: 4px;
+  color: var(--theme-accent);
+  font-size: var(--text-caption);
+  letter-spacing: 0;
+  line-height: 1;
+}
+
 .task-grid-column-label,
 .task-grid-cell-content,
 .task-grid-group-label {
@@ -116,6 +154,21 @@
 .task-grid-cell-content:has(.task-grid-editor-host) {
   flex: 1 1 auto;
   overflow: visible;
+}
+
+.date-marker {
+  flex-shrink: 0;
+  margin-inline-start: 2px;
+  color: var(--theme-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+}
+
+.date-marker::before {
+  content: attr(data-date-marker-glyph);
 }
 
 .task-grid-cell {
@@ -188,6 +241,12 @@
  * op de cellen zelf werken). */
 .task-grid-data-row {
   position: relative;
+  box-shadow: inset 0 -1px 0 var(--theme-border-light);
+}
+
+.task-grid-data-row,
+.task-grid-group-row {
+  margin-inline-end: calc(-1 * var(--task-grid-chooser-strip, 16px));
 }
 
 .task-grid-data-row[data-grid-row-selected="true"] .task-grid-cell {
@@ -1064,6 +1123,10 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   white-space: nowrap;
+}
+
+.task-grid-relation-detail {
+  white-space: pre;
 }
 
 .task-grid-relation-icon {
@@ -1946,6 +2009,36 @@ body {
   pointer-events: auto;
 }
 
+/* Issue #989: voorgangers en opvolgers als twee aparte lijsten, elk met een eigen kop. De twee
+   kolommen staan naast elkaar zodra de sectie breed genoeg is (elke kolom moet dan minstens
+   ~11rem kwijt kunnen aan de vaste bedieningskolommen van een rij); op een smalle rail stapelen
+   ze onder elkaar. */
+.dependency-cols {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+}
+
+@container (max-width: 22rem) {
+  .dependency-col { grid-column: 1 / -1; }
+}
+
+.dependency-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.dependency-col-head {
+  font-size: var(--text-small);
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--theme-text-secondary);
+}
+
 /* Issue #65: alleen de WBS-kolom veert mee; de overige kolommen blijven over alle regels gelijk.
    De container-query is gekoppeld aan de echte paneelinhoud (niet het viewport): op de minimale
    railbreedte krijgt WBS een eigen regel, terwijl de vier bedieningselementen eronder uitlijnen. */
@@ -2373,6 +2466,10 @@ body {
 
 .ops-toast.toast-info {
   background: var(--info);
+}
+
+.ops-toast--still {
+  animation: none;
 }
 
 .ops-toast.toast-error {

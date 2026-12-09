@@ -59,3 +59,16 @@ jobs:
         run: |
           mkdir -p dist
           cargo test --manifest-path src-tauri/Cargo.toml place_file
+
+      # Startbestanden uit de opdrachtregel (#1091); één test draait alleen op Windows.
+      - name: Rust-tests van launch_files
+        shell: bash
+        run: |
+          mkdir -p dist
+          cargo test --manifest-path src-tauri/Cargo.toml launch_files
+
+      - name: Rust-tests van open_backup_folder
+        shell: bash
+        run: |
+          mkdir -p dist
+          cargo test --manifest-path src-tauri/Cargo.toml open_backup_folder

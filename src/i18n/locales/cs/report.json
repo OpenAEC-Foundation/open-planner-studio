@@ -153,7 +153,7 @@
     "groupByType": "Seskupit podle typu zdroje",
     "showAssignmentColumns": "Zobrazit jednotky/den a křivku",
     "columnsDropped": "Sloupce Jedn./d a Křivka jsou vynechány: tabulka ponechala pro časovou osu příliš málo místa. Více místa získáte větším papírem nebo režimem na šířku, menší velikostí písma nebo užší tabulkou.",
-    "emptyPeriod": "V sestavovaném období nejsou žádné úkoly — zvolte jiné období nebo Celý projekt.",
+    "emptyPeriod": "Ve vlastním období nejsou žádné úkoly — zvolte jiná data nebo vypněte Vlastní období.",
     "outsidePeriod": "Mimo období:",
     "empty": "Žádná přiřazení zdrojů — nejprve přiřaďte zdroje k úkolům.",
     "resources": "Zdroje:",
@@ -200,7 +200,16 @@
       "includeCompleted": "Zahrnout dokončené úkoly",
       "wbsLevel": "Úroveň:",
       "wbsLevelAll": "Úplná WBS",
-      "includeActivities": "Zobrazit úkoly"
+      "includeActivities": "Zobrazit úkoly",
+      "taskSource": "Úkoly:",
+      "taskSourceAll": "Všechny úkoly",
+      "taskSourceView": "Jako zobrazení",
+      "taskSourceViewText": "S filtrem vašeho aktuálního diagramu Gantt.",
+      "taskSourceLayout": "Rozložení: {{name}}",
+      "taskSourceLayoutUnresolved": "Rozložení (zatím nepřečteno)",
+      "weighting": "Vážení:",
+      "weighting_workDays": "Pracovní dny",
+      "weighting_cost": "Náklady"
     },
     "periodPresets": {
       "nextWeek": "Příští týden",
@@ -399,9 +408,13 @@
     },
     "progressCurve": {
       "title": "Křivka průběhu",
+      "costSubtitle": "Váženo podle nákladů",
       "kpiComplete": "Hotovo",
       "kpiPlanned_baseline": "plánované {{value}}",
       "kpiPlanned_current": "plánované {{value}} (aktuální plán)",
+      "kpiEarnedCost": "Získané náklady (odhad)",
+      "kpiCostDetail": "plánováno {{planned}}",
+      "totalCost": "Celkové náklady",
       "kpiLate": "Po termínu",
       "kpiLateCritical": "z toho kritických: {{value}}",
       "kpiNegativeFloat": "Záporná časová rezerva",
@@ -419,15 +432,38 @@
       "noMilestone": "žádný otevřený milník",
       "chartLabel": "S-křivka kumulativního průběhu",
       "seriesPlanned": "Plánovaný průběh (směrný plán)",
+      "seriesPlannedEstimate": "Plánováno (směrný plán, odhad)",
       "seriesActual": "Skutečný průběh",
+      "seriesActualEstimate": "Skutečně (odhad)",
       "seriesEarly": "Nejdřívější termíny",
       "band": "Cílové pásmo: nejdřívější až pozdní termíny",
+      "bandCredits": "Cílové pásmo: náklady na nejdřívějších termínech a na pozdních termínech",
       "actualFootnote": "Skutečná křivka je odhad: u každého úkolu lineárně od skutečného zahájení po aktuální procento dokončení.",
+      "costActualFootnote": "Skutečně je odhad ze zadaného procenta dokončení: u každého úkolu podíl nákladů při tomto dokončení, rozložený v čase podle zaúčtované práce, od skutečného zahájení po datum stavu nebo skutečné dokončení.",
+      "costFootnote": "100 % = aktuální celkové náklady ({{total}}).",
+      "costBaselineSavedFootnote": "Plánováno sleduje rozložení nákladů uložené se směrným plánem; pozdější změny plánu tuto čáru nemění.",
+      "costBaselineEstimateFootnote": "Plánováno je odhad: tento směrný plán neuchovává rozložení nákladů (starší nebo importovaný směrný plán). U každého úkolu jsou aktuální náklady rovnoměrně rozloženy na pracovní dobu mezi uloženým začátkem a uloženým dokončením. Pro přesnou čáru směrný plán znovu uložte.",
+      "creditBandFootnote": "Tento projekt má kreditní částky. Cílové pásmo pak ukazuje dva scénáře nákladů: všechny úkoly na nejdřívějších termínech a všechny úkoly na pozdních termínech. Plán bez zpoždění může spadnout mimo něj, například když kredit přijde brzy a práce pozdě. Skutečnost pod pásmem tedy nemusí znamenat zpoždění.",
       "emptyChart": "Žádné úkoly s dobou trvání: křivku nelze vykreslit.",
+      "noCostChart": "Tento projekt nemá náklady: není co vykreslit nákladovou křivku.",
+      "costNotPositiveChart": "Náklady se sčítají na nulu nebo méně: není co vykreslit nákladovou křivku.",
+      "costNearZeroChart": "Náklady se sčítají na téměř nulu: příliš blízko nule pro vykreslení nákladové křivky.",
       "noBaselineNote": "Není aktivní směrný plán: plánovaná křivka chybí. Plánované hodnoty pocházejí z aktuálního plánu.",
       "noProgressNote": "Zatím není zadán žádný průběh: skutečná křivka je na 0 %.",
+      "noCostNote": "Tento projekt nemá náklady. Zdrojům přiřaďte standardní sazbu nebo přiřaďte zdroj s částkou nákladů, případně u položky Vážení zvolte Pracovní dny.",
+      "costNotPositiveNote": "Náklady tohoto projektu se sčítají na {{total}}: záporné sazby (kredity) zcela vyruší kladné náklady nebo je překročí. Nevznikne tak použitelných 100 %, a proto nelze nakreslit nákladovou křivku. U položky Vážení zvolte Pracovní dny, nebo zkontrolujte záporné sazby.",
+      "costNearZeroNote": "Náklady tohoto projektu se sčítají na {{total}}: záporné sazby (kredity) kladné náklady téměř úplně vyruší. Tento součet je příliš blízko nule pro vykreslení nákladové křivky. U položky Vážení zvolte Pracovní dny, nebo zkontrolujte záporné sazby.",
+      "noCostKpi": "žádné náklady",
+      "costNotPositiveKpi": "náklady nulové nebo záporné",
+      "costNearZeroKpi": "náklady příliš blízko nule",
       "riskHeading": "Rizikové úkoly: po termínu nebo záporná časová rezerva",
       "riskEmpty": "Žádné úkoly po termínu a žádná záporná časová rezerva."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} z {{total}} úkolů, filtrováno jako zobrazení.",
+      "noteLayout": "{{shown}} z {{total}} úkolů, filtrováno rozložením „{{name}}“.",
+      "held_loading": "Rozložení této sestavy se ještě načítá. Sestava a PDF se zobrazí, jakmile bude znám její filtr.",
+      "held_unreadable": "Rozložení se nepodařilo přečíst, takže filtr této sestavy není znám. U položky Úkoly: vyberte „Všechny úkoly“ nebo jiný zdroj, případně sestavu později znovu otevřete."
     }
   },
   "reportFontFamily": {
@@ -475,7 +511,6 @@
     "pages_many": "{{count}} stránky",
     "pages_other": "{{count}} stránek",
     "mm": "{{value}} mm",
-    "reportingPeriod": "Období sestavy",
     "tasks": {
       "title": "Které úkoly",
       "all": "Všechny úkoly",
@@ -563,7 +598,7 @@
       "onBars": "Na pruzích",
       "names": "Názvy úkolů u pruhů",
       "dates": "Data u pruhů",
-      "datesSub": "Datum začátku vlevo, datum dokončení vpravo od pruhu",
+      "datesSub": "Jeden popisek na pruh: název | začátek až dokončení, uvnitř pruhu, pokud se vejde, jinak za ním",
       "completion": "Průběh v pruhu",
       "completionSub": "Hotová část, tmavě v pruhu",
       "criticalSub": "Kritické čáry závislostí červeně a kritická cesta v legendě. Barvu pruhů zvolíte v části „Barvy pruhů“.",
@@ -696,6 +731,14 @@
       "chart": "Pruhy a časová osa",
       "footer": "Legenda a zápatí",
       "page": "Stránka"
+    },
+    "period": {
+      "hint": "V sestavě jsou jen úkoly z tohoto období. Časová osa pokrývá přesně toto období; pruh, který ho přesahuje, se na okraji ořízne.",
+      "outside_one": "{{count}} úkol je mimo období a v sestavě není.",
+      "outside_few": "{{count}} úkoly jsou mimo období a v sestavě nejsou.",
+      "outside_many": "{{count}} úkolu je mimo období a v sestavě není.",
+      "outside_other": "{{count}} úkolů je mimo období a v sestavě nejsou.",
+      "own": "Vlastní období"
     }
   },
   "customFont": {
@@ -721,6 +764,23 @@
       "postscriptOutlines": "obrysy PostScript (.otf); export do PDF je zatím nemůže obsahovat",
       "noRegular": "jen kurzíva, chybí základní řez",
       "unreadable": "nelze přečíst soubor s písmem"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA architektonický (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

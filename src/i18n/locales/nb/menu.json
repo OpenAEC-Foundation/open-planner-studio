@@ -40,6 +40,11 @@
     "milestoneTitle": "Ny milepæl",
     "relationTitle": "Legg til avhengighet",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplanmodus",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planlegg de valgte aktivitetene manuelt: de beholder gjeldende start og slutt.",
+    "autoScheduleTitle": "Planlegg de valgte aktivitetene automatisk igjen: avhengigheter, begrensninger og kalenderen bestemmer datoene deres.",
     "calculate": "Beregn",
     "calculateTitle": "Beregn CPM (F5)",
     "zoom": "Zoom",
@@ -199,9 +204,14 @@
     "splitTaskOnHint": "Slå på modus for delt aktivitet; klikk deretter på en stolpe der avbruddet starter",
     "splitTaskOffHint": "Slå av modus for delt aktivitet",
     "ganttOnlyHint": "Bare tilgjengelig når Gantt-diagrammet vises",
+    "taskListOnlyHint": "Bare tilgjengelig når aktivitetstabellen er synlig",
     "relationLinkSelected": "Koble valgte aktiviteter",
-    "relationLinkSelectedHint": "Første valg blir forgjenger; andre valg blir etterfølger (FS, forsinkelse 0)",
-    "relationSelectExactlyTwo": "Velg nøyaktig to aktiviteter",
+    "relationLinkSelectedHint": "Kobler aktivitetene i rekkefølgen fra listen: hver aktivitet blir forgjenger til den neste (FS, forsinkelse 0)",
+    "relationSelectAtLeastTwo": "Velg minst to aktiviteter",
+    "relationSelectionHidden": "Ikke alle valgte aktiviteter vises (filter eller sammenklappet fase)",
+    "relationChainOrderUnclear": "Rekkefølgen på de valgte aktivitetene er ikke fast: en aktivitet står både før og etter en annen (gruppering), eller to milepæler deler en sammenklappet serie",
+    "relationAssignPredecessorsHint": "Velg forgjengere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
+    "relationAssignSuccessorsHint": "Velg etterfølgere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAddExternal": "Legg til kobling mellom prosjekter…",
     "relationAddExternalHint": "Legg til en forgjenger eller etterfølger i et annet prosjekt på den valgte aktiviteten",
     "relationSelectOne": "Velg nøyaktig én aktivitet",
@@ -321,6 +331,8 @@
     "scale": "Skala:",
     "zoom": "Zoom: {{level}}px/dag",
     "unsaved": "Ikke lagret",
+    "saving": "Lagrer…",
+    "saved": "Lagret {{time}}",
     "scheduleStale": "Utdatert — omberegn (F5)"
   },
   "backstage": {
@@ -489,5 +501,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Slå fullskjerm av/på",
     "bringAllToFront": "Flytt alle til forgrunnen"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtype",
+      "fileTypeHint": "Velg en annen filtype i desktop-appen med Fil → Lagre som.",
+      "schemaForIfcx": "IFCX har ingen IFC-skjema. Dette skjemaet gjelder hvis du senere lagrer tidsplanen som IFC."
+    }
   }
 }

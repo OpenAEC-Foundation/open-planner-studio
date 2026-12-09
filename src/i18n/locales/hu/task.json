@@ -47,6 +47,8 @@
     "recentColumns": "Nemrég használt",
     "noColumns": "Adjon hozzá oszlopot a + gombbal.",
     "toggleSummary": "Összefoglaló tevékenység ki- vagy összecsukása",
+    "toggleMilestones": "Mérföldkövek kibontása vagy összecsukása",
+    "milestonesRun": "Mérföldkövek ({{n}})",
     "calculatedReadOnly": "Ez a számított oszlop nem szerkeszthető."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Állítson be előbb korlátozástípust, mielőtt korlátozási dátumot ad meg.",
       "constraintHardUnavailable": "Egy kötelező korlátozáshoz dátumos korlátozástípus szükséges.",
       "hammockUnavailable": "Ez a tevékenység nem lehet hangmat.",
+      "manualSchedulingSummary": "Az összefoglaló tevékenység az altevékenységeit követi, és nem ütemezhető kézzel. Állítsa be az alatta lévő tevékenységeket kézzel ütemezettre.",
+      "manualSchedulingHammock": "A hangmat a kapcsolatait követi, és nem ütemezhető kézzel.",
       "activityCode": "Válasszon értéket ebből a tevékenységkódból.",
       "activityCodeAmbiguous": "Ez a tevékenységkód-érték többször szerepel. Válassza ki a listából.",
       "activityCodeTypeNotFound": "Ez a tevékenységkód már nem létezik.",
@@ -267,6 +271,12 @@
       "pin": "Rögzítés",
       "unpin": "Rögzítés feloldása",
       "autoFit": "Automatikus illesztés",
+      "sortColumn": "Rendezés ez szerint: {{column}} (a Shift+kattintás szintet ad hozzá)",
+      "sortAscending": "Növekvő rendezés",
+      "sortDescending": "Csökkenő rendezés",
+      "clearSort": "Rendezés törlése ebben az oszlopban",
+      "sortRankAscending": "Rendezési szint {{level}}, növekvő",
+      "sortRankDescending": "Rendezési szint {{level}}, csökkenő",
       "search": "Keresés",
       "searchResults": "Keresési eredmények",
       "noResults": "Nincs találat"
@@ -326,7 +336,11 @@
     "rename": "Szerkesztés",
     "remove": "Eltávolítás",
     "addToMine": "Hozzáadás a saját munkanemekhez",
-    "confirmRemove": "Ezt a munkanemet használja a megnyitott projekt. Eltávolítja a Saját munkanemek közül? A projekt példánya megmarad."
+    "confirmRemove": "Ezt a munkanemet használja a megnyitott projekt. Eltávolítja a Saját munkanemek közül? A projekt példánya megmarad.",
+    "renameInProjectTitle": "Ebben a projektben is átnevezi?",
+    "renameInProjectMessage": "A(z) „{{oldName}}” munkanem ebben a projektben is szerepel. Szeretné ezt itt is „{{newName}}” névre nevezni?",
+    "renameInProjectYes": "Ebben a projektben is",
+    "renameInProjectNo": "Csak a saját listámban"
   },
   "duration": {
     "label": "Időtartam",
@@ -379,7 +393,15 @@
       "resourceShorter": "Egy további erőforrás lerövidíti a tevékenységet.",
       "resourceAddsWorkSameDuration": "Egy további erőforrás munkát ad hozzá; az időtartam ugyanaz marad."
     },
-    "info": "A tevékenységtípus magyarázata"
+    "info": "A tevékenységtípus magyarázata",
+    "hint": {
+      "intro": "A tevékenységtípus határozza meg, mit módosít az alkalmazás, ha az időtartamot, a hozzárendelt mennyiséget (fő naponta) vagy a munkát (óra) változtatja.",
+      "FIXED_DURATION_RATE": "Az időtartam és a hozzárendelt mennyiség megmarad, a munka ehhez igazodik. Példa: 2 fő, 5 nap 8 órában = 80 óra.",
+      "FIXED_DURATION_WORK": "Az időtartam és a munka megmarad, a hozzárendelt mennyiség igazodik. Példa: 80 óra 5 nap alatt, 8 órás napokkal = napi 2 fő.",
+      "FIXED_WORK": "A munka marad, az időtartam igazodik. Példa: 80 óra 2 fővel = 5 nap, 4 fővel 2,5 nap.",
+      "FIXED_RATE": "A hozzárendelt mennyiség marad, a munka határozza meg az időtartamot. Példa: 1 daru, 40 óra munka = 5 nap, 80 óra munka = 10 nap.",
+      "projectDefault": "A projekt alapértelmezett tevékenységtípusát követi."
+    }
   },
   "properties": {
     "task": "Tevékenység",
@@ -399,6 +421,7 @@
     "scheduleStartHint": "Tervezett horgonydátum — a számított kezdés az ütemezési logikából adódik.",
     "duration": "Időtartam (napok)",
     "constraint": "Korlátozás",
+    "summaryConstraintWarning": "Az összefoglaló tevékenység korlátozásait és határidőit a számítás nem veszi figyelembe. Ellenőrizze kézzel a szakasz dátumait és az ütemezést.",
     "constraintDate": "Korlátozás dátuma",
     "hardPin": "Kötelező (pin-logika)",
     "hardPinTip": "Csak MSO/MFO esetén: a dátum kemény rögzítése, ami felülírja a kapcsolatok logikáját (P6 Mandatory).",
@@ -414,6 +437,8 @@
       "secondary-same-side": "Az elsődleges és a másodlagos korlátozás nem határolhatja ugyanazt az oldalt."
     },
     "hammock": "Hangmat (származtatott időtartam)",
+    "manuallyScheduled": "Kézzel ütemezett",
+    "manuallyScheduledHint": "A kezdés és a befejezés helyben marad: a kapcsolatok, a korlátozások és a naptár nem mozdítja el ezt a tevékenységet. Az utódok viszont ehhez a dátumhoz igazodnak.",
     "hammockDerivedHint": "Származtatott időtartam: a kezdést és a befejezést meghatározó kapcsolatok közötti terjedelem (csak olvasható).",
     "startDriver": "Kezdést meghatározó kapcsolat",
     "finishDriver": "Befejezést meghatározó kapcsolat",
@@ -451,6 +476,10 @@
     "interferingFloat": "Interferáló tartalékidő:",
     "criticalPath": "Kritikus út:",
     "dependencies": "Kapcsolatok",
+    "predecessors_one": "{{count}} előd",
+    "predecessors_other": "{{count}} előd",
+    "successors_one": "{{count}} utód",
+    "successors_other": "{{count}} utód",
     "addRelation": "Kapcsolat hozzáadása",
     "addRelationSearch": "Tevékenység keresése…",
     "addRelationConfirm": "Kapcsolat létrehozása",
@@ -533,6 +562,13 @@
       "leveling": "kiegyenlítés",
       "unitDays": "munkanap",
       "unitHours": "óra"
+    },
+    "elementLinks": {
+      "linked_one": "{{count}} építőelemhez kapcsolva",
+      "linked_other": "{{count}} építőelemhez kapcsolva",
+      "notFound_one": "ebből {{count}} nem található ebben a fájlban",
+      "notFound_other": "ebből {{count}} nem található ebben a fájlban",
+      "unchecked": "Az építőelem-kapcsolatok ellenőrizetlenek."
     }
   },
   "relations": {
@@ -738,5 +774,16 @@
     "successor": "Ottani utód",
     "predecessor": "Ottani előd",
     "anchor": "ezzel számol: {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Tényleges kezdés, előrehaladásként megadva",
+    "actualFinish": "Tényleges befejezés, előrehaladásként megadva",
+    "constraint": "Korlátozás ezen a dátumon: {{type}}, {{date}}",
+    "legend": "A = tényleges dátum · * = korlátozás"
+  },
+  "barDates": {
+    "range": "{{start}} – {{finish}}",
+    "from": "{{start}}-tól",
+    "until": "{{finish}}-ig"
   }
 }

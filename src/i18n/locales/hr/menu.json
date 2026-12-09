@@ -40,6 +40,11 @@
     "milestoneTitle": "Nova kontrolna točka",
     "relationTitle": "Dodaj ovisnost",
     "schedule": "Raspored",
+    "scheduleMode": "Način rasporeda",
+    "manualSchedule": "Ručno",
+    "autoSchedule": "Automatski",
+    "manualScheduleTitle": "Odabrani zadaci ručno se raspoređuju: zadržat će trenutačni početak i završetak.",
+    "autoScheduleTitle": "Odabrani zadaci ponovno se raspoređuju automatski: ovisnosti, ograničenja i kalendar određuju njihove datume.",
     "calculate": "Izračunaj",
     "calculateTitle": "Izračunaj CPM (F5)",
     "zoom": "Zumiranje",
@@ -200,9 +205,14 @@
     "splitTaskOnHint": "Uključite način podijeljenog zadatka; zatim kliknite na traku gdje počinje prekid",
     "splitTaskOffHint": "Isključite način podijeljenog zadatka",
     "ganttOnlyHint": "Dostupno samo kada je Gantt prikaz vidljiv",
+    "taskListOnlyHint": "Dostupno samo kad je tablica zadataka vidljiva",
     "relationLinkSelected": "Poveži odabrane zadatke",
-    "relationLinkSelectedHint": "Prvi odabir postaje prethodnik; drugi odabir postaje nasljednik (FS, vrijeme odgode 0)",
-    "relationSelectExactlyTwo": "Odaberite točno dva zadatka",
+    "relationLinkSelectedHint": "Povezuje zadatke u redoslijedu popisa: svaki zadatak postaje prethodnik sljedećeg (FS, vrijeme odgode 0)",
+    "relationSelectAtLeastTwo": "Odaberite najmanje dva zadatka",
+    "relationSelectionHidden": "Nisu vidljivi svi odabrani zadaci (filtar ili sažeta faza)",
+    "relationChainOrderUnclear": "Redoslijed odabranih zadataka nije fiksan: zadatak se nalazi i ispred i iza drugog zadatka (grupiranje) ili dvije kontrolne točke dijele sažeti niz",
+    "relationAssignPredecessorsHint": "Odaberite prethodnike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
+    "relationAssignSuccessorsHint": "Odaberite nasljednike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
     "relationAddExternal": "Dodaj međuzavisnost projekata…",
     "relationAddExternalHint": "Dodajte prethodnika ili nasljednika iz drugog projekta odabranom zadatku",
     "relationSelectOne": "Odaberite točno jedan zadatak",
@@ -323,6 +333,8 @@
     "scale": "Mjerilo:",
     "zoom": "Zumiranje: {{level}}px/dan",
     "unsaved": "Nije spremljeno",
+    "saving": "Spremanje…",
+    "saved": "Spremljeno {{time}}",
     "scheduleStale": "Zastarjelo — ponovno izračunajte (F5)"
   },
   "backstage": {
@@ -491,5 +503,12 @@
     "cut": "Izreži",
     "fullscreen": "Cijeli zaslon",
     "bringAllToFront": "Sve u prvi plan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Vrsta datoteke",
+      "fileTypeHint": "Drugu vrstu datoteke odaberite u desktop-aplikaciji putem Datoteka → Spremi kao.",
+      "schemaForIfcx": "IFCX nema IFC shemu. Ova shema vrijedi kad raspored kasnije spremite kao IFC."
+    }
   }
 }

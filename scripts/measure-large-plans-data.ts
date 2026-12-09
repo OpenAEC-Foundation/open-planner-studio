@@ -1,19 +1,5 @@
-// Datasets en Node-metingen voor `npm run measure:large-plans` (nulmeting grote planningen, #405 deel 2.4).
-//
-// Draait via `node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out <map> [--sizes 1000,5000,10000]
-// [--repeats 3]`. Per grootte:
-//   1. genereert de dataset met de bestaande benchmarkgenerator (`generateBenchmarkProject`, vaste seed,
-//      standaard acht resources: dezelfde data als Benchmark… in de app);
-//   2. rekent hem één keer door (CPMSolver + `applyCpmResult`, net als de benchmarkrunner) en schrijft
-//      het resultaat als IFC naar `<out>/plan-<grootte>.ifc` — het bestand dat de browsermeting opent;
-//   3. beschrijft de dataset (relaties per type, samenvattingsniveaus, resources, toewijzingen, kalenders)
-//      en geeft een SHA-256 over de inhoud van het IFC-bestand (zonder schrijftijd), zodat een herhaling aantoonbaar dezelfde data gebruikt;
-//   4. meet in Node (esbuild-bundel, geen browser) de kernfasen los: rekenen, IFC schrijven, IFC lezen.
-//      Die getallen zijn een controle naast de browsermeting, geen vervanging ervan.
-//
-// Schrijft `<out>/datasets.json`. Wijzigt geen productcode en raakt de store niet aan.
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
@@ -21,12 +7,13 @@ import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { writeIFCWithChoices } from '@/services/ifc/ifcWriter';
+import { writeIfcx } from '@/services/ifc/ifcx';
+import { ifcxModel, stepModel } from './measure-large-plans-model';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { Task } from '@/types/task';
 
-/** Vaste seed: de standaard van de generator (0x5eed), hier expliciet zodat het verslag hem noemt. */
 const SEED = 0x5eed;
 
 function arg(name: string): string | undefined {
@@ -41,6 +28,14 @@ if (!out) {
 }
 const sizes = (arg('--sizes') ?? '1000,5000,10000').split(',').map(Number);
 const repeats = Math.max(1, Number(arg('--repeats') ?? 3));
+const format = arg('--format') ?? 'ifc';
+const model = arg('--model') ?? 'none';
+const compactTaskTimes = process.argv.includes('--compact-taaktijden');
+const measureIndent = process.argv.includes('--meet-inspringen');
+const measureCalendar = process.argv.includes('--meet-kalender');
+const megabytes = model === 'none' ? 0 : Number(model);
+if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(megabytes) && megabytes > 0))) throw new Error('ongeldige --format of --model');
+const clock = new Date('2026-01-05T00:00:01Z');
 if (sizes.some(s => !Number.isInteger(s) || s < 10)) {
   console.error(`ongeldige --sizes: ${arg('--sizes')}`);
   process.exit(2);
@@ -55,16 +50,12 @@ function stats(samples: number[]) {
   return { median: r(median), min: r(sorted[0]), max: r(sorted[sorted.length - 1]), samples: samples.map(r) };
 }
 
-/** Haal de schrijftijd uit de IFC-tekst, zodat de hash alleen over de inhoud gaat. De schrijver zet
- *  hetzelfde tijdstip in FILE_NAME, als aanmaakdatum van IFCWORKPLAN/IFCWORKSCHEDULE en (als
- *  epoch-seconden) in IFCOWNERHISTORY. */
 function normalizeWriteTime(ifc: string): string {
   const stamp = /^FILE_NAME\('[^']*','([^']*)'/m.exec(ifc)?.[1];
   const withoutStamp = stamp ? ifc.split(`'${stamp}'`).join("'<tijd>'") : ifc;
   return withoutStamp.replace(/^(#\d+=IFCOWNERHISTORY\((?:[^,]*,){7})\d+\)/m, '$1<tijd>)');
 }
 
-/** Diepte van een taak in de WBS (0 = wortel). */
 function depthOf(task: Task, byId: Map<string, Task>): number {
   let d = 0;
   let cur = task;
@@ -79,7 +70,22 @@ function depthOf(task: Task, byId: Map<string, Task>): number {
 
 const datasets = [];
 for (const size of sizes) {
-  const data = generateBenchmarkProject(size, { seed: SEED });
+  const generated = generateBenchmarkProject(size, { seed: SEED });
+  if (measureIndent) {
+    const first = generated.tasks.find(task => task.id === 'bm-leaf-0');
+    const parent = generated.tasks.find(task => task.id === first?.parentId);
+    if (!parent || parent.childIds[0] !== first?.id || parent.childIds.length < 2) throw new Error('Zustertaken voor inspringen ontbreken');
+    const indentPair = new Set(parent.childIds.slice(0, 2));
+    generated.sequences = generated.sequences.filter(relation => !indentPair.has(relation.predecessorId) && !indentPair.has(relation.successorId));
+    generated.assignments = generated.assignments.filter(assignment => !indentPair.has(assignment.taskId));
+    for (const task of generated.tasks) if (indentPair.has(task.id)) task.resourceIds = [];
+  }
+  const data = compactTaskTimes ? {
+    ...generated,
+    sequences: generated.sequences.filter((_, position) => position % 4 === 0),
+    assignments: [],
+    tasks: generated.tasks.map(task => ({ ...task, resourceIds: [] })),
+  } : generated;
   const byId = new Map(data.tasks.map(t => [t.id, t]));
   const leaves = data.tasks.filter(isLeafTask);
   const summaries = data.tasks.filter(t => !isLeafTask(t));
@@ -91,7 +97,6 @@ for (const size of sizes) {
   for (const r of data.resources) resourcesByType[r.type] = (resourcesByType[r.type] ?? 0) + 1;
   const { sequences: expanded } = expandSummaryRelations(data.tasks, data.sequences);
 
-  // Node-fase: rekenen (de solver zelf; constructie buiten de tijd, zoals de benchmarkrunner).
   const cpm: number[] = [];
   let result = null as ReturnType<CPMSolver['solve']> | null;
   for (let i = 0; i < repeats; i++) {
@@ -108,7 +113,8 @@ for (const size of sizes) {
   let ifc = '';
   for (let i = 0; i < repeats; i++) {
     const t0 = performance.now();
-    ifc = writeIFC(data);
+    const input = measureCalendar ? { ...data, resourceCalendars: [{ ...data.calendar, id: 'meting-kalender', name: 'Meetkalender' }] } : data;
+    ifc = writeIFCWithChoices(input, clock).content;
     write.push(performance.now() - t0);
   }
   const read: number[] = [];
@@ -121,15 +127,35 @@ for (const size of sizes) {
   }
   if (readTasks !== data.tasks.length) throw new Error(`round-trip ${size}: ${readTasks} ≠ ${data.tasks.length} taken`);
 
-  const file = join(out, `plan-${size}.ifc`);
-  writeFileSync(file, ifc);
+  const file = `plan-${size}.${format}`;
+  const path = join(out, file);
+  const modelFile = megabytes ? (format === 'ifcx' ? 'gebouw.ifcx' : 'gebouw.step') : null;
+  if (format === 'ifcx') {
+    let modelSource;
+    if (modelFile) {
+      const text = ifcxModel(megabytes);
+      writeFileSync(join(out, modelFile), text);
+      modelSource = { fileName: modelFile, sha256: createHash('sha256').update(text).digest('hex') };
+    }
+    writeFileSync(path, writeIfcx({ ...data, modelSource }, clock));
+  } else if (modelFile) {
+    const { parts, project } = stepModel(ifc, megabytes);
+    const end = project.lastIndexOf('ENDSEC;');
+    if (end < 0) throw new Error('STEP-slot ontbreekt');
+    const partPath = join(out, modelFile);
+    writeFileSync(partPath, parts.join(''));
+    writeFileSync(path, project.slice(0, end));
+    appendFileSync(path, readFileSync(partPath));
+    appendFileSync(path, project.slice(end));
+  } else writeFileSync(path, ifc);
   const cal = data.calendar;
   datasets.push({
     size,
-    file: `plan-${size}.ifc`,
+    file, format, modelFile, modelMB: megabytes,
+    modelBytes: modelFile ? statSync(join(out, modelFile)).size : 0,
+    fileBytes: statSync(path).size,
+    fileSha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
     ifcBytes: Buffer.byteLength(ifc),
-    // Inhoudshash: de schrijver zet het tijdstip van schrijven in FILE_NAME en IFCOWNERHISTORY. Die twee
-    // waarden worden genormaliseerd; al het andere (taken, relaties, GUID's) is bij dezelfde seed gelijk.
     contentSha256: createHash('sha256').update(normalizeWriteTime(ifc)).digest('hex'),
     generator: { function: 'generateBenchmarkProject', seed: `0x${SEED.toString(16)}`, resourceCount: data.resources.length },
     tasks: data.tasks.length,
