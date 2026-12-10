@@ -47,6 +47,8 @@
     "recentColumns": "Senest brugt",
     "noColumns": "Brug + til at tilføje en kolonne.",
     "toggleSummary": "Fold hovedopgaven ud eller sammen",
+    "toggleMilestones": "Fold milepæle ud eller sammen",
+    "milestonesRun": "Milepæle ({{n}})",
     "calculatedReadOnly": "Denne beregnede kolonne kan ikke redigeres."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Angiv først en begrænsningstype, før du indtaster en begrænsningsdato.",
       "constraintHardUnavailable": "En hård begrænsning kræver en begrænsningstype med en dato.",
       "hammockUnavailable": "Denne opgave kan ikke blive en hængekøjeopgave.",
+      "manualSchedulingSummary": "En hovedopgave følger sine underopgaver og kan ikke være manuelt planlagt. Sæt de underliggende opgaver til manuelt planlagt.",
+      "manualSchedulingHammock": "En hængekøje følger sine afhængigheder og kan ikke være manuelt planlagt.",
       "activityCode": "Vælg en værdi fra denne opgavekode.",
       "activityCodeAmbiguous": "Denne værdi for opgavekoden forekommer flere gange. Vælg den fra listen.",
       "activityCodeTypeNotFound": "Denne opgavekode findes ikke længere.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Indtast tildelingsenheder pr. dag som et tal større end 0.",
       "assignmentWork": "Indtast resterende arbejde i timer som et tal større end 0 (navn: timer; …).",
       "assignmentCurve": "Vælg en kendt belastningskurve.",
+      "assignmentCostResource": "En omkostningsressource har kun et beløb: ingen tildelingsenheder, kurve eller arbejde.",
+      "assignmentMilestoneWork": "Der kan kun stå omkostningsressourcer på en milepæl.",
+      "assignmentKindMismatch": "Denne tildeling passer ikke til denne ressource: ressourcen er her en anden type (omkostninger eller arbejde).",
       "assignmentTaskNotFound": "Opgaven for denne tildeling findes ikke længere.",
       "assignmentTaskUnavailable": "Tildelinger kan ikke redigeres på denne opgave.",
       "tsvQuote": "Den indsatte tekst har anførselstegn, som ikke er lukket.",
@@ -264,6 +271,12 @@
       "pin": "Fastgør",
       "unpin": "Løsn",
       "autoFit": "Tilpas automatisk",
+      "sortColumn": "Sortér efter {{column}} (Shift+klik tilføjer et niveau)",
+      "sortAscending": "Sortér stigende",
+      "sortDescending": "Sortér faldende",
+      "clearSort": "Ryd sortering på denne kolonne",
+      "sortRankAscending": "Sorteringsniveau {{level}}, stigende",
+      "sortRankDescending": "Sorteringsniveau {{level}}, faldende",
       "search": "Søg",
       "searchResults": "Søgeresultater",
       "noResults": "Ingen resultater"
@@ -323,7 +336,11 @@
     "rename": "Rediger",
     "remove": "Fjern",
     "addToMine": "Tilføj til mine arbejdskategorier",
-    "confirmRemove": "Denne arbejdskategori bruges i det åbne projekt. Skal den fjernes fra Mine arbejdskategorier? Projektkopien bliver bevaret."
+    "confirmRemove": "Denne arbejdskategori bruges i det åbne projekt. Skal den fjernes fra Mine arbejdskategorier? Projektkopien bliver bevaret.",
+    "renameInProjectTitle": "Omdøb også i dette projekt?",
+    "renameInProjectMessage": "Arbejdskategorien „{{oldName}}” bruges også i dette projekt. Vil du også kalde den „{{newName}}” her?",
+    "renameInProjectYes": "Også i dette projekt",
+    "renameInProjectNo": "Kun på min liste"
   },
   "duration": {
     "label": "Varighed",
@@ -376,7 +393,15 @@
       "resourceShorter": "En ekstra ressource gør opgaven kortere.",
       "resourceAddsWorkSameDuration": "En ekstra ressource tilføjer arbejde; varigheden forbliver den samme."
     },
-    "info": "Forklaring af opgavetypen"
+    "info": "Forklaring af opgavetypen",
+    "hint": {
+      "intro": "Opgavetypen afgør, hvad appen justerer, når du ændrer varigheden, tildelingsenhederne (personer pr. dag) eller arbejdet (timer).",
+      "FIXED_DURATION_RATE": "Varighed og tildelingsenheder forbliver, arbejdet følger med. Eksempel: 2 personer, 5 dage à 8 timer = 80 timer.",
+      "FIXED_DURATION_WORK": "Varighed og arbejde forbliver, tildelingsenhederne følger med. Eksempel: 80 timer på 5 dage à 8 timer = 2 personer pr. dag.",
+      "FIXED_WORK": "Arbejdet forbliver, varigheden følger med. Eksempel: 80 timer med 2 personer = 5 dage, med 4 personer 2,5 dage.",
+      "FIXED_RATE": "Tildelingsenhederne forbliver, arbejdet bestemmer varigheden. Eksempel: 1 kran, 40 timers arbejde = 5 dage, 80 timers arbejde = 10 dage.",
+      "projectDefault": "Følger den opgavetype, projektet bruger som standard."
+    }
   },
   "properties": {
     "task": "Opgave",
@@ -396,6 +421,7 @@
     "scheduleStartHint": "Planlagt ankerdato — den beregnede start følger af tidsplanens logik.",
     "duration": "Varighed (dage)",
     "constraint": "Begrænsning",
+    "summaryConstraintWarning": "Begrænsninger og deadlines på en hovedopgave indgår ikke i beregningen. Kontrollér hovedopgavens datoer og tidsplanen manuelt.",
     "constraintDate": "Begrænsningsdato",
     "hardPin": "Obligatorisk (pin-logik)",
     "hardPinTip": "Kun ved MSO/MFO — fastlåser datoen hårdt og overskriver afhængighedslogikken (P6 Mandatory).",
@@ -411,6 +437,8 @@
       "secondary-same-side": "Primær og sekundær må ikke begrænse samme side."
     },
     "hammock": "Hængekøje (afledt varighed)",
+    "manuallyScheduled": "Manuelt planlagt",
+    "manuallyScheduledHint": "Startdato og slutdato bliver stående: afhængigheder, begrænsninger og kalenderen flytter ikke denne opgave. Efterfølgende opgaver regner dog stadig ud fra dens datoer.",
     "hammockDerivedHint": "Afledt varighed — spændet mellem start- og slutbestemmende afhængighed (skrivebeskyttet).",
     "startDriver": "Startbestemmende afhængighed",
     "finishDriver": "Slutbestemmende afhængighed",
@@ -448,13 +476,30 @@
     "interferingFloat": "Interfererende slæk:",
     "criticalPath": "Kritisk vej:",
     "dependencies": "Afhængigheder",
+    "predecessors_one": "{{count}} foregående opgave",
+    "predecessors_other": "{{count}} foregående opgaver",
+    "successors_one": "{{count}} efterfølgende opgave",
+    "successors_other": "{{count}} efterfølgende opgaver",
     "addRelation": "Tilføj afhængighed",
     "addRelationSearch": "Søg opgave…",
     "addRelationConfirm": "Gem afhængighed",
+    "addRelationConfirmPredecessors_one": "Tilføj {{count}} foregående opgave",
+    "addRelationConfirmPredecessors_other": "Tilføj {{count}} foregående opgaver",
+    "addRelationConfirmSuccessors_one": "Tilføj {{count}} efterfølgende opgave",
+    "addRelationConfirmSuccessors_other": "Tilføj {{count}} efterfølgende opgaver",
     "addRelationCancel": "Annuller",
     "addRelationDirection": "Retning",
     "addRelationPick": "Vælg en opgave",
+    "addRelationPickedPredecessors_one": "{{count}} foregående opgave",
+    "addRelationPickedPredecessors_other": "{{count}} foregående opgaver",
+    "addRelationPickedSuccessors_one": "{{count}} efterfølgende opgave",
+    "addRelationPickedSuccessors_other": "{{count}} efterfølgende opgaver",
+    "addRelationUnpick": "Tilføj ikke {{task}}",
     "jumpToTask": "Gå til opgave {{wbs}}",
+    "stepPredecessor": "Til foregående opgave {{task}}",
+    "stepSuccessor": "Til efterfølgende opgave {{task}}",
+    "stepPredecessorNone": "Ingen foregående opgave",
+    "stepSuccessorNone": "Ingen efterfølgende opgave",
     "relationPopoverTitle": "Type afhængighed",
     "driving": "Bestemmende afhængighed",
     "drivingUnknown": "Bestemmende afhængigheder ukendt uden beregning.",
@@ -468,10 +513,13 @@
       "unitsPerDay": "Enh./dag",
       "units": "Tildelingsenheder",
       "curve": "Kurve",
+      "amount": "Beløb",
+      "amountHint": "Fast beløb for denne tildeling. Tomt betyder: intet beløb.",
       "empty": "Ingen tildelinger endnu.",
       "noResources": "Opret først ressourcer (fanen Ressourcer).",
       "allAssigned": "Alle ressourcer er allerede tildelt.",
       "disabledMilestone": "Tildelinger er ikke mulige på milepæle.",
+      "milestoneCostOnly": "På en milepæl kan du kun tildele en omkostningsressource.",
       "disabledSummary": "Tildelinger er ikke mulige på hovedopgaver.",
       "moveTo": "Flyt til…",
       "contour": "Rediger timefordeling…",
@@ -514,6 +562,13 @@
       "leveling": "udjævning",
       "unitDays": "arbejdsdage",
       "unitHours": "timer"
+    },
+    "elementLinks": {
+      "linked_one": "Knyttet til {{count}} bygningselement",
+      "linked_other": "Knyttet til {{count}} bygningselementer",
+      "notFound_one": "{{count}} af dem ikke fundet i denne fil",
+      "notFound_other": "{{count}} af dem ikke fundet i denne fil",
+      "unchecked": "Forbindelserne til bygningselementerne er ikke kontrolleret."
     }
   },
   "relations": {
@@ -719,5 +774,16 @@
     "successor": "Efterfølgende opgave dér",
     "predecessor": "Foregående opgave dér",
     "anchor": "regner med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Faktisk startdato, indtastet som fremdrift",
+    "actualFinish": "Faktisk slutdato, indtastet som fremdrift",
+    "constraint": "Begrænsning på denne dato: {{type}}, {{date}}",
+    "legend": "A = faktisk dato · * = begrænsning"
+  },
+  "barDates": {
+    "range": "{{start}} til {{finish}}",
+    "from": "fra {{start}}",
+    "until": "til {{finish}}"
   }
 }

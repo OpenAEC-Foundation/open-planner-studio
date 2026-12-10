@@ -47,6 +47,8 @@
     "recentColumns": "Utilizate recent",
     "noColumns": "Adăugați o coloană cu +.",
     "toggleSummary": "Extindere sau restrângere activitate rezumat",
+    "toggleMilestones": "Extindere sau restrângere jaloane",
+    "milestonesRun": "Jaloane ({{n}})",
     "calculatedReadOnly": "Această coloană calculată nu poate fi editată."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Setați mai întâi un tip de restricție înainte de a introduce o dată de restricție.",
       "constraintHardUnavailable": "O restricție strictă necesită un tip de restricție cu o dată.",
       "hammockUnavailable": "Această activitate nu poate deveni activitate hamac.",
+      "manualSchedulingSummary": "O activitate rezumat urmează subactivitățile sale și nu poate fi planificată manual. Setați activitățile de sub ea pe planificat manual.",
+      "manualSchedulingHammock": "Un hamac urmează dependențele sale și nu poate fi planificat manual.",
       "activityCode": "Alegeți o valoare din acest cod de activitate.",
       "activityCodeAmbiguous": "Această valoare de cod de activitate apare de mai multe ori. Alegeți-o din listă.",
       "activityCodeTypeNotFound": "Acest cod de activitate nu mai există.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Introduceți unități de atribuire pe zi, ca număr mai mare decât 0.",
       "assignmentWork": "Introduceți lucrul rămas în ore, ca număr mai mare decât 0 (nume: ore; …).",
       "assignmentCurve": "Alegeți o curbă de încărcare cunoscută.",
+      "assignmentCostResource": "O resursă de cost are doar o sumă: fără unități de atribuire, curbă sau lucru.",
+      "assignmentMilestoneWork": "Pe un jalon poate fi atribuită doar o resursă de cost.",
+      "assignmentKindMismatch": "Această atribuire nu se potrivește cu această resursă: aici resursa este de alt tip (cost sau lucru).",
       "assignmentTaskNotFound": "Activitatea acestei atribuiri nu mai există.",
       "assignmentTaskUnavailable": "Atribuirile nu pot fi editate pentru această activitate.",
       "tsvQuote": "Textul lipit conține ghilimele nelegate.",
@@ -264,6 +271,12 @@
       "pin": "Fixare",
       "unpin": "Eliberare",
       "autoFit": "Potrivire automată",
+      "sortColumn": "Sortare după {{column}} (Shift+clic adaugă un nivel)",
+      "sortAscending": "Sortare crescătoare",
+      "sortDescending": "Sortare descrescătoare",
+      "clearSort": "Ștergere sortare pe această coloană",
+      "sortRankAscending": "Nivel de sortare {{level}}, crescător",
+      "sortRankDescending": "Nivel de sortare {{level}}, descrescător",
       "search": "Căutare",
       "searchResults": "Rezultatele căutării",
       "noResults": "Niciun rezultat"
@@ -327,7 +340,11 @@
     "rename": "Editare",
     "remove": "Ștergere",
     "addToMine": "Adăugare la categoriile mele de lucrări",
-    "confirmRemove": "Această categorie de lucrări este folosită în proiectul deschis. Ștergeți-o din «Categoriile mele de lucrări»? Copia din proiect rămâne."
+    "confirmRemove": "Această categorie de lucrări este folosită în proiectul deschis. Ștergeți-o din «Categoriile mele de lucrări»? Copia din proiect rămâne.",
+    "renameInProjectTitle": "Doriți să schimbați numele și în acest proiect?",
+    "renameInProjectMessage": "Categoria de lucrări „{{oldName}}” apare și în acest proiect. Doriți să o denumiți și aici „{{newName}}”?",
+    "renameInProjectYes": "Și în acest proiect",
+    "renameInProjectNo": "Doar în lista mea"
   },
   "duration": {
     "label": "Durată",
@@ -380,7 +397,15 @@
       "resourceShorter": "O resursă suplimentară face activitatea mai scurtă.",
       "resourceAddsWorkSameDuration": "O resursă suplimentară adaugă lucru; durata rămâne aceeași."
     },
-    "info": "Explicație despre tipul de activitate"
+    "info": "Explicație despre tipul de activitate",
+    "hint": {
+      "intro": "Tipul de activitate decide ce ajustează aplicația atunci când modificați durata, unitățile de atribuire (persoane pe zi) sau lucrul (ore).",
+      "FIXED_DURATION_RATE": "Durata și unitățile de atribuire rămân, lucrul se calculează. Exemplu: 2 persoane, 5 zile de 8 ore = 80 de ore.",
+      "FIXED_DURATION_WORK": "Durata și lucrul rămân, unitățile de atribuire se calculează. Exemplu: 80 de ore în 5 zile de 8 ore = 2 persoane pe zi.",
+      "FIXED_WORK": "Lucrul rămâne, durata se calculează. Exemplu: 80 de ore cu 2 persoane = 5 zile, cu 4 persoane = 2,5 zile.",
+      "FIXED_RATE": "Unitățile de atribuire rămân, lucrul determină durata. Exemplu: 1 macara, 40 de ore de lucru = 5 zile, 80 de ore de lucru = 10 zile.",
+      "projectDefault": "Urmează tipul de activitate pe care proiectul îl are ca implicit."
+    }
   },
   "properties": {
     "task": "Activitate",
@@ -400,6 +425,7 @@
     "scheduleStartHint": "Dată de ancorare planificată — începutul calculat rezultă din logica de planificare.",
     "duration": "Durată (zile)",
     "constraint": "Restricție",
+    "summaryConstraintWarning": "Restricțiile și termenele limită ale unei activități rezumat nu sunt incluse în calcul. Verificați manual datele fazei și planificarea.",
     "constraintDate": "Data restricției",
     "hardPin": "Obligatoriu (logica de fixare)",
     "hardPinTip": "Doar pentru MSO/MFO — fixează data strict și înlocuiește logica dependențelor (P6 Mandatory).",
@@ -415,6 +441,8 @@
       "secondary-same-side": "Restricția primară și cea secundară nu pot limita aceeași parte."
     },
     "hammock": "Hamac (durată derivată)",
+    "manuallyScheduled": "Planificat manual",
+    "manuallyScheduledHint": "Începutul și sfârșitul rămân pe loc: dependențele, restricțiile și calendarul nu deplasează această activitate. Succesorii urmează totuși datele ei.",
     "hammockDerivedHint": "Durată derivată — intervalul dintre legătura determinantă pentru început și cea pentru sfârșit (doar în citire).",
     "startDriver": "Legătură determinantă pentru început",
     "finishDriver": "Legătură determinantă pentru sfârșit",
@@ -452,13 +480,36 @@
     "interferingFloat": "Marjă interferentă:",
     "criticalPath": "Drum critic:",
     "dependencies": "Dependențe",
+    "predecessors_one": "{{count}} predecesor",
+    "predecessors_few": "{{count}} predecesori",
+    "predecessors_other": "{{count}} de predecesori",
+    "successors_one": "{{count}} succesor",
+    "successors_few": "{{count}} succesori",
+    "successors_other": "{{count}} de succesori",
     "addRelation": "Adăugare dependență",
     "addRelationSearch": "Căutați o activitate…",
     "addRelationConfirm": "Creare dependență",
+    "addRelationConfirmPredecessors_one": "Adăugare {{count}} predecesor",
+    "addRelationConfirmPredecessors_few": "Adăugare {{count}} predecesori",
+    "addRelationConfirmPredecessors_other": "Adăugare {{count}} de predecesori",
+    "addRelationConfirmSuccessors_one": "Adăugare {{count}} succesor",
+    "addRelationConfirmSuccessors_few": "Adăugare {{count}} succesori",
+    "addRelationConfirmSuccessors_other": "Adăugare {{count}} de succesori",
     "addRelationCancel": "Anulare",
     "addRelationDirection": "Direcție",
     "addRelationPick": "Alegeți o activitate",
+    "addRelationPickedPredecessors_one": "{{count}} predecesor",
+    "addRelationPickedPredecessors_few": "{{count}} predecesori",
+    "addRelationPickedPredecessors_other": "{{count}} de predecesori",
+    "addRelationPickedSuccessors_one": "{{count}} succesor",
+    "addRelationPickedSuccessors_few": "{{count}} succesori",
+    "addRelationPickedSuccessors_other": "{{count}} de succesori",
+    "addRelationUnpick": "Excludere {{task}}",
     "jumpToTask": "Accesare activitate {{wbs}}",
+    "stepPredecessor": "Către predecesorul {{task}}",
+    "stepSuccessor": "Către succesorul {{task}}",
+    "stepPredecessorNone": "Niciun predecesor",
+    "stepSuccessorNone": "Niciun succesor",
     "relationPopoverTitle": "Tip de dependență",
     "driving": "Legătură determinantă (driving)",
     "drivingUnknown": "Legăturile determinante sunt necunoscute fără calcul.",
@@ -472,10 +523,13 @@
       "unitsPerDay": "Unit./zi",
       "units": "Unități de atribuire",
       "curve": "Curbă",
+      "amount": "Sumă",
+      "amountHint": "Sumă fixă pentru această atribuire. Gol înseamnă: nicio sumă.",
       "empty": "Încă nu există atribuiri.",
       "noResources": "Creați mai întâi resurse (fila Resurse).",
       "allAssigned": "Toate resursele sunt deja atribuite.",
       "disabledMilestone": "Atribuirile nu sunt posibile pe jaloane.",
+      "milestoneCostOnly": "Pe un jalon puteți atribui doar o resursă de cost.",
       "disabledSummary": "Atribuirile nu sunt posibile pe activități rezumat.",
       "moveTo": "Mutare la…",
       "contour": "Distribuție ore…",
@@ -518,6 +572,15 @@
       "leveling": "redistribuire",
       "unitDays": "zile lucrătoare",
       "unitHours": "ore"
+    },
+    "elementLinks": {
+      "linked_one": "Legat de {{count}} element de construcție",
+      "linked_few": "Legat de {{count}} elemente de construcție",
+      "linked_other": "Legat de {{count}} de elemente de construcție",
+      "notFound_one": "{{count}} dintre ele nu a fost găsit în acest fișier",
+      "notFound_few": "{{count}} dintre ele nu au fost găsite în acest fișier",
+      "notFound_other": "{{count}} dintre ele nu au fost găsite în acest fișier",
+      "unchecked": "Legăturile cu elementele de construcție nu au fost verificate."
     }
   },
   "relations": {
@@ -736,5 +799,16 @@
     "successor": "Succesor acolo",
     "predecessor": "Predecesor acolo",
     "anchor": "folosește {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Început efectiv, introdus ca progres",
+    "actualFinish": "Sfârșit efectiv, introdus ca progres",
+    "constraint": "Restricție pe această dată: {{type}}, {{date}}",
+    "legend": "A = dată reală · * = restricție"
+  },
+  "barDates": {
+    "range": "{{start}} până la {{finish}}",
+    "from": "de la {{start}}",
+    "until": "până la {{finish}}"
   }
 }

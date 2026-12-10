@@ -10,6 +10,7 @@ import {
 import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -39,7 +40,6 @@ const columns = [taskColumnId('task.name'), taskColumnId('task.time.scheduleDura
 const cell = (rowKey: string, columnIndex: number) => ({ rowKey, columnId: columns[columnIndex] });
 const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
 
-// Gewone klik: één cel, één actieve taak, één geordende taakselectie.
 {
   const rows = ids.slice(0, 3).map(id => taskRow(id));
   const selected = updateGridSelection(createEmptyGridSelection(), cell(ids[1], 1), indexed(rows), columns, 'replace');
@@ -53,8 +53,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
     true);
 }
 
-// De domeinsetter mag een byte-identieke selectie niet opnieuw publiceren. Anders renderen de
-// volledige grid, statusbalk en eigenschappenrail opnieuw terwijl de gebruiker dezelfde cel klikt.
 {
   S().selectTasks([ids[1]], false, ids[1]);
   let publications = 0;
@@ -66,7 +64,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
   eq('Identieke selectTasks-aanroep behoudt dezelfde storestate', S() === before, true);
 }
 
-// Shift-rechthoek over een groepskop: kop draagt afstand maar levert geen taak/cellen.
 {
   const rows = [taskRow(ids[0]), taskRow(ids[1]), groupRow('groep'), taskRow(ids[2])];
   const rowIndex = indexed(rows);
@@ -79,7 +76,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
   eq('Groepskop komt niet als rowKey in cellen', gridSelectionCells(extended, rowIndex, columns).some(item => item.rowKey === 'groep'), false);
 }
 
-// Dezelfde taak in twee groepen telt als twee occurrence-rijen maar één domeinselectie.
 {
   const rows = [
     groupRow('g-a'), taskRow(ids[0], 'a/0'), taskRow(ids[1], 'a/1'),
@@ -92,7 +88,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
   eq('Duplicate occurrence blijft wel aparte cellen leveren', gridSelectionCells(extended, rowIndex, columns).length, 8);
 }
 
-// Ctrl/Cmd togglet alleen de taakset; de kopieerrechthoek wordt de aangeklikte enkelvoudige cel.
 {
   const rows = ids.slice(0, 3).map(id => taskRow(id));
   const rowIndex = indexed(rows);
@@ -106,7 +101,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
   eq('Ctrl houdt aangeklikte taak actief voor eigenschappen', selected.activeTaskId, ids[0]);
 }
 
-// Twintig taken × alle kolommen: taakacties krijgen alle twintig ids, klembord zestig cellen.
 {
   const rows = ids.map(id => taskRow(id));
   const rowIndex = indexed(rows);
@@ -116,7 +110,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
   eq('Bereik bevat alle zestig cellen', gridSelectionCells(selected, rowIndex, columns).length, 60);
 }
 
-// Reconciliatie mag de losse Ctrl/Cmd-taakset niet verwarren met de enkelvoudige kopieerrechthoek.
 {
   const rows = ids.slice(0, 3).map(id => taskRow(id));
   const rowIndex = indexed(rows);
@@ -141,7 +134,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
     reconciled.activeTaskId, ids[0]);
 }
 
-// Reconciliatie: exact occurrence behouden, anders dichtstbijzijnde absolute taakrij/kolom.
 {
   const previousRows = ids.slice(0, 4).map(id => taskRow(id));
   const previousIndex = indexed(previousRows);
@@ -173,10 +165,6 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
     cell('band-b/taak', 0));
 }
 
-// FIX 8a (eindreview): een ongewijzigde reconciliatie moet dezelfde OBJECTREFERENTIE teruggeven,
-// niet alleen een structureel gelijke kopie — anders kost elke selectieklik een volledige
-// gridrender, ook zonder werkelijke wijziging. Referentiegelijkheid (`===`), niet alleen
-// structurele gelijkheid, is hier de eigenlijke poort.
 {
   const rows = ids.slice(0, 3).map(id => taskRow(id));
   const rowIndex = indexed(rows);
@@ -200,17 +188,10 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
     emptyAgain === empty);
 }
 
-// Browserreview, observatie 1: een gantt-klik (of elke andere selectTask-aanroeper) publiceert
-// alleen state.activeTaskId/state.selectedTaskIds — de bron van de RIJmarkering
-// (data-grid-row-selected). syncActiveCellToPublishedTask moet de CELcursor (selection.active, de
-// bron van data-grid-active) meenemen naar dezelfde taak, anders zien een gantt-klik en
-// pijltjesnavigatie naar dezelfde taak er met twee verschillende stijlen uit.
 {
   const rows = ids.slice(0, 4).map(id => taskRow(id));
   const rowIndex = indexed(rows);
 
-  // 1) De celcursor staat nog op taak 1 (kolom 2); de gepubliceerde actieve taak is taak 3 (een
-  //    gantt-klik daarheen). De cursor moet meespringen naar taak 3, in DEZELFDE kolom.
   const onTask1 = updateGridSelection(createEmptyGridSelection(), cell(ids[0], 2), rowIndex, columns, 'replace');
   const jumped = syncActiveCellToPublishedTask(onTask1, ids[2], [ids[2]], rowIndex, columns);
   eq('De celcursor springt mee naar de gepubliceerde actieve taak', jumped.active, cell(ids[2], 2));
@@ -218,26 +199,41 @@ const indexed = (rows: readonly ViewRow[]) => createTaskGridRowIndex(rows);
   eq('De rijmarkering (selectedTaskIds) volgt de gepubliceerde selectie', jumped.selectedTaskIds, [ids[2]]);
   eq('activeTaskId is de gepubliceerde actieve taak', jumped.activeTaskId, ids[2]);
 
-  // 2) De celcursor staat AL op de juiste rij (de gewone gridklik-route, die zelf al selectTask
-  //    aanriep ná het zetten van `active`) — geen sprong nodig, de cursor blijft op zijn plek.
   const alreadyOnTask3 = updateGridSelection(createEmptyGridSelection(), cell(ids[2], 1), rowIndex, columns, 'replace');
   const noJump = syncActiveCellToPublishedTask(alreadyOnTask3, ids[2], [ids[2]], rowIndex, columns);
   eq('Geen sprong wanneer de celcursor al op de juiste rij staat', noJump.active, cell(ids[2], 1));
 
-  // 3) Meervoudige selectie (Ctrl-klik in de gantt): de VOLLEDIGE gepubliceerde taakset komt mee,
-  //    ook al bepaalt alleen de actieve taak waar de celcursor landt.
   const multiJump = syncActiveCellToPublishedTask(onTask1, ids[2], [ids[0], ids[2]], rowIndex, columns);
   eq('Meervoudige selectie: de celcursor volgt de actieve taak', multiJump.active, cell(ids[2], 2));
   eq('Meervoudige selectie: selectedTaskIds bevat de volledige gepubliceerde set',
     multiJump.selectedTaskIds, [ids[0], ids[2]]);
 
-  // 4) Geen gepubliceerde actieve taak (bv. na deselectAll): geen sprong, alleen de metadata volgt.
   const deselected = syncActiveCellToPublishedTask(onTask1, null, [], rowIndex, columns);
   eq('Zonder gepubliceerde actieve taak blijft de celcursor ongemoeid', deselected.active, cell(ids[0], 2));
   eq('Zonder gepubliceerde actieve taak is activeTaskId null', deselected.activeTaskId, null);
 }
 
-// De rij-index wordt buiten het commando gememoized: een gewone klik mag geen 50.000 rijen scannen.
+{
+  const rows = [
+    groupRow('g1'), taskRow(ids[0], 'g1/0'), taskRow(ids[2], 'g1/2'),
+    groupRow('g2'), taskRow(ids[1], 'g2/1'), taskRow(ids[3], 'g2/3'), taskRow(ids[2], 'g2/2'),
+  ];
+  const rowIndex = indexed(rows);
+  const onSecond = updateGridSelection(createEmptyGridSelection(), cell('g2/2', 1), rowIndex, columns, 'replace');
+  eq('Groep: de cursor op het tweede voorkomen blijft daar',
+    syncActiveCellToPublishedTask(onSecond, ids[2], [ids[2]], rowIndex, columns).active, cell('g2/2', 1));
+  const onG2 = updateGridSelection(createEmptyGridSelection(), cell('g2/3', 1), rowIndex, columns, 'replace');
+  eq('Groep: de cursor gaat naar het dichtstbijzijnde voorkomen (in groep 2)',
+    syncActiveCellToPublishedTask(onG2, ids[2], [ids[2]], rowIndex, columns).active, cell('g2/2', 1));
+  const onG1 = updateGridSelection(createEmptyGridSelection(), cell('g1/0', 1), rowIndex, columns, 'replace');
+  eq('Groep: vanuit groep 1 is het voorkomen in groep 1 het dichtst',
+    syncActiveCellToPublishedTask(onG1, ids[2], [ids[2]], rowIndex, columns).active, cell('g1/2', 1));
+  eq('Groep: de doorgegeven buurrij wint van een verschoven cursor',
+    syncActiveCellToPublishedTask(onSecond, ids[2], [ids[2]], rowIndex, columns, 'g1/2').active, cell('g1/2', 1));
+  eq('Groep: een doorgegeven rij van een andere taak telt niet',
+    syncActiveCellToPublishedTask(onSecond, ids[2], [ids[2]], rowIndex, columns, 'g2/1').active, cell('g2/2', 1));
+}
+
 {
   const rows: ViewRow[] = Array.from({ length: 50_000 }, (_, index) => ({
     kind: 'task', rowKey: `perf-${index}`, task: { id: `perf-task-${index}` } as Task,
@@ -264,3 +260,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  task-grid-selection: ${checks}/${checks}`);
 }
+checkVoltooid();

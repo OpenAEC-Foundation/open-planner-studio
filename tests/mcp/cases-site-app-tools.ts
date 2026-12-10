@@ -297,7 +297,6 @@ test('de gids past, ook met de standaardwaarde van part; een te grote gids geeft
     const failBoth = await failure(install(), 'planner_get_planning_guide', { part: 'both' });
     assertEq(failBoth?.code, 'te_groot', `code bij both, kreeg: ${failBoth?.message ?? 'geen fout'}`);
     assert(failBoth!.message.includes('part: "guide"'), `noemt de gids voor het opbouwen: ${failBoth!.message}`);
-    // Knownbug 1004: de opbouwgids is geen uitweg voor de gevraagde voortgangsregels.
     const progressUrl = `${GUIDE_PUBLIC_BASE}/skills/progress-update/SKILL.md`;
     const failProgress = await failure(install(), 'planner_get_planning_guide', { part: 'progress-update' });
     assertEq(failProgress?.code, 'te_groot', `code bij progress-update, kreeg: ${failProgress?.message ?? 'geen fout'}`);

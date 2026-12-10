@@ -31,7 +31,7 @@ Click the minus sign in the column header (*Remove: Deadline*). Or right-click t
 
 Drag the edge at the right of the column header to the left or right. Double-click that edge, or choose *Auto fit* in the menu of the header (right mouse button), to make the column wide enough for its content, up to a maximum of 480 pixels. If the edge has focus, the arrow keys widen or narrow it step by step.
 
-Do you want the app to do this for you? Then turn on *Fit columns automatically* under *Settings › Task grid*. All columns then fit their width to their values, after you open a project and after each confirmed edit (not while you type). The column header does not count: a long header is cut off, like with the default widths. A column you drag yourself keeps your width. Double-click the edge of that column to let it fit automatically again.
+Do you want the app to do this for you? Then turn on [Fit columns automatically](settings://autoFitColumns) under *Settings › Project › App settings*, group *Workspace*. All columns then fit their width to their values, after you open a project and after each confirmed edit (not while you type). The column header does not count: a long header is cut off, like with the default widths. A column you drag yourself keeps your width. Double-click the edge of that column to let it fit automatically again.
 
 ### Pinning columns
 
@@ -40,6 +40,12 @@ Right-click the header and choose *Pin*. Pinned columns jump to the front and st
 ### Changing the order
 
 Drag a column header to another place. A pinned column you move among the pinned columns, an ordinary column among the ordinary columns.
+
+### Sorting by a column
+
+Click a column header to sort the tasks by that column. The first click sorts ascending (▲), the second descending (▼) and the third turns the sorting off again. With Shift+click you add a column as the next sort level; the number after the arrow then shows the level. The menu of the header (right mouse button, or Shift+F10 on the keyboard) also has *Sort ascending*, *Sort descending* and *Clear sort on this column*.
+
+The WBS tree stays in place within each phase: the app sorts tasks that belong to the same phase. The sorting is the same as that of a layout, so you can keep it with *New layout* in the *Layout* group.
 
 ### Back to the default
 
@@ -54,6 +60,8 @@ Open the *Choose column* window and click *Reset to default* at the bottom. The 
 **A layout puts columns back.** If a layout has the *Columns* part ticked, a click on the layout button puts the columns of the task table next to the Gantt back to the saved state. The table on the *Table* tab is left alone. See [Creating and using a layout](docs://howto-layouts-gebruiken).
 
 **Columns are on your device, not in the project.** The app keeps your column choice for all your projects on this device and does not store it in the project file. It also does not make the project "modified". You can undo every column change with *Undo* (Ctrl+Z); the steps are called, for example, *Add column Deadline* and *Resize column Task name*.
+
+**A column does not sort.** Only columns with a field that you can also sort in a layout respond to a click, such as WBS, name, start, finish, completion, float, activity codes, custom fields and resources. A header that sorts shows a hand when you move over it. The *Duration* column does not sort from its header: it shows hours or days, depending on the task and the view, and a click could give an order other than the one you see in the column. To sort on duration, use a layout, as described in [Creating and using a layout](docs://howto-layouts-gebruiken).
 
 ## See also
 

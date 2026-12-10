@@ -48,16 +48,25 @@ BUNDLES=()
 # hieronder zet hem, en die wordt al aangeroepen vóór dat punt.
 STATUS=0
 
+# fontkit 3 (#1050) gebruikt `unicode-properties`, dat op Node zijn tabel naast zijn eigen bron leest
+# (`readFileSync(new URL('./data.trie', import.meta.url))`). In een bundel wijst dat pad naar de map van de bundel.
+# De browservariant van die ene interne import draagt dezelfde tabel in de code; de bundel neemt die. Het pad komt
+# van de fontkit die de bundel echt gebruikt.
+UNICODE_TRIE="$(node -e "
+const { createRequire } = require('node:module'); const path = require('node:path');
+const fontkit = createRequire(path.join(process.argv[1], 'x.js')).resolve('fontkit');
+console.log(path.join(path.dirname(createRequire(fontkit).resolve('unicode-properties')), 'binaryTrie.browser.js'));
+" "$DIR")"
+
 # De ene definitie van de bundel: run.sh gebruikt hem hier, planning-pool.mjs krijgt hem via het plan.
+source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=(
-  --log-level=error
-  --bundle --platform=node --format=esm --alias:@="$ROOT/src"
-  --external:react-dom/server
-  --define:import.meta.env.DEV=false
-  --define:import.meta.env.PROD=true
-  --define:import.meta.env.MODE='"production"'
-  --define:__OPS_DEV_INSTANCE__='"test"'
+  --alias:#binary-trie="$UNICODE_TRIE"
 )
+ops_esbuild_base_args "$ROOT"
+ESBUILD_ARGS+=(--external:react-dom/server)
+ops_esbuild_defines test
+ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
 # Tussen `node () { plan_node …` en `unset -f node` hieronder voert een checkregel niets uit: bundle_check
@@ -159,7 +168,7 @@ plan_write () {
 # Aanroepen als:  if bundle_check "$DIR/check-x.ts" "$XCHECK"; then node "$XCHECK" || STATUS=1; fi
 # De `if`-vorm is nodig: een functie die 1 teruggeeft binnen een `if`-conditie triggert `set -e` niet.
 bundle_check () {
-  local src="$1" out="$2"
+  local src="$1" out="$2" ifc_comparison=false
   if [ "$PLAN_ACTIVE" -eq 1 ]; then
     if [ -n "$PENDING_OUT" ]; then
       echo "XX  run.sh: geen node-regel na de bundle_check van $(basename "$PENDING_SRC")"
@@ -171,7 +180,8 @@ bundle_check () {
   fi
   # --log-level=error: esbuild schrijft zijn groottemelding naar STDERR (niet stdout), dus die
   # lekte mee zodra we stderr doorlieten. Dit dempt de samenvatting maar laat fouten staan.
-  if ! "$ROOT/node_modules/.bin/esbuild" "$src" "${ESBUILD_ARGS[@]}" --outfile="$out" >/dev/null; then
+  if grep -Fxq -- "${src##*/}" "$DIR/ifc-comparison-checks.txt"; then ifc_comparison=true; fi
+  if ! "$ROOT/node_modules/.bin/esbuild" "$src" "${ESBUILD_ARGS[@]}" "--define:__OPS_IFC_MERGE_COMPARISON__=$ifc_comparison" --outfile="$out" >/dev/null; then
     echo "XX  bundelen mislukt: $(basename "$src") — zie de esbuild-fout hierboven"
     STATUS=1
     return 1
@@ -554,10 +564,62 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
+  # Knownbug 2244: het werk van opslaan met gebouwmodel groeit lineair (geteld, geen tijd). Ruim een minuut: één keer,
+  # buiten de matrix, met dezelfde vaste tijdzone als de andere checks van #804 hierboven.
+  IFCFOREIGNWERK="$DIR/.ifc-foreign-werk.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-werk.ts" "$IFCFOREIGNWERK"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNWERK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  IFCFOREIGNHISTORIEMATRIX="$DIR/.ifc-foreign-historie-matrix.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-historie-matrix.ts" "$IFCFOREIGNHISTORIEMATRIX"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNHISTORIEMATRIX" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # Knownbug 2212: een eigen bestand met een BOM tegen de opname van main (scripts/proef/maak-main-bom-eigen-bestand.mjs,
+  # met TZ=Europe/Amsterdam). De opname bevat volledige hashes van de geschreven bytes: daarom een vaste tijdzone.
+  IFCBOMEIGEN="$DIR/.ifc-bom-eigen-bestand.mjs"
+  if bundle_check "$DIR/check-ifc-bom-eigen-bestand.ts" "$IFCBOMEIGEN"; then
+    TZ=Europe/Amsterdam node "$IFCBOMEIGEN" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
   # 1107: één groot model, niet vijf keer in de tijdzonematrix (tijd/geheugen meten).
   IFCFOREIGNGROOT="$DIR/.ifc-foreign-groot.mjs"
   if bundle_check "$DIR/check-ifc-foreign-groot.ts" "$IFCFOREIGNGROOT"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNGROOT" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  RESOURCEVOLGORDEBREED="$DIR/.resource-volgorde-breed.mjs"
+  if bundle_check "$DIR/check-resource-volgorde-breed.ts" "$RESOURCEVOLGORDEBREED"; then
+    TZ=Europe/Amsterdam node "$RESOURCEVOLGORDEBREED" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #804 F3-1: opslaan en openen als IFCX tegen IFC op dezelfde 10.000 taken, in CPU-tijd en in één proces (besluit van
+  # de technisch eigenaar, 24 november 2026). Een prestatiepoort: één keer, buiten de matrix, alleen in de pool.
+  IFCXMETING="$DIR/.ifcx-meting.mjs"
+  if bundle_check "$DIR/check-ifcx-meting.ts" "$IFCXMETING"; then
+    TZ=Europe/Amsterdam OPS_RELAX_PERF=0 node "$IFCXMETING" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #804, knownbug 1936: de telling op het verschil tegen de volledige telling, op ruim 3000 gemuteerde uitvoeren. Rekent
+  # niet met datums: één keer, buiten de matrix, met dezelfde vaste tijdzone als de andere checks van #804 hierboven.
+  IFCFOREIGNTELLINGVERSCHIL="$DIR/.ifc-foreign-telling-verschil.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-telling-verschil.ts" "$IFCFOREIGNTELLINGVERSCHIL"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNTELLINGVERSCHIL" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #804 fase 2, PR 11: reeksen van stappen op één crashherstel-tracker (eigenschapsproef). Rekent niet met datums:
+  # één keer, buiten de matrix, met dezelfde vaste tijdzone als de andere checks van #804 hierboven.
+  RECOVERYREEKSEN="$DIR/.recovery-identiteit-reeksen.mjs"
+  if bundle_check "$DIR/check-recovery-identiteit-reeksen.ts" "$RECOVERYREEKSEN"; then
+    TZ=Europe/Amsterdam node "$RECOVERYREEKSEN" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 
@@ -787,6 +849,23 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   SITESTARTORDERCHECK="$DIR/.site-start-order.mjs"
   if bundle_check "$DIR/check-site-start-order.ts" "$SITESTARTORDERCHECK"; then
     node "$SITESTARTORDERCHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #804, knownbug 1936: de productgrens van 150 MiB voor het openen van een model door de echte routes (openen per
+  # route, de echte herstelvraag, een onderbroken opslag). Bouwt zelf een esbuild-bundel en hangt niet van de tijdzone
+  # af: één keer, buiten de tijdzonematrix.
+  IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-grens.ts" "$IFCFOREIGNGRENSCHECK"; then
+    node "$IFCFOREIGNGRENSCHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #1560: het resource-bewijs vergelijkt de resources zelf, niet alleen via de writer. Bouwt zelf een esbuild-bundel met
+  # een fout in de gedeelde resource-emitter en hangt niet van de tijdzone af: één keer, buiten de tijdzonematrix.
+  IFCFOREIGNRESOURCESEMITTERCHECK="$DIR/.ifc-foreign-resources-emitter.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-resources-emitter.ts" "$IFCFOREIGNRESOURCESEMITTERCHECK"; then
+    node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 

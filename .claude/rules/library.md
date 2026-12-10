@@ -35,3 +35,18 @@ op een kloon van zijn taken, alleen voor deze weergave, zonder de payload aan te
 (zie `.claude/rules/state.md`). De weergave ziet uitsluitend documenten die in déze app-instantie open staan;
 geen sync tussen machines of vensters (zie `docs/library.md` en de in-app gids
 `public/docs/{nl,en}/howto-bezettingsoverzicht-gebruiken.md`).
+
+**Besluiten in `librarySlice.ts`** staan in `docs/adr/`: de bibliotheek opslaan en beheren (0170), een projectitem
+naar de bibliotheek promoveren (0171), verversen uit de bibliotheek wist de redo per gekoppeld document (0172),
+bibliotheekacties op het project die niets veranderen (0173), de demobibliotheek met inhoudsversie (0174) en een
+verdeling toepassen en terugdraaien (0175).
+
+**Besluiten in `services/library/libraryOps.ts`** staan in `docs/adr/`: een companyId uit een poolbestand (0340), de
+vorm van een pool bij laden en importeren (0341), een poolitem naar het project kopiëren (0342) en namen genormaliseerd
+herkennen maar veldwaarden letterlijk vergelijken (0343).
+
+**Besluiten in `ResourceOccupancyView.tsx`**: het actieve document niet efemeer doorrekenen, de documentkleuren en
+het eigen histogram (`docs/adr/0690-bezettingsoverzicht-actief-document-en-histogram.md`).
+
+Keuzes in de toetsen van `check-showcase-occupancy.ts` (de exacte rode set, de grens op de verschuiving, de
+toets van Onderbrekingen toestaan): `docs/adr/1260-bibliotheek-en-releasetests-keuzes-die-verrassen.md`.

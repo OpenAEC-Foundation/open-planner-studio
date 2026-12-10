@@ -38,8 +38,9 @@ publiceren.
   Iedere `kind: 'manifest'`-record en iedere canonieke manifestsleutel is kandidaat voor dezelfde
   controle bij lezen, schrijven, wissen, uitstellen en blobbeheer. Een afwijkende sleutel of een
   gezonde eerste kandidaat geeft geen uitzondering. Een andere ondersteunde generatie verloopt
-  als haar manifest ouder is dan 7 dagen of ontbreekt. Onbekende kandidaten en hun sessies blijven
-  behouden; zolang er één is, worden geen vreemde records of gedeelde archiefblobs opgeruimd.
+  als haar manifest ouder is dan 7 dagen of ontbreekt. Een door dit tabblad uitgestelde generatie
+  blijft tijdens de schrijfrondes beschikbaar. Onbekende kandidaten en hun sessies blijven behouden;
+  zolang er één is, worden geen vreemde records of gedeelde archiefblobs opgeruimd.
   De eigen ondersteunde herstelset kan wel worden bijgewerkt.
 - De SHA-256 van het bronarchief wordt bij openen en bij herstel vooraf native berekend
   (`precomputeSha256`, `crypto.subtle`; pure JS alleen als terugval). Zelfde algoritme, dus dezelfde
@@ -52,6 +53,7 @@ publiceren.
   blijven eveneens leesbaar; schema 2 wordt in een koud proces via
   `readIFCWithXerReconstruction` uit uitsluitend de opgeslagen bronbytes herbouwd.
 - De leespoort ondersteunt manifestversies 1–5 en de historische versieloze webvorm met `docIds`.
+  Met de experimentele instelling `ifcx` aan leest ze ook versie 6 voor planningen bij een IFCX-model.
   Documentidentiteiten moeten binnen elk manifest uniek zijn, ook in `docIds`; een duplicaat kan
   anders twee snapshots tot één geopend document reduceren. Onbekende/ongeldige manifesten blokkeren
   lezen en latere mutaties van die herstelset, met één blijvende sessiemelding. De bestaande
@@ -59,8 +61,8 @@ publiceren.
   onparseerbaar manifest blijft tegen schrijven en opruimen beschermd.
 - Crashherstel zet "datums zoals opgeslagen" terug uit die metadata — niet uit een heuristiek over
   de opgeslagen datums, en voor ALLE herstelde documenten, ook de slapende. Een slapend document
-  wordt bewust niet doorgerekend en krijgt daarom de modus zonder verschiltellertje (zie
-  `applyRestoredRecordedMode`).
+  in de modus gaat door dezelfde code als het actieve: eerst berekenen, dan de vastlegging
+  (`restoredPayload` in `documentSlice.ts`, ADR 0831).
 - De OZB-corpusfixture opent en herstelt twaalf niet-lege documenten. Eén edit herschrijft daarvan
   slechts één IFC-snapshot. De rehab-fixture herstelt haar bronbytes checksum-exact.
 
@@ -91,6 +93,78 @@ archief-terugval — `check-ifc-xer-archive-container.ts` (per foutcode één ca
 `check-xer-archive-readmodel.ts`, `check-xer-archive-compact.ts` en
 `check-xer-archive-fallback.ts` (echt beschadigde fixture `fixtures/xer-archief-herschreven.ifc`
 door productie-ingang, store, melding, documentwissel, opslaan en crashherstel).
+
+## IFC-bronherstel achter de featureflag (#804, PR 9a/9b)
+
+Manifestversie 5 blijft staan. Alleen met `ifcForeignContent` en een actuele bron met een vreemd deel
+krijgt een document het optionele veld `ifcSource: { sha256, byteLength, foreign: true, handle? }`.
+De hash en grootte volgen rechtstreeks de documentmomentopname, ook na Opslaan als. Het pad/site-id
+staat alleen in het bestaande `foreignSource`; de browserhandle blijft buiten de Worker en snapshot.
+Deze verwijzing is geen bronkopie. Geen pending-velden: de vorige lokale bron blijft in 1c onaangeroerd.
+Zonder vreemd deel of met de flag uit blijft de manifestvorm bytegelijk aan de basis.
+
+Het manifest geeft een vreemd document geen `filePath`, `siteFileId` of `siteFileVersion` als
+opslagdoel. Oudere v5-lezers negeren de nieuwe verwijzing en herstellen de planning met `sourceMissing`
+en zonder opslagdoel. De nieuwe lezer leest desktopbron of browserhandle, controleert grootte én
+sha256 en gebruikt vervolgens dezelfde bytes-openroute als Bestand → Openen. Daarna vormt de
+snapshot de bewerkte planning; `source.opened` blijft de stand van de teruggelezen bron. Alleen na
+dat bewijs mag het doel in het herstelde document terugkomen. Een ontbrekende of gewijzigde
+bron blijft geblokkeerd. Bronbytes komen nooit in deze metadata, snapshot, Worker-invoer of de bestaande herstel-database.
+
+Voor een sitebestand en een browserbestand zonder blijvende bestandstoegang bewaart PR 9b de oorspronkelijke
+`ifcSource.bytes` als Uint8Array, zonder tekst/base64, in **een eigen database**
+`ops-ifc-sources.<recoveryBase>` (v1). De naam gebruikt dezelfde build/worktree-slug als de herstelnamen.
+Alleen met de flag aan en als zo'n kopie nodig is ontstaat zij. `sources` bevat één record per sha256;
+`references` bevat kleine verwijzingen per sessie/document/sha256, met site-id en basisversie.
+De bronbytes staan dus niet in `ops-recovery` en niet in zijn `xer-archives`: een oudere release kent de
+extra database niet en kan `ops-recovery` gewoon op versie 3 openen. De manifestvorm blijft precies die van 9a.
+
+Bytes en kopieverwijzing committen samen, **vóór** het manifest dat de sha256 noemt. De transaction-completion
+is het bewijs dat de kopie staat. Na site-opslag volgt de nieuwe `prepared.source`; na download blijft de
+openingsbron staan. Pas na een geslaagde manifestcommit wordt opgeruimd. Een crash tussen kopie en manifest
+laat de oude kopie staan; tussen manifest en opruimen staat de nieuwe kopie er al. Herstel controleert
+lengte en sha256 op dezelfde ingang als pad/handle en legt daarna de snapshotplanning op de bron.
+De sitebasis komt alleen uit de bijpassende kopieverwijzing, en alleen na geslaagde broncontrole in het
+document terug; de drie doelvelden in het manifest blijven leeg. De host houdt zijn bestaande conflictcontrole.
+
+Opruimen leest alle manifestkandidaten via de bestaande index plus canonieke sleutels, nooit alle bronbytes.
+Alleen verwijzingen van de eigen/vastgehouden sessies mogen weg als geen manifest ze meer noemt. Verwijzingen
+van een andere sessie beschermen ook haar kopie die nog op een manifestcommit wacht; zo kan een ander tabblad
+die niet tussendoor wissen. Een blob gaat pas weg zonder manifest én zonder overblijvende kopieverwijzing.
+Een onbekend/ongeldig manifest verhindert opruimen. Dit geldt bij document sluiten, herstelset wissen en
+schone afsluiting waar de herstelset gewist wordt; de browser heeft geen betrouwbaar schoon afsluitmoment
+en houdt bij tabsluiten daarom zijn herstelset. Lezen/wissen maakt geen lege kopiedatabase aan.
+
+De kopie is **best effort**. Een kopiefout (bijvoorbeeld quota, blokkade of sandbox) stopt de planning niet:
+het nieuwe manifest laat dan de bronverwijzing weg, en herstel meldt ontbrekende bron en blokkeert IFC-opslag.
+Na één fout geen nieuwe kopieerpogingen in dezelfde sessie voor dat document; hoogstens één melding, na een
+geslaagde planningcommit. Als de bestaande herstelopslag zelf weigert, geldt haar bestaande sessiepoort en
+melding/stille iframegrens. Opruimfouten laten de geslaagde herstelcommit staan en bewaren liever een wees.
+Er wordt geen kopie voor desktop of een browserhandle gemaakt. Faalt handlelezen, dan probeert herstel een
+al bestaande kopie. Werkelijke browserrechten na een procesherstart en schaalmetingen met honderden MB
+zijn hiermee niet bewezen; de laatste horen bij PR 6.
+
+De nieuwe route staat in `check-recovery-ifc-source.ts`: volledige heropening na herstel,
+resource-identiteit na een eerdere opslag, bronfouten, handle, veilige manifestdoelen en de grens
+zonder modelbytes. De bestaande versie-/documentcontrole accepteert het optionele veld.
+
+## Een IFCX-planning bij een model
+
+De STEP-snapshot bewaart de planning en de interne taak-id in `OPS_TaskIdentity`. Alleen een herstelset
+met IFCX-modelverwijzingen gebruikt manifestversie 6. Bij elk betrokken document bevat `ifcx.references`
+het hele veld `ifcxReferences` als JSON. Een Map wordt daarin als `{"$map":[[sleutel,waarde],…]}`
+vastgelegd. Zo blijft elk exact doelpad gekoppeld aan de taak-id in de snapshot. Het model, de
+bouwdeelindex en bestandshandvatten blijven buiten de snapshot, zijn worker en het manifest.
+
+Het model en het schrijfdoel hebben elk hun eigen identiteit. Vóór de eerste desktopopslag onthoudt
+het manifest het modelpad en heeft het document nog geen schrijfdoel. Bij een bestaande desktopplanning
+controleert de app het buurmodel. In de browser verwijst het manifest voor een bestaand schrijfdoel
+naar de id in Recent. De modelcontrole gebruikt dezelfde naam- en hashvergelijking als bij openen.
+Bij ontbrekende toegang blijven de verwijzingen in de planning staan en zijn de koppelingen ongecontroleerd.
+
+Zonder deze modelverwijzingen schrijft de app de gebruikelijke versie 5. Een oudere app of een app met
+`ifcx` uit weigert versie 6 via de bestaande versiecontrole bij lezen, schrijven en wissen.
+De IndexedDB-versie blijft 3.
 
 ## Webdatabase v3: upgrade en beperkingen
 

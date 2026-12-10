@@ -24,6 +24,8 @@
     "undo": "Poništi",
     "redo": "Ponovi",
     "delete": "Izbriši",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: uklanja odabrane zadatke i povezuje svaki prethodnik s svakim nasljednikom (završetak-početak, bez vremena odgode)",
     "undoTitle": "Poništi (Ctrl+Z)",
     "redoTitle": "Ponovi (Ctrl+Y)",
     "deleteTitle": "Izbriši odabir (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "Nova kontrolna točka",
     "relationTitle": "Dodaj ovisnost",
     "schedule": "Raspored",
+    "scheduleMode": "Način rasporeda",
+    "manualSchedule": "Ručno",
+    "autoSchedule": "Automatski",
+    "manualScheduleTitle": "Odabrani zadaci ručno se raspoređuju: zadržat će trenutačni početak i završetak.",
+    "autoScheduleTitle": "Odabrani zadaci ponovno se raspoređuju automatski: ovisnosti, ograničenja i kalendar određuju njihove datume.",
     "calculate": "Izračunaj",
     "calculateTitle": "Izračunaj CPM (F5)",
     "zoom": "Zumiranje",
@@ -198,9 +205,14 @@
     "splitTaskOnHint": "Uključite način podijeljenog zadatka; zatim kliknite na traku gdje počinje prekid",
     "splitTaskOffHint": "Isključite način podijeljenog zadatka",
     "ganttOnlyHint": "Dostupno samo kada je Gantt prikaz vidljiv",
+    "taskListOnlyHint": "Dostupno samo kad je tablica zadataka vidljiva",
     "relationLinkSelected": "Poveži odabrane zadatke",
-    "relationLinkSelectedHint": "Prvi odabir postaje prethodnik; drugi odabir postaje nasljednik (FS, vrijeme odgode 0)",
-    "relationSelectExactlyTwo": "Odaberite točno dva zadatka",
+    "relationLinkSelectedHint": "Povezuje zadatke u redoslijedu popisa: svaki zadatak postaje prethodnik sljedećeg (FS, vrijeme odgode 0)",
+    "relationSelectAtLeastTwo": "Odaberite najmanje dva zadatka",
+    "relationSelectionHidden": "Nisu vidljivi svi odabrani zadaci (filtar ili sažeta faza)",
+    "relationChainOrderUnclear": "Redoslijed odabranih zadataka nije fiksan: zadatak se nalazi i ispred i iza drugog zadatka (grupiranje) ili dvije kontrolne točke dijele sažeti niz",
+    "relationAssignPredecessorsHint": "Odaberite prethodnike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
+    "relationAssignSuccessorsHint": "Odaberite nasljednike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
     "relationAddExternal": "Dodaj međuzavisnost projekata…",
     "relationAddExternalHint": "Dodajte prethodnika ili nasljednika iz drugog projekta odabranom zadatku",
     "relationSelectOne": "Odaberite točno jedan zadatak",
@@ -212,6 +224,7 @@
     "columnsHintGoToTable": "Odaberite stupce prikaza Tablica — vidljivi su na kartici Tablica",
     "toggleResourceAccent": "Naglasak resursa",
     "toggleFloatBand": "Traka vremenske rezerve",
+    "toggleBarDates": "Datumi uz trake",
     "screenColors": "Boje traka",
     "screenColors_critical": "Kritični put",
     "screenColors_auto": "Po zadatku — automatski",
@@ -282,7 +295,8 @@
       "label": "IFC shema pri spremanju",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (zadano)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Datoteka sadrži podatke drugog programa, pa se shema iz njezina izvornog zaglavlja zadržava."
     }
   },
   "newProject": {
@@ -290,7 +304,23 @@
     "template": "Predložak faza",
     "tmplEmpty": "Prazno",
     "tmplWoningbouw": "Stambena gradnja",
-    "tmplUtiliteit": "Poslovna gradnja / obnova"
+    "tmplUtiliteit": "Poslovna gradnja / obnova",
+    "phase": {
+      "siteGroundwork": "Gradilište i zemljani radovi",
+      "foundation": "Temelji",
+      "shell": "Grubi radovi / kostur",
+      "roof": "Krov",
+      "facadeFitOut": "Fasada i završni radovi",
+      "services": "Instalacije (MEP)",
+      "finishes": "Završna obrada",
+      "handover": "Primopredaja",
+      "demolitionStripOut": "Rušenje i uklanjanje",
+      "groundworkFoundation": "Zemljani radovi i temelji",
+      "mainStructure": "Glavna nosiva konstrukcija",
+      "facadeRoof": "Fasada i krov",
+      "fitOut": "Dovršni radovi",
+      "commissioning": "Podešavanje i ispitivanje"
+    }
   },
   "status": {
     "tasks": "Zadaci:",
@@ -303,6 +333,8 @@
     "scale": "Mjerilo:",
     "zoom": "Zumiranje: {{level}}px/dan",
     "unsaved": "Nije spremljeno",
+    "saving": "Spremanje…",
+    "saved": "Spremljeno {{time}}",
     "scheduleStale": "Zastarjelo — ponovno izračunajte (F5)"
   },
   "backstage": {
@@ -317,12 +349,14 @@
     "recentTitle": "Nedavni projekti",
     "recentSubtitle": "Kliknite za otvaranje.",
     "recentEmpty": "Još nema nedavno otvorenih projekata.",
+    "recentLoading": "Učitavanje nedavnih datoteka…",
     "recentUnavailable": "Ovaj preglednik ne može ponovno otvoriti lokalne datoteke iz „Nedavno“. Za ponovni odabir projektne datoteke upotrijebite „Otvori“.",
     "recentOnSite": "Na lokaciji",
     "examples": "Primjeri",
     "examplesTitle": "Primjeri projekata",
     "examplesSubtitle": "Isporučeni rasporedi gradnje. Kliknite za otvaranje u novoj kartici.",
     "examplesLoading": "Učitavanje primjera…",
+    "loading": "Učitavanje…",
     "examplesEmpty": "Nema dostupnih primjera.",
     "examplesError": "Primjeri se nisu mogli učitati.",
     "examplesShowcaseHeading": "Potpuni prikazni rasporedi",
@@ -393,7 +427,7 @@
       "plannedReadOnly": "planirano, ne mijenjajte",
       "summaryRow": "— zadatak sažetka: ne unosite"
     },
-    "csvLabel": "CSV (odvojeno točka-zarezom)",
+    "csvLabel": "CSV",
     "csvDesc": "Univerzalni izvoz tablice. Svi zadaci s datumima i trajanjem.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Otvara se u programu Microsoft Project. Potpuna WBS-struktura.",
@@ -405,7 +439,7 @@
     "profileHint": "Vaš projekt trenutno koristi profil {{name}}. Preporučujemo profil {{target}} za najbolju kompatibilnost s ovim formatom datoteke.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, u IFC shemi projekta (zadano IFC 4.3 ADD2). 4D povezivanje s BIM modelima.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Proširenja",
@@ -469,5 +503,12 @@
     "cut": "Izreži",
     "fullscreen": "Cijeli zaslon",
     "bringAllToFront": "Sve u prvi plan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Vrsta datoteke",
+      "fileTypeHint": "Drugu vrstu datoteke odaberite u desktop-aplikaciji putem Datoteka → Spremi kao.",
+      "schemaForIfcx": "IFCX nema IFC shemu. Ova shema vrijedi kad raspored kasnije spremite kao IFC."
+    }
   }
 }

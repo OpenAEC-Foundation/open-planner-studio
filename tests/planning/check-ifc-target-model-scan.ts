@@ -35,15 +35,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  TargetModelScanner, scanTargetBlob, scanTargetBytes, scanTargetSource, type TargetModelScan, type TargetScanStep,
-} from '@/services/ifc/foreign/targetModelScan';
+import { TargetModelScanner, type TargetModelScan, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { readerModelVerdict, scanTargetBlob, scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelVerdict';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
+import { seekToExactPosition } from '@/services/fileAccess/tauriBackend';
 import { StepDataSectionFinder, indexOfStepDataSection } from '@/services/ifc/stepDataSection';
 import { stepFileGrammar } from '@/services/ifc/stepFileGrammar';
 import { IFC_BUILDING_MODEL_TYPES } from '@/services/ifc/ifcBuildingModelTypes';
+import { oudeKop } from './ifcOudeKop';
 import { brokenHeader, brokenHeaderDataFiles, commentFile, DATA_KOP_VORMEN, metDataKop, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 let checks = 0;
@@ -54,7 +56,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 };
 const enc = new TextEncoder();
 /** De lezer in stukken van `size` bytes, met terugspoelen: na `{ seek }` gaat het volgende stuk vanaf die positie. */
-const inChunks = (bytes: Uint8Array, size: number, stats?: { seeks: number; pushed: number }): TargetModelScan => {
+const inChunks = async (bytes: Uint8Array, size: number, stats?: { seeks: number; pushed: number }): Promise<TargetModelScan> => {
   const scanner = new TargetModelScanner();
   let at = 0;
   for (let guard = 0; guard < 1e8; guard++) {
@@ -68,7 +70,11 @@ const inChunks = (bytes: Uint8Array, size: number, stats?: { seeks: number; push
       step = scanner.end();
     }
     if (step === null) continue;
-    if ('result' in step) return step.result;
+    if ('result' in step) {
+      if (step.result !== 'irregular') return step.result;
+      if (stats) { stats.seeks++; stats.pushed += bytes.length; }
+      return await readerModelVerdict(bytes);
+    }
     if (stats) stats.seeks++;
     at = step.seek;
   }
@@ -87,10 +93,12 @@ const readOutcome = (bytes: Uint8Array): string => {
 };
 /** Past het hele bestand (de tekst die `readIFC` krijgt) in de grammatica van `stepFileGrammar.ts`? */
 const fileValid = (bytes: Uint8Array) => stepFileGrammar(decode(bytes)).state === 'valid';
-/** Schreef OPS dit bestand (de vaste kop, en originating_system 'Open Planner Studio' aan het einde van de regel met
- *  FILE_NAME)? Met de hand, als reguliere expressie op de tekst: een tweede beschrijving van de regel in de scanner. */
-const ownFile = (bytes: Uint8Array) => /^ISO-10303-21;\r?\nHEADER;\r?\nFILE_DESCRIPTION\(\('ViewDefinition \[SchedulingView\]'\),'2;1'\);\r?\nFILE_NAME\([^\r\n]*,'Open Planner Studio 0\.1','Open Planner Studio',''\);\r?\n/
-  .test(decode(bytes));
+/** Onafhankelijke verwachting voor het gemeten sjabloon; de byte- en ankermutaties staan in de indelingscheck. */
+const ownFile = (bytes: Uint8Array): boolean => {
+  const m = /^ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION\(\('ViewDefinition \[SchedulingView\]'\),'2;1'\);\nFILE_NAME\('(.*)\.ifc','(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})',\('(.*)'\),\('(.*)'\),'Open Planner Studio 0\.1','Open Planner Studio',''\);\nFILE_SCHEMA\(\('IFC4X3'\)\);\nENDSEC;\nDATA;\n/.exec(decode(bytes));
+  return !!m && [m[1], m[3], m[4]].every(f => !f.includes("',") && !f.includes("')") && !f.includes("('")
+    && !Array.from(f).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127));
+};
 /**
  * De regel voor een STEP-bestand (besluit Trias, wrakko 10 november 2026; voor "not-ifc" staat de verwachting altijd met
  * de hand in de test):
@@ -109,26 +117,26 @@ const wantOf = (bytes: Uint8Array): TargetModelScan => {
   if (grammar.state === 'valid' && grammar.dataSections === 1) return readOutcome(bytes) === 'building-model' ? 'model' : 'no-model';
   if (!ownFile(bytes)) return 'unreadable';
   const outcome = readOutcome(bytes);
-  return outcome === 'building-model' ? 'model' : outcome === 'no-data-section' ? 'unreadable' : 'no-model';
+  return outcome === 'building-model' ? 'model' : outcome === 'ok' ? 'no-model' : 'unreadable';
 };
 /** De besloten afwijkingen: de scanner zegt dan "model", `readIFC` weigert niet met `building-model`. */
 type Deviation = 'commentaar vóór de kop';
 /** De pariteitstabel (10): elk bestand uit deze check. */
 const parity: Array<{ label: string; bytes: Uint8Array; deviation?: Deviation }> = [];
 /** Elke vorm van lezen geeft dezelfde uitkomst: alles in één keer, per byte, per 7 bytes. */
-const allWays = (label: string, bytes: Uint8Array, want: TargetModelScan, deviation?: Deviation) => {
+const allWays = async (label: string, bytes: Uint8Array, want: TargetModelScan, deviation?: Deviation) => {
   parity.push({ label, bytes, deviation });
-  eq(`${label} (één stuk)`, scanTargetBytes(bytes), want);
-  eq(`${label} (stukken van 1 byte)`, inChunks(bytes, 1), want);
-  eq(`${label} (stukken van 7 bytes)`, inChunks(bytes, 7), want);
+  eq(`${label} (één stuk)`, await scanTargetBytes(bytes), want);
+  eq(`${label} (stukken van 1 byte)`, await inChunks(bytes, 1), want);
+  eq(`${label} (stukken van 7 bytes)`, await inChunks(bytes, 7), want);
 };
 const SIZES = [1, 7, 64 << 10, 1 << 20, Number.POSITIVE_INFINITY];
 /** Zoals `allWays`, in de vijf stukgroottes van de reviews: 1 B, 7 B, 64 KiB, 1 MiB en alles. */
-const every = (label: string, bytes: Uint8Array, want: TargetModelScan, deviation?: Deviation) => {
+const every = async (label: string, bytes: Uint8Array, want: TargetModelScan, deviation?: Deviation) => {
   parity.push({ label, bytes, deviation });
   for (const size of SIZES) {
     eq(`${label} (stukken van ${size === Number.POSITIVE_INFINITY ? 'alles' : size})`,
-      size === Number.POSITIVE_INFINITY ? scanTargetBytes(bytes) : inChunks(bytes, size), want);
+      size === Number.POSITIVE_INFINITY ? await scanTargetBytes(bytes) : await inChunks(bytes, size), want);
   }
 };
 
@@ -142,7 +150,7 @@ for (const file of files) {
   const refused = readOutcome(bytes) === 'building-model';
   if (refused) models++;
   if (!fileValid(bytes)) corpusUnreadable.push(file);
-  allWays(`${file}: gelijk aan de weigering bij openen`, bytes, wantOf(bytes));
+  await allWays(`${file}: gelijk aan de weigering bij openen`, bytes, wantOf(bytes));
 }
 eq('het corpus heeft bestanden met en zonder model', [models >= 10, files.length - models >= 30], [true, true]);
 console.log(`..  ${files.length} bestanden: ${models} met model, ${files.length - models} zonder; gelijk aan de weigering bij openen`
@@ -173,39 +181,39 @@ const HEAD = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [x]'),'2
   + "FILE_NAME('a.ifc','2026-11-09T00:00:00',(''),(''),'','','');\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n";
 const TAIL = 'ENDSEC;\nEND-ISO-10303-21;\n';
 const ifc = (data: string, head = HEAD) => enc.encode(head + data + TAIL);
-allWays('alleen planning', ifc("#1=IFCPROJECT('0',$,'P',$,$,$,$,$,$);\n#2=IFCTASK('1',$,'Taak',$,$,$,$,$,$,.F.,$,$,$);\n"), 'no-model');
-allWays('typenaam in een string', ifc("#1=IFCTASK('1',$,'#9=IFCWALL(''x'');',$,$,$,$,$,$,.F.,$,$,$);\n"), 'no-model');
-allWays('typenaam in een string met aanhalingstekens', ifc("#1=IFCTASK('it''s #9=IFCWALL(',$,$);\n#2=IFCTASK('''',$);\n"), 'no-model');
-allWays('typenaam in commentaar', ifc("/* #9=IFCWALL('x'); */\n#1=IFCTASK('1',$); /* ** / * IFCSITE( */\n"), 'no-model');
-allWays('commentaar tussen id en type', ifc("#9=/* x */IFCWALL('x',$);\n"), 'model');
-allWays('kleine letters en spaties', ifc("#9 = ifcWall ('x',$);\n"), 'model');
-allWays('een type van IfcTypeProduct', ifc("#9=IFCWALLTYPE('x',$);\n"), 'model');
-allWays('een ruimtelijk element', ifc("#9=IFCSITE('x',$);\n"), 'model');
-allWays('een type dat erop lijkt', ifc("#9=IFCWALLSTANDARDCASEX('x',$);\n#10=IFCPROPERTYSINGLEVALUE('IFCWALL',$,IFCLABEL('IFCWALL'),$);\n"), 'no-model');
-allWays('model achteraan', ifc(`${"#1=IFCTASK('1',$);\n".repeat(2000)}#9=IFCBEAM('x',$);\n`), 'model');
-allWays('IFC2X3-schema', ifc("#9=IFCWALL('x',$);\n", HEAD.replace('IFC4X3_ADD2', 'IFC2X3')), 'model');
+await allWays('alleen planning', ifc("#1=IFCPROJECT('0',$,'P',$,$,$,$,$,$);\n#2=IFCTASK('1',$,'Taak',$,$,$,$,$,$,.F.,$,$,$);\n"), 'no-model');
+await allWays('typenaam in een string', ifc("#1=IFCTASK('1',$,'#9=IFCWALL(''x'');',$,$,$,$,$,$,.F.,$,$,$);\n"), 'no-model');
+await allWays('typenaam in een string met aanhalingstekens', ifc("#1=IFCTASK('it''s #9=IFCWALL(',$,$);\n#2=IFCTASK('''',$);\n"), 'no-model');
+await allWays('typenaam in commentaar', ifc("/* #9=IFCWALL('x'); */\n#1=IFCTASK('1',$); /* ** / * IFCSITE( */\n"), 'no-model');
+await allWays('commentaar tussen id en type', ifc("#9=/* x */IFCWALL('x',$);\n"), 'model');
+await allWays('kleine letters en spaties', ifc("#9 = ifcWall ('x',$);\n"), 'model');
+await allWays('een type van IfcTypeProduct', ifc("#9=IFCWALLTYPE('x',$);\n"), 'model');
+await allWays('een ruimtelijk element', ifc("#9=IFCSITE('x',$);\n"), 'model');
+await allWays('een type dat erop lijkt', ifc("#9=IFCWALLSTANDARDCASEX('x',$);\n#10=IFCPROPERTYSINGLEVALUE('IFCWALL',$,IFCLABEL('IFCWALL'),$);\n"), 'no-model');
+await allWays('model achteraan', ifc(`${"#1=IFCTASK('1',$);\n".repeat(2000)}#9=IFCBEAM('x',$);\n`), 'model');
+await allWays('IFC2X3-schema', ifc("#9=IFCWALL('x',$);\n", HEAD.replace('IFC4X3_ADD2', 'IFC2X3')), 'model');
 
 // ── 4. Alleen een IFC ─────────────────────────────────────────────────────────────────────────────────────────────
-allWays('UTF-8-BOM vooraan', new Uint8Array([0xef, 0xbb, 0xbf, ...ifc("#9=IFCWALL('x',$);\n")]), 'model');
-allWays('CSV', enc.encode('Naam;Start;Einde\n#9=IFCWALL(;x;y\n'), 'not-ifc');
-allWays('XML (MSPDI)', enc.encode('<?xml version="1.0"?><Project><Name>#9=IFCWALL(</Name></Project>'), 'not-ifc');
-allWays('JSON (IFCX nog niet)', enc.encode('{"header":{"ifcxVersion":"2.0"},"data":[{"path":"IFCWALL("}]}'), 'not-ifc');
-allWays('leeg bestand', new Uint8Array(), 'not-ifc');
+await allWays('UTF-8-BOM vooraan', new Uint8Array([0xef, 0xbb, 0xbf, ...ifc("#9=IFCWALL('x',$);\n")]), 'model');
+await allWays('CSV', enc.encode('Naam;Start;Einde\n#9=IFCWALL(;x;y\n'), 'not-ifc');
+await allWays('XML (MSPDI)', enc.encode('<?xml version="1.0"?><Project><Name>#9=IFCWALL(</Name></Project>'), 'not-ifc');
+await allWays('JSON (IFCX nog niet)', enc.encode('{"header":{"ifcxVersion":"2.0"},"data":[{"path":"IFCWALL("}]}'), 'not-ifc');
+await allWays('leeg bestand', new Uint8Array(), 'not-ifc');
 // Fixronde 3: het schema telt niet meer. Een STEP-bestand met een modeltype is een model; zonder modeltype mag het.
-allWays('een andere STEP-toepassing met een modeltype', ifc("#9=IFCWALL('x',$);\n", HEAD.replace("'IFC4X3_ADD2'", "'AUTOMOTIVE_DESIGN'")), 'model');
-allWays('een andere STEP-toepassing zonder modeltype', ifc("#9=CARTESIAN_POINT('',(0.,0.,0.));\n", HEAD.replace("'IFC4X3_ADD2'", "'AUTOMOTIVE_DESIGN'")), 'no-model');
+await allWays('een andere STEP-toepassing met een modeltype', ifc("#9=IFCWALL('x',$);\n", HEAD.replace("'IFC4X3_ADD2'", "'AUTOMOTIVE_DESIGN'")), 'model');
+await allWays('een andere STEP-toepassing zonder modeltype', ifc("#9=CARTESIAN_POINT('',(0.,0.,0.));\n", HEAD.replace("'IFC4X3_ADD2'", "'AUTOMOTIVE_DESIGN'")), 'no-model');
 // #870, ronde 8: zonder FILE_SCHEMA past de kop niet in de norm (§8.1): de grammatica breekt vóór de wand.
-allWays('STEP zonder FILE_SCHEMA, met een modeltype', ifc("#9=IFCWALL('x',$);\n", HEAD.replace("FILE_SCHEMA(('IFC4X3_ADD2'));\n", '')), 'unreadable');
+await allWays('STEP zonder FILE_SCHEMA, met een modeltype', ifc("#9=IFCWALL('x',$);\n", HEAD.replace("FILE_SCHEMA(('IFC4X3_ADD2'));\n", '')), 'unreadable');
 // Besluit Trias (review van #870, ronde 6): een STEP-bestand waarin de app geen DATA-sectie vindt, weigert als doel.
-allWays('een IFC zonder DATA', enc.encode(HEAD.replace('DATA;\n', '') + 'END-ISO-10303-21;\n'), 'unreadable');
-allWays('een IFC zonder DATA, alleen de kop', enc.encode(HEAD.replace('DATA;\n', '')), 'unreadable');
-allWays('witruimte en commentaar vóór de kop', enc.encode(`\n  /* ISO-10303-21; niet */\r\n${HEAD}#9=IFCWALL('x',$);\n${TAIL}`), 'model',
+await allWays('een IFC zonder DATA', enc.encode(HEAD.replace('DATA;\n', '') + 'END-ISO-10303-21;\n'), 'unreadable');
+await allWays('een IFC zonder DATA, alleen de kop', enc.encode(HEAD.replace('DATA;\n', '')), 'unreadable');
+await allWays('witruimte en commentaar vóór de kop', enc.encode(`\n  /* ISO-10303-21; niet */\r\n${HEAD}#9=IFCWALL('x',$);\n${TAIL}`), 'model',
   'commentaar vóór de kop');
-allWays('een ander eerste statement', enc.encode(`HEADER;\n${HEAD}#9=IFCWALL('x',$);\n${TAIL}`), 'not-ifc');
-allWays('kop zonder punt-komma', enc.encode('ISO-10303-21'), 'not-ifc');
+await allWays('een ander eerste statement', enc.encode(`HEADER;\n${HEAD}#9=IFCWALL('x',$);\n${TAIL}`), 'not-ifc');
+await allWays('kop zonder punt-komma', enc.encode('ISO-10303-21'), 'not-ifc');
 // Fixronde 4: een model gevonden voordat de kop beslist is (een heel kort bestand); de kop beslist aan het einde.
-allWays('kort, model vóór de beslissing over de kop, geen IFC', enc.encode('X DATA;#9=IFCWALL(1);'), 'not-ifc');
-allWays('kort, model vóór de beslissing over de kop, twee BOMs', new Uint8Array([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf,
+await allWays('kort, model vóór de beslissing over de kop, geen IFC', enc.encode('X DATA;#9=IFCWALL(1);'), 'not-ifc');
+await allWays('kort, model vóór de beslissing over de kop, twee BOMs', new Uint8Array([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf,
   ...enc.encode('ISO-10303-21;DATA;#9=IFCWALL(1);END-ISO-10303-21;')]), 'unreadable');
 
 // ── 6. Fixronde 3: geen uitkomst zonder het hele bestand ───────────────────────────────────────────────────────────
@@ -213,11 +221,12 @@ const MODEL = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/model-ifc4.ifc
 const OWN = readFileSync(join(ROOT, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
 /** De kop van een eigen bestand, tot en met `DATA;`: een gebroken datasectie volgt dan de regel van main (de lus van
  *  `parseSTEP`, met terugspoelen). */
-const OWN_HEAD = OWN.slice(0, OWN.indexOf('\nDATA;\n') + '\nDATA;\n'.length);
+const OWN_HEAD = oudeKop('Eigen planning');
+const OLD_OWN = OWN_HEAD + OWN.slice(OWN.indexOf('\nDATA;\n') + '\nDATA;\n'.length);
 const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
 {
   const model = MODEL;
-  const own = OWN;
+  const own = OLD_OWN;
   const longComment = `/*${'x'.repeat((2 << 20) + 1)}*/`;
   const afterHeader = (t: string, insert: string) => t.replace('HEADER;', `HEADER;${insert}`);
   const afterData = (t: string, insert: string) => t.replace('DATA;', `DATA;${insert}`);
@@ -226,44 +235,44 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   let solRefused = false;
   try { readIFC(sol); } catch (e) { solRefused = e instanceof IfcParseError && e.reason === 'building-model'; }
   eq('Sol: readIFC weigert dat bestand als model', solRefused, true);
-  every('Sol: lange kop met model', enc.encode(sol), 'model');
-  every('lang commentaar in DATA, met model', enc.encode(afterData(model, longComment)), 'model');
-  every('lange kop zonder model (alles gelezen)', enc.encode(afterHeader(own, longComment)), 'no-model');
-  every('lang commentaar in DATA, zonder model', enc.encode(afterData(own, longComment)), 'no-model');
-  every('lange string in de kop, met model', enc.encode(model.replace("FILE_NAME('", `FILE_NAME('${'y'.repeat(2 << 20)}`)), 'model');
-  every('een lang id', ifc(`#${'0'.repeat(300)}9=IFCWALL('x',$);\n`), 'model');
+  await every('Sol: lange kop met model', enc.encode(sol), 'model');
+  await every('lang commentaar in DATA, met model', enc.encode(afterData(model, longComment)), 'model');
+  await every('lange kop zonder model (alles gelezen)', enc.encode(afterHeader(own, longComment)), 'no-model');
+  await every('lang commentaar in DATA, zonder model', enc.encode(afterData(own, longComment)), 'no-model');
+  await every('lange string in de kop, met model', enc.encode(model.replace("FILE_NAME('", `FILE_NAME('${'y'.repeat(2 << 20)}`)), 'model');
+  await every('een lang id', ifc(`#${'0'.repeat(300)}9=IFCWALL('x',$);\n`), 'model');
   // Complexe instanties (Terra): het deeltype telt, ook tussen andere deelrecords en met haakjes in strings.
   // #870, ronde 8: de grammatica ziet het deeltype, dus `readIFC` weigert zo'n bestand nu ook (geen afwijking meer).
-  every('complexe instantie met een producttype', ifc("#1=(IFCBUILDINGELEMENT()IFCELEMENT($)IFCPRODUCT($,$)IFCWALL(.STANDARD.));\n"), 'model');
-  every('complexe instantie, producttype eerst', ifc("#1=( IFCWALL ($) IFCPRODUCT ('(',$) );\n"), 'model');
+  await every('complexe instantie met een producttype', ifc("#1=(IFCBUILDINGELEMENT()IFCELEMENT($)IFCPRODUCT($,$)IFCWALL(.STANDARD.));\n"), 'model');
+  await every('complexe instantie, producttype eerst', ifc("#1=( IFCWALL ($) IFCPRODUCT ('(',$) );\n"), 'model');
   eq('complexe instantie met een producttype: readIFC weigert als model',
     readOutcome(ifc("#1=( IFCWALL ($) IFCPRODUCT ('(',$) );\n")), 'building-model');
-  every('complexe instantie zonder producttype', ifc("#89=(IFCNAMEDUNIT(*,.LENGTHUNIT.)IFCSIUNIT($,.MILLI.,.METRE.));\n#90=(IFCLABELX('IFCWALL(')IFCX(IFCWALL(1)));\n"), 'no-model');
+  await every('complexe instantie zonder producttype', ifc("#89=(IFCNAMEDUNIT(*,.LENGTHUNIT.)IFCSIUNIT($,.MILLI.,.METRE.));\n#90=(IFCLABELX('IFCWALL(')IFCX(IFCWALL(1)));\n"), 'no-model');
   // Een ongebalanceerde apostrof in de kop (oude eigen bestanden; `readIFC` vindt `DATA;` dan op de regel, en de lezer
   // leest daar opnieuw, streng).
   const unbalanced = model.replace("FILE_NAME('model-ifc4.ifc'", "FILE_NAME('Jan's model.ifc'");
   let unbalancedRefused = false;
   try { readIFC(unbalanced); } catch (e) { unbalancedRefused = e instanceof IfcParseError && e.reason === 'building-model'; }
   eq('ongebalanceerde apostrof: readIFC weigert als model', unbalancedRefused, true);
-  every('ongebalanceerde apostrof in de kop, met model', enc.encode(unbalanced), 'unreadable');
+  await every('ongebalanceerde apostrof in de kop, met model', enc.encode(unbalanced), 'unreadable');
   const unbalancedOwn = enc.encode(own.replace("FILE_NAME('", "FILE_NAME('Jan's "));
   eq('ongebalanceerde apostrof, zonder model: readIFC opent het (zoals main)', readOutcome(unbalancedOwn), 'ok');
   // Een eigen bestand (OPS v2026.2.0 tot en met v2026.7.12 schreef de naam rauw, commit 771db15cb): de regel van main,
   // zodat de planner kan blijven opslaan (besluit Trias, wrakko 10 november 2026).
-  every('ongebalanceerde apostrof in de kop van een eigen bestand, zonder model', unbalancedOwn, 'no-model');
+  await every('ongebalanceerde apostrof in de kop van een eigen bestand, zonder model', unbalancedOwn, 'no-model');
   const unbalancedOwnModel = enc.encode(own.replace("FILE_NAME('", "FILE_NAME('Jan's ").replace(/\nENDSEC;\nEND-ISO/, "\n#999999=IFCWALL('w',$);\nENDSEC;\nEND-ISO"));
   eq('ongebalanceerde apostrof in een eigen bestand met een wand: readIFC weigert als model', readOutcome(unbalancedOwnModel), 'building-model');
-  every('ongebalanceerde apostrof in de kop van een eigen bestand, met een wand', unbalancedOwnModel, 'model');
+  await every('ongebalanceerde apostrof in de kop van een eigen bestand, met een wand', unbalancedOwnModel, 'model');
   // Ronde 8 (Trias): echte uitvoer van de writer van v2026.7.12, de laatste tag vóór 771db15cb.
   for (const naam of ['ohara', 'data']) {
     const bytes = new Uint8Array(readFileSync(join(ROOT, `tests/planning/fixtures/oude-tags/v2026.7.12-${naam}-showcase-verbouwing-eengezinswoning.ifc`)));
     eq(`v2026.7.12 (${naam}): readIFC opent het (zoals main), herkend als eigen bestand`, [readOutcome(bytes), ownFile(bytes)], ['ok', true]);
-    every(`v2026.7.12 (${naam}): de doelcontrole`, bytes, 'no-model');
+    await every(`v2026.7.12 (${naam}): de doelcontrole`, bytes, 'no-model');
   }
   eq("v2026.7.12 met O'Hara Tower: de kop is kapot",
     fileValid(new Uint8Array(readFileSync(join(ROOT, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc')))), false);
   // Fixronde 4 (Terra, VERVOLG 2): een regel `#n=MODELTYPE(` binnen een string van meer regels telt niet meer.
-  every('een modelregel binnen een string van meer regels', ifc("#1=IFCTASK('regel 1\n#9=IFCWALL(\n',$);\n"), 'no-model');
+  await every('een modelregel binnen een string van meer regels', ifc("#1=IFCTASK('regel 1\n#9=IFCWALL(\n',$);\n"), 'no-model');
 }
 
 // ── 5. Lezen als stroom ───────────────────────────────────────────────────────────────────────────────────────────
@@ -301,7 +310,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   const hugeRead = await measure(huge);
   eq('stroom: een geldig bestand van 17 MiB zonder model: de bron opnieuw gelezen, no-model', [hugeRead.result, hugeRead.cancelled,
     hugeRead.pulled > Math.ceil(huge.length / CHUNK), hugeRead.pulled <= 2 * Math.ceil(huge.length / CHUNK)], ['no-model', 1, true, true]);
-  eq('stroom: een geldig bestand van 17 MiB met een wand achteraan: model', scanTargetBytes(ifc(filler + extra
+  eq('stroom: een geldig bestand van 17 MiB met een wand achteraan: model', await scanTargetBytes(ifc(filler + extra
     + "#9=IFCWALL('x',$);\n")), 'model');
   // Een leesfout gaat door naar de aanroeper (die telt hem als niet leesbaar), en de bron gaat toch dicht.
   let closed = 0;
@@ -314,9 +323,6 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     });
   } catch (e) { error = (e as Error).message; }
   eq('stroom: een leesfout gaat door, de bron gaat dicht', [error, closed], ['leesfout', 1]);
-  // Fixronde 4: een bron die niet terugspoelt (of een bestand dat tijdens het lezen korter wordt) geeft een leesfout,
-  // nooit een eindeloze lus. Een entiteit zonder einde vooraan, en meer dan 4096 stukken erachter: de lezer spoelt
-  // terug voorbij zijn geheugen. Alleen een eigen bestand dat breekt, leest de lezer zo (de regel van main).
   const rewindFile = own(`#1=IFCTASK('a',\n${"#2=IFCTASK('x',$);\n".repeat(Math.ceil((5 << 20) / 19))}#9=IFCWALL('x',$);\n`);
   for (const [label, shrink] of [['seek doet niets', false], ['het bestand wordt korter', true]] as const) {
     const bytes = rewindFile;
@@ -324,14 +330,30 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     let end = bytes.length;
     let badClosed = 0;
     let badError = '';
+    let badResult = '';
     try {
-      await scanTargetSource({
+      badResult = await scanTargetSource({
         next: async () => (at >= end ? null : bytes.subarray(at, at = Math.min(end, at + 1024))),
         seek: async (offset) => { if (shrink) { at = offset; end = offset + 10; } },
         close: () => { badClosed++; },
       });
     } catch (e) { badError = (e as Error).message; }
-    eq(`stroom: ${label}: een leesfout, de bron gaat dicht`, [badError.startsWith('De bron eindigt na terugspoelen'), badClosed], [true, 1]);
+    eq(`stroom: ${label}: een leesfout of niet leesbaar, nooit een vrijbrief; de bron gaat dicht`,
+      [badError.startsWith('De bron eindigt na terugspoelen') || badResult === 'unreadable', badClosed], [true, 1]);
+  }
+  const longRewind = own(`#1=IFCTASK('a',\n${' '.repeat(18 << 20)}#9=IFCWALL('x',$);\n${' '.repeat(20 << 20)}`);
+  for (const works of [true, false]) {
+    let at = 0;
+    let closed = 0;
+    let result = '';
+    try {
+      result = await scanTargetSource({
+        next: async () => at >= longRewind.length ? null : longRewind.subarray(at, at = Math.min(longRewind.length, at + CHUNK)),
+        seek: offset => seekToExactPosition(async n => { if (works) at = n; return at; }, offset),
+        close: () => { closed++; },
+      });
+    } catch { result = 'error'; }
+    eq(`stroom: lange bron met ${works ? 'goede' : 'foute'} seek`, [result, closed], [works ? 'model' : 'error', 1]);
   }
   // De Blob van een FSA-handle: dezelfde uitkomst via `stream()`.
   const t0 = performance.now();
@@ -358,9 +380,9 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   refusedAsModel('Sol, elke entiteit gesplitst', solAll, true);
   // Ronde 6 (besluit Trias): de kapotte kop breekt de grammatica. `readIFC` opent zoals main (hier: het model
   // geweigerd); de doelcontrole weigert het schrijven, ook zonder het model te zoeken.
-  every('Terra: kapotte kop, alles op één regel', terra, 'unreadable');
-  every('Sol: kapotte kop, #30=\\nIFCWALL(', sol, 'unreadable');
-  every('Sol: kapotte kop, elke entiteit #n=\\nTYPE(', solAll, 'unreadable');
+  await every('Terra: kapotte kop, alles op één regel', terra, 'unreadable');
+  await every('Sol: kapotte kop, #30=\\nIFCWALL(', sol, 'unreadable');
+  await every('Sol: kapotte kop, elke entiteit #n=\\nTYPE(', solAll, 'unreadable');
   // Dezelfde vormen met de wand als enige modelentiteit: zo telt precies deze entiteit.
   const BROKEN = brokenHeader(HEAD);
   const forms: Array<[string, string]> = [
@@ -373,8 +395,8 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   for (const [form, data] of forms) {
     const broken = form === 'op één regel na DATA;' ? enc.encode(BROKEN.replace('DATA;\n', 'DATA;') + data + TAIL) : ifc(data, BROKEN);
     const valid = ifc(data);
-    every(`kapotte kop, ${form}`, broken, 'unreadable');
-    every(`geldige kop, ${form}`, valid, wantOf(valid));
+    await every(`kapotte kop, ${form}`, broken, 'unreadable');
+    await every(`geldige kop, ${form}`, valid, wantOf(valid));
   }
   refusedAsModel('kapotte kop, witruimte en commentaar tussen de delen', ifc(forms[2][1], BROKEN), true);
   refusedAsModel('kapotte kop, regeleinde in het id (geen entiteit)', ifc(forms[4][1], BROKEN), false);
@@ -394,28 +416,28 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
     // ı/ſ: `readIFC` leest de kop, de grammatica (alleen ASCII) niet: weigeren als doel. Een tweede BOM is de U+FEFF die
     // `assertIfcIntegrity` toelaat; de grammatica ook (ronde 11). Stuurtekens vallen weg (§5.2): daar leest de grammatica
     // de kop wel.
-    every(`kop: ${label}`, bytes, outcome === 'building-model' ? wantOf(bytes) : 'not-ifc');
+    await every(`kop: ${label}`, bytes, outcome === 'building-model' ? wantOf(bytes) : 'not-ifc');
   }
   eq('kop: twee BOMs en ı/ſ: readIFC weigert als model', [readOutcome(heads[0][1]), readOutcome(heads[2][1])], ['building-model', 'building-model']);
-  eq('kop: twee BOMs, ı/ſ en \\v\\f: de scanner', [heads[0], heads[2], heads[3]].map(h => scanTargetBytes(h[1])), ['model', 'unreadable', 'model']);
+  eq('kop: twee BOMs, ı/ſ en \\v\\f: de scanner', await Promise.all([heads[0], heads[2], heads[3]].map(h => scanTargetBytes(h[1]))), ['model', 'unreadable', 'model']);
   // Sol (VERVOLG 2b): commentaar met een modelregel na DATA;, met een geldige en met een kapotte kop.
   const comment = enc.encode(commentFile(OWN));
   refusedAsModel('commentaar met #900000=IFCWALL(, geldige kop', comment, false);
   eq('commentaar met #900000=IFCWALL(, geldige kop: readIFC opent het', readOutcome(comment), 'ok');
-  every('commentaar met #900000=IFCWALL( na DATA;, geldige kop', comment, 'no-model');
+  await every('commentaar met #900000=IFCWALL( na DATA;, geldige kop', comment, 'no-model');
   // Een eigen bestand met een kapotte kop: de regel van main (zoals `readIFC`).
-  const commentBroken = enc.encode(commentFile(brokenHeader(OWN)));
+  const commentBroken = enc.encode(commentFile(brokenHeader(OLD_OWN)));
   eq('commentaar met #900000=IFCWALL(, kapotte kop: readIFC opent het', readOutcome(commentBroken), 'ok');
-  every('commentaar met #900000=IFCWALL( na DATA;, kapotte kop van een eigen bestand', commentBroken, 'no-model');
-  every('commentaar met #900000=IFCWALL(, kleine kop', ifc("/*\n#900000=IFCWALL(\n*/\n#1=IFCTASK('1',$);\n"), 'no-model');
-  every('commentaar met #900000=IFCWALL(, kleine kapotte kop', ifc("/*\n#900000=IFCWALL(\n*/\n#1=IFCTASK('1',$);\n", BROKEN), 'unreadable');
+  await every('commentaar met #900000=IFCWALL( na DATA;, kapotte kop van een eigen bestand', commentBroken, 'no-model');
+  await every('commentaar met #900000=IFCWALL(, kleine kop', ifc("/*\n#900000=IFCWALL(\n*/\n#1=IFCTASK('1',$);\n"), 'no-model');
+  await every('commentaar met #900000=IFCWALL(, kleine kapotte kop', ifc("/*\n#900000=IFCWALL(\n*/\n#1=IFCTASK('1',$);\n", BROKEN), 'unreadable');
   // Terra (VERVOLG 2): een meerregelige string met een regel #9=IFCWALL(.
   const string = enc.encode(stringFile(OWN));
   eq('meerregelige string met #9=IFCWALL(, geldige kop: readIFC opent het', readOutcome(string), 'ok');
-  every('meerregelige string met #9=IFCWALL(, geldige kop', string, 'no-model');
-  const brokenString = enc.encode(stringFile(brokenHeader(OWN)));
+  await every('meerregelige string met #9=IFCWALL(, geldige kop', string, 'no-model');
+  const brokenString = enc.encode(stringFile(brokenHeader(OLD_OWN)));
   eq('meerregelige string met #9=IFCWALL(, kapotte kop: readIFC opent het (zoals main)', readOutcome(brokenString), 'ok');
-  every('meerregelige string met #9=IFCWALL(, kapotte kop van een eigen bestand', brokenString, 'no-model');
+  await every('meerregelige string met #9=IFCWALL(, kapotte kop van een eigen bestand', brokenString, 'no-model');
   // De randen van de lus van `parseSTEP` en `readEntity`: wat `readIFC` doet, doet de scanner ook.
   const edges: Array<[string, string, string?]> = [
     // Een entiteit zonder einde: `readIFC` leest verder vanaf het teken na de `#` en vindt dan de wand erin.
@@ -450,7 +472,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   for (const [label, data] of edges) {
     for (const [head, name] of [[HEAD, 'geldige kop'], [BROKEN, 'kapotte kop']] as const) {
       const bytes = ifc(data, head);
-      every(`rand, ${name}: ${label}`, bytes, head === BROKEN ? 'unreadable' : wantOf(bytes));
+      await every(`rand, ${name}: ${label}`, bytes, head === BROKEN ? 'unreadable' : wantOf(bytes));
     }
   }
   // Een paar uitkomsten met de hand vastgelegd (zodat de randen niet alleen "gelijk aan readIFC" zijn).
@@ -459,7 +481,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   eq('rand: een wand na ENDSEC; buiten een sectie: kapot, readIFC opent zoals main', readOutcome(ifc(edges[4][1])), 'ok');
   for (const name of ['een wand in een tweede DATA-sectie', 'een wand in een tweede DATA-sectie met sectiekop']) {
     const data = edges.find(e => e[0] === name)![1];
-    eq(`rand: ${name} is een model`, [readOutcome(ifc(data)), scanTargetBytes(ifc(data))], ['building-model', 'model']);
+    eq(`rand: ${name} is een model`, [readOutcome(ifc(data)), await scanTargetBytes(ifc(data))], ['building-model', 'model']);
   }
   eq('rand: na commentaar zonder einde telt niets meer',
     readOutcome(ifc(edges.find(e => e[0] === 'een wand na commentaar zonder einde')![1])) === 'building-model', false);
@@ -468,7 +490,7 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   // Kapotte kop met een `DATA;` op codeniveau verderop (de apostrof keert de strings om): `readIFC` leest vanaf dat
   // strenge `DATA;`, niet vanaf de regel. De scanner ook.
   const laterStrict = ifc("#1=IFCTASK('DATA;',$);\n#9=IFCWALL('x',$);\n", BROKEN);
-  every('kapotte kop, een streng DATA; verderop', laterStrict, 'unreadable');
+  await every('kapotte kop, een streng DATA; verderop', laterStrict, 'unreadable');
   // Terugspoelen voorbij het geheugen: een entiteit zonder einde vooraan, met daarachter meer dan de lezer vasthoudt
   // (16 MiB, of 4096 stukken). Dan leest hij de bron opnieuw vanaf het teken na de `#`.
   const big = (filler: number) => own(`#1=IFCTASK('a',\n${"#2=IFCTASK('x',$);\n".repeat(Math.ceil(filler / 19))}#9=IFCWALL('x',$);\n`);
@@ -478,9 +500,9 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   for (const [bytes, size] of [[smallRewind, 1], [smallRewind, 7], [largeRewind, 64 << 10], [largeRewind, 1 << 20]] as const) {
     const stats = { seeks: 0, pushed: 0 };
     eq(`terugspoelen voorbij het geheugen, stukken van ${size}: model, en de bron opnieuw gelezen`,
-      [inChunks(bytes, size, stats), stats.seeks >= 1], ['model', true]);
+      [await inChunks(bytes, size, stats), stats.seeks >= 1], ['model', true]);
   }
-  eq('terugspoelen in het geheugen (één stuk)', scanTargetBytes(largeRewind), 'model');
+  eq('terugspoelen in het geheugen (één stuk)', await scanTargetBytes(largeRewind), 'model');
   parity.push({ label: 'terugspoelen (17 MiB)', bytes: largeRewind });
   // Een kapotte kop met 3 MiB erachter: de lezer beslist in de kop. Hij spoelt niet terug en leest de rest niet.
   const brokenLong = ifc(`${"#2=IFCTASK('x',$);\n".repeat(Math.ceil((3 << 20) / 19))}#9=IFCWALL('x',$);\n`, BROKEN);
@@ -488,20 +510,18 @@ const own = (data: string) => enc.encode(OWN_HEAD + data + TAIL);
   for (const size of [64 << 10, 1 << 20]) {
     const stats = { seeks: 0, pushed: 0 };
     eq(`kapotte kop, 3 MiB, stukken van ${size}: unreadable na het eerste stuk, zonder terugspoelen`,
-      [inChunks(brokenLong, size, stats), stats.seeks, stats.pushed], ['unreadable', 0, size]);
+      [await inChunks(brokenLong, size, stats), stats.seeks, stats.pushed], ['unreadable', 0, size]);
   }
   parity.push({ label: 'kapotte kop, 3 MiB', bytes: brokenLong });
-  // Een eigen bestand zonder model met een kapotte kop: `readIFC` opent het zoals main; de doelcontrole volgt de regel
-  // van main (poging 3: `DATA;` aan het begin van een regel). Dat deel hield de lezer vast: hij leest niet opnieuw.
-  const brokenOwn = enc.encode(brokenHeader(OWN));
+  const brokenOwn = enc.encode(brokenHeader(OLD_OWN));
   eq('kapotte kop zonder model: readIFC opent het (zoals main)', readOutcome(brokenOwn), 'ok');
   const stats = { seeks: 0, pushed: 0 };
-  eq('eigen bestand, kapotte kop zonder model: no-model, zonder de bron opnieuw te lezen',
-    [inChunks(brokenOwn, 64 << 10, stats), stats.seeks, stats.pushed], ['no-model', 0, brokenOwn.length]);
+  eq('eigen bestand, kapotte kop zonder model: no-model, de lezer leest het bestand één keer opnieuw',
+    [await inChunks(brokenOwn, 64 << 10, stats), stats.seeks, stats.pushed], ['no-model', 1, 2 * brokenOwn.length]);
   // Hetzelfde van een ander programma (de kop van een ander programma met dezelfde kapotte naam): weigeren.
   const brokenOther = enc.encode(brokenHeader(OWN.replace("'Open Planner Studio 0.1','Open Planner Studio',''", "'x','Ander programma',''")));
   eq('kapotte kop van een ander programma: readIFC opent het (zoals main)', readOutcome(brokenOther), 'ok');
-  every('kapotte kop van een ander programma, zonder model', brokenOther, 'unreadable');
+  await every('kapotte kop van een ander programma, zonder model', brokenOther, 'unreadable');
 }
 
 // ── 8. Eén bron voor de sectiekop: tekst en bytes gelijk, de oude regel van `readIFC`, vaste verwachtingen ─────────
@@ -769,8 +789,8 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
     scans.set(want, (scans.get(want) ?? 0) + 1);
     if (want === 'model') models++;
     const label = `verschiltest ${k}: ${JSON.stringify(text).slice(0, 160)}`;
-    eq(`${label} (één stuk)`, scanTargetBytes(bytes), want);
-    for (const size of [1, 2, 3, 7]) eq(`${label} (stukken van ${size})`, inChunks(bytes, size), want);
+    eq(`${label} (één stuk)`, await scanTargetBytes(bytes), want);
+    for (const size of [1, 2, 3, 7]) eq(`${label} (stukken van ${size})`, await inChunks(bytes, size), want);
     sameDataSection(`verschiltest ${k}`, bytes);
     if (kind === 2) {
       // Een onafhankelijke toets: het bestand past in de grammatica; met één datasectie weigert `readIFC` het model precies
@@ -792,7 +812,7 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   const twoData = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'), 'utf8');
   const bytes = enc.encode(twoData);
   eq('fix3-twee-data: readIFC weigert als model (de wand #99999 staat in de tweede DATA-sectie)', readOutcome(bytes), 'building-model');
-  every('fix3-twee-data: de scanner zegt model', bytes, 'model');
+  await every('fix3-twee-data: de scanner zegt model', bytes, 'model');
   // De tabel van de kopvormen uit ISO 10303-21 (`DATA_KOP_VORMEN`, eis van Trias): elke vorm op de planning met de wand
   // in de tweede sectie (fix3), op de planning met een model in de enige sectie (eigen-plus-model) en op de planning
   // zonder model (showcase). De grens is een vaste verwachting uit de tabel, niet alleen gelijk aan de referentie.
@@ -816,7 +836,7 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
         sameDataSection(label, bytes2, changedLexer ? alleen ? ['DATA;', 1] : null : undefined,
           changedLexer ? ['DATA;'] : undefined);
         eq(`${label}: readIFC`, readOutcome(bytes2), outcome);
-        every(`${label}: de scanner`, bytes2, scan);
+        await every(`${label}: de scanner`, bytes2, scan);
       }
     }
   }
@@ -828,26 +848,26 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
     const outcome = readOutcome(bytes2);
     eq(`${name} op model-ifc4: readIFC weigert (model of geen datasectie)`, ['building-model', 'no-data-section'].includes(outcome), true);
     sameDataSection(`${name} op model-ifc4`, bytes2);
-    every(`${name} op model-ifc4: de scanner`, bytes2, 'unreadable');
+    await every(`${name} op model-ifc4: de scanner`, bytes2, 'unreadable');
   }
   // Terra: de wand in een eerste sectie `DATA (…)`, daarna een sectie `DATA(…)` zonder wand.
   const terraSpace = enc.encode(HEAD.replace(/DATA;\n$/, "DATA ('deel 1',('IFC4X3_ADD2'));\n") + "#9=IFCWALL('x',$);\n"
     + "ENDSEC;\nDATA('deel 2',('IFC4X3_ADD2'));\n#1=IFCTASK('1',$);\n" + TAIL);
   eq('Terra: wand in DATA (…), daarna DATA(…): readIFC weigert als model', readOutcome(terraSpace), 'building-model');
-  every('Terra: wand in DATA (…), daarna DATA(…): de scanner zegt model', terraSpace, 'model');
+  await every('Terra: wand in DATA (…), daarna DATA(…): de scanner zegt model', terraSpace, 'model');
   // Sol en Terra (review van #870): parameters bij beide sectiekoppen.
   const param = enc.encode(paramDataFile(twoData));
   eq('fix3 met DATA(…) bij beide secties: readIFC weigert als model', readOutcome(param), 'building-model');
-  every('fix3 met DATA(…) bij beide secties: de scanner zegt model', param, 'model');
+  await every('fix3 met DATA(…) bij beide secties: de scanner zegt model', param, 'model');
   // Alleen een sectiekop met parameters, met de wand in die enige sectie; en de wand vóór een later `DATA;`.
   const onlyText = HEAD.replace(/DATA;\n$/, "DATA('enig',('IFC4X3_ADD2'));\n") + "#9=IFCWALL('x',$);\n" + TAIL;
   eq('alleen DATA(…): geen DATA; in het bestand', /DATA;/.test(onlyText), false);
   const only = enc.encode(onlyText);
   eq('alleen DATA(…): readIFC weigert als model', readOutcome(only), 'building-model');
-  every('alleen DATA(…): de scanner zegt model', only, 'model');
+  await every('alleen DATA(…): de scanner zegt model', only, 'model');
   const before = enc.encode(onlyText.replace('ENDSEC;\nEND-ISO', "ENDSEC;\nDATA;\n#1=IFCTASK('1',$);\nENDSEC;\nEND-ISO"));
   eq('DATA(…) met de wand, daarna DATA;: readIFC weigert als model', readOutcome(before), 'building-model');
-  every('DATA(…) met de wand, daarna DATA;: de scanner zegt model', before, 'model');
+  await every('DATA(…) met de wand, daarna DATA;: de scanner zegt model', before, 'model');
 }
 
 // ── 12. Review van #870, ronde 8 (Terra) ──────────────────────────────────────────────────────────────────────────
@@ -872,25 +892,26 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   const b1 = naEinde(kop(showcase.slice(0, firstEnd) + wand + showcase.slice(firstEnd)));
   eq('ronde 8, Terra (a): kapot, DATA(…) en IFC⏎WALL: buiten de grammatica', fileValid(enc.encode(b1)), false);
   eq('ronde 8, Terra (a): kapot, DATA(…) en IFC⏎WALL: readIFC weigert als model', readOutcome(enc.encode(b1)), 'building-model');
-  every('ronde 8, Terra (a): kapot, DATA(…) en IFC⏎WALL: de scanner', enc.encode(b1), 'model');
+  await every('ronde 8, Terra (a): kapot, DATA(…) en IFC⏎WALL: de scanner', enc.encode(b1), 'model');
   // Zonder wand: zoals main geen datasectie.
   const b1z = naEinde(kop(showcase));
   eq('ronde 8, kapot met alleen DATA(…), zonder wand: geen datasectie (zoals main)', readOutcome(enc.encode(b1z)), 'no-data-section');
-  every('ronde 8, kapot met alleen DATA(…), zonder wand: de scanner', enc.encode(b1z), 'unreadable');
+  await every('ronde 8, kapot met alleen DATA(…), zonder wand: de scanner', enc.encode(b1z), 'unreadable');
   // Terra (VERVOLG): een wand tussen de eerste `ENDSEC;` en de eindmarkering (buiten een sectie): main opent alle taken.
   const tussen = showcase.slice(0, endMark) + "#999999=IFCWALL('x',$);\n" + showcase.slice(endMark);
   eq('ronde 8, Terra: wand na de laatste ENDSEC;: buiten de grammatica', fileValid(enc.encode(tussen)), false);
   eq('ronde 8, Terra: wand na de laatste ENDSEC;: readIFC opent alle taken (zoals main)', [readOutcome(enc.encode(tussen)), tasks(tussen)], ['ok', allTasks]);
   // De showcase is een eigen bestand (de kop van OPS): de doelcontrole leest het zoals main, en stopt ook bij `ENDSEC;`.
-  every('ronde 8, Terra: wand na de laatste ENDSEC;: de scanner (eigen bestand, zoals main)', enc.encode(tussen), 'no-model');
+  // #916: de huidige IFC4X3_ADD2-kop is geen gemeten oude kop; gebroken DATA geeft geen vrijbrief meer.
+  await every('ronde 8, Terra: wand na de laatste ENDSEC;: huidige kop weigert', enc.encode(tussen), 'unreadable');
   // Een eigen bestand met een kapotte naam en een wand na `ENDSEC;`: de doelcontrole leest zoals main, en stopt ook daar.
   {
-    const eigen = OWN.replace(/^FILE_NAME\('/m, "FILE_NAME('Van 't Hof ");
+    const eigen = OLD_OWN.replace(/^FILE_NAME\('/m, "FILE_NAME('Van 't Hof ");
     const metWand = eigen.slice(0, eigen.lastIndexOf('END-ISO-10303-21;')) + "#999999=IFCWALL('x',$);\n" + eigen.slice(eigen.lastIndexOf('END-ISO-10303-21;'));
     eq('ronde 8, eigen kapot bestand met een wand na ENDSEC;: herkend, buiten de grammatica',
       [ownFile(enc.encode(metWand)), fileValid(enc.encode(metWand))], [true, false]);
     eq('ronde 8, eigen kapot bestand met een wand na ENDSEC;: readIFC opent (zoals main)', readOutcome(enc.encode(metWand)), 'ok');
-    every('ronde 8, eigen kapot bestand met een wand na ENDSEC;: de scanner (zoals main)', enc.encode(metWand), 'no-model');
+    await every('ronde 8, eigen kapot bestand met een wand na ENDSEC;: de scanner (zoals main)', enc.encode(metWand), 'no-model');
   }
   // (b) Terra: `IFCTASK` als `IFC⏎TASK`, in één sectie en in een tweede sectie.
   const eenTaak = (text: string) => text.replace(/=IFCTASK\(/, '=IFC\nTASK(');
@@ -908,14 +929,14 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   // datasectie. De doelcontrole: meer dan één datasectie, en een eigen bestand: de regel van main (geen `DATA;`: weigeren).
   eq('ronde 8, Terra (b): de showcase in twee secties: geldig, geen datasectie (zoals main)',
     [fileValid(enc.encode(twee)), readOutcome(enc.encode(twee))], [true, 'no-data-section']);
-  every('ronde 8, Terra (b): de showcase in twee secties: de scanner', enc.encode(twee), 'unreadable');
+  await every('ronde 8, Terra (b): de showcase in twee secties: de scanner', enc.encode(twee), 'unreadable');
   eq('ronde 8, Terra (b), twee secties, de taak in de tweede: geen datasectie (zoals main)',
     readOutcome(enc.encode(laatsteTaak(twee))), 'no-data-section');
   // Eén sectie met IFC⏎TASK: main leest die taak niet; precies zo op main (knownbug 1061).
   const een1 = eenTaak(showcase);
   eq('ronde 8, Terra (b), één sectie: geldig, opent zoals main met een taak minder (knownbug 1061)',
     [fileValid(enc.encode(een1)), readOutcome(enc.encode(een1)), tasks(een1)], [true, 'ok', allTasks - 1]);
-  every('ronde 8, Terra (b), één sectie: de scanner', enc.encode(een1), 'no-model');
+  await every('ronde 8, Terra (b), één sectie: de scanner', enc.encode(een1), 'no-model');
   // Twee secties met `DATA;`: main leest alleen de eerste. Een eigen bestand: de doelcontrole volgt main. Van een ander
   // programma: weigeren, want opslaan zou de tweede sectie stil wissen.
   // De tweede sectie begint vóór de laatste taak: main leest die taak niet.
@@ -925,21 +946,22 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   eq('ronde 10: twee secties met DATA;: geldig, opent alleen de eerste (zoals main)',
     [fileValid(enc.encode(tweeKaal)), readOutcome(enc.encode(tweeKaal)), tasks(tweeKaal)], [true, 'ok', allTasks - 1]);
   eq('ronde 10: twee secties met DATA;: eigen bestand; van een ander programma niet',
-    [ownFile(enc.encode(tweeKaal)), ownFile(enc.encode(vreemd(tweeKaal)))], [true, false]);
-  every('ronde 10: twee secties met DATA;, eigen bestand: de scanner (zoals main)', enc.encode(tweeKaal), 'no-model');
-  every('ronde 10: twee secties met DATA;, ander programma: de scanner weigert', enc.encode(vreemd(tweeKaal)), 'unreadable');
-  every('ronde 10: één sectie, ander programma: de scanner', enc.encode(vreemd(showcase)), 'no-model');
+    [ownFile(enc.encode(tweeKaal)), ownFile(enc.encode(vreemd(tweeKaal)))], [false, false]);
+  // #916: de huidige kop valt buiten de ene oude herkenning; meer secties blijven geweigerd.
+  await every('ronde 10: twee secties met DATA;, huidige eigen kop weigert', enc.encode(tweeKaal), 'unreadable');
+  await every('ronde 10: twee secties met DATA;, ander programma: de scanner weigert', enc.encode(vreemd(tweeKaal)), 'unreadable');
+  await every('ronde 10: één sectie, ander programma: de scanner', enc.encode(vreemd(showcase)), 'no-model');
   const tweeWand = tweeKaal.replace(/\nENDSEC;\nEND-ISO/, "\n#999999=IFCWALL('x',$);\nENDSEC;\nEND-ISO");
   eq('ronde 10: twee secties met DATA;, de wand in de tweede: geldig, readIFC weigert als model',
     [fileValid(enc.encode(tweeWand)), readOutcome(enc.encode(tweeWand))], [true, 'building-model']);
-  every('ronde 10: twee secties met DATA;, de wand in de tweede: de scanner zegt model', enc.encode(tweeWand), 'model');
+  await every('ronde 10: twee secties met DATA;, de wand in de tweede: de scanner zegt model', enc.encode(tweeWand), 'model');
   // Sol (BLOKKEERT): een wand in een binaire waarde, een URI-parameter of een REFERENCE-sectie na DATA, in een bestand
   // van een ander programma. De grammatica breekt, dus de doelcontrole weigert. `readIFC` leest zoals main: de wand in de
   // datasectie weigert als model; de wand in REFERENCE na de laatste `ENDSEC;` ziet main niet (opent).
   for (const [name, text] of verstopteWandBestanden(showcase)) {
     eq(`ronde 8, Sol: ${name}: buiten de grammatica, readIFC zoals main`, [fileValid(enc.encode(text)), readOutcome(enc.encode(text))],
       [false, name === 'reference-na-data' ? 'ok' : 'building-model']);
-    every(`ronde 8, Sol: ${name}: de scanner`, enc.encode(text), 'unreadable');
+    await every(`ronde 8, Sol: ${name}: de scanner`, enc.encode(text), 'unreadable');
   }
   // De geldige vormen ernaast: een binaire waarde, een anker met een tag (§9.2), een REFERENCE vóór DATA.
   {
@@ -1005,7 +1027,7 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   eq('ronde 11: tekst met U+FEFF vooraan: readIFC weigert als model', bomOutcome, 'building-model');
   const tweeBom = new Uint8Array([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, ...enc.encode(fix3)]);
   eq('ronde 11: twee BOM\'s: readIFC (na de decoder één U+FEFF) weigert als model', readOutcome(tweeBom), 'building-model');
-  every('ronde 11: twee BOM\'s: de scanner zegt model (de tweede BOM is de U+FEFF van de tekst)', tweeBom, 'model');
+  await every('ronde 11: twee BOM\'s: de scanner zegt model (de tweede BOM is de U+FEFF van de tekst)', tweeBom, 'model');
   // (2) Een heel lang typewoord met de hash van een modeltype: de grammatica maakte daar een string van (stapel vol).
   const FNV0 = 0x811c9dc5, FNVP = 0x01000193;
   const hit = new Uint8Array(1 << 16);
@@ -1026,14 +1048,14 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   const metWand = vreemdeShowcase.slice(0, e) + `#999990=${lang}($);\n#999999=IFCWALL('x',$);\n` + vreemdeShowcase.slice(e);
   eq('ronde 11: lang woord zonder wand: readIFC opent (zoals main)', readOutcome(enc.encode(zonderWand)), 'ok');
   eq('ronde 11: lang woord met wand: readIFC weigert als model', readOutcome(enc.encode(metWand)), 'building-model');
-  eq('ronde 11: lang woord met wand: de scanner zegt model', scanTargetBytes(enc.encode(metWand)), 'model');
+  eq('ronde 11: lang woord met wand: de scanner zegt model', await scanTargetBytes(enc.encode(metWand)), 'model');
 }
 
 // ── 10. De pariteitstabel ──────────────────────────────────────────────────────────────────────────────────────────
 {
   const table = new Map<string, number>();
   for (const c of parity) {
-    const scan = scanTargetBytes(c.bytes);
+    const scan = await scanTargetBytes(c.bytes);
     const outcome = readOutcome(c.bytes);
     const key = `${scan} | ${outcome}${c.deviation ? ` | besloten: ${c.deviation}` : ''}`;
     table.set(key, (table.get(key) ?? 0) + 1);
@@ -1056,4 +1078,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-target-model-scan: alle checks groen (${checks})`);
+checkVoltooid();
 process.exit(0);

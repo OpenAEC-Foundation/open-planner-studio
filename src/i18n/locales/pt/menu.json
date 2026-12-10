@@ -24,6 +24,8 @@
     "undo": "Desfazer",
     "redo": "Refazer",
     "delete": "Eliminar",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: elimina as tarefas selecionadas; cada predecessora fica vinculada a cada sucessora (fim-início, sem desfasamento)",
     "undoTitle": "Desfazer (Ctrl+Z)",
     "redoTitle": "Refazer (Ctrl+Y)",
     "deleteTitle": "Eliminar selecção (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "Novo marco",
     "relationTitle": "Adicionar dependência",
     "schedule": "Agendamento",
+    "scheduleMode": "Modo de planeamento",
+    "manualSchedule": "Manual",
+    "autoSchedule": "Automático",
+    "manualScheduleTitle": "Planeie manualmente as tarefas selecionadas: elas mantêm o seu início e fim atuais.",
+    "autoScheduleTitle": "Volte a planear automaticamente as tarefas selecionadas: as relações, as restrições e o calendário definem as suas datas.",
     "calculate": "Calcular",
     "calculateTitle": "Executar CPM (F5)",
     "zoom": "Zoom",
@@ -198,9 +205,14 @@
     "splitTaskOnHint": "Ative o modo de divisão e depois clique numa barra onde a interrupção começa",
     "splitTaskOffHint": "Desativar o modo de divisão",
     "ganttOnlyHint": "Disponível apenas quando o gráfico de Gantt está visível",
+    "taskListOnlyHint": "Disponível apenas quando a tabela de tarefas estiver visível",
     "relationLinkSelected": "Ligar tarefas selecionadas",
-    "relationLinkSelectedHint": "A primeira seleção torna-se predecessora e a segunda sucessora (FS, desfasamento 0)",
-    "relationSelectExactlyTwo": "Selecione exatamente duas tarefas",
+    "relationLinkSelectedHint": "Vincula as tarefas pela ordem da lista: cada tarefa torna-se predecessora da seguinte (FS, desfasamento 0)",
+    "relationSelectAtLeastTwo": "Selecione pelo menos duas tarefas",
+    "relationSelectionHidden": "Nem todas as tarefas selecionadas estão visíveis (filtro ou fase recolhida)",
+    "relationChainOrderUnclear": "A ordem das tarefas selecionadas não está fixa: uma tarefa aparece antes e depois de outra (agrupamento), ou dois marcos partilham uma série recolhida",
+    "relationAssignPredecessorsHint": "Escolha as predecessoras desta tarefa numa lista pesquisável, com tipo e desfasamento",
+    "relationAssignSuccessorsHint": "Escolha as sucessoras desta tarefa numa lista pesquisável, com tipo e desfasamento",
     "relationAddExternal": "Adicionar relação externa…",
     "relationAddExternalHint": "Adicione uma predecessora ou sucessora externa à tarefa selecionada",
     "relationSelectOne": "Selecione exatamente uma tarefa",
@@ -212,6 +224,7 @@
     "columnsHintGoToTable": "Escolher as colunas da vista Tabela — visíveis no separador Tabela",
     "toggleResourceAccent": "Acento de recurso",
     "toggleFloatBand": "Faixa de folga",
+    "toggleBarDates": "Datas junto às barras",
     "screenColors": "Cores das barras",
     "screenColors_critical": "Caminho crítico",
     "screenColors_auto": "Por tarefa — automático",
@@ -282,7 +295,8 @@
       "label": "Esquema IFC ao guardar",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (padrão)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "O ficheiro contém dados de outra aplicação. Por isso, o esquema do cabeçalho original é mantido."
     }
   },
   "newProject": {
@@ -290,7 +304,23 @@
     "template": "Modelo de fases",
     "tmplEmpty": "Vazio",
     "tmplWoningbouw": "Construção residencial",
-    "tmplUtiliteit": "Construção comercial / renovação"
+    "tmplUtiliteit": "Construção comercial / renovação",
+    "phase": {
+      "siteGroundwork": "Estaleiro & movimentação de terras",
+      "foundation": "Fundações",
+      "shell": "Estrutura / casco",
+      "roof": "Cobertura",
+      "facadeFitOut": "Fachada & acabamentos",
+      "services": "Instalações (MEP)",
+      "finishes": "Acabamentos",
+      "handover": "Entrega",
+      "demolitionStripOut": "Demolição & desmontagem",
+      "groundworkFoundation": "Movimentação de terras & fundações",
+      "mainStructure": "Estrutura principal",
+      "facadeRoof": "Fachada & cobertura",
+      "fitOut": "Acabamentos interiores",
+      "commissioning": "Regulação & ensaios"
+    }
   },
   "status": {
     "tasks": "Tarefas:",
@@ -303,6 +333,8 @@
     "scale": "Escala:",
     "zoom": "Zoom: {{level}}px/dia",
     "unsaved": "Não guardado",
+    "saving": "A guardar…",
+    "saved": "Guardado {{time}}",
     "scheduleStale": "Desatualizado — recalcule (F5)"
   },
   "backstage": {
@@ -317,12 +349,14 @@
     "recentTitle": "Projetos recentes",
     "recentSubtitle": "Clique para abrir.",
     "recentEmpty": "Ainda não há projetos abertos recentemente.",
+    "recentLoading": "A carregar ficheiros recentes…",
     "recentUnavailable": "Este navegador não consegue reabrir ficheiros locais abertos recentemente a partir de «Recentes». Use «Abrir» para escolher de novo o seu ficheiro de projeto.",
     "recentOnSite": "No estaleiro",
     "examples": "Exemplos",
     "examplesTitle": "Projetos de exemplo",
     "examplesSubtitle": "Planificações de obra incluídas. Clique para abrir num novo separador.",
     "examplesLoading": "A carregar exemplos…",
+    "loading": "A carregar…",
     "examplesEmpty": "Não há exemplos disponíveis.",
     "examplesError": "Não foi possível carregar os exemplos.",
     "examplesShowcaseHeading": "Planificações de demonstração completas",
@@ -393,7 +427,7 @@
       "plannedReadOnly": "planeado, não alterar",
       "summaryRow": "— tarefa de resumo: não preencher"
     },
-    "csvLabel": "CSV (separado por ponto e vírgula)",
+    "csvLabel": "CSV",
     "csvDesc": "Exportação de tabela universal. Todas as tarefas com datas e durações.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Abre no Microsoft Project. Estrutura WBS completa.",
@@ -405,7 +439,7 @@
     "profileHint": "O seu projeto usa atualmente o perfil {{name}}. Recomendamos que utilize o perfil {{target}} para obter a melhor compatibilidade com este formato de ficheiro.",
     "ifcLabel": "IFC",
     "ifcDesc": "Norma BuildingSMART, no esquema IFC do projeto (padrão: IFC 4.3 ADD2). Ligação 4D com modelos BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Extensões",
@@ -469,5 +503,12 @@
     "cut": "Cortar",
     "fullscreen": "Alternar ecrã completo",
     "bringAllToFront": "Trazer tudo para a frente"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tipo de ficheiro",
+      "fileTypeHint": "Para usar outro tipo de ficheiro, escolha Ficheiro → Guardar como na aplicação para computador.",
+      "schemaForIfcx": "IFCX não tem esquema IFC. Este esquema aplica-se quando guardar o planeamento mais tarde como IFC."
+    }
   }
 }

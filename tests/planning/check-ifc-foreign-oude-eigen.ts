@@ -30,9 +30,9 @@ import {
 } from './ifcMergeKern';
 import { partialDateTime, sameMeaning } from '@/services/ifc/foreign/lossCheck';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
-import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { clockToMinutes, getCalendarBands, minutesToClock } from '@/services/subdayIo';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -141,7 +141,8 @@ async function proof(group: string, label: string, src: string, want: string, ed
   const pass = want === 'schrijft' ? r.ok : !r.ok && r.kinds.includes(want);
   ok(`${name}: verwacht ${want}, kreeg ${got}${first ? ` — ${first.slice(0, 200)}` : ''}`, pass);
   if (!pass || !r.ok) return;
-  const problems = mergeProblems(latin1(src), r.bytes);
+  const removesObjects = d.tasks.length < o.tasks.length || d.resources.length < o.resources.length || d.sequences.length < o.sequences.length;
+  const problems = mergeProblems(latin1(src), r.bytes, removesObjects ? r.changes : []);
   ok(`${name}: invarianten (${problems.slice(0, 2).join(' | ')})`, problems.length === 0);
   const same = sameAs(await shownAfterOpen(d), await openForeign(r.bytes));
   ok(`${name}: ${same}`, same === undefined);
@@ -288,12 +289,8 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       ok(`${label}: duur na actie ongewijzigd`, after.time.scheduleDuration === precise);
       ok(`${label}: de echte actie bepaalde de rest`, after.time.remainingTime !== remaining);
       const r = await tryMerge(d, snapshot(store).ifcSource!);
-      if (!r.ok) {
-        ok(`${label}: getypeerd geweigerd op ongewijzigde duur`, r.kinds.includes('ongewijzigd-getal')
-          && r.error.cases.some(c => c.detail.includes('time.scheduleDuration') && c.detail.includes(String(precise))));
-        rows.push(`| ${label} | weigert getypeerd op de ongewijzigde duur |`);
-        continue;
-      }
+      ok(`${label}: schrijft met behoud per slot`, r.ok);
+      if (!r.ok) { rows.push(`| ${label} | weigert: ${r.error.cases[0]?.detail} |`); continue; }
       const out = text(r.bytes);
       const line = out.split('\n').find(l => /IFCTASKTIME\('Set up site Time'/.test(l))!;
       const args = splitArgs(line.slice(line.indexOf('(') + 1, line.lastIndexOf(')')));
@@ -301,6 +298,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       ok(`${label}: rest heeft de writerwaarde van de echte actie`, args[18] !== '$');
       ok(`${label}: vreemde deel behouden`, mergeProblems(latin1(src), r.bytes).length === 0);
       const back = await openForeign(r.bytes);
+      ok(`${label}: de twee leeswegen zijn exact gelijk`, readbackDifference(r.shown, back) === undefined);
       const restored = back.tasks.find(t => t.id === task.id)!;
       ok(`${label}: duur na heropenen exact`, restored.time.scheduleDuration === precise);
       ok(`${label}: de gewijzigde rest volgt gewone opslag`, canon(await shownAfterOpen(d), reseed) === canon(back, reseed));
@@ -309,11 +307,15 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   }
 }
 
-// 1108: alleen de ongewijzigde OPS-writerfixture moet als eigen bron schrijven.
 {
   const src = walled('tests/planning/fixtures/h7-kalender-oude-writer.ifc');
-  await proof('1108', 'oude kalender zonder bewerking', src, 'schrijft');
-  await proof('1108', 'oude kalender hernoemen', src, 'schrijft', d => { d.tasks[0].name = 'Nieuwe naam'; });
+  const record = /^#51=(IFCPROPERTYSINGLEVALUE\('LibraryOrigin',.*\));$/m.exec(src)![1];
+  const carried = (out: string) => {
+    const lines = out.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('LibraryOrigin'"));
+    return lines.length === 1 && lines[0].endsWith(`=${record};`) ? undefined : `LibraryOrigin niet byte-gelijk: ${lines.map(l => l.slice(0, 80)).join(' | ')}`;
+  };
+  await proof('1108', 'oude kalender zonder bewerking', src, 'schrijft', undefined, carried);
+  await proof('1108', 'oude kalender hernoemen: de onleesbare 0.1-JSON in LibraryOrigin gaat byte-gelijk mee', src, 'schrijft', d => { d.tasks[0].name = 'Nieuwe naam'; }, carried);
 }
 
 // ── BLOKKEERT 1: een halve dag (`P0Y0M0.5D`) ──
@@ -387,7 +389,10 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   await proof('BLOKKEERT 3', "eigen-plus-model met '7.5:00:00', zonder bewerking", clock, 'schrijft', undefined, has("IFCTIMEPERIOD('7.5:00:00','16:00:00')"));
   const m = /#(\d+)=IFCRECURRENCEPATTERN\(([^\n]*),\((#\d+)\)\);/.exec(clock)!;
   const second = withLines(clock.replace(m[0], `#${m[1]}=IFCRECURRENCEPATTERN(${m[2]},(${m[3]},#90100));`), ["#90100=IFCTIMEPERIOD('16.5:00:00','17:00:00');"]);
-  await proof('BLOKKEERT 3', "dezelfde vorm in een tweede periode ('16.5:00:00')", second, 'tijd-deels-gelezen');
+  await proof('BLOKKEERT 3', "tweede periode ('16.5:00:00'), zonder bewerking", second, 'schrijft', undefined,
+    has("IFCTIMEPERIOD('16.5:00:00','17:00:00')"));
+  await proof('BLOKKEERT 3', "tweede periode ('16.5:00:00'), taak hernoemd", second, 'tijd-deels-gelezen',
+    d => { leaves(d)[0].name = 'Hernoemd'; });
 }
 
 // Het tweede eigen bestand uit de CI heeft dezelfde daggrens, nu in een uurkalender.
@@ -493,16 +498,12 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   // Knownbug 1104 (opgelost in de vervolg-PR van #867): een taak uit de baseline wissen. De bron-JSON heeft het interne id,
   // zonder `TaskGuids`; de regel van de gewiste taak houdt met (b) dat id, en wijst net als in de vorm van de writer naar geen
   // taak (`orphanRowsWithoutId`). De bron-JSON blijft staan.
-  await proof('v2026.7.12', 'data, een taak uit de baseline gewist (#886)', src, 'schrijft', (d, o) => {
-    plannerEdits(o, 1).find(e => e.kind === 'taak-wissen')!.apply(d);
-  }, head);
-  // Knownbug 1103: de kop breekt de grammatica; met de wand erbij weigert de oude route het model.
+  await proof('v2026.7.12', 'data, een taak uit de baseline gewist (#886)', src, 'schrijft', (d, o) => applyEdit(plannerEdits(o, 1).find(e => e.kind === 'taak-wissen')!, d), head);
+  // 1103: de gedeelde kopherkenning laat nu ook deze bron met wand door; kop/model blijven bytegelijk.
   const ohara = readText(`${OLD}/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc`);
   ok('v2026.7.12: ohara zonder wand opent', await openForeign(latin1(ohara)).then(() => true, () => false));
-  const refused = await openForeign(latin1(walled(`${OLD}/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc`)))
-    .then(() => 'opent', (e: unknown) => (e instanceof IfcParseError ? e.reason : String(e)));
-  ok(`v2026.7.12: ohara met wand weigert bij openen (building-model), kreeg ${refused}`, refused === 'building-model');
-  rows.push(`| v2026.7.12 · ohara met wand, openen (knownbug 1103) | ${refused === 'building-model' ? 'weigert (building-model)' : refused} |`);
+  await proof('v2026.7.12', 'ohara met wand, zonder bewerking (1103)',
+    walled(`${OLD}/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc`), 'schrijft');
 }
 
 // ── Een werkende uitzondering in een kalender (`WorkingExceptionIds`) ──
@@ -564,9 +565,37 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     reseed(0x804);
     const plain = await plainSaveAfterF5(bare);
     ok(`${name}: de gewone opslag is byte-gelijk aan die van main ${fixture.basis}`, want?.uitvoerSha256 === sha256(plain));
-    const viaMain = canon(await openForeign(new TextEncoder().encode(plain)), reseed);
+    const plainDomain = await openForeign(new TextEncoder().encode(plain));
+    const viaMain = canon(plainDomain, reseed);
     const viaBytes = await openForeign(r.bytes);
     const viaMerge = canon(viaBytes, reseed);
+    // E22/1119: vergelijk daarnaast rechtstreeks, zonder een tweede writer die getallen afrondt.
+    // Alleen deze concrete gewone-writerafronding (1113) mag verschillen, op dit taskId en dit veld.
+    const expected = cloneDomain(plainDomain);
+    if (rel === `${OLD}/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc`) {
+      const id = 'task-ifc-Vzqp3P3HBfgnTr614dGNUJ'; // Excavate swimming pool.
+      const exact = viaBytes.tasks.find(t => t.id === id)!.time.actualDuration;
+      const rounded = expected.tasks.find(t => t.id === id)!.time.actualDuration;
+      ok(`${name}: uitsluitend actualDuration houdt 0.30000000000000004 tegenover gewone opslag 0.3`,
+        exact === 0.30000000000000004 && rounded === 0.3);
+      // Geen algemene afrondingstolerantie: een ander veld, taak-id of getal blijft een verschil.
+      if (exact === 0.30000000000000004 && rounded === 0.3) expected.tasks.find(t => t.id === id)!.time.actualDuration = exact;
+      // #908 bewaart ook deze bron-lag exact; gewone opslag rondt hetzelfde zesdecimalenveld af (1113).
+      const relationId = 'seq-ifc-MZztYNfNSXR1ibSFNtcvFX';
+      const lag = viaBytes.sequences.find(q => q.id === relationId)!.lagDays;
+      const plainLag = expected.sequences.find(q => q.id === relationId)!.lagDays;
+      ok(`${name}: uitsluitend de benoemde lagDays houdt 0.30000000000000004 tegenover gewone opslag 0.3`,
+        lag === 0.30000000000000004 && plainLag === 0.3);
+      if (lag === 0.30000000000000004 && plainLag === 0.3) expected.sequences.find(q => q.id === relationId)!.lagDays = lag;
+    }
+    const direct = readbackDifference(expected, viaBytes);
+    ok(`${name}: domein rechtstreeks gelijk, alleen benoemde afronding 1113 (${direct ?? 'gelijk'})`, direct === undefined);
+    const perturbed = cloneDomain(viaBytes);
+    perturbed.tasks[0].time.scheduleDuration += 1e-10;
+    ok(`${name}: de oude writer-canon zou de getalmutatie maskeren`, canon(perturbed, reseed) === canon(viaBytes, reseed));
+    ok(`${name}: een ongewijzigd getal onder de schrijfprecisie wordt rechtstreeks gezien`,
+      readbackDifference(expected, perturbed)?.includes('scheduleDuration') === true);
+
     const difference = readbackDifference(r.shown, viaBytes);
     if (difference) console.log('LEESWEG VERSCHIL ' + JSON.stringify({ bestand: rel, difference }));
     ok(`${name}: naad en volledige bytes-route diep gelijk (${difference ?? 'gelijk'})`, difference === undefined);
@@ -712,18 +741,109 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
 // (a) Een baselinestart met een tijdzone: de writer op de lezing (O0) schrijft haar als `'2027-05-07'`; de lezing draagt de
 // waarde dus niet, (b) zet de JSON terug, en op een kalender die letterlijk wordt (de duur 1,5 dag) weigert de merge.
 // (b) Een baseline die de lezer wel draagt, maar die de planner wijzigde: dat is geen vorm van de writer, dus geen
-// verklaring; de merge weigert (de regel `plannerChanged` in `literalBaselineForm`). Zonder wijziging schrijft hij: zie
-// de proeven "kalendertijd" in `check-ifc-foreign-strikt.ts`.
+// verklaring (de regel `plannerChanged` in `literalBaselineForm`). Sinds PR 12c valt `OPS_Baselines` van deze bron onder de
+// andere toets (PR 12b): de owner history die het project met het model deelt, telt niet meer als vreemd lid. Dan hoeft de
+// wijziging geen verklaring en schrijft de merge; controle (c) en de controle na openen toetsen de uitvoer, en hier ook de
+// baselines na heropenen. Zonder wijziging schrijft hij: zie de proeven "kalendertijd" in `check-ifc-foreign-strikt.ts`.
 {
   const settled = text(await settle(latin1(readText('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'))));
   const zoned = settled.replace('"start":"2027-05-07"', '"start":"2027-05-07T07:00:00Z"');
   ok('baseline: de bron met tijdzone heeft er een', zoned.includes('"start":"2027-05-07T07:00:00Z"'));
   const halfDay = (d: Domain) => { d.tasks.find(t => !t.isMilestone && t.childIds.length === 0)!.time.scheduleDuration = 1.5; };
   await proof('baseline', 'een start met tijdzone, duur 1,5 dag (kalender letterlijk)', zoned, 'niet-gedragen', halfDay);
-  await proof('baseline', 'de planner verschuift een baselinestart, duur 1,5 dag (kalender letterlijk)', settled, 'niet-gedragen', (d) => {
-    halfDay(d);
-    d.baselines![0].tasks[1].start = '2027-05-10T07:00';
-  });
+  const shift = (d: Domain) => { halfDay(d); d.baselines![0].tasks[1].start = '2027-05-10T07:00'; };
+  await proof('baseline', 'de planner verschuift een baselinestart, duur 1,5 dag (kalender letterlijk)', settled, 'schrijft', shift,
+    has('"start":"2027-05-10T07:00"'));
+  const o = await openForeign(latin1(settled)), d = cloneDomain(o);
+  shift(d);
+  const r = await tryMerge(d, o.ifcSource!);
+  if (r.ok) {
+    const fields = (x: Opened) => JSON.stringify([x.baselines, x.activeBaselineId ?? null, x.comparedBaselineIds ?? null]);
+    ok('baseline: de verschoven start heropent met de baselines zoals de planner ze zag', fields(await openForeign(r.bytes)) === fields(await shownAfterOpen(d)));
+  }
+}
+
+{
+  const villa = walled(`${OLD}/v2026.43.0-10-villa-wassenaar.ifc`);
+  const schemaLag = "#178=IFCLAGTIME('Lag',.PREDICTED.,$,IFCDURATION('P3D'),.WORKTIME.);";
+  ok('oude lagvorm: de villa heeft een lag van drie dagen in de vorm van het schema', villa.includes(schemaLag));
+  const src = villa.replace(schemaLag, "#178=IFCLAGTIME('Lag',.PREDICTED.,$,.WORKTIME.,'P0Y0M3D');");
+  const relation = /#(\d+)=IFCRELSEQUENCE\([^;]*,#178,/.exec(src)?.[1] ?? '';
+  ok('oude lagvorm: de relatie met die lag gevonden', relation !== '');
+  const lagTokens = (out: string) => {
+    const index = scanStep(latin1(out));
+    const rel = index.chunkOf(relation);
+    const lag = rel < 0 ? -1 : index.refAt(rel, 6);
+    return lag < 0 ? undefined : index.argTokens(lag);
+  };
+  const lagTokensAre = (...want: string[]) => (out: string) => {
+    const got = JSON.stringify(lagTokens(out));
+    return got === JSON.stringify(want) ? undefined : `lag ${got}, verwacht ${JSON.stringify(want)}`;
+  };
+  const lagIs = (value: string) => lagTokensAre("'Lag'", '.PREDICTED.', '$', value, '.WORKTIME.');
+  const describeProject = (d: Domain) => { d.project.description = `${d.project.description} (lagproef)`; };
+  await proof('oude lagvorm', 'een andere bewerking: de lag op de plek van zijn slotnaam, met dezelfde waarde', src, 'schrijft',
+    describeProject, lagIs("IFCDURATION('P3D')"));
+  const sequenceOf = (d: Domain, o: Opened) => {
+    const id = Object.entries(o.ifcSource!.stepIds).find(([key, stepId]) => key.startsWith('seq:') && String(stepId) === relation)?.[0].slice(4);
+    return d.sequences.find(s => s.id === id)!;
+  };
+  await proof('oude lagvorm', 'de planner verlengt de lag tot vijf dagen', src, 'schrijft', (d, o) => {
+    const sequence = sequenceOf(d, o);
+    if (sequence.lagMinutes !== undefined) sequence.lagMinutes = (sequence.lagMinutes / 3) * 5;
+    else sequence.lagDays = 5;
+  }, lagIs("IFCDURATION('P5D')"));
+
+  const precise = "'P0Y0M0.10000000000000001D'";
+  await proof('oude lagvorm', 'extra precisie die de writer niet exact schrijft, een taak hernoemd: de lag blijft zoals in de bron',
+    villa.replace(schemaLag, `#178=IFCLAGTIME('Lag',.PREDICTED.,$,.WORKTIME.,${precise});`), 'schrijft', renameOther(''),
+    lagTokensAre("'Lag'", '.PREDICTED.', '$', '.WORKTIME.', precise));
+
+  for (const [value, extra] of [[precise, '$'], ["'P0Y0M3D'", '$'], ["'P0Y0M3D'", "'extra'"]] as const) {
+    const src = villa.replace(schemaLag, `#178=IFCLAGTIME('Lag',.PREDICTED.,$,.WORKTIME.,${value},${extra});`);
+    const o = await openForeign(latin1(src));
+    const d = cloneDomain(o);
+    renameOther('')(d);
+    let outcome: string;
+    try { outcome = (await tryMerge(d, o.ifcSource!)).ok ? 'schrijft' : 'weigert'; }
+    catch (e) { outcome = `fout: ${(e as Error).message}`; }
+    const refused = outcome === 'weigert' ? (await tryMerge(d, o.ifcSource!)) : undefined;
+    const details = refused && !refused.ok ? refused.error.cases.map(c => `${c.kind}: ${c.detail}`) : [];
+    ok(`oude lagvorm met zes argumenten (${value}, ${extra}): zoals main, geen bekende lay-out (kreeg ${outcome}: ${details.slice(0, 2).join(' | ')})`,
+      outcome === 'weigert' && details.some(x => /^niet-gedragen: IFCLAGTIME #178: 6 argumenten → 5 argumenten, geen bekende lay-out/.test(x)));
+  }
+
+  const withArgs = (src: string, id: number, change: (args: string[]) => string[]) => {
+    const line = new RegExp(`^#${id}=(IFC[A-Z0-9_]+)\\((.*)\\);$`, 'm').exec(src);
+    if (!line) throw new Error(`geen #${id}`);
+    return src.replace(line[0], `#${id}=${line[1]}(${change(splitArgs(line[2])).join(',')});`);
+  };
+  const argCount = (id: string, want: number) => (out: string) => {
+    const index = scanStep(latin1(out));
+    const got = index.argTokens(index.chunkOf(id))?.length;
+    return got === want ? undefined : `#${id} heeft ${got} argumenten`;
+  };
+  await proof('afwijkend aantal', 'een werkplan met 13 argumenten, een taak hernoemd', withArgs(villa, 39, a => a.slice(0, -1)), 'schrijft',
+    renameOther(''), argCount('39', 14));
+  await proof('afwijkend aantal', 'een werkschema met 13 argumenten, een taak hernoemd', withArgs(villa, 40, a => a.slice(0, -1)), 'schrijft',
+    renameOther(''), argCount('40', 14));
+  await proof('afwijkend aantal', 'een kalender met 10 argumenten, een taak hernoemd', withArgs(villa, 35, a => [...a, '$']), 'schrijft',
+    renameOther(''), argCount('35', 9));
+
+  const calendar = /#35=IFCWORKCALENDAR\(([^;]*)\);/.exec(villa);
+  ok('kalender: de villa heeft de projectkalender als #35', calendar !== null);
+  if (calendar) {
+    const args = splitArgs(calendar[1]);
+    ok('kalender: in de vorm van het schema, zonder Identification', args.length === 9 && args[5] === '$');
+    const identified = villa.replace(calendar[0], `#35=IFCWORKCALENDAR(${args.map((a, k) => (k === 5 ? "'KAL-1'" : a)).join(',')});`);
+    const identification = (out: string) => {
+      const index = scanStep(latin1(out));
+      const got = index.argTokens(index.chunkOf('35'))?.[5];
+      return got === "'KAL-1'" ? undefined : `Identification ${got}`;
+    };
+    await proof('kalender', 'een Identification van de bron blijft op haar slot bij een andere bewerking', identified, 'schrijft',
+      describeProject, identification);
+  }
 }
 
 console.log('| proef | uitkomst |');
@@ -735,4 +855,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-foreign-oude-eigen: alle checks groen (${checks}; ${rows.length} proeven)`);
+checkVoltooid();
 process.exit(0);

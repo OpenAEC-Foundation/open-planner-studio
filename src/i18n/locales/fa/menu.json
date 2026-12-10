@@ -24,6 +24,8 @@
     "undo": "واگرد",
     "redo": "باز‌گرد",
     "delete": "حذف",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: وظیفه‌های انتخاب‌شده را حذف می‌کند و هر پیش‌نیاز را به هر پس‌نیاز پیوند می‌دهد (پایان-شروع، بدون تأخیر)",
     "undoTitle": "واگرد (Ctrl+Z)",
     "redoTitle": "باز‌گرد (Ctrl+Y)",
     "deleteTitle": "حذف انتخاب (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "نقطه عطف جدید",
     "relationTitle": "افزودن رابطه",
     "schedule": "زمان‌بندی",
+    "scheduleMode": "حالت برنامه‌ریزی",
+    "manualSchedule": "دستی",
+    "autoSchedule": "خودکار",
+    "manualScheduleTitle": "وظیفه‌های انتخاب‌شده را دستی برنامه‌ریزی کنید: شروع و پایان فعلی‌شان حفظ می‌شود.",
+    "autoScheduleTitle": "وظیفه‌های انتخاب‌شده را دوباره خودکار برنامه‌ریزی کنید: رابطه‌ها، محدودیت‌ها و تقویم تاریخ‌هایشان را تعیین می‌کنند.",
     "calculate": "محاسبه",
     "calculateTitle": "اجرای CPM (F5)",
     "zoom": "بزرگ‌نمایی",
@@ -197,9 +204,14 @@
     "splitTaskOnHint": "حالت تقسیم را روشن کنید؛ سپس روی میله در جایی که وقفه آغاز می‌شود کلیک کنید",
     "splitTaskOffHint": "حالت تقسیم را خاموش کنید",
     "ganttOnlyHint": "فقط وقتی نمودار گانت نمایش داده می‌شود در دسترس است",
+    "taskListOnlyHint": "فقط زمانی در دسترس است که شبکه وظایف نمایش داده شود",
     "relationLinkSelected": "پیوند دادن وظایف انتخاب‌شده",
-    "relationLinkSelectedHint": "انتخاب اول پیش‌نیاز و انتخاب دوم پس‌نیاز می‌شود (پایان-شروع (FS)، تأخیر 0)",
-    "relationSelectExactlyTwo": "دقیقاً دو وظیفه را انتخاب کنید",
+    "relationLinkSelectedHint": "وظیفه‌ها را به ترتیب فهرست به هم پیوند می‌دهد: هر وظیفه پیش‌نیاز وظیفهٔ بعدی می‌شود (FS، تأخیر 0)",
+    "relationSelectAtLeastTwo": "حداقل دو وظیفه را انتخاب کنید",
+    "relationSelectionHidden": "همهٔ وظیفه‌ها انتخاب‌شده نمایش داده نمی‌شوند (فیلتر یا مرحلهٔ جمع‌شده)",
+    "relationChainOrderUnclear": "ترتیب وظیفه‌های انتخاب‌شده مشخص نیست: یک وظیفه هم پیش از وظیفهٔ دیگری و هم پس از آن قرار دارد (گروه‌بندی)، یا دو نقطه عطف در یک سری جمع‌شده قرار دارند",
+    "relationAssignPredecessorsHint": "پیش‌نیازهای این وظیفه را از فهرستی قابل جستجو، با نوع و تأخیر انتخاب کنید",
+    "relationAssignSuccessorsHint": "پس‌نیازهای این وظیفه را از فهرستی قابل جستجو، با نوع و تأخیر انتخاب کنید",
     "relationAddExternal": "افزودن رابطه خارجی…",
     "relationAddExternalHint": "یک پیش‌نیاز یا پس‌نیاز خارجی به وظیفه انتخاب‌شده بیفزایید",
     "relationSelectOne": "دقیقاً یک وظیفه را انتخاب کنید",
@@ -211,6 +223,7 @@
     "columnsHintGoToTable": "انتخاب ستون‌های نمای جدول — در زبانه جدول دیده می‌شود",
     "toggleResourceAccent": "تأکید منبع",
     "toggleFloatBand": "نوار شناوری",
+    "toggleBarDates": "تاریخ‌ها کنار نوارهای وظیفه",
     "screenColors": "رنگ میله‌ها",
     "screenColors_critical": "مسیر بحرانی",
     "screenColors_auto": "به ازای هر کار — خودکار",
@@ -281,7 +294,8 @@
       "label": "طرح‌واره IFC هنگام ذخیره",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (پیش‌فرض)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "این فایل داده‌هایی از برنامهٔ دیگری دارد. به همین دلیل، طرح‌واره از سرصفحهٔ اصلی حفظ می‌شود."
     }
   },
   "newProject": {
@@ -289,7 +303,23 @@
     "template": "الگوی فازبندی",
     "tmplEmpty": "خالی",
     "tmplWoningbouw": "ساخت مسکونی",
-    "tmplUtiliteit": "ساختمان تجاری / بازسازی"
+    "tmplUtiliteit": "ساختمان تجاری / بازسازی",
+    "phase": {
+      "siteGroundwork": "آماده‌سازی کارگاه و کارهای خاکی",
+      "foundation": "پی",
+      "shell": "اسکلت سازه‌ای",
+      "roof": "بام",
+      "facadeFitOut": "نما و تکمیل داخلی",
+      "services": "تأسیسات (W/E)",
+      "finishes": "پرداخت نهایی",
+      "handover": "تحویل پروژه",
+      "demolitionStripOut": "تخریب و تخلیهٔ داخلی",
+      "groundworkFoundation": "خاک‌برداری و پی‌ریزی",
+      "mainStructure": "سازهٔ باربر اصلی",
+      "facadeRoof": "نما و بام",
+      "fitOut": "تکمیل داخلی",
+      "commissioning": "تنظیم و آزمایش"
+    }
   },
   "status": {
     "tasks": "وظایف:",
@@ -301,6 +331,8 @@
     "scale": "مقیاس:",
     "zoom": "بزرگ‌نمایی: {{level}}پیکسل/روز",
     "unsaved": "ذخیره‌نشده",
+    "saving": "در حال ذخیره…",
+    "saved": "ذخیره شد {{time}}",
     "scheduleStale": "قدیمی — دوباره محاسبه کنید (F5)"
   },
   "backstage": {
@@ -315,12 +347,14 @@
     "recentTitle": "پروژه‌های اخیر",
     "recentSubtitle": "برای باز کردن کلیک کنید.",
     "recentEmpty": "هنوز پروژه‌ای باز نشده است.",
+    "recentLoading": "در حال بارگذاری فایل‌های اخیر…",
     "recentUnavailable": "این مرورگر نمی‌تواند فایل‌های محلی قبلی را از «اخیر» دوباره باز کند. از «باز کردن» استفاده کنید تا فایل پروژه‌تان را دوباره انتخاب کنید.",
     "recentOnSite": "در سایت",
     "examples": "نمونه‌ها",
     "examplesTitle": "پروژه‌های نمونه",
     "examplesSubtitle": "برنامه‌های ساختمانی همراه. برای باز کردن در برگه جدید کلیک کنید.",
     "examplesLoading": "در حال بارگذاری نمونه‌ها…",
+    "loading": "در حال بارگذاری…",
     "examplesEmpty": "نمونه‌ای در دسترس نیست.",
     "examplesError": "بارگذاری نمونه‌ها ممکن نشد.",
     "examplesShowcaseHeading": "برنامه‌های نمایشی کامل",
@@ -391,7 +425,7 @@
       "plannedReadOnly": "برنامه‌ریزی‌شده، تغییر ندهید",
       "summaryRow": "— وظیفه خلاصه: پر نکنید"
     },
-    "csvLabel": "CSV (نقطه‌ویرگول‌جدا)",
+    "csvLabel": "CSV",
     "csvDesc": "خروجی جدول همه‌منظوره. تمام وظایف با تاریخ و مدت.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "در Microsoft Project باز می‌شود. ساختار کامل WBS.",
@@ -403,7 +437,7 @@
     "profileHint": "پروژه شما اکنون با نمایه {{name}} محاسبه می‌شود. برای بهترین سازگاری با این قالب فایل، نمایه {{target}} را استفاده کنید.",
     "ifcLabel": "IFC",
     "ifcDesc": "استاندارد BuildingSMART، در شِمای IFC پروژه (پیش‌فرض IFC 4.3 ADD2). پیوند چهاربُعدی با مدل‌های BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "افزونه‌ها",
@@ -467,5 +501,12 @@
     "cut": "برش",
     "fullscreen": "تغییر حالت تمام‌صفحه",
     "bringAllToFront": "همه را به جلو بیاورید"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "نوع فایل",
+      "fileTypeHint": "برای نوع فایل دیگر، در برنامه دسکتاپ از «ذخیره به عنوان» در منوی فایل استفاده کنید.",
+      "schemaForIfcx": "IFCX طرح IFC ندارد. این طرح وقتی اعمال می‌شود که بعداً برنامه را به‌صورت IFC ذخیره کنید."
+    }
   }
 }

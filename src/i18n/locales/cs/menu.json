@@ -24,6 +24,8 @@
     "undo": "Zpět",
     "redo": "Znovu",
     "delete": "Smazat",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: odstraní vybrané úkoly a propojí každého předchůdce s každým následníkem (dokončení-zahájení, bez prodlevy)",
     "undoTitle": "Vrátit zpět (Ctrl+Z)",
     "redoTitle": "Znovu (Ctrl+Y)",
     "deleteTitle": "Smazat výběr (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "Nový milník",
     "relationTitle": "Přidat závislost",
     "schedule": "Plán",
+    "scheduleMode": "Režim plánování",
+    "manualSchedule": "Ručně",
+    "autoSchedule": "Automaticky",
+    "manualScheduleTitle": "Vybrané úkoly naplánujte ručně: zachovají svůj aktuální začátek a dokončení.",
+    "autoScheduleTitle": "Vybrané úkoly znovu naplánujte automaticky: závislosti, omezení a kalendář určí jejich data.",
     "calculate": "Přepočítat",
     "calculateTitle": "Přepočítat CPM (F5)",
     "zoom": "Zoom",
@@ -199,9 +206,14 @@
     "splitTaskOnHint": "Zapněte režim rozdělení; potom klikněte na pruh, kde začíná přerušení práce",
     "splitTaskOffHint": "Vypněte režim rozdělení",
     "ganttOnlyHint": "Dostupné jen tehdy, když je diagram Gantt vidět",
+    "taskListOnlyHint": "K dispozici jen tehdy, když je tabulka úkolů zobrazena",
     "relationLinkSelected": "Propojit vybrané úkoly",
-    "relationLinkSelectedHint": "První výběr se stane předchůdcem; druhý výběr následníkem (FS, prodleva 0)",
-    "relationSelectExactlyTwo": "Vyberte přesně dva úkoly",
+    "relationLinkSelectedHint": "Propojí úkoly v pořadí seznamu: každý úkol se stane předchůdcem následujícího (FS, prodleva 0)",
+    "relationSelectAtLeastTwo": "Vyberte alespoň dva úkoly",
+    "relationSelectionHidden": "Ne všechny vybrané úkoly jsou zobrazeny (filtr nebo sbalená fáze)",
+    "relationChainOrderUnclear": "Pořadí vybraných úkolů není pevné: úkol je před i za jiným úkolem (seskupení), nebo dva milníky sdílejí sbalenou řadu",
+    "relationAssignPredecessorsHint": "Vyberte pro tento úkol předchůdce ze seznamu s vyhledáváním, s typem a prodlevou",
+    "relationAssignSuccessorsHint": "Vyberte pro tento úkol následníky ze seznamu s vyhledáváním, s typem a prodlevou",
     "relationAddExternal": "Přidat vazbu mezi projekty…",
     "relationAddExternalHint": "Přidejte k vybranému úkolu předchůdce nebo následníka z jiného projektu",
     "relationSelectOne": "Vyberte přesně jeden úkol",
@@ -213,6 +225,7 @@
     "columnsHintGoToTable": "Vybrat sloupce zobrazení Tabulka — zobrazeno na kartě Tabulka",
     "toggleResourceAccent": "Zvýraznění zdrojů",
     "toggleFloatBand": "Pás časové rezervy",
+    "toggleBarDates": "Zobrazit data u pruhů",
     "screenColors": "Barvy pruhů",
     "screenColors_critical": "Kritická cesta",
     "screenColors_auto": "Podle úkolu — automaticky",
@@ -283,7 +296,8 @@
       "label": "Schéma IFC při ukládání",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (výchozí)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Soubor obsahuje data z jiné aplikace, proto se zachová schéma z jeho původní hlavičky."
     }
   },
   "newProject": {
@@ -291,7 +305,23 @@
     "template": "Šablona fází",
     "tmplEmpty": "Prázdný",
     "tmplWoningbouw": "Bytová výstavba",
-    "tmplUtiliteit": "Nebytová výstavba / rekonstrukce"
+    "tmplUtiliteit": "Nebytová výstavba / rekonstrukce",
+    "phase": {
+      "siteGroundwork": "Staveniště a zemní práce",
+      "foundation": "Základy",
+      "shell": "Hrubá stavba",
+      "roof": "Střecha",
+      "facadeFitOut": "Fasáda a dokončovací práce",
+      "services": "Technická zařízení budov",
+      "finishes": "Dokončovací práce",
+      "handover": "Předání",
+      "demolitionStripOut": "Demolice a vybourání",
+      "groundworkFoundation": "Zemní práce a základy",
+      "mainStructure": "Hlavní nosná konstrukce",
+      "facadeRoof": "Fasáda a střecha",
+      "fitOut": "Vnitřní dokončovací práce",
+      "commissioning": "Seřízení a zkoušení"
+    }
   },
   "status": {
     "tasks": "Úkoly:",
@@ -305,6 +335,8 @@
     "scale": "Měřítko:",
     "zoom": "Přiblížení: {{level}} px/den",
     "unsaved": "Neuloženo",
+    "saving": "Ukládání…",
+    "saved": "Uloženo {{time}}",
     "scheduleStale": "Zastaralé — přepočítejte (F5)"
   },
   "backstage": {
@@ -319,12 +351,14 @@
     "recentTitle": "Nedávné projekty",
     "recentSubtitle": "Klikněte pro otevření.",
     "recentEmpty": "Zatím nebyly otevřeny žádné nedávné projekty.",
+    "recentLoading": "Načítání nedávných souborů…",
     "recentUnavailable": "Tento prohlížeč nemůže znovu otevřít dříve otevřené místní soubory z „Nedávné“. Použijte „Otevřít“ a znovu vyberte soubor projektu.",
     "recentOnSite": "Na stavbě",
     "examples": "Příklady",
     "examplesTitle": "Ukázkové projekty",
     "examplesSubtitle": "Dodávané stavební plány. Klikněte pro otevření v nové kartě.",
     "examplesLoading": "Načítání příkladů…",
+    "loading": "Načítání…",
     "examplesEmpty": "Nejsou k dispozici žádné příklady.",
     "examplesError": "Příklady se nepodařilo načíst.",
     "examplesShowcaseHeading": "Úplné ukázkové plány",
@@ -395,7 +429,7 @@
       "plannedReadOnly": "plánované, neměňte",
       "summaryRow": "— souhrnný úkol: nevyplňujte"
     },
-    "csvLabel": "CSV (oddělené středníkem)",
+    "csvLabel": "CSV",
     "csvDesc": "Univerzální export tabulky. Všechny úkoly, včetně dat a doby trvání.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Lze otevřít v Microsoft Project. Úplná struktura WBS.",
@@ -407,7 +441,7 @@
     "profileHint": "Váš projekt aktuálně používá profil „{{name}}“. Pro nejlepší kompatibilitu s tímto formátem souboru doporučujeme profil „{{target}}“.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, ve schématu IFC projektu (výchozí IFC 4.3 ADD2). 4D propojení s modely BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Rozšíření",
@@ -471,5 +505,12 @@
     "cut": "Vyjmout",
     "fullscreen": "Přepnout celou obrazovku",
     "bringAllToFront": "Přenést vše do popředí"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Typ souboru",
+      "fileTypeHint": "Jiný typ souboru zvolíte v desktopové aplikaci v nabídce Soubor → „Uložit jako“.",
+      "schemaForIfcx": "IFCX nemá schéma IFC. Toto schéma platí, pokud plán později uložíte jako IFC."
+    }
   }
 }

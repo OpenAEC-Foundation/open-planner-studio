@@ -47,6 +47,8 @@
     "recentColumns": "Utilisées récemment",
     "noColumns": "Ajoutez une colonne avec +.",
     "toggleSummary": "Développer ou réduire la tâche récapitulative",
+    "toggleMilestones": "Développer ou réduire les jalons",
+    "milestonesRun": "Jalons ({{n}})",
     "calculatedReadOnly": "Cette colonne calculée ne peut pas être modifiée."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Définissez un type de contrainte avant de saisir une date de contrainte.",
       "constraintHardUnavailable": "Une contrainte stricte nécessite un type de contrainte avec une date.",
       "hammockUnavailable": "Cette tâche ne peut pas devenir une tâche hamac.",
+      "manualSchedulingSummary": "Une tâche récapitulative suit ses sous-tâches et ne peut pas être planifiée manuellement. Passez les tâches situées en dessous en mode manuel.",
+      "manualSchedulingHammock": "Un hamac suit ses relations et ne peut pas être planifié manuellement.",
       "activityCode": "Choisissez une valeur de ce code d'activité.",
       "activityCodeAmbiguous": "Cette valeur de code d'activité apparaît plusieurs fois. Choisissez-la dans la liste.",
       "activityCodeTypeNotFound": "Ce code d'activité n'existe plus.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Saisissez les unités d’affectation par jour sous forme de nombre supérieur à 0.",
       "assignmentWork": "Saisissez le travail restant en heures sous forme de nombre supérieur à 0 (nom : heures ; …).",
       "assignmentCurve": "Choisissez une courbe de charge connue.",
+      "assignmentCostResource": "Une ressource de coût n'a qu'un montant : pas d'unités, de courbe ni de travail.",
+      "assignmentMilestoneWork": "Seule une ressource de coût peut être affectée à un jalon.",
+      "assignmentKindMismatch": "Cette affectation ne correspond pas à cette ressource : ici, la ressource est d'un autre type (coût ou travail).",
       "assignmentTaskNotFound": "La tâche de cette affectation n'existe plus.",
       "assignmentTaskUnavailable": "Les affectations ne peuvent pas être modifiées sur cette tâche.",
       "tsvQuote": "Le texte collé contient des guillemets non fermés.",
@@ -264,6 +271,12 @@
       "pin": "Épingler",
       "unpin": "Désépingler",
       "autoFit": "Ajuster automatiquement",
+      "sortColumn": "Trier par {{column}} (Maj+clic ajoute un niveau)",
+      "sortAscending": "Tri croissant",
+      "sortDescending": "Tri décroissant",
+      "clearSort": "Effacer le tri de cette colonne",
+      "sortRankAscending": "Niveau de tri {{level}}, croissant",
+      "sortRankDescending": "Niveau de tri {{level}}, décroissant",
       "search": "Rechercher",
       "searchResults": "Résultats de recherche",
       "noResults": "Aucun résultat"
@@ -327,7 +340,11 @@
     "rename": "Modifier",
     "remove": "Supprimer",
     "addToMine": "Ajouter à mes catégories de travaux",
-    "confirmRemove": "Cette catégorie de travaux est utilisée dans le projet ouvert. La supprimer de « Mes catégories de travaux » ? La copie du projet reste disponible."
+    "confirmRemove": "Cette catégorie de travaux est utilisée dans le projet ouvert. La supprimer de « Mes catégories de travaux » ? La copie du projet reste disponible.",
+    "renameInProjectTitle": "Renommer aussi dans ce projet ?",
+    "renameInProjectMessage": "La catégorie de travaux « {{oldName}} » est aussi utilisée dans ce projet. Voulez-vous lui donner ici aussi le nom « {{newName}} » ?",
+    "renameInProjectYes": "Aussi dans ce projet",
+    "renameInProjectNo": "Seulement dans ma liste"
   },
   "duration": {
     "label": "Durée",
@@ -380,7 +397,15 @@
       "resourceShorter": "Une ressource supplémentaire raccourcit la tâche.",
       "resourceAddsWorkSameDuration": "Une ressource supplémentaire ajoute du travail ; la durée reste la même."
     },
-    "info": "Explication du type de tâche"
+    "info": "Explication du type de tâche",
+    "hint": {
+      "intro": "Le type de tâche détermine ce que l'application ajuste lorsque vous modifiez la durée, l'unité (personnes par jour) ou le travail (heures).",
+      "FIXED_DURATION_RATE": "La durée et l'unité restent, le travail suit. Exemple : 2 personnes, 5 jours de 8 heures = 80 heures.",
+      "FIXED_DURATION_WORK": "La durée et le travail restent, l'unité suit. Exemple : 80 heures en 5 jours de 8 heures = 2 personnes par jour.",
+      "FIXED_WORK": "Le travail reste, la durée suit. Exemple : 80 heures avec 2 personnes = 5 jours, avec 4 personnes = 2,5 jours.",
+      "FIXED_RATE": "L'unité reste, le travail détermine la durée. Exemple : 1 grue, 40 heures de travail = 5 jours, 80 heures = 10 jours.",
+      "projectDefault": "Suit le type de tâche que le projet utilise par défaut."
+    }
   },
   "properties": {
     "task": "Tâche",
@@ -400,6 +425,7 @@
     "scheduleStartHint": "Date d'ancrage planifiée — le début calculé résulte de la logique de planification.",
     "duration": "Durée (jours)",
     "constraint": "Contrainte",
+    "summaryConstraintWarning": "Les contraintes et échéances d'une phase ne sont pas prises en compte dans le calcul. Vérifiez manuellement les dates de la phase et le planning.",
     "constraintDate": "Date de contrainte",
     "hardPin": "Obligatoire (logique de verrouillage)",
     "hardPinTip": "Uniquement pour MSO/MFO — verrouille la date de force et outrepasse la logique des relations (P6 Mandatory).",
@@ -415,6 +441,8 @@
       "secondary-same-side": "Les contraintes primaire et secondaire ne peuvent pas borner le même côté."
     },
     "hammock": "Hammock (durée dérivée)",
+    "manuallyScheduled": "Planifiée manuellement",
+    "manuallyScheduledHint": "Le début et la fin restent en place : les relations, les contraintes et le calendrier ne déplacent pas cette tâche. Les successeurs tiennent toutefois compte de ces dates.",
     "hammockDerivedHint": "Durée dérivée — l'intervalle entre le driver de début et de fin (lecture seule).",
     "startDriver": "Driver de début",
     "finishDriver": "Driver de fin",
@@ -452,13 +480,36 @@
     "interferingFloat": "Marge interférente :",
     "criticalPath": "Chemin critique :",
     "dependencies": "Dépendances",
+    "predecessors_one": "{{count}} prédécesseur",
+    "predecessors_many": "{{count}} de prédécesseurs",
+    "predecessors_other": "{{count}} prédécesseurs",
+    "successors_one": "{{count}} successeur",
+    "successors_many": "{{count}} de successeurs",
+    "successors_other": "{{count}} successeurs",
     "addRelation": "Ajouter une relation",
     "addRelationSearch": "Rechercher une tâche…",
     "addRelationConfirm": "Créer la relation",
+    "addRelationConfirmPredecessors_one": "Ajouter {{count}} prédécesseur",
+    "addRelationConfirmPredecessors_many": "Ajouter {{count}} prédécesseurs",
+    "addRelationConfirmPredecessors_other": "Ajouter {{count}} prédécesseurs",
+    "addRelationConfirmSuccessors_one": "Ajouter {{count}} successeur",
+    "addRelationConfirmSuccessors_many": "Ajouter {{count}} successeurs",
+    "addRelationConfirmSuccessors_other": "Ajouter {{count}} successeurs",
     "addRelationCancel": "Annuler",
     "addRelationDirection": "Sens",
     "addRelationPick": "Choisissez une tâche",
+    "addRelationPickedPredecessors_one": "{{count}} prédécesseur",
+    "addRelationPickedPredecessors_many": "{{count}} prédécesseurs",
+    "addRelationPickedPredecessors_other": "{{count}} prédécesseurs",
+    "addRelationPickedSuccessors_one": "{{count}} successeur",
+    "addRelationPickedSuccessors_many": "{{count}} successeurs",
+    "addRelationPickedSuccessors_other": "{{count}} successeurs",
+    "addRelationUnpick": "Ne pas ajouter {{task}}",
     "jumpToTask": "Aller à la tâche {{wbs}}",
+    "stepPredecessor": "Vers le prédécesseur {{task}}",
+    "stepSuccessor": "Vers le successeur {{task}}",
+    "stepPredecessorNone": "Aucun prédécesseur",
+    "stepSuccessorNone": "Aucun successeur",
     "relationPopoverTitle": "Type de relation",
     "driving": "Relation déterminante",
     "drivingUnknown": "Relations déterminantes inconnues sans calcul.",
@@ -472,10 +523,13 @@
       "unitsPerDay": "Unités/j",
       "units": "Unités",
       "curve": "Courbe",
+      "amount": "Montant",
+      "amountHint": "Montant fixe pour cette affectation. Vide signifie : aucun montant.",
       "empty": "Aucune affectation pour l'instant.",
       "noResources": "Créez d'abord des ressources (onglet Ressources).",
       "allAssigned": "Toutes les ressources sont déjà affectées.",
       "disabledMilestone": "Les affectations ne sont pas possibles sur les jalons.",
+      "milestoneCostOnly": "Sur un jalon, vous ne pouvez affecter qu'une ressource de coût.",
       "disabledSummary": "Les affectations ne sont pas possibles sur les tâches récapitulatives.",
       "moveTo": "Déplacer vers…",
       "contour": "Répartition des heures…",
@@ -518,6 +572,15 @@
       "leveling": "nivellement",
       "unitDays": "jours ouvrés",
       "unitHours": "heures"
+    },
+    "elementLinks": {
+      "linked_one": "Lié à {{count}} élément de bâtiment",
+      "linked_many": "Lié à {{count}} éléments de bâtiment",
+      "linked_other": "Lié à {{count}} éléments de bâtiment",
+      "notFound_one": "{{count}} d'entre eux introuvable dans ce fichier",
+      "notFound_many": "{{count}} d'entre eux introuvables dans ce fichier",
+      "notFound_other": "{{count}} d'entre eux introuvables dans ce fichier",
+      "unchecked": "Liaisons aux éléments non vérifiées."
     }
   },
   "relations": {
@@ -642,6 +705,7 @@
     "sourceMissing": "source non chargée — réimportez pour actualiser",
     "pickTaskFirst": "Sélectionnez une seule tâche pour ajouter une relation externe.",
     "refreshedToast": "{{refreshed}} ancrage(s) actualisé(s), {{missing}} obsolète(s)",
+    "lastRibbonRefresh": "Dernière actualisation depuis le ruban",
     "noSourcesToast": "Aucune source externe actualisable (chemin de fichier manquant).",
     "notAvailableWeb": "La lecture des fichiers source n'est possible que dans l'application de bureau ; utilisez la solution de secours manuelle.",
     "source": "Source",
@@ -736,5 +800,16 @@
     "successor": "Successeur là-bas",
     "predecessor": "Prédécesseur là-bas",
     "anchor": "utilise {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Début réel, saisi comme avancement",
+    "actualFinish": "Fin réelle, saisie comme avancement",
+    "constraint": "Contrainte sur cette date : {{type}}, {{date}}",
+    "legend": "A = date réelle · * = contrainte"
+  },
+  "barDates": {
+    "range": "{{start}} à {{finish}}",
+    "from": "à partir de {{start}}",
+    "until": "jusqu'au {{finish}}"
   }
 }

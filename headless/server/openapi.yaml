@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Open Planner Studio headless API
-  version: 2026.45.0
+  version: 2026.50.0
   summary: Calculate an IFC construction schedule the same way the Open Planner Studio app does.
   description: |
     The API wraps the headless core `@openaec/open-planner-core`. Send an IFC file (IFC 4.3 or IFC4,
@@ -323,6 +323,8 @@ components:
                   - RELATION_IGNORED
                   - HAMMOCK_WITHOUT_FINISH_DRIVER
                   - XER_ARCHIVE_DROPPED
+                  - OPS_JSON_UNREADABLE
+                  - OPS_01_TEXT_AMBIGUOUS
                   - MINUTE_MODEL_CONVERTED
               ids:
                 type: array
@@ -330,7 +332,20 @@ components:
                   type: string
               detail:
                 type: string
-                description: Short fixed reason, only for codes that have one (`XER_ARCHIVE_DROPPED`).
+                description: |
+                  Short fixed reason, only for codes that have one (`XER_ARCHIVE_DROPPED`). For
+                  `OPS_JSON_UNREADABLE` it names each object and property whose stored OPS value (JSON) could
+                  not be read, as `Object name (Property)`, separated by `; `; `ids` are the ids of those
+                  objects (calendar, resource, task or project). The file comes from Open Planner Studio 0.1,
+                  which did not yet write text as standard STEP, and was also written by another program, so
+                  its text is read as standard STEP; the schedule does not use the values, and saving keeps them
+                  byte for byte until the value is set again. For `OPS_01_TEXT_AMBIGUOUS` (same
+                  kind of file) it lists each text whose standard reading differs from the OPS 0.1 reading, as
+                  `#id field: "standard" / "literal"`, separated by `; `; `ids` are those STEP records
+                  (`#id`). The text is read as standard STEP. `#id field (boundary)` marks a text where standard STEP
+                  would not end the string at its closing quote (`\S\'`) and would swallow the records after it;
+                  there the reader keeps the OPS 0.1 string boundary and decodes the text inside it as standard STEP.
+                  A file written only by Open Planner Studio 0.1 is read as OPS 0.1 wrote it and gets neither warning.
               maxShiftWorkdays:
                 type: number
                 description: |

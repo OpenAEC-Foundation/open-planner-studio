@@ -1,10 +1,14 @@
 /** Eén maat voor de opgeslagen planning, gedeeld door de merge en zijn proeven (1107).
  * De bestaande canon uit ifcMergeKern: de gewone writer draagt alle planningsvelden en normaliseert
- * opnieuw afgeleide hulp-ids. Alleen de bestandskop en de klok van onze owner history tellen niet mee.
+ * opnieuw afgeleide hulp-ids. De bestandskop telt niet mee; de vergelijkingswriter gebruikt één vaste
+ * schrijfklok (ook voor owner history, lege planstart en baselines zonder eigen aanmaakdatum).
  * Baselineregels zonder bestaande taak tellen zonder dat taak-id, zoals voorheen (#886).
  * Alleen de bibliotheeklijst resourceCalendars telt op id; haar inhoud wordt ook zonder schrijfafronding vergeleken.
  */
-import { writeIFC, type WriteIFCInput } from '../ifcWriter';
+import { writeIFCForComparison, type WriteIFCInput } from '../ifcWriter';
+import { ifcStr } from '../ifcPsets';
+import { planningIdentityInput } from './planningIdentity';
+import { firstById } from '@/utils/firstById';
 import { orphanRowsWithoutId } from './sourceForm';
 
 /** Alleen de bibliotheek is op id geordend. Een array blijft een array: dubbele ids verdwijnen niet. */
@@ -14,10 +18,9 @@ function calendarInput(input: WriteIFCInput): WriteIFCInput {
 }
 
 export function planningCanon(input: WriteIFCInput): string {
-  const ordered = calendarInput(input);
-  const written = writeIFC(orphanRowsWithoutId(ordered)).split('\n')
-    .filter(line => line.startsWith('#'))
-    .map(line => line.includes('=IFCOWNERHISTORY(') ? line.replace(/,\d+\);$/, ',0);') : line).join('\n');
+  const ordered = calendarInput(planningIdentityInput(input));
+  const written = writeIFCForComparison(orphanRowsWithoutId(ordered)).split('\n')
+    .filter(line => line.startsWith('#')).join('\n');
   // De writer kan kloktijden afronden of een optioneel veld niet schrijven. De bibliotheekinhoud telt hier exact,
   // zonder zo'n schrijfnormalisatie. Alleen object-sleutelvolgorde vervalt; alle geneste arrays blijven op volgorde.
   const exact = JSON.stringify(ordered.resourceCalendars, (_key, value: unknown) =>
@@ -26,6 +29,19 @@ export function planningCanon(input: WriteIFCInput): string {
   return `${written}\nresourceCalendars=${exact}`;
 }
 
+export function sameWrittenPlanning(a: WriteIFCInput, b: WriteIFCInput): boolean {
+  if (a.tasks.length === b.tasks.length) {
+    for (let i = 0; i < a.tasks.length; i++) {
+      const before = a.tasks[i].name, after = b.tasks[i].name;
+      if (before && after && before !== after && ifcStr(before) !== ifcStr(after)) return false;
+    }
+  }
+  return planningCanon(a) === planningCanon(b);
+}
+
+const isRegeneratedAssignmentId = (path: string, key: string): boolean =>
+  key === 'id' && /^planning\.assignments\.\d+$/.test(path);
+
 /** Benoem het eerste verschil met domeinpad en taak-id; de canon bepaalt óf er een verschil is. */
 export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
   function first(x: unknown, y: unknown, path: string): string | undefined {
@@ -33,6 +49,8 @@ export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
     if (x && y && typeof x === 'object' && typeof y === 'object') {
       const left = x as Record<string, unknown>, right = y as Record<string, unknown>;
       for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+        if (path === 'planning' && key === 'writeMode') continue; // Routemetadata, geen planningsverschil.
+        if (isRegeneratedAssignmentId(path, key)) continue;
         const found = first(left[key], right[key], `${path}.${key}`);
         if (found) return found;
       }
@@ -40,8 +58,9 @@ export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
     }
     return `${path}: ${JSON.stringify(x)} → ${JSON.stringify(y)}`;
   }
+  const others = firstById(b.tasks);
   for (const task of a.tasks) {
-    const other = b.tasks.find(t => t.id === task.id);
+    const other = others.get(task.id);
     const diff = first(task, other, `taak ${task.id}`);
     if (diff) return diff;
   }

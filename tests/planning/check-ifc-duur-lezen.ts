@@ -6,8 +6,8 @@ import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
+import { checkVoltooid } from './checkKit';
 
-// Vast repositoryvoorbeeld, alleen de onderzochte slots veranderen; geen solve tussen lezen en meten.
 const source = readFileSync('public/examples/showcase-appartementencomplex.ifc', 'utf8');
 const line = source.split('\n').find(l => l.startsWith('#55='))!;
 assert.ok(line.includes('IFCTASKTIME'));
@@ -32,7 +32,7 @@ for (const [iso, minutes] of [['PT4,5H', 270], ['PT90S', 1.5], ['PT30S', .5], ['
   check(iso, () => {
     const imported = readIFC(taskSlot(TASKTIME_SLOT.scheduleDuration, iso));
     assert.ok(Math.abs(imported.tasks.find(t => t.name === 'CPT soundings & soil investigation')!.time.durationMinutes! - minutes) < 1e-9);
-    const reread = readIFC(writeIFC(buildWriteIFCInput(payloadFromImport(imported, null))));
+    const reread = readIFC(writeIFC(buildWriteIFCInput(payloadFromImport(imported, null), 'planOnly')));
     assert.ok(Math.abs(reread.tasks.find(t => t.name === 'CPT soundings & soil investigation')!.time.durationMinutes! - minutes) < 1e-9);
   });
 }
@@ -59,3 +59,4 @@ for (const legacy of [false, true]) {
 }
 console.log(`${checks} controles, ${failures} fouten`);
 process.exitCode = failures ? 1 : 0;
+checkVoltooid();

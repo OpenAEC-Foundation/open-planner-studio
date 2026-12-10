@@ -47,6 +47,8 @@
     "recentColumns": "Recently used",
     "noColumns": "Use + to add a column.",
     "toggleSummary": "Expand or collapse summary task",
+    "toggleMilestones": "Expand or collapse milestones",
+    "milestonesRun": "Milestones ({{n}})",
     "calculatedReadOnly": "This calculated column cannot be edited."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Set a constraint type before entering a constraint date.",
       "constraintHardUnavailable": "A hard constraint requires a constraint type with a date.",
       "hammockUnavailable": "This task cannot become a hammock task.",
+      "manualSchedulingSummary": "A summary task follows its subtasks and cannot be manually scheduled. Set the tasks below it to manual instead.",
+      "manualSchedulingHammock": "A hammock task follows its relationships and cannot be manually scheduled.",
       "activityCode": "Choose a value from this activity code.",
       "activityCodeAmbiguous": "This activity code value occurs more than once. Choose it from the list.",
       "activityCodeTypeNotFound": "This activity code no longer exists.",
@@ -267,6 +271,12 @@
       "pin": "Pin",
       "unpin": "Unpin",
       "autoFit": "Auto fit",
+      "sortColumn": "Sort by {{column}} (Shift+click adds a level)",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "clearSort": "Clear sort on this column",
+      "sortRankAscending": "Sort level {{level}}, ascending",
+      "sortRankDescending": "Sort level {{level}}, descending",
       "search": "Search",
       "searchResults": "Search results",
       "noResults": "No results"
@@ -326,7 +336,11 @@
     "rename": "Edit",
     "remove": "Remove",
     "addToMine": "Add to my work categories",
-    "confirmRemove": "This work category is used in the open project. Remove it from My work categories? The project copy remains."
+    "confirmRemove": "This work category is used in the open project. Remove it from My work categories? The project copy remains.",
+    "renameInProjectTitle": "Rename it in this project too?",
+    "renameInProjectMessage": "The work category “{{oldName}}” is also used in this project. Do you want to call it “{{newName}}” here too?",
+    "renameInProjectYes": "Also in this project",
+    "renameInProjectNo": "Only in my list"
   },
   "duration": {
     "label": "Duration",
@@ -379,7 +393,15 @@
       "resourceShorter": "An extra resource makes the task shorter.",
       "resourceAddsWorkSameDuration": "An extra resource adds work; the duration stays the same."
     },
-    "info": "Explanation of the task type"
+    "info": "Explanation of the task type",
+    "hint": {
+      "intro": "The task type decides what the app adjusts when you change the duration, the units (people per day) or the work (hours).",
+      "FIXED_DURATION_RATE": "Duration and units stay, the work follows. Example: 2 people, 5 days of 8 hours = 80 hours.",
+      "FIXED_DURATION_WORK": "Duration and work stay, the units follow. Example: 80 hours in 5 days of 8 hours = 2 people per day.",
+      "FIXED_WORK": "The work stays, the duration follows. Example: 80 hours with 2 people = 5 days, with 4 people 2.5 days.",
+      "FIXED_RATE": "The units stay, the work sets the duration. Example: 1 crane, 40 hours of work = 5 days, 80 hours = 10 days.",
+      "projectDefault": "Follows the task type the project uses as its default."
+    }
   },
   "properties": {
     "task": "Task",
@@ -399,6 +421,7 @@
     "scheduleStartHint": "Planned anchor date — the calculated start follows from the scheduling logic.",
     "duration": "Duration (days)",
     "constraint": "Constraint",
+    "summaryConstraintWarning": "Constraints and deadlines on a summary task are not included in the calculation. Check the phase dates and schedule manually.",
     "constraintDate": "Constraint date",
     "hardPin": "Mandatory (pin logic)",
     "hardPinTip": "Only for MSO/MFO — hard-pins the date and overrides the relationship logic (P6 Mandatory).",
@@ -414,6 +437,8 @@
       "secondary-same-side": "Primary and secondary may not bound the same side."
     },
     "hammock": "Hammock (derived duration)",
+    "manuallyScheduled": "Manually scheduled",
+    "manuallyScheduledHint": "Start and finish stay where they are: relationships, constraints and the calendar do not move this task. Successors still follow its dates.",
     "hammockDerivedHint": "Derived duration — the span between the start and finish driver (read-only).",
     "startDriver": "Start driver",
     "finishDriver": "Finish driver",
@@ -451,13 +476,30 @@
     "interferingFloat": "Interfering float:",
     "criticalPath": "Critical path:",
     "dependencies": "Dependencies",
+    "predecessors_one": "{{count}} predecessor",
+    "predecessors_other": "{{count}} predecessors",
+    "successors_one": "{{count}} successor",
+    "successors_other": "{{count}} successors",
     "addRelation": "Add relation",
     "addRelationSearch": "Search task…",
     "addRelationConfirm": "Create relation",
+    "addRelationConfirmPredecessors_one": "Add {{count}} predecessor",
+    "addRelationConfirmPredecessors_other": "Add {{count}} predecessors",
+    "addRelationConfirmSuccessors_one": "Add {{count}} successor",
+    "addRelationConfirmSuccessors_other": "Add {{count}} successors",
     "addRelationCancel": "Cancel",
     "addRelationDirection": "Direction",
     "addRelationPick": "Choose a task",
+    "addRelationPickedPredecessors_one": "{{count}} predecessor",
+    "addRelationPickedPredecessors_other": "{{count}} predecessors",
+    "addRelationPickedSuccessors_one": "{{count}} successor",
+    "addRelationPickedSuccessors_other": "{{count}} successors",
+    "addRelationUnpick": "Do not add {{task}}",
     "jumpToTask": "Go to task {{wbs}}",
+    "stepPredecessor": "To predecessor {{task}}",
+    "stepSuccessor": "To successor {{task}}",
+    "stepPredecessorNone": "No predecessor",
+    "stepSuccessorNone": "No successor",
     "relationPopoverTitle": "Relation type",
     "driving": "Driving relationship",
     "drivingUnknown": "Driving relationships unknown without a calculation.",
@@ -520,6 +562,13 @@
       "leveling": "leveling",
       "unitDays": "work days",
       "unitHours": "hours"
+    },
+    "elementLinks": {
+      "linked_one": "Linked to {{count}} building element",
+      "linked_other": "Linked to {{count}} building elements",
+      "notFound_one": "{{count}} of them not found in this file",
+      "notFound_other": "{{count}} of them not found in this file",
+      "unchecked": "The element links are unchecked."
     }
   },
   "relations": {
@@ -644,6 +693,7 @@
     "sourceMissing": "source not loaded — re-import to refresh",
     "pickTaskFirst": "Select a single task to add an external link.",
     "refreshedToast": "{{refreshed}} anchor(s) refreshed, {{missing}} outdated",
+    "lastRibbonRefresh": "Last ribbon refresh",
     "noSourcesToast": "No refreshable external sources (file path missing).",
     "notAvailableWeb": "Reading source files is desktop-only; use the manual fallback.",
     "source": "Source",
@@ -725,5 +775,16 @@
     "successor": "Successor there",
     "predecessor": "Predecessor there",
     "anchor": "uses {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Actual start, entered as progress",
+    "actualFinish": "Actual finish, entered as progress",
+    "constraint": "Constraint on this date: {{type}}, {{date}}",
+    "legend": "A = actual date · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }

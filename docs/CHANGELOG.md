@@ -6,6 +6,159 @@ version has its own section (no gaps); the newest is at the top. It is deliberat
 running archive of every individual commit: within a version there is a curated description,
 grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentation`).
 
+## v2026.50.0 — 2026-12-07
+
+### Added
+
+- Manual scheduling per task or selection. Set it from *Planning › Scheduling mode*, the right-click menu, the *Manually scheduled* tick in the Properties panel or the table column of the same name. A manually scheduled task keeps the start and finish it has; relations, constraints and the calendar no longer move it, while its successors still calculate from its dates. The Gantt marks it with brackets. Summary tasks and hammocks cannot be manual, and the reason is shown. MS Project XML reads and writes manually scheduled tasks.
+- Sorting by column header: click a header to sort ascending or descending (▲/▼), Shift+click to add a further sort level. The WBS tree stays together within its phase. Duration does not sort from its header.
+- A built-in *Hide completed* layout, and a *Status* field for layout filters.
+- A *Date markers* setting under Formats: `A` after an actual date and `*` after a date with a constraint, in the Start and Finish columns and in the table reports (screen and PDF, with a legend). *Automatic*, the default, turns them on for projects with the Primavera P6 profile.
+- The Progress curve report can weight progress by work days or by cost. With cost weighting, labour cost follows the booked hours over time, cost resources are spread over the task's work, credits count with their sign, and a baseline now stores its cost distribution, so the planned cost amounts and their timing stay fixed; the percentage scale uses the current project cost. Older baselines get an estimated planned line, marked as such.
+- More paper sizes for every report: ISO B (B4, B3), US ANSI (Letter, Legal, Tabloid, ANSI C–E) and US architectural (Arch A–E), each listed with its dimensions.
+- The Gantt print has a *Custom period* checkbox with *From* and *To* for every choice of tasks; the period of the Resource diagram layout moved there. Only tasks that touch the period are printed, and the time axis runs exactly over it.
+- Five table reports (Look-ahead, Critical & near-critical, Progress report, Resource assignments, WBS summary) have a *Tasks:* drop-down: all tasks, as the current view, or the filter of a layout. The report header states how many activities match the chosen view or layout filter and are eligible for that report, before row filters such as the reporting period apply.
+- The Milestone overview and Variance reports now show *Paper:*, *Orientation:* and *Font:* under *Report options*.
+- The holiday generator adds Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland, and Canada per province or territory plus a federal set with observed weekday dates.
+- The task windows warn that a constraint or deadline on a summary task (phase) is not included in the calculation. A Start–Finish relation is checked against the actual start.
+
+### Changed
+
+- *Dates beside bars* now draws one label per bar, *name | start to finish*, inside the bar when it fits and otherwise to the right of it; nothing goes to the left of the bar. The PDF print follows the same rule.
+- The duration display *Always days* or *Always hours* now applies everywhere, including lag and split fields and the lag in the Schedule health report.
+- Pressing F5 in the installed app reports schedule shifts in the same way as the Calculate button.
+- The first Gantt draw after opening a file is as fast again as before the building-model work, and scrolling and zooming are faster. Opening and saving large IFC files is faster.
+- The ribbon's Delete and Dissolve buttons are disabled when the task list is not in view.
+- Row lines of the task table run through into the Gantt.
+- IFC working-time periods with a start and end date are honoured in the calculation.
+- After an XER export, the notice lists only the losses the app recognises.
+- Open Planner Studio no longer publishes new versions to the AUR. Existing pacman installations keep skipping the in-app updater.
+
+### Fixed
+
+- MS Project XML: task type and duration are read from the task itself and not from nested elements; date-based calendar rules are kept as exceptions and an exact 24-hour shift is preserved; a calendar without a work week, and work that starts at midday or differs per day, import correctly.
+- P6 XML: an empty WBS stays a WBS on import, and when the project has task or resource colours or resource descriptions, the P6 XML export notice says they were not exported. The right-click menu no longer deletes hidden tasks.
+- Copying a relation keeps its exact lag, and pasting remaining work gives the expected result.
+- Work done on a task that runs ahead of schedule is booked on the days up to the status date.
+- Levelling counts delay from the status date, and reports overallocation caused by a fixed load that moves along.
+- A milestone with a duration prints as a bar, as on screen.
+- Refreshing one external source no longer touches a link to a copy of that file at another path.
+- WBS autonumbering keeps its effective setting after saving and reopening, also after a deletion.
+- On opening, an IFC file with duplicate task GlobalIds or a task with two parents is repaired, with a notice that lists each change. The file itself stays as it is.
+- Crash recovery is more robust: browser recovery and deferred recovery copies are protected, recovered work stays durable until a replacement is committed, desktop recovery survives a failed folder scan, and a recovered browser document keeps its empty save target.
+- A pending save survives a switch to another tab, the status date is protected while the app closes, and a field still being edited is finished before a tab closes.
+- Recent files are reordered and migrated in one step; question dialogs have an accessible name; regenerating a calendar keeps imported holidays with an unsupported construction-break region.
+- Browser Save As no longer reports a failure after a successful write.
+- On Windows, *Open backup folder* opens the AI backup folder in the file manager.
+- Resource library: linking without an existing project item no longer marks the document as unsaved, and a notice about lost minutes no longer appears after a successful retry.
+
+### Experimental IFC building-model support
+
+These changes apply only with the experimental settings *Open IFC with a building model* or *Open and save IFCX* turned on; both are off by default.
+
+- Files with a building model open up to 300 MB, with a lasting warning above 150 MB that saving may run out of memory.
+- Properties shows how many building elements another program linked to the task, and `planner_get_task` returns those links.
+- Export → IFC can write over an existing file, opening a file that is already open switches to its tab, and saving asks first when links to the building model would lapse. Deleting a task or resource that carries data from another program shows a notice, and Ctrl+Z after saving brings that data back.
+- When a repaired schedule cannot be written back into the building model, *Save planning separately* exports the complete schedule to a new file.
+- Saving a file with a building model is faster.
+- New setting *Open and save IFCX*: open and save the schedule as `.ifcx`, choose IFC or IFCX in desktop Save As, and open a schedule, or start a new one, next to a building model from another program's IFCX file. The file format belongs to the document, and model references and element links stay in the IFCX schedule.
+
+### Documentation
+
+- New guides: *Manually scheduling a task* and a guide to working with IFC files that contain a building model.
+- Updated guides for the holiday generator, layouts, table columns and sorting, reports and printing, the reporting period, report types, settings (date markers, duration display, IFCX), calendars, the ribbon, context menus, import and export formats, notifications, project info, task properties, crash recovery and the AI tools.
+- Tutorial 5 now follows the task types.
+- All 28 interface languages are updated through the translation pipeline. Guide translations beyond Dutch and English remain separate work.
+
+## v2026.48.0 — 2026-11-23
+
+### Added
+
+- Link selected tasks now works from two or more tasks and has a shortcut (Ctrl+F2, ⌘+F2 on a Mac). It creates finish-to-start relations without lag in the order of the task list on screen, not in click order. Existing relations are reported and skipped; one Undo removes the whole chain. An ambiguous order, for example in a resource grouping or inside a collapsed milestone series, links nothing and explains why. The right-click menu and the Link menu offer *Assign predecessors…* and *Assign successors…*, which open the Dependencies block with the direction set. Shift-range selection uses one anchor across the task list and the timeline.
+- The Dependencies block in the Properties panel and the task dialog shows predecessors and successors as two separate lists with a count, side by side when there is room and stacked in a narrow panel.
+- Date fields and date cells in the table open the app's own date picker (button or Alt+Down): a month grid with week numbers, the configured first weekday, localised month and day names, and WAI-ARIA keyboard control. Typing in the date field is unchanged. Project move and the reporting period now use the same field.
+- Two or more milestones directly below each other collapse into one *Milestones (n)* row in the table and the Gantt. Milestones on the same day share one diamond with their count; clicking or dragging acts on the whole group. Collapse and Expand include the series; filters, grouping, sorting and print show them expanded.
+- Custom work categories get their own bar colour and legend entry under *Bar colour › Work category*, in the Gantt, print and legend. Each new category receives a free colour that no other category uses; existing colours do not shift.
+- Changing units, work, duration or assignments outside *Edit task* shows a notice when the hours of other resources on the task change, for example *Anna: 80 → 160 h*, with Undo for the whole change. The notice disappears as soon as the document leaves that state.
+- Task type options show a short example line in the drop-down, and an information icon explains what a task type is and how the current one behaves.
+- On the desktop, a file passed on the command line, at first start or to an already running app, opens through the normal open route. A file already open in a tab switches to that tab; a file outside the home folder cannot be read this way yet.
+- The holiday generator includes Bolivia. Regenerating a calendar whose holiday list was edited asks before replacing the days off.
+- Settings are rebuilt from one catalogue: a search bar that finds every visible text, eight groups instead of three tabs, compact rows, preview pictures for visual choices, a dot and reset button for changed settings, a *Changed only* filter and direct links to one setting from Help.
+- The status bar shows the save state of every document: *Saving…*, *Saved* with the time, or *Unsaved*.
+
+### Changed
+
+- Saving, Save As, IFC export, export with the resource library and file AutoSave compute the IFC output in a background worker, also for ordinary files without a building model. If the worker does not start, ordinary saves fall back to the main thread. On the desktop the bytes go to the file layer as a raw body, which avoids a long stall on large files.
+- Closing a tab, the choices in the close question and quitting the app wait for a running save and show *Still saving…* until it finishes; installing an update also waits for it. Switching tabs no longer cancels a save; a save always commits to the document it was requested for.
+- Save As and Export refuse a file that is open in another tab, for every format, including the resource library and PDF reports; `planner_export_ifc` refuses it too.
+- In the task grid, double-clicking an editable drop-down cell (yes/no, choice or code) opens its list in the cell; other cells still open the Properties panel. Activity-code columns use the same drop-down with code and description, typing on a closed list jumps to the first match, and Shift+Enter moves up a row.
+- CSV export follows the computer's regional separator and decimal mark, independently of the interface language. Fractional lags always use a point.
+- Renaming a custom work category that the active project uses asks whether the project should follow; an unused project copy follows silently.
+- On Linux the frameless desktop window has a shadow and a resize border; GTK's own title bar stays hidden.
+- Gantt and histogram canvases use exact device-pixel sizes for sharper text.
+- `tauri-plugin-fs` and `@tauri-apps/plugin-fs` are updated to 2.7.1 and `tauri-plugin-persisted-scope` to 2.4.3. The app denies every file command access to the webview's own data folders. On Linux, Save As checks the name with the added extension and asks again if it exists or is not allowed.
+
+### Fixed
+
+- Setting a task to 100% without an actual finish keeps its scheduled finish, or the status date when the scheduled finish lies after it. A derived actual start is taken from the current placement before the status-date shift, and only when a progress percentage is entered.
+- The progress start question respects which side of the work day a milestone sits on. Completed tasks no longer show a current critical label in report progress rows.
+- Custom report fonts with GSUB rules that the old font parser could not read stay vector in the PDF, with correct widths and searchable text. The page number uses the report font, and the custom-font check also runs when page settings are closed.
+- Crash-recovery copies with the same name get a sequence number instead of colliding, and a link found during the recovery check is left untouched.
+
+### Experimental IFC building-model support
+
+- With the experimental flag on, Ctrl+S and *Save* in the close question write over the document's own file: in the browser through its file handle, on the desktop through a guarded replacement with its own recovery record. The file is compared with the opened source before and just before replacing; a change stops the save or keeps the other version as a separate copy.
+- On the desktop, Save As can replace another existing ordinary file after confirmation in the file dialog, also when that file contains a building model. Links, unreadable files and files open in another tab are refused.
+- File AutoSave includes documents with a building model on its own rhythm: after 30 seconds of rest, at most 5 minutes after the first change, and never more often than the previous round's duration allows. Manual saves and exports take priority.
+- Opening an IFC file with a building model or data from another program is limited to 150 MB; larger files are refused with a message. Crash recovery of a verified source and schedules without such content are not limited.
+- Conservative output checks now also accept renamed task types, moved baseline headers and own groups with foreign members, and the save worker stops after each merge to release memory. The feature remains incomplete and disabled by default.
+
+### Documentation
+
+- Dutch and English guides cover linking selected tasks, the separate dependency lists, the date picker, collapsing milestone series, work-category colours, the hours notice, task type explanations, opening a file at start-up, the save status, the rebuilt settings, CSV number format, Bolivia and the experimental building-model saves. The open-and-save guide now explains *Still saving…* when closing, and the wiki feature list follows this release.
+- All 28 interface languages are updated through the translation pipeline. Guide translations beyond Dutch and English remain separate work.
+
+## v2026.47.0 — 2026-11-17
+
+### Added
+
+- Cost resources hold a fixed amount per assignment, including on milestones. They have no work, units, rate, capacity or calendar, do not participate in loading or levelling, and do not change task duration. The resource panel totals their amounts. Native IFC and the extension API preserve the cost resource and its amounts; MS Project XML, P6 XML and XER omit them with a loss notice.
+- The dependency panel can add several predecessors or successors in one undo step. Its arrows follow the dependency chain, preferring the driving or most critical relation when there is a choice. Back and forward navigation retains the task visits.
+- Dissolve removes selected tasks and reconnects their predecessors and successors with finish-to-start relations and no lag. A setting chooses whether dissolving a summary removes its subtree or just its header. Relations that cannot be recreated are reported.
+- Gantt and PDF reports can show start and finish dates beside the bars. Report fonts add Liberation Mono and a supported custom TrueType font from a local file or the computer's font list; the PDF embeds the chosen font, subject to its embedding permissions and supported outline format.
+- Activity-code values can be reordered. Feedback displays a link to the created issue.
+
+### Changed
+
+- The redesigned Report workspace is enabled for everyone. Its five steps cover tasks and grouping, columns, bars and timeline, page, and header and footer. The paper opens the relevant step; a collapsed sidebar uses movable popovers. The Resource diagram is a layout within the Gantt report.
+- Report rows may use all tasks, the current view or a saved layout. Following the view also follows its columns and bar colours. A layout's columns and bar options are applied only by explicit buttons, with undo; filters, grouping and sorting follow the layout. Page scale and the report's other choices remain independent.
+- Report settings share one persisted state and preserve concurrent choices from other windows. Failed reads and writes are reported rather than interpreted as empty or successfully saved data. Only the visible paper sheets are drawn in the preview.
+- Project settings explicitly select the default task type and apply the associated field visibility and work-rule transition. Phase-template names follow the interface language.
+- External project links can optionally read anchors from another open document. Source-version choices and pending refreshes remain guarded.
+- The approved OpenAEC icon set is now the default. Experimental settings expose each registered feature flag; building-model support remains off by default.
+- The desktop window stays hidden until the first committed view and fonts are ready, with an error route and a Rust fallback. Browser and embedded startup retain their own behaviour.
+
+### Fixed
+
+- Preserve resource hours when a task duration is set to the same value. Keep task selection on a visible neighbouring row after deletion or collapse, paste copied table cells as tasks in another plan, and show the subtask control in Table view and automatic column sizing.
+- CSV export preserves decimal values. IFC duration parsing handles supported day components and exact duration forms, while calendar exchange retains minutes, seconds, midnight boundaries, source clock forms and calendars already saved as literal times.
+- IFC section discovery and target inspection share strict STEP grammar and protect existing files with building-model or unreadable content. Historical Open Planner Studio headers are recognised within a narrow, byte-preserving boundary. Ambiguous or unsupported rewrites are refused rather than silently losing content.
+- Update the Tauri updater, ZIP handling, HTTP dependencies and minimatch for the addressed dependency advisories. Desktop filesystem scopes use the intended Windows path separators; the real-app check exercises Save followed by XER opening.
+- Browser regressions wait for the actual task bar and stable geometry during drag and undo routes.
+
+### Experimental IFC building-model support
+
+- With the experimental flag enabled, IFC opens through a byte-preserving scanner and retains the original source outside undo snapshots. Guarded document Save As, IFC export and app-MCP export can combine supported planning edits with foreign content to a new desktop file, browser download or versioned site file. Existing local targets remain refused.
+- Prepared output validates the generated planning and commits the saved source, target and literal-calendar choices together after successful document I/O. Exports do not change the open document's source or destination.
+- Crash recovery rereads source files or browser handles, or uses best-effort browser source copies after hash verification. Missing sources block ordinary output. Explicit Save As or planning-only export can proceed only after a cancel-by-default question; the original destination stays protected.
+- Resource/calendar identity, helper identifiers, author information, catalogue growth and the emitted planning are checked conservatively. File AutoSave, pool and other unsupported write routes remain blocked for foreign content. This feature is incomplete and disabled by default.
+
+### Documentation
+
+- Dutch and English guides cover the Report workspace, custom fonts, cost amounts, dependency selection and navigation, Dissolve, project task types, reordered code values, live external sources and the experimental IFC restrictions. Wiki feature descriptions follow this release.
+- All 28 interface languages are updated through the translation pipeline. Guide translations beyond Dutch and English remain separate work.
+- Release documentation now records Monday publication with no evening time limit; the weekend stop and mandatory recovery gates remain in place.
+
 ## v2026.45.0 — 2026-11-09
 
 ### Added

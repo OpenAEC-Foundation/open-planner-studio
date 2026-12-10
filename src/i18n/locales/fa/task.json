@@ -47,6 +47,8 @@
     "recentColumns": "استفاده‌شده‌های اخیر",
     "noColumns": "با + یک ستون اضافه کنید.",
     "toggleSummary": "باز یا بسته کردن وظیفه خلاصه",
+    "toggleMilestones": "بازکردن یا بستن نقطه‌های عطف",
+    "milestonesRun": "نقطه‌های عطف ({{n}})",
     "calculatedReadOnly": "این ستون محاسبه‌شده قابل ویرایش نیست."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "پیش از وارد کردن تاریخ محدودیت، نوع محدودیت را تعیین کنید.",
       "constraintHardUnavailable": "محدودیت سخت به نوع محدودیتی با تاریخ نیاز دارد.",
       "hammockUnavailable": "این کار نمی‌تواند کار هموک شود.",
+      "manualSchedulingSummary": "یک وظیفه خلاصه از زیروظیفه‌هایش پیروی می‌کند و نمی‌توان آن را زمان‌بندی دستی کرد. وظیفه‌های زیر آن را روی زمان‌بندی دستی تنظیم کنید.",
+      "manualSchedulingHammock": "یک وظیفه هموک از رابطه‌هایش پیروی می‌کند و نمی‌توان آن را زمان‌بندی دستی کرد.",
       "activityCode": "یک مقدار از این کد فعالیت انتخاب کنید.",
       "activityCodeAmbiguous": "این مقدار کد فعالیت بیش از یک بار وجود دارد. آن را از فهرست انتخاب کنید.",
       "activityCodeTypeNotFound": "این کد فعالیت دیگر وجود ندارد.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "واحد در روز را به‌صورت عددی بزرگ‌تر از 0 وارد کنید.",
       "assignmentWork": "کار باقی‌مانده را به ساعت به‌صورت عددی بزرگ‌تر از 0 وارد کنید (نام: ساعت؛ …).",
       "assignmentCurve": "یک منحنی بار شناخته‌شده انتخاب کنید.",
+      "assignmentCostResource": "منبع هزینه فقط یک مبلغ دارد: بدون واحد، منحنی یا کار.",
+      "assignmentMilestoneWork": "یک نقطه عطف فقط می‌تواند منبع هزینه داشته باشد.",
+      "assignmentKindMismatch": "این تخصیص با این منبع سازگار نیست: منبع اینجا نوع دیگری دارد (هزینه یا کار).",
       "assignmentTaskNotFound": "کارِ این تخصیص دیگر وجود ندارد.",
       "assignmentTaskUnavailable": "تخصیص‌ها در این کار قابل ویرایش نیستند.",
       "tsvQuote": "متن جای‌گذاری‌شده گیومه‌های بسته‌نشده دارد.",
@@ -264,6 +271,12 @@
       "pin": "ثابت کردن",
       "unpin": "برداشتن تثبیت",
       "autoFit": "تنظیم خودکار",
+      "sortColumn": "مرتب‌سازی بر اساس {{column}} (Shift+کلیک یک سطح اضافه می‌کند)",
+      "sortAscending": "مرتب‌سازی صعودی",
+      "sortDescending": "مرتب‌سازی نزولی",
+      "clearSort": "پاک کردن مرتب‌سازی این ستون",
+      "sortRankAscending": "سطح مرتب‌سازی {{level}}، صعودی",
+      "sortRankDescending": "سطح مرتب‌سازی {{level}}، نزولی",
       "search": "جستجو",
       "searchResults": "نتایج جستجو",
       "noResults": "نتیجه‌ای نیست"
@@ -323,7 +336,11 @@
     "rename": "ویرایش",
     "remove": "حذف",
     "addToMine": "افزودن به دسته‌بندی‌های کار من",
-    "confirmRemove": "این دسته‌بندی کار در پروژه باز استفاده می‌شود. آیا از «دسته‌بندی‌های کار من» حذف شود؟ نسخه پروژه باقی می‌ماند."
+    "confirmRemove": "این دسته‌بندی کار در پروژه باز استفاده می‌شود. آیا از «دسته‌بندی‌های کار من» حذف شود؟ نسخه پروژه باقی می‌ماند.",
+    "renameInProjectTitle": "می‌خواهید نام را در این پروژه هم تغییر دهید؟",
+    "renameInProjectMessage": "دسته‌بندی کار «{{oldName}}» در این پروژه هم وجود دارد. می‌خواهید آن را اینجا هم «{{newName}}» بنامید؟",
+    "renameInProjectYes": "در این پروژه هم",
+    "renameInProjectNo": "فقط در فهرست من"
   },
   "duration": {
     "label": "مدت",
@@ -376,7 +393,15 @@
       "resourceShorter": "یک منبع اضافی وظیفه را کوتاه‌تر می‌کند.",
       "resourceAddsWorkSameDuration": "یک منبع اضافی بر کار می‌افزاید؛ مدت ثابت می‌ماند."
     },
-    "info": "توضیح دربارهٔ نوع وظیفه"
+    "info": "توضیح دربارهٔ نوع وظیفه",
+    "hint": {
+      "intro": "نوع وظیفه مشخص می‌کند که برنامه چه چیزی را تنظیم کند وقتی مدت، واحد (نفر در روز) یا کار (ساعت) را تغییر می‌دهید.",
+      "FIXED_DURATION_RATE": "مدت و واحد ثابت می‌مانند و کار هم‌راستا با آن محاسبه می‌شود. مثال: 2 نفر، 5 روز 8 ساعته = 80 ساعت.",
+      "FIXED_DURATION_WORK": "مدت و کار ثابت می‌مانند و واحد محاسبه می‌شود. مثال: 80 ساعت در 5 روز 8 ساعته = 2 نفر در روز.",
+      "FIXED_WORK": "کار ثابت می‌ماند و مدت محاسبه می‌شود. مثال: 80 ساعت با 2 نفر = 5 روز، با 4 نفر 2.5 روز.",
+      "FIXED_RATE": "واحد ثابت می‌ماند و کار مدت را تعیین می‌کند. مثال: 1 جرثقیل، 40 ساعت کار = 5 روز، 80 ساعت کار = 10 روز.",
+      "projectDefault": "از نوع وظیفه‌ای پیروی می‌کند که پروژه به‌عنوان پیش‌فرض دارد."
+    }
   },
   "properties": {
     "task": "وظیفه",
@@ -396,6 +421,7 @@
     "scheduleStartHint": "تاریخ لنگر برنامه‌ریزی‌شده — تاریخ شروع محاسبه‌شده از منطق زمان‌بندی به دست می‌آید.",
     "duration": "مدت (روز)",
     "constraint": "محدودیت",
+    "summaryConstraintWarning": "محدودیت‌ها و مهلت‌های یک وظیفه خلاصه در محاسبه لحاظ نمی‌شوند. تاریخ‌های وظیفه خلاصه و زمان‌بندی را به‌صورت دستی بررسی کنید.",
     "constraintDate": "تاریخ محدودیت",
     "hardPin": "الزامی (قفل سخت)",
     "hardPinTip": "فقط برای MSO/MFO — تاریخ را به‌طور سخت ثابت می‌کند و منطق روابط را نادیده می‌گیرد (P6 Mandatory).",
@@ -411,6 +437,8 @@
       "secondary-same-side": "محدودیت اصلی و ثانویه نمی‌توانند یک طرف را محدود کنند."
     },
     "hammock": "Hammock (مدت مشتق‌شده)",
+    "manuallyScheduled": "زمان‌بندی دستی",
+    "manuallyScheduledHint": "شروع و پایان ثابت می‌مانند: رابطه‌ها، محدودیت‌ها و تقویم این وظیفه را جابه‌جا نمی‌کنند. پس‌نیازها همچنان از همین تاریخ‌ها محاسبه می‌شوند.",
     "hammockDerivedHint": "مدت مشتق‌شده — فاصله بین درایور شروع و پایان (فقط خواندنی).",
     "startDriver": "درایور شروع",
     "finishDriver": "درایور پایان",
@@ -448,13 +476,30 @@
     "interferingFloat": "شناوری مداخله‌گر:",
     "criticalPath": "مسیر بحرانی:",
     "dependencies": "رابطه‌ها",
+    "predecessors_one": "{{count}} پیش‌نیاز",
+    "predecessors_other": "{{count}} پیش‌نیاز",
+    "successors_one": "{{count}} پس‌نیاز",
+    "successors_other": "{{count}} پس‌نیاز",
     "addRelation": "افزودن رابطه",
     "addRelationSearch": "جست‌وجوی فعالیت…",
     "addRelationConfirm": "ایجاد رابطه",
+    "addRelationConfirmPredecessors_one": "افزودن {{count}} پیش‌نیاز",
+    "addRelationConfirmPredecessors_other": "افزودن {{count}} پیش‌نیاز",
+    "addRelationConfirmSuccessors_one": "افزودن {{count}} پس‌نیاز",
+    "addRelationConfirmSuccessors_other": "افزودن {{count}} پس‌نیاز",
     "addRelationCancel": "انصراف",
     "addRelationDirection": "جهت",
     "addRelationPick": "یک فعالیت انتخاب کنید",
+    "addRelationPickedPredecessors_one": "{{count}} پیش‌نیاز",
+    "addRelationPickedPredecessors_other": "{{count}} پیش‌نیاز",
+    "addRelationPickedSuccessors_one": "{{count}} پس‌نیاز",
+    "addRelationPickedSuccessors_other": "{{count}} پس‌نیاز",
+    "addRelationUnpick": "{{task}} را اضافه نکنید",
     "jumpToTask": "رفتن به وظیفه {{wbs}}",
+    "stepPredecessor": "به پیش‌نیاز {{task}}",
+    "stepSuccessor": "به پس‌نیاز {{task}}",
+    "stepPredecessorNone": "بدون پیش‌نیاز",
+    "stepSuccessorNone": "بدون پس‌نیاز",
     "relationPopoverTitle": "نوع رابطه",
     "driving": "رابطهٔ تعیین‌کننده (driving)",
     "drivingUnknown": "روابط تعیین‌کننده بدون محاسبه نامشخص است.",
@@ -468,10 +513,13 @@
       "unitsPerDay": "واحد/روز",
       "units": "واحد",
       "curve": "منحنی",
+      "amount": "مبلغ",
+      "amountHint": "مبلغ ثابت برای این تخصیص. خالی بودن به معنی بدون مبلغ است.",
       "empty": "هنوز تخصیصی وجود ندارد.",
       "noResources": "ابتدا منابع را ایجاد کنید (تب منابع).",
       "allAssigned": "همه منابع قبلاً تخصیص داده شده‌اند.",
       "disabledMilestone": "تخصیص روی نقاط عطف امکان‌پذیر نیست.",
+      "milestoneCostOnly": "به یک نقطه عطف فقط می‌توانید منبع هزینه تخصیص دهید.",
       "disabledSummary": "تخصیص روی وظایف خلاصه امکان‌پذیر نیست.",
       "moveTo": "انتقال به…",
       "contour": "توزیع ساعات…",
@@ -514,6 +562,13 @@
       "leveling": "تسطیح",
       "unitDays": "روز کاری",
       "unitHours": "ساعت"
+    },
+    "elementLinks": {
+      "linked_one": "پیوند خورده به {{count}} بخش ساختمانی",
+      "linked_other": "پیوند خورده به {{count}} بخش ساختمانی",
+      "notFound_one": "{{count}} مورد از آن‌ها در این فایل پیدا نشد",
+      "notFound_other": "{{count}} مورد از آن‌ها در این فایل پیدا نشد",
+      "unchecked": "پیوندهای بخش‌های ساختمانی بررسی نشده‌اند."
     }
   },
   "relations": {
@@ -719,5 +774,16 @@
     "successor": "پس‌نیاز در آن‌جا",
     "predecessor": "پیش‌نیاز در آن‌جا",
     "anchor": "از {{date}} استفاده می‌کند"
+  },
+  "dateMarkers": {
+    "actualStart": "شروع واقعی، به‌عنوان پیشرفت وارد شده",
+    "actualFinish": "پایان واقعی، به‌عنوان پیشرفت وارد شده",
+    "constraint": "محدودیت در این تاریخ: {{type}}، {{date}}",
+    "legend": "A = تاریخ واقعی · * = محدودیت"
+  },
+  "barDates": {
+    "range": "{{start}} تا {{finish}}",
+    "from": "از {{start}}",
+    "until": "تا {{finish}}"
   }
 }

@@ -24,6 +24,8 @@
     "undo": "Ångra",
     "redo": "Gör om",
     "delete": "Ta bort",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: tar bort de markerade uppgifterna och länkar varje föregående till varje efterföljande (slut-till-start, utan fördröjning)",
     "undoTitle": "Ångra (Ctrl+Z)",
     "redoTitle": "Gör om (Ctrl+Y)",
     "deleteTitle": "Ta bort markering (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "Ny milstolpe",
     "relationTitle": "Lägg till samband",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplaneringsläge",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planera de markerade uppgifterna manuellt: de behåller sin nuvarande start och slut.",
+    "autoScheduleTitle": "Planera de markerade uppgifterna automatiskt igen: samband, restriktioner och kalendern avgör deras datum.",
     "calculate": "Beräkna",
     "calculateTitle": "Beräkna CPM (F5)",
     "zoom": "Zoom",
@@ -197,9 +204,14 @@
     "splitTaskOnHint": "Slå på delningsläge; klicka sedan på en stapel där avbrottet börjar",
     "splitTaskOffHint": "Stäng av delningsläge",
     "ganttOnlyHint": "Endast tillgänglig när Gantt-diagrammet visas",
+    "taskListOnlyHint": "Endast tillgänglig när uppgiftstabellen är synlig",
     "relationLinkSelected": "Länka valda uppgifter",
-    "relationLinkSelectedHint": "Första markeringen blir föregående; andra markeringen blir efterföljande (FS, fördröjning 0)",
-    "relationSelectExactlyTwo": "Markera exakt två uppgifter",
+    "relationLinkSelectedHint": "Länkar uppgifterna i listans ordning: varje uppgift blir föregående för nästa (FS, fördröjning 0)",
+    "relationSelectAtLeastTwo": "Välj minst två uppgifter",
+    "relationSelectionHidden": "Inte alla valda uppgifter syns (filter eller ihopfälld fas)",
+    "relationChainOrderUnclear": "Ordningen för de valda uppgifterna är inte fast: en uppgift står både före och efter en annan (gruppering), eller två milstolpar delar en ihopfälld serie",
+    "relationAssignPredecessorsHint": "Välj föregående för den här uppgiften i en sökbar lista, med typ och fördröjning",
+    "relationAssignSuccessorsHint": "Välj efterföljande för den här uppgiften i en sökbar lista, med typ och fördröjning",
     "relationAddExternal": "Lägga till externt samband…",
     "relationAddExternalHint": "Lägg till en extern föregående eller efterföljande till den valda uppgiften",
     "relationSelectOne": "Markera exakt en uppgift",
@@ -211,6 +223,7 @@
     "columnsHintGoToTable": "Välj kolumner för tabellvyn – visas på fliken Tabell",
     "toggleResourceAccent": "Resursaccent",
     "toggleFloatBand": "Slackband",
+    "toggleBarDates": "Visa datum vid balkar",
     "screenColors": "Stapelfärger",
     "screenColors_critical": "Kritisk linje",
     "screenColors_auto": "Per uppgift — automatiskt",
@@ -281,7 +294,8 @@
       "label": "IFC-schema vid sparning",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standard)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Filen innehåller data från ett annat program. Därför behålls schemat från dess ursprungliga rubrik."
     }
   },
   "newProject": {
@@ -289,7 +303,23 @@
     "template": "Faseringsmall",
     "tmplEmpty": "Tom",
     "tmplWoningbouw": "Bostadsbyggnation",
-    "tmplUtiliteit": "Kommersiellt byggande / renovering"
+    "tmplUtiliteit": "Kommersiellt byggande / renovering",
+    "phase": {
+      "siteGroundwork": "Byggplats & markarbeten",
+      "foundation": "Grundläggning",
+      "shell": "Stomme / råbygg",
+      "roof": "Tak",
+      "facadeFitOut": "Fasad & invändiga arbeten",
+      "services": "Installationer (VVS/El)",
+      "finishes": "Ytskikt",
+      "handover": "Överlämning",
+      "demolitionStripOut": "Rivning & strip-out",
+      "groundworkFoundation": "Markarbeten & grundläggning",
+      "mainStructure": "Huvudbärande konstruktion",
+      "facadeRoof": "Fasad & tak",
+      "fitOut": "Invändiga arbeten",
+      "commissioning": "Injustering & provning"
+    }
   },
   "status": {
     "tasks": "Uppgifter:",
@@ -301,6 +331,8 @@
     "scale": "Skala:",
     "zoom": "Zoom: {{level}} px/dag",
     "unsaved": "Ej sparad",
+    "saving": "Sparar…",
+    "saved": "Sparad {{time}}",
     "scheduleStale": "Inaktuell — beräkna om (F5)"
   },
   "backstage": {
@@ -315,12 +347,14 @@
     "recentTitle": "Senaste projekten",
     "recentSubtitle": "Klicka för att öppna.",
     "recentEmpty": "Inga nyligen öppnade projekt ännu.",
+    "recentLoading": "Läser in senaste filer…",
     "recentUnavailable": "Den här webbläsaren kan inte öppna lokala filer från ”Senaste” igen. Använd ”Öppna” för att välja din projektfil igen.",
     "recentOnSite": "På platsen",
     "examples": "Exempel",
     "examplesTitle": "Exempelprojekt",
     "examplesSubtitle": "Medföljande byggtidsplaner. Klicka för att öppna i en ny flik.",
     "examplesLoading": "Laddar exempel…",
+    "loading": "Läser in…",
     "examplesEmpty": "Inga exempel tillgängliga.",
     "examplesError": "Exempel kunde inte laddas.",
     "examplesShowcaseHeading": "Kompletta showcase-tidsplaner",
@@ -391,7 +425,7 @@
       "plannedReadOnly": "planerad, ändra inte",
       "summaryRow": "— sammanfattningsuppgift: fyll inte i"
     },
-    "csvLabel": "CSV (semikolonseparerad)",
+    "csvLabel": "CSV",
     "csvDesc": "Universell tabellexport. Alla uppgifter med datum och varaktighet.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Öppnas i Microsoft Project. Fullständig WBS-struktur.",
@@ -403,7 +437,7 @@
     "profileHint": "Ditt projekt använder profilen ”{{name}}”. Vi rekommenderar profilen ”{{target}}” för bästa kompatibilitet med det här filformatet.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standard, i projektets IFC-schema (standard IFC 4.3 ADD2). 4D-koppling med BIM-modeller.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Tillägg",
@@ -467,5 +501,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Växla helskärm",
     "bringAllToFront": "Flytta alla till framsidan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtyp",
+      "fileTypeHint": "Välj en annan filtyp i skrivbordsappen med Fil → Spara som.",
+      "schemaForIfcx": "IFCX har inget IFC-schema. Detta schema gäller om du senare sparar tidsplanen som IFC."
+    }
   }
 }

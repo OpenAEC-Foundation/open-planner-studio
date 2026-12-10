@@ -24,6 +24,8 @@
     "undo": "Geri al",
     "redo": "Yinele",
     "delete": "Sil",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: seçili görevleri siler ve her öncülü her ardıla bağlar (bitiş-başlangıç, gecikmesiz)",
     "undoTitle": "Geri al (Ctrl+Z)",
     "redoTitle": "Yinele (Ctrl+Y)",
     "deleteTitle": "Seçimi sil (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "Yeni kilometre taşı",
     "relationTitle": "İlişki ekle",
     "schedule": "Zamanlama",
+    "scheduleMode": "Planlama modu",
+    "manualSchedule": "Manuel",
+    "autoSchedule": "Otomatik",
+    "manualScheduleTitle": "Seçili görevleri manuel planlayın: mevcut başlangıç ve bitiş tarihlerini korurlar.",
+    "autoScheduleTitle": "Seçili görevleri yeniden otomatik planlayın: ilişkiler, kısıtlamalar ve takvim tarihlerini belirler.",
     "calculate": "Hesapla",
     "calculateTitle": "CPM çalıştır (F5)",
     "zoom": "Yakınlaştır",
@@ -197,9 +204,14 @@
     "splitTaskOnHint": "Bölme modunu açın, ardından kesintinin başladığı yerde çubuğa tıklayın",
     "splitTaskOffHint": "Bölme modunu kapat",
     "ganttOnlyHint": "Yalnızca Gantt şeması görünürken kullanılabilir",
+    "taskListOnlyHint": "Yalnızca görev tablosu ekranda göründüğünde kullanılabilir",
     "relationLinkSelected": "Seçili görevleri bağla",
-    "relationLinkSelectedHint": "İlk seçim öncül, ikinci seçim ardıl olur (FS, gecikme 0)",
-    "relationSelectExactlyTwo": "Tam olarak iki görev seçin",
+    "relationLinkSelectedHint": "Listedeki sıraya göre görevler arasında ilişki oluşturur: her görev bir sonrakinin öncülü olur (FS, gecikme 0)",
+    "relationSelectAtLeastTwo": "En az iki görev seçin",
+    "relationSelectionHidden": "Seçili görevlerin tümü ekranda değil (filtre veya daraltılmış aşama)",
+    "relationChainOrderUnclear": "Seçili görevlerin sırası sabit değil: bir görev bir başka görevin hem önünde hem arkasında yer alıyor (gruplama) ya da iki kilometre taşı daraltılmış bir dizide yer alıyor",
+    "relationAssignPredecessorsHint": "Bu görev için öncülleri, tür ve gecikme ile birlikte aranabilir bir listeden seçin",
+    "relationAssignSuccessorsHint": "Bu görev için ardılları, tür ve gecikme ile birlikte aranabilir bir listeden seçin",
     "relationAddExternal": "Dış ilişki ekle…",
     "relationAddExternalHint": "Seçili göreve dış bir öncül veya ardıl ekleyin",
     "relationSelectOne": "Tam olarak bir görev seçin",
@@ -211,6 +223,7 @@
     "columnsHintGoToTable": "Tablo görünümünün sütunlarını seçin — Tablo sekmesinde görünür",
     "toggleResourceAccent": "Kaynak vurgusu",
     "toggleFloatBand": "Bolluk bandı",
+    "toggleBarDates": "Çubukların yanında tarihler",
     "screenColors": "Çubuk renkleri",
     "screenColors_critical": "Kritik yol",
     "screenColors_auto": "Görev başına — otomatik",
@@ -281,7 +294,8 @@
       "label": "Kaydederken IFC şeması",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (varsayılan)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Dosya başka bir programın verilerini içeriyor. Bu nedenle özgün başlıktaki şema korunur."
     }
   },
   "newProject": {
@@ -289,7 +303,23 @@
     "template": "Faz şablonu",
     "tmplEmpty": "Boş",
     "tmplWoningbouw": "Konut inşaatı",
-    "tmplUtiliteit": "Ticari yapı / yenileme"
+    "tmplUtiliteit": "Ticari yapı / yenileme",
+    "phase": {
+      "siteGroundwork": "Şantiye & toprak işleri",
+      "foundation": "Temel",
+      "shell": "Kaba yapı / kabuk",
+      "roof": "Çatı",
+      "facadeFitOut": "Cephe & ince yapı",
+      "services": "Tesisatlar (MEP)",
+      "finishes": "Son kat işleri",
+      "handover": "Teslim",
+      "demolitionStripOut": "Yıkım & söküm",
+      "groundworkFoundation": "Toprak işleri & temel",
+      "mainStructure": "Ana taşıyıcı sistem",
+      "facadeRoof": "Cephe & çatı",
+      "fitOut": "İnce yapı",
+      "commissioning": "Devreye alma & test"
+    }
   },
   "status": {
     "tasks": "Görevler:",
@@ -301,6 +331,8 @@
     "scale": "Ölçek:",
     "zoom": "Yakınlaştırma: {{level}}px/gün",
     "unsaved": "Kaydedilmedi",
+    "saving": "Kaydediliyor…",
+    "saved": "Kaydedildi {{time}}",
     "scheduleStale": "Güncel değil — yeniden hesaplayın (F5)"
   },
   "backstage": {
@@ -315,12 +347,14 @@
     "recentTitle": "Son açılan projeler",
     "recentSubtitle": "Açmak için tıklayın.",
     "recentEmpty": "Henüz son açılan proje yok.",
+    "recentLoading": "Son dosyalar yükleniyor…",
     "recentUnavailable": "Bu tarayıcı, “Son kullanılanlar” bölümündeki yerel dosyaları yeniden açamaz. Proje dosyanızı yeniden seçmek için “Aç” komutunu kullanın.",
     "recentOnSite": "Sitede",
     "examples": "Örnekler",
     "examplesTitle": "Örnek projeler",
     "examplesSubtitle": "Birlikte gelen inşaat planları. Yeni bir sekmede açmak için tıklayın.",
     "examplesLoading": "Örnekler yükleniyor…",
+    "loading": "Yükleniyor…",
     "examplesEmpty": "Kullanılabilir örnek yok.",
     "examplesError": "Örnekler yüklenemedi.",
     "examplesShowcaseHeading": "Tam kapsamlı örnek planlar",
@@ -391,7 +425,7 @@
       "plannedReadOnly": "planlanan, değiştirmeyin",
       "summaryRow": "— özet görev: doldurmayın"
     },
-    "csvLabel": "CSV (noktalı virgülle ayrılmış)",
+    "csvLabel": "CSV",
     "csvDesc": "Evrensel tablo dışa aktarımı. Tarihler ve sürelerle birlikte tüm görevler.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Microsoft Project'te açılır. Tam WBS yapısı.",
@@ -403,7 +437,7 @@
     "profileHint": "Projeniz şu anda {{name}} profilini kullanıyor. Bu dosya biçimiyle en iyi uyumluluk için {{target}} profilini kullanmanızı öneririz.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART standardı, projenin IFC şemasında (varsayılan IFC 4.3 ADD2). BIM modelleriyle 4D bağlantısı.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Uzantılar",
@@ -467,5 +501,12 @@
     "cut": "Kes",
     "fullscreen": "Tam ekranı açın/kapatın",
     "bringAllToFront": "Tümünü öne getirin"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Dosya türü",
+      "fileTypeHint": "Farklı bir dosya türü seçmek için masaüstü uygulamasında Dosya → Farklı kaydet seçeneğini kullanın.",
+      "schemaForIfcx": "IFCX'in bir IFC şeması yoktur. Planlamayı daha sonra IFC olarak kaydettiğinizde bu şema geçerli olur."
+    }
   }
 }
