@@ -405,7 +405,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
           // Optionele velden (detailregels, gidslink) alleen aanraken wanneer de nieuwe melding ze
           // werkelijk meebrengt, zodat een dedupe-update ze niet wist.
           if (n.detailLines !== undefined) existing.detailLines = [...n.detailLines];
-          if (n.helpArticleId !== undefined) existing.helpArticleId = n.helpArticleId;
+          if (Object.prototype.hasOwnProperty.call(n, 'helpArticleId')) existing.helpArticleId = n.helpArticleId;
           // Rekenprofielen: de serialiseerbare vervolgactie volgt dezelfde regel.
           if (n.action !== undefined) existing.action = { ...n.action };
           if (n.secondaryAction !== undefined) existing.secondaryAction = { ...n.secondaryAction };

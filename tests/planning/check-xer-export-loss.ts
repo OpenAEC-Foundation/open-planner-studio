@@ -821,6 +821,35 @@ restoreDownloadSave();
 expect('483: annuleren toont geen gedeeltelijk samengesteld verslag',
   combinedCancelled.ok && combinedCancelled.cancelled === true && store().ui.notifications.length === 0);
 
+resetProject('Exportadvies opnieuw gebruiken');
+store().addTask({ name: 'Eenvoudige taak' });
+const repeatCost = store().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+clearNotifications();
+const adviceKey = 'menu:export.profileHint';
+const adviceReports = () => store().ui.notifications.filter(n =>
+  n.messageKey === adviceKey || n.detailLines?.some(line => line.messageKey === adviceKey));
+const firstExport = await store().exportAs('mspdi');
+const firstAdvice = adviceReports()[0];
+const secondExport = await store().exportAs('mspdi');
+expect('483 review: twee exports behouden één advies en één verslag',
+  firstExport.ok && secondExport.ok && adviceReports().length === 1
+  && adviceReports()[0]?.id === firstAdvice?.id && adviceReports()[0]?.count === 2);
+store().removeResource(repeatCost);
+await store().exportAs('mspdi');
+const shortAdvice = adviceReports()[0];
+expect('483 review: na verwijderen van de kostenresource kan het advies de kop worden',
+  adviceReports().length === 1 && shortAdvice?.id === firstAdvice?.id
+  && shortAdvice?.messageKey === adviceKey && !!shortAdvice?.helpArticleId);
+expect('483 review: het vernieuwde verslag zonder details krijgt de gewone leestijd terug',
+  firstAdvice?.durationMs === 15000 && shortAdvice?.durationMs === 5000 && shortAdvice?.detailLines?.length === 0);
+const restoreCost = store().addResource({ name: 'Leges opnieuw', type: 'COST', description: '', maxUnits: 1 });
+await store().exportAs('mspdi');
+const restoredAdvice = adviceReports()[0];
+expect('483 review: nieuwe kop zonder gids erft niet de link van de oude kop',
+  !!restoreCost && adviceReports().length === 1 && restoredAdvice?.id === firstAdvice?.id
+  && restoredAdvice?.messageKey === 'notifications.exportCostResourcesLost' && !restoredAdvice?.helpArticleId
+  && !!restoredAdvice?.detailLines?.find(line => line.messageKey === adviceKey)?.helpArticleId);
+
 // Kostenresource (#815, review punt 1): MSPDI, XER en P6 XML slaan COST over, met een verliesmelding.
 // Een export die de eigen app bij openen verkeerd leest (type 2 ⇒ LABOR, geen <Cost>) mag niet.
 resetProject('Kostenresource export');

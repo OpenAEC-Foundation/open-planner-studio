@@ -1454,7 +1454,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             i18next.isInitialized ? i18next.t('profiles.modified', { ns: 'common', name }) : name)));
         }
       } finally {
-        const report = bundleExportNotices(notices);
+        const report = bundleExportNotices(notices, `export-report:${state.activeDocumentId}:${format}`);
         for (const notice of withPlanOnlyExportSentence(format, buildingModel, [downloadNotice(outcome), report])) {
           get().notify(notice);
         }

@@ -24,12 +24,13 @@ hier.
   duizendtalscheiding leest, maakt van `8,38` het getal 838.
 - In de modus *Datums zoals opgeslagen* schrijft de CSV-export een as die het bronbestand niet vastlegde niet als
   verzonnen 0 of No (`unrecordedExportGate`).
-- Na een geslaagde export komt hoogstens één verliesmelding. Bij XER en P6 XML is het de melding van dat formaat, en
-  die blijft weg als er niets te melden is. Bij de andere formaten noemt de melding XER-broninformatie alleen bij een
-  document met XER-herkomst; een ander document krijgt de algemene melding (#554). Daarna volgen de losse meldingen
-  (splitsingen zonder contour, kostenresources, ingekorte P6-namen, vervangen XML-tekens, de kritiek-drempel in uren,
-  het rekenprofiel), elk apart verzameld. Gooit het opstellen van een latere melding, dan tonen de meldingen die al
-  klaar waren, want het bestand staat er dan al.
+- Na een geslaagde export komt hoogstens één verliesverslag; een bevestiging van een browserdownload blijft apart.
+  Bij XER en P6 XML vormt de formaatspecifieke verliesmelding, als die er is, de kop. Bij andere formaten noemt de
+  kop XER-broninformatie alleen bij XER-herkomst; anders is de verliesmelding algemeen (#554). Andere waarschuwingen
+  en het profieladvies komen als detailregels in hetzelfde verslag, met hun aantallen en eigen gidslinks.
+  Een herhaalde export uit hetzelfde document in hetzelfde formaat ververst het verslag in plaats van het te stapelen,
+  met opnieuw de leestijd die past bij de huidige inhoud. Als het opstellen van een waarschuwing mislukt, worden de
+  al verzamelde waarschuwingen alsnog getoond: het bestand is dan al geschreven.
 - Een geannuleerde dialoog is geen export: geen melding en geen waarschuwingen in het resultaat. Bij de export met de
   resourcebibliotheek is het annuleren van het tweede bestand ook geen voltooide export, maar het projectbestand staat
   er dan al, en een download daarvan is op dat moment al gemeld.
