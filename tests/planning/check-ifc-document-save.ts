@@ -714,19 +714,18 @@ for (const format of ['csv', 'mspdi', 'p6', 'xer', 'progress-xlsx'] as const) aw
   assert.deepEqual(ordinary, withoutSentence(ordinary), 'gewoon document: geen zin');
 });
 
-// Review van #1002 (BLOKKEERT 1): MS Project XML met een kostenresource en een kritieke drempel in uren geeft vijf meldingen,
-// meer dan de store tegelijk toont (`MAX_NOTIFICATIONS`). Wat de planner na afloop ziet, draagt de zin precies één keer.
-await check('export mspdi met vijf meldingen: na afloop staat de zin er nog, precies één keer', async () => {
+await check('export mspdi met meerdere verliezen: alleen-planningzin blijft één keer in het verslag', async () => {
   const { store } = await openInStore(bytes);
   store.getState().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
   store.getState().setProject({ schedulingOptions: { criticalDefinition: { mode: 'totalFloat', thresholdHours: 2 } } });
-  const shown = new Set<string>();
-  const stop = store.subscribe(now => { for (const n of now.ui.notifications) shown.add(n.id); });
-  try {
-    const final = await exportNotices(store, 'mspdi');
-    assert(shown.size > (await import('@/state/slices/uiSlice')).MAX_NOTIFICATIONS, `meer meldingen dan de grens (${shown.size})`);
-    assert.deepEqual(final.flatMap(n => [n.key, ...n.lines]).filter(key => key === PLAN_ONLY_EXPORT), [PLAN_ONLY_EXPORT], 'de zin precies één keer');
-  } finally { stop(); }
+  const final = await exportNotices(store, 'mspdi');
+  const keys = final.flatMap(n => [n.key, ...n.lines]);
+  assert.deepEqual(keys.filter(key => key === PLAN_ONLY_EXPORT), [PLAN_ONLY_EXPORT], 'de zin precies één keer');
+  const report = final.find(n => n.lines.includes(PLAN_ONLY_EXPORT));
+  for (const key of ['notifications.exportCostResourcesLost', 'notifications.exportCriticalHoursLost'] as const) {
+    assert.equal(keys.filter(visible => visible === key).length, 1, key);
+    assert(report && [report.key, ...report.lines].includes(key), `${key} staat in hetzelfde verslag`);
+  }
 });
 
 for (const cause of ['flag-uit', 'sourceMissing', 'mergeweigering'] as const) await check(`IFC-export ${cause}: nul bytes vóór kiezer`, async () => {
