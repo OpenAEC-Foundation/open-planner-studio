@@ -728,7 +728,7 @@ await check('export mspdi met meerdere verliezen: alleen-planningzin blijft éé
   }
 });
 
-await check('CSV-export van een gebouwmodel houdt na een verliesloze herhaling alleen de download met alleen-planningzin', async () => {
+await check('CSV-export van een gebouwmodel houdt na een verliesloze herhaling alleen download en alleen-planningzin', async () => {
   const { store } = await openInStore(bytes);
   store.setState(s => {
     s.baselines = [];
@@ -755,10 +755,57 @@ await check('CSV-export van een gebouwmodel houdt na een verliesloze herhaling a
     assert.deepEqual(done.warnings, []);
     assert.equal(browser.downloads.length, 2);
     const final = store.getState().ui.notifications;
-    assert(!final.some(n => n.id === previous.id), 'het oude verliesverslag verdwijnt');
+    assert(!final.some(n => n.messageKey === 'notifications.exportDataLoss'), 'het oude verlies verdwijnt');
     const saved = final.filter(n => n.messageKey === 'notifications.savedViaDownload');
     assert.equal(saved.length, 1, 'één downloadbevestiging');
-    assert.deepEqual(saved[0]?.detailLines?.map(l => l.messageKey), [PLAN_ONLY_EXPORT]);
+    assert.deepEqual(saved[0]?.detailLines ?? [], []);
+    assert.deepEqual(final.filter(n => n.messageKey !== 'notifications.savedViaDownload').map(n => n.messageKey), [PLAN_ONLY_EXPORT]);
+  } finally { browser.dispose(); }
+});
+
+await check('CSV gevolgd door volledige IFC-export houdt de eerdere alleen-planningwaarschuwing', async () => {
+  const model = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4x3.ifc')));
+  const { store } = await openInStore(model);
+  assert(store.getState().addTask({ name: 'Taak bij het gebouwmodel' }));
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const csv = await store.getState().exportAs('csv');
+    assert(csv.ok && !csv.cancelled);
+    assert.deepEqual(csv.warnings, []);
+    const result = await store.getState().exportAs('ifc');
+    assert(result.ok && !result.cancelled);
+    assert.deepEqual(browser.names.map(name => name.slice(name.lastIndexOf('.'))), ['.csv', '.ifc']);
+    const full = new Uint8Array(await browser.downloads[1].arrayBuffer());
+    assert.deepEqual(mergeProblems(model, full), []);
+    const notices = store.getState().ui.notifications;
+    const saved = notices.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.deepEqual(saved.map(n => n.params?.name), [browser.names[1]]);
+    assert(!saved.some(n => n.detailLines?.some(l => l.messageKey === PLAN_ONLY_EXPORT)));
+    assert.equal(notices.flatMap(n => [n, ...(n.detailLines ?? [])])
+      .filter(n => n.messageKey === PLAN_ONLY_EXPORT).length, 1, 'de waarschuwing van CSV blijft zichtbaar');
+  } finally { browser.dispose(); }
+});
+
+await check('CSV, Opslaan als en MS Project XML: nieuwste download blijft naast beide verliesverslagen', async () => {
+  const { store } = await openInStore(new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc'))));
+  const id = store.getState().addTask({ name: 'Taak voor twee exports' });
+  assert(id);
+  store.getState().updateTask(id, { notes: [{ id: 'export-note', text: 'Notitie', done: false }] });
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const csv = await store.getState().exportAs('csv');
+    assert(csv.ok && !csv.cancelled && csv.warnings.length > 0);
+    await store.getState().saveFileAs();
+    const xml = await store.getState().exportAs('mspdi');
+    assert(xml.ok && !xml.cancelled);
+    assert.deepEqual(browser.names.map(name => name.slice(name.lastIndexOf('.'))), ['.csv', '.ifc', '.xml']);
+    const notices = store.getState().ui.notifications;
+    const saved = notices.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.deepEqual(saved.map(n => n.params?.name), [browser.names[2]], 'de bevestiging toont de laatste download');
+    assert(notices.some(n => n.messageKey === 'notifications.exportDataLoss' && n.params?.format === 'CSV'));
+    assert(notices.some(n => n.messageKey === 'notifications.exportDataLoss' && n.params?.format === 'MSPDI'));
   } finally { browser.dispose(); }
 });
 

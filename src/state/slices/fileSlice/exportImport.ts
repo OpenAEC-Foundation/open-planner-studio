@@ -332,22 +332,6 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
-export function withPlanOnlyExportSentence(
-  format: ExportFormat,
-  buildingModel: boolean,
-  notices: readonly (NotifyInput | null)[],
-): NotifyInput[] {
-  const shown = notices.filter((notice): notice is NotifyInput => notice !== null);
-  if (format === 'ifc' || !buildingModel) return shown;
-  const sentence = 'notifications.exportPlanOnly' as const;
-  const last = shown[shown.length - 1] as NotifyInput | undefined;
-  if (!last) return [{ severity: 'info', messageKey: sentence }];
-  return [...shown.slice(0, -1), {
-    ...last,
-    detailLines: [...(last.detailLines ?? []), { messageKey: sentence }],
-  }];
-}
-
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
   | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
@@ -409,7 +393,7 @@ export type FileExportImport = Pick<FileSlice,
 export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
-    foreignTargetCheck, pushRecent, downloadNotice, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
+    foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
   const settledForExport = async (): Promise<boolean> => {
@@ -1456,18 +1440,16 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         completeReport = true;
       } finally {
         const reportKey = `export-report:${state.activeDocumentId}:${format}`;
-        const report = bundleExportNotices(notices, reportKey);
-        const downloaded = downloadNotice(outcome);
-        const download = downloaded ? { ...downloaded, dedupeKey: 'export-download', detailLines: [] } : null;
+        const planOnly = format !== 'ifc' && buildingModel
+          ? { severity: 'info', messageKey: 'notifications.exportPlanOnly' } as const
+          : null;
+        const report = bundleExportNotices([...notices, planOnly], reportKey);
         if (completeReport && !report) {
           const previous = get().ui.notifications.find(n => n.dedupeKey === reportKey);
           if (previous) get().dismissNotification(previous.id);
         }
-        for (const notice of withPlanOnlyExportSentence(format, buildingModel, [download, report])) {
-          get().notify(notice.messageKey === 'notifications.exportPlanOnly'
-            ? { ...notice, dedupeKey: reportKey, replaceOnDedupe: true }
-            : notice);
-        }
+        noticeIfDownloaded(outcome);
+        if (report) get().notify(report);
       }
       return { ok: true, warnings };
     },
