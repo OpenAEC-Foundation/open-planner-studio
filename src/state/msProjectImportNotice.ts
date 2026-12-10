@@ -18,6 +18,7 @@ function lines(report: MsProjectImportReport): [number, LineKey][] {
     [report.externalTasks, 'notifications.msProjectLostExternalTasks'],
     [report.inactiveTasks, 'notifications.msProjectLostInactiveTasks'],
     [report.manualTasks, 'notifications.msProjectLostManualTasks'],
+    [report.manualScheduleTexts, 'notifications.msProjectLostManualScheduleTexts'],
     [report.levelingDelays, 'notifications.msProjectLostLevelingDelays'],
     [report.baselines, report.format === 'mspdi'
       ? 'notifications.msProjectLostExtraBaselines'

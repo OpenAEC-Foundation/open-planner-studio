@@ -86,10 +86,8 @@ test('XER-export: kaart Primavera P6 XER levert een leesbaar .xer en één verli
   // MS Project XML houdt de hint: daar past het profiel Microsoft Project.
   await expect(page.locator('[data-ops-export-profile-hint]')).toHaveText(/Primavera P6.*Microsoft Project/);
 
-  // Knownbug 483: meerdere exportverliezen delen één zichtbare melding met alle uitleg.
   await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
-    // Een nieuwe taak heeft geen contour of voortgang die de onderbreking al kan bewaren.
     const taskId = s.addTask({ name: 'Tekst\u0001' });
     s.addResource({ name: 'Vergunning', type: 'COST', description: '', maxUnits: 1 });
     s.updateTask(taskId, { notes: [{ id: 'export-note', text: 'Notitie', done: false }] });
@@ -118,5 +116,4 @@ test('XER-export: kaart Primavera P6 XER levert een leesbaar .xer en één verli
     await expect(combined.locator(`[data-ops-toast-detail="${key}"]`)).toBeVisible();
   }
   await expect(combined.locator('.ops-toast-readmore').first()).toBeVisible();
-
 });

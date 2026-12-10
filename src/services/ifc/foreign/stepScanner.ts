@@ -1,51 +1,25 @@
-/**
- * STEP-scanner op bytes (#804, ontwerp "Gebouwmodel behouden" §4.1 en §4.2).
- *
- * Fase 0 bouwde en meette haar (poort `tests/planning/check-ifc-foreign-classify.ts`, meting
- * `scripts/proef/meet-scanner.mjs`). Sinds fase 1a gebruikt de app haar in de bytes-route achter de flag
- * `ifcForeignContent` (`foreignScan.ts`, in een Worker); zonder die flag roept de app haar niet aan.
- *
- * De scanner knipt een STEP-bestand in **stukken**. Een stuk is een entiteit-instantie van `#` tot en met
- * de `;` die haar afsluit, plus alle tekst ervóór sinds het vorige stuk (witruimte, regeleinden, ook
- * CRLF, en commentaar). De kop (alles vóór het eerste `DATA;`), elk `DATA;`-statement (met de tekst ervóór, bij
- * een tweede DATA-sectie dus ook de `ENDSEC;` van de vorige) en de staart (alles na de laatste entiteit, met
- * `ENDSEC;` en `END-ISO-10303-21;`) zijn aparte stukken. Elk byte van de bron
- * valt in precies één stuk, en de stukken staan in bronvolgorde.
- *
- * De scanner leest bytes (`Uint8Array`): alle STEP-syntaxis is ASCII. Hij decodeert geen tekst die de
- * indeling niet nodig heeft. De index levert per stuk het `#id`, het type (of `(COMPLEX)` voor een
- * complexe instantie `#n=(A(..)B(..));`), de byte-grenzen, de uitgaande `#`-verwijzingen met hun
- * argumentpositie en de inkomende verwijzingen. Daarnaast een klein aantal gedecodeerde velden
- * (zie `StepIndex`), lui en alleen op aanvraag.
- *
- * Ongeschikte invoer weigert de scanner met een `StepScanError`, met dezelfde regels als de voorproef
- * `scripts/proef/classify-v9.py` (ontwerp v18): geen `ISO-10303-21;` vooraan of `END-ISO-10303-21;` achteraan,
- * tekst of commentaar zonder einde, een laatste statement zonder `;`, secties in een andere volgorde (HEADER met
- * ENDSEC, dan een of meer DATA-secties met ENDSEC), een onbekend statement, een `#id` dat twee keer voorkomt, of geen
- * entiteiten. Ook een `#id` boven 2147483647 weigert hij, met een eigen reden (`id-te-groot`, knownbug 1007): de index
- * rekent in int32. Sleutelwoorden en typenamen staan in hoofdletters (ISO 10303-21). Daarmee is de scanner strenger dan
- * `parseSTEP` in `ifcReader.ts`: die zoekt `DATA;` hoofdletterongevoelig, valt bij een ongebalanceerde apostrof terug
- * op een regel-verankerde zoektocht, en laat bij een dubbel `#id` de laatste winnen. Quotes (`''`) en commentaar
- * volgen wel dezelfde regels, zodat scanner en lezer op geldige invoer dezelfde entiteiten zien. Bekend verschil: de
- * lezer slaat een complexe instantie over (`readEntity` geeft -1), de scanner maakt er een stuk van.
- */
-import { decodeStepText } from '../stepText';
+import { isStepControl, skipStepComment, stepBody, stepStringEnd, stepText } from '../stepLexical';
+import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
-/** Het type van een complexe instantie `#n=(A(..)B(..));`. */
+export const MAX_STEP_ID = 0x7fffffff;
+export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
+
 export const COMPLEX_TYPE = '(COMPLEX)';
 
-/** Soort stuk. */
-export type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
+type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
+
+export interface StepChunkScope {
+  readonly start: number;
+  readonly end: number;
+}
 const KIND_KOP = 0;
 const KIND_DATA = 1;
 const KIND_ENTITEIT = 2;
 const KIND_STAART = 3;
 const KIND_NAMES: readonly ChunkKind[] = ['kop', 'data', 'entiteit', 'staart'];
 
-const CH_TAB = 9;
 const CH_LF = 10;
 const CH_CR = 13;
-const CH_SPACE = 32;
 const CH_HASH = 35;
 const CH_QUOTE = 39;
 const CH_LPAREN = 40;
@@ -55,57 +29,55 @@ const CH_COMMA = 44;
 const CH_SLASH = 47;
 const CH_SEMI = 59;
 const CH_EQ = 61;
+const CH_BACKSLASH = 92;
+const COMPRESSED_GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
+const globalIdPrefix = (a: number, b: number, c: number, d: number) => (a << 24) | (b << 16) | (c << 8) | d;
 
-function isWord(c: number): boolean {
-  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
-}
-function isSpace(c: number): boolean {
-  return c === CH_SPACE || (c >= CH_TAB && c <= CH_CR);
-}
-/** Teken van een typenaam: `[A-Z0-9_]` (ISO 10303-21 schrijft hoofdletters voor). */
 function isUpperWord(c: number): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95;
 }
-function isDigit(c: number): boolean {
-  return c >= 48 && c <= 57;
-}
-/** Witruimte en commentaar overslaan: de lezer strippt commentaar vóór hij entiteiten leest, dus
- *  `#1= IFCTASK /* x *\/ (…);` is daar een gewone entiteit. */
-function skipBlank(b: Uint8Array, i: number): number {
+export function skipBlank(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
-    while (i < n && isSpace(b[i])) i++;
-    if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrComment(b, i); continue; }
+    while (i < n && isStepSpaceChar(b[i])) i++;
+    if (stepCommentStar(b, i) >= 0) { i = skipQuotedOrComment(b, i); continue; }
     return i;
   }
 }
 
-/**
- * Staat `i` op het begin van een string (`'…'`, `''` = ontsnapte apostrof) of commentaar (`/* … *\/`),
- * dan de index direct erna; anders -1. Niet afgesloten: tot het einde. Spiegel van
- * `skipQuotedOrComment` in `ifcReader.ts`, op bytes.
- */
-function skipQuotedOrComment(b: Uint8Array, i: number): number {
+export function stepCommentStar(b: Uint8Array, i: number): number {
+  if (b[i] !== CH_SLASH) return -1;
+  let star = i + 1;
+  while (star < b.length && isStepControl(b[star])) star++;
+  return b[star] === CH_STAR ? star : -1;
+}
+
+function stepCommentEnd(b: Uint8Array, star: number): number {
   const n = b.length;
-  const c = b[i];
-  if (c === CH_QUOTE) {
-    for (let j = i + 1; j < n; j++) {
-      if (b[j] !== CH_QUOTE) continue;
-      if (b[j + 1] === CH_QUOTE) { j++; continue; }
-      return j + 1;
-    }
-    return n;
-  }
-  if (c === CH_SLASH && b[i + 1] === CH_STAR) {
-    for (let j = i + 2; j + 1 < n; j++) {
-      if (b[j] === CH_STAR && b[j + 1] === CH_SLASH) return j + 2;
-    }
-    return n;
+  for (let j = star + 1; j < n; j++) {
+    if (b[j] !== CH_STAR) continue;
+    let slash = j + 1;
+    while (slash < n && isStepControl(b[slash])) slash++;
+    if (b[slash] === CH_SLASH) return slash + 1;
   }
   return -1;
 }
 
-/** Groeiende Int32-buffer: geen JS-array per entiteit, ook niet bij miljoenen stukken. */
+export function skipQuotedOrComment(b: Uint8Array, i: number, literal = false): number {
+  const n = b.length;
+  const c = b[i];
+  if (c === CH_QUOTE) {
+    const close = stepStringEnd(b, i, literal);
+    return close < 0 ? n : close + 1;
+  }
+  const star = stepCommentStar(b, i);
+  if (star >= 0) {
+    const end = stepCommentEnd(b, star);
+    return end < 0 ? n : end;
+  }
+  return -1;
+}
+
 class IntBuf {
   data: Int32Array;
   length = 0;
@@ -121,26 +93,39 @@ class IntBuf {
   done(): Int32Array { return this.data.subarray(0, this.length); }
 }
 
-/** Velden van een `IfcWorkSchedule`/`IfcWorkPlan` die de indeling leest (§4.2). */
-export interface WorkControlFields {
-  /** De ruwe tokens van alle argumenten; alleen voor `workControlSlots` (lay-outherkenning). */
+interface WorkControlFields {
   readonly slotTokens: readonly string[];
   readonly name: string;
-  /** Ruw token van CreationDate, zonder quotes (`2026-01-01T07:00:00`), of '' bij `$`. */
   readonly creationDate: string;
 }
 
-/** `ApplicationIdentifier` en `Version` van een `IfcApplication`. */
-export interface ApplicationFields {
+interface ApplicationFields {
   readonly identifier: string;
   readonly version: string;
 }
 
-/**
- * De index van een STEP-bestand. Alleen de velden en methoden hieronder zijn er; de indeling
- * (`classify.ts`) is een pure functie van deze index en leest geen ander veld (de poort controleert
- * dat met een `Proxy`, zie `STEP_INDEX_FIELDS`).
- */
+export interface StepIndexData {
+  readonly kind: Uint8Array;
+  readonly start: Int32Array;
+  readonly end: Int32Array;
+  readonly entStart: Int32Array;
+  readonly typeCode: Int32Array;
+  readonly typeNames: readonly string[];
+  readonly idNum: Int32Array;
+  readonly byNum: Int32Array | Map<number, number>;
+  readonly outOff: Int32Array;
+  readonly outTarget: Int32Array;
+  readonly outArg: Int32Array;
+  readonly inOff: Int32Array;
+  readonly inSource: Int32Array;
+  readonly inArg: Int32Array;
+  readonly lineEnding: '\r\n' | '\n';
+  readonly danglingRefCount: number;
+}
+
+export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
+
 export class StepIndex {
   readonly #bytes: Uint8Array;
   readonly #kind: Uint8Array;
@@ -158,26 +143,18 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
-  #literalCache: Int8Array | undefined;
-  #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
+  #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
+  #decodedGlobalIds: Map<number, string> | undefined;
+  #nameCache: (string | null)[] | undefined;
+  readonly #applicationCache = new Map<number, Readonly<ApplicationFields> | undefined>();
 
-  /** Aantal stukken, inclusief kop, `DATA;` en staart. */
   readonly count: number;
-  /** Aantal entiteiten (stukken van soort `entiteit`). */
   readonly entityCount: number;
-  /** Regeleinde van de bron: CRLF als het eerste regeleinde een CRLF is. */
   readonly lineEnding: '\r\n' | '\n';
-  /** Aantal verwijzingen naar een `#id` dat niet bestaat. */
   readonly danglingRefCount: number;
 
-  /** @internal Alleen `scanStep` maakt een index. */
-  constructor(parts: {
-    bytes: Uint8Array; kind: Uint8Array; start: Int32Array; end: Int32Array; entStart: Int32Array;
-    typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
-    outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
-    inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number;
-  }) {
+  /** @internal */
+  constructor(parts: StepIndexData & { bytes: Uint8Array }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -201,38 +178,49 @@ export class StepIndex {
     this.danglingRefCount = parts.danglingRefCount;
   }
 
-  // ── Structuur ────────────────────────────────────────────────────────────────────────────
+  static {
+    stepIndexData = (index, offset) => ({
+      kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
+      end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
+      typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+      outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+      inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+      lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+    });
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+      stepIndexDataForComparison = stepIndexData;
+    }
+  }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
   isEntity(i: number): boolean { return this.#kind[i] === KIND_ENTITEIT; }
-  /** Eerste byte van het stuk (inclusief de tekst ervóór). */
   start(i: number): number { return this.#start[i]; }
-  /** Eerste byte ná het stuk. */
   end(i: number): number { return this.#end[i]; }
-  /** Positie van de `#` van de entiteit; -1 voor kop, `DATA;` en staart. */
   entityStart(i: number): number { return this.#entStart[i]; }
-  /** Type in hoofdletters (`IFCTASK`), `(COMPLEX)`, of '' voor kop, `DATA;` en staart. */
   type(i: number): string { return this.#typeNames[this.#typeCode[i]]; }
-  /** Het `#id` zonder `#` (`'12'`), of '' voor kop, `DATA;` en staart. */
   id(i: number): string {
     const n = this.#idNum[i];
     return n >= 0 ? String(n) : '';
   }
-  /** Het stuk met dit `#id` (zonder `#`), of -1. */
-  chunkOf(id: string): number {
-    if (!/^\d{1,10}$/.test(id)) return -1;
-    const n = Number(id);
-    return n <= 0x7fffffff ? this.#lookupNum(n) : -1;
+  idLabel(i: number): string {
+    const from = this.#entStart[i] + 1;
+    if (from <= 0) return '';
+    let to = from;
+    while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
+    return String.fromCharCode(...this.#bytes.subarray(from, to));
+  }
+  chunkOf(id: string | number | undefined): number {
+    if (typeof id === 'string') {
+      if (!/^\d{1,10}$/.test(id)) return -1;
+      id = Number(id);
+    }
+    return id !== undefined && Number.isInteger(id) && id >= 0 && id <= MAX_STEP_ID ? this.#lookupNum(id) : -1;
   }
   #lookupNum(n: number): number {
     const t = this.#byNum;
     if (t instanceof Int32Array) return n < t.length ? t[n] : -1;
     return t.get(n) ?? -1;
   }
-
-  // ── Verwijzingen ────────────────────────────────────────────────────────────────────────
-  // Uitgaand: index k loopt van outStart(i) tot outEnd(i); outTarget(k) is het doelstuk (-1 = bestaat
-  // niet), outArg(k) de argumentpositie op het hoogste niveau. Inkomend: idem met inSource/inArg.
 
   outStart(i: number): number { return this.#outOff[i]; }
   outEnd(i: number): number { return this.#outOff[i + 1]; }
@@ -243,7 +231,6 @@ export class StepIndex {
   inSource(k: number): number { return this.#inSource[k]; }
   inArg(k: number): number { return this.#inArg[k]; }
 
-  /** De doelstukken op argumentpositie `arg` (in volgorde; ook de leden van een lijst). */
   refsAt(i: number, arg: number): number[] {
     const out: number[] = [];
     for (let k = this.#outOff[i]; k < this.#outOff[i + 1]; k++) {
@@ -251,7 +238,6 @@ export class StepIndex {
     }
     return out;
   }
-  /** Het eerste doelstuk op argumentpositie `arg`, of -1. */
   refAt(i: number, arg: number): number {
     for (let k = this.#outOff[i]; k < this.#outOff[i + 1]; k++) {
       if (this.#outArg[k] === arg) return this.#outTarget[k];
@@ -259,44 +245,89 @@ export class StepIndex {
     return -1;
   }
 
-  // ── Ruwe en gedecodeerde velden (§4.2) ──────────────────────────────────────────────────
-
-  /** Aantal argumenten op het hoogste niveau (lay-outherkenning, zoals de lezer). */
-  argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
-
-  /** De argumenten op het hoogste niveau als ruwe tokens, zonder commentaar en getrimd; `undefined` voor kop, `DATA;`,
-   *  staart en een complexe instantie. Voor de writer met een vreemd deel (#804 fase 1b, `mergeWriter.ts`). */
-  argTokens(i: number): string[] | undefined { return this.#rawArgs(i); }
-
-  /** Een stringtoken (`'…'`) van dit stuk als tekst, met de codering van het stuk (§4.9 punt 5). '' bij `$` of geen string. */
-  tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
-
-  /** Argument 0 als ruwe ASCII-tekst zonder quotes: de GlobalId van een `IfcRoot`. '' als het geen string is. */
-  globalId(i: number): string {
-    const a0 = this.#rawArg0(i);
-    return a0.length >= 2 && a0.charCodeAt(0) === CH_QUOTE && a0.charCodeAt(a0.length - 1) === CH_QUOTE
-      ? a0.slice(1, -1).replace(/''/g, "'")
-      : '';
+  lastArgIsPlainRef(i: number): boolean {
+    const args = this.#rawArgs(i);
+    return args !== undefined && args.length > 1 && PLAIN_REF.test(args[args.length - 1]);
   }
 
-  /**
-   * De gedecodeerde `Name` van een pset of template (arg 2), een property (arg 0), een
-   * property-template (arg 2) of een werkschema/werkplan (arg 2). '' bij `$`; `undefined` bij een ander type.
-   */
+  argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
+
+  cachePlanningArgs(classes: Uint8Array): void { this.#planningArgs = { classes, tokens: [] }; }
+
+  argTokens(i: number): string[] | undefined {
+    const args = this.#rawArgs(i);
+    return this.#planningArgs?.classes[i] === 1 ? args?.slice() : args;
+  }
+
+
+  globalId(i: number): string {
+    const start = this.#firstQuotedArg(i);
+    if (start < 0) return '';
+    const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start);
+    let token = '';
+    for (let k = start; k < end; k++) token += String.fromCharCode(bytes[k]);
+    return stepBody(token);
+  }
+
+  decodedGlobalId(i: number): string {
+    const cache = this.#decodedGlobalIds ??= new Map<number, string>();
+    const cached = cache.get(i);
+    if (cached !== undefined) return cached;
+    const start = this.#firstQuotedArg(i);
+    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start));
+    cache.set(i, id);
+    return id;
+  }
+
+  *matchingGlobalIds(wanted: ReadonlySet<string>): Iterable<[number, string]> {
+    if (wanted.size === 0) return;
+    const compressed = [...wanted].every(id => COMPRESSED_GLOBAL_ID.test(id));
+    const prefixes = new Set<number>();
+    if (compressed) for (const id of wanted) {
+      prefixes.add(globalIdPrefix(id.charCodeAt(0), id.charCodeAt(1), id.charCodeAt(2), id.charCodeAt(3)));
+    }
+
+    const bytes = this.#bytes;
+    for (let i = 0; i < this.count; i++) {
+      const cached = this.#decodedGlobalIds?.get(i);
+      if (cached !== undefined) {
+        if (wanted.has(cached)) yield [i, cached];
+        continue;
+      }
+
+      const start = this.#firstQuotedArg(i);
+      if (start < 0) continue;
+      const end = skipQuotedOrComment(bytes, start), length = end - start - 2;
+      if (compressed && length < 22) continue;
+      if (compressed && length === 22 && !prefixes.has(globalIdPrefix(
+        bytes[start + 1], bytes[start + 2], bytes[start + 3], bytes[start + 4]))) continue;
+      if (compressed && length > 22 && !bytes.subarray(start + 1, end - 1).includes(CH_BACKSLASH)) continue;
+
+      const id = this.#decodeGlobalId(i, start, end);
+      if (wanted.has(id)) {
+        this.#decodedGlobalIds?.set(i, id);
+        yield [i, id];
+      }
+    }
+  }
+
   name(i: number): string | undefined {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
+    this.#nameCache ??= new Array<string | null>(this.count);
+    const cached = this.#nameCache[i];
+    if (cached !== undefined) return cached ?? undefined;
     const args = this.#rawArgs(i);
-    return args ? this.#text(i, args[pos]) : undefined;
+    const value = args ? stepText(args[pos]) : undefined;
+    this.#nameCache[i] = value ?? null;
+    return value;
   }
 
-  /** `TemplateType` van een `IfcSimplePropertyTemplate` zonder punten (`P_SINGLEVALUE`), of ''. */
   templateType(i: number): string {
     if (this.type(i) !== 'IFCSIMPLEPROPERTYTEMPLATE') return '';
     return (this.#rawArgs(i)?.[4] ?? '').replace(/\./g, '').trim();
   }
 
-  /** `PredefinedType`-slot, `Name` en `CreationDate` van een werkschema of werkplan. */
   workControl(i: number): WorkControlFields | undefined {
     const t = this.type(i);
     if (t !== 'IFCWORKSCHEDULE' && t !== 'IFCWORKPLAN') return undefined;
@@ -305,27 +336,18 @@ export class StepIndex {
     const created = args[6] ?? '';
     return {
       slotTokens: args,
-      name: this.#text(i, args[2]),
-      creationDate: created.startsWith("'") ? this.#text(i, created) : '',
+      name: stepText(args[2]),
+      creationDate: created.startsWith("'") ? stepText(created) : '',
     };
   }
 
-  /**
-   * De tekst in de `NominalValue` van een `IfcPropertySingleValue` (`IFCTEXT('…')`/`IFCLABEL('…')`),
-   * gedecodeerd; `undefined` bij een andere waarde. De indeling gebruikt dit alleen voor de property
-   * `Baselines` in `OPS_Baselines` en de JSON in `OPS_StructureMeta` (§4.2).
-   */
   propertyText(i: number): string | undefined {
     if (this.type(i) !== 'IFCPROPERTYSINGLEVALUE') return undefined;
     const v = this.#rawArgs(i)?.[2] ?? '';
     const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(v);
-    return m ? this.#text(i, m[1]) : undefined;
+    return m ? stepText(m[1]) : undefined;
   }
 
-  /**
-   * De gedecodeerde tekstwaarden van een `IfcPropertyEnumeratedValue` (arg 2) of een
-   * `IfcPropertyEnumeration` (arg 1), in volgorde. Andere waarden (getallen) vallen weg, zoals in de lezer.
-   */
   enumValues(i: number): string[] | undefined {
     const t = this.type(i);
     const pos = t === 'IFCPROPERTYENUMERATEDVALUE' ? 2 : t === 'IFCPROPERTYENUMERATION' ? 1 : -1;
@@ -333,147 +355,79 @@ export class StepIndex {
     const list = (this.#rawArgs(i)?.[pos] ?? '').trim();
     if (!list.startsWith('(')) return [];
     const out: string[] = [];
-    for (const item of splitArgs(list.slice(1, -1))) {
+    for (const item of splitStepArgs(list.slice(1, -1))) {
       const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(item);
-      if (m) out.push(this.#text(i, m[1]));
+      if (m) out.push(stepText(m[1]));
     }
     return out;
   }
 
-  /** `ApplicationIdentifier` (arg 3) en `Version` (arg 1) van een `IfcApplication`. */
   application(i: number): ApplicationFields | undefined {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
+    if (this.#applicationCache.has(i)) return this.#applicationCache.get(i);
     const args = this.#rawArgs(i);
-    if (!args) return undefined;
-    return { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
+    const value = args ? Object.freeze({ identifier: stepText(args[3]), version: stepText(args[1]) }) : undefined;
+    this.#applicationCache.set(i, value);
+    return value;
   }
 
-  /**
-   * Codering van de tekst in dit stuk (§4.9 punt 5): `true` = letterlijk (een eigen bestand met versie `'0.1'`),
-   * `false` = de norm (ISO 10303-21). De lezer van fase 1a decodeert hiermee per stuk; de indeling gebruikt het niet.
-   */
-  literalText(i: number): boolean { return this.#literal(i); }
-
-  // ── Intern ──────────────────────────────────────────────────────────────────────────────
-
-  /** De argumenten op het hoogste niveau als ruwe tekst (UTF-8 gedecodeerd, commentaar weg). */
   #rawArgs(i: number): string[] | undefined {
+    const cache = this.#planningArgs;
+    if (cache?.classes[i] !== 1) return this.#parseArgs(i);
+    const cached = cache.tokens[i];
+    if (cached !== undefined) return cached ?? undefined;
+    const parsed = this.#parseArgs(i);
+    cache.tokens[i] = parsed ?? null;
+    return parsed;
+  }
+
+  #parseArgs(i: number, literal = false): string[] | undefined {
     if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return undefined;
     const b = this.#bytes;
     const p = openParenOf(b, this.#entStart[i]);
     const argsStart = p + 1;
-    // De sluithaak van de entiteit: het stuk eindigt op `;`, met daarvoor `)` en eventueel witruimte
-    // of commentaar. Zoek terug naar de laatste `)` buiten commentaar door vooruit te tellen.
     let depth = 0;
     let argsEnd = -1;
     for (let k = p; k < this.#end[i];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, k);
+        const skip = skipQuotedOrComment(b, k, literal);
         if (skip >= 0) { k = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
       else if (c === CH_RPAREN && --depth === 0) { argsEnd = k; break; }
       k++;
     }
-    if (argsEnd < 0) return undefined;
-    return splitArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd))));
+    if (argsEnd < 0) return literal ? undefined : this.#parseArgs(i, true);
+    const text = this.#utf8.decode(b.subarray(argsStart, argsEnd));
+    return literal ? splitStepArgs(text, true) : splitStepArgs(stripComments(text));
   }
 
-  #rawArg0(i: number): string {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return '';
+  #firstQuotedArg(i: number): number {
+    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
     const b = this.#bytes;
     const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
-    if (b[p] !== CH_QUOTE) return '';
-    const end = skipQuotedOrComment(b, p);
-    let s = '';
-    for (let k = p; k < end; k++) s += String.fromCharCode(b[k]);
-    return s;
+    return b[p] === CH_QUOTE ? p : -1;
   }
 
-  /** Een stringtoken (`'…'`) naar tekst, met de codering van dit stuk (§4.9 punt 5). `$` en geen string ⇒ ''. */
-  #text(i: number, token: string | undefined): string {
-    const t = (token ?? '').trim();
-    if (!t.startsWith("'") || !t.endsWith("'") || t.length < 2) return '';
-    const body = t.slice(1, -1).replace(/''/g, "'");
-    return this.#literal(i) ? body : decodeStepText(body);
-  }
-
-  /**
-   * Codering per stuk (§4.9 punt 5): een stuk met een `OwnerHistory`-slot volgt de applicatie achter
-   * dat slot (OPS met versie `'0.1'` = letterlijk, al het andere = de norm). Een stuk zonder dat slot
-   * volgt het eerste stuk dat ernaar verwijst; een stuk waar niemand naar verwijst, volgt de norm.
-   * Zonder `IfcApplication` in het hele bestand blijft de huidige terugval: met `OPS_`-psets letterlijk.
-   */
-  #literal(i: number): boolean {
-    const file = this.#fileCodingInfo();
-    if (!file.hasApplication) return file.legacyLiteral;
-    if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
-    const cached = this.#literalCache[i];
-    if (cached >= 0) return cached === 1;
-    let value = false;
-    let cur = i;
-    for (let depth = 0; depth < 4 && cur >= 0; depth++) {
-      const oh = this.#ownerHistoryOf(cur);
-      if (oh !== undefined) {
-        value = oh >= 0 && this.#isLiteralOwnerHistory(oh);
-        break;
-      }
-      cur = this.#inOff[cur] < this.#inOff[cur + 1] ? this.#inSource[this.#inOff[cur]] : -1;
-    }
-    this.#literalCache[i] = value ? 1 : 0;
-    return value;
-  }
-
-  /** Het owner-history-stuk van een stuk met een `OwnerHistory`-slot (-1 bij `$`), of `undefined` als
-   *  het stuk dat slot niet heeft. Fase 0 kent het slot via de verwijzing op argument 1 naar een
-   *  `IfcOwnerHistory`, of via een bekend `IfcRoot`-type met `$` op argument 1. */
-  #ownerHistoryOf(i: number): number | undefined {
-    if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
-    const target = this.refAt(i, 1);
-    if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
-    if (target < 0 && ROOT_TYPES_FOR_CODING.has(this.type(i))) return -1;
-    return undefined;
-  }
-
-  #isLiteralOwnerHistory(oh: number): boolean {
-    const app = this.refAt(oh, 1);
-    if (app < 0 || this.type(app) !== 'IFCAPPLICATION') return false;
-    const args = this.#rawArgs(app);
-    if (!args) return false;
-    // Identifier en versie zijn vaste ASCII: zonder decodering vergelijken (anders een kringloop).
-    const id = (args[3] ?? '').trim();
-    const version = (args[1] ?? '').trim();
-    return id === "'OPS'" && version === "'0.1'";
-  }
-
-  #fileCodingInfo(): { hasApplication: boolean; legacyLiteral: boolean } {
-    if (this.#fileCoding) return this.#fileCoding;
-    let hasApplication = false;
-    for (let i = 0; i < this.count && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
-    // Alleen zonder IfcApplication telt de oude terugval (`isOpsAuthoredIfc` in de lezer): een `OPS_`-pset.
-    let opsPset = false;
-    for (let i = 0; i < this.count && !hasApplication && !opsPset; i++) {
-      if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
-    }
-    this.#fileCoding = { hasApplication, legacyLiteral: opsPset };
-    return this.#fileCoding;
+  #decodeGlobalId(i: number, start: number, end: number): string {
+    const parsedToken = this.#planningArgs?.tokens[i]?.[0];
+    const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));
+    return stepText(token);
   }
 }
 
-/** De publieke velden en methoden van `StepIndex`: wat de indeling mag lezen (§4.2). */
 export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
-  'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'chunkOf',
+  'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'literalText',
-  // Fase 1b (`mergeWriter.ts`): de ruwe argumenten en hun tekst, voor de vergelijking van psets en het overnemen van
-  // GlobalIds. Ook dit is alleen index: geen bytes buiten het stuk.
-  'argTokens', 'tokenText',
+  'argCount', 'lastArgIsPlainRef', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'cachePlanningArgs', 'matchingGlobalIds',
+  'argTokens',
 ]);
 
-/** Positie van `Name` per type (§4.2: psets, templates, properties, property-templates, werkschema's). */
+const PLAIN_REF = /^#\d+$/;
+
 const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCPROPERTYSET: 2,
   IFCPROPERTYSETTEMPLATE: 2,
@@ -489,9 +443,7 @@ const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCWORKPLAN: 2,
 };
 
-/** `IfcRoot`-typen met een `OwnerHistory`-slot op argument 1 die de writer schrijft (voor de codering
- *  bij `$`). Fase 2 vervangt dit door de descriptortabellen. */
-const ROOT_TYPES_FOR_CODING: ReadonlySet<string> = new Set([
+const KNOWN_ROOT_TYPES: ReadonlySet<string> = new Set([
   'IFCPROJECT', 'IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', 'IFCTASK',
   'IFCPROPERTYSET', 'IFCPROPERTYSETTEMPLATE', 'IFCSIMPLEPROPERTYTEMPLATE',
   'IFCRELNESTS', 'IFCRELASSIGNSTOCONTROL', 'IFCRELASSIGNSTOPROCESS', 'IFCRELAGGREGATES', 'IFCRELDECLARES',
@@ -500,36 +452,27 @@ const ROOT_TYPES_FOR_CODING: ReadonlySet<string> = new Set([
   'IFCCONSTRUCTIONPRODUCTRESOURCE', 'IFCSUBCONTRACTRESOURCE', 'IFCCREWRESOURCE',
 ]);
 
-/** De `(` van de argumenten van een entiteit vanaf haar `#`: `#id`, `=`, type, met witruimte en commentaar ertussen. */
+export const isKnownRootType = (type: string): boolean => KNOWN_ROOT_TYPES.has(type);
+
 function openParenOf(b: Uint8Array, at: number): number {
   let i = at + 1;
-  while (isWord(b[i])) i++;
+  while (isStepNameChar(b[i])) i++;
   i = skipBlank(b, i);
-  i = skipBlank(b, i + 1); // na '='
-  while (isWord(b[i])) i++;
+  i = skipBlank(b, i + 1);
+  while (isStepNameChar(b[i])) i++;
   return skipBlank(b, i);
 }
 
-/** Argumenten op het hoogste niveau splitsen, quote-bewust (spiegel van `splitArgs` in de lezer). */
-/** Argumenten op het hoogste niveau splitsen (quotes en haakjes tellen mee), getrimd. Ook voor de eigen regels van de
- *  writer met een vreemd deel (`mergeWriter.ts`). */
-export function splitStepArgs(argsStr: string): string[] {
-  return splitArgs(argsStr);
-}
-
-function splitArgs(argsStr: string): string[] {
+export function splitStepArgs(argsStr: string, literal = false): string[] {
   const args: string[] = [];
   let segStart = 0;
   let depth = 0;
-  let inString = false;
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
-    if (ch === "'" && !inString) inString = true;
-    else if (ch === "'" && inString) {
-      if (i + 1 < argsStr.length && argsStr[i + 1] === "'") i++;
-      else inString = false;
-    } else if (inString) {
-      // teken binnen een string
+    if (ch === "'") {
+      const close = stepStringEnd(argsStr, i, literal);
+      if (close < 0) break;
+      i = close;
     } else if (ch === '(') depth++;
     else if (ch === ')') depth--;
     else if (ch === ',' && depth === 0) {
@@ -542,27 +485,21 @@ function splitArgs(argsStr: string): string[] {
   return args;
 }
 
-/** Commentaar buiten strings weghalen (zelden: alleen als er `/*` in de argumenten staat). */
-function stripComments(text: string): string {
-  if (text.indexOf('/*') < 0) return text;
+export function stripComments(text: string): string {
+  if (text.indexOf('/') < 0) return text;
   let out = '';
   let from = 0;
   for (let i = 0; i < text.length;) {
     const c = text.charCodeAt(i);
     if (c === CH_QUOTE) {
-      let j = i + 1;
-      for (; j < text.length; j++) {
-        if (text.charCodeAt(j) !== CH_QUOTE) continue;
-        if (text.charCodeAt(j + 1) === CH_QUOTE) { j++; continue; }
-        break;
-      }
-      i = j + 1;
+      const close = stepStringEnd(text, i);
+      i = close < 0 ? text.length : close + 1;
       continue;
     }
-    if (c === CH_SLASH && text.charCodeAt(i + 1) === CH_STAR) {
+    const end = c === CH_SLASH ? skipStepComment(text, i) : -1;
+    if (end >= 0) {
       out += text.slice(from, i);
-      const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 2;
+      i = end;
       from = i;
       continue;
     }
@@ -571,27 +508,18 @@ function stripComments(text: string): string {
   return out + text.slice(from);
 }
 
-/** Waarom de scanner invoer weigert. Dezelfde regels als `scripts/proef/classify-v9.py` (ontwerp v18). */
 export type StepScanReason =
-  /** Geen `ISO-10303-21;` als eerste statement, of geen `HEADER;` direct erna. */
   | 'geen-kop'
-  /** Het laatste statement is niet `END-ISO-10303-21;`. */
   | 'geen-einde'
   | 'tekst-zonder-einde'
   | 'commentaar-zonder-einde'
-  /** Tekst na de laatste `;` die geen witruimte of commentaar is. */
   | 'statement-zonder-puntkomma'
-  /** HEADER of DATA zonder ENDSEC, of een statement buiten een sectie. */
   | 'sectievolgorde'
-  /** Een statement dat in deze sectie niet past (geen entiteit in DATA, geen kopentiteit in HEADER). */
   | 'onbekend-statement'
   | 'dubbel-id'
-  /** Een `#id` boven 2147483647 (2^31 − 1): de index rekent in int32 (knownbug 1007). De verwijzing naar zo'n id telt
-   *  als verwijzing naar een stuk dat niet bestaat. */
   | 'id-te-groot'
   | 'geen-entiteiten';
 
-/** Ongeschikte of onvolledige STEP-invoer. `at` is de byte-positie van het statement, of -1. */
 export class StepScanError extends Error {
   readonly reason: StepScanReason;
   readonly at: number;
@@ -604,50 +532,41 @@ export class StepScanError extends Error {
   }
 }
 
-/** Einde van tekst of commentaar vanaf `i` (zoals `skipQuotedOrComment`), maar gooit als het niet afgesloten is.
- *  -1 als `i` niet op tekst of commentaar staat. */
 function skipQuotedOrCommentStrict(b: Uint8Array, i: number): number {
-  const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    for (let j = i + 1; j < n; j++) {
-      if (b[j] !== CH_QUOTE) continue;
-      if (b[j + 1] === CH_QUOTE) { j++; continue; }
-      return j + 1;
-    }
+    const close = stepStringEnd(b, i);
+    if (close >= 0) return close + 1;
     throw new StepScanError('tekst-zonder-einde', 'Tekst zonder einde.', i);
   }
-  if (c === CH_SLASH && b[i + 1] === CH_STAR) {
-    for (let j = i + 2; j + 1 < n; j++) {
-      if (b[j] === CH_STAR && b[j + 1] === CH_SLASH) return j + 2;
-    }
+  const star = stepCommentStar(b, i);
+  if (star >= 0) {
+    const end = stepCommentEnd(b, star);
+    if (end >= 0) return end;
     throw new StepScanError('commentaar-zonder-einde', 'Commentaar zonder einde.', i);
   }
   return -1;
 }
-/** Witruimte en commentaar overslaan; gooit bij commentaar zonder einde. */
+export function utf8BomLength(b: Uint8Array): number {
+  return b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0;
+}
+
 function skipBlankStrict(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
-    while (i < n && isSpace(b[i])) i++;
-    if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrCommentStrict(b, i); continue; }
+    while (i < n && isStepSpaceChar(b[i])) i++;
+    if (stepCommentStar(b, i) >= 0) { i = skipQuotedOrCommentStrict(b, i); continue; }
     return i;
   }
 }
 
-const S_BEGIN = 0;   // verwacht ISO-10303-21
-const S_HEADER = 1;  // verwacht HEADER
-const S_KOP = 2;     // in de HEADER-sectie
-const S_TUSSEN = 3;  // tussen secties
-const S_DATA = 4;    // in een DATA-sectie
-const S_EINDE = 5;   // na END-ISO-10303-21
+const S_BEGIN = 0;
+const S_HEADER = 1;
+const S_KOP = 2;
+const S_TUSSEN = 3;
+const S_DATA = 4;
+const S_EINDE = 5;
 
-/**
- * Scan een STEP-bestand. Gooit `StepScanError` bij ongeschikte invoer (zie de kop van dit bestand). De volgorde van
- * de controles is die van `classify-v9.py`, zodat beide dezelfde reden geven: eerst tekst, commentaar en de laatste
- * `;` (over het hele bestand), dan het eerste statement, het laatste, `HEADER`, en de secties in bronvolgorde
- * (met dubbele `#id`'s op hun plek), en tot slot een open sectie en nul entiteiten.
- */
 export function scanStep(bytes: Uint8Array): StepIndex {
   const b = bytes;
   const n = b.length;
@@ -659,7 +578,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
   const typeCode = new IntBuf(estimate);
   const idNum = new IntBuf(estimate);
   const outOff = new IntBuf(estimate + 1);
-  const refRaw = new IntBuf(estimate * 3); // doel-`#id`, of -1 als het niet in een Int32 past
+  const refRaw = new IntBuf(estimate * 3);
   const outArg = new IntBuf(estimate * 3);
   const typeNames: string[] = [''];
   const typeIndex = new Map<string, number>([['', 0]]);
@@ -687,27 +606,22 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     return code;
   })();
 
-  /** Lees een entiteit `#n=TYPE(…);` of `#n=(A(…)B(…));` vanaf de `#` op `at`. Geeft de index na de `;` terug,
-   *  of -1 als het statement die vorm niet heeft (dan bepaalt `statementEnd` het einde en de reden). Schrijft
-   *  verwijzingen pas weg als de entiteit compleet is. */
   const pendingRefs: number[] = [];
   const pendingArgs: number[] = [];
   let lastId = -1;
   let lastType = 0;
-  /** Het laatst gelezen `#id` was groter dan 2^31 − 1. De entiteit wordt verder gewoon gelezen, zodat een
-   *  misvormd statement met zo'n id dezelfde reden krijgt als in `classify-v9.py` (eerst de vorm, dan het id). */
   let lastIdTooLarge = false;
   const readEntity = (at: number): number => {
     pendingRefs.length = 0; pendingArgs.length = 0;
     let i = at + 1;
     let idValue = 0;
     lastIdTooLarge = false;
-    while (i < n && isDigit(b[i])) {
-      if (idValue <= 0x7fffffff) idValue = idValue * 10 + (b[i] - 48);
+    while (i < n && isStepDigit(b[i])) {
+      if (idValue <= MAX_STEP_ID) idValue = idValue * 10 + (b[i] - 48);
       i++;
     }
-    if (idValue > 0x7fffffff) { lastIdTooLarge = true; idValue = -1; }
-    if (i === at + 1 || isWord(b[i])) return -1;
+    if (idValue > MAX_STEP_ID) { lastIdTooLarge = true; idValue = -1; }
+    if (i === at + 1 || isStepNameChar(b[i])) return -1;
     lastId = idValue;
     i = skipBlank(b, i);
     if (b[i] !== CH_EQ) return -1;
@@ -719,13 +633,11 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     } else {
       const typeStart = i;
       while (i < n && isUpperWord(b[i])) i++;
-      if (i === typeStart || isWord(b[i])) return -1;
+      if (i === typeStart || isStepNameChar(b[i])) return -1;
       lastType = internType(typeStart, i);
       i = skipBlank(b, i);
       if (b[i] !== CH_LPAREN) return -1;
     }
-    // Argumenten op haakdiepte; tekst en commentaar overslaan. Bij een complexe instantie tellen de
-    // argumenten van de componenten door (component 1: 0..k, component 2: k+1..).
     let depth = 0;
     let arg = 0;
     const argDepth = complex ? 2 : 1;
@@ -734,7 +646,10 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
         const skip = skipQuotedOrComment(b, i);
-        if (skip >= 0) { i = skip; continue; }
+        if (skip >= 0) {
+          i = skip;
+          continue;
+        }
       }
       if (c === CH_LPAREN) depth++;
       else if (c === CH_RPAREN) {
@@ -742,17 +657,16 @@ export function scanStep(bytes: Uint8Array): StepIndex {
         if (complex && depth === 1) arg++;
         if (depth === 0) { i++; closed = true; break; }
       } else if (c === CH_COMMA && depth === argDepth) arg++;
-      else if (c === CH_SEMI) return -1; // `;` buiten tekst sluit het statement: haakjes niet in balans
+      else if (c === CH_SEMI) return -1;
       else if (c === CH_HASH) {
-        // Een verwijzing is `#` met cijfers (zoals `#(\d+)` in de voorproef).
         let j = i + 1;
         let refValue = 0;
-        while (j < n && isDigit(b[j])) {
-          if (refValue <= 0x7fffffff) refValue = refValue * 10 + (b[j] - 48);
+        while (j < n && isStepDigit(b[j])) {
+          if (refValue <= MAX_STEP_ID) refValue = refValue * 10 + (b[j] - 48);
           j++;
         }
         if (j > i + 1) {
-          pendingRefs.push(refValue > 0x7fffffff ? -1 : refValue);
+          pendingRefs.push(refValue > MAX_STEP_ID ? -1 : refValue);
           pendingArgs.push(arg);
         }
         i = j;
@@ -766,8 +680,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     return i + 1;
   };
 
-  /** Positie van de `;` die het statement vanaf `from` sluit (buiten tekst en commentaar), of -1 als die er niet
-   *  is. Zet `lastSig` op het laatste byte ervóór dat geen witruimte of commentaar is. */
   let lastSig = -1;
   const statementEnd = (from: number): number => {
     lastSig = -1;
@@ -778,7 +690,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
         if (skip >= 0) { if (c === CH_QUOTE) lastSig = skip - 1; i = skip; continue; }
       }
       if (c === CH_SEMI) return i;
-      if (!isSpace(c)) lastSig = i;
+      if (!isStepSpaceChar(c)) lastSig = i;
       i++;
     }
     return -1;
@@ -794,9 +706,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     return true;
   };
 
-  // Uitgestelde fouten, in de rangorde van de voorproef: [0] het eerste statement, [1] HEADER, [2] de eerste fout
-  // in de secties. Na de eerste fout zoekt de scanner alleen nog statementgrenzen (tekst, commentaar, laatste `;`,
-  // en of het laatste statement END-ISO-10303-21 is).
   let headIssue: StepScanError | undefined;
   let headerIssue: StepScanError | undefined;
   let sectionIssue: StepScanError | undefined;
@@ -806,7 +715,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
   let lastIsEnd = false;
   let pending = 0;
   let firstData = true;
-  let i = 0;
+  let i = utf8BomLength(b);
   for (;;) {
     i = skipBlankStrict(b, i);
     if (i >= n) break;
@@ -816,7 +725,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     if (!skimming && state === S_DATA && b[i] === CH_HASH) {
       const next = readEntity(i);
       if (next > 0 && lastIdTooLarge) {
-        // Knownbug 1007: een eigen reden in plaats van `onbekend-statement`. Het statement is verder goed gevormd.
         sectionIssue = new StepScanError('id-te-groot', 'Een #id is groter dan 2147483647.', st);
         i = next;
         lastIsEnd = false;
@@ -861,7 +769,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
           sectionIssue = new StepScanError('sectievolgorde', 'HEADER zonder ENDSEC.', st);
           break;
         }
-        // Kopentiteit: `[A-Z][A-Z0-9_]*\s*\(.*\)`.
         let ok = withParams && b[st] >= 65 && b[st] <= 90;
         for (let k = st; ok && k < kwEnd; k++) if (b[k] === 0x2d) ok = false;
         if (!ok) sectionIssue = new StepScanError('onbekend-statement', 'Onbekend statement in HEADER.', st);
@@ -886,8 +793,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
         else sectionIssue = new StepScanError('onbekend-statement', 'Onbekend statement in DATA.', st);
         break;
       case S_EINDE:
-        // END-ISO-10303-21 was niet het laatste statement: de voorproef behandelt het dan als gewoon statement in
-        // de sectie waar het stond.
         sectionIssue = stateAtEnd === S_KOP
           ? new StepScanError('sectievolgorde', 'HEADER zonder ENDSEC.', st)
           : stateAtEnd === S_DATA
@@ -905,8 +810,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
 
   const total = kind.length;
   const idNumArr = idNum.done();
-  // `#id` → stuk. Dicht als de ids compact genoeg zijn, anders een Map. Na een sectiefout leest de scanner geen
-  // entiteiten meer, dus een gevonden dubbel `#id` staat altijd vóór die fout (de voorproef meldt de eerste).
   let maxId = 0;
   for (let k = 0; k < total; k++) if (idNumArr[k] > maxId) maxId = idNumArr[k];
   let firstDuplicate = -1;
@@ -954,7 +857,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
   const outOffArr = outOff.done();
   const outArgArr = outArg.done();
 
-  // Inkomend: tellen, prefixsom, vullen (CSR).
   const inOff = new Int32Array(total + 1);
   for (let k = 0; k < outTarget.length; k++) if (outTarget[k] >= 0) inOff[outTarget[k] + 1]++;
   for (let k = 0; k < total; k++) inOff[k + 1] += inOff[k];

@@ -1,13 +1,17 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Select } from '@/components/common/Select';
-import type { ReportOrientation, ReportPaperSize } from '@/utils/reportSettings';
-import { isReportFontId, REPORT_FONT_IDS, type ReportFontId } from '@/services/pdf/reportFont';
+import { Select, type SelectOption } from '@/components/common/Select';
+import { latestReportSettings, patchReportSettings, type ReportOrientation } from '@/utils/reportSettings';
+import { isPaperSize, PAPER_SIZE_SPECS, paperSizeSpec, type PaperGroup, type PaperSize } from '@/services/print/paperSizes';
+import { formatReportNumber } from '@/utils/reportNumber';
+import { isReportFontId, REPORT_FONT_IDS, type ReportFontChoice, type ReportFontId } from '@/services/pdf/reportFont';
+import { getCustomFont, saveCustomFont } from '@/services/pdf/customFontStore';
+import { fontReadIsCurrent } from '@/services/pdf/customFontGuard';
+import type { PickedFont } from '@/services/pdf/systemFonts';
+import { useReportSettings } from '@/hooks/useReportSettings';
+import { useAppStore } from '@/state/appStore';
+import { CustomReportFontDialog } from './CustomReportFontDialog';
 
-// Bouwstenen van de instellingenkaarten op het Rapport-tabblad: het Gantt-/resourcediagramblok in
-// `ReportPanel` en het optieblok van de tabelrapporten delen dezelfde kaart, rijen en keuzelijsten.
-
-/** Kaart met kop (`bg-surface-alt`); `children` is de inhoud onder de kop. */
 export function ReportOptionsCard({ title, children, cardProps }: {
   title: ReactNode;
   children: ReactNode;
@@ -21,10 +25,8 @@ export function ReportOptionsCard({ title, children, cardProps }: {
   );
 }
 
-/** Rij met een vast-brede labelkolom en daarnaast het control. */
 export function ReportFieldRow({ label, labelWidth = 'w-20', htmlFor, children }: {
   label: ReactNode;
-  /** `w-20` in het Gantt-blok, `w-32` in het tabelrapportblok. */
   labelWidth?: 'w-20' | 'w-32';
   htmlFor?: string;
   children: ReactNode;
@@ -37,14 +39,11 @@ export function ReportFieldRow({ label, labelWidth = 'w-20', htmlFor, children }
   );
 }
 
-/** Vinkrij: checkbox met label ernaast. */
 export function ReportCheckRow({ checked, onChange, label, spaced = false, inputProps }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: ReactNode;
-  /** `mt-1`: opent een nieuwe groep vinkjes. */
   spaced?: boolean;
-  /** Extra attributen op de checkbox (data-ops-* voor de tests). */
   inputProps?: Record<string, unknown>;
 }) {
   return (
@@ -61,54 +60,144 @@ export function ReportCheckRow({ checked, onChange, label, spaced = false, input
   );
 }
 
-const PAPER_OPTIONS = (['A4', 'A3', 'A2', 'A1'] as const).map(p => ({ value: p, label: p }));
+const PAPER_GROUP_KEYS = {
+  isoA: 'paperSize.group.isoA',
+  isoB: 'paperSize.group.isoB',
+  ansi: 'paperSize.group.ansi',
+  arch: 'paperSize.group.arch',
+} as const satisfies Record<PaperGroup, string>;
 
-/** De labels van de keuzelijst *Lettertype*, één per letter uit het vaste setje (`reportFont.ts`). */
+const TRANSLATED_PAPER_NAME_KEYS: Partial<Record<PaperSize, 'paperSize.name.Letter' | 'paperSize.name.Legal' | 'paperSize.name.Tabloid'>> = {
+  Letter: 'paperSize.name.Letter',
+  Legal: 'paperSize.name.Legal',
+  Tabloid: 'paperSize.name.Tabloid',
+};
+
+export function usePaperSizeLabel(): (paper: PaperSize) => string {
+  const { t } = useTranslation('report');
+  return useCallback((paper: PaperSize) => {
+    const key = TRANSLATED_PAPER_NAME_KEYS[paper];
+    return key ? t(key) : paperSizeSpec(paper).name;
+  }, [t]);
+}
+
+function usePaperSizeOptions(): SelectOption[] {
+  const { t, i18n } = useTranslation('report');
+  const label = usePaperSizeLabel();
+  const locale = i18n.language;
+  return useMemo(() => PAPER_SIZE_SPECS.map(spec => ({
+    value: spec.id,
+    label: label(spec.id),
+    hint: t(spec.unit === 'mm' ? 'paperSize.size.mm' : 'paperSize.size.in', {
+      width: formatReportNumber(spec.width, locale),
+      height: formatReportNumber(spec.height, locale),
+    }),
+    group: t(PAPER_GROUP_KEYS[spec.group]),
+  })), [t, label, locale]);
+}
+
 const REPORT_FONT_LABEL_KEYS = {
   inter: 'reportFontFamily.inter',
   liberationSans: 'reportFontFamily.liberationSans',
   carlito: 'reportFontFamily.carlito',
   liberationSerif: 'reportFontFamily.liberationSerif',
+  liberationMono: 'reportFontFamily.liberationMono',
 } as const satisfies Record<ReportFontId, string>;
 
-/**
- * Keuzelijst *Lettertype* (issue #770). Eén keuze voor álle rapporten, dus hij staat overal waar ook
- * Papier en Oriëntatie staan: in het Gantt-/resourcediagramblok en in het blok van de tabelrapporten.
- */
+const OTHER_FONT = '__other';
+
 export function ReportFontSelect({ id, className, value, onChange }: {
   id?: string;
   className: string;
-  value: ReportFontId;
-  onChange: (font: ReportFontId) => void;
+  value: ReportFontChoice;
+  onChange: (font: ReportFontChoice) => void;
 }) {
   const { t } = useTranslation('report');
+  const { customReportFont } = useReportSettings();
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const picked = async (font: PickedFont) => {
+    const saved = await saveCustomFont(font);
+    patchReportSettings({ customReportFont: { name: saved.name, rev: saved.rev } });
+    onChange('custom');
+    setDialogOpen(false);
+    if (!saved.bold) {
+      useAppStore.getState().notify({
+        severity: 'info', messageKey: 'notifications.reportFontNoBold', params: { name: saved.name }, dedupeKey: 'report-font-no-bold',
+      });
+    }
+  };
+
   return (
-    <Select
-      id={id}
-      className={className}
-      aria-label={t('reportFontFamilyLabel')}
-      value={value}
-      onChange={v => { if (isReportFontId(v)) onChange(v); }}
-      options={REPORT_FONT_IDS.map(font => ({ value: font, label: t(REPORT_FONT_LABEL_KEYS[font]) }))}
-    />
+    <>
+      <Select
+        id={id}
+        className={className}
+        aria-label={t('reportFontFamilyLabel')}
+        value={value}
+        onChange={v => {
+          if (v === OTHER_FONT) setDialogOpen(true);
+          else if (v === 'custom' || isReportFontId(v)) onChange(v);
+        }}
+        options={[
+          ...REPORT_FONT_IDS.map(font => ({ value: font, label: t(REPORT_FONT_LABEL_KEYS[font]) })),
+          ...(customReportFont ? [{ value: 'custom', label: t('reportFontFamily.custom', { name: customReportFont.name }) }] : []),
+          { value: OTHER_FONT, label: t('reportFontFamily.other') },
+        ]}
+      />
+      {dialogOpen && <CustomReportFontDialog onPicked={picked} onClose={() => setDialogOpen(false)} />}
+    </>
   );
 }
 
-export function PaperSizeSelect({ id, className, value, onChange }: {
+let missingNoticeShown = false;
+
+export function useCustomReportFontGuard(value: ReportFontChoice): void {
+  const { customReportFont } = useReportSettings();
+  const rev = customReportFont?.rev;
+  useEffect(() => {
+    if (value !== 'custom') return;
+    let cancelled = false;
+    void getCustomFont({ fresh: true }).then(font => {
+      if (cancelled) return;
+      const current = latestReportSettings();
+      if (!fontReadIsCurrent(rev, current)) return;
+      const ref = current.customReportFont;
+      if (!font) {
+        patchReportSettings({ reportFontFamily: 'inter', customReportFont: null });
+        if (missingNoticeShown) return;
+        missingNoticeShown = true;
+        useAppStore.getState().notify({
+          severity: 'info', messageKey: 'notifications.reportFontMissing',
+          params: { name: ref?.name ?? '' }, dedupeKey: 'report-font-missing',
+        });
+      } else if (font.rev > (ref?.rev ?? 0)) {
+        patchReportSettings({ customReportFont: { name: font.name, rev: font.rev } });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [value, rev]);
+}
+
+export function PaperSizeSelect({ id, className, value, onChange, ariaLabel }: {
   id?: string;
   className: string;
-  value: ReportPaperSize;
-  onChange: (paper: ReportPaperSize) => void;
+  value: PaperSize;
+  onChange: (paper: PaperSize) => void;
+  ariaLabel?: string;
 }) {
   const { t } = useTranslation('report');
+  const options = usePaperSizeOptions();
   return (
     <Select
       id={id}
       className={className}
-      aria-label={t('paper')}
+      aria-label={ariaLabel ?? t('paper')}
+      describeValue
+      hintAsDescription
       value={value}
-      onChange={v => onChange(v as ReportPaperSize)}
-      options={PAPER_OPTIONS}
+      onChange={v => { if (isPaperSize(v)) onChange(v); }}
+      options={options}
     />
   );
 }

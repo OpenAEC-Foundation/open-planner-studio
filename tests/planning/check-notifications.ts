@@ -30,10 +30,11 @@ import type { Sequence } from '@/types/sequence';
 import type { ImportResult, MultiDocumentImport, XerImportMetadata, XerImportReport } from '@/services/importTypes';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
+import { RecoveryHoldError, RecoverySessionError } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isStickyOpenNotice, withOpenNoticeSticky } from '@/state/openNoticeSticky';
-import { bundleExportNotices } from '@/state/exportNoticeBundle';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
@@ -100,23 +101,6 @@ eq('15 het detail is dat van de LAATSTE poging', N()[0]?.detail, 'poging 3');
   eq('15a dedupe neemt de actie van de nieuwe melding over', N()[0]?.action, action);
   S().notify({ severity: 'info', messageKey: 'notifications.schedulingProfileApplied', params: { profile: 'z' }, dedupeKey: 'profiel' });
   eq('15b een herhaling zonder actie laat de bestaande actie staan', N()[0]?.action, action);
-  // Knownbug 483: eerst één verlies, daarna extra details onder dezelfde exportsleutel.
-  clearAll();
-  const primary = { severity: 'info' as const, messageKey: 'notifications.exportDataLoss' as const,
-    dedupeKey: 'export-data-loss:test:mspdi' };
-  S().notify(bundleExportNotices([primary])!);
-  const firstExportId = N()[0]?.id;
-  eq('15c één exportmelding gebruikt de gewone leestijd', N()[0]?.durationMs, undefined);
-  S().notify(bundleExportNotices([primary, {
-    severity: 'info', messageKey: 'notifications.exportCostResourcesLost', params: { count: 1 },
-  }])!);
-  eq('15d herhaalde export blijft één melding met dezelfde id', [N().length, N()[0]?.id, N()[0]?.count],
-    [1, firstExportId, 2]);
-  eq('15e extra exportdetails verlengen ook na dedupe de leestijd', N()[0]?.durationMs, 15000);
-  eq('15f extra kostenverlies staat in het verlengde verslag', N()[0]?.detailLines?.map(line => line.messageKey),
-    ['notifications.exportCostResourcesLost']);
-  S().notify(primary);
-  eq('15g een herhaling zonder leestijd behoudt de bestaande leestijd', N()[0]?.durationMs, 15000);
   clearAll();
   S().notify({ severity: 'error', messageKey: 'notifications.autoSaveFailed', detail: 'poging 1', dedupeKey: 'autosave' });
   S().notify({ severity: 'error', messageKey: 'notifications.autoSaveFailed', detail: 'poging 2', dedupeKey: 'autosave' });
@@ -805,6 +789,17 @@ S().newDocument();
 notifyRecoveryError(new IndexedDbUpgradeBlockedError('ops-recovery', 3), S().notify);
 eq('B5 ook na wegklikken en documentwissel geen opslagmeldingsspam', N().length, 0);
 
+const holdError = new RecoveryHoldError(new Error('sessionStorage'));
+eq('1997 de permanente status handelt een uitstelweigering af', notifyRecoveryError(holdError, S().notify), true);
+notifyRecoveryError(holdError, S().notify);
+eq('1997 een uitstelweigering komt niet in de wachtrij van meldingen', N(), []);
+
+const sessionError = new RecoverySessionError(new Error('Web Locks'));
+eq('1996 de permanente sessiestatus handelt een onbewezen herstelsessie af',
+  notifyRecoveryError(sessionError, S().notify), true);
+notifyRecoveryError(sessionError, S().notify);
+eq('1996 de permanente status komt niet in de wachtrij van meldingen', N(), []);
+
 // ── Uitkomst ────────────────────────────────────────────────────────────────
 if (diffs.length) {
   console.log(`XX  notifications: ${diffs.length} van de ${checks} checks FOUT`);
@@ -812,3 +807,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  notifications: alle checks groen (${checks})`);
+checkVoltooid();

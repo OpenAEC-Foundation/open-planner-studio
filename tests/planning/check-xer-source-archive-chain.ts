@@ -1,4 +1,3 @@
-// X9 fixronde 2 — één echte twaalfprojectenketen door reader, store, IFC en headless recovery.
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXerArchiveIFC as readIFC } from './xerArchiveTestReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -9,6 +8,7 @@ import { useAppStore } from '@/state/appStore';
 import { recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   exit(code: number): never;
@@ -23,8 +23,6 @@ const expect = (label: string, condition: boolean) => {
 };
 const store = () => useAppStore.getState();
 
-// Alleen de browseropslaggrens is gedubbeld; recoveryStore, IFC-writer/reader en restoreDocuments
-// draaien echt. Browser/Tauri-UI en de tiensecondenhook blijven conform ruling X11.
 installFakeRecoveryIndexedDb();
 
 const projectRows: string[] = [];
@@ -127,7 +125,7 @@ expect('8 documentspecifieke semantiek blijft geïsoleerd van de duplicate',
   thirteen.find(document => document.id === duplicateId)?.payload.project.description === 'keten-99'
   && thirteen.filter(document => document.id !== duplicateId).every(document => document.payload.project.description === ''));
 
-const ifcs = thirteen.map(document => writeIFC(buildWriteIFCInput(document.payload)));
+const ifcs = thirteen.map(document => writeIFC(buildWriteIFCInput(document.payload, 'planOnly')));
 const independentlyReopened = ifcs.map(ifc => readIFC(ifc));
 expect('9 iedere zelfstandige IFC is zonder siblingstate heropenbaar met exacte bytes en SHA',
   independentlyReopened.every(result => result.xerSourceArchive !== undefined
@@ -185,6 +183,7 @@ console.log(`X9 12-project chain: peak-rss=${peakRssKiB}KiB; archives=${new Set(
 
 if (failures.length === 0) {
   console.log(`OK  xer-source-archive-chain: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-source-archive-chain: ${failures.length} afwijking(en) van ${checks}`);

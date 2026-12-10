@@ -47,6 +47,8 @@
     "recentColumns": "Usadas recentemente",
     "noColumns": "Adicione uma coluna com +.",
     "toggleSummary": "Expandir ou recolher tarefa de resumo",
+    "toggleMilestones": "Expandir ou recolher marcos",
+    "milestonesRun": "Marcos ({{n}})",
     "calculatedReadOnly": "Esta coluna calculada não pode ser editada."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Defina um tipo de restrição antes de introduzir uma data de restrição.",
       "constraintHardUnavailable": "Uma restrição rígida exige um tipo de restrição com data.",
       "hammockUnavailable": "Esta tarefa não pode tornar-se uma tarefa hammock.",
+      "manualSchedulingSummary": "Uma tarefa de resumo segue as suas subtarefas e não pode ser agendada manualmente. Defina as tarefas abaixo dela como agendadas manualmente.",
+      "manualSchedulingHammock": "Uma hammock segue as suas relações e não pode ser agendada manualmente.",
       "activityCode": "Escolha um valor deste código de atividade.",
       "activityCodeAmbiguous": "Este valor do código de atividade ocorre mais do que uma vez. Escolha-o na lista.",
       "activityCodeTypeNotFound": "Este código de atividade já não existe.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Introduza as unidades por dia como um número maior do que 0.",
       "assignmentWork": "Introduza o trabalho restante em horas como um número maior que 0 (nome: horas; …).",
       "assignmentCurve": "Escolha uma curva de carga conhecida.",
+      "assignmentCostResource": "Um recurso de custo só tem um montante: sem unidades, curva ou trabalho.",
+      "assignmentMilestoneWork": "Num marco só pode constar um recurso de custo.",
+      "assignmentKindMismatch": "Esta atribuição não corresponde a este recurso: aqui o recurso é de outro tipo (custo ou trabalho).",
       "assignmentTaskNotFound": "A tarefa desta atribuição já não existe.",
       "assignmentTaskUnavailable": "As atribuições não podem ser editadas nesta tarefa.",
       "tsvQuote": "O texto colado contém aspas por fechar.",
@@ -264,6 +271,12 @@
       "pin": "Fixar",
       "unpin": "Desafixar",
       "autoFit": "Ajustar automaticamente",
+      "sortColumn": "Ordenar por {{column}} (Shift+clique adiciona um nível)",
+      "sortAscending": "Ordenar ascendente",
+      "sortDescending": "Ordenar descendente",
+      "clearSort": "Limpar ordenação nesta coluna",
+      "sortRankAscending": "Nível de ordenação {{level}}, ascendente",
+      "sortRankDescending": "Nível de ordenação {{level}}, descendente",
       "search": "Pesquisar",
       "searchResults": "Resultados da pesquisa",
       "noResults": "Sem resultados"
@@ -327,7 +340,11 @@
     "rename": "Editar",
     "remove": "Remover",
     "addToMine": "Adicionar às minhas categorias de trabalho",
-    "confirmRemove": "Esta categoria de trabalho é usada no projeto aberto. Pretende removê-la de «As minhas categorias de trabalho»? A cópia do projeto permanece."
+    "confirmRemove": "Esta categoria de trabalho é usada no projeto aberto. Pretende removê-la de «As minhas categorias de trabalho»? A cópia do projeto permanece.",
+    "renameInProjectTitle": "Alterar o nome também neste projeto?",
+    "renameInProjectMessage": "A categoria de trabalho «{{oldName}}» também está neste projeto. Deseja chamar-lhe «{{newName}}» também aqui?",
+    "renameInProjectYes": "Também neste projeto",
+    "renameInProjectNo": "Só na minha lista"
   },
   "duration": {
     "label": "Duração",
@@ -380,7 +397,15 @@
       "resourceShorter": "Um recurso adicional torna a tarefa mais curta.",
       "resourceAddsWorkSameDuration": "Um recurso adicional acrescenta trabalho; a duração mantém-se igual."
     },
-    "info": "Explicação do tipo de tarefa"
+    "info": "Explicação do tipo de tarefa",
+    "hint": {
+      "intro": "O tipo de tarefa determina o que a aplicação ajusta quando altera a duração, as unidades (pessoas por dia) ou o trabalho (horas).",
+      "FIXED_DURATION_RATE": "A duração e as unidades ficam, o trabalho acompanha. Exemplo: 2 pessoas, 5 dias de 8 horas = 80 horas.",
+      "FIXED_DURATION_WORK": "A duração e o trabalho ficam, as unidades acompanham. Exemplo: 80 horas em 5 dias de 8 horas = 2 pessoas por dia.",
+      "FIXED_WORK": "O trabalho fica, a duração acompanha. Exemplo: 80 horas com 2 pessoas = 5 dias; com 4 pessoas, 2,5 dias.",
+      "FIXED_RATE": "As unidades ficam, o trabalho define a duração. Exemplo: 1 grua, 40 horas de trabalho = 5 dias; 80 horas = 10 dias.",
+      "projectDefault": "Segue o tipo de tarefa que o projeto usa como padrão."
+    }
   },
   "properties": {
     "task": "Tarefa",
@@ -400,6 +425,7 @@
     "scheduleStartHint": "Data de âncora planeada — o início calculado resulta da lógica de planeamento.",
     "duration": "Duração (dias)",
     "constraint": "Restrição",
+    "summaryConstraintWarning": "Restrições e prazos numa fase não são incluídos no cálculo. Verifique manualmente as datas da fase e o planeamento.",
     "constraintDate": "Data da restrição",
     "hardPin": "Obrigatório (fixação de data)",
     "hardPinTip": "Apenas para MSO/MFO — fixa a data de forma rígida e substitui a lógica das relações (P6 Mandatory).",
@@ -415,6 +441,8 @@
       "secondary-same-side": "As restrições primária e secundária não podem limitar o mesmo lado."
     },
     "hammock": "Hammock (duração derivada)",
+    "manuallyScheduled": "Agendada manualmente",
+    "manuallyScheduledHint": "Início e fim mantêm-se: relações, restrições e o calendário não deslocam esta tarefa. As sucessoras continuam a contar a partir destas datas.",
     "hammockDerivedHint": "Duração derivada — o intervalo entre o driver de início e de fim (só leitura).",
     "startDriver": "Driver de início",
     "finishDriver": "Driver de fim",
@@ -452,13 +480,36 @@
     "interferingFloat": "Folga interferente:",
     "criticalPath": "Caminho crítico:",
     "dependencies": "Dependências",
+    "predecessors_one": "{{count}} predecessora",
+    "predecessors_many": "{{count}} de predecessoras",
+    "predecessors_other": "{{count}} predecessoras",
+    "successors_one": "{{count}} sucessora",
+    "successors_many": "{{count}} de sucessoras",
+    "successors_other": "{{count}} sucessoras",
     "addRelation": "Adicionar relação",
     "addRelationSearch": "Procurar tarefa…",
     "addRelationConfirm": "Criar relação",
+    "addRelationConfirmPredecessors_one": "Adicionar {{count}} predecessora",
+    "addRelationConfirmPredecessors_many": "Adicionar {{count}} predecessoras",
+    "addRelationConfirmPredecessors_other": "Adicionar {{count}} predecessoras",
+    "addRelationConfirmSuccessors_one": "Adicionar {{count}} sucessora",
+    "addRelationConfirmSuccessors_many": "Adicionar {{count}} sucessoras",
+    "addRelationConfirmSuccessors_other": "Adicionar {{count}} sucessoras",
     "addRelationCancel": "Cancelar",
     "addRelationDirection": "Direção",
     "addRelationPick": "Escolha uma tarefa",
+    "addRelationPickedPredecessors_one": "{{count}} predecessora",
+    "addRelationPickedPredecessors_many": "{{count}} predecessoras",
+    "addRelationPickedPredecessors_other": "{{count}} predecessoras",
+    "addRelationPickedSuccessors_one": "{{count}} sucessora",
+    "addRelationPickedSuccessors_many": "{{count}} sucessoras",
+    "addRelationPickedSuccessors_other": "{{count}} sucessoras",
+    "addRelationUnpick": "Não adicionar {{task}}",
     "jumpToTask": "Ir para a tarefa {{wbs}}",
+    "stepPredecessor": "Para a predecessora {{task}}",
+    "stepSuccessor": "Para a sucessora {{task}}",
+    "stepPredecessorNone": "Nenhuma predecessora",
+    "stepSuccessorNone": "Nenhuma sucessora",
     "relationPopoverTitle": "Tipo de relação",
     "driving": "Relação determinante (driving)",
     "drivingUnknown": "Relações determinantes desconhecidas sem cálculo.",
@@ -472,10 +523,13 @@
       "unitsPerDay": "Unid./dia",
       "units": "Unidades",
       "curve": "Curva",
+      "amount": "Montante",
+      "amountHint": "Montante fixo para esta atribuição. Vazio significa: sem montante.",
       "empty": "Ainda não há atribuições.",
       "noResources": "Crie primeiro recursos (separador Recursos).",
       "allAssigned": "Todos os recursos já estão atribuídos.",
       "disabledMilestone": "Não é possível atribuir em marcos.",
+      "milestoneCostOnly": "Num marco só pode atribuir um recurso de custo.",
       "disabledSummary": "Não é possível atribuir em tarefas de resumo.",
       "moveTo": "Mover para…",
       "contour": "Distribuição de horas…",
@@ -518,6 +572,15 @@
       "leveling": "nivelamento",
       "unitDays": "dias úteis",
       "unitHours": "horas"
+    },
+    "elementLinks": {
+      "linked_one": "Vinculada a {{count}} elemento de construção",
+      "linked_many": "Vinculada a {{count}} elementos de construção",
+      "linked_other": "Vinculada a {{count}} elementos de construção",
+      "notFound_one": "{{count}} deles não encontrado neste ficheiro",
+      "notFound_many": "{{count}} deles não encontrados neste ficheiro",
+      "notFound_other": "{{count}} deles não encontrados neste ficheiro",
+      "unchecked": "As ligações aos elementos de construção não foram verificadas."
     }
   },
   "relations": {
@@ -559,6 +622,8 @@
     "valueCode": "Código",
     "valueDescription": "Descrição",
     "valueColor": "Cor",
+    "moveValueUp": "Subir valor",
+    "moveValueDown": "Descer valor",
     "newValuePrefix": "V",
     "newTypePlaceholder": "Novo tipo de código (ex. Localização)",
     "addField": "Adicionar campo",
@@ -734,5 +799,16 @@
     "successor": "Sucessora lá",
     "predecessor": "Predecessora lá",
     "anchor": "usa {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Início real, introduzido como progresso",
+    "actualFinish": "Fim real, introduzido como progresso",
+    "constraint": "Restrição nesta data: {{type}}, {{date}}",
+    "legend": "A = data real · * = restrição"
+  },
+  "barDates": {
+    "range": "{{start}} a {{finish}}",
+    "from": "a partir de {{start}}",
+    "until": "até {{finish}}"
   }
 }

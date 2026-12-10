@@ -1,8 +1,3 @@
-// Review vader (2026-10-06), punt 3: onder de keuze van het relatietype staat één regel uitleg met
-// de echte taaknamen ("Metselwerk begint pas als Fundering klaar is."), op alle drie de plekken
-// waar je een type kiest: de popover na het slepen in de Gantt, het blok Relaties in het
-// eigenschappenpaneel en de relatiecel in de tabel. Alleen echte muis- en toetsenbordevents; de
-// dev-bridge zet alleen de fixture neer en leest de toestand.
 import type { Page } from '@playwright/test';
 import { barPoint, expect, seedProject, test } from './fixtures/ops';
 
@@ -49,7 +44,6 @@ test('Gantt-popover toont de uitlegzin en volgt de typekeuze', async ({ page, op
   await expect(sentence).toHaveText('Metselwerk can only start once Fundering has finished.');
   await shot(page, 'popover-fs');
 
-  // Zonder muis: de focus staat na het slepen op de typekeuze.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -72,6 +66,11 @@ test('eigenschappenpaneel: uitlegzin alleen onder de relatie met focus', async (
   await item.scrollIntoViewIfNeeded();
   await expect(item.locator('[data-ops-relation-sentence]')).toHaveCount(0);
 
+  await expect(page.locator('[data-ops-dependency-col="predecessor"] .dependency-item')).toHaveCount(1);
+  await expect(page.locator('[data-ops-dependency-col="predecessor"] [data-ops-dependency-col-head]')).toHaveText('1 predecessor');
+  await expect(page.locator('[data-ops-dependency-col="successor"] .dependency-item')).toHaveCount(0);
+  await expect(page.locator('[data-ops-dependency-col="successor"] [data-ops-dependency-col-head]')).toHaveText('0 successors');
+
   const type = item.locator('.dependency-type-field .ops-select__trigger');
   await type.click();
   await expect(item.locator('[data-ops-relation-sentence]'))
@@ -81,7 +80,6 @@ test('eigenschappenpaneel: uitlegzin alleen onder de relatie met focus', async (
     .toHaveText('Metselwerk can only finish once Fundering has finished.');
   await shot(page, 'paneel-ff');
 
-  // Focus weg uit de regel: de zin verdwijnt weer.
   await page.locator('[data-ops-dependency-add]').focus();
   await expect(item.locator('[data-ops-relation-sentence]')).toHaveCount(0);
 });
@@ -92,6 +90,7 @@ test('relatiecel in de tabel: uitlegzin met de eigen taak als opvolger', async (
   await page.evaluate(() => {
     const store = window.__OPS__!.store.getState();
     store.setUI({ activeRibbonTab: 'table' });
+    for (let index = 1; index <= 30; index++) store.addTask({ name: `Extra ${index}` });
     const columns = store.taskGridSurfaces['full-task-grid'].columns;
     if (!columns.some(column => column.id === 'relation.predecessors')) {
       store.commitTaskGridColumns('full-task-grid', 'Relatiekolom voor browsertest', [
@@ -104,17 +103,46 @@ test('relatiecel in de tabel: uitlegzin met de eigen taak als opvolger', async (
   const cell = page.locator(
     `[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${target}"][data-grid-column-id="relation.predecessors"]`,
   );
+  await expect(cell).toBeVisible();
+  await page.evaluate((id) => {
+    const core = document.querySelector<HTMLElement>('[data-task-grid-surface-id="full-task-grid"] .task-grid-core');
+    const cellNode = document.querySelector<HTMLElement>(`[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${id}"][data-grid-column-id="relation.predecessors"]`);
+    if (core && cellNode) {
+      const coreRect = core.getBoundingClientRect();
+      const cellRect = cellNode.getBoundingClientRect();
+      core.scrollTop += cellRect.top - (coreRect.top + coreRect.height / 2);
+    }
+  }, target);
   await cell.click();
   await page.keyboard.press('Enter');
   const editor = page.locator('[data-task-editor-kind="relations"]');
   await expect(editor).toBeVisible();
   await expect(editor.locator('[data-ops-relation-sentence]')).toHaveCount(0);
 
+  const editorOffset = () => page.evaluate(() => {
+    const editorNode = document.querySelector<HTMLElement>('[data-task-editor-kind="relations"]');
+    const anchorNode = document.querySelector<HTMLElement>('.task-grid-relation-editor-anchor');
+    if (!editorNode || !anchorNode) return null;
+    return editorNode.getBoundingClientRect().top - anchorNode.getBoundingClientRect().top;
+  });
+  await expect.poll(editorOffset).not.toBeNull();
+  const offsetBefore = (await editorOffset())!;
+
+  const gridCore = page.locator('[data-task-grid-surface-id="full-task-grid"] .task-grid-core');
+  const scrollTopBefore = await gridCore.evaluate(core => core.scrollTop);
+  await gridCore.hover({ position: { x: 48, y: 120 } });
+  await page.mouse.wheel(0, 140);
+  await expect.poll(() => gridCore.evaluate(core => core.scrollTop)).toBeGreaterThan(scrollTopBefore);
+  await expect(editor).toBeVisible();
+  await expect.poll(async () => {
+    const offset = await editorOffset();
+    return offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - offsetBefore);
+  }).toBeLessThan(2);
+
   const type = editor.locator('.task-grid-relation-type .ops-select__trigger').first();
   await type.focus();
   await expect(editor.locator('[data-ops-relation-sentence]'))
     .toHaveText('Metselwerk can only start once Fundering has finished.');
-  // Escape sluit eerst alleen de lijst; de celbewerking blijft open.
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   await expect(editor).toBeVisible();

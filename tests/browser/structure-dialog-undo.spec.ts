@@ -1,12 +1,3 @@
-// Dialoog "Codes & velden" (StructureDialog). Code, omschrijving en kleur van een activity-code-waarde,
-// en de namen van codetypes en gebruikersvelden, schreven per toetsaanslag (of per sleepstap in de
-// kleurkiezer) naar de store: "Kelder" typen gaf zes undo-stappen. Nu is één bewerking van een veld
-// één undo-stap: tekst bij het verlaten van het veld (of Enter), kleur bij het kiezen.
-//
-// Typen, Tab, Escape en Ctrl+Z zijn echte browser-events. De native kleurkiezer ligt buiten de pagina
-// (Playwright kan hem niet bedienen); daarom speelt de test de eventreeks na die de browser tijdens
-// een sleep aan het veld levert: per tussenkleur de waarde + `input`, bij het kiezen één `change`.
-// `window.__OPS__` zet alleen de structuur klaar, opent de dialoog en leest state.
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/ops';
 
@@ -24,8 +15,6 @@ async function openStructure(page: Page): Promise<{ typeId: string; valueId: str
 }
 
 const dialog = (page: Page) => page.getByRole('dialog');
-// Tekstvakken (rol textbox, het kleurveld telt mee) bij één type, één waarde en één veld: typenaam,
-// code, omschrijving, kleur, nieuw-type-invoer, veldnaam, nieuw-veld-invoer.
 const typeName = (page: Page) => dialog(page).getByRole('textbox').nth(0);
 const code = (page: Page) => dialog(page).getByPlaceholder(/^Code$/);
 const description = (page: Page) => dialog(page).getByPlaceholder(/^(Omschrijving|Description)$/);
@@ -57,7 +46,6 @@ test('codes & velden: code en omschrijving typen is één undo-stap per veld', a
   const before = await structure(page, ids);
 
   await retype(code(page), page, 'Kelder');
-  // Tijdens het typen verandert er nog niets in de store.
   expect(await structure(page, ids)).toEqual(before);
   await page.keyboard.press('Tab');
   let after = await structure(page, ids);
@@ -70,7 +58,6 @@ test('codes & velden: code en omschrijving typen is één undo-stap per veld', a
   expect(after.description).toBe('Kelderverdieping');
   expect(after.undo - before.undo).toBe(2);
 
-  // Dialoog dicht (Escape), dan Ctrl+Z: de omschrijving komt in één stap terug, daarna de code.
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+z');
@@ -99,7 +86,6 @@ test('codes & velden: slepen in de kleurkiezer is één undo-stap per gekozen kl
   expect(after.color).toBe('#445566');
   expect(after.undo - before.undo).toBe(1);
 
-  // Playwrights eigen invoer voor een kleurveld (`fill`: waarde + `input` + `change`) = één keuze.
   await color(page).fill('#aa0000');
   await expect.poll(() => structure(page, ids).then(s => s.color)).toBe('#aa0000');
   expect((await structure(page, ids)).undo - before.undo).toBe(2);
@@ -132,4 +118,33 @@ test('codes & velden: Escape tijdens het typen bewaart de getypte code', async (
   const after = await structure(page, ids);
   expect(after.code).toBe('K1');
   expect(after.undo - before.undo).toBe(1);
+});
+
+test('codes & velden: een waarde omhoog of omlaag zetten is één undo-stap en laat de taak ongemoeid', async ({ page, ops: _ops }) => {
+  const ids = await openStructure(page);
+  await page.evaluate((typeId) => {
+    const s = window.__OPS__!.store.getState();
+    s.addActivityCodeValue(typeId, { code: 'OV' });
+    s.setUI({ showStructureDialog: false });
+    s.setUI({ showStructureDialog: true });
+  }, ids.typeId);
+  const order = () => page.evaluate((typeId) =>
+    window.__OPS__!.store.getState().activityCodeTypes.find(t => t.id === typeId)!.values.map(v => v.code), ids.typeId);
+  const undoCount = () => structure(page, ids).then(s => s.undo);
+  expect(await order()).toEqual(['BG', 'OV']);
+  const before = await undoCount();
+
+  await expect(dialog(page).getByRole('button', { name: /^(Waarde omhoog|Move value up)$/ }).first()).toBeDisabled();
+  await expect(dialog(page).getByRole('button', { name: /^(Waarde omlaag|Move value down)$/ }).last()).toBeDisabled();
+
+  await dialog(page).getByRole('button', { name: /^(Waarde omhoog|Move value up)$/ }).last().click();
+  await expect.poll(order).toEqual(['OV', 'BG']);
+  expect((await undoCount()) - before).toBe(1);
+
+  await dialog(page).getByRole('button', { name: /^(Waarde omlaag|Move value down)$/ }).first().click();
+  await expect.poll(order).toEqual(['BG', 'OV']);
+
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(order).toEqual(['OV', 'BG']);
 });

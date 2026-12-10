@@ -26,6 +26,7 @@
 // Draait via run.sh (ook in de tijdzonematrix: `writeIFC` heeft datumlogica). Exit 0 = alles groen.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { Buffer } from 'node:buffer';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -35,11 +36,18 @@ import {
 import {
   REGISTER_PSET_NAMES, classOf, classify, isOwnAssignmentKey, type ChunkClass, type Classification,
 } from '@/services/ifc/foreign/classify';
+import { scanForeign, foreignScanFrom } from '@/services/ifc/foreign/foreignScan';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
 import { PER_TASK_PSETS, PSET } from '@/services/ifc/ifcPsets';
+import { recognizeOldOwnHeader } from '@/services/ifc/oldOwnHeader';
+import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/stepDataSection';
+import { TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
+import { readerModelVerdict, scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
+import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -429,6 +437,7 @@ const CORPUS: Record<string, number[]> = {
   'crlf-commentaar.ifc': [168, 13, 15, 13, 127, 0, 11],
   'dubbele-globalids.ifc': [168, 13, 15, 13, 127, 0, 11],
   'eigen-plus-model.ifc': [400, 310, 13, 0, 77, 0, 0],
+  'eigen-plus-model-oud-dubbel.ifc': [403, 310, 13, 1, 79, 0, 0],
   'latin1.ifc': [168, 13, 15, 13, 127, 0, 11],
   'model-ifc2x3.ifc': [86, 0, 0, 0, 86, 0, 0],
   'model-ifc4.ifc': [78, 0, 0, 0, 78, 0, 0],
@@ -501,7 +510,8 @@ function compareSelection(label: string, s: Scanned, read: ImportResult): void {
   const sel = s.cls.selection;
   const idx = s.index;
   const g = read.ifcGlobalIds ?? {};
-  const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v).sort();
+  const repairedFrom = new Map((read.ifcPlanningRepairs ?? []).flatMap(r => r.kind === 'globalId' ? [[r.to, r.from] as const] : []));
+  const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => repairedFrom.get(v) ?? v).sort();
   const own = (xs: readonly number[]) => xs.map(i => idx.globalId(i) ?? '').filter(x => x !== '').sort();
   const got = {
     taken: read.tasks.length, taakGuids: guids('task:'), resources: read.resources.length, resourceGuids: guids('res:'),
@@ -732,6 +742,47 @@ eq('corpus: elke weigering van de bytes-route bestaat nog', Object.keys(ROUTE_RE
   const vendor = get('council/fix2-vendor-ops.ifc');
   if (vendor) ok('corpus fix2-vendor-ops: commentaar binnen tekst blijft tekst (vreemde herkomst)', vendor.cls.foreignOrigin.length > 0);
 }
+{
+  const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
+  const fixture = (name: string) => readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign', name), 'latin1');
+  const council = fixture('council/r8sol-zonder-lege-notitie-pset.ifc');
+  const eigen = fixture('eigen-plus-model.ifc');
+  const ownRel = "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);";
+  const sharedRel = "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13,#52),#559);";
+  const loose = (name: string, prop: string, guid: string, owners: string) => [
+    `#90001=IFCPROPERTYSINGLEVALUE('${prop}',$,IFCLABEL('vreemd'),$);`,
+    `#90002=IFCPROPERTYSET('${guid}0pset',#6,'${name}',$,(#90001));`,
+    `#90003=IFCRELDEFINESBYPROPERTIES('${guid}00rel',#6,$,$,(${owners}),#90002);`];
+  const extra = (owner: string, pset: string) => [`#90003=IFCRELDEFINESBYPROPERTIES('0Extra0relatie0000000000',#6,$,$,(${owner}),${pset});`];
+  const shapes: [string, string, Record<string, ChunkClass>, readonly string[]][] = [
+    ['OPS_ProjectSettings aan een taak', atEnd(council, loose('OPS_ProjectSettings', 'ProjectName', '0Taak0instel00000', '#52')),
+      { 90001: 'V', 90002: 'V', 90003: 'A', 559: 'P', 560: 'P' }, []],
+    ['eigen OPS_ProjectSettings ook aan een taak', atEnd(council, extra('#52', '#559')), { 90003: 'A', 559: 'P', 560: 'P' }, ['559']],
+    ['eigen OPS_Project ook aan een taak', atEnd(council, extra('#52', '#15')), { 90003: 'A', 15: 'P' }, ['15']],
+    ['nieuwe relatie project en taak naar OPS_ProjectSettings', atEnd(council, loose('OPS_ProjectSettings', 'ProjectName', '0Gedeeld0instel00', '#13,#52')),
+      { 90001: 'V', 90002: 'V', 90003: 'A', 559: 'P', 560: 'P' }, []],
+    ['eigen relatie project en taak', council.replace(ownRel, sharedRel), { 559: 'P', 560: 'A' }, ['559']],
+    ['tweede OPS_Project aan het project', atEnd(council, loose('OPS_Project', 'TimeModel', '0Tweede0project00', '#13')),
+      { 90001: 'V', 90002: 'V', 15: 'P' }, []],
+    ['tweede OPS_ProjectSettings aan het project', atEnd(council, loose('OPS_ProjectSettings', 'ProjectName', '0Tweede0instel000', '#13')),
+      { 90001: 'V', 90002: 'V', 559: 'P', 560: 'P' }, []],
+    ['OPS_Baselines aan een taak', atEnd(eigen, loose('OPS_Baselines', 'ActiveBaselineId', '0Taak0baseline000', '#47')),
+      { 90001: 'V', 90002: 'V', 90003: 'A', 322: 'P' }, []],
+    ['eigen OPS_Baselines ook aan een taak', atEnd(eigen, extra('#47', '#322')), { 90003: 'A', 322: 'P' }, ['322']],
+    ['tweede OPS_Baselines aan het schema', atEnd(eigen, loose('OPS_Baselines', 'ActiveBaselineId', '0Tweede0baseline0', '#43')),
+      { 90001: 'V', 90002: 'V', 322: 'P' }, []],
+  ];
+  for (const [label, src, expected, pinned] of shapes) {
+    const bytes = new Uint8Array(Buffer.from(src, 'latin1'));
+    const scanned = scanOrError(bytes);
+    if (scanned instanceof StepScanError) { ok(`anders gerelateerde registerpset: ${label}: scant`, false); continue; }
+    const c = classify(scanned);
+    const got = classById(scanned, c);
+    eq(`anders gerelateerde registerpset: ${label}: klassen`, Object.fromEntries(Object.keys(expected).map(id => [id, got[id]])), expected);
+    eq(`anders gerelateerde registerpset: ${label}: vaste psets`, c.pinnedPsets.map(i => scanned.id(i)), pinned);
+    compareWithPython(`anders gerelateerde registerpset: ${label}`, tmpFile(`registerpset-${label}.ifc`, bytes), scanned);
+  }
+}
 // 8. Synthetische invoer (ook de weigeringen) tegen de voorproef.
 if (WITH_PYTHON) {
   for (const s of synthetic) {
@@ -739,6 +790,228 @@ if (WITH_PYTHON) {
     compareWithPython(`synthetisch ${s.label}`, tmpFile(`synthetisch-${s.label}.ifc`, bytes), scanOrError(bytes));
   }
 }
+// 9. De ene gemeten oude kopvorm (v2026.2.0 t/m v2026.7.12) vóór de gedeelde indeling.
+{
+  const oldBytes = new Uint8Array(readFileSync(join(ROOT,
+    'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc')));
+  // Node-fs kan een Buffer leveren: Buffer.slice() is een gedeelde view, geen zelfstandige scankopie.
+  const nodeBytes = Buffer.from(oldBytes);
+  const nodeBefore = Buffer.from(nodeBytes);
+  ok('oude kop Node Buffer: indeling slaagt', scanForeign(nodeBytes).ok);
+  ok('oude kop Node Buffer: bronbytes blijven exact gelijk', nodeBytes.equals(nodeBefore));
+  const oldText = new TextDecoder().decode(oldBytes);
+  const body = oldText.slice(oldText.indexOf('\nDATA;\n') + '\nDATA;\n'.length);
+  const prefix = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [SchedulingView]'),'2;1');\n";
+  const header = (name: string, author: string, company: string) => prefix
+    + `FILE_NAME('${name}.ifc','2026-01-15T12:00:00',('${author}'),('${company}'),'Open Planner Studio 0.1','Open Planner Studio','');\n`
+    + "FILE_SCHEMA(('IFC4X3'));\nENDSEC;\nDATA;\n";
+  const scan = scanForeign(oldBytes);
+  ok('oude kop: ongewijzigde repo-fixture wordt ingedeeld', scan.ok);
+  if (scan.ok) {
+    eq('oude kop: repo-fixture alleen P', [scan.counts.C, scan.counts.A, scan.counts.V], [0, 0, 0]);
+    eq('oude kop: bronbytes onveranderd', Array.from(oldBytes), Array.from(enc.encode(oldText)));
+  }
+  const freeFields = [
+    ...oudeKopVelden,
+    ["O'Hara", 'Aannemer', 'Bedrijf'], ['Naam', "D'Artagnan", 'Bedrijf'], ['Naam', 'Auteur', "Van 't Hof"],
+    ["O'Hara", "D'Artagnan", "Van 't Hof"], ["O''Hara's", 'Auteur', 'Bedrijf'],
+    ["'Naam", 'Auteur', 'Bedrijf'], ["Naam'", 'Auteur', 'Bedrijf'],
+    ['Naam', "'Auteur", 'Bedrijf'], ['Naam', "Auteur'", 'Bedrijf'],
+    ['Naam', 'Auteur', "'Bedrijf"], ['Naam', 'Auteur', "Bedrijf'"], ["Één O'Hara", 'Auteur', 'Bedrijf'],
+  ];
+  const wall = "#99001=IFCWALL('0abcdefghijkmnopqrstuv',$,'Wand',$,$,$,$,$,$);\n";
+  const pset = "#99001=IFCPROPERTYSINGLEVALUE('ExternVeld',$,IFCTEXT('behouden'),$);\n"
+    + "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\n";
+  for (const [n, a, c] of freeFields) {
+    const h = header(n, a, c);
+    const bytes = enc.encode(h + body);
+    const before = bytes.slice();
+    const result = scanForeign(bytes);
+    ok(`oude kop ${n}/${a}/${c}: herkend`, result.ok);
+    if (!result.ok) continue;
+    eq(`oude kop ${n}/${a}/${c}: alleen P`, [result.counts.C, result.counts.A, result.counts.V], [0, 0, 0]);
+    eq(`oude kop ${n}/${a}/${c}: bron nooit gemuteerd`, Array.from(bytes), Array.from(before));
+    const masked = scanForeign(enc.encode(header('x'.repeat(enc.encode(n).length), 'x'.repeat(a.length), 'x'.repeat(c.length)) + body));
+    ok('oude kop: veilige referentie scant streng', masked.ok);
+    if (masked.ok) eq(`oude kop ${n}: alle posities blijven bronposities`, Array.from(result.chunkStarts), Array.from(masked.chunkStarts));
+    for (let i = 0; i < result.chunkIds.length; i++) {
+      const id = result.chunkIds[i];
+      if (id >= 0) ok(`oude kop ${n}: #${id} staat op zijn echte bronpositie`,
+        new TextDecoder().decode(bytes.subarray(result.chunkStarts[i], result.chunkStarts[i + 1])).includes(`#${id}=`));
+    }
+    for (const [label, extra] of [['wand', wall], ['pset', pset]]) {
+      const foreign = scanForeign(enc.encode(h + body.replace('ENDSEC;', extra + 'ENDSEC;')));
+      ok(`oude kop ${n}/${a}/${c} + ${label}: vreemd deel blijft zichtbaar`, foreign.ok
+        && foreign.counts.C + foreign.counts.A + foreign.counts.V > 0);
+    }
+  }
+  const mainDataStart = (text: string) => {
+    const finder = new StepDataSectionFinder(false);
+    for (let i = 0; i < text.length; i++) if (finder.step(text.charCodeAt(i), i)) return i - 4;
+    return finder.anchored;
+  };
+  const targetInChunks = async (bytes: Uint8Array, size: number) => {
+    const scanner = new TargetModelScanner();
+    let at = 0;
+    for (let guard = 0; guard < bytes.length * 3; guard++) {
+      let step: TargetScanStep;
+      if (at < bytes.length) { const end = Math.min(at + size, bytes.length); step = scanner.push(bytes.subarray(at, end)); at = end; }
+      else step = scanner.end();
+      if (step && 'result' in step) return step.result === 'irregular' ? await readerModelVerdict(bytes) : step.result;
+      if (step && 'seek' in step) at = step.seek;
+    }
+    throw new Error('doelcontrole komt niet tot een uitkomst');
+  };
+  for (const fields of [...oudeKopVelden, ["Één O'Hara DATA; " + 'x'.repeat(70 << 10), 'Auteur', 'Bedrijf']]) {
+    const h = header(fields[0], fields[1], fields[2]);
+    const text = h + body;
+    const bytes = enc.encode(text);
+    const label = `oude kop drie gebruikers ${fields.map(f => f.slice(0, 45)).join('/')}`;
+    const withinLimit = enc.encode(h.slice(0, h.indexOf('\nFILE_SCHEMA') + 1)).length <= (64 << 10);
+    const recognized = recognizeOldOwnHeader(bytes);
+    eq(`${label}: tekstgrens`, indexOfStepDataSection(text), withinLimit ? h.length - 6 : mainDataStart(text));
+    eq(`${label}: bytegrens`, recognized && recognized !== 'main' ? recognized.dataStart : undefined, withinLimit ? enc.encode(h).length - 6 : undefined);
+    eq(`${label}: scan`, scanForeign(bytes).ok, withinLimit);
+    eq(`${label}: doel zonder model`, await scanTargetBytes(bytes), withinLimit ? 'no-model' : 'unreadable');
+    const withWall = enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
+    for (const size of [1, 7, 65536, withWall.length]) eq(`${label}: wand bij ${size} B`, await targetInChunks(withWall, size), withinLimit ? 'model' : 'unreadable');
+  }
+  // #916 fixronde 2: vrije tekst mag geen entiteiten of extra veldscheiding verbergen.
+  for (const unsafe of ["X';ENDSEC;DATA;#999999=IFCWALL( 'x' ,$);ENDSEC;/*", "A' , 'extra", "A' ) extra", "A( 'extra", "A, 'extra"]) {
+    const text = header(unsafe, 'Auteur', 'Bedrijf') + body;
+    const got: unknown = recognizeOldOwnHeader(enc.encode(text));
+    ok(`fix2 onveilig veld ${unsafe}: niet maskeren`, got === null || got === 'main');
+    eq(`fix2 onveilig veld ${unsafe}: leesgrens main`, indexOfStepDataSection(text), mainDataStart(text));
+  }
+  const limit = 64 << 10;
+  const lineSize = (h: string) => enc.encode(h.slice(0, h.indexOf('\nFILE_SCHEMA') + 1)).length;
+  for (const unicode of [false, true]) for (const delta of [-1, 0, 1]) {
+    const prefixName = unicode ? "Één O'Hara " : "O'Hara ";
+    const base = header(prefixName, 'Auteur', 'Bedrijf');
+    const h = header(prefixName + 'x'.repeat(limit + delta - lineSize(base)), 'Auteur', 'Bedrijf');
+    eq(`fix2 grens ${unicode}/${delta}: volledige FILE_NAME-prefix in bytes`, lineSize(h), limit + delta);
+    const text = h + body;
+    const recognized = recognizeOldOwnHeader(enc.encode(text));
+    ok(`fix2 grens ${unicode}/${delta}: herkenning volgens main`, delta <= 0 ? recognized !== null && recognized !== undefined : recognized === null);
+    eq(`fix2 grens ${unicode}/${delta}: tekst en bytes dezelfde grens`, !!recognizeOldOwnHeader(text), !!recognized);
+    for (const size of [1, 7, 65536, text.length]) {
+      eq(`fix2 grens ${unicode}/${delta}: doel zonder model ${size}`, await targetInChunks(enc.encode(text), size), delta <= 0 ? 'no-model' : 'unreadable');
+      const withWall = h + body.replace('ENDSEC;', wall + 'ENDSEC;');
+      eq(`fix2 grens ${unicode}/${delta}: doel met model ${size}`, await targetInChunks(enc.encode(withWall), size), delta <= 0 ? 'model' : 'unreadable');
+    }
+  }
+  const badHeader = header("O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf');
+  const headerMutations: Array<[string, (h: string) => string]> = [
+    ['ISO', h => h.replace('ISO-10303-21;', 'ISO-10303-22;')],
+    ['HEADER', h => h.replace('HEADER;', 'HEADER ;')],
+    ['beschrijving', h => h.replace('SchedulingView', 'CoordinationView')],
+    ['beschrijving-versie', h => h.replace("'2;1'", "'3;1'")],
+    ['FILE_DESCRIPTION', h => h.replace('FILE_DESCRIPTION', 'FILE_DESCRIPTIOn')],
+    ['FILE_NAME', h => h.replace('FILE_NAME', 'FILE_NAMe')],
+    ['extensie', h => h.replace(".ifc','", ".ifcx','")],
+    ['datumvorm', h => h.replace('T12:00:00', 'T12:00:00Z')],
+    ['datumgeldigheid', h => h.replace('2026-01-15', '2026-02-30')],
+    ['programmaversie', h => h.replace('Open Planner Studio 0.1', 'Open Planner Studio 0.2')],
+    ['programmanaam', h => h.replace("'Open Planner Studio','');", "'Ander programma','');")],
+    ['laatste veld', h => h.replace("'Open Planner Studio','');", "'Open Planner Studio','extern');")],
+    ['extra veld', h => h.replace("'Open Planner Studio','');", "'Open Planner Studio','','extra');")],
+    ['veld minder', h => h.replace("'Open Planner Studio','');", "'Open Planner Studio');")],
+    ['extra auteurveld', h => h.replace("('Auteur')", "('Auteur'),'extra'")],
+    ['extra kopregel', h => h.replace("FILE_SCHEMA", "FILE_POPULATION('extern');\nFILE_SCHEMA")],
+    ['volgorde', h => h.replace(prefix, prefix.replace("HEADER;\nFILE_DESCRIPTION(('ViewDefinition [SchedulingView]'),'2;1');", "FILE_DESCRIPTION(('ViewDefinition [SchedulingView]'),'2;1');\nHEADER;"))],
+    ['commentaar', h => h.replace('HEADER;', 'HEADER;/*extern*/')],
+    ['schema', h => h.replace('IFC4X3', 'IFC4')],
+    ['schema-regel', h => h.replace('FILE_SCHEMA', 'FILE_SCHEMa')],
+    ['ENDSEC', h => h.replace('ENDSEC;', 'ENDSEC ;')],
+    ['DATA', h => h.replace('\nDATA;\n', '\nDATA ;\n')],
+  ];
+  const lineEnds: Array<[string, (h: string) => string]> = [
+    ['CRLF', h => h.replace(/\n/g, '\r\n')],
+    ['gemengde regeleinden', h => { let k = 0; return h.replace(/\n/g, () => (k++ % 2 ? '\r\n' : '\n')); }],
+  ];
+  for (const [label, eol] of lineEnds) {
+    const lf = badHeader + body;
+    const text = eol(badHeader) + body;
+    const fieldsOf = (t: string) => { const r = recognizeOldOwnHeader(t); return r && r !== 'main' ? r.fields.map(([a, b]) => t.slice(a, b)) : r; };
+    const got = recognizeOldOwnHeader(text);
+    eq(`oude kop ${label}: herkend zoals met LF`, fieldsOf(text), fieldsOf(lf));
+    ok(`oude kop ${label}: DATA na de vaste kopregels`, !!got && got !== 'main' && text.startsWith('DATA;', got.dataStart));
+    eq(`oude kop ${label}: lezer begint bij die DATA`, indexOfStepDataSection(text), got && got !== 'main' ? got.dataStart : -1);
+    eq(`oude kop ${label}: scan zoals met LF`, scanForeign(enc.encode(text)).ok, scanForeign(enc.encode(lf)).ok);
+    eq(`oude kop ${label}: doel zoals met LF`, await scanTargetBytes(enc.encode(text)), await scanTargetBytes(enc.encode(lf)));
+    const withWall = (h: string) => enc.encode(h + body.replace('ENDSEC;', wall + 'ENDSEC;'));
+    for (const size of [1, 7, 65536]) {
+      eq(`oude kop ${label}: wand bij ${size} B zoals met LF`, await targetInChunks(withWall(eol(badHeader)), size), await targetInChunks(withWall(badHeader), size));
+    }
+  }
+  for (const [label, mutate] of headerMutations) {
+    const rejected = scanForeign(enc.encode(mutate(badHeader) + body));
+    ok(`oude kop vast deel ${label}: kapotte vreemde kop blijft geweigerd`, !rejected.ok);
+    const mutatedText = mutate(badHeader) + body;
+    eq(`oude kop vast deel ${label}: geen herkenning`, recognizeOldOwnHeader(mutatedText), null);
+    eq(`oude kop vast deel ${label}: lezer precies main`, indexOfStepDataSection(mutatedText), mainDataStart(mutatedText));
+    eq(`oude kop vast deel ${label}: doel weigert`, await scanTargetBytes(enc.encode(mutatedText)), label === 'ISO' ? 'not-ifc' : 'unreadable');
+    // Bij een goed leesbare kop blijft uitsluitend de gewone strenge uitkomst gelden.
+    const good = enc.encode(mutate(header('Naam', 'Auteur', 'Bedrijf')) + body);
+    const strict = scanOrError(good);
+    const got = scanForeign(good);
+    if (!(strict instanceof StepScanError)) eq(`oude kop ${label}: goede kop onveranderd`, got, foreignScanFrom(strict, classify(strict), good));
+  }
+  {
+    const plain = enc.encode(badHeader + body);
+    const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...plain]);
+    const [without, withIt] = [scanForeign(plain), scanForeign(withBom)];
+    ok('oude kop met BOM: de C/A/V-scan herkent de oude kop na de BOM, met dezelfde indeling als zonder BOM',
+      without.ok && withIt.ok && JSON.stringify(without.counts) === JSON.stringify(withIt.counts));
+    const text = '\ufeff' + badHeader + body;
+    eq('oude kop met BOM: de tekstherkenning zelf is ongewijzigd', recognizeOldOwnHeader(text), null);
+    eq('oude kop met BOM: lezer precies main', indexOfStepDataSection(text), mainDataStart(text));
+    eq('oude kop met BOM: het doel blijft onleesbaar', await scanTargetBytes(enc.encode(text)), 'unreadable');
+  }
+  // Elk vast teken afzonderlijk: ook interpunctie/whitespace is deel van het gemeten sjabloon.
+  const variableParts = ["O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf', '2026-01-15T12:00:00'];
+  const variableRanges = variableParts.map(part => [badHeader.indexOf(part), badHeader.indexOf(part) + part.length]);
+  for (let i = 0; i < badHeader.length; i++) {
+    if (variableRanges.some(([a, b]) => i >= a && i < b)) continue;
+    const mutated = enc.encode(badHeader.slice(0, i) + (badHeader[i] === 'X' ? 'Y' : 'X') + badHeader.slice(i + 1) + body);
+    const text = new TextDecoder().decode(mutated);
+    eq(`oude kop vast teken ${i}: geen herkenning`, recognizeOldOwnHeader(mutated), null);
+    eq(`oude kop vast teken ${i}: lezer precies main`, indexOfStepDataSection(text), mainDataStart(text));
+    const target = await scanTargetBytes(mutated);
+    ok(`oude kop vast teken ${i}: doel geeft geen vrijbrief`, target === 'unreadable' || target === 'not-ifc');
+    const strict = scanOrError(mutated);
+    const actual = scanForeign(mutated);
+    if (strict instanceof StepScanError) ok(`oude kop vast teken ${i}: geen verruiming`, !actual.ok);
+    else eq(`oude kop vast teken ${i}: gewone strenge uitkomst`, actual, foreignScanFrom(strict, classify(strict), mutated));
+  }
+  for (const name of ["O'Hara.ifc','2026-01-15T12:00:00',('dubbel", "O'Hara'),('dubbel", "O'Hara;FILE_POPULATION('x')"]) {
+    ok(`oude kop dubbelzinnig ${name}: weigert`, !scanForeign(enc.encode(header(name, 'Auteur', 'Bedrijf') + body)).ok);
+  }
+  for (const field of [0, 1, 2]) for (const bad of ["O'Hara',extra", "O'Hara')extra", "O'Hara('extra", "O'Hara\nextra", "O'Hara\rextra", "O'Hara\u0001extra", "O'Hara\u2028extra"]) {
+    const fields = ["O'Hara", 'Auteur', 'Bedrijf']; fields[field] = bad;
+    const text = header(fields[0], fields[1], fields[2]) + body;
+    const rejected = recognizeOldOwnHeader(text);
+    ok(`oude kop onveilig veld ${field}/${JSON.stringify(bad)}: geen maskering`, rejected === null || rejected === 'main');
+    eq('onveilig veld: byteherkenning gelijk', recognizeOldOwnHeader(enc.encode(text)), rejected);
+    eq('onveilig veld: lezer precies main', indexOfStepDataSection(text), mainDataStart(text));
+    const bytes = enc.encode(text);
+    const strict = scanOrError(bytes);
+    if (strict instanceof StepScanError) ok(`onveilig veld ${field}/${JSON.stringify(bad)}: scan weigert`, !scanForeign(bytes).ok);
+    else eq('onveilig veld: gewone strenge uitkomst blijft', scanForeign(bytes), foreignScanFrom(strict, classify(strict), bytes));
+    eq('onveilig veld: doel volgt main bij geweigerde vrije tekst', await scanTargetBytes(enc.encode(text)), rejected === 'main' ? 'no-model' : 'unreadable');
+  }
+  for (const badBody of [body.replace('IFCPERSON(', 'IFCPERSON(' + "'"), body.replace('END-ISO-10303-21;', ''),
+    body + "#99003=IFCWALL('x');", body.replace('ENDSEC;', "#99004=IFCWALL('zonder einde\nENDSEC;")]) {
+    ok('oude kop: kapotte DATA blijft streng geweigerd', !scanForeign(enc.encode(badHeader + badBody)).ok);
+  }
+  for (const path of [...ownFiles, ...corpusFiles]) {
+    const bytes = new Uint8Array(readFileSync(path));
+    const strict = scanOrError(bytes);
+    if (strict instanceof StepScanError) continue;
+    eq(`oude kop pariteit ${rel(path)}: leesbare scan bytegelijk`, scanForeign(bytes), foreignScanFrom(strict, classify(strict), bytes));
+  }
+}
+
 if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
 
 const pythonNote = WITH_PYTHON ? `; ${pythonFiles} bestanden gelijk aan classify-v9.py` : '; zonder Python-vergelijking (OPS_IFC_PYTHON=1)';
@@ -746,6 +1019,7 @@ if (diffs.length === 0) {
   console.log(`OK  ifc-foreign-classify: alle checks groen (${checks}; eigen ${ownFullP}/${ownCount - exceptionsSeen.size} 100 % P plus `
     + `${exceptionsSeen.size} uitzonderingen, ${roundTrips} keer writeIFC(readIFC(x)) 100 % P, corpus ${corpusScans.size} bestanden, `
     + `waarvan ${corpusRead} zonder model, selectPlanning = lezer op ${selectionCompared} bestanden (corpus via de bytes-route)${pythonNote})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-foreign-classify: ${diffs.length} afwijking(en) van ${checks}`);

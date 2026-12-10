@@ -1,8 +1,3 @@
-// De gedeelde, headless zichtbare-rijen-selector.
-// Pijplijn: filter → groepeer → sorteer → flatten(collapse). PUUR: geen React-/store-imports
-// (alleen type-only). Tabel én Gantt consumeren exact dezelfde ViewRow[], zodat divergentie
-// structureel onmogelijk is.
-
 import type { Task } from '@/types/task';
 import type {
   FieldRef, FilterNode, GroupLevel, SortLevel, ViewState,
@@ -12,11 +7,17 @@ import {
   type FieldValue, type ViewContext,
 } from './filterEval';
 import { isLeafTask } from '@/utils/taskHierarchy';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 
 export type { ViewContext } from './filterEval';
 
 export type ViewRow =
-  | { kind: 'task'; rowKey: string; task: Task; depth: number; dimmed: boolean }
+  | {
+      kind: 'task'; rowKey: string; task: Task; depth: number; dimmed: boolean;
+      runSize?: number;
+    }
+  | { kind: 'milestones'; rowKey: string; tasks: Task[]; depth: number; dimmed: boolean }
   | {
       kind: 'group';
       rowKey: string;
@@ -34,25 +35,19 @@ export interface ViewRowOpts {
   sort: SortLevel[];
   collapsedTaskIds: Set<string>;
   collapsedGroupKeys: Set<string>;
+  within?: (task: Task) => boolean;
 }
 
-/** Rauwe sleutel voor de "(geen)"-band (taak zonder waarde op dit groepniveau). */
 export const NONE_RAWKEY = '\u0000__none__';
 
-/** Pad-gecodeerde bandsleutel: JSON van de rauwe waardes t/m dit niveau. Uniek & escaping-vrij. */
 export function encodeBandKey(rawKeys: string[]): string {
   return JSON.stringify(rawKeys);
 }
 
-/** Stabiele occurrence-key voor een taak in een gegroepeerd rauw bandpad. */
 export function encodeGroupedTaskRowKey(groupPath: readonly string[], taskId: string): string {
   return JSON.stringify({ kind: 'task', groupPath, taskId });
 }
 
-/**
- * Pure boommodus: structuur-mutaties (indent/outdent/row-move) zijn alleen dan zinvol.
- * Eén gedeelde selector zodat tabel, Gantt én ribbon dezelfde regel afdwingen.
- */
 export function isTreeMode(view: Pick<ViewState, 'filter' | 'group' | 'sort'>): boolean {
   return (
     (view.filter ?? null) === null &&
@@ -61,9 +56,6 @@ export function isTreeMode(view: Pick<ViewState, 'filter' | 'group' | 'sort'>): 
   );
 }
 
-// --- Vergelijken (sort + bandvolgorde) ---
-
-/** Getallen numeriek, datums/strings lexicografisch, undefined/leeg altijd laatst. */
 function cmpValues(a: FieldValue, b: FieldValue): number {
   const ea = a === undefined || (Array.isArray(a) && a.length === 0) || a === '';
   const eb = b === undefined || (Array.isArray(b) && b.length === 0) || b === '';
@@ -71,15 +63,65 @@ function cmpValues(a: FieldValue, b: FieldValue): number {
   if (ea) return 1;
   if (eb) return -1;
   const na = asNum(a), nb = asNum(b);
-  if (na !== undefined && nb !== undefined) return na - nb;
+  if (na !== undefined && nb !== undefined) return na < nb ? -1 : na > nb ? 1 : 0;
+  if (na !== undefined) return -1;
+  if (nb !== undefined) return 1;
   const sa = Array.isArray(a) ? a.join(', ') : String(a);
   const sb = Array.isArray(b) ? b.join(', ') : String(b);
   return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
-/** Sorteersleutel van één veld. Resourcetype sorteert in de vaste bandvolgorde (arbeid eerst), niet
- *  alfabetisch op het vertaalde label; een taak met meerdere typen telt met haar eerste. */
+type WbsToken = bigint | string;
+
+function wbsTokens(segment: string): WbsToken[] {
+  return (segment.match(/\d+|\D+/g) ?? []).map(part => (/^\d/.test(part) ? BigInt(part) : part));
+}
+
+function compareWbsTokens(a: WbsToken, b: WbsToken): number {
+  if (typeof a === 'bigint' && typeof b === 'string') return -1;
+  if (typeof a === 'string' && typeof b === 'bigint') return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareTokenLists(a: readonly WbsToken[], b: readonly WbsToken[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const c = compareWbsTokens(a[i], b[i]);
+    if (c !== 0) return c;
+  }
+  return a.length - b.length;
+}
+
+function compareWbsCodes(a: string, b: string): number {
+  const sa = a.split('.'), sb = b.split('.');
+  for (let i = 0; i < Math.min(sa.length, sb.length); i++) {
+    const c = compareTokenLists(wbsTokens(sa[i]), wbsTokens(sb[i]));
+    if (c !== 0) return c;
+  }
+  if (sa.length !== sb.length) return sa.length - sb.length;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function isWbsField(field: FieldRef): boolean {
+  return field.src === 'builtin' && field.key === 'wbsCode';
+}
+
+function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue): number {
+  if (isWbsField(field) && typeof a === 'string' && typeof b === 'string' && a !== '' && b !== '') {
+    return compareWbsCodes(a, b);
+  }
+  return cmpValues(a, b);
+}
+
+function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldValue {
+  const valueId = task.activityCodes?.[typeId];
+  if (!valueId) return undefined;
+  const type = ctx.activityCodeTypes.find(t => t.id === typeId);
+  const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
+  return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+}
+
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+  if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
     return types.length > 0 ? resourceTypeRank(types[0]) : undefined;
@@ -87,43 +129,32 @@ function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
   return resolveField(field, task, ctx);
 }
 
-/** Stabiele multi-key sort. `sort: []` ⇒ oorspronkelijke volgorde behouden. Ook gebruikt door het
- *  Rapport-tabblad (#861) voor de taken binnen een resourceband (`layoutReport.ts`). */
 export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): Task[] {
   if (sort.length === 0) return tasks;
   return tasks
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
       for (const lvl of sort) {
-        const c = cmpValues(sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
+        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
         if (c !== 0) return lvl.dir === 'asc' ? c : -c;
       }
-      return ia - ib; // stabiliteit: gelijke sleutels behouden invoervolgorde
+      return ia - ib;
     })
     .map(([t]) => t);
 }
 
-// --- Banden (groeperen) ---
-
 interface BandBucket {
   rawKey: string;
   label: string;
-  order: FieldValue; // sorteersleutel voor de bandvolgorde
+  order: FieldValue;
   isNone: boolean;
 }
 
-/**
- * Het bereik van een geneste band. Resource en resourcetype zijn twee kanten van
- * dezelfde toewijzingen: onder de typeband Arbeid hoort alleen de ARBEIDSresource van een taak,
- * niet ook het beton dat op dezelfde taak staat. Zo geeft Resourcetype → Resource dezelfde indeling
- * als het rapport Resourcediagram, en Resource → Resourcetype alleen het type van die resource.
- */
 interface BandScope {
   resourceType?: string;
   resourceName?: string;
 }
 
-/** De band(en) waarin een taak op dit groepniveau valt. Resource kan er MEERDERE zijn. */
 function bucketsForLeaf(field: FieldRef, task: Task, ctx: ViewContext, scope: BandScope): BandBucket[] {
   if (field.src === 'resource') {
     const names = scope.resourceType === undefined
@@ -133,7 +164,6 @@ function bucketsForLeaf(field: FieldRef, task: Task, ctx: ViewContext, scope: Ba
     return names.map(n => ({ rawKey: n, label: n, order: n, isNone: false }));
   }
   if (field.src === 'resourceType') {
-    // Net als resource: een taak met resources van twee typen staat onder beide typebanden.
     const types = scope.resourceName === undefined
       ? resourceTypes(task, ctx)
       : resourceTypes(task, ctx).filter(type => assignedResources(task, ctx)
@@ -150,10 +180,8 @@ function bucketsForLeaf(field: FieldRef, task: Task, ctx: ViewContext, scope: Ba
     const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
     const val = idx >= 0 ? type!.values[idx] : undefined;
     const label = val ? (val.description ? `${val.code} — ${val.description}` : val.code) : valueId;
-    // Bandvolgorde volgt de definitievolgorde van het codetype (idx); onbekend achteraan.
     return [{ rawKey: valueId, label, order: idx >= 0 ? idx : Number.MAX_SAFE_INTEGER, isNone: false }];
   }
-  // builtin / customField: enkelvoudige waarde
   const v = resolveField(field, task, ctx);
   if (v === undefined || v === null || v === '') return [noneBucket(ctx)];
   const s = String(v);
@@ -164,7 +192,6 @@ function noneBucket(ctx: ViewContext): BandBucket {
   return { rawKey: NONE_RAWKEY, label: ctx.noneLabel, order: undefined, isNone: true };
 }
 
-/** Partitioneer bladeren in gesorteerde banden op één niveau; "(geen)" altijd achteraan. */
 function partition(
   leaves: Task[], level: GroupLevel, ctx: ViewContext, scope: BandScope,
 ): { rawKey: string; label: string; leaves: Task[]; isNone: boolean }[] {
@@ -190,34 +217,76 @@ function partition(
   return out;
 }
 
-// --- De pijplijn ---
+function isRunMilestone(task: Task): boolean {
+  return isZeroDurationMilestone(task) && isLeafTask(task);
+}
+
+function splitIntoRuns(siblings: readonly Task[]): (Task | Task[])[] {
+  const out: (Task | Task[])[] = [];
+  let run: Task[] = [];
+  const flush = () => {
+    if (run.length >= 2) out.push(run);
+    else out.push(...run);
+    run = [];
+  };
+  for (const task of siblings) {
+    if (isRunMilestone(task)) run.push(task);
+    else { flush(); out.push(task); }
+  }
+  flush();
+  return out;
+}
+
+function childrenOf(task: Task, byId: ReadonlyMap<string, Task>): Task[] {
+  return task.childIds.map(id => byId.get(id)).filter((t): t is Task => !!t);
+}
+
+export function milestoneRunHeads(tasks: readonly Task[]): string[] {
+  const byId = new Map(tasks.map(t => [t.id, t]));
+  const heads: string[] = [];
+  const visit = (siblings: readonly Task[]) => {
+    for (const part of splitIntoRuns(siblings)) if (Array.isArray(part)) heads.push(part[0].id);
+  };
+  visit(tasks.filter(t => !t.parentId));
+  for (const task of tasks) if (task.childIds.length > 0) visit(childrenOf(task, byId));
+  return heads;
+}
+
+export function milestoneRunHeadOf(tasks: readonly Task[], taskId: string): string | null {
+  const byId = new Map(tasks.map(t => [t.id, t]));
+  const task = byId.get(taskId);
+  if (!task || !isRunMilestone(task)) return null;
+  const parent = task.parentId ? byId.get(task.parentId) : undefined;
+  const siblings = parent ? childrenOf(parent, byId) : tasks.filter(t => !t.parentId);
+  for (const part of splitIntoRuns(siblings)) {
+    if (Array.isArray(part) && part.some(t => t.id === taskId)) return part[0].id;
+  }
+  return null;
+}
+
+export function leavesWithAncestors(
+  tasks: readonly Task[],
+  keep: (leaf: Task) => boolean,
+  byId: ReadonlyMap<string, Task> = new Map(tasks.map(t => [t.id, t])),
+): Map<string, boolean> {
+  const selected = new Map<string, boolean>();
+  for (const leaf of tasks) {
+    if (!isLeafTask(leaf) || !keep(leaf)) continue;
+    selected.set(leaf.id, false);
+    for (let p = leaf.parentId; p && !selected.has(p); p = byId.get(p)?.parentId ?? null) selected.set(p, true);
+  }
+  return selected;
+}
 
 export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext): ViewRow[] {
-  const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys } = opts;
+  const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
   const byId = new Map(tasks.map(t => [t.id, t]));
 
-  // Stap 1 — filter: matchende bladeren + hun gedimde ouderketen (P6 "show summaries").
-  const visible = new Set<string>();
-  const dimmed = new Map<string, boolean>();
-  if (filter === null) {
-    for (const t of tasks) { visible.add(t.id); dimmed.set(t.id, false); }
-  } else {
-    for (const leaf of tasks) {
-      if (!isLeafTask(leaf)) continue;
-      if (!evaluate(filter, leaf, ctx)) continue;
-      visible.add(leaf.id);
-      dimmed.set(leaf.id, false);
-      // Stoppen bij de eerste al zichtbare ouder: die kreeg zijn hele keten al eerder mee. Dat is
-      // ook de cyclusbewaking (zoals `ancestorIds` in utils/wbs, maar zonder per blad een generator
-      // en Set — dit draait na elke mutatie): een `parentId`-kring liep hier anders eindeloos rond.
-      for (let p = leaf.parentId; p && !visible.has(p); p = byId.get(p)?.parentId ?? null) {
-        visible.add(p);
-        dimmed.set(p, true);
-      }
-    }
-  }
+  const selected = filter === null && !within ? null : leavesWithAncestors(
+    tasks, leaf => (filter === null || evaluate(filter, leaf, ctx)) && (!within || within(leaf)), byId);
+  const visible = { has: (id: string) => selected === null || selected.has(id) };
+  const dimmed = { get: (id: string) => filter !== null && selected?.get(id) === true };
 
-  // Stap 2 — gegroepeerde modus: platte banden op zichtbare bladeren.
   if (group.length > 0) {
     const rows: ViewRow[] = [];
     const visibleLeaves = tasks.filter(t => isLeafTask(t) && visible.has(t.id));
@@ -253,49 +322,56 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
     return rows;
   }
 
-  // Stap 2' — boommodus: behoud de WBS-boom. Ook ingeklapte nakomelingen bezoeken,
-  // zodat het wees-vangnet ze niet oppikt. Een expliciete stack bewaart diepte en verborgenheid
-  // zonder één JavaScript-aanroep per WBS-niveau.
+  const runs = filter === null && sort.length === 0;
   const rows: ViewRow[] = [];
   const seen = new Set<string>();
-  const emitBranch = (root: Task) => {
-    const stack = [{ task: root, depth: 0, hidden: false }];
-    while (stack.length > 0) {
-      const { task, depth, hidden } = stack.pop()!;
-      if (seen.has(task.id)) continue;
-      seen.add(task.id);
-      if (!hidden && visible.has(task.id)) {
-        rows.push({ kind: 'task', rowKey: task.id, task, depth, dimmed: dimmed.get(task.id) ?? false });
-      }
-      const hideChildren = hidden || collapsedTaskIds.has(task.id);
-      const kids = sortTasks(task.childIds.map(id => byId.get(id)).filter((t): t is Task => !!t), sort, ctx);
-      for (let i = kids.length - 1; i >= 0; i--) {
-        stack.push({ task: kids[i], depth: depth + 1, hidden: hideChildren });
+  type Item = { task: Task; depth: number; hidden: boolean; runSize?: number } | { run: Task[]; depth: number; hidden: boolean };
+  const pushSiblings = (stack: Item[], siblings: Task[], depth: number, hidden: boolean) => {
+    const parts = runs ? splitIntoRuns(siblings) : siblings;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const part = parts[i];
+      if (!Array.isArray(part)) { stack.push({ task: part, depth, hidden }); continue; }
+      if (collapsedTaskIds.has(part[0].id)) { stack.push({ run: part, depth, hidden }); continue; }
+      for (let j = part.length - 1; j >= 0; j--) {
+        stack.push({ task: part[j], depth, hidden, ...(j === 0 ? { runSize: part.length } : {}) });
       }
     }
   };
-  const roots = tasks.filter(t => !t.parentId);
-  for (const r of sortTasks(roots, sort, ctx)) emitBranch(r);
-  // Wees-vangnet: taken met een onbekende ouder alsnog tonen.
+  const emit = (stack: Item[]) => {
+    while (stack.length > 0) {
+      const item = stack.pop()!;
+      if ('run' in item) {
+        for (const t of item.run) seen.add(t.id);
+        const shown = within ? item.run.filter(t => visible.has(t.id)) : item.run;
+        if (!item.hidden && shown.length > 0) {
+          rows.push({ kind: 'milestones', rowKey: `milestones:${item.run[0].id}`, tasks: shown, depth: item.depth, dimmed: false });
+        }
+        continue;
+      }
+      const { task, depth, hidden } = item;
+      if (seen.has(task.id)) continue;
+      seen.add(task.id);
+      if (!hidden && visible.has(task.id)) {
+        rows.push({
+          kind: 'task', rowKey: task.id, task, depth, dimmed: dimmed.get(task.id),
+          ...(item.runSize ? { runSize: item.runSize } : {}),
+        });
+      }
+      const hideChildren = hidden || collapsedTaskIds.has(task.id);
+      pushSiblings(stack, sortTasks(childrenOf(task, byId), sort, ctx), depth + 1, hideChildren);
+    }
+  };
+  const rootStack: Item[] = [];
+  pushSiblings(rootStack, sortTasks(tasks.filter(t => !t.parentId), sort, ctx), 0, false);
+  emit(rootStack);
   for (const t of tasks) {
     if (!seen.has(t.id) && visible.has(t.id)) {
-      rows.push({ kind: 'task', rowKey: t.id, task: t, depth: 0, dimmed: dimmed.get(t.id) ?? false });
+      rows.push({ kind: 'task', rowKey: t.id, task: t, depth: 0, dimmed: dimmed.get(t.id) });
     }
   }
   return rows;
 }
 
-/**
- * Alle bandsleutels van de huidige groepering — óók die van banden die op dit moment ingeklapt
- * zijn. Voor "alle groepen inklappen".
- *
- * Bewust NIET afgeleid uit de bestaande `viewRows`: `walk()` hierboven daalt niet af in een
- * ingeklapte band, dus zodra er ook maar één band dicht staat ontbreken de sleutels van al zijn
- * subbanden in `viewRows`. "Alles inklappen" zou dan precies de takken overslaan die de gebruiker
- * al eerder had dichtgeklapt — en na één keer uitklappen zouden die weer open staan. Daarom draaien we
- * de pijplijn hier één keer met een LEGE collapse-set: dan emit elk niveau al zijn banden.
- * Zonder groepering zijn er per definitie geen banden ⇒ lege lijst.
- */
 export function allBandKeys(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext): string[] {
   if (opts.group.length === 0) return [];
   const keys: string[] = [];
@@ -305,21 +381,17 @@ export function allBandKeys(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext):
   return keys;
 }
 
-/**
- * taskId → eerste rij-index in `viewRows`: bij multi-band-duplicaten wint de laagste index,
- * zodat de pijl-renderer één keer verbindt i.p.v. pijl-spaghetti.
- */
 export function firstRowIndexByTask(rows: ViewRow[]): Map<string, number> {
   const map = new Map<string, number>();
   rows.forEach((row, i) => {
     if (row.kind === 'task' && !map.has(row.task.id)) map.set(row.task.id, i);
+    if (row.kind === 'milestones') for (const t of row.tasks) if (!map.has(t.id)) map.set(t.id, i);
   });
   return map;
 }
 
 export type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 
-/** Het deterministische eerste zichtbare voorkomen van een domeintaak. */
 export function firstTaskOccurrence(
   rows: readonly ViewRow[],
   taskId: string,
@@ -330,7 +402,6 @@ export function firstTaskOccurrence(
   return { rowKey: row.rowKey, rowIndex, row };
 }
 
-/** Alle taakoccurrences tussen twee zichtbare rowKeys; groepsrijen blijven alleen afstand dragen. */
 export function taskRowsInRange(
   rows: readonly ViewRow[],
   fromRowKey: string,
@@ -344,21 +415,27 @@ export function taskRowsInRange(
   return rows.slice(start, end + 1).filter((row): row is TaskViewRow => row.kind === 'task');
 }
 
-/** Geordende domeinselectie uit occurrences; een taak-id komt hoogstens één keer terug. */
+export function milestoneAnchorDate(task: Task): string {
+  return shownStart(task) || shownFinish(task) || '';
+}
+
+export function milestonesInDrawnOrder(tasks: readonly Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const left = milestoneAnchorDate(a);
+    const right = milestoneAnchorDate(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+}
+
 export function uniqueTaskIds(rows: readonly ViewRow[]): string[] {
   const ids = new Set<string>();
   for (const row of rows) {
     if (row.kind === 'task') ids.add(row.task.id);
+    else if (row.kind === 'milestones') for (const t of row.tasks) ids.add(t.id);
   }
   return [...ids];
 }
 
-/**
- * Minimale headless rijcursorreconciliatie voor Task 7. De aanroeper bewaart de absolute rijindex
- * van de actieve occurrence. Blijft de rowKey bestaan, dan wint die; anders wint de taakrij met de
- * kleinste absolute indexafstand (bij gelijke afstand de eerdere rij). Zonder taakrij is er geen
- * geldige cel meer en wordt de cursor leeg.
- */
 export interface TaskRowCursor {
   rowKey: string;
   rowIndex: number;

@@ -1,7 +1,6 @@
-// Knownbug 166: Tauri wijst af met strings. Test de echte store-catches met een nep-pluginrand;
-// Recent/Voorbeeld injecteren een fout bij het toepassen van geldig IFC, na de echte parser.
-// Geen echte desktopdialogen of gebruikersbestanden worden geopend.
+import { IfcAssignmentWindowsError } from '@/services/ifc/ifcErrors';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 const g = globalThis as unknown as Record<string, unknown>;
 const win: Record<string, unknown> = {};
 win.parent = win;
@@ -24,7 +23,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 };
 S().newProject();
 S().addTask({ name: 'Bestaand werk' });
-const ifc = writeIFC(buildWriteIFCInput(S()));
+const ifc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
 const originalOpen = S().openAsDocument;
 const originalApply = S().applyLoadedProject;
 let failure: unknown = 'Permission denied (os error 13)';
@@ -45,11 +44,14 @@ win.__TAURI_INTERNALS__ = {
 const clear = () => useAppStore.setState(s => { s.ui.notifications = []; });
 const snapshot = () => ({ taskIds: S().tasks.map(t => t.id), active: S().activeDocumentId,
   documents: S().documents.map(d => d.id), dirty: S().isDirty, filePath: S().filePath });
-async function checkFailure(label: string, run: () => Promise<unknown>, key: string, detail: string) {
+async function checkFailure(
+  label: string, run: () => Promise<unknown>, key: string, detail?: string, params?: Record<string, string>,
+) {
   clear();
   const before = snapshot();
   await run();
-  eq(`${label}: één fout met reden`, S().ui.notifications.map(n => [n.severity, n.messageKey, n.detail]), [['error', key, detail]]);
+  eq(`${label}: één fout met reden`, S().ui.notifications.map(n => [n.severity, n.messageKey, n.detail, n.params]),
+    [['error', key, detail, params]]);
   eq(`${label}: document blijft intact`, snapshot(), before);
 }
 for (const reason of ['Permission denied (os error 13)', new Error('Onleesbaar bestand')]) {
@@ -63,12 +65,16 @@ for (const reason of ['Permission denied (os error 13)', new Error('Onleesbaar b
   useAppStore.setState({ openAsDocument: () => { throw failure; },
     recentFiles: [{ id: 'fixture', name: 'fixture.ifc', ref: { kind: 'path', path: '/fixture.ifc' }, addedAt: 1 }] });
   await checkFailure(`Recent ${typeof reason}`, () => S().openRecentFile('fixture'), 'notifications.openFailed', detail);
-  // Een pristine tabblad voorkomt een bewuste nieuw-tabbladstap vóór de geïnjecteerde apply-fout.
   S().newProject();
   useAppStore.setState({ openAsDocument: originalOpen, applyLoadedProject: () => { throw failure; } });
   await checkFailure(`Voorbeeld ${typeof reason}`, () => S().openExampleFromString(ifc, 'fixture.ifc'), 'notifications.openFailed', detail);
   useAppStore.setState({ applyLoadedProject: originalApply });
 }
+failAt = 'read';
+const ifcResourceGlobalId = '20DFJx7N90a8GYKqZjnTQ5';
+failure = new IfcAssignmentWindowsError(ifcResourceGlobalId);
+await checkFailure('Weigering IFC-toewijzingen', () => S().openFile(),
+  'notifications.ifcAssignmentWindowsConflict', undefined, { resourceGlobalId: ifcResourceGlobalId });
 failAt = 'cancel';
 clear();
 await S().openFile();
@@ -79,3 +85,4 @@ if (diffs.length) {
   console.log(`open-failure-detail: ${diffs.length} afwijkingen bij ${checks} controles`);
   process.exitCode = 1;
 } else console.log(`OK open-failure-detail: ${checks} controles groen`);
+checkVoltooid();

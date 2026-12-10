@@ -1,0 +1,178 @@
+import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
+import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
+import { fileIdentityFs, readBytesFromRef, saveTargetRef } from '@/services/fileAccess';
+import { loadRecents } from '@/services/fileAccess/recentFiles';
+import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
+import { checkValue } from '@/services/ifc/ifcx/fieldTable';
+import { MODEL_SOURCE_VALUE } from '@/services/ifc/ifcx/modelReferences';
+import type { ImportLabels } from '@/services/importTypes';
+import { readRecoverySourceArchive, type LoadedRecoveryDoc } from '@/services/recovery/recoveryStore';
+import { requestSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
+import type { RecoveryIfcSource } from '@/services/recovery/recoveryIfcSource';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
+import {
+  recoveryIdentitiesForSnapshot, reproducesIdentities, snapshotWrittenAt, withRecoveryIdentities, type RecoveryIdentityRow,
+} from '@/services/recovery/recoveryIdentity';
+import { recoverySnapshotInput, writeRecoverySnapshotParts } from '@/services/recovery/recoverySnapshotInput';
+import { ifcxMetaFields, readIfcxReferences } from '@/services/recovery/recoveryIfcx';
+import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
+import { isTauri } from '@/utils/platform';
+import { supersededSince } from '@/services/ifc/ifcWriter';
+import { createAppStoreContext } from './appStoreFactory';
+import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
+import { prepareLoadedPayload } from './documentActivation';
+import { recoverySourceDocument } from './recoverySourceDocument';
+
+/** Bronbytes + planningstekst: dezelfde bytes-openroute als Bestand → Openen, daarna de
+ * snapshot als bewerkte stand, los van bron-I/O. De MCP-backup is een apart onderdeel 9c.
+ * Knownbug 1131 stap 1: ook de versie van een onderbroken vervanging (`pendingSha256`) is een bewezen bron; het
+ * document krijgt dan de gevonden versie als bron.
+ */
+export async function recoveryDocumentWithSource(
+  bytes: Uint8Array, snapshot: RecoveryDocInput, reference: RecoveryIfcSource, labels?: ImportLabels,
+  preserveTaskGlobalIds?: ReadonlySet<string>,
+): Promise<RecoveryDocInput> {
+  const mismatch = () => new Error('Herstelbron wijkt af van de vastgelegde sha256 of grootte.');
+  // Zonder vervanging precies als vóór 1131: een andere grootte wordt niet eens gehasht.
+  if (bytes.length !== reference.byteLength && reference.pendingSha256 === undefined) throw mismatch();
+  const sha256 = await precomputeSha256(bytes);
+  const known = (bytes.length === reference.byteLength && sha256 === reference.sha256)
+    || (reference.pendingSha256 !== undefined && sha256 === reference.pendingSha256);
+  if (!known) throw mismatch();
+  const { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  if (preserveTaskGlobalIds?.size) {
+    const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+    const parsed = await readIfcBytes(bytes, labels, { preserveTaskGlobalIds });
+    store.getState().openAsDocument(parsed, { name: 'herstelbron.ifc', ref: null });
+  } else {
+    await store.getState().openOpenedFile({ name: 'herstelbron.ifc', content: '', bytes, ref: null }, labels);
+  }
+  const source = await store.getState().ifcSourceOf(store.getState().activeDocumentId);
+  if (!source?.foreign || !source.opened) throw new Error('Herstelbron kon niet als volledig IFC worden geopend.');
+  const ifcUnreadableJson = supersededSince(store.getState().ifcUnreadableJson, snapshot.ifcUnreadableJson);
+  return { ...snapshot, ...(ifcUnreadableJson ? { ifcUnreadableJson } : {}), ifcSource: source, sourceRestored: true,
+    filePath: snapshot.foreignSource?.filePath ?? null,
+    fileHandle: null,
+    siteFileId: snapshot.foreignSource?.siteFileId ?? null,
+    siteFileVersion: snapshot.foreignSource?.siteFileId ? snapshot.siteFileVersion ?? null : null,
+  };
+}
+
+export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {
+  const writtenAt = snapshotWrittenAt(ifc);
+  if (!writtenAt) return false;
+  try {
+    const payload = prepareLoadedPayload(payloadFromInput(candidate), { recompute: false });
+    const again = writeRecoverySnapshotParts(recoverySnapshotInput(recoverySourceDocument(candidate.id, payload, true).source, true), writtenAt);
+    return again.ifc === ifc && reproducesIdentities(rows, again.input, again.issuedGlobalIds);
+  } catch {
+    return false;
+  }
+}
+
+function sharedTaskGlobalIds(rows: readonly RecoveryIdentityRow[]): ReadonlySet<string> | undefined {
+  const seen = new Set<string>();
+  let shared: Set<string> | undefined;
+  for (const [seed, guid] of rows) {
+    if (!seed.startsWith('task:')) continue;
+    if (seen.has(guid)) (shared ??= new Set()).add(guid);
+    else seen.add(guid);
+  }
+  return shared;
+}
+
+/** De hook gebruikt precies deze lezing; een ontbrekende/gewijzigde bron bewaart de planning. */
+export async function readRecoveryDocument(
+  document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
+): Promise<RecoveryDocInput> {
+  const ifcxIdentities = !!document.ifcx?.references;
+  const bytes = enabled ? new TextEncoder().encode(document.ifc) : null;
+  const readBytes = bytes && (await import('@/services/ifc/foreign/ifcBytesRoute')).readIfcBytes;
+  const resolveXerArchiveReference = (sha: string) => archives.get(sha);
+  const readSnapshot = (repairPlanning: boolean) => readBytes && bytes
+    ? readBytes(bytes, labels, { resolveXerArchiveReference, repairPlanning })
+    : readIFCWithXerReconstruction(document.ifc, labels, { resolveXerArchiveReference, repairPlanning });
+  const rows = (enabled || ifcxIdentities) && document.snapshotIdentities !== undefined
+    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities, bytes ? await precomputeSha256(bytes) : undefined)
+    : null;
+  const meta = {
+    id: document.id, filePath: document.filePath, siteFileId: document.siteFileId ?? null,
+    siteFileVersion: document.siteFileVersion ?? null, foreignSource: document.foreignSource ?? null,
+    isDirty: document.isDirty, datesAsRecorded: document.datesAsRecorded, ...ifcxMetaFields(document),
+  };
+  const stepRows = ifcxIdentities ? null : rows;
+  const historical = stepRows && await readSnapshot(false);
+  const proved = historical && stepRows && rewritesSnapshot(
+    recoveryInputFromParsed(withRecoveryIdentities(historical, stepRows), meta), document.ifc, stepRows,
+  );
+  const preserveTaskGlobalIds = proved ? sharedTaskGlobalIds(stepRows) : undefined;
+  const read = await readSnapshot(true);
+  const accepted = ifcxIdentities || proved ? rows : null;
+  let snapshot = recoveryInputFromParsed(accepted ? withRecoveryIdentities(read, accepted, ifcxIdentities) : read, meta);
+  if (document.ifcx?.references) {
+    const references = readIfcxReferences(document.ifcx.references);
+    if (references.modelSource && checkValue(MODEL_SOURCE_VALUE, references.modelSource)) throw new RecoveryManifestError('invalid-shape');
+    const recent = isTauri() ? [] : await loadRecents();
+    const target = recent.find(entry => entry.id === document.ifcx?.targetRecentId)?.ref;
+    const fileHandle = target?.kind === 'handle' ? target.handle : null;
+    const plan = saveTargetRef({ siteFileId: snapshot.siteFileId ?? null, filePath: snapshot.filePath, fileHandle });
+    await findIfcxModel(references, plan, recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []),
+      path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs(), document.ifcx.modelLocation);
+    snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
+  }
+  if (!enabled) return snapshot;
+  if (!document.ifcSource) {
+    // De planningstekst is geen bewezen actuele schijfbron (1555).
+    if (!snapshot.recoveryForeignSource) delete snapshot.ifcSource;
+    return snapshot;
+  }
+  // Het manifest geeft een vreemd document nooit een schrijfdoel. Alleen na bewezen bronherstel
+  // krijgt deze versie het doel terug; sitebasis komt uitsluitend uit de bijpassende kopie.
+  snapshot.filePath = null; snapshot.siteFileId = null; snapshot.siteFileVersion = null;
+  // De manifesthash is actueel, ook als de planningstekst sinds een broncommit niet opnieuw
+  // geserialiseerd is. De bytes van die planningstekst zijn zelf nooit de volledige bron.
+  snapshot.recoveryForeignSource = { sha256: document.ifcSource.sha256, byteLength: document.ifcSource.byteLength };
+  delete snapshot.ifcSource;
+  try {
+    const reference = document.ifcSource;
+    const handle = reference.handle ?? reference.sourceHandle;
+    const path = document.foreignSource?.filePath;
+    const ref = document.foreignSource?.siteFileId ? null : handle
+      ? { kind: 'handle' as const, handle }
+      : isTauri() && path ? { kind: 'path' as const, path } : null;
+    if (ref) {
+      try {
+        const bytes = await readBytesFromRef(ref);
+        if (bytes) {
+          const restored = await recoveryDocumentWithSource(bytes, snapshot, reference, labels, preserveTaskGlobalIds);
+          if (ref.kind === 'handle') {
+            if (reference.handleIsSaveTarget === true && reference.handle === ref.handle && !reference.sourceHandle) {
+              restored.fileHandle = ref.handle;
+            } else {
+              restored.foreignSourceHandle = ref.handle;
+            }
+          }
+          return restored;
+        }
+      }
+      catch { /* Geen leesrecht of andere bron: probeer de bewaarde kopie, als die bestaat. */ }
+    }
+    if (isTauri()) {
+      const archived = reference.archived ? await readRecoverySourceArchive(reference.sha256) : null;
+      if (!archived) return snapshot;
+      const restored = await recoveryDocumentWithSource(archived, snapshot, reference, labels, preserveTaskGlobalIds);
+      requestSourceCopy({ documentId: document.id, sha256: restored.ifcSource?.sha256 ?? reference.sha256 });
+      return { ...restored, filePath: null };
+    }
+    if (!document.sourceCopyDocumentKey) return snapshot;
+    const copy = await readRecoverySourceCopy(document.sourceCopyDocumentKey, reference.sha256,
+      document.ifcSource?.copyBinding);
+    if (!copy) return snapshot;
+    const siteFileId = snapshot.foreignSource?.siteFileId;
+    const withSite = { ...snapshot, siteFileVersion: siteFileId && copy.siteFileId === siteFileId ? copy.siteFileVersion : null };
+    return await recoveryDocumentWithSource(copy.bytes, withSite, reference, labels, preserveTaskGlobalIds);
+  } catch {
+    return snapshot;
+  }
+}

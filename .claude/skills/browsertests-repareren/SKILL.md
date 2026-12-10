@@ -10,6 +10,7 @@ komt moet dan automatisch gefixt worden zodat de release door kan gaan."
 
 `ci.yml` draait de browsersuite elke vrijdag om 22:00 Nederlandse tijd op main. Deze job zoekt die run en
 repareert alles wat rood is, zonder de eigenaar. Stel geen vragen. Het doel is een groene browserrun op main.
+De laatste browserrun vóór de release (maandag 07:00) is die van zaterdag 22:00; de gate leest die als laatste run.
 
 ## Grenzen
 
@@ -21,9 +22,10 @@ repareert alles wat rood is, zonder de eigenaar. Stel geen vragen. Het doel is e
 - Er werkt nooit meer dan één Sol-taak tegelijk op main. Hervat bestaand werk (zie stap 1); maak geen dubbel
   issue of dubbele PR.
 
-**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór zaterdag 07:00. Lukt dat niet, ga dan door tot
-uiterlijk **zaterdag 14:00**, de grens van de release. Controleer de tijd vóór elke rerun, delegatie, merge en
-dispatch. Om 14:00 stop je: volg *Stoppen om 14:00*.
+**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan
+door tot uiterlijk **14:00**. Controleer de tijd vóór elke rerun, delegatie, merge en dispatch. Om 14:00 stop je: volg
+*Stoppen om 14:00*. Het issue blijft dan open en de release wacht erop; de release zelf heeft geen eindtijd
+(besluit Ethan, 2026-11-09). De weekendstop (zaterdag 23:00 tot maandag 01:00) en zondag blijven gelden.
 
 **Node.** Deze job heeft geen Node-uitzondering; de serverregel uit `AGENTS.md` geldt. Draai zo min mogelijk lokaal.
 De browsersuite draait in CI, nooit op aia. Ook geen volledige `npm test` of `npm run verify`, geen Playwright-run
@@ -116,19 +118,21 @@ Volg [CI herstellen](../release/referentie.md#ci-herstellen), stap 2 tot en met 
 hierboven. Verder geldt dit:
 
 - Branch `fix/browsertests-<datum>-<onderwerp>` vanaf vers opgehaalde `origin/main`. De kleinste fix, één oorzaak per PR.
-- Zet meteen het label, zodat de PR de hele set draait. `gh pr edit --add-label` faalt in deze repo:
+- Zet meteen het label `browsertests`, zodat de PR de hele set draait, en het label `zelf-mergen`: dan merget de
+  reviewer de PR niet, maar deze job, binnen zijn tijd. `gh pr edit --add-label` faalt in deze repo:
 
   ```bash
-  gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=browsertests'
+  gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=browsertests' -f 'labels[]=zelf-mergen'
   ```
 
 - Registreer de PR bij T3 en noem hem in het issue.
-- Review door een tweede Sol xhigh: [Tweede Sol-review via T3](../release/referentie.md#tweede-sol-review-via-t3), met
-  de letterlijke reviewerbrief en BLOKKEERT/VERVOLG. Alleen BLOKKEERT vraagt een nieuwe fixronde.
-- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch. Een commit met alleen die punten vraagt
-  groene PR-CI, geen nieuwe review.
-- Review akkoord en alle PR-CI groen op dezelfde head:
-  `gh pr merge "$PR" --repo "$REPO" --merge --admin --match-head-commit "$HEAD"`.
+- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch, vóór je de PR als klaar markeert. Elke
+  nieuwe commit krijgt opnieuw CI en review. Wat de reviewer zelf al in een vervolg-issue zet, hoort niet nog eens
+  in `knownbugs.md`.
+- Markeer de PR als klaar. De automatische reviewer leest hem na zodra de PR-CI groen is; zijn oordeel is de status
+  `review`. Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR.
+- Merge zelf, en alleen vóór 14:00: met groene PR-CI en een groene `review` op dezelfde head,
+  `gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD"`. `--admin` werkt niet meer op main.
 - Hapert een andere test op de fix-PR: die telt ook als rood. Neem hem mee in deze job.
 - Wacht op de groene `ci.yml`-pushrun op de merge-SHA. Rood: herstel dit op dezelfde manier.
 
@@ -143,8 +147,19 @@ fix-PR's, reviews, VERVOLG en de bewijsrun.
 
 ## Stoppen om 14:00
 
-Doe geen nieuwe merge of dispatch meer. Open fix-PR's blijven staan. Schrijf de stand in het issue. Het issue blijft
-open. Zet bovenaan het eindrapport wat er nog rood is, voor Ethan. De job van de volgende vrijdag hervat dit werk.
+Doe geen nieuwe merge of dispatch meer. Open fix-PR's blijven staan; door het label `zelf-mergen` merget niemand
+ze na de stop. Schrijf de stand in het issue. Het issue blijft
+open. Zet bovenaan het eindrapport wat er nog rood is, voor Ethan. De volgende reparatie hervat dit werk: de
+ochtendtaak (zie *Taken die nu draaien*), de eerstvolgende dag van maandag tot en met zaterdag om 08:00.
+Zaterdag na 23:50 en op zondag werkt niemand; een reparatie die dan nog openstaat, wacht tot maandag 08:00, en de
+release wacht zolang op het issue.
+
+## Blokkade melden
+
+Kom je er niet uit (een BLOKKEERT van de review, of een rode CI die je niet zelf kunt herstellen), zet dan als laatste
+opmerking in het issue een tekst die begint met `REPARATIE GEBLOKKEERD`, gevolgd door de reden. De release leest
+daaraan dat ze niet langer hoeft te wachten (zie *Eerst: browsertests* in de release-skill). Een gewone stand bij het
+stoppen om 14:00 begint daar niet mee.
 
 ## Stand voor de release
 
@@ -153,15 +168,26 @@ Er werkt nooit meer dan één Sol-taak tegelijk op main. Het enige signaal is ee
 
 - Issue open: de release wacht. Geen vertalingen, geen versie, geen PR en geen tag.
 - Issue dicht en laatste browserrun op main groen: de release gaat verder.
-- Geen issue, en de vrijdagrun is rood of ontbreekt: de release doet de reparatie eerst zelf, ook met dat issue.
-- Nog geen tag om 14:00: geen tag die week. De release meldt dat aan Ethan, met de reden.
-  Is de reparatie dan niet klaar, dan blijft het issue open.
+- Geen issue, en de laatste browserrun (die van zaterdag 22:00) is rood of ontbreekt: de release doet de reparatie eerst zelf, ook met dat issue.
+- De release stopt niet op een tijd. Alleen een echte blokkade stopt haar (een BLOKKEERT, of een rode CI die niemand zelf
+  kan herstellen): dan geen tag die week, een melding aan Ethan met de reden, en het issue blijft open.
 
 De release-skill wacht vóór alles op main, in [Eerst: browsertests](../release/SKILL.md#eerst-browsertests).
 De gate, de release en deze skill gebruiken één browsercontrole, `scripts/release-ci-check.mjs`. Zo oordelen ze over
-dezelfde run. Bewijs telt vanaf de laatste vrijdag 22:00 Nederlandse tijd; eerder groen vervangt de vrijdagrun niet.
+dezelfde run. Bewijs telt vanaf de laatste vrijdag 22:00 Nederlandse tijd (de gate-regel in `release-ci-check.mjs`); eerder groen vervangt de laatste browserrun niet.
 
-## Geplande taak
+## Taken die nu draaien
+
+Sinds besluit Ethan, 2026-11-06 (vraag 12), staan er twee geplande taken op aia09-mp50, beide maandag tot en
+met zaterdag. Ze vervangen de vrijdagtaak hieronder, die uitstaat.
+
+- **Avondrun, 22:00.** Start `gh workflow run ci.yml --ref main`, volgt de run en leest de browsercontrole. Rood:
+  open het issue `Browsertests repareren` met het label `browsertests-reparatie` en repareer niet 's nachts. De laatste
+  browserrun vóór de maandagrelease is die van zaterdag 22:00.
+- **Ochtendreparatie, 08:00.** Is er een open issue, dan repareert deze taak volgens deze skill, tot uiterlijk 14:00
+  dezelfde dag. Is er geen, dan is dat één regel in het eindrapport.
+
+## Geplande taak (vrijdag, staat uit)
 
 Dit deel is configuratie-invoer en prompttekst; het maakt geen taak aan. De orkestrator maakt de taak na de merge.
 Vorm gekozen door de orkestrator, 2026-10-31.
@@ -181,7 +207,7 @@ Vorm gekozen door de orkestrator, 2026-10-31.
 Dit is de geplande reparatie van de browsertests van Open Planner Studio (besluit van de eigenaar, 2026-10-31). Jij bent alleen de doorgever. Doe het werk NIET zelf, lees geen code en stel geen vragen; het Claude-budget van de eigenaar is laag.
 
 Stap 1. Roep `delegate_task` aan (t3-code MCP) met:
-- target: providerInstanceId `codex`, model `gpt-6.1-sol`, options `{"reasoningEffort":"xhigh"}`. Is dat model "at capacity", probeer dan `gpt-6-sol` met dezelfde options.
+- target: providerInstanceId `codex`, model `gpt-6.2-sol`, options `{"reasoningEffort":"xhigh"}`. Is dat model "at capacity", probeer dan `gpt-6-sol` met dezelfde options.
 - isolation `worktree`, mode `async`, role `implementation`, title `Browsertests repareren`, clientRequestId `ops-browsertests-repareren-<datum van vandaag JJJJ-MM-DD>`.
 - task: de tekst tussen de lijnen hieronder, letterlijk.
 
@@ -203,14 +229,14 @@ Repareer alles wat rood is. Kleinste fix-PR vanaf main, met het label browsertes
 Een haperende test telt ook als rood. gh run rerun --failed is alleen diagnose. Wordt de test bij opnieuw
 draaien groen, dan is hij nog niet gerepareerd: maak de test of de code stabiel, met een fix-PR.
 Geen test overslaan, geen check verzwakken, geen retries erbij om het rood te verbergen.
-Review door een tweede Sol: je mag daarvoor delegate_task gebruiken, met codex/gpt-6.1-sol en reasoningEffort xhigh.
-De reviewbrief bevat de letterlijke body van ~/.claude/agents/reviewer.md en BLOKKEERT/VERVOLG; elke ronde is een
-nieuwe taak. Alleen BLOKKEERT vraagt een nieuwe fixronde. Delegeer verder niets.
-Merge na reviewakkoord en groene PR-CI met --merge --admin. Schrijf bevindingen als VERVOLG in knownbugs.md.
+Zet VERVOLG-punten in knownbugs.md op de fixbranch vóór je de fix-PR als klaar markeert; wat de reviewer al in een
+vervolg-issue zet, niet nog eens. Markeer de fix-PR dan als klaar. De automatische reviewer leest hem na; fix wat hij
+onder "To fix in this pull request" zet, in dezelfde PR. De fix-PR krijgt ook het label zelf-mergen; merge hem
+zelf vóór 14:00, met groene PR-CI en groene review op dezelfde head, met --merge --match-head-commit. Delegeer niets.
 Start na de laatste merge de browserrun op main opnieuw en bewijs dat hij groen is. Dat is het einde van de job.
 Geen tag, geen release, geen andere releasestappen. Kom niet aan de gate in release.yml.
 Draai zo min mogelijk lokaal. De browsersuite draait in CI, niet op aia. Volg de Node-grenzen uit de skill.
-Wees klaar vóór zaterdag 07:00. Lukt dat niet, ga dan door tot uiterlijk zaterdag 14:00 Europe/Amsterdam.
+Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan door tot uiterlijk 14:00 Europe/Amsterdam.
 Stop dan. Zet bovenaan je eindrapport wat er nog rood is, voor Ethan. Open fix-PR's en het issue blijven staan.
 Draai zware runs in de voorgrond of wacht met een echte until-lus; beëindig je beurt niet terwijl je wacht.
 ----------

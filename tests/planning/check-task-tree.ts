@@ -19,14 +19,8 @@ import {
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 
 // Kale takenlijst — geen store nodig, dat is nou juist de winst. `as Task` omdat alleen de drie
 // boomvelden ertoe doen; de rest raakt geen van deze functies aan.
@@ -207,7 +201,9 @@ const tree = (): Task[] => [
   S().selectTasks([x, y], false);
   useAppStore.setState({ activeTaskId: x });
   S().deleteTasksBulk([x, y]);
-  eq('39 store: deleteTasksBulk laat geen actieve taak achter die niet meer bestaat', S().activeTaskId, null);
+  // Issue #899: de overgebleven buur Z neemt de selectie over; nooit een verdwenen taak als actief.
+  eq('39 store: deleteTasksBulk laat geen actieve taak achter die niet meer bestaat',
+    S().tasks.find(t => t.id === S().activeTaskId)?.name ?? null, 'Z');
 }
 
 // ── Bron-assert: de aangesloten plekken blijven aangesloten. ───────────────
@@ -226,7 +222,7 @@ const tree = (): Task[] => [
     taskSlice: join(root, 'src/state/slices/taskSlice.ts'),
     wbsTemplates: join(root, 'src/utils/wbsTemplates.ts'),
   };
-  checks++;
+  addCheck();
   if (!existsSync(paden.taskSlice) || !existsSync(paden.wbsTemplates)) {
     diffs.push('33 bron-assert overgeslagen: bronbestanden niet gevonden vanaf de bundelplek');
   } else {
@@ -257,11 +253,4 @@ const tree = (): Task[] => [
 }
 
 // ── Uitslag ──────────────────────────────────────────────────────────────────
-if (diffs.length === 0) {
-  console.log(`OK  task-tree: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  task-tree: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('task-tree');

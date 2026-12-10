@@ -47,6 +47,8 @@
     "recentColumns": "Son kullanılanlar",
     "noColumns": "+ ile bir sütun ekleyin.",
     "toggleSummary": "Özet görevi genişlet veya daralt",
+    "toggleMilestones": "Kilometre taşlarını genişletin veya daraltın",
+    "milestonesRun": "Kilometre taşları ({{n}})",
     "calculatedReadOnly": "Bu hesaplanan sütun düzenlenemez."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Kısıtlama girmeden önce bir kısıtlama türü belirleyin.",
       "constraintHardUnavailable": "Sert bir kısıt, tarihli bir kısıtlama türü gerektirir.",
       "hammockUnavailable": "Bu görev hamak görevi olamaz.",
+      "manualSchedulingSummary": "Bir özet görev, alt görevlerini izler ve elle planlanamaz. Altındaki görevleri elle planlanan olarak ayarlayın.",
+      "manualSchedulingHammock": "Bir hamak, ilişkilerini izler ve elle planlanamaz.",
       "activityCode": "Bu etkinlik kodundan bir değer seçin.",
       "activityCodeAmbiguous": "Bu etkinlik kodu değeri birden çok kez geçiyor. Listeden seçin.",
       "activityCodeTypeNotFound": "Bu etkinlik kodu artık mevcut değil.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Günlük birimleri 0'dan büyük bir sayı olarak girin.",
       "assignmentWork": "Kalan işi saat olarak 0'dan büyük bir sayı girin (ad: saat; …).",
       "assignmentCurve": "Bilinen bir yük eğrisi seçin.",
+      "assignmentCostResource": "Bir maliyet kaynağının yalnızca bir tutarı olabilir: birim, eğri veya iş olamaz.",
+      "assignmentMilestoneWork": "Bir kilometre taşına yalnızca bir maliyet kaynağı atanabilir.",
+      "assignmentKindMismatch": "Bu atama bu kaynağa uymuyor: kaynak burada başka bir türde (maliyet veya iş).",
       "assignmentTaskNotFound": "Bu atamanın görevi artık mevcut değil.",
       "assignmentTaskUnavailable": "Bu görevde atamalar düzenlenemez.",
       "tsvQuote": "Yapıştırılan metinde kapatılmamış tırnak işaretleri var.",
@@ -264,6 +271,12 @@
       "pin": "Sabitle",
       "unpin": "Sabitlemeyi kaldır",
       "autoFit": "Otomatik sığdır",
+      "sortColumn": "{{column}} sütununa göre sıralayın (Shift+tıklama bir düzey ekler)",
+      "sortAscending": "Artan sıralayın",
+      "sortDescending": "Azalan sıralayın",
+      "clearSort": "Bu sütundaki sıralamayı temizleyin",
+      "sortRankAscending": "Sıralama düzeyi {{level}}, artan",
+      "sortRankDescending": "Sıralama düzeyi {{level}}, azalan",
       "search": "Ara",
       "searchResults": "Arama sonuçları",
       "noResults": "Sonuç yok"
@@ -323,7 +336,11 @@
     "rename": "Düzenle",
     "remove": "Sil",
     "addToMine": "İş kategorilerime ekleyin",
-    "confirmRemove": "Bu iş kategorisi açık projede kullanılıyor. “İş kategorilerim” listesinden kaldırmak istiyor musunuz? Proje kopyası korunur."
+    "confirmRemove": "Bu iş kategorisi açık projede kullanılıyor. “İş kategorilerim” listesinden kaldırmak istiyor musunuz? Proje kopyası korunur.",
+    "renameInProjectTitle": "Bu projede de adını değiştirmek ister misiniz?",
+    "renameInProjectMessage": "İş kategorisi “{{oldName}}” bu projede de kullanılıyor. Onu burada da “{{newName}}” olarak adlandırmak ister misiniz?",
+    "renameInProjectYes": "Bu projede de",
+    "renameInProjectNo": "Yalnızca listemde"
   },
   "duration": {
     "label": "Süre",
@@ -376,7 +393,15 @@
       "resourceShorter": "Ek bir kaynak görevi kısaltır.",
       "resourceAddsWorkSameDuration": "Ek bir kaynak iş ekler; süre aynı kalır."
     },
-    "info": "Görev türü hakkında açıklama"
+    "info": "Görev türü hakkında açıklama",
+    "hint": {
+      "intro": "Görev türü, süre, birim (gün başına kişi) ya da iş (saat) değiştirdiğinizde uygulamanın neyi ayarlayacağını belirler.",
+      "FIXED_DURATION_RATE": "Süre ve birim sabit kalır, iş buna göre hesaplanır. Örnek: 2 kişi, 8 saatlik 5 gün = 80 saat.",
+      "FIXED_DURATION_WORK": "Süre ve iş sabit kalır, birim buna göre hesaplanır. Örnek: 80 saat iş, 5 gün, günde 8 saat = gün başına 2 kişi.",
+      "FIXED_WORK": "İş sabit kalır, süre buna göre hesaplanır. Örnek: 80 saat, 2 kişiyle 5 gün; 4 kişiyle 2,5 gün.",
+      "FIXED_RATE": "Birim sabit kalır, iş süreyi belirler. Örnek: 1 vinç, 40 saat iş = 5 gün; 80 saat iş = 10 gün.",
+      "projectDefault": "Projenin varsayılan olarak kullandığı görev türünü izler."
+    }
   },
   "properties": {
     "task": "Görev",
@@ -396,6 +421,7 @@
     "scheduleStartHint": "Planlanan çapa tarihi — hesaplanan başlangıç, planlama mantığından kaynaklanır.",
     "duration": "Süre (gün)",
     "constraint": "Kısıtlama",
+    "summaryConstraintWarning": "Bir özet görevdeki kısıtlamalar ve son tarihler hesaplamaya dahil edilmez. Faz tarihlerini ve planlamayı elle kontrol edin.",
     "constraintDate": "Kısıtlama tarihi",
     "hardPin": "Zorunlu (sabitleme mantığı)",
     "hardPinTip": "Yalnızca MSO/MFO için — tarihi sıkı biçimde sabitler ve ilişki mantığını geçersiz kılar (P6 Mandatory).",
@@ -411,6 +437,8 @@
       "secondary-same-side": "Birincil ve ikincil kısıtlama aynı tarafı sınırlayamaz."
     },
     "hammock": "Hamak (türetilmiş süre)",
+    "manuallyScheduled": "Elle planlanan",
+    "manuallyScheduledHint": "Başlangıç ve bitiş olduğu gibi kalır: ilişkiler, kısıtlamalar ve takvim bu görevi taşımaz. Ardıl görevler yine de bu tarihleri izler.",
     "hammockDerivedHint": "Türetilmiş süre — başlangıç ve bitiş driver'ı arasındaki aralık (salt okunur).",
     "startDriver": "Başlangıç driver'ı",
     "finishDriver": "Bitiş driver'ı",
@@ -448,13 +476,30 @@
     "interferingFloat": "Müdahale bolluğu:",
     "criticalPath": "Kritik yol:",
     "dependencies": "İlişkiler",
+    "predecessors_one": "{{count}} öncül",
+    "predecessors_other": "{{count}} öncül",
+    "successors_one": "{{count}} ardıl",
+    "successors_other": "{{count}} ardıl",
     "addRelation": "İlişki ekle",
     "addRelationSearch": "Görev ara…",
     "addRelationConfirm": "İlişkiyi oluştur",
+    "addRelationConfirmPredecessors_one": "{{count}} öncül ekleyin",
+    "addRelationConfirmPredecessors_other": "{{count}} öncül ekleyin",
+    "addRelationConfirmSuccessors_one": "{{count}} ardıl ekleyin",
+    "addRelationConfirmSuccessors_other": "{{count}} ardıl ekleyin",
     "addRelationCancel": "İptal",
     "addRelationDirection": "Yön",
     "addRelationPick": "Bir görev seçin",
+    "addRelationPickedPredecessors_one": "{{count}} öncül",
+    "addRelationPickedPredecessors_other": "{{count}} öncül",
+    "addRelationPickedSuccessors_one": "{{count}} ardıl",
+    "addRelationPickedSuccessors_other": "{{count}} ardıl",
+    "addRelationUnpick": "{{task}} eklemeyin",
     "jumpToTask": "{{wbs}} görevine git",
+    "stepPredecessor": "Öncül {{task}} görevine",
+    "stepSuccessor": "Ardıl {{task}} görevine",
+    "stepPredecessorNone": "Öncül yok",
+    "stepSuccessorNone": "Ardıl yok",
     "relationPopoverTitle": "İlişki türü",
     "driving": "Belirleyici ilişki (driving)",
     "drivingUnknown": "Hesaplama yapılmadan belirleyici ilişkiler bilinmiyor.",
@@ -468,10 +513,13 @@
       "unitsPerDay": "Birim/gün",
       "units": "Birim",
       "curve": "Eğri",
+      "amount": "Tutar",
+      "amountHint": "Bu atama için sabit tutar. Boş bırakılırsa tutar yok demektir.",
       "empty": "Henüz atama yok.",
       "noResources": "Önce kaynak oluşturun (Kaynaklar sekmesi).",
       "allAssigned": "Tüm kaynaklar zaten atanmış.",
       "disabledMilestone": "Kilometre taşlarında atama yapılamaz.",
+      "milestoneCostOnly": "Bir kilometre taşına yalnızca bir maliyet kaynağı atayabilirsiniz.",
       "disabledSummary": "Özet görevlerde atama yapılamaz.",
       "moveTo": "Taşı…",
       "contour": "Saat dağılımı…",
@@ -514,6 +562,13 @@
       "leveling": "dengeleme",
       "unitDays": "iş günü",
       "unitHours": "saat"
+    },
+    "elementLinks": {
+      "linked_one": "{{count}} yapı elemanına bağlı",
+      "linked_other": "{{count}} yapı elemanına bağlı",
+      "notFound_one": "Bunların {{count}} tanesi bu dosyada bulunamadı",
+      "notFound_other": "Bunların {{count}} tanesi bu dosyada bulunamadı",
+      "unchecked": "Yapı elemanı bağlantıları kontrol edilmedi."
     }
   },
   "relations": {
@@ -555,6 +610,8 @@
     "valueCode": "Kod",
     "valueDescription": "Açıklama",
     "valueColor": "Renk",
+    "moveValueUp": "Değeri yukarı taşı",
+    "moveValueDown": "Değeri aşağı taşı",
     "newValuePrefix": "D",
     "newTypePlaceholder": "Yeni kod türü (örn. Lokasyon)",
     "addField": "Alan ekle",
@@ -717,5 +774,16 @@
     "successor": "Oradaki ardıl",
     "predecessor": "Oradaki öncül",
     "anchor": "{{date}} tarihini kullanır"
+  },
+  "dateMarkers": {
+    "actualStart": "Gerçek başlangıç, ilerleme olarak girildi",
+    "actualFinish": "Gerçek bitiş, ilerleme olarak girildi",
+    "constraint": "Bu tarihte kısıtlama: {{type}}, {{date}}",
+    "legend": "A = gerçek tarih · * = kısıtlama"
+  },
+  "barDates": {
+    "range": "{{start}} – {{finish}}",
+    "from": "{{start}} tarihinden itibaren",
+    "until": "{{finish}} tarihine kadar"
   }
 }

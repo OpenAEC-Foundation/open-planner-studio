@@ -1,13 +1,10 @@
 import { useEffect } from 'react';
-import { useAppStore } from '@/state/appStore';
+import { useAppStore, type AppState } from '@/state/appStore';
 import { isAutoCalcHeld } from '@/state/editHold';
 import { isTauri } from '@/utils/platform';
-import { SHORTCUTS, canRunShortcut, isDocumentLeaveBlocked, isGlobalShortcutFrozen, matchesCombo } from './shortcutRegistry';
+import { SAVE_COMBO, SHORTCUTS, canRunShortcut, isGlobalShortcutFrozen, matchesCombo } from './shortcutRegistry';
 import { isTypingTarget } from './isTypingTarget';
-// Zelfde bron als `shortcutRegistry` (dat al `i18n.t` gebruikt voor default-taaknamen): deze
-// voorpoort spiegelt de `file.open`-entry daar, dus spiegelt hij ook hóé het label wordt opgehaald.
-import i18n from '@/i18n/config';
-import { buildImportLabels } from '@/i18n/importLabels';
+import { leaveDatePicker } from '@/utils/datePickerFocus';
 
 const isProduction = import.meta.env.PROD;
 
@@ -15,7 +12,7 @@ const isProduction = import.meta.env.PROD;
 const BLOCKED_SHORTCUTS: Array<{ key: string; ctrl?: boolean; shift?: boolean }> = [
   { key: 'r', ctrl: true },              // Ctrl+R  reload
   { key: 'r', ctrl: true, shift: true },  // Ctrl+Shift+R  hard reload
-  { key: 'F5' },                          // handled by app (runCPM), but also block browser reload
+  { key: 'F5' },
   { key: 'F12' },                         // DevTools
   { key: 'i', ctrl: true, shift: true },  // Ctrl+Shift+I  DevTools
   { key: 'j', ctrl: true, shift: true },  // Ctrl+Shift+J  Console
@@ -36,6 +33,30 @@ function isBrowserShortcut(e: KeyboardEvent): boolean {
     && (s.ctrl ? ctrl : !ctrl)
     && (s.shift ? e.shiftKey : !e.shiftKey)
   );
+}
+
+export function handleFrozenShortcut(e: KeyboardEvent, state: AppState): boolean {
+  if (!isGlobalShortcutFrozen(state.ui)) return false;
+  if (isBrowserShortcut(e)) e.preventDefault();
+  if (matchesCombo(e, SAVE_COMBO) && !isGlobalShortcutFrozen(state.ui, state.activeDocumentId)) {
+    void state.saveFile();
+  }
+  return true;
+}
+
+const BROWSER_SHORTCUT_ACTIONS: ReadonlySet<string> = new Set([
+  'file.recalculate', 'file.save', 'file.saveAs', 'file.open', 'file.newProject',
+]);
+const COMMITS_PENDING_TEXT: ReadonlySet<string> = new Set(['file.recalculate', 'file.save', 'file.saveAs']);
+
+export function handleProductionBrowserShortcut(e: KeyboardEvent): boolean {
+  if (!isBrowserShortcut(e)) return false;
+  e.preventDefault();
+  const entry = SHORTCUTS.find(item => BROWSER_SHORTCUT_ACTIONS.has(item.id) && matchesCombo(e, item.combo));
+  if (!entry || (entry.when && !entry.when())) return true;
+  if (COMMITS_PENDING_TEXT.has(entry.id)) commitPendingTextEdit(e.target, { recalculate: entry.id !== 'file.recalculate' });
+  entry.run(useAppStore.getState());
+  return true;
 }
 
 /** Een component die dezelfde keydown al heeft afgehandeld, bezit het event volledig. */
@@ -76,7 +97,8 @@ export function shouldYieldClipboardShortcutToTaskGrid(event: {
  * Typt de gebruiker daarna verder, dan houdt `onInput` de berekening weer vast.
  */
 export function commitPendingTextEdit(target: EventTarget | null, opts: { recalculate: boolean }): void {
-  const el = target as HTMLElement | null;
+  // Vanuit een open datumkiezer: eerst terug naar zijn veld, dan rondt de blur dat veld af.
+  const el = leaveDatePicker(target) as HTMLElement | null;
   if (!el || !(el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   el.blur();
   // Alleen vóór opslaan; F5 rekent zelf al (anders twee solves en bij een kring een melding ×2).
@@ -89,15 +111,6 @@ export function commitPendingTextEdit(target: EventTarget | null, opts: { recalc
 }
 
 export function useKeyboardShortcuts() {
-  // Alleen nog nodig voor de losstaande productie-only browser-sneltoets-voorpoort hieronder
-  // (bewust ongemoeid gelaten, zie shortcutRegistry.ts). Alle overige sneltoetsen lopen via
-  // `SHORTCUTS` + een verse `useAppStore.getState()` op het moment van afvuren.
-  const runCPM = useAppStore(s => s.runCPM);
-  const saveFile = useAppStore(s => s.saveFile);
-  const saveFileAs = useAppStore(s => s.saveFileAs);
-  const openFile = useAppStore(s => s.openFile);
-  const setUI = useAppStore(s => s.setUI);
-
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!shouldHandleGlobalShortcutEvent(e)) return;
@@ -105,36 +118,8 @@ export function useKeyboardShortcuts() {
       // uit (ook F5/Ctrl+S van de voorpoort hieronder niet). Browsertoetsen (F5 = herladen, Ctrl+S =
       // pagina opslaan) blijven geblokkeerd, ook in dev: anders herlaadt F5 de pagina en is de vraag
       // met de wachtende handeling weg.
-      if (isGlobalShortcutFrozen()) {
-        if (isBrowserShortcut(e)) e.preventDefault();
-        return;
-      }
-      // Block browser shortcuts in production but still run app actions
-      if (isProduction && isBrowserShortcut(e)) {
-        e.preventDefault();
-        const ctrlB = e.ctrlKey || e.metaKey;
-        // Herberekenen en opslaan lezen de store: commit eerst een getypte waarde in het actieve
-        // veld (zelfde blur als het register hieronder), anders slaat Ctrl+S de oude waarde op.
-        if (e.key === 'F5' || (ctrlB && e.key.toLowerCase() === 's')) {
-          commitPendingTextEdit(e.target, { recalculate: e.key !== 'F5' });
-        }
-        if (e.key === 'F5') runCPM();
-        else if (ctrlB && e.shiftKey && e.key.toLowerCase() === 's') void saveFileAs();
-        else if (ctrlB && e.key.toLowerCase() === 's') void saveFile();
-        // Zelfde "geen dialoog open"-guard als de Ctrl+N-tak hieronder — `openFile`
-        // opent doorgaans in een NIEUW document (een documentwissel), die onmogelijk moet zijn
-        // zolang een blokkerende dialoog (bv. de voortgangsimportdialoog) openstaat. Deze voorpoort
-        // draait vóór het sneltoets-register, dus de `when` op de `file.open`-entry in
-        // shortcutRegistry.ts dekt dit pad in een productiebuild niet — die tweede helft is hier nodig.
-        // `isDocumentLeaveBlocked` = geen dialoog open (`isAnyDialogOpen`) én geen niet-toegepaste
-        // Projectinfo-draft in Backstage — Ctrl+O/Ctrl+N wisselen van document en zouden die stil verwerpen.
-        else if (ctrlB && e.key.toLowerCase() === 'o' && !isDocumentLeaveBlocked()) void openFile(buildImportLabels((key) => i18n.t(key, { ns: 'common' })));
-        // Dezelfde "geen dialoog open"-guard als de `file.newProject`-entry in shortcutRegistry.ts —
-        // zonder guard opent Ctrl+N de projectwizard óver een al openstaande dialoog heen (twee
-        // overlays, wizard onbereikbaar).
-        else if (ctrlB && e.key.toLowerCase() === 'n' && !isDocumentLeaveBlocked()) setUI({ showNewProjectDialog: true });
-        return;
-      }
+      if (handleFrozenShortcut(e, useAppStore.getState())) return;
+      if (isProduction && handleProductionBrowserShortcut(e)) return;
 
       const target = e.target as HTMLElement;
       const typing = isTypingTarget(target, e);
@@ -171,5 +156,5 @@ export function useKeyboardShortcuts() {
       window.removeEventListener('keydown', handler);
       window.removeEventListener('contextmenu', contextHandler);
     };
-  }, [runCPM, saveFile, saveFileAs, openFile, setUI]);
+  }, []);
 }

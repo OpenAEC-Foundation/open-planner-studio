@@ -18,23 +18,13 @@
   "showTaskNames": "Task names on bars",
   "showCompletion": "Show completion",
   "truncateTaskNames": "Truncate task names",
-  "taskNameColumnWidthLabel": "Name column:",
   "taskNameColumnWidthHint": "The name column adapts to the longest task name",
   "showBaselineOverlay": "Show baseline overlay",
   "autoFit": "Auto-fit to paper",
   "zoom": "Zoom:",
-  "previewQuality": {
-    "label": "Preview quality",
-    "standard": "Standard",
-    "high": "High",
-    "maximum": "Maximum"
-  },
   "repeatHeader": "Repeat header on each page",
   "repeatFooter": "Repeat footer on each page",
-  "reportFontScaleLabel": "Font size:",
   "reportFontFamilyLabel": "Font:",
-  "timelineColumnsLabel": "Timeline over:",
-  "timelineColumnsHint": "Only with auto-fit",
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_other": "{{count}} pages",
   "company": "Company:",
@@ -62,8 +52,6 @@
   "projectEnd": "End:",
   "projectDuration": "Duration:",
   "today": "Today",
-  "previewPageLimit_one": "… and {{count}} more page — export for the full document",
-  "previewPageLimit_other": "… and {{count}} more pages — export for the full document",
   "legend": {
     "criticalPath": "Critical path",
     "normal": "Normal",
@@ -143,13 +131,11 @@
     "mandatoryCount": "Mandatory",
     "lateCount": "Late"
   },
-  "barColorModeLabel": "Bar colors:",
   "barColorMode_critical": "Critical path",
   "barColorMode_auto": "Per task — automatic",
   "barColorMode_category": "By category",
   "barColorFieldLabel": "Category field",
   "barColorMissingField": "This field does not exist in this project. Work category is used temporarily.",
-  "statusLineLabel": "Status line:",
   "statusLine_none": "None",
   "statusLine_statusDate": "Status date line",
   "statusLine_progress": "Progress line",
@@ -163,7 +149,7 @@
     "groupByType": "Group by resource type",
     "showAssignmentColumns": "Show units/day and curve",
     "columnsDropped": "The Units/d and Curve columns were left out: the table left too little room for the time axis. A larger paper size or landscape, a smaller font size or a narrower table gives more room.",
-    "emptyPeriod": "No tasks in the reporting period — choose another period or Project duration.",
+    "emptyPeriod": "No tasks in the custom period — choose other dates or turn off Custom period.",
     "outsidePeriod": "Outside the period:",
     "empty": "No resource assignments — assign resources to tasks first.",
     "resources": "Resources:",
@@ -210,7 +196,16 @@
       "includeCompleted": "Include completed tasks",
       "wbsLevel": "Level:",
       "wbsLevelAll": "Full WBS",
-      "includeActivities": "Show activities"
+      "includeActivities": "Show activities",
+      "taskSource": "Tasks:",
+      "taskSourceAll": "All tasks",
+      "taskSourceView": "As the view",
+      "taskSourceViewText": "With the filter of your current Gantt chart.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (not read yet)",
+      "weighting": "Weighting:",
+      "weighting_workDays": "Work days",
+      "weighting_cost": "Cost"
     },
     "periodPresets": {
       "nextWeek": "Next week",
@@ -409,9 +404,13 @@
     },
     "progressCurve": {
       "title": "Progress curve",
+      "costSubtitle": "Weighted by cost",
       "kpiComplete": "Complete",
       "kpiPlanned_baseline": "planned {{value}}",
       "kpiPlanned_current": "planned {{value}} (current schedule)",
+      "kpiEarnedCost": "Earned cost (estimate)",
+      "kpiCostDetail": "planned {{planned}}",
+      "totalCost": "Total cost",
       "kpiLate": "Late",
       "kpiLateCritical": "critical: {{value}}",
       "kpiNegativeFloat": "Negative float",
@@ -425,22 +424,48 @@
       "noMilestone": "no open milestone",
       "chartLabel": "S-curve of cumulative progress",
       "seriesPlanned": "Planned (baseline)",
+      "seriesPlannedEstimate": "Planned (baseline, estimate)",
       "seriesActual": "Actual",
+      "seriesActualEstimate": "Actual (estimate)",
       "seriesEarly": "Early dates",
       "band": "Target band: early to late dates",
+      "bandCredits": "Target band: cost on early and on late dates",
       "actualFootnote": "The actual curve is an estimate: per task, linear from the actual start to the current completion.",
+      "costActualFootnote": "Actual is an estimate from the entered % complete: per task, the share of the cost at that completion, spread over time as the work is booked, from the actual start to the status date or the actual finish.",
+      "costFootnote": "100% = the current total cost ({{total}}).",
+      "costBaselineSavedFootnote": "Planned follows the cost distribution saved with the baseline; later changes to the schedule do not change that line.",
+      "costBaselineEstimateFootnote": "Planned is an estimate: this baseline has no saved cost distribution (an older or imported baseline). Per task, the current cost is spread evenly over the working time between the saved start and finish. Save the baseline again for an exact line.",
+      "creditBandFootnote": "This project has credits. The target band then shows two cost scenarios: all tasks on their early dates, and all tasks on their late dates. A schedule without delay can fall outside it, for example when a credit falls early and the work falls late. Actual below the band then does not necessarily mean delay.",
       "emptyChart": "No tasks with a duration: there is no curve to draw.",
+      "noCostChart": "This project has no costs: there is no cost curve to draw.",
+      "costNotPositiveChart": "The costs add up to zero or less: there is no cost curve to draw.",
+      "costNearZeroChart": "The costs add up to almost zero: too close to zero to draw a cost curve.",
       "noBaselineNote": "No active baseline: there is no planned curve. Planned comes from the current schedule.",
       "noProgressNote": "No progress entered yet: the actual curve is at 0%.",
+      "noCostNote": "This project has no costs. Give resources a cost per hour or assign a cost resource with an amount, or choose Weighting: Work days.",
+      "costNotPositiveNote": "This project's costs add up to {{total}}: negative rates (credits) cancel out the positive costs entirely or exceed them. There is then no usable 100%, so there is no cost curve. Choose Weighting: Work days, or check the negative rates.",
+      "costNearZeroNote": "This project's costs add up to {{total}}: negative rates (credits) almost entirely cancel out the positive costs. That total is too close to zero to draw a cost curve. Choose Weighting: Work days, or check the negative rates.",
+      "noCostKpi": "no costs",
+      "costNotPositiveKpi": "cost zero or negative",
+      "costNearZeroKpi": "cost too close to zero",
       "riskHeading": "Tasks at risk: late or negative float",
       "riskEmpty": "No late tasks and no negative float."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} of {{total}} activities, filtered as the view.",
+      "noteLayout": "{{shown}} of {{total}} activities, filtered with the layout ‘{{name}}’.",
+      "held_loading": "The layout for this report is still being read. The report and the PDF follow once its filter is known.",
+      "held_unreadable": "The layouts could not be read, so the filter for this report is unknown. Choose All tasks or another source under Tasks:, or reopen the report later."
     }
   },
   "reportFontFamily": {
     "inter": "Inter (default)",
     "liberationSans": "Liberation Sans (like Arial)",
     "carlito": "Carlito (like Calibri)",
-    "liberationSerif": "Liberation Serif (like Times New Roman)"
+    "liberationSerif": "Liberation Serif (like Times New Roman)",
+    "liberationMono": "Liberation Mono (monospace)",
+    "custom": "{{name}} (own font)",
+    "other": "Other font…"
   },
   "studio": {
     "sidebar": "Report settings",
@@ -476,13 +501,12 @@
     "pages_one": "{{count}} page",
     "pages_other": "{{count}} pages",
     "mm": "{{value}} mm",
-    "reportingPeriod": "Reporting period",
     "tasks": {
       "title": "Which tasks",
       "all": "All tasks",
       "allText": "The full task tree, without a filter.",
       "view": "As in the view",
-      "viewText": "With the filter, grouping, sorting and collapsed groups of your current Gantt chart.",
+      "viewText": "With the filter, grouping, sorting, collapsed groups, columns and bar colours of your current Gantt chart.",
       "summaryAll_one": "All tasks ({{count}} row)",
       "summaryAll_other": "All tasks ({{count}} rows)",
       "summaryView_one": "As in the view ({{count}} row)",
@@ -490,19 +514,18 @@
       "layouts": "Layouts",
       "summaryLayout_one": "{{layout}} ({{count}} row)",
       "summaryLayout_other": "{{layout}} ({{count}} rows)",
-      "layoutHint": "The rows follow the layout live: the filter, the grouping and the sorting. You take over the layout's columns and bar options only with a button. Your Gantt chart does not change.",
+      "layoutHint": "A layout only sets the rows\nThe layout's filter, grouping and sorting apply at once.\nYou take over different columns or bar options of the layout with a button.\nYour Gantt chart does not change.",
+      "layoutHintLabel": "What does a layout change?",
       "layoutMissingField_one": "This layout's filter uses a field that is not in this project. No task has a value there, so the report can show too few or too many tasks. Change the filter in Manage layouts.",
       "layoutMissingField_other": "This layout's filter uses {{count}} fields that are not in this project. No task has a value there, so the report can show too few or too many tasks. Change the filter in Manage layouts.",
       "layoutOwnColumns": "This layout has different columns from the report.",
-      "layoutOwnBars": "This layout has different bar options from the report: relation lines, baseline, float or status line.",
+      "layoutOwnBars": "This layout has different bar options from the report: relation lines, baseline, float, status line or bar colours.",
       "layoutOwnBoth": "This layout has different columns and bar options from the report.",
       "takeColumns": "Apply columns",
       "takeBars": "Apply bar options",
       "appliedColumns": "{{layout}}: columns applied.",
       "appliedBars": "{{layout}}: bar options applied.",
       "appliedBoth": "{{layout}}: columns and bar options applied.",
-      "barColorsDiffer": "This layout colours the bars differently. The bar colours apply to the report and to your Gantt chart.",
-      "barColorsApply": "Apply bar colours",
       "resourceGroup": "Per resource",
       "typeLevelFromLayout": "The layout already groups by resource type."
     },
@@ -540,11 +563,14 @@
       "moveDown": "Move down",
       "remove": "Remove",
       "required": "required",
-      "requiredHint": "The task name is always in the report"
+      "requiredHint": "The task name is always in the report",
+      "followsView": "These columns follow the table next to the Gantt\nYou chose ‘As in the view’ under Tasks and grouping. Change the columns in that table, or choose ‘All tasks’ or a layout for your own columns."
     },
     "bars": {
       "onBars": "On the bars",
       "names": "Task names next to the bars",
+      "dates": "Dates next to the bars",
+      "datesSub": "One label per bar: name | start to finish, inside the bar if it fits, otherwise after it",
       "completion": "Progress in the bar",
       "completionSub": "The finished part, dark in the bar",
       "criticalSub": "Critical relation lines in red, and the critical path in the legend. You choose the colour of the bars under Bar colours.",
@@ -554,13 +580,15 @@
       "statusDateOther": "Or pick a date",
       "timeline": "Timeline",
       "colors": "Bar colours",
-      "colorHint": "This choice also applies to your Gantt chart.",
+      "colorHint": "This choice applies only to the report. Your Gantt chart does not change.",
+      "colorsFollowView": "These colours follow your Gantt chart, because you chose ‘As in the view’ under Tasks and grouping. Choose ‘All tasks’ or a layout for your own bar colours.",
       "short": {
         "critical": "Critical path",
         "relations": "Relations",
         "float": "Float",
         "completion": "Progress",
         "names": "Names",
+        "dates": "Dates",
         "baseline": "Baseline",
         "statusLine": "Status line"
       },
@@ -653,6 +681,54 @@
       "chart": "Bars and timeline",
       "footer": "Legend and footer",
       "page": "Page"
+    },
+    "period": {
+      "hint": "Only tasks in this period are in the report. The timeline covers exactly the period; a bar that runs beyond it is cut off at the edge.",
+      "outside_one": "{{count}} task falls outside the period and is not in the report.",
+      "outside_other": "{{count}} tasks fall outside the period and are not in the report.",
+      "own": "Custom period"
+    }
+  },
+  "customFont": {
+    "title": "Other font",
+    "intro": "Choose a font from this computer or a font file (.ttf or .ttc). The app keeps a copy on this device and puts the font in the PDF, so it prints the same everywhere.",
+    "showList": "Show this computer’s fonts",
+    "loadingList": "Looking for this computer’s fonts…",
+    "noList": "This browser cannot show the computer’s fonts; only Chrome and Edge can. Choose a font file.",
+    "listDenied": "This computer’s fonts cannot be read; the browser gave no permission. Choose a font file.",
+    "search": "Search",
+    "listLabel": "This computer’s fonts",
+    "empty": "No fonts found.",
+    "loadingFont": "Loading font…",
+    "chooseFile": "Choose file…",
+    "cancel": "Cancel",
+    "theFile": "This file",
+    "refused": "{{name}} cannot be used: {{reason}}.",
+    "saveFailed": "The font could not be kept on this device.",
+    "refusal": {
+      "embeddingRestricted": "embedding in a PDF is not allowed",
+      "variable": "variable font; the PDF can only contain fixed weights",
+      "noOutlines": "no glyph outlines to put in the PDF",
+      "postscriptOutlines": "PostScript outlines (.otf); the PDF export cannot contain those yet",
+      "noRegular": "italic only, no regular style",
+      "unreadable": "not a readable font file"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "US (ANSI)",
+      "arch": "US architectural (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

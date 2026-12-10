@@ -1,19 +1,9 @@
-// F2: taakdatums worden op D1/D2/D7-momenten vergeleken (§4.2); de echte handeling blijft gelijk.
-// Voortgang INVULLEN via de UI (`engine/progressEntry.ts`), met echte events: klik op de balk,
-// het eigenschappenpaneel, het contextmenu, Ctrl+Z.
-//
-// Regel 1 (Z1, besluit eigenaar): voortgang invullen zonder statusdatum ⇒ de app zet de statusdatum
-// op VANDAAG (wat het statusdatumveld oplevert: datum zonder tijd) en meldt dat via het ene
-// meldkanaal. Statusdatum + voortgang zijn samen één undo-stap. Vóór de wijziging bleef de
-// statusdatum leeg en rekende de solver de lopende taak met speling −1.
-//
-// De brug zet alleen fixtures (taken, relaties, weergave) en leest state; de geteste handelingen
-// gaan via muis en toetsenbord. Headless tegenhanger: tests/planning/check-progress-entry.ts.
 import type { Locator, Page } from '@playwright/test';
+import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { computeEffectiveViewStart } from '@/utils/ganttViewport';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 import { barPoint, expect, state, test } from './fixtures/ops';
 
-/** Vandaag in de browser, zoals de gebruiker hem in het statusdatumveld typt (lokale kalenderdag). */
 function browserToday(page: Page): Promise<string> {
   return page.evaluate(() => {
     const d = new Date();
@@ -28,7 +18,6 @@ function shiftDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** A (5 wd) → B (3 wd) FS, projectstart `startOffset` kalenderdagen t.o.v. vandaag, geen statusdatum. */
 async function seedChain(page: Page, startOffset: number): Promise<{ A: string; B: string; start: string }> {
   const today = await browserToday(page);
   const start = shiftDays(today, startOffset);
@@ -63,13 +52,21 @@ function readProgress(page: Page, taskId: string) {
   }, taskId);
 }
 
-/** De datum zoals de melding hem toont (standaardnotatie dd-mm-jjjj). */
+async function readProgressDates(page: Page, taskId: string) {
+  const task = await page.evaluate(id => window.__OPS__!.store.getState().tasks.find(candidate => candidate.id === id)!, taskId);
+  return {
+    percent: Math.round(task.time.completion * 100),
+    start: shownStart(task),
+    finish: shownFinish(task),
+    duration: task.time.scheduleDuration,
+  };
+}
+
 function shown(iso: string): string {
   const [y, m, d] = iso.split('-');
   return `${d}-${m}-${y}`;
 }
 
-/** Bestaande voltooide taak; levert pas een balkpunt als de nieuwe datums én tijdas getekend zijn. */
 async function seedActualDates(
   page: Page,
   taskId: string,
@@ -94,10 +91,6 @@ async function seedActualDates(
     return { paints, tasks: current.tasks, view: current.view };
   }, { id: taskId, start: actualStart, finish: actualFinish, viewStart: viewStartDate, requestedZoom: zoom });
 
-  // Een niet-null barPoint kan nog bij de vorige paint horen (knownbug175). Alleen een hogere
-  // paintteller is ook niet genoeg: een al ingepland frame kan nog de oude invoer tekenen.
-  // Lees daarom de echte as en beide balkranden in dezelfde observatie. De oorsprong komt uit
-  // dezelfde pure afleiding als de app; de fixture gebruikt dagbalken met een inclusieve einddag.
   const origin = computeEffectiveViewStart(fixture.tasks, fixture.view.viewStartDate);
   let point: { x: number; y: number } | null = null;
   await expect.poll(async () => {
@@ -108,7 +101,6 @@ async function seedActualDates(
       const left = gantt.taskBarPoint(id, 'left');
       const right = gantt.taskBarPoint(id, 'right');
       const body = gantt.taskBarPoint(id);
-      // dateX observeert de kalenderdag; de native momenten liggen binnen die dag.
       const instantX = (iso: string) => {
         const x = gantt.dateX(iso.slice(0, 10));
         const minutes = iso.includes('T') ? Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)) : 0;
@@ -157,15 +149,16 @@ async function rejectReversedDates(page: Page, scope: Locator, taskId: string): 
     expect(await readProgress(page, taskId)).toEqual(before);
     expect((await state(page)).undoDepth).toBe(depth);
   }
-  // Een geldige correctie blijft mogelijk na de weigering.
   const start = scope.getByRole('group', { name: /^(Actual start|Werkelijke start)$/i }).getByRole('textbox').first();
   await start.fill('11');
   await scope.locator('[data-ops-progress-slider]').first().focus();
 }
 
 test('Regel 1, paneel: voortgang zonder statusdatum zet hem op vandaag, meldt dat, en is één Ctrl+Z', async ({ page, ops: _ops }) => {
+  await page.clock.setFixedTime(new Date('2026-11-18T12:00:00Z'));
   const today = await browserToday(page);
   const { B } = await seedChain(page, -28);
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ autoCalcCPM: true }));
   expect(await readProgress(page, B)).toEqual({ statusDate: null, completion: 0, actualStart: null });
 
   const point = await barPoint(page, B);
@@ -173,15 +166,34 @@ test('Regel 1, paneel: voortgang zonder statusdatum zet hem op vandaag, meldt da
   const slider = page.locator('[data-ops-progress-slider]').first();
   await expect(slider).toHaveValue('0');
   const before = await state(page);
-  await slider.focus();
-  await page.keyboard.press('ArrowRight');
+  const original = await readProgressDates(page, B);
+  expect(original).toEqual({
+    percent: 0, start: '2026-10-28T07:00', finish: '2026-10-30T16:00', duration: 3,
+  });
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const yCenter = box.y + box.height / 2;
+  await page.mouse.move(box.x + 2, yCenter);
+  await page.mouse.down();
+  const toast = page.locator('.ops-toast', { hasText: shown(today) });
+  for (const fraction of [0.25, 0.5, 0.75]) {
+    await page.mouse.move(box.x + box.width * fraction, yCenter, { steps: 4 });
+    if (fraction === 0.25) await expect(toast).toBeVisible();
+    const step = await readProgressDates(page, B);
+    expect(Math.abs(step.percent - fraction * 100)).toBeLessThan(5);
+    expect(step).toEqual({ ...original, percent: step.percent });
+    console.log('Schuif zonder statusdatum', step);
+  }
+  await page.mouse.move(box.x + box.width - 2, yCenter, { steps: 4 });
+  await expect(slider).toHaveValue('100');
+  const completed = await readProgressDates(page, B);
+  console.log('Schuif zonder statusdatum op 100%', { original, completed });
+  expect(completed).toEqual({ ...original, percent: 100 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(false);
+  expect(await readProgressDates(page, B)).toEqual(completed);
 
   await expect.poll(() => readProgress(page, B).then(p => p.statusDate)).toBe(today);
-  expect((await readProgress(page, B)).completion).toBe(0.01);
-  // De melding via het ene meldkanaal, met de datum van vandaag.
-  const toast = page.locator('.ops-toast', { hasText: shown(today) });
-  await expect(toast).toBeVisible();
-  // Het statusdatumveld in het lint toont hem ook (Planning-tab).
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ activeRibbonTab: 'planning' }));
   const [y, m, d] = today.split('-');
   const statusField = page.getByRole('group', { name: /^(Status date|Statusdatum)$/ }).first();
@@ -191,10 +203,65 @@ test('Regel 1, paneel: voortgang zonder statusdatum zet hem op vandaag, meldt da
   await expect(statusField.getByRole('textbox').nth(2)).toHaveValue(y);
   expect((await state(page)).undoDepth).toBe(before.undoDepth + 1);
 
-  // Focus uit het schuifveld (een invoerveld vangt Ctrl+Z zelf), dan één Ctrl+Z.
   await page.mouse.click(point.x, point.y);
   await page.keyboard.press('Control+z');
   await expect.poll(() => readProgress(page, B)).toEqual({ statusDate: null, completion: 0, actualStart: null });
+
+  const [unrelatedA, unrelatedB] = await page.evaluate(() => {
+    const store = window.__OPS__!.store.getState();
+    store.setUI({ autoCalcCPM: false });
+    const ids = [store.addTask({ name: 'Steiger' }), store.addTask({ name: 'Bouwplaats opruimen' })];
+    store.runCPM();
+    return ids;
+  });
+  const partialBox = (await slider.boundingBox())!;
+  await page.mouse.click(partialBox.x + partialBox.width / 2, partialBox.y + partialBox.height / 2);
+  const partial = await readProgressDates(page, B);
+  expect(Math.abs(partial.percent - 50)).toBeLessThan(5);
+  expect(partial).toEqual({ ...original, percent: partial.percent });
+  const first = await barPoint(page, unrelatedA);
+  const second = await barPoint(page, unrelatedB);
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.down('Control');
+  await page.mouse.click(second.x, second.y);
+  await page.keyboard.up('Control');
+  await page.getByRole('button', { name: /^(Relatie|Link)$/ }).click();
+  await page.getByRole('menuitem', { name: /^(Geselecteerde taken koppelen|Link selected tasks)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().sequences.length)).toBe(2);
+  await page.mouse.click(point.x, point.y);
+  await expect(slider).toHaveValue(String(partial.percent));
+  await slider.focus();
+  await page.keyboard.press('End');
+  expect(await readProgressDates(page, B)).toEqual(completed);
+  await page.locator(`[data-grid-row-key="${B}"] [data-grid-column-id="task.name"]`).first().click();
+  await page.keyboard.press('Control+z');
+  expect(await readProgressDates(page, B)).toEqual(partial);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await readProgressDates(page, B)).toEqual(original);
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ autoCalcCPM: true }));
+
+  await page.evaluate(date => {
+    const s = window.__OPS__!.store.getState();
+    s.setProject({ statusDate: date });
+    s.runCPM();
+  }, today);
+  const shifted = await readProgressDates(page, B);
+  expect(shifted.start > original.start).toBe(true);
+  await slider.scrollIntoViewIfNeeded();
+  const shiftedBox = (await slider.boundingBox())!;
+  const shiftedY = shiftedBox.y + shiftedBox.height / 2;
+  await page.mouse.move(shiftedBox.x + 2, shiftedY);
+  await page.mouse.down();
+  await page.mouse.move(shiftedBox.x + shiftedBox.width / 2, shiftedY, { steps: 4 });
+  await page.mouse.move(shiftedBox.x + shiftedBox.width - 2, shiftedY, { steps: 4 });
+  await page.mouse.up();
+  await expect(slider).toHaveValue('100');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(false);
+  const afterShift = await readProgressDates(page, B);
+  console.log('Schuif na statusdatumverschuiving', { shifted, afterShift });
+  expect(afterShift).toEqual(completed);
+
   await seedActualDates(page, B);
   await page.locator(`[data-grid-row-key="${B}"] [data-grid-column-id="task.name"]`).first().click();
   await rejectReversedDates(page, page.locator('body'), B);
@@ -213,9 +280,35 @@ test('Regel 1, contextmenu: 50 % zonder statusdatum zet hem op vandaag', async (
   await expect(page.locator('.ops-toast', { hasText: shown(today) })).toBeVisible();
 });
 
-// ── Regel 2 (Z1b): voortgang op een taak die pas na de statusdatum begint ⇒ eerst vragen ─────────
+test('#998 contextmenu: opvolger gebruikt de planning nadat het nivelleergat verdwijnt', async ({ page, ops: _ops }) => {
+  const statusDate = '2026-06-10';
+  const { A, B } = await page.evaluate((date) => {
+    const s = window.__OPS__!.store.getState();
+    s.setUI({ autoCalcCPM: false });
+    s.setProject({ startDate: '2026-06-08', statusDate: date });
+    const A = s.addTask({
+      name: 'Grondwerk', time: { scheduleDuration: 4 } as never,
+      splitGaps: [{ afterMinutes: 1440, gapMinutes: 960, source: 'leveling' }],
+    });
+    const B = s.addTask({ name: 'Fundering', time: { scheduleDuration: 2 } as never });
+    s.addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: -4 });
+    s.runCPM();
+    s.setViewStartDate('2026-06-08');
+    s.selectTasks([B, A], false);
+    return { A, B };
+  }, statusDate);
+  const gaps = () => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(task => task.id === id)!.splitGaps?.length ?? 0, A);
+  expect(await gaps()).toBe(1);
+  await page.locator(`[data-task-grid-surface-id="gantt-task-grid"] [data-grid-row-key="${B}"][data-grid-column-id="task.name"]`)
+    .click({ button: 'right' });
+  await page.getByText(/^(Progress|Voortgang)$/).hover();
+  await page.getByRole('button', { name: '50%', exact: true }).click();
+  await expect(page.locator('[data-ops-actual-start-dialog]')).toBeHidden();
+  expect(await gaps()).toBe(0);
+  expect(await readProgress(page, A)).toMatchObject({ completion: 0.5, actualStart: '2026-06-08T07:00' });
+  expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0.5, actualStart: '2026-06-08T07:00' });
+});
 
-/** Keten die helemaal ná de statusdatum (gisteren) ligt: projectstart twee weken na vandaag. */
 async function seedFutureChain(page: Page): Promise<{ A: string; B: string; statusDate: string; today: string }> {
   const today = await browserToday(page);
   const statusDate = shiftDays(today, -1);
@@ -229,7 +322,6 @@ async function seedFutureChain(page: Page): Promise<{ A: string; B: string; stat
   return { A, B, statusDate, today };
 }
 
-/** Vul een datum in het gesegmenteerde datumveld van de vraag (standaardnotatie dd-mm-jjjj). */
 async function fillQuestionDate(page: Page, taskName: string, iso: string): Promise<void> {
   const [y, m, d] = iso.split('-');
   const segments = page.locator('[data-ops-actual-start-dialog]')
@@ -246,7 +338,6 @@ function titleHistoryButton(page: Page, kind: 'undo' | 'redo'): Locator {
     : /^(Redo|Opnieuw) \(Ctrl\+Y\)$/);
 }
 
-/** Lees Help met een echte klik; terug via Enter mag de wachtende voortgang niet bevestigen. */
 async function visitActualStartHelp(page: Page, taskId: string, options: {
   via?: 'click' | 'enter'; inspectNavigation?: boolean; inspectHistory?: boolean;
 } = {}): Promise<void> {
@@ -294,19 +385,16 @@ async function visitActualStartHelp(page: Page, taskId: string, options: {
   await expect(sidebar.getByRole('button', { name: /^(Close project|Sluit project)$/ })).toBeDisabled();
 
   if (options.inspectNavigation) {
-    // Schoon document + taakconcept: Sluit project mag ook zonder dirty-sluitvraag niet vertrekken.
     expect(pendingBefore.isDirty).toBe(false);
     for (const name of [
       /^(New|Nieuw)$/, /^(Open|Openen)$/, /^(Save|Opslaan)$/,
       /^(Save As|Opslaan als)$/, /^(Start tour|Rondleiding starten)$/,
     ]) await expect(sidebar.getByRole('button', { name })).toBeDisabled();
-    // force slaat Playwrights enabled-check over; de echte browserklik op disabled doet niets.
     await sidebar.getByRole('button', { name: /^(Close project|Sluit project)$/ }).click({ force: true });
     await page.locator('[data-ops-pill]').click({ force: true });
     expect(await pendingState()).toEqual(pendingBefore);
     await expect(page.locator('.help-panel')).toBeVisible();
 
-    // docs blijven leesbaar, maar examples:// en project:// zijn tijdelijk gewone tekst.
     await page.locator('[data-help-article="tut-startvraag-vertrek"]').click();
     await expect(article).toHaveAttribute('data-help-current', 'tut-startvraag-vertrek');
     await expect(article).toContainText('Voorbeeld openen');
@@ -318,7 +406,6 @@ async function visitActualStartHelp(page: Page, taskId: string, options: {
   }
 
   if (options.inspectHistory) {
-    // Beide richtingen zijn in de fixture beschikbaar; disabled komt van de vraag, niet van lege historie.
     expect(historyBefore.undoDepth).toBeGreaterThan(0);
     expect(historyBefore.redoDepth).toBeGreaterThan(0);
     const undo = titleHistoryButton(page, 'undo');
@@ -329,7 +416,6 @@ async function visitActualStartHelp(page: Page, taskId: string, options: {
       await button.click({ force: true });
       expect(await pendingState()).toEqual(pendingBefore);
     }
-    // Ook niet-documentaire ingangen naar mutaties (instellingen, AutoSave, feedback) wachten.
     const title = page.locator('.title-bar');
     await expect(title.locator('[data-ops-autosave]')).toBeDisabled();
     await expect(title.getByTitle(/^(App settings|App-instellingen)$/)).toBeDisabled();
@@ -337,7 +423,6 @@ async function visitActualStartHelp(page: Page, taskId: string, options: {
     for (const region of ['title', 'notices', 'status', 'overlays']) {
       await expect(page.locator(`[data-ops-background-controls="${region}"]`)).toHaveJSProperty('inert', true);
     }
-    // Geen tekstveld-focus: de app moet de historie blokkeren, niet de native tekst-undo.
     await page.locator('[data-ops-backstage-back]').focus();
     for (const key of ['Control+z', 'Control+y', 'Control+Shift+z', 'Meta+z', 'Meta+Shift+z']) {
       await page.keyboard.press(key);
@@ -345,7 +430,6 @@ async function visitActualStartHelp(page: Page, taskId: string, options: {
     }
   }
 
-  // De dialoog luistert tijdens Help niet mee naar Enter; de echte Terug-knop krijgt die toets.
   await page.locator('[data-ops-backstage-back]').focus();
   await page.keyboard.press('Enter');
   await expect(question).toBeVisible();
@@ -357,7 +441,6 @@ async function visitActualStartHelp(page: Page, taskId: string, options: {
 
 test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert niets, bevestigen is één stap', async ({ page, ops: _ops }) => {
   const { B, statusDate } = await seedFutureChain(page);
-  // Fixture met beschikbare undo én redo: een echte Undo-klik zet de beschrijvingswijziging klaar.
   const redoDescription = 'Nog niet opnieuw toegepast';
   const description = () => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(task => task.id === id)!.description, B);
   await page.evaluate(({ id, description }) => window.__OPS__!.store.getState().updateTask(id, { description }),
@@ -370,7 +453,6 @@ test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert ni
   const slider = page.locator('[data-ops-progress-slider]').first();
   const before = await state(page);
 
-  // Pijltje rechts op de schuif ⇒ de vraag, met de statusdatum als voorstel; er is nog niets veranderd.
   await slider.focus();
   await page.keyboard.press('ArrowRight');
   const question = page.locator('[data-ops-actual-start-dialog]');
@@ -384,7 +466,6 @@ test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert ni
   await expect(segments.nth(2)).toHaveValue(y);
   expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0, actualStart: null });
 
-  // Help bewaart de nog niet bevestigde datum en de actie. Daarna blijft annuleren mogelijk.
   const helpDate = shiftDays(statusDate, -1);
   await fillQuestionDate(page, 'Metselwerk', helpDate);
   await visitActualStartHelp(page, B, { inspectHistory: true });
@@ -393,7 +474,6 @@ test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert ni
   await expect(segments.nth(1)).toHaveValue(helpMonth);
   await expect(segments.nth(2)).toHaveValue(helpYear);
 
-  // Onbestaande datum: DateTextInput bewaart zijn ruwe segmenten én foutstatus tijdens Help.
   await fillQuestionDate(page, 'Metselwerk', `${Number(y) - 1}-02-21`);
   await segments.nth(0).fill('31');
   await question.getByRole('button', { name: /^(Help on this topic|Help bij dit onderdeel)$/ }).focus();
@@ -414,13 +494,11 @@ test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert ni
   await fillQuestionDate(page, 'Metselwerk', helpDate);
   await expect(question.getByRole('alert')).toHaveCount(0);
 
-  // Annuleren (Escape): niets veranderd, geen undo-stap.
   await page.keyboard.press('Escape');
   await expect(question).toBeHidden();
   expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0, actualStart: null });
   expect((await state(page)).undoDepth).toBe(before.undoDepth);
 
-  // Vraag geannuleerd: de shell is weer bedienbaar en dezelfde historie kan echt redo/undo doen.
   await expect(page.locator('[data-ops-background-controls="title"]')).toHaveJSProperty('inert', false);
   await expect(titleHistoryButton(page, 'undo')).toBeEnabled();
   await expect(titleHistoryButton(page, 'redo')).toBeEnabled();
@@ -435,7 +513,6 @@ test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert ni
   expect((await state(page)).undoDepth).toBe(before.undoDepth);
   expect((await state(page)).redoDepth).toBe(before.redoDepth);
 
-  // Opnieuw; een datum ná de statusdatum bestaat niet: gemeld, Toepassen blijft uit.
   await slider.focus();
   await page.keyboard.press('ArrowRight');
   await expect(question).toBeVisible();
@@ -446,7 +523,6 @@ test('Regel 2, paneel: de app vraagt de werkelijke start; annuleren verandert ni
   await expect(question.getByRole('alert')).toBeVisible();
   await expect(question.locator('[data-ops-actual-start-confirm]')).toBeDisabled();
 
-  // Een geldige datum, bevestigen met de knop.
   const actualStart = shiftDays(statusDate, -3);
   await fillQuestionDate(page, 'Metselwerk', actualStart);
   await expect(question.getByRole('alert')).toHaveCount(0);
@@ -469,7 +545,6 @@ test('Regel 2, schuif slepen: de vraag komt pas bij het loslaten, met de gesleep
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 5 });
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2, { steps: 5 });
-  // Tijdens het slepen: geen vraag, niets toegepast, de schuif toont wel de gesleepte waarde.
   await expect(question).toHaveCount(0);
   expect((await readProgress(page, B)).completion).toBe(0);
   const dragged = Number(await slider.inputValue());
@@ -501,15 +576,57 @@ test('Regel 2, taakraster: % typen vraagt de werkelijke start en herhaalt de inv
   expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0, actualStart: null });
   const actualStart = shiftDays(statusDate, -2);
   await fillQuestionDate(page, 'Metselwerk', actualStart);
-  // Enter bevestigt de vraag (en niets anders).
   await page.keyboard.press('Enter');
   await expect(question).toBeHidden();
   await expect.poll(() => readProgress(page, B)).toEqual({ statusDate, completion: 0.4, actualStart: `${actualStart}T07:00` });
 });
 
+test('#998, taakraster: plakken van een latere voorganger en voortgang vraagt vóór het schrijven om de start', async ({ page, context, ops: _ops }) => {
+  await page.clock.setFixedTime(new Date('2026-06-10T12:00:00Z'));
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { A, B } = await seedChain(page, -9);
+  const statusDate = '2026-06-10';
+  const columns = [
+    { id: taskColumnId('task.name'), width: 180, pinned: true },
+    ...['task.constraint.type', 'task.constraint.date', 'task.time.completion'].map(id => (
+      { id: taskColumnId(id), width: 120, pinned: false }
+    )),
+  ];
+  await page.evaluate(({ statusDate, columns }) => {
+    const s = window.__OPS__!.store.getState();
+    s.setStatusDate(statusDate);
+    s.runCPM();
+    s.setUI({ activeRibbonTab: 'table' });
+    s.commitTaskGridColumns('full-task-grid', 'Beperkingen en voortgang', columns);
+  }, { statusDate, columns });
+
+  const paste = async (column: string, text: string) => {
+    await page.evaluate(value => navigator.clipboard.writeText(value), text);
+    await page.locator(`[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${A}"] [data-grid-column-id="${column}"]`).click();
+    await page.keyboard.press('Control+V');
+  };
+  const question = page.locator('[data-ops-actual-start-dialog]');
+  await paste('task.time.completion', '100%\n50%');
+  await expect.poll(() => readProgress(page, B)).toEqual({ statusDate, completion: 0.5, actualStart: '2026-06-08T07:00' });
+  expect(await readProgressDates(page, A)).toMatchObject({ percent: 100, finish: '2026-06-05T16:00' });
+  await expect(question).toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => readProgress(page, A)).toEqual({ statusDate, completion: 0, actualStart: null });
+  expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0, actualStart: null });
+
+  const constraint = () => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(task => task.id === id)!.constraint ?? null, A);
+  await paste('task.constraint.type', 'SNET\t22-06-2026\t0%\nASAP\t\t50%');
+  await expect(question).toBeVisible();
+  expect(await constraint()).toBeNull();
+  expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0, actualStart: null });
+  await fillQuestionDate(page, 'Metselwerk', '2026-06-09');
+  await question.locator('[data-ops-actual-start-confirm]').click();
+  await expect.poll(() => readProgress(page, B)).toEqual({ statusDate, completion: 0.5, actualStart: '2026-06-09T07:00' });
+  expect(await constraint()).toMatchObject({ type: 'SNET', date: '2026-06-22T07:00' });
+});
+
 test('Regel 2, Taak bewerken: de vraag stapelt boven de dialoog; Enter bevestigt alleen de vraag', async ({ page, ops: _ops }) => {
   const { B, statusDate } = await seedFutureChain(page);
-  // Fixture: opgeslagen document, onopgeslagen taakconcept; de titelbalk toont de projectwisselaar.
   const registered = await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     window.__OPS__!.store.setState({ isDirty: false });
@@ -546,15 +663,12 @@ test('Regel 2, Taak bewerken: de vraag stapelt boven de dialoog; Enter bevestigt
   await expect(segments.nth(2)).toHaveValue(year);
   await page.keyboard.press('Enter');
   await expect(question).toBeHidden();
-  // De taakdialoog staat nog open: de voortgang staat op de concepttaak, nog niet in de store.
   await expect(taskDialog).toBeVisible();
   expect(await readProgress(page, B)).toEqual({ statusDate, completion: 0, actualStart: null });
 
   await taskDialog.locator('[data-ops-task-save]').click();
   await expect(taskDialog).toBeHidden();
   await expect.poll(() => readProgress(page, B)).toEqual({ statusDate, completion: 1, actualStart: `${actualStart}T07:00` });
-  // Heropen dezelfde taak in twee zichtbare standen. Ook als de werkelijke datums al bekend
-  // zijn, moet de nieuwe tijdas klaar zijn; coördinaten uit de vorige stand missen de balk.
   for (const [viewStart, zoom] of [['2026-09-01', 18], ['2026-09-05', 12]] as const) {
     const reopened = await seedActualDates(page, B, viewStart, zoom);
     await page.mouse.dblclick(reopened.x, reopened.y);
@@ -566,7 +680,6 @@ test('Regel 2, Taak bewerken: de vraag stapelt boven de dialoog; Enter bevestigt
     expect((await readProgress(page, B)).actualStart).toBe("2026-09-11T07:00");
   }
 
-  // Vraag afgehandeld: de vertrekacties en de bestaande projectlinks zijn weer beschikbaar.
   await page.locator('.ribbon-tab--file').click();
   await page.locator('.backstage-sidebar').getByRole('button', { name: 'Help', exact: true }).click();
   await page.locator('[data-help-article="tut-startvraag-vertrek"]').click();

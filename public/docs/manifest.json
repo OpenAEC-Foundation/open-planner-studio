@@ -50,6 +50,14 @@
       "kind": "howto"
     },
     {
+      "id": "howto-datum-invoeren",
+      "title": {
+        "nl": "Een datum invoeren",
+        "en": "Entering a date"
+      },
+      "kind": "howto"
+    },
+    {
       "id": "howto-project-verplaatsen",
       "title": {
         "nl": "Project verplaatsen",
@@ -102,6 +110,14 @@
       "title": {
         "nl": "Een hammock maken",
         "en": "Creating a hammock"
+      },
+      "kind": "howto"
+    },
+    {
+      "id": "howto-handmatig-plannen",
+      "title": {
+        "nl": "Een taak handmatig plannen",
+        "en": "Manually scheduling a task"
       },
       "kind": "howto"
     },
@@ -377,6 +393,15 @@
         "en": "Choosing the IFC schema"
       },
       "kind": "howto"
+    },
+    {
+      "id": "howto-ifc-met-gebouwmodel",
+      "title": {
+        "nl": "Werken met een IFC-bestand met een gebouwmodel",
+        "en": "Working with an IFC file that has a building model"
+      },
+      "kind": "howto",
+      "draft": true
     },
     {
       "id": "howto-herstellen-na-een-crash",

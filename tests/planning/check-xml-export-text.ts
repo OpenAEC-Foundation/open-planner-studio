@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { readCSV } from '@/services/csv/csvReader';
 import { escapeXml, replaceInvalidXmlChars } from '@/services/xmlInterchange';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];
@@ -116,3 +117,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.log(`XX ${failure}`);
   process.exit(1);
 }
+checkVoltooid();

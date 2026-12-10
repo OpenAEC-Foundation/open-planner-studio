@@ -286,7 +286,10 @@ negeert een `resourceIds` die gelijk is aan de huidige waarde (bijvoorbeeld een 
 `getTasks()`; de volgorde telt niet) en `addTask` accepteert alleen `[]`. Een andere waarde **gooit een
 fout** vóór er iets gewijzigd is — ook de overige velden uit dezelfde aanroep worden dan niet toegepast.
 Toewijzingen zet een extensie mee via `loadProject(result)` (`result.assignments`); losse
-toewijzingsmutaties kent de API niet.
+toewijzingsmutaties kent de API niet. Bij `loadProject` volgt `resourceIds` van elke taak uit `result.assignments`, in de
+volgorde van die lijst; een meegegeven `resourceIds` telt daar niet. Een toewijzing waarvan de taak of de resource niet in
+`result.tasks` of `result.resources` staat, laat de app weg, net als opslaan: zo'n toewijzing overleeft opslaan en
+heropenen niet.
 
 Laad je zo hetzelfde project terug (lees met `getProject()` en de andere getters, wijzig, laad), dan
 blijft de projectdata staan die `ExtImportResult` niet kan dragen. Dat geldt alleen als
@@ -637,6 +640,7 @@ Alles wat via `api.data.*`, de importer-handlers en `sdk.factory.*` de extensie 
 - `api.data.addTask` met een niet-gestarte urentaak (`time.durationUnit: 'hours'` of `time.durationMinutes`) zonder `time.scheduleFinish`: de app leidt het geplande einde af uit start + duur op de taakkalender, net als bij een taak die de gebruiker toevoegt; een meegegeven `earlyFinish`/`lateFinish` telt dan niet (rekenuitvoer, de volgende berekening zet ze). Geef je zelf een `scheduleFinish` mee, dan wint dat. `sdk.factory.createTask` leidt niets af (geen document, geen kalender).
 - `api.data.getTasks()` (en de andere `get*`) leveren **verse, muteerbare kopieën**: je mag het teruggegeven object gerust muteren, dat raakt de store niet. Schrijf terug via `addTask`/`updateTask`/`addSequence` en roep `recalculate()` aan. (Vóór P16 waren dit Immer-*bevroren* objecten die je niet mocht muteren — die beperking is vervallen.)
 - Een importer-handler retourneert een `ExtImportResult` (bouw 'm met `sdk.factory.emptyImportResult()`); de host mapt dat intern.
+- Eenheden: `scheduleStart` en `scheduleFinish` zijn ISO 8601 (alleen een datum in dag-modus); `completion` loopt van 0 tot 1; een negatieve `lagDays` is een lead en `lagPercent` een percentage van de voorgangerduur; werktijdbanden staan in minuten vanaf middernacht, per ISO-weekdag (1 = maandag tot 7 = zondag).
 
 ## Host-SDK: `require('open-planner-studio')`
 

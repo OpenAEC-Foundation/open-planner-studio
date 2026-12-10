@@ -21,6 +21,7 @@ import type {
 } from '@/services/xer/xerResourceTypes';
 import { readFileSync } from 'node:fs';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -305,11 +306,12 @@ resetProject('Native handmatig en hammock');
   });
   for (const format of ['mspdi', 'p6', 'csv'] as const) {
     const result = await store().exportAs(format);
-    expect(`${format}: handmatige planning en hammock staan in de envelope (#554)`,
+    expect(`${format}: wat de writer niet terugleest van handmatig en hammock staat in de envelope (#554, #814)`,
       result.ok === true && result.warnings[0]?.code === 'EXPORT_DATA_NOT_EXPRESSIBLE'
       && JSON.stringify(result.warnings[0]?.categories) === JSON.stringify(
         // P6 XML schrijft een hammock als Level of Effort (#775): geen hammock-categorie.
-        forFormat(format, format === 'p6' ? ['manual-scheduling'] : ['manual-scheduling', 'hammock-tasks'])));
+        forFormat(format, format === 'p6' ? ['manual-scheduling']
+          : format === 'mspdi' ? ['hammock-tasks'] : ['manual-scheduling', 'hammock-tasks'])));
   }
   // XER schrijft een hammock als `TT_LOE` (#393, review ronde 9): geen hammock-categorie, wel handmatig.
   const xerResult = await store().exportAs('xer');
@@ -350,7 +352,7 @@ installXer(makeXerFixture());
   const s = store();
   const lossInput = {
     sourceArchive: s.xerSourceArchive, importMetadata: s.xerImportMetadata, project: s.project,
-    tasks: s.tasks, sequences: s.sequences, assignments: s.assignments,
+    tasks: s.tasks, sequences: s.sequences, assignments: s.assignments, calendar: s.calendar, resourceCalendars: s.calendars,
     activityCodeTypes: s.activityCodeTypes, customFieldDefs: s.customFieldDefs,
     baselines: s.baselines, activeBaselineId: s.activeBaselineId,
   };
@@ -712,7 +714,7 @@ expect('herhaalde export vanuit dezelfde centrale funnel dedupet tot één meldi
 const backstageSource = readFileSync('src/components/backstage/Backstage.tsx', 'utf8');
 const ribbonSource = readFileSync('src/components/layout/Ribbon/ribbonWidgets.tsx', 'utf8');
 expect('Backstage en ribbon roepen beide uitsluitend de centrale exportAs-funnel aan',
-  backstageSource.includes('await exportAs(format)')
+  backstageSource.includes('await exportAs(format, ')
   && ribbonSource.includes('void exportAs(f.format)')
   && !backstageSource.includes('notifications.xerExportLoss')
   && !ribbonSource.includes('notifications.xerExportLoss'));
@@ -769,8 +771,6 @@ expect('X-03 projectgegevens en XER-bronverlies als detailregel',
 expect('X-04 notities blijven buiten de XER-categorieën (de writer schrijft ze)',
   !categoriesOf(xerResult).includes('notes'));
 
-// Knownbug 483: één export kan méér verliesmeldingen geven dan de toaststapel kan tonen.
-// Toets de echte exportfunnel, niet alleen de losse meldingsbouwers.
 resetProject('Export met meerdere verliezen');
 const combinedTask = store().addTask({ name: 'A\u0001' + 'x'.repeat(300) });
 const combinedCost = store().addResource({ name: 'Vergunning', type: 'COST', description: '', maxUnits: 1 });
@@ -804,7 +804,6 @@ for (const format of ['p6', 'mspdi'] as const) {
     lines.find(line => line.messageKey === (format === 'p6'
       ? 'notifications.exportXerLossItem.costResources' : 'notifications.exportCostResourcesLost'))?.params?.count === 1);
 }
-// Dezelfde dedupe-sleutel mag na een volgende export geen verouderde detailregels laten staan.
 store().updateTask(combinedTask, { name: 'Schoon', splitGaps: undefined });
 store().removeResource(combinedCost);
 store().setProject({ schedulingOptions: {} });
@@ -871,6 +870,7 @@ resetProject('Kostenresource export');
 
 if (failures.length === 0) {
   console.log(`OK  xer-export-loss: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-export-loss: ${failures.length} afwijking(en) van ${checks}`);

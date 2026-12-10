@@ -47,6 +47,8 @@
     "recentColumns": "Naposledy použité",
     "noColumns": "Pomocí + přidejte sloupec.",
     "toggleSummary": "Rozbalit nebo sbalit souhrnný úkol",
+    "toggleMilestones": "Rozbalit nebo sbalit milníky",
+    "milestonesRun": "Milníky ({{n}})",
     "calculatedReadOnly": "Tento vypočítaný sloupec nelze upravit."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Nejdřív nastavte typ omezení, pak zadejte datum omezení.",
       "constraintHardUnavailable": "Pevné omezení vyžaduje typ omezení s datem.",
       "hammockUnavailable": "Tento úkol nemůže být překlenovací úkol.",
+      "manualSchedulingSummary": "Souhrnný úkol následuje své dílčí úkoly a nelze ho plánovat ručně. Nastavte úkoly pod ním na ručně plánované.",
+      "manualSchedulingHammock": "Překlenovací úkol následuje své závislosti a nelze ho ručně plánovat.",
       "activityCode": "Vyberte hodnotu z tohoto kódu aktivity.",
       "activityCodeAmbiguous": "Tato hodnota kódu aktivity se vyskytuje víckrát. Vyberte ji ze seznamu.",
       "activityCodeTypeNotFound": "Tento kód aktivity už neexistuje.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Zadejte jednotky přiřazení za den jako číslo větší než 0.",
       "assignmentWork": "Zadejte zbývající práci v hodinách jako číslo větší než 0 (název: hodiny; …).",
       "assignmentCurve": "Vyberte známou křivku přetížení.",
+      "assignmentCostResource": "Nákladový zdroj má pouze částku: žádné jednotky přiřazení, křivku ani práci.",
+      "assignmentMilestoneWork": "U milníku lze přiřadit pouze nákladový zdroj.",
+      "assignmentKindMismatch": "Toto přiřazení nesedí k tomuto zdroji: zdroj je zde jiného druhu (náklady nebo práce).",
       "assignmentTaskNotFound": "Úkol tohoto přiřazení už neexistuje.",
       "assignmentTaskUnavailable": "Přiřazení nelze na tomto úkolu upravovat.",
       "tsvQuote": "Vložený text obsahuje neuzavřené uvozovky.",
@@ -264,6 +271,12 @@
       "pin": "Připnout",
       "unpin": "Odepnout",
       "autoFit": "Přizpůsobit",
+      "sortColumn": "Seřadit podle {{column}} (Shift+klik přidá úroveň)",
+      "sortAscending": "Seřadit vzestupně",
+      "sortDescending": "Seřadit sestupně",
+      "clearSort": "Zrušit řazení v tomto sloupci",
+      "sortRankAscending": "Úroveň řazení {{level}}, vzestupně",
+      "sortRankDescending": "Úroveň řazení {{level}}, sestupně",
       "search": "Hledat",
       "searchResults": "Výsledky hledání",
       "noResults": "Žádné výsledky"
@@ -331,7 +344,11 @@
     "rename": "Upravit",
     "remove": "Odstranit",
     "addToMine": "Přidat do mých druhů práce",
-    "confirmRemove": "Tento druh práce se používá v otevřeném projektu. Odebrat jej ze seznamu „Moje druhy práce“? Kopie v projektu zůstane zachována."
+    "confirmRemove": "Tento druh práce se používá v otevřeném projektu. Odebrat jej ze seznamu „Moje druhy práce“? Kopie v projektu zůstane zachována.",
+    "renameInProjectTitle": "Přejmenovat i v tomto projektu?",
+    "renameInProjectMessage": "Druh práce „{{oldName}}“ se používá i v tomto projektu. Chcete jej zde také pojmenovat „{{newName}}“?",
+    "renameInProjectYes": "Také v tomto projektu",
+    "renameInProjectNo": "Pouze v mém seznamu"
   },
   "duration": {
     "label": "Doba trvání",
@@ -384,7 +401,15 @@
       "resourceShorter": "Další zdroj zkrátí úkol.",
       "resourceAddsWorkSameDuration": "Další zdroj přidá práci; doba trvání zůstane stejná."
     },
-    "info": "Vysvětlení typu úkolu"
+    "info": "Vysvětlení typu úkolu",
+    "hint": {
+      "intro": "Typ úkolu určuje, co aplikace upraví, když změníte dobu trvání, jednotky přiřazení (osoby za den) nebo práci (hodiny).",
+      "FIXED_DURATION_RATE": "Doba trvání a jednotky přiřazení zůstanou, práce se přepočítá. Příklad: 2 osoby, 5 dnů po 8 hodinách = 80 hodin.",
+      "FIXED_DURATION_WORK": "Doba trvání a práce zůstanou, jednotky přiřazení se přepočítají. Příklad: 80 hodin za 5 dnů po 8 hodinách = 2 osoby za den.",
+      "FIXED_WORK": "Práce zůstane, doba trvání se přepočítá. Příklad: 80 hodin se 2 osobami = 5 dnů, se 4 osobami 2,5 dne.",
+      "FIXED_RATE": "Jednotky přiřazení zůstanou, práce určuje dobu trvání. Příklad: 1 jeřáb, 40 hodin práce = 5 dnů, 80 hodin = 10 dnů.",
+      "projectDefault": "Řídí se typem úkolu, který má projekt jako výchozí."
+    }
   },
   "properties": {
     "task": "Úkol",
@@ -404,6 +429,7 @@
     "scheduleStartHint": "Plánované kotevní datum – vypočítané zahájení vyplývá z logiky plánování.",
     "duration": "Doba trvání (dny)",
     "constraint": "Omezení",
+    "summaryConstraintWarning": "Omezení a konečné termíny u souhrnného úkolu se do výpočtu nezahrnují. Zkontrolujte data souhrnného úkolu a naplánujte je ručně.",
     "constraintDate": "Datum omezení",
     "hardPin": "Povinný (pevné ukotvení)",
     "hardPinTip": "Pouze u MSO/MFO – pevně ukotví datum a přepíše logiku závislostí (P6 Mandatory).",
@@ -419,6 +445,8 @@
       "secondary-same-side": "Primární a sekundární omezení nesmí omezovat stejnou stranu."
     },
     "hammock": "Překlenovací úkol (odvozená doba trvání)",
+    "manuallyScheduled": "Ručně plánováno",
+    "manuallyScheduledHint": "Začátek a dokončení zůstanou na místě: závislosti, omezení ani kalendář tento úkol nepřesunou. Následníci se však řídí jeho daty.",
     "hammockDerivedHint": "Odvozená doba trvání – rozpětí mezi hnací vazbou zahájení a hnací vazbou dokončení (jen pro čtení).",
     "startDriver": "Hnací vazba zahájení",
     "finishDriver": "Hnací vazba dokončení",
@@ -456,13 +484,42 @@
     "interferingFloat": "Interferující časová rezerva:",
     "criticalPath": "Kritická cesta:",
     "dependencies": "Závislosti",
+    "predecessors_one": "{{count}} předchůdce",
+    "predecessors_few": "{{count}} předchůdci",
+    "predecessors_many": "{{count}} předchůdce",
+    "predecessors_other": "{{count}} předchůdců",
+    "successors_one": "{{count}} následník",
+    "successors_few": "{{count}} následníci",
+    "successors_many": "{{count}} následníka",
+    "successors_other": "{{count}} následníků",
     "addRelation": "Přidat závislost",
     "addRelationSearch": "Hledat úkol…",
     "addRelationConfirm": "Vytvořit závislost",
+    "addRelationConfirmPredecessors_one": "Přidat {{count}} předchůdce",
+    "addRelationConfirmPredecessors_few": "Přidat {{count}} předchůdce",
+    "addRelationConfirmPredecessors_many": "Přidat {{count}} předchůdce",
+    "addRelationConfirmPredecessors_other": "Přidat {{count}} předchůdců",
+    "addRelationConfirmSuccessors_one": "Přidat {{count}} následníka",
+    "addRelationConfirmSuccessors_few": "Přidat {{count}} následníky",
+    "addRelationConfirmSuccessors_many": "Přidat {{count}} následníka",
+    "addRelationConfirmSuccessors_other": "Přidat {{count}} následníků",
     "addRelationCancel": "Zrušit",
     "addRelationDirection": "Směr",
     "addRelationPick": "Vyberte úkol",
+    "addRelationPickedPredecessors_one": "{{count}} předchůdce",
+    "addRelationPickedPredecessors_few": "{{count}} předchůdci",
+    "addRelationPickedPredecessors_many": "{{count}} předchůdce",
+    "addRelationPickedPredecessors_other": "{{count}} předchůdců",
+    "addRelationPickedSuccessors_one": "{{count}} následník",
+    "addRelationPickedSuccessors_few": "{{count}} následníci",
+    "addRelationPickedSuccessors_many": "{{count}} následníka",
+    "addRelationPickedSuccessors_other": "{{count}} následníků",
+    "addRelationUnpick": "Nepřidat {{task}}",
     "jumpToTask": "Přejít na úkol {{wbs}}",
+    "stepPredecessor": "K předchůdci {{task}}",
+    "stepSuccessor": "K následníkovi {{task}}",
+    "stepPredecessorNone": "Žádný předchůdce",
+    "stepSuccessorNone": "Žádný následník",
     "relationPopoverTitle": "Typ závislosti",
     "driving": "Hnací vazba (driving)",
     "drivingUnknown": "Hnací vazby bez výpočtu nejsou známy.",
@@ -476,10 +533,13 @@
       "unitsPerDay": "Jedn./den",
       "units": "Jednotky přiřazení",
       "curve": "Křivka",
+      "amount": "Částka",
+      "amountHint": "Pevná částka pro toto přiřazení. Prázdné pole znamená: žádná částka.",
       "empty": "Zatím žádná přiřazení.",
       "noResources": "Nejprve vytvořte zdroje (karta Zdroje).",
       "allAssigned": "Všechny zdroje jsou už přiřazeny.",
       "disabledMilestone": "Přiřazení nejsou u milníků možná.",
+      "milestoneCostOnly": "U milníku můžete přiřadit pouze nákladový zdroj.",
       "disabledSummary": "Přiřazení nejsou u souhrnných úkolů možná.",
       "moveTo": "Přesunout na…",
       "contour": "Rozložení práce v čase…",
@@ -522,6 +582,17 @@
       "leveling": "vyrovnání",
       "unitDays": "pracovní dny",
       "unitHours": "hodiny"
+    },
+    "elementLinks": {
+      "linked_one": "Propojeno s {{count}} stavebním prvkem",
+      "linked_few": "Propojeno s {{count}} stavebními prvky",
+      "linked_many": "Propojeno s {{count}} stavebními prvky",
+      "linked_other": "Propojeno s {{count}} stavebními prvky",
+      "notFound_one": "{{count}} z nich nenalezen v tomto souboru",
+      "notFound_few": "{{count}} z nich nenalezeny v tomto souboru",
+      "notFound_many": "{{count}} z nich nenalezeny v tomto souboru",
+      "notFound_other": "{{count}} z nich nenalezeno v tomto souboru",
+      "unchecked": "Propojení se stavebními prvky nebylo zkontrolováno."
     }
   },
   "relations": {
@@ -563,6 +634,8 @@
     "valueCode": "Kód",
     "valueDescription": "Popis",
     "valueColor": "Barva",
+    "moveValueUp": "Posunout hodnotu nahoru",
+    "moveValueDown": "Posunout hodnotu dolů",
     "newValuePrefix": "H",
     "newTypePlaceholder": "Nový typ kódu (např. Lokalita)",
     "addField": "Přidat pole",
@@ -751,5 +824,16 @@
     "successor": "Následník tam",
     "predecessor": "Předchůdce tam",
     "anchor": "počítá s {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Skutečné zahájení, zadané jako průběh",
+    "actualFinish": "Skutečné dokončení, zadané jako průběh",
+    "constraint": "Omezení k tomuto datu: {{type}}, {{date}}",
+    "legend": "A = skutečné datum · * = omezení"
+  },
+  "barDates": {
+    "range": "{{start}} až {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

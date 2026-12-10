@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import type { HolidayCountry } from '@/types/holiday';
+import type { CalendarGeneration } from '@/types/calendar';
 import { expect, test } from './fixtures/ops';
 import { blocksOf, mspdiWithBlocks, openMspdiAndCalendarDialog } from './fixtures/mspdiBlocks';
 
@@ -134,7 +136,6 @@ test('scalar HH:MM-bediening leidt netto uren af, stapt per kwartier en blokkeer
   await expect(netHours).toHaveText('8h');
   await expect(netHours.locator('input')).toHaveCount(0);
   await expect(dialog.getByText('Standard workday', { exact: true })).toBeVisible();
-  // Het label is gekoppeld aan het veld: een schermlezer noemt de naam bij het getal.
   await expect(dialog.getByLabel('Standard workday', { exact: true })).toHaveText('8h');
   await expect(dialog).not.toContainText('ribbon.calendarDialog.standardWorkday');
 
@@ -245,8 +246,6 @@ test('netto-uren blijft een afgeleide output', async ({ page, ops: _ops }) => {
 });
 
 test('netto-uren toont een streepje als een eenvoudige kalender geen werkdag heeft', async ({ page, ops: _ops }) => {
-  // De solver weigert een kalender zonder werkdagen (`noWorkingDays`); het veld toont dan geen getal, ook
-  // niet de opgeslagen 8. Echte klikken op de dagknoppen; `__OPS__` opent alleen het venster en leest.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showCalendarDialog: true, }));
   const dialog = page.locator('[data-ops-calendar-dialog]');
   const netHours = dialog.locator('[data-ops-simple-break-net-hours]');
@@ -309,11 +308,6 @@ test('resourcekalender blokkeert lokaal ongeldige scalar-tijden zonder het model
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 });
 
-// Fix werkdag-einde (2026-10): een kalender met werkblokken (MS Project: 08:00–12:00 + 13:00–17:00) kwam
-// binnen als werkdag 08:00–12:00. Open een MSPDI via de knop Openen en de bestandskiezer. Besluit eigenaar
-// 2026-10-13 (optie 2): ook (standaard) toont het venster dan het blok Werktijden, en
-// de gebruiker wijzigt de blokken daar direct. Begin, einde en pauze staan er dan niet. De MSPDI-fixture
-// staat in fixtures/mspdiBlocks.ts (gedeeld met time-notation.spec.ts).
 test('kalenderdialoog: kalender met werkblokken toont het blok Werktijden',
   async ({ page, ops: _ops }) => {
     const dialog = await openMspdiAndCalendarDialog(page, mspdiWithBlocks([['08:00', '12:00'], ['13:00', '17:00']]));
@@ -321,7 +315,6 @@ test('kalenderdialoog: kalender met werkblokken toont het blok Werktijden',
     await expect(dialog.locator('[data-ops-worktime-editor]')).toBeVisible();
     await expect.poll(() => blocksOf(dialog, 1)).toEqual(['08:00', '12:00', '13:00', '17:00']);
     await expect(dialog.locator('[data-ops-simple-break-net-hours]')).toHaveText(/^8h$/);
-    // Geen gewone velden en geen infoblok uit #334: alleen het blok Werktijden telt.
     for (const sel of ['#ops-work-start', '#ops-work-end', '#ops-simple-break-start', '#ops-simple-break-duration',
       '[data-ops-calendar-blocks-notice]', '[data-ops-calendar-enable-hour-planning]']) {
       await expect(dialog.locator(sel)).toHaveCount(0);
@@ -344,8 +337,6 @@ test('kalenderdialoog: een eenvoudige kalender houdt de gewone velden', async ({
   await dialog.locator('[data-ops-cal-cancel]').click();
 });
 
-// Een blok wijzigen met urenplanning uit: de motor rekent ermee. De taak van 40 uur (ma 5 jan 08:00)
-// eindigde vr 9 jan 17:00; met vrijdag 13:00–15:00 schuiven twee uur door naar maandag 12 jan 10:00.
 const blocksState = (page: import('@playwright/test').Page) => page.evaluate(() => {
   const s = window.__OPS__!.store.getState();
   const task = s.tasks.find(t => t.name === 'Taak');
@@ -367,10 +358,6 @@ test('kalenderdialoog: een blok wijzigen telt in de planning', async ({ page, op
   });
 });
 
-// Opslaan (Ctrl+S ⇒ IFC-download) en opnieuw openen via de bestandskiezer. IFC bewaart één blokkenset
-// voor alle werkdagen (de schrijver neemt de eerste werkdag), dus deze test wijzigt de middag op ALLE
-// werkdagen (ma 13:00–15:00, dan "Kopieer naar alle werkdagen"). 6 uur per dag: de taak van 40 uur
-// loopt dan door tot dinsdag 13 jan 12:00, ook na heropenen.
 test('kalenderdialoog: gewijzigde blokken blijven na opslaan en heropenen', async ({ page, ops: _ops }) => {
   const dialog = await openMspdiAndCalendarDialog(page, mspdiWithBlocks([['08:00', '12:00'], ['13:00', '17:00']]));
   await expect.poll(() => blocksState(page)).toEqual({ ...MSPDI_BLOCKS, finish: '2026-01-09T17:00' });
@@ -396,17 +383,12 @@ test('kalenderdialoog: gewijzigde blokken blijven na opslaan en heropenen', asyn
   await page.evaluate(() => window.__OPS__!.store.getState().runCPM());
   await expect.poll(() => blocksState(page)).toEqual(changed);
 
-  // Het venster toont na heropenen weer het blok Werktijden met de gewijzigde blokken.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showCalendarDialog: true }));
   await expect(dialog.locator('[data-ops-worktime-section]')).toBeVisible();
   await expect.poll(() => blocksOf(dialog, 1)).toEqual(['08:00', '12:00', '13:00', '15:00']);
   await dialog.locator('[data-ops-cal-cancel]').click();
 });
 
-// Werkdagknoppen bij een kalender met werkblokken (review #334, ronde 2): de motor gebruikt zowel het
-// werkdagmasker als de blokken, dus vrijdag uit haalt ook de vrijdagblokken weg — met urenplanning uit
-// én aan. Een taak van 5 dagen (ma 5 – vr 9 jan) eindigt dan maandag 12 jan; vrijdag weer aan zet hem
-// terug op vrijdag 9 jan.
 for (const route of ['werkblokken']) {
   test(`kalenderdialoog: werkdag uit en weer aan past de blokken mee aan (${route})`,
     async ({ page, ops: _ops }) => {
@@ -427,7 +409,6 @@ for (const route of ['werkblokken']) {
       await dialog.locator('[data-ops-cal-apply]').click();
       await expect.poll(friday).toEqual({ workDays: [1, 2, 3, 4], fri: [], finish: '2026-01-12T17:00' });
 
-      // Toepassen sluit de dialoog; open hem opnieuw.
       await expect(dialog).toHaveCount(0);
       await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showCalendarDialog: true }));
       await expect(dialog).toBeVisible();
@@ -439,8 +420,6 @@ for (const route of ['werkblokken']) {
     });
 }
 
-// Review #334, ronde 3: een korte vrijdag (08–12 + 13–15) die je in het venster uit en weer aan zet, krijgt
-// zijn eigen blokken terug zoals bij het openen van het venster, niet die van maandag.
 test('kalenderdialoog: korte vrijdag uit en weer aan krijgt zijn eigen blokken terug', async ({ page, ops: _ops }) => {
   const dialog = await openMspdiAndCalendarDialog(page,
     mspdiWithBlocks([['08:00', '12:00'], ['13:00', '17:00']], [['08:00', '12:00'], ['13:00', '15:00']]));
@@ -455,8 +434,6 @@ test('kalenderdialoog: korte vrijdag uit en weer aan krijgt zijn eigen blokken t
   await expect.poll(fri).toEqual(shortFri);
 });
 
-// Ma–vr en Continu (24/7) bij een kalender met werkblokken en urenplanning uit: de motor rekent met de
-// blokken, dus beide knoppen passen de blokken aan (niet alleen de werkdagen).
 const calendarBlocks = (page: import('@playwright/test').Page) => page.evaluate(() => {
   const c = window.__OPS__!.store.getState().calendar;
   return { workDays: c.workDays, byWeekday: c.workTime?.byWeekday ?? null, hpd: c.hoursPerDay };
@@ -474,8 +451,6 @@ test('kalenderdialoog: Continu bij een kalender met blokken zet alle dagen 00:00
   });
 });
 
-// Ma–vr zet een dag die uit stond weer aan met zijn eigen blokken: een korte vrijdag (08–12 + 13–15) die
-// je uitzet, krijgt bij Ma–vr de korte vrijdag terug, niet de blokken van maandag.
 test('kalenderdialoog: Ma–vr geeft een uitgezette korte vrijdag zijn eigen blokken terug', async ({ page, ops: _ops }) => {
   const dialog = await openMspdiAndCalendarDialog(page,
     mspdiWithBlocks([['08:00', '12:00'], ['13:00', '17:00']], [['08:00', '12:00'], ['13:00', '15:00']]));
@@ -489,8 +464,6 @@ test('kalenderdialoog: Ma–vr geeft een uitgezette korte vrijdag zijn eigen blo
   ]);
 });
 
-// Een preset vervangt alles: na Nachtploeg, dinsdag uit en Ma–vr krijgt dinsdag de nachtploeg terug
-// (22:00–06:00), niet de blokken van vóór de preset (08–12 + 13–17).
 test('kalenderdialoog: na een preset krijgt een dag die weer aan gaat de presetblokken', async ({ page, ops: _ops }) => {
   const dialog = await openMspdiAndCalendarDialog(page, mspdiWithBlocks([['08:00', '12:00'], ['13:00', '17:00']]));
   await dialog.locator('[data-ops-preset="night"]').click();
@@ -505,8 +478,6 @@ test('kalenderdialoog: na een preset krijgt een dag die weer aan gaat de presetb
   ]);
 });
 
-// Ook Continu (24/7) bij de werkdagen is een preset (`applyPreset`, niet de ingebouwde presetrij): daarna
-// dinsdag uit en Ma–vr ⇒ dinsdag krijgt 00:00–24:00 terug, niet de blokken van vóór Continu.
 test('kalenderdialoog: na Continu krijgt een dag die weer aan gaat 00:00–24:00', async ({ page, ops: _ops }) => {
   const dialog = await openMspdiAndCalendarDialog(page, mspdiWithBlocks([['08:00', '12:00'], ['13:00', '17:00']]));
   await dialog.locator('[data-ops-calendar-preset-continuous]').click();
@@ -521,16 +492,82 @@ test('kalenderdialoog: na Continu krijgt een dag die weer aan gaat 00:00–24:00
   ]);
 });
 
-// Nieuwe route: eerder gegenereerde feestdagen uitbreiden na wijziging van de projectperiode.
 test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen projecteinde', async ({ page, ops: _ops }) => {
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setProject({ startDate: '2026-01-01' });
+    s.setUI({ activeRibbonTab: 'planning' });
+  });
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  const boliviaDialog = page.locator('[data-ops-calendar-dialog]');
+  await boliviaDialog.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await boliviaDialog.getByLabel('Country', { exact: true }).click();
+  await page.getByRole('option', { name: 'Bolivia', exact: true }).click();
+  await boliviaDialog.getByLabel('Region', { exact: true }).click();
+  await page.getByRole('option', { name: 'Potosí', exact: true }).click();
+  await boliviaDialog.getByRole('button', { name: 'Generate', exact: true }).click();
+  await boliviaDialog.getByRole('button', { name: 'Add holiday', exact: true }).click();
+  await boliviaDialog.locator('[data-ops-holiday-row]').last().locator('input').first().fill('Rain delay');
+  await boliviaDialog.locator('[data-ops-cal-apply]').click();
+  await expect(boliviaDialog).toBeHidden();
+  const bolivia = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(bolivia.generation).toMatchObject({ ruleSetId: 'BO', region: 'P' });
+  expect(bolivia.holidays).toContainEqual(expect.objectContaining({
+    name: 'Gesta Libertaria de Potosí', startDate: '2026-11-10', endDate: '2026-11-10',
+  }));
+  expect(bolivia.holidays.some(h => h.startDate === '2026-09-24')).toBe(false);
+
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ endDate: '2031-12-31' }));
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  const regenerateBolivia = boliviaDialog.getByRole('button', { name: 'Regenerate', exact: true });
+  await regenerateBolivia.click();
+  const replace = page.getByRole('button', { name: 'Replace holidays', exact: true });
+  await expect(replace).toBeVisible();
+  await page.getByText('Your list of days off differs from the previously generated list.', { exact: false }).click();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+  await page.keyboard.press('Enter');
+  await expect(replace).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(replace).toBeHidden();
+  await expect(regenerateBolivia).toBeVisible();
+  await expect(boliviaDialog.locator('[data-ops-holiday-row]').last().locator('input').first()).toHaveValue('Rain delay');
+  await boliviaDialog.locator('[data-ops-cal-apply]').click();
+  await expect(boliviaDialog).toBeHidden();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.holidays.some(h => h.name === 'Rain delay'))).toBe(true);
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  await regenerateBolivia.click();
+  await replace.focus();
+  await page.keyboard.press('Enter');
+  await expect(regenerateBolivia).toBeHidden();
+  await boliviaDialog.locator('[data-ops-cal-apply]').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().calendar.generation?.generatedToYear)).toBe(2032);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.holidays.some(h => h.name === 'Rain delay'))).toBe(false);
+
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  await boliviaDialog.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await boliviaDialog.getByLabel('Country', { exact: true }).click();
+  await page.getByRole('option', { name: 'Canada', exact: true }).click();
+  await expect(boliviaDialog.getByLabel('Region', { exact: true })).toHaveText('Federal');
+  await boliviaDialog.getByLabel('Region', { exact: true }).click();
+  await page.getByRole('option', { name: 'Québec', exact: true }).click();
+  await boliviaDialog.getByRole('button', { name: 'Generate', exact: true }).click();
+  await boliviaDialog.locator('[data-ops-cal-apply]').click();
+  await expect(boliviaDialog).toBeHidden();
+  const quebec = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(quebec.generation).toMatchObject({ ruleSetId: 'CA', region: 'QC' });
+  expect(quebec.holidays).toContainEqual({
+    name: 'Fête nationale du Québec', startDate: '2026-06-24', endDate: '2026-06-24',
+  });
+  expect(quebec.holidays.some(h => h.startDate === '2026-09-30')).toBe(false);
+
   for (const endDate of ['2029-12-31', '']) {
-    await page.evaluate(endDate => {
+    await page.evaluate(async endDate => {
+      const modulePath = '/src/engine/calendar/generateCalendarHolidays.ts';
+      const { materializeHolidays } = await import(/* @vite-ignore */ modulePath) as typeof import('@/engine/calendar/generateCalendarHolidays');
       const s = window.__OPS__!.store.getState();
       s.setProject({ startDate: '2026-01-01', endDate });
       window.__OPS__!.store.setState({ cpmResult: null });
-      s.setCalendar({ ...s.calendar, generation: {
-        ruleSetId: 'NL', generatedFromYear: 2025, generatedToYear: 2028,
-      } });
+      s.setCalendar({ ...s.calendar, ...materializeHolidays({ country: 'NL', bouwvak: 'geen' }, 2025, 2028) });
       s.setUI({ showCalendarDialog: true });
     }, endDate);
     const dialog = page.locator('[data-ops-calendar-dialog]');
@@ -545,8 +582,65 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
     expect(await page.evaluate(() => window.__OPS__!.store.getState().project.endDate ?? '')).toBe(endDate);
   }
 
-  // Bug 182: dezelfde bestaande generatieroute met een echt berekend einde ná de ingevulde datum.
-  // De matrix van einddatums blijft corpusvrij in cases-mutate-cal-res.ts; hier alleen de UI-koppeling.
+  const importedHolidays = [{ name: 'Imported holiday', startDate: '2026-03-04', endDate: '2026-03-04' }];
+  const unknownCalendar = page.locator('[data-ops-calendar-dialog]');
+  for (const ruleSetId of ['ZZ', 'none']) {
+    await page.evaluate(({ holidays, ruleSetId }) => {
+      const s = window.__OPS__!.store.getState();
+      s.setCalendar({ ...s.calendar, holidays, generation: {
+        ruleSetId: ruleSetId as HolidayCountry, generatedFromYear: 2025, generatedToYear: 2026,
+      } });
+      s.setUI({ showCalendarDialog: true });
+    }, { holidays: importedHolidays, ruleSetId });
+    await expect(unknownCalendar).toBeVisible();
+    await expect(unknownCalendar.getByRole('button', { name: 'Regenerate', exact: true })).toHaveCount(0);
+    await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+    await expect(unknownCalendar.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+    await unknownCalendar.locator('[data-ops-cal-apply]').click();
+    await expect(unknownCalendar).toHaveCount(0);
+    const calendar = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+    expect(calendar.holidays).toEqual(importedHolidays);
+    expect(calendar.generation?.ruleSetId).toBe(ruleSetId);
+  }
+  const importedGeneration = {
+    ruleSetId: 'NL' as const, breakChoice: 'constructor' as CalendarGeneration['breakChoice'],
+    generatedFromYear: 2025, generatedToYear: 2026,
+  };
+  await page.evaluate(async ({ holidays, generation }) => {
+    const readerPath = '/src/services/ifc/ifcReader.ts';
+    const writerPath = '/src/services/ifc/ifcWriter.ts';
+    const saveInputPath = '/src/state/ifcSaveInput.ts';
+    const { readIFC } = await import(/* @vite-ignore */ readerPath) as typeof import('@/services/ifc/ifcReader');
+    const { writeIFC } = await import(/* @vite-ignore */ writerPath) as typeof import('@/services/ifc/ifcWriter');
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ saveInputPath) as typeof import('@/state/ifcSaveInput');
+    const s = window.__OPS__!.store.getState();
+    const calendar = { ...s.calendar, holidays, generation };
+    const imported = readIFC(writeIFC({ ...buildWriteIFCInput(s, 'planOnly'), calendar }));
+    s.setCalendar(imported.calendar);
+    s.setUI({ showCalendarDialog: true, constructionMode: true });
+  }, { holidays: importedHolidays, generation: importedGeneration });
+  await expect(unknownCalendar).toBeVisible();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.generation)).toMatchObject(importedGeneration);
+  await expect.soft(unknownCalendar.getByRole('button', { name: 'Regenerate', exact: true })).toHaveCount(0, { timeout: 1_000 });
+  await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await expect(unknownCalendar.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+  await unknownCalendar.locator('[data-ops-cal-apply]').click();
+  await expect(unknownCalendar).toHaveCount(0);
+  const withUnknownBreak = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(withUnknownBreak.holidays).toEqual(importedHolidays);
+  expect(withUnknownBreak.generation).toEqual(importedGeneration);
+
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await unknownCalendar.getByLabel('Country', { exact: true }).click();
+  await page.getByRole('option', { name: 'No holidays', exact: true }).click();
+  await unknownCalendar.getByRole('button', { name: 'Generate', exact: true }).click();
+  await unknownCalendar.locator('[data-ops-cal-apply]').click();
+  await expect(unknownCalendar).toHaveCount(0);
+  const cleared = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(cleared.holidays).toEqual([]);
+  expect(cleared.generation).toBeUndefined();
+
   const fixture = await page.evaluate(async () => {
     const modulePath = '/src/engine/calendar/generateCalendarHolidays.ts';
     const { materializeHolidays } = await import(/* @vite-ignore */ modulePath) as typeof import('@/engine/calendar/generateCalendarHolidays');
@@ -580,7 +674,6 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
     const s = window.__OPS__!.store.getState();
     const task = s.tasks.find(t => t.id === taskId)!;
     return {
-      // Genereren wijzigt de feestdagen, geen id's, kalenderkoppelingen, werkende uitzonderingen of manual-datums.
       domain: {
         endDate: s.project.endDate, projectCalendarId: s.project.calendarId,
         calendars: s.calendars.map(c => ({ id: c.id, workingExceptions: c.workingExceptions })),
@@ -601,7 +694,7 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
   await expect(projectDialog.getByText('Holidays cover 2026–2030; regenerate through 2034?', { exact: true })).toBeVisible();
   expect(await readState()).toEqual(before);
   await projectDialog.getByRole('button', { name: 'Regenerate', exact: true }).click();
-  expect(await readState()).toEqual(before); // Alleen de lokale buffer, ook na de generatieklik.
+  expect(await readState()).toEqual(before);
   await projectDialog.locator('[data-ops-cal-apply]').click();
   await expect(projectDialog).toHaveCount(0);
   const afterProject = await readState();
@@ -611,7 +704,6 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
   expect(afterProject.domain).toEqual(before.domain);
   expect(afterProject).toMatchObject({ undo: before.undo + 1, dirty: true, stale: false });
 
-  // Dezelfde standaardspanne in het resourcevenster, nu via de gewone knop Genereren en de preview.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({
     activeRibbonTab: 'resources', showResourcePanel: true, resourcePanelDocked: false, resourcesView: 'project',
   }));
@@ -630,10 +722,9 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
   expect(afterResource.resource.holidays.some(h => h.startDate === '2034-12-25')).toBe(true);
   expect(afterResource.project).toEqual(afterProject.project);
   expect(afterResource.domain).toEqual(before.domain);
-  expect(afterResource.cpmResult).toEqual(afterProject.cpmResult); // Resource-Apply rekent niet stil door.
+  expect(afterResource.cpmResult).toEqual(afterProject.cpmResult);
   expect(afterResource).toMatchObject({ undo: afterProject.undo + 1, dirty: true, stale: true });
 
-  // Eén echte undo per Toepassen herstelt beide kalenders; de identiteiten blijven gelijk.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => readState().then(s => s.resource)).toEqual(before.resource);

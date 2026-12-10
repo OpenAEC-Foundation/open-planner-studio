@@ -24,6 +24,8 @@
     "undo": "Ongedaan",
     "redo": "Opnieuw",
     "delete": "Verwijder",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: verwijdert de geselecteerde taken en koppelt elke voorganger aan elke opvolger (einde-begin, zonder vertraging)",
     "undoTitle": "Ongedaan maken (Ctrl+Z)",
     "redoTitle": "Opnieuw (Ctrl+Y)",
     "deleteTitle": "Verwijder selectie (Delete)",
@@ -38,6 +40,11 @@
     "milestoneTitle": "Nieuwe mijlpaal",
     "relationTitle": "Afhankelijkheid toevoegen",
     "schedule": "Planning",
+    "scheduleMode": "Planningswijze",
+    "manualSchedule": "Handmatig",
+    "autoSchedule": "Automatisch",
+    "manualScheduleTitle": "De geselecteerde taken handmatig plannen: ze houden hun huidige start en einde.",
+    "autoScheduleTitle": "De geselecteerde taken weer automatisch plannen: relaties, beperkingen en de kalender bepalen hun datums.",
     "calculate": "Bereken",
     "calculateTitle": "CPM berekenen (F5)",
     "zoom": "Zoomen",
@@ -197,9 +204,14 @@
     "splitTaskOnHint": "Splits-modus aanzetten; klik daarna op een balk waar de onderbreking begint",
     "splitTaskOffHint": "Splits-modus uitzetten",
     "ganttOnlyHint": "Alleen beschikbaar als de Gantt in beeld is",
+    "taskListOnlyHint": "Alleen beschikbaar als de takenlijst in beeld is",
     "relationLinkSelected": "Geselecteerde taken koppelen",
-    "relationLinkSelectedHint": "Eerste selectie wordt voorganger; tweede selectie wordt opvolger (FS, lag 0)",
-    "relationSelectExactlyTwo": "Selecteer precies twee taken",
+    "relationLinkSelectedHint": "Koppelt de taken in de volgorde van de lijst: elke taak wordt voorganger van de volgende (FS, lag 0)",
+    "relationSelectAtLeastTwo": "Selecteer minstens twee taken",
+    "relationSelectionHidden": "Niet alle geselecteerde taken staan in beeld (filter of ingeklapte fase)",
+    "relationChainOrderUnclear": "De volgorde van de gekozen taken ligt niet vast: een taak staat vóór én na een andere (groepering), of twee mijlpalen delen een ingeklapte reeks",
+    "relationAssignPredecessorsHint": "Kies voorgangers voor deze taak uit een doorzoekbare lijst, met type en lag",
+    "relationAssignSuccessorsHint": "Kies opvolgers voor deze taak uit een doorzoekbare lijst, met type en lag",
     "relationAddExternal": "Externe relatie toevoegen…",
     "relationAddExternalHint": "Voeg een externe voorganger of opvolger toe aan de geselecteerde taak",
     "relationSelectOne": "Selecteer precies één taak",
@@ -211,6 +223,7 @@
     "columnsHintGoToTable": "Kolommen van de Tabel-weergave kiezen — te zien op het tabblad Tabel",
     "toggleResourceAccent": "Resource-accent",
     "toggleFloatBand": "Spelingsband",
+    "toggleBarDates": "Datums bij balken",
     "screenColors": "Balkkleuren",
     "screenColors_critical": "Kritiek pad",
     "screenColors_auto": "Per taak — automatisch",
@@ -228,7 +241,8 @@
     "generate": "Genereer IFC",
     "apply": "Toepassen",
     "copy": "Kopieer",
-    "lines": "regels"
+    "lines": "regels",
+    "generateFailed": "IFC-code genereren is mislukt."
   },
   "projectInfo": {
     "title": "Projectinstellingen",
@@ -281,7 +295,8 @@
       "label": "IFC-schema bij opslaan",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standaard)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Het bestand bevat gegevens van een ander programma. Daarom blijft het schema uit de oorspronkelijke kop behouden."
     }
   },
   "newProject": {
@@ -289,7 +304,23 @@
     "template": "Fasering-template",
     "tmplEmpty": "Leeg",
     "tmplWoningbouw": "Woningbouw",
-    "tmplUtiliteit": "Utiliteitsbouw / renovatie"
+    "tmplUtiliteit": "Utiliteitsbouw / renovatie",
+    "phase": {
+      "siteGroundwork": "Bouwplaats & grondwerk",
+      "foundation": "Fundering",
+      "shell": "Ruwbouw / casco",
+      "roof": "Dak",
+      "facadeFitOut": "Gevel & afbouw",
+      "services": "Installaties (W/E)",
+      "finishes": "Afwerking",
+      "handover": "Oplevering",
+      "demolitionStripOut": "Sloop & strip-out",
+      "groundworkFoundation": "Grondwerk & fundering",
+      "mainStructure": "Hoofddraagconstructie",
+      "facadeRoof": "Gevel & dak",
+      "fitOut": "Afbouw",
+      "commissioning": "Inregelen & testen"
+    }
   },
   "status": {
     "tasks": "Taken:",
@@ -301,6 +332,8 @@
     "scale": "Schaal:",
     "zoom": "Zoom: {{level}}px/dag",
     "unsaved": "Niet opgeslagen",
+    "saving": "Opslaan…",
+    "saved": "Opgeslagen {{time}}",
     "scheduleStale": "Verouderd — herbereken (F5)"
   },
   "backstage": {
@@ -315,12 +348,14 @@
     "recentTitle": "Recente projecten",
     "recentSubtitle": "Klik om te openen.",
     "recentEmpty": "Nog geen recent geopende projecten.",
+    "recentLoading": "Recente bestanden laden…",
     "recentUnavailable": "Deze browser kan eerder geopende lokale bestanden niet opnieuw openen vanuit Recent. Gebruik Openen om je projectbestand opnieuw te kiezen.",
     "recentOnSite": "Op de site",
     "examples": "Voorbeelden",
     "examplesTitle": "Voorbeeldprojecten",
     "examplesSubtitle": "Meegeleverde bouwplanningen. Klik om te openen in een nieuw tabblad.",
     "examplesLoading": "Voorbeelden laden…",
+    "loading": "Laden…",
     "examplesEmpty": "Geen voorbeelden beschikbaar.",
     "examplesError": "Voorbeelden konden niet worden geladen.",
     "examplesShowcaseHeading": "Volledige showcase-planningen",
@@ -391,7 +426,7 @@
       "plannedReadOnly": "gepland, niet wijzigen",
       "summaryRow": "— verzameltaak: niet invullen"
     },
-    "csvLabel": "CSV (puntkomma-gescheiden)",
+    "csvLabel": "CSV",
     "csvDesc": "Universele tabel-export. Alle taken met datums en duur.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Te openen in Microsoft Project. Volledige WBS-structuur.",
@@ -403,7 +438,7 @@
     "profileHint": "Je project rekent nu met het {{name}}-profiel. We raden aan om het {{target}}-profiel te gebruiken voor de beste compatibiliteit met dit bestandsformaat.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standaard, in het IFC-schema van het project (standaard IFC 4.3 ADD2). 4D-koppeling met BIM-modellen.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Extensies",
@@ -467,5 +502,12 @@
     "cut": "Knip",
     "fullscreen": "Schakel schermvullende weergave in/uit",
     "bringAllToFront": "Alles naar voren"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Bestandstype",
+      "fileTypeHint": "Een ander bestandstype kies je in de desktop-app met Bestand → Opslaan als.",
+      "schemaForIfcx": "IFCX heeft geen IFC-schema. Dit schema geldt als je de planning later als IFC opslaat."
+    }
   }
 }

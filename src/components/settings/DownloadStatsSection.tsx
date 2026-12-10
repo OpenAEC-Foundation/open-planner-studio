@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDisplayDate } from '@/i18n/dateFormat';
@@ -12,18 +13,10 @@ import {
   type StatsOs,
 } from '@/services/stats/downloadStats';
 
-/** Merknamen, geen vertaalsleutels. */
 const OS_LABEL: Record<StatsOs, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
 
-/** Zoveel releases staan standaard open; de rest achter "Alle … tonen", zodat de tab in de popup past. */
 const RELEASES_COLLAPSED = 6;
 
-/**
- * Tabblad Statistieken in het gedeelde instellingenpaneel: hoe vaak Open Planner Studio is
- * gedownload, per besturingssysteem en per release. Leest `downloads.json` van de stats-branch
- * (zie `services/stats/downloadStats.ts`); toont bij een fout de laatst bekende stand uit de cache.
- * Draait via `SettingsPanelContent` op alle drie de ingangen (tandwiel, ribbontab, Backstage).
- */
 export function DownloadStatsSection() {
   const { t, i18n } = useTranslation('common');
   const [entry, setEntry] = useState<CachedStats | null>(() => readCachedStats());
@@ -38,7 +31,7 @@ export function DownloadStatsSection() {
       const result = await loadDownloadStats({ force });
       setEntry({ fetchedAt: result.fetchedAt, stats: result.stats });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }
@@ -60,7 +53,7 @@ export function DownloadStatsSection() {
     <div className="settings-section-list" data-ops-download-stats>
       <div className="settings-section">
         <h3>{t('settings.statsDownloadsSection')}</h3>
-        <p className="scrollzoom-hint" style={{ marginTop: 0, marginBottom: 8 }}>{t('settings.statsIntro')}</p>
+        <p className="settings-hint" style={{ marginTop: 0, marginBottom: 8 }}>{t('settings.statsIntro')}</p>
 
         {loading && !stats && <div className="settings-row">{t('settings.statsLoading')}</div>}
         {error && (
@@ -100,7 +93,7 @@ export function DownloadStatsSection() {
                 </tr>
               </tbody>
             </table>
-            <p className="scrollzoom-hint">{t('settings.statsLinuxHint')}</p>
+            <p className="settings-hint">{t('settings.statsLinuxHint')}</p>
             <div className="settings-row" style={{ marginTop: 6 }}>
               {t('settings.statsUpdaterChecks', { n: n(stats.polls) })}
             </div>
@@ -151,7 +144,7 @@ export function DownloadStatsSection() {
         <button className="settings-link" disabled={loading} onClick={() => { void load(true); }}>
           {loading ? t('settings.statsLoading') : t('settings.statsRefresh')}
         </button>
-        <p className="scrollzoom-hint">{t('settings.statsSnapHint')}</p>
+        <p className="settings-hint">{t('settings.statsSnapHint')}</p>
       </div>
     </div>
   );

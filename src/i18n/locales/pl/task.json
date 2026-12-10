@@ -47,6 +47,8 @@
     "recentColumns": "Ostatnio używane",
     "noColumns": "Dodaj kolumnę za pomocą +.",
     "toggleSummary": "Rozwiń lub zwiń zadanie sumaryczne",
+    "toggleMilestones": "Rozwiń lub zwiń kamienie milowe",
+    "milestonesRun": "Kamienie milowe ({{n}})",
     "calculatedReadOnly": "Tej kolumny obliczeniowej nie można edytować."
   },
   "taskGrid": {
@@ -195,6 +197,8 @@
       "constraintDateUnavailable": "Ustaw typ ograniczenia, zanim wprowadzisz datę ograniczenia.",
       "constraintHardUnavailable": "Twarde ograniczenie wymaga typu ograniczenia z datą.",
       "hammockUnavailable": "To zadanie nie może stać się zadaniem hamakowym.",
+      "manualSchedulingSummary": "Zadanie sumaryczne podąża za swoimi podzadaniami i nie może być planowane ręcznie. Ustaw podległe zadania jako planowane ręcznie.",
+      "manualSchedulingHammock": "Hamak podąża za swoimi relacjami i nie może być planowany ręcznie.",
       "activityCode": "Wybierz wartość z tego kodu czynności.",
       "activityCodeAmbiguous": "Ta wartość kodu czynności występuje więcej niż raz. Wybierz ją z listy.",
       "activityCodeTypeNotFound": "Ten kod czynności już nie istnieje.",
@@ -210,6 +214,9 @@
       "assignmentUnits": "Wprowadź jednostki na dzień jako liczbę większą od 0.",
       "assignmentWork": "Wpisz pozostałą pracę w godzinach jako liczbę większą od 0 (nazwa: godziny; …).",
       "assignmentCurve": "Wybierz znaną krzywą obciążenia.",
+      "assignmentCostResource": "Zasób kosztowy ma tylko kwotę: bez jednostek, krzywej ani pracy.",
+      "assignmentMilestoneWork": "Do kamienia milowego może być przypisany tylko zasób kosztowy.",
+      "assignmentKindMismatch": "Ten przydział nie pasuje do tego zasobu: zasób jest tutaj innego rodzaju (koszt lub praca).",
       "assignmentTaskNotFound": "Zadanie tego przypisania już nie istnieje.",
       "assignmentTaskUnavailable": "Przypisań nie można edytować w tym zadaniu.",
       "tsvQuote": "Wklejony tekst zawiera niezamknięte cudzysłowy.",
@@ -264,6 +271,12 @@
       "pin": "Przypnij",
       "unpin": "Odepnij",
       "autoFit": "Dopasuj automatycznie",
+      "sortColumn": "Sortuj według {{column}} (Shift+kliknięcie dodaje poziom)",
+      "sortAscending": "Sortuj rosnąco",
+      "sortDescending": "Sortuj malejąco",
+      "clearSort": "Wyczyść sortowanie tej kolumny",
+      "sortRankAscending": "Poziom sortowania {{level}}, rosnąco",
+      "sortRankDescending": "Poziom sortowania {{level}}, malejąco",
       "search": "Szukaj",
       "searchResults": "Wyniki wyszukiwania",
       "noResults": "Brak wyników"
@@ -331,7 +344,11 @@
     "rename": "Edytuj",
     "remove": "Usuń",
     "addToMine": "Dodaj do moich rodzajów robót",
-    "confirmRemove": "Ten rodzaj robót jest używany w otwartym projekcie. Usunąć go z listy „Moje rodzaje robót“? Kopia projektu pozostanie."
+    "confirmRemove": "Ten rodzaj robót jest używany w otwartym projekcie. Usunąć go z listy „Moje rodzaje robót“? Kopia projektu pozostanie.",
+    "renameInProjectTitle": "Zmienić nazwę także w tym projekcie?",
+    "renameInProjectMessage": "Rodzaj robót „{{oldName}}” występuje także w tym projekcie. Czy chcesz nazwać go tu również „{{newName}}”?",
+    "renameInProjectYes": "Także w tym projekcie",
+    "renameInProjectNo": "Tylko na mojej liście"
   },
   "duration": {
     "label": "Czas trwania",
@@ -384,7 +401,15 @@
       "resourceShorter": "Dodatkowy zasób skraca zadanie.",
       "resourceAddsWorkSameDuration": "Dodatkowy zasób dodaje pracę; czas trwania pozostaje taki sam."
     },
-    "info": "Wyjaśnienie typu zadania"
+    "info": "Wyjaśnienie typu zadania",
+    "hint": {
+      "intro": "Typ zadania decyduje, co aplikacja dopasowuje, gdy zmienisz czas trwania, jednostki (osoby dziennie) albo pracę (godziny).",
+      "FIXED_DURATION_RATE": "Czas trwania i jednostki zostają, praca się dostosowuje. Przykład: 2 osoby, 5 dni po 8 godzin = 80 godzin.",
+      "FIXED_DURATION_WORK": "Czas trwania i praca zostają, jednostki się dostosowują. Przykład: 80 godzin w 5 dniach po 8 godzin = 2 osoby dziennie.",
+      "FIXED_WORK": "Praca zostaje, czas trwania się dostosowuje. Przykład: 80 godzin z 2 osobami = 5 dni, z 4 osobami 2,5 dnia.",
+      "FIXED_RATE": "Jednostki zostają, praca wyznacza czas trwania. Przykład: 1 dźwig, 40 godzin pracy = 5 dni, 80 godzin = 10 dni.",
+      "projectDefault": "Wynika z typu zadania, który projekt ma jako domyślny."
+    }
   },
   "properties": {
     "task": "Zadanie",
@@ -404,6 +429,7 @@
     "scheduleStartHint": "Zaplanowana data zakotwiczenia — obliczony początek wynika z logiki harmonogramowania.",
     "duration": "Czas trwania (dni)",
     "constraint": "Ograniczenie",
+    "summaryConstraintWarning": "Ograniczenia i terminy ostateczne zadania sumarycznego nie są uwzględniane w obliczeniach. Sprawdź daty fazy i zaplanuj ręcznie.",
     "constraintDate": "Data ograniczenia",
     "hardPin": "Obowiązkowe (twarde przypięcie)",
     "hardPinTip": "Tylko dla MSO/MFO — sztywno przypina datę i nadpisuje logikę relacji (P6 Mandatory).",
@@ -419,6 +445,8 @@
       "secondary-same-side": "Ograniczenie podstawowe i drugorzędne nie mogą ograniczać tej samej strony."
     },
     "hammock": "Hamak (czas trwania pochodny)",
+    "manuallyScheduled": "Planowane ręcznie",
+    "manuallyScheduledHint": "Początek i zakończenie pozostają bez zmian: relacje, ograniczenia i kalendarz nie przesuwają tego zadania. Następniki nadal liczą od tych dat.",
     "hammockDerivedHint": "Czas trwania pochodny — odstęp między driverem początku i końca (tylko do odczytu).",
     "startDriver": "Driver początku",
     "finishDriver": "Driver końca",
@@ -456,13 +484,42 @@
     "interferingFloat": "Zapas interferujący:",
     "criticalPath": "Ścieżka krytyczna:",
     "dependencies": "Zależności",
+    "predecessors_one": "{{count}} poprzednik",
+    "predecessors_few": "{{count}} poprzedniki",
+    "predecessors_many": "{{count}} poprzedników",
+    "predecessors_other": "{{count}} poprzednika",
+    "successors_one": "{{count}} następnik",
+    "successors_few": "{{count}} następniki",
+    "successors_many": "{{count}} następników",
+    "successors_other": "{{count}} następnika",
     "addRelation": "Dodaj zależność",
     "addRelationSearch": "Szukaj zadania…",
     "addRelationConfirm": "Utwórz zależność",
+    "addRelationConfirmPredecessors_one": "Dodaj {{count}} poprzednik",
+    "addRelationConfirmPredecessors_few": "Dodaj {{count}} poprzedniki",
+    "addRelationConfirmPredecessors_many": "Dodaj {{count}} poprzedników",
+    "addRelationConfirmPredecessors_other": "Dodaj {{count}} poprzednika",
+    "addRelationConfirmSuccessors_one": "Dodaj {{count}} następnik",
+    "addRelationConfirmSuccessors_few": "Dodaj {{count}} następniki",
+    "addRelationConfirmSuccessors_many": "Dodaj {{count}} następników",
+    "addRelationConfirmSuccessors_other": "Dodaj {{count}} następnika",
     "addRelationCancel": "Anuluj",
     "addRelationDirection": "Kierunek",
     "addRelationPick": "Wybierz zadanie",
+    "addRelationPickedPredecessors_one": "{{count}} poprzednik",
+    "addRelationPickedPredecessors_few": "{{count}} poprzedniki",
+    "addRelationPickedPredecessors_many": "{{count}} poprzedników",
+    "addRelationPickedPredecessors_other": "{{count}} poprzednika",
+    "addRelationPickedSuccessors_one": "{{count}} następnik",
+    "addRelationPickedSuccessors_few": "{{count}} następniki",
+    "addRelationPickedSuccessors_many": "{{count}} następników",
+    "addRelationPickedSuccessors_other": "{{count}} następnika",
+    "addRelationUnpick": "Nie dodawaj {{task}}",
     "jumpToTask": "Przejdź do zadania {{wbs}}",
+    "stepPredecessor": "Do poprzednika {{task}}",
+    "stepSuccessor": "Do następnika {{task}}",
+    "stepPredecessorNone": "Brak poprzednika",
+    "stepSuccessorNone": "Brak następnika",
     "relationPopoverTitle": "Typ relacji",
     "driving": "Relacja wiodąca (driving)",
     "drivingUnknown": "Relacje wiodące są nieznane bez obliczenia.",
@@ -476,10 +533,13 @@
       "unitsPerDay": "Jedn./dzień",
       "units": "Jednostki",
       "curve": "Krzywa",
+      "amount": "Kwota",
+      "amountHint": "Stała kwota dla tego przydziału. Puste pole oznacza: brak kwoty.",
       "empty": "Brak przydziałów.",
       "noResources": "Najpierw utwórz zasoby (karta Zasoby).",
       "allAssigned": "Wszystkie zasoby są już przydzielone.",
       "disabledMilestone": "Przydziały nie są możliwe dla kamieni milowych.",
+      "milestoneCostOnly": "Do kamienia milowego możesz przypisać tylko zasób kosztowy.",
       "disabledSummary": "Przydziały nie są możliwe dla zadań sumarycznych.",
       "moveTo": "Przenieś do…",
       "contour": "Rozkład godzin…",
@@ -522,6 +582,17 @@
       "leveling": "bilansowanie",
       "unitDays": "dni robocze",
       "unitHours": "godziny"
+    },
+    "elementLinks": {
+      "linked_one": "Powiązano z {{count}} elementem budowlanym",
+      "linked_few": "Powiązano z {{count}} elementami budowlanymi",
+      "linked_many": "Powiązano z {{count}} elementami budowlanymi",
+      "linked_other": "Powiązano z {{count}} elementu budowlanego",
+      "notFound_one": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_few": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_many": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_other": "{{count}} z nich nie znaleziono w tym pliku",
+      "unchecked": "Powiązania z elementami budowlanymi nie zostały sprawdzone."
     }
   },
   "relations": {
@@ -563,6 +634,8 @@
     "valueCode": "Kod",
     "valueDescription": "Opis",
     "valueColor": "Kolor",
+    "moveValueUp": "Przesuń wartość w górę",
+    "moveValueDown": "Przesuń wartość w dół",
     "newValuePrefix": "W",
     "newTypePlaceholder": "Nowy typ kodu (np. Lokalizacja)",
     "addField": "Dodaj pole",
@@ -751,5 +824,16 @@
     "successor": "Następnik tam",
     "predecessor": "Poprzednik tam",
     "anchor": "używa {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Rzeczywiste rozpoczęcie, wprowadzone jako postęp",
+    "actualFinish": "Rzeczywiste zakończenie, wprowadzone jako postęp",
+    "constraint": "Ograniczenie na tej dacie: {{type}}, {{date}}",
+    "legend": "A = rzeczywista data · * = ograniczenie"
+  },
+  "barDates": {
+    "range": "{{start}} do {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

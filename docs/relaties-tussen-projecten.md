@@ -1,7 +1,7 @@
 # Relaties tussen projecten: onderzoek en ontwerp
 
 Datum: 2 november 2026, besluiten bijgewerkt op 3 november 2026, stand van de bouw op 10 november 2026. Status:
-ontwerp met besluiten; deel 1 is gebouwd, op stap 1.7 na (in bouw in #860, als vinkje; besluit 10 november). Ethan
+ontwerp met besluiten; deel 1 is gebouwd (stap 1.7 als vinkje, besluit 10 november). Ethan
 besliste over alle keuzes in hoofdstuk 10. De bouw gaat in kleine PR's, in de volgorde van hoofdstuk 9. Wat al
 gebouwd is, staat in paragraaf 9.1.
 
@@ -522,7 +522,7 @@ Teksten en controle: Trias kiest de teksten die de planner ziet, kort en zakelij
 controle door Ethan in de app vóór de merge is niet meer nodig (opdracht van Ethan via Trias, 7 november 2026: "waarom
 zou je het niet afmaken?"). Een echte productkeuze die dit ontwerp niet dekt, gaat wel naar Ethan.
 
-### 9.1 Stand van de bouw (9 november 2026)
+### 9.1 Stand van de bouw (10 november 2026)
 
 Deel 1 wordt helemaal gebouwd. Deel 2 tot en met 4 wachten op de SuperCloud (C1–C6) en worden nu niet gebouwd.
 
@@ -534,7 +534,7 @@ Deel 1 wordt helemaal gebouwd. Deel 2 tot en met 4 wachten op de SuperCloud (C1�
 | 1.4 | Melding na F5 bij een te krappe externe opvolger | #810 | gemerged in main |
 | 1.5 | Balk bij een nieuwe versie van een bron | #811 | gemerged in main |
 | 1.6 | De map van een bron bewaken (desktop) | #812 | gemerged in main |
-| 1.7 | Verversen uit een geopend document (vinkje in de projectinstellingen) | #860 | open (niet gemerged) |
+| 1.7 | Verversen uit een geopend document (vinkje in de projectinstellingen) | #860 | gemerged in main |
 | 1.8 | *Bronbestand kiezen…* in de browser | #858 | gemerged in main |
 | 1.9 | Een bron in dezelfde map op de site | #859 | gemerged in main |
 | 1.10 | MCP-tools voor externe relaties | #813 | gemerged in main |
@@ -555,6 +555,23 @@ Wat in de bouw anders liep dan hierboven staat:
   drukt terwijl het open staat.
 - **1.6.** De bewaking is niet getest in de echte desktop-app: een build op aia wacht op het besluit over de SSD
   (14 november 2026). Het testplan staat als VERVOLG in `knownbugs.md` (punt 883).
+- **1.7.** De optie werd geen knop in de melding maar het vinkje *Ankers uit geopende documenten halen* in de
+  projectinstellingen, standaard uit (keuze 5, besluit 10 november 2026). Staat het uit, dan meldt de app bij
+  vernieuwen dat de bron niet-opgeslagen wijzigingen heeft, zonder knop. Staat het aan, dan neemt vernieuwen het
+  anker zonder melding uit het geopende document, gelezen op een kopie; de herkomst heeft dan alleen een leestijd.
+  Lukt dat lezen niet, dan blijft het anker bij *Alle externe relaties vernieuwen* en *Bron vernieuwen* staan, zonder
+  terugval op het bestand. *Alle externe relaties vernieuwen* telt de bron dan als niet gelezen; *Bron vernieuwen*
+  geeft een foutmelding. *Bronbestanden kiezen…* gebruikt bij zo'n leesfout wel het gekozen bestand als terugval.
+  Met het vinkje aan toont de automatische controle alleen een balk als de ankers uit het geopende document afwijken,
+  en zolang de bron open is met wijzigingen, komt er voor die bron geen balk voor de opgeslagen versie.
+  *Later* op een balk voor een opgeslagen versie onderdrukt ook de balk uit het geopende document met dezelfde
+  ankers. Andersom geldt dat niet: na *Later* op een balk uit het geopende document verschijnt de gewone balk wel
+  als de bron daarna wordt opgeslagen en de opgeslagen ankers nog afwijken van de planning. De MCP-tool leest altijd
+  het opgeslagen bestand (`knownbugs.md` punt 985). Als
+  VERVOLG staan: het vinkje omzetten start geen controle (punt 1066), elke controle leest elk geopend brondocument
+  opnieuw (punt 1067), de tekst van de balk (punt 1068), *Later* op de twee routes (punt 1069) en het moment van
+  kijken bij *Alle externe relaties vernieuwen* (punt 1070). De route is niet getest in de echte desktop-app (punt
+  988).
 - **1.8.** De knop *Bronbestand kiezen…* staat ook in de desktop-app (de bestandskiezer, niet alleen een recent
   bestand, §7.1). In de browser heeft een koppeling geen pad; ze herkent haar bron op project-id, en Chromium onthoudt
   het handvat per project-id. Twee bronbestanden met hetzelfde project-id zijn in de browser dus niet te onderscheiden
@@ -564,8 +581,9 @@ Wat in de bouw anders liep dan hierboven staat:
 - **1.9.** Een koppeling met een site-id leest altijd via de site. Een bron met pad of uit de browser raakt haar
   niet, ook niet bij hetzelfde project-id. Op de site noemt de balk het versienummer en wie de versie opsloeg. Geeft
   de site op `versions` en `open` verschillende versies, dan kan de balk een versie noemen die de app niet las
-  (VERVOLG, `knownbugs.md` punt 992). De desktop-app en de MCP-tool lezen geen site (punt 984). De echte werkplek en
-  de SuperCloud-vorm van de host zijn niet getest (punt 982).
+  (VERVOLG, `knownbugs.md` punt 992). De desktop-app en de MCP-tool lezen geen site (punt 984). De browsertest
+  dekt nep-hosts in beide hostvormen met twee verschillende bronplanningen. De echte werkplek en openen zonder
+  versie blijven ongetest (punt 982).
 - **1.10.** De MCP-tool `planner_refresh_external_links` zet ook de herkomst (bronversie en leestijd), en haalt de
   balk van 1.5 weg voor de bronnen die hij las, zoals de app. Alleen een koppeling naar een bron die echt gelezen is,
   wordt ververst; dat geldt ook voor *Alle externe relaties vernieuwen* in de app. Een koppeling die de planner tijdens
@@ -581,6 +599,13 @@ Wat in de bouw anders liep dan hierboven staat:
   huidige datums (VERVOLG, `knownbugs.md` punt 995). Met gevonden koppelingen kost elke opslag met de hand extra tijd,
   geschat 2 s bij 10.000 taken (VERVOLG, punt 996). Submappen, de MCP-kant en een melding aan de andere planner zijn er
   nog niet (punten 975, 976 en 979).
+- **Na de bouw (#1570).** Een koppeling met een pad herkent haar bron alleen nog op dat pad; alleen een koppeling
+  zonder pad gaat op project-id. Een kopie (zelfde project-id, ander pad) heeft dus haar eigen koppelingen: *Bron
+  vernieuwen* op de ene kopie raakt een koppeling naar de andere niet. Leest *Alle externe relaties vernieuwen* twee
+  bronnen met verschillende paden en hetzelfde project-id, dan ververst geen van die twee een koppeling zonder pad
+  voor dat project-id, omdat niet te zeggen is welke kopie ze bedoelt. Een bron die de actie apart op project-id
+  leest (zoals een geopend document met wijzigingen, met het vinkje van 1.7 aan), ververst zo'n koppeling wel. Een koppeling naar een verplaatst bestand volgt het nieuwe pad
+  niet meer vanzelf via een andere koppeling; de planner zet het nieuwe pad in de koppeling.
 
 ## 10. Keuzes voor Ethan (alle besloten)
 
