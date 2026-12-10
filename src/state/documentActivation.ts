@@ -22,7 +22,7 @@ import {
   classifyResourceOnOpen,
 } from '@/services/library';
 import { markScheduleStale } from './transaction';
-import { applyDerivedResults } from './viewRows';
+import { applyDerivedResults, frozenViewRows } from './viewRows';
 import type { UIState } from './slices/types';
 import type { DocumentPayload } from './documentContract';
 import { isFreshImportOrigin } from './documentContract';
@@ -73,7 +73,7 @@ export function applyActivationSignals(
 }
 
 export function applyActivationResults(s: ActivationResultsState, activation: DocumentActivationMaterialization): void {
-  applyDerivedResults(s, activation);
+  applyDerivedResults(s, activation, { copyViewRows: false });
   applyActivationSignals(s, activation.signals);
 }
 
@@ -246,7 +246,7 @@ export function materializeLibraryBoundary(input: {
   refreshed.payload.resourceLoadResult = resourceLoadResult;
   return {
     payload: refreshed.payload,
-    viewRows: derivePayloadViewRows(refreshed.payload),
+    viewRows: frozenViewRows(derivePayloadViewRows(refreshed.payload)),
     resourceLoadResult,
     signals: {
       refreshed: refreshedCount,
@@ -305,6 +305,15 @@ function captureAllowed(tasks: Task[], parsed: RecordedSourceInput, payload: Pic
   return recorded.total > 0 ? { recorded, sourceFormat: source.sourceFormat } : undefined;
 }
 
+export function conversionRecordedDates(tasks: Task[], parsed: RecordedSourceInput): RecordedDatesState {
+  const source = recordedDatesSource(parsed);
+  return {
+    ...captureRecordedDates(tasks, parsed.recordedFields, parsed.recordedTimes, { scheduleLayer: source?.scheduleLayer ?? false }),
+    origin: parsed.recordedTimesOrigin === 'xer-archive' ? 'xer-archive' : 'ifc-own',
+    sourceFormat: source?.sourceFormat ?? 'ifc',
+  };
+}
+
 export function applyRecordedDatesOnLoad(
   rawTasks: Task[],
   prepared: DocumentPayload,
@@ -314,44 +323,27 @@ export function applyRecordedDatesOnLoad(
   const allowed = captureAllowed(rawTasks, parsed, prepared, restoredMode);
   if (!allowed) return;
   const { recorded, sourceFormat } = allowed;
-  const shiftedIds = shiftedTaskIds(prepared.tasks, recorded.times);
-  const origin = parsed.recordedTimesOrigin;
-  const autoEnter = shiftedIds.length > 0 && (
-    isFreshImportOrigin(origin)
-    || ((origin === 'ifc-own' || origin === 'xer-archive')
-      && (prepared.importPristine === true || parsed.recordedSourceFormat !== undefined))
-  );
-  if (!(restoredMode ?? autoEnter)) return;
+  const shiftedIds = prepared.cpmResult?.error ? undefined : shiftedTaskIds(prepared.tasks, recorded.times);
+  if (!(restoredMode ?? entersRecordedModeOnOpen(parsed, prepared, recorded.times, shiftedIds))) return;
   prepared.recordedDates = {
-    ...recorded, shifted: shiftedIds.length, shiftedTaskIds: shiftedIds, origin: parsed.recordedTimesOrigin, sourceFormat,
+    ...recorded, ...(shiftedIds ? { shifted: shiftedIds.length, shiftedTaskIds: shiftedIds } : {}), origin: parsed.recordedTimesOrigin, sourceFormat,
   };
   enterRecordedDatesMode(prepared, recorded.times);
   if (sourceFormat !== undefined) prepared.minuteModelPending = false;
+}
+
+function entersRecordedModeOnOpen(parsed: RecordedSourceInput, prepared: DocumentPayload,
+  times: Record<string, RecordedTime>, shiftedIds: string[] | undefined): boolean {
+  const origin = parsed.recordedTimesOrigin;
+  const own = origin === 'ifc-own' || origin === 'xer-archive';
+  const savedInMode = own && parsed.recordedSourceFormat !== undefined;
+  if (!isFreshImportOrigin(origin) && !savedInMode && !(own && prepared.importPristine === true)) return false;
+  if (shiftedIds) return shiftedIds.length > 0;
+  return savedInMode || shiftedTaskIds(prepared.tasks, times).length > 0;
 }
 
 function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, RecordedTime>): void {
   payload.cpmResult = applyRecordedTimesToTasks(payload.tasks, times, payload.calendar, payload.calendars);
   payload.datesAsRecorded = true;
   payload.scheduleStale = false;
-}
-
-export function applyRestoredRecordedMode(
-  payload: DocumentPayload,
-  parsed: RecordedSourceInput,
-): void {
-  const allowed = captureAllowed(payload.tasks, parsed, payload, true);
-  if (!allowed) return;
-  const { recorded, sourceFormat } = allowed;
-  payload.recordedDates = { ...recorded, origin: parsed.recordedTimesOrigin, sourceFormat };
-  for (const task of payload.tasks) {
-    if (recorded.times[task.id]) continue;
-    const present = parsed.recordedFields?.[task.id];
-    if (!present || present.includes('earlyStart') || present.includes('earlyFinish')) continue;
-    task.time.earlyStart = task.time.scheduleStart;
-    task.time.earlyFinish = task.time.scheduleFinish;
-    task.time.lateStart = task.time.scheduleStart;
-    task.time.lateFinish = task.time.scheduleFinish;
-  }
-  enterRecordedDatesMode(payload, recorded.times);
-  if (sourceFormat !== undefined) payload.minuteModelPending = false;
 }

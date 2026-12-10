@@ -45,13 +45,12 @@ import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/se
 import {
   liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rebaseCopiedTitle, rememberOpened, reopenedAsleep,
   rereadKeepingLive,
-  setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
+  scanCarried, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
 } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedClaimed, TASK_TYPES_DETAIL_LINE } from '../../taskTypesNotice';
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed, noticedUnreadableJson } from '@/services/ifc/ifcWriter';
@@ -69,7 +68,7 @@ import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot
 import { canUndoScheduleShift, rebasedScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
 import { resourceLoadInputsEqual, resourceLoadOf } from '../../resourceLoadReuse';
 import { copyTitle, openProjectNames } from '../../copyTitle';
-import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
+import { applyRecordedDatesOnLoad, conversionRecordedDates, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
 import { buildExportIFCInput, buildWriteIFCInput, sameIFCSource } from '../../ifcSaveInput';
@@ -718,10 +717,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   };
 
   const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement, sha256: string) => {
-    const before = get();
-    if (!before.documents.some(document => document.sourceScan === scan)) return;
+    if (!scanCarried(get(), scan)) return;
     const rereads = found.kind === 'reread' ? [...reactivated(scan, found.result).values()] : [];
-    if (!get().documents.some(document => document.sourceScan === scan)) return;
+    if (!scanCarried(get(), scan)) return;
     const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
       ? { kind: 'refused', error: found.error } : found;
     const fields = settledSourceFields(scan, settlement, sha256,
@@ -757,7 +755,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       done = (async () => {
         const found = await scan.pending.settle();
         applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
-        scan.pending.release();
+        scan.end();
       })();
       settling.set(scan, done);
     }
@@ -916,7 +914,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       });
       const conversion = opts.recompute && !editing
         ? minuteModelTransition(payload, activation.payload,
-            () => captureRecordedDates(payload.tasks, parsed.recordedFields, parsed.recordedTimes))
+            () => conversionRecordedDates(payload.tasks, parsed))
         : null;
       if (conversion) activation.payload = conversion.after;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
@@ -947,7 +945,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (sourceScan) {
         const documentId = get().activeDocumentId;
         rememberOpened(sourceScan, documentId, openedDocument(get(), documentId, openingSequence, sourceScan.target));
-        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
+        nextFrame(() => setTimeout(() => { if (scanCarried(get(), sourceScan)) void settledScan(sourceScan); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();

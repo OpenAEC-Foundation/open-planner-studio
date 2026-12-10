@@ -33,13 +33,28 @@ const OPEN = 0x28;
 
 const codeAt = (src: StepSource, i: number): number => (typeof src === 'string' ? src.charCodeAt(i) : src[i]);
 
+const skipTables = new Map<string, Uint8Array>();
+
+function skipTable(word: string): Uint8Array {
+  let skips = skipTables.get(word);
+  if (!skips) {
+    skips = new Uint8Array(256).fill(word.length);
+    for (let i = 0; i < word.length - 1; i++) skips[word.charCodeAt(i)] = word.length - 1 - i;
+    skipTables.set(word, skips);
+  }
+  return skips;
+}
+
 function find(src: StepSource, word: string, from: number): number {
   if (typeof src === 'string') return src.indexOf(word, from);
-  const first = word.charCodeAt(0);
-  for (let i = src.indexOf(first, from); i >= 0; i = src.indexOf(first, i + 1)) {
+  const last = word.length - 1;
+  const end = word.charCodeAt(last);
+  const skips = skipTable(word);
+  for (let i = from + last; i < src.length; i += skips[src[i]]) {
+    if (src[i] !== end) continue;
     let k = 1;
-    while (k < word.length && src[i + k] === word.charCodeAt(k)) k++;
-    if (k === word.length) return i;
+    while (k <= last && src[i - k] === word.charCodeAt(last - k)) k++;
+    if (k > last) return i - last;
   }
   return -1;
 }

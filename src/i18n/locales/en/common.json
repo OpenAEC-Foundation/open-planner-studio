@@ -403,6 +403,7 @@
     "ifcSaveWorkerFailed": "The IFC file was not written: preparing it in the background was interrupted. Your changes are still in the app. Please try again.",
     "ifcForeignNewTargetOnly": "This IFC file can only be written to a new file name. Choose a name that does not exist yet.",
     "ifcForeignTargetOpenInTab": "Not saved. This file is open in another tab. Close that tab or choose another name.",
+    "ifcForeignSourceNotSecured": "Not saved. Another tab uses this file as the source of its building model, and the app could not keep a separate copy of that source for crash recovery. Save that tab under another name first, or close it, then save again.",
     "exportTargetOpenInTab": "Not exported. This file is open in another tab. Close that tab or choose another name.",
     "exportTargetOpenDocument": "Not exported. This file is open in a tab. Choose another name, or close that tab first.",
     "exportTargetOwnFile": "Not exported. This is the file of this schedule. Use Save to update it, or export to another name.",
@@ -440,7 +441,9 @@
     },
     "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
+    "ifcMissingReference": "Missing IFC reference: {{reference}}.",
+    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",
@@ -953,7 +956,10 @@
       "smallerLabel": "smaller package",
       "largerLabel": "larger package",
       "acknowledge": "Got it"
-    }
+    },
+    "recoveryIncomplete": "The update was not installed because not all open projects could be preserved. Fix the issues below and try again.",
+    "recoveryCalendarPrecision": "The calendar time of {{minutes}} minutes cannot be saved exactly with its original source data.",
+    "recoveryUnnamedProject": "Untitled project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) missed",

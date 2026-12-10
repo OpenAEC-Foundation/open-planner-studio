@@ -403,6 +403,7 @@
     "ifcSaveWorkerFailed": "Het IFC-bestand is niet geschreven: het voorbereiden in de achtergrond is onderbroken. Je wijzigingen staan nog in de app. Probeer het opnieuw.",
     "ifcForeignNewTargetOnly": "Dit IFC-bestand kan alleen naar een nieuwe bestandsnaam worden geschreven. Kies een naam die nog niet bestaat.",
     "ifcForeignTargetOpenInTab": "Niet opgeslagen. Dit bestand staat open in een ander tabblad. Sluit dat tabblad of kies een andere naam.",
+    "ifcForeignSourceNotSecured": "Niet opgeslagen. Een ander tabblad gebruikt dit bestand als bron van zijn gebouwmodel, en de app kon die bron niet apart bewaren voor crashherstel. Sla dat tabblad eerst op onder een andere naam, of sluit het, en sla dan opnieuw op.",
     "exportTargetOpenInTab": "Niet geëxporteerd. Dit bestand staat open in een ander tabblad. Sluit dat tabblad of kies een andere naam.",
     "exportTargetOpenDocument": "Niet geëxporteerd. Dit bestand staat open in een tabblad. Kies een andere naam, of sluit eerst dat tabblad.",
     "exportTargetOwnFile": "Niet geëxporteerd. Dit is het bestand van deze planning. Gebruik Opslaan om het bij te werken, of exporteer naar een andere naam.",
@@ -440,7 +441,9 @@
     },
     "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
+    "ifcMissingReference": "IFC-verwijzing ontbreekt: {{reference}}.",
+    "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",
@@ -953,7 +956,10 @@
       "smallerLabel": "kleiner pakket",
       "largerLabel": "groter pakket",
       "acknowledge": "Begrepen"
-    }
+    },
+    "recoveryIncomplete": "De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.",
+    "recoveryCalendarPrecision": "De kalendertijd van {{minutes}} minuten kan niet exact worden opgeslagen met de oorspronkelijke brongegevens.",
+    "recoveryUnnamedProject": "Naamloos project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) overschreden",

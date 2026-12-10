@@ -189,8 +189,10 @@ const REFUSAL_KEYS = [
   'ifcForeignTargetSave',
   // Fixronde 1 van #1019: Opslaan als over een bestand dat in een ander tabblad open staat.
   'ifcForeignTargetOpenInTab',
+  'ifcForeignSourceNotSecured',
   'ifcForeignTargetExport',
   'ifcForeignTargetAutoSave',
+  'externalOpenSourceUnread',
 ];
 const NOT_A_REFUSAL: Record<string, string> = {
   mppInvalidContainer: 'echte importfout (ongeldige bestandsstructuur), geen documentgebonden bewerkingsweigering',

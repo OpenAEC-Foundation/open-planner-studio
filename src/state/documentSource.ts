@@ -16,14 +16,40 @@ export interface SourceScanTarget {
   readonly fileHandle: FileSystemFileHandle | null;
 }
 
+type ScanRead = {
+  readonly pending: PendingIfcSource;
+  readonly opened: DocumentPayload;
+  readonly reopen: (into: AppState, result: ImportResult) => void;
+};
+
+const scanReads = new WeakMap<SourceScan, ScanRead>();
+
+function readOf(scan: SourceScan): ScanRead {
+  const read = scanReads.get(scan);
+  if (!read) throw new Error('SourceScan: de scan is al afgerond');
+  return read;
+}
+
 export class SourceScan {
   constructor(
-    readonly pending: PendingIfcSource,
-    readonly opened: DocumentPayload,
+    pending: PendingIfcSource,
+    opened: DocumentPayload,
     readonly target: SourceScanTarget,
     readonly fingerprinted: boolean,
-    readonly reopen: (into: AppState, result: ImportResult) => void,
-  ) {}
+    reopen: (into: AppState, result: ImportResult) => void,
+  ) {
+    scanReads.set(this, { pending, opened, reopen });
+  }
+
+  get pending(): PendingIfcSource { return readOf(this).pending; }
+  get opened(): DocumentPayload { return readOf(this).opened; }
+  get reopen(): (into: AppState, result: ImportResult) => void { return readOf(this).reopen; }
+
+  end(): void {
+    scanReads.get(this)?.pending.release();
+    scanReads.delete(this);
+    openedDocuments.delete(this);
+  }
 
   refusedMark(sha256: string): ForeignSourceMark {
     return {
@@ -210,6 +236,10 @@ export function rereadKeepingLive(live: DocumentPayload, reread: DocumentPayload
 
 export function sourceScanOf(s: ScannedDocuments, documentId: string = s.activeDocumentId): SourceScan | undefined {
   return s.documents.find(entry => entry.id === documentId)?.sourceScan;
+}
+
+export function scanCarried(s: ScannedDocuments, scan: SourceScan): boolean {
+  return s.documents.some(entry => entry.sourceScan === scan);
 }
 
 export function sourceScanPending(s: ScannedDocuments, documentId: string = s.activeDocumentId): boolean {

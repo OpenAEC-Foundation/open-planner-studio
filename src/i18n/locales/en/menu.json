@@ -241,7 +241,8 @@
     "generate": "Generate IFC",
     "apply": "Apply",
     "copy": "Copy",
-    "lines": "lines"
+    "lines": "lines",
+    "generateFailed": "Could not generate IFC."
   },
   "projectInfo": {
     "title": "Project settings",
