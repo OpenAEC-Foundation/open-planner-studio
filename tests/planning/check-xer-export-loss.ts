@@ -707,9 +707,11 @@ expect('save-error produceert geen XER-lossmelding', saveRejected && xerLossNoti
 
 clearNotifications();
 await store().exportAs('csv');
+const xerExportNoticeId = xerLossNotifications()[0]?.id;
 await store().exportAs('csv');
-expect('herhaalde export vanuit dezelfde centrale funnel dedupet tot één melding',
-  xerLossNotifications().length === 1 && xerLossNotifications()[0]?.count === 2);
+expect('herhaalde export vanuit dezelfde centrale funnel ververst één melding zonder teller',
+  xerLossNotifications().length === 1 && xerLossNotifications()[0]?.count === 1
+  && !!xerExportNoticeId && xerLossNotifications()[0]?.id === xerExportNoticeId);
 
 const backstageSource = readFileSync('src/components/backstage/Backstage.tsx', 'utf8');
 const ribbonSource = readFileSync('src/components/layout/Ribbon/ribbonWidgets.tsx', 'utf8');
@@ -810,7 +812,7 @@ store().setProject({ schedulingOptions: {} });
 await store().exportAs('mspdi');
 const latestLoss = dataLossNotifications()[0];
 expect('483: herhaalde export ververst detailregels en bewaart de hoofdgids',
-  latestLoss?.count === 2 && !!latestLoss.helpArticleId
+  latestLoss?.count === 1 && !!latestLoss.helpArticleId
   && !latestLoss.detailLines?.some(line => line.messageKey === 'notifications.exportInvalidXmlChars'
     || line.messageKey === 'notifications.exportCriticalHoursLost'
     || line.messageKey === 'notifications.exportCostResourcesLost'));
@@ -824,16 +826,19 @@ expect('483: annuleren toont geen gedeeltelijk samengesteld verslag',
 resetProject('Exportadvies opnieuw gebruiken');
 store().addTask({ name: 'Eenvoudige taak' });
 const repeatCost = store().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+const secondCost = store().addResource({ name: 'Extra leges', type: 'COST', description: '', maxUnits: 1 });
 clearNotifications();
 const adviceKey = 'menu:export.profileHint';
 const adviceReports = () => store().ui.notifications.filter(n =>
   n.messageKey === adviceKey || n.detailLines?.some(line => line.messageKey === adviceKey));
 const firstExport = await store().exportAs('mspdi');
 const firstAdvice = adviceReports()[0];
+store().removeResource(secondCost);
 const secondExport = await store().exportAs('mspdi');
 expect('483 review: twee exports behouden één advies en één verslag',
   firstExport.ok && secondExport.ok && adviceReports().length === 1
-  && adviceReports()[0]?.id === firstAdvice?.id && adviceReports()[0]?.count === 2);
+  && adviceReports()[0]?.id === firstAdvice?.id && adviceReports()[0]?.count === 1
+  && firstAdvice?.params?.count === 2 && adviceReports()[0]?.params?.count === 1);
 store().removeResource(repeatCost);
 await store().exportAs('mspdi');
 const shortAdvice = adviceReports()[0];
@@ -849,6 +854,28 @@ expect('483 review: nieuwe kop zonder gids erft niet de link van de oude kop',
   !!restoreCost && adviceReports().length === 1 && restoredAdvice?.id === firstAdvice?.id
   && restoredAdvice?.messageKey === 'notifications.exportCostResourcesLost' && !restoredAdvice?.helpArticleId
   && !!restoredAdvice?.detailLines?.find(line => line.messageKey === adviceKey)?.helpArticleId);
+
+resetProject('Export zonder overgebleven verlies');
+const cleanTask = store().addTask({ name: 'Taak' });
+store().updateTask(cleanTask, { notes: [{ id: 'temporary', text: 'Notitie', done: false }] });
+clearNotifications();
+const withNote = await store().exportAs('csv');
+const csvLoss = dataLossNotifications()[0];
+await store().exportAs('mspdi');
+const mspdiLoss = dataLossNotifications().find(n => n.params?.format === 'MSPDI');
+const downloadBefore = store().ui.notifications.filter(n => n.messageKey === 'notifications.savedViaDownload');
+store().updateTask(cleanTask, { notes: [] });
+failNextSave(new DOMException('geannuleerd', 'AbortError'));
+const cancelledCsv = await store().exportAs('csv');
+restoreDownloadSave();
+expect('483 review: annuleren laat het vorige exportverslag staan',
+  cancelledCsv.ok && cancelledCsv.cancelled === true && dataLossNotifications().some(n => n.id === csvLoss?.id) && !!csvLoss);
+const lossFreeCsv = await store().exportAs('csv');
+expect('483 review: verliesloos opnieuw exporteren vervangt het oude CSV-verslag door alleen de downloadbevestiging',
+  withNote.ok && categoriesOf(withNote).includes('notes') && !!csvLoss && lossFreeCsv.ok && lossFreeCsv.warnings.length === 0
+  && !dataLossNotifications().some(n => n.id === csvLoss?.id)
+  && !!mspdiLoss && dataLossNotifications().some(n => n.id === mspdiLoss.id)
+  && downloadBefore.length === 1 && store().ui.notifications.filter(n => n.messageKey === 'notifications.savedViaDownload').length === 1);
 
 // Kostenresource (#815, review punt 1): MSPDI, XER en P6 XML slaan COST over, met een verliesmelding.
 // Een export die de eigen app bij openen verkeerd leest (type 2 ⇒ LABOR, geen <Cost>) mag niet.

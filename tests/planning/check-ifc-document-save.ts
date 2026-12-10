@@ -728,6 +728,40 @@ await check('export mspdi met meerdere verliezen: alleen-planningzin blijft éé
   }
 });
 
+await check('CSV-export van een gebouwmodel houdt na een verliesloze herhaling alleen de download met alleen-planningzin', async () => {
+  const { store } = await openInStore(bytes);
+  store.setState(s => {
+    s.baselines = [];
+    s.assignments = [];
+    for (const task of s.tasks) {
+      task.constraint = undefined;
+      task.constraint2 = undefined;
+    }
+  });
+  const id = store.getState().addTask({ name: 'Tijdelijke notitie' });
+  assert(id);
+  store.getState().updateTask(id, { notes: [{ id: 'tijdelijk', text: 'Wordt niet meegenomen', done: false }] });
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const first = await store.getState().exportAs('csv');
+    assert(first.ok && first.warnings.some(w => w.categories.includes('notes')));
+    const previous = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.exportDataLoss');
+    assert(previous);
+    assert(previous.detailLines?.some(line => line.messageKey === PLAN_ONLY_EXPORT));
+    store.getState().updateTask(id, { notes: [] });
+    const done = await store.getState().exportAs('csv');
+    assert(done.ok && !done.cancelled);
+    assert.deepEqual(done.warnings, []);
+    assert.equal(browser.downloads.length, 2);
+    const final = store.getState().ui.notifications;
+    assert(!final.some(n => n.id === previous.id), 'het oude verliesverslag verdwijnt');
+    const saved = final.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.equal(saved.length, 1, 'één downloadbevestiging');
+    assert.deepEqual(saved[0]?.detailLines?.map(l => l.messageKey), [PLAN_ONLY_EXPORT]);
+  } finally { browser.dispose(); }
+});
+
 for (const cause of ['flag-uit', 'sourceMissing', 'mergeweigering'] as const) await check(`IFC-export ${cause}: nul bytes vóór kiezer`, async () => {
   const data = cause === 'mergeweigering' ? new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/proef-bonsai-achtig.ifc'))) : bytes;
   const { store } = await openInStore(data); longer(store);

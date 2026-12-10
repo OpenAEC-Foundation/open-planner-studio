@@ -29,8 +29,9 @@ hier.
   kop XER-broninformatie alleen bij XER-herkomst; anders is de verliesmelding algemeen (#554). Andere waarschuwingen
   en het profieladvies komen als detailregels in hetzelfde verslag, met hun aantallen en eigen gidslinks.
   Een herhaalde export uit hetzelfde document in hetzelfde formaat ververst het verslag in plaats van het te stapelen,
-  met opnieuw de leestijd die past bij de huidige inhoud. Als het opstellen van een waarschuwing mislukt, worden de
-  al verzamelde waarschuwingen alsnog getoond: het bestand is dan al geschreven.
+  zonder herhalingsteller en met de leestijd die past bij de huidige inhoud. Een geslaagde export zonder meldingen
+  sluit het vorige verliesverslag voor dat document en formaat. Als het opstellen van een waarschuwing mislukt,
+  worden de al verzamelde waarschuwingen alsnog getoond: het bestand is dan al geschreven.
 - Een geannuleerde dialoog is geen export: geen melding en geen waarschuwingen in het resultaat. Bij de export met de
   resourcebibliotheek is het annuleren van het tweede bestand ook geen voltooide export, maar het projectbestand staat
   er dan al, en een download daarvan is op dat moment al gemeld.

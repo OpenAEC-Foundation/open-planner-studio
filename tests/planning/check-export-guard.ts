@@ -126,8 +126,8 @@ eq('19 p6: taak met contour ⇒ geen melding', exportSplitsLostNotice('p6', metC
     eq(`28 ${format}: geen andere melding ⇒ een eigen melding`, withPlanOnlyExportSentence(format, true, [null]),
       [{ severity: 'info', messageKey: 'notifications.exportPlanOnly' }]);
   }
-  eq('29 regel onder de laatste melding, eigen samenvouwsleutel, de rest gelijk', withPlanOnlyExportSentence('csv', true, [first, null, loss]), [
-    first, { ...loss, detailLines: [{ messageKey: 'notifications.exportPlanOnly' }], dedupeKey: 'verlies:alleen-planning' },
+  eq('29 regel onder de laatste melding, dezelfde samenvouwsleutel', withPlanOnlyExportSentence('csv', true, [first, null, loss]), [
+    first, { ...loss, detailLines: [{ messageKey: 'notifications.exportPlanOnly' }], dedupeKey: 'verlies' },
   ]);
   eq('30 laatste melding zonder samenvouwsleutel houdt er geen', withPlanOnlyExportSentence('mspdi', true, [loss, other, null]),
     [loss, { ...other, detailLines: [{ messageKey: 'notifications.exportPlanOnly' }] }]);

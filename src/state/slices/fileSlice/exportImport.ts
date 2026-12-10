@@ -345,7 +345,6 @@ export function withPlanOnlyExportSentence(
   return [...shown.slice(0, -1), {
     ...last,
     detailLines: [...(last.detailLines ?? []), { messageKey: sentence }],
-    ...(last.dedupeKey ? { dedupeKey: `${last.dedupeKey}:alleen-planning` } : {}),
   }];
 }
 
@@ -1409,6 +1408,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
       const notices: (NotifyInput | null)[] = [];
+      let completeReport = false;
       try {
         const lossFormat = format === 'mspdi' ? 'MSPDI' : format.toUpperCase();
         const categories = warnings.flatMap(warning => warning.categories);
@@ -1453,10 +1453,20 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           notices.push(exportProfileNotice(format, state.project.schedulingProfile, name => (
             i18next.isInitialized ? i18next.t('profiles.modified', { ns: 'common', name }) : name)));
         }
+        completeReport = true;
       } finally {
-        const report = bundleExportNotices(notices, `export-report:${state.activeDocumentId}:${format}`);
-        for (const notice of withPlanOnlyExportSentence(format, buildingModel, [downloadNotice(outcome), report])) {
-          get().notify(notice);
+        const reportKey = `export-report:${state.activeDocumentId}:${format}`;
+        const report = bundleExportNotices(notices, reportKey);
+        const downloaded = downloadNotice(outcome);
+        const download = downloaded ? { ...downloaded, dedupeKey: 'export-download', detailLines: [] } : null;
+        if (completeReport && !report) {
+          const previous = get().ui.notifications.find(n => n.dedupeKey === reportKey);
+          if (previous) get().dismissNotification(previous.id);
+        }
+        for (const notice of withPlanOnlyExportSentence(format, buildingModel, [download, report])) {
+          get().notify(notice.messageKey === 'notifications.exportPlanOnly'
+            ? { ...notice, dedupeKey: reportKey, replaceOnDedupe: true }
+            : notice);
         }
       }
       return { ok: true, warnings };

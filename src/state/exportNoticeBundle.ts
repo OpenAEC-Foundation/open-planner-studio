@@ -6,6 +6,7 @@ export function bundleExportNotices(notices: readonly (NotifyInput | null)[], de
   return {
     ...primary,
     dedupeKey,
+    replaceOnDedupe: true,
     helpArticleId: primary.helpArticleId,
     detailLines: [
       ...(primary.detailLines ?? []),
