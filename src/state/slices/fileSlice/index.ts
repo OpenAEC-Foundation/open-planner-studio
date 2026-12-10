@@ -43,7 +43,7 @@ export {
   isActivePristine, OPEN_WAIT_POLL_MS, saveErrorDetail, siteSaveDefaultName, siteVersionCopyName,
   withRecordedDatesNotice, xerImportNotice, openFailureNotices, importFailureNotice, p6xmlImportNotice,
   exportGoesToRecents, exportSplitsLostNotice, exportModelReferencesLostNotice, exportCostResourcesLostNotice,
-  exportP6TruncatedNotice, exportInvalidXmlCharsNotice, exportCriticalHoursLostNotice, withPlanOnlyExportSentence,
+  exportP6TruncatedNotice, exportInvalidXmlCharsNotice, exportCriticalHoursLostNotice,
   type ExportResult, type ExportOptions, type ApplyLoadedProjectOpts, type OpenedFileSource,
   type AppliedOpenedImport, type OpenOpenedFileOptions,
 } from './exportImport';

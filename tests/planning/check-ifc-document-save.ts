@@ -714,19 +714,99 @@ for (const format of ['csv', 'mspdi', 'p6', 'xer', 'progress-xlsx'] as const) aw
   assert.deepEqual(ordinary, withoutSentence(ordinary), 'gewoon document: geen zin');
 });
 
-// Review van #1002 (BLOKKEERT 1): MS Project XML met een kostenresource en een kritieke drempel in uren geeft vijf meldingen,
-// meer dan de store tegelijk toont (`MAX_NOTIFICATIONS`). Wat de planner na afloop ziet, draagt de zin precies één keer.
-await check('export mspdi met vijf meldingen: na afloop staat de zin er nog, precies één keer', async () => {
+await check('export mspdi met meerdere verliezen: alleen-planningzin blijft één keer in het verslag', async () => {
   const { store } = await openInStore(bytes);
   store.getState().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
   store.getState().setProject({ schedulingOptions: { criticalDefinition: { mode: 'totalFloat', thresholdHours: 2 } } });
-  const shown = new Set<string>();
-  const stop = store.subscribe(now => { for (const n of now.ui.notifications) shown.add(n.id); });
+  const final = await exportNotices(store, 'mspdi');
+  const keys = final.flatMap(n => [n.key, ...n.lines]);
+  assert.deepEqual(keys.filter(key => key === PLAN_ONLY_EXPORT), [PLAN_ONLY_EXPORT], 'de zin precies één keer');
+  const report = final.find(n => n.lines.includes(PLAN_ONLY_EXPORT));
+  for (const key of ['notifications.exportCostResourcesLost', 'notifications.exportCriticalHoursLost'] as const) {
+    assert.equal(keys.filter(visible => visible === key).length, 1, key);
+    assert(report && [report.key, ...report.lines].includes(key), `${key} staat in hetzelfde verslag`);
+  }
+});
+
+await check('CSV-export van een gebouwmodel houdt na een verliesloze herhaling alleen download en alleen-planningzin', async () => {
+  const { store } = await openInStore(bytes);
+  store.setState(s => {
+    s.baselines = [];
+    s.assignments = [];
+    for (const task of s.tasks) {
+      task.constraint = undefined;
+      task.constraint2 = undefined;
+    }
+  });
+  const id = store.getState().addTask({ name: 'Tijdelijke notitie' });
+  assert(id);
+  store.getState().updateTask(id, { notes: [{ id: 'tijdelijk', text: 'Wordt niet meegenomen', done: false }] });
+  clearNotices(store);
+  const browser = browserDownload();
   try {
-    const final = await exportNotices(store, 'mspdi');
-    assert(shown.size > (await import('@/state/slices/uiSlice')).MAX_NOTIFICATIONS, `meer meldingen dan de grens (${shown.size})`);
-    assert.deepEqual(final.flatMap(n => [n.key, ...n.lines]).filter(key => key === PLAN_ONLY_EXPORT), [PLAN_ONLY_EXPORT], 'de zin precies één keer');
-  } finally { stop(); }
+    const first = await store.getState().exportAs('csv');
+    assert(first.ok && first.warnings.some(w => w.categories.includes('notes')));
+    const previous = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.exportDataLoss');
+    assert(previous);
+    assert(previous.detailLines?.some(line => line.messageKey === PLAN_ONLY_EXPORT));
+    store.getState().updateTask(id, { notes: [] });
+    const done = await store.getState().exportAs('csv');
+    assert(done.ok && !done.cancelled);
+    assert.deepEqual(done.warnings, []);
+    assert.equal(browser.downloads.length, 2);
+    const final = store.getState().ui.notifications;
+    assert(!final.some(n => n.messageKey === 'notifications.exportDataLoss'), 'het oude verlies verdwijnt');
+    const saved = final.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.equal(saved.length, 1, 'één downloadbevestiging');
+    assert.deepEqual(saved[0]?.detailLines ?? [], []);
+    assert.deepEqual(final.filter(n => n.messageKey !== 'notifications.savedViaDownload').map(n => n.messageKey), [PLAN_ONLY_EXPORT]);
+  } finally { browser.dispose(); }
+});
+
+await check('CSV gevolgd door volledige IFC-export houdt de eerdere alleen-planningwaarschuwing', async () => {
+  const model = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4x3.ifc')));
+  const { store } = await openInStore(model);
+  assert(store.getState().addTask({ name: 'Taak bij het gebouwmodel' }));
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const csv = await store.getState().exportAs('csv');
+    assert(csv.ok && !csv.cancelled);
+    assert.deepEqual(csv.warnings, []);
+    const result = await store.getState().exportAs('ifc');
+    assert(result.ok && !result.cancelled);
+    assert.deepEqual(browser.names.map(name => name.slice(name.lastIndexOf('.'))), ['.csv', '.ifc']);
+    const full = new Uint8Array(await browser.downloads[1].arrayBuffer());
+    assert.deepEqual(mergeProblems(model, full), []);
+    const notices = store.getState().ui.notifications;
+    const saved = notices.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.deepEqual(saved.map(n => n.params?.name), [browser.names[1]]);
+    assert(!saved.some(n => n.detailLines?.some(l => l.messageKey === PLAN_ONLY_EXPORT)));
+    assert.equal(notices.flatMap(n => [n, ...(n.detailLines ?? [])])
+      .filter(n => n.messageKey === PLAN_ONLY_EXPORT).length, 1, 'de waarschuwing van CSV blijft zichtbaar');
+  } finally { browser.dispose(); }
+});
+
+await check('CSV, Opslaan als en MS Project XML: nieuwste download blijft naast beide verliesverslagen', async () => {
+  const { store } = await openInStore(new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc'))));
+  const id = store.getState().addTask({ name: 'Taak voor twee exports' });
+  assert(id);
+  store.getState().updateTask(id, { notes: [{ id: 'export-note', text: 'Notitie', done: false }] });
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const csv = await store.getState().exportAs('csv');
+    assert(csv.ok && !csv.cancelled && csv.warnings.length > 0);
+    await store.getState().saveFileAs();
+    const xml = await store.getState().exportAs('mspdi');
+    assert(xml.ok && !xml.cancelled);
+    assert.deepEqual(browser.names.map(name => name.slice(name.lastIndexOf('.'))), ['.csv', '.ifc', '.xml']);
+    const notices = store.getState().ui.notifications;
+    const saved = notices.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.deepEqual(saved.map(n => n.params?.name), [browser.names[2]], 'de bevestiging toont de laatste download');
+    assert(notices.some(n => n.messageKey === 'notifications.exportDataLoss' && n.params?.format === 'CSV'));
+    assert(notices.some(n => n.messageKey === 'notifications.exportDataLoss' && n.params?.format === 'MSPDI'));
+  } finally { browser.dispose(); }
 });
 
 for (const cause of ['flag-uit', 'sourceMissing', 'mergeweigering'] as const) await check(`IFC-export ${cause}: nul bytes vóór kiezer`, async () => {
