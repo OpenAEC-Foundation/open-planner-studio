@@ -456,9 +456,6 @@
       "summaryRelations_one": "{{count}} relação com uma tarefa de resumo: o P6 não conhece essa relação",
       "summaryRelations_many": "{{count}} relações com tarefas de resumo: o P6 não conhece essas relações",
       "summaryRelations_other": "{{count}} relações com tarefas de resumo: o P6 não conhece essas relações",
-      "hammocks_one": "{{count}} tarefa hammock passou a ser uma tarefa normal",
-      "hammocks_many": "{{count}} tarefas hammock passaram a ser tarefas normais",
-      "hammocks_other": "{{count}} tarefas hammock passaram a ser tarefas normais",
       "suspendResume_one": "{{count}} tarefa com uma data de suspensão ou de retoma: essas datas são eliminadas",
       "suspendResume_many": "{{count}} tarefas com datas de suspensão ou de retoma: essas datas são eliminadas",
       "suspendResume_other": "{{count}} tarefas com datas de suspensão ou de retoma: essas datas são eliminadas",
@@ -566,8 +563,6 @@
   },
   "yes": "Sim",
   "no": "Não",
-  "days": "d",
-  "daysLong": "dias",
   "dayUnitLong_one": "dia",
   "dayUnitLong_many": "dias",
   "dayUnitLong_other": "dias",
@@ -581,9 +576,6 @@
   "delete": "Eliminar",
   "properties": "Propriedades",
   "sidebar": {
-    "properties": "Propriedades",
-    "collapse": "Recolher",
-    "expand": "Expandir",
     "collapseRail": "Recolher a coluna lateral",
     "expandRail": "Expandir a coluna lateral",
     "closeProperties": "Fechar propriedades"
@@ -712,7 +704,6 @@
     "autoFitColumnsHint": "Cada coluna da tabela de tarefas ajusta a largura ao seu conteúdo; uma coluna que arrastar manualmente mantém a largura que definiu.",
     "autoCalcCPM": "Calcular automaticamente",
     "autoCalcCPMHint": "Recalcula a planificação automaticamente assim que fica desatualizada, em vez de esperar por F5.",
-    "constructionModeSection": "Modo construção",
     "constructionMode": "Ativar o modo construção",
     "constructionModeHint": "Os novos projetos recebem um calendário de obra com feriados neerlandeses, férias da construção e modelos de fases; os projetos existentes não mudam.",
     "scrollMode": "Deslocar e ampliar",
@@ -899,11 +890,6 @@
     "args": "Argumentos",
     "result": "Resposta"
   },
-  "confirm": {
-    "newProject": "Criar novo projeto? As alterações não guardadas serão perdidas.",
-    "deleteTask": "Tem a certeza de que deseja eliminar esta tarefa?",
-    "unsavedChanges": "As alterações não guardadas serão perdidas. Continuar?"
-  },
   "recovery": {
     "dialogTitle": "Restaurar trabalho não guardado",
     "explanation": "O Open Planner Studio não foi fechado normalmente. Os seguintes documentos tinham alterações não guardadas que podem ser restauradas:",
@@ -943,7 +929,6 @@
     "overviewTitle": "Projetos abertos",
     "openBadge": "{{count}} abertos",
     "switchHint": "⌘1–9 para alternar",
-    "openProject": "Abrir projeto",
     "newOrOpenTitle": "Iniciar projeto",
     "newProject": "Novo projeto",
     "openExistingProject": "Abrir projeto existente",
@@ -953,7 +938,6 @@
     "active": "Ativo",
     "tasksWord": "tarefas",
     "criticalWord": "crítico",
-    "confirmClose": "Este documento tem alterações não guardadas. Fechar mesmo assim?",
     "closeTitle": "Alterações não guardadas",
     "closeBody": "«{{name}}» tem alterações que ainda não foram guardadas.",
     "dontSave": "Não guardar",
@@ -961,7 +945,6 @@
     "stillSaving": "Ainda a guardar…"
   },
   "feedback": {
-    "buttonTooltip": "Enviar feedback",
     "title": "Enviar feedback",
     "typeBug": "Algo não funciona",
     "typeFeature": "Ideia",
@@ -1014,7 +997,6 @@
     "instructionStep3": "Prima Ctrl + V (Cmd + V no Mac) — a sua captura de ecrã será carregada e aparecerá no texto.",
     "instructionStep4": "Clique em 'Submit new issue' no final.",
     "instructionFallback": "Não consegue colar? Também guardámos a captura em {{path}} — arraste esse ficheiro para a área de texto.",
-    "openButton": "Enviar feedback",
     "openGithub": "OK, ir para o GitHub",
     "annotate": "Anotar",
     "editorDone": "Concluído",
@@ -1024,7 +1006,6 @@
     "rotateFeature": "Sugerir uma nova funcionalidade"
   },
   "updates": {
-    "section": "Atualizações",
     "checkButton": "Verificar atualizações",
     "dialogTitle": "Atualização de software",
     "currentVersion": "Versão atual",
@@ -1049,11 +1030,7 @@
     "openDownloads": "Abrir página de downloads",
     "justUpdated": {
       "title": "Você está atualizado!",
-      "smaller": "{{size}} menor que a versão anterior",
-      "larger": "{{size}} maior que a versão anterior",
       "sameSize": "Do mesmo tamanho que a versão anterior",
-      "daysSincePrevious": "Desde a versão anterior: {{count}} dias",
-      "currentOnly": "Você está usando a versão {{version}}",
       "whatsNewButton": "Novidades",
       "newVersion": "Nova versão",
       "readGuide": "Ler o guia",
@@ -1093,7 +1070,6 @@
     "kind": {
       "scheduleError": "Não foi possível calcular o planeamento: {{message}}",
       "missedDeadline": "Prazo {{deadline}} ultrapassado — fim antecipado {{finish}}",
-      "violatedConstraint": "A restrição {{constraint}} é ultrapassada pela lógica (folga negativa)",
       "constraintLogicConflict": "A restrição {{constraint}} entra em conflito com a lógica de planeamento",
       "externalSuccessorViolatedSF": "Demasiado apertado para o sucessor externo {{task}} ({{project}}, {{relation}}): termina o mais tardar em {{anchor}}, esta tarefa só começa em {{own}}",
       "externalSuccessorViolatedFF": "Demasiado apertado para o sucessor externo {{task}} ({{project}}, {{relation}}): termina o mais tardar em {{anchor}}, esta tarefa só termina em {{own}}",
@@ -1271,8 +1247,7 @@
       "confirmDeleteNo": "Cancelar",
       "empty": "Ainda não há recursos. Adicione um para começar.",
       "emptyLinkedTitle": "Este projeto ainda não usa recursos da biblioteca.",
-      "emptyLinkedHint": "Atribui um a partir da vista Biblioteca, ou usa “+ Novo recurso” para criar um recurso exclusivo deste projeto.",
-      "steps": "Etapas"
+      "emptyLinkedHint": "Atribui um a partir da vista Biblioteca, ou usa “+ Novo recurso” para criar um recurso exclusivo deste projeto."
     },
     "compact": {
       "overallocated": "Sobrealocado",
@@ -1311,7 +1286,6 @@
       "remainingConflictsHint": "Para estas tarefas continuam a existir conflitos de recursos. Consulte a explicação abaixo.",
       "intrinsicOverrun": "{{resource}} atinge um pico de {{peak}} unidades/dia, a capacidade é {{capacity}} — não é possível resolver deslocando.",
       "noChanges": "Nenhuma tarefa precisa de ser deslocada — a planificação já está livre de conflitos.",
-      "notCalculated": "Clique em Calcular para criar uma proposta de nivelamento.",
       "needsCPM": "Calcule primeiro a planificação (F5) antes de nivelar.",
       "colTask": "Tarefa",
       "colOldStart": "Início anterior",
@@ -1512,10 +1486,8 @@
     "group": {
       "title": "Agrupar",
       "addLevel": "+ nível",
-      "level": "Nível {{n}}",
       "direction": "Direção",
-      "noLevels": "Sem agrupamento — árvore WBS",
-      "maxLevels": "Máximo de 2 níveis de agrupamento"
+      "noLevels": "Sem agrupamento — árvore WBS"
     },
     "sort": {
       "title": "Ordenar",
@@ -1525,17 +1497,8 @@
       "noLevels": "Sem ordenação — ordem de árvore/faixa"
     },
     "layout": {
-      "saveTitle": "Guardar layout como…",
-      "manageTitle": "Gerir layouts",
       "name": "Nome",
-      "rename": "Mudar o nome",
       "delete": "Eliminar",
-      "apply": "Aplicar",
-      "update": "Atualizar",
-      "applyConfirm": "Aplicar o layout «{{name}}»? Isto substitui as colunas/agrupamento/ordenação/filtro/escala atuais.",
-      "missingRefs": "Alguns campos não existem neste documento e serão ignorados.",
-      "noLayouts": "Ainda sem layouts guardados.",
-      "activeLayout": "Layout",
       "none": "(nenhum)",
       "builtinResourceDiagram": "Diagrama de recursos",
       "builtinHideCompleted": "Ocultar concluídas",
@@ -1569,10 +1532,6 @@
     },
     "presentation": {
       "hint": "Prima Esc ou F11 para sair do ecrã inteiro."
-    },
-    "splitView": {
-      "primary": "Principal",
-      "secondary": "Secundário"
     },
     "dependencyModeHint": "Modo de ligação: arraste de uma barra para outra no Gantt para criar uma relação. Esc para sair.",
     "dependencyModeStop": "Sair",
