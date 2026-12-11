@@ -177,6 +177,7 @@ const REFUSAL_KEYS = [
   'milestoneRefusedAssignmentsMany', 'milestoneRefusedSummaryMany',
   'manualSchedulingRefusedSummary', 'manualSchedulingRefusedSummaryMany',
   'manualSchedulingRefusedHammock', 'manualSchedulingRefusedHammockMany',
+  'durationUnitNoneToDays', 'durationUnitNoneToHours',
   'phaseRefusedNoAssignableChild', 'phaseRefusedDuplicateResource', 'taskEditRevertBlocked', 'pasteSkippedReadOnly',
   'relationsSkippedOnInsert', 'relationsSkippedOnDissolve', 'schedulingTemplateLimit', 'phaseQuestionOutdated', 'ambiguousThousands',
   'ifcForeignSaveBlocked', 'ifcForeignSourceMissing', 'ifcForeignSourceMissingFlagOff',
@@ -229,6 +230,10 @@ const NOT_A_REFUSAL: Record<string, string> = {
   refusedTaskNames: 'detailregel onder een weigering', refusedTaskNamesMore: 'detailregel onder een weigering',
   remainingWorkRecomputed: 'geslaagde duurwijziging; het restwerk is echt herrekend',
   remainingWorkRecomputedMany: 'geslaagde duurwijziging; het restwerk is echt herrekend',
+  durationUnitSkippedDerived: 'detailregel onder de melding van de duureenheid (#1565): onder de info na een geslaagde omzetting of onder de weigering durationUnitNoneTo*',
+  durationUnitSkippedFixedWork: 'detailregel onder de melding van de duureenheid (#1565)',
+  durationUnitSkippedNotExact: 'detailregel onder de melding van de duureenheid (#1565)',
+  durationUnitSkippedStale: 'detailregel onder de melding van de duureenheid (#1565)',
 };
 // De twee restwerkmeldingen raken REFUSAL_SOUND nu niet; de uitzondering hierboven legt vast dat
 // dat zo hoort. Hier: ze blijven info, zonder weigeringsvlag (review #380).

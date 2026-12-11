@@ -89,7 +89,6 @@
     "status_new": "Ny",
     "status_dropped": "Udgået",
     "noBaseline": "Ingen aktiv oprindelig plan — gem en oprindelig plan, eller vælg en som aktiv.",
-    "projectEndDelta": "Projektslutdato: {{delta}} arbejdsdage",
     "total": "Opgaver",
     "lateCount": "Forsinket",
     "earlyCount": "Tidligere"

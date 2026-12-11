@@ -89,7 +89,6 @@
     "status_new": "Neu",
     "status_dropped": "Entfallen",
     "noBaseline": "Keine aktive Baseline — speichern Sie eine Baseline oder legen Sie eine als aktiv fest.",
-    "projectEndDelta": "Projektende: {{delta}} Arbeitstage",
     "total": "Vorgänge",
     "lateCount": "Später",
     "earlyCount": "Früher"

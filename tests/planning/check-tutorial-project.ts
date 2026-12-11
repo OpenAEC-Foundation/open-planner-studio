@@ -2,6 +2,7 @@ import './domStub';
 import { readFileSync } from 'node:fs';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { computeVariance } from '@/engine/variance';
+import { computeProgressCurve, computeProgressReport } from '@/engine/reports';
 import { payloadFromImport } from '@/state/documentContract';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor, solveOptionsFor } from '@/engine/scheduler/solveInput';
@@ -908,8 +909,15 @@ function checkF3Reference(build: TutorialBuild): void {
     }
     if (stage.id === 'na-tut-6') {
       const baseline = payload.baselines.find(b => b.id === payload.activeBaselineId) ?? null;
-      eq('F3-referentie/na-tut-6: eindafwijking tegen de baseline',
-        computeVariance(tasks, baseline, new CalendarEngine(payload.calendar), result.projectEnd).projectEndDelta, 1);
+      eq('F3-referentie/na-tut-6: eindafwijking tegen de baseline, 30 aug 16:00 ⇒ 31 aug 12:00 = 5 werkuren = +0,6',
+        computeVariance(tasks, baseline, new CalendarEngine(payload.calendar), result.projectEnd).projectEndDelta, 0.6);
+      const fileTasks = payload.tasks;
+      const report = { tasks: fileTasks, sequences: payload.sequences, resources: payload.resources, assignments: payload.assignments,
+        calendar: payload.calendar, calendars: payload.calendars, cpmResult: null, baseline,
+        statusDate: payload.project.statusDate, today: payload.project.statusDate!, solveOptions: solveOptionsFor(payload.project) };
+      const planned = computeProgressReport(report, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct;
+      eq('na-tut-6: gepland % telt de werktijd binnen de dag (baselinestart metselen 10:00)', planned, 30.1);
+      eq('na-tut-6: de voortgangscurve wijst hetzelfde gepland % aan', computeProgressCurve(report).plannedPct, planned);
     }
     if (stage.id === 'na-tut-4') {
       const roof = tasks.find(task => task.name === TASKS.find(t => t.key === 'roofElements')!.name.nl)!;
@@ -1149,15 +1157,15 @@ async function tut6Stages(build: TutorialBuild): Promise<void> {
     },
     'tussen-tut-6-ontgraven': {
       duration: 55, critical: 14, finish: "2027-09-10T10:00", missed: 0, statusDate: "2027-06-28",
-      progress: { ...notStarted, ...voorbereiding, ...ontgraven }, phases: [1, 0.238, 0, 0],
+      progress: { ...notStarted, ...voorbereiding, ...ontgraven }, phases: [1, 2 / 8.375, 0, 0],
     },
     'tussen-tut-6-fundering': {
       duration: 48, critical: 11, finish: "2027-09-01T12:00", missed: 0, statusDate: "2027-06-28",
-      progress: { ...notStarted, ...voorbereiding, ...ontgraven, ...fundering }, phases: [1, 0.69, 0, 0],
+      progress: { ...notStarted, ...voorbereiding, ...ontgraven, ...fundering }, phases: [1, 5.75 / 8.375, 0, 0],
     },
     'tussen-tut-6-metselwerk': {
       duration: 47, critical: 11, finish: "2027-08-31T12:00", missed: 0, statusDate: "2027-06-28",
-      progress: { ...voorbereiding, ...ontgraven, ...fundering, ...metselwerk }, phases: [1, 0.81, 0, 0],
+      progress: { ...voorbereiding, ...ontgraven, ...fundering, ...metselwerk }, phases: [1, 6.75 / 8.375, 0, 0],
     },
   };
   for (const [id, want] of Object.entries(expected)) {

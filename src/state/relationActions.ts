@@ -6,6 +6,7 @@ import type { NotificationMessageKey, RelationAssignDirection } from '@/state/sl
 import { cycleLabel } from '@/state/notificationLabels';
 import { refusalNotice } from '@/state/refusalNotice';
 import { withTransaction } from '@/state/batchTransaction';
+import { isTaskListInView } from '@/state/ganttVisibility';
 
 const REJECTION_MESSAGE: Record<RelationAddRejection, NotificationMessageKey> = {
   duplicate: 'notifications.relationDuplicate',
@@ -59,6 +60,9 @@ export function selectionInView(state: Pick<AppState, 'selectedTaskIds' | 'viewR
   }
   return state.selectedTaskIds.every(taskId => visible.has(taskId));
 }
+
+export const hasEditableSelection = (s: AppState): boolean =>
+  s.selectedTaskIds.length > 0 && isTaskListInView(s.ui) && selectionInView(s);
 
 type RowSpan = { first: number; last: number };
 

@@ -93,7 +93,6 @@
     "status_new": "Nová",
     "status_dropped": "Vypustená",
     "noBaseline": "Žiadny aktívny pôvodný plán — uložte pôvodný plán alebo nastavte jeden ako aktívny.",
-    "projectEndDelta": "Dokončenie projektu: {{delta}} pracovných dní",
     "total": "Úlohy",
     "lateCount": "Neskoro",
     "earlyCount": "Skôr"

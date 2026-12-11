@@ -371,7 +371,7 @@ export function ReportPanel() {
                 {varianceResult.projectEndDelta !== undefined && (
                   <>
                     <span className="text-text-secondary col-span-2 mt-1" style={{ color: varianceResult.projectEndDelta > 0 ? '#DC2626' : 'var(--theme-text-dim)' }}>
-                      {t('variance.projectEndDelta', { delta: varianceResult.projectEndDelta > 0 ? `+${varianceResult.projectEndDelta}` : `${varianceResult.projectEndDelta}` })}
+                      {t('variance.projectEndDelta', { count: Math.abs(varianceResult.projectEndDelta), delta: fmtDelta(varianceResult.projectEndDelta, locale) })}
                     </span>
                   </>
                 )}

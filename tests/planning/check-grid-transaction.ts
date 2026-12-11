@@ -894,7 +894,7 @@ function observed(state: AppState): unknown {
   const runtimeStart = source.indexOf('function buildGridColumnRuntime(');
   const runtimeSource = source.slice(runtimeStart, source.indexOf('\n}\n', runtimeStart));
   eq('Transactiekolomcontext levert de echte werkdagdelta mee',
-    runtimeStart >= 0 && /signedWorkDaysBetween: \(fromIso, toIso\) => signedWorkDaysBetween\(/.test(runtimeSource), true);
+    runtimeStart >= 0 && /baselineVarianceDays: \(fromIso, toIso, side\) => varianceWorkDays\(/.test(runtimeSource), true);
 }
 
 {

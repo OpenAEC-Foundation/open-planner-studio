@@ -26,7 +26,10 @@ een handmatige taak doet, staat in ADR 0024.
   en ná de werkregelbrug (`measureManualFinish` in het plan, `settleManualRow` in de transactie): een einde in de rij
   wint dan van een duur in dezelfde rij, in elke volgorde, en wordt gemeten vanaf de start waarmee de rij eindigt; een
   ongewijzigd einde naast een nieuwe start in een plakrij blijft staan. Een wissel naar handmatig in dezelfde rij is
-  het vertrekpunt, zelf verschuift die wissel niets. Een einde gelijk aan de start, of een einde zonder werktijd ertussen
+  het vertrekpunt, zelf verschuift die wissel niets. Een andere duureenheid is geen duurbewerking maar dezelfde duur in
+  een andere maat (ADR 1400): begin en einde blijven staan (`applyTaskUnitConversion`). Staat de eenheid midden in een
+  rij, dan schuiven de cellen ervóór het einde vóór het omzetten, en telt een einde uit de rij na het omzetten, gemeten
+  vanaf het begin waarmee de rij eindigt. Een einde gelijk aan de start, of een einde zonder werktijd ertussen
   (een weekend), geeft duur 0, in dagen en in uren. Kalendertijd meet exacte klokminuten (`elapsedClockDuration`). Een
   voltooide taak houdt haar gemeten duur: haar *Gepland einde* is een gepland veld en wordt rauw geschreven, het
   werkelijke einde blijft. Een mijlpaal en een gesplitste taak weigeren een einde, zoals bij een automatische taak.

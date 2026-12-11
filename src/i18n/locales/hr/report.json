@@ -91,7 +91,6 @@
     "status_new": "Novo",
     "status_dropped": "Uklonjeno",
     "noBaseline": "Nema aktivnog temeljnog plana — spremite temeljni plan ili ga postavite kao aktivan.",
-    "projectEndDelta": "Završetak projekta: {{delta}} radnih dana",
     "total": "Zadaci",
     "lateCount": "Kasni",
     "earlyCount": "Ranije"

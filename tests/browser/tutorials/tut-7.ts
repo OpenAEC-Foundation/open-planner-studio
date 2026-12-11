@@ -28,7 +28,7 @@ export const TUTORIAL_7: TutorialScript = {
     {
       id: 'variance',
       do: [{ select: reportType, option: l('Variance', 'Variance') }],
-      expect: [see('Projecteinde: +1 werkdagen', 'Project end: +1 work days')],
+      expect: [see('Projecteinde: +0,6 werkdagen', 'Project end: +0.6 work days')],
       shots: [{ name: 'tut-7-variance', of: report, pad: 0, maxHeight: 660, viewport: { width: 1000, height: 1050 } }],
     },
     {

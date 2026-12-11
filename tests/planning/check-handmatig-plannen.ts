@@ -550,6 +550,33 @@ const guidanceOf = (task: Task) => ({
   eq('handmatig 7: een afgeronde taak houdt haar gepland einde bewerkbaar',
     [failed(corrected), taskOf(id).time.scheduleFinish, taskOf(id).time.actualFinish], ['ok', '2026-06-04T16:00', '2026-06-05T16:00']);
 
+  const hourSpan = (taskId: string) => [taskOf(taskId).time.scheduleStart, taskOf(taskId).time.scheduleFinish,
+    taskOf(taskId).time.durationUnit, taskOf(taskId).time.durationMinutes];
+  id = manualTask(5);
+  row(id, [['task.time.durationUnit', 'hours']]);
+  eq('handmatig eenheid: omzetten naar uren houdt begin en einde', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-05T16:00', 'hours', 2400]);
+  id = manualTask(5);
+  S().setTasksDurationUnit([id], 'hours');
+  eq('handmatig eenheid: omzetten via de selectie houdt begin en einde', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-05T16:00', 'hours', 2400]);
+  id = manualTask(5);
+  row(id, [['task.time.durationUnit', 'hours'], ['task.time.scheduleStart', '2026-06-08T07:00']]);
+  eq('handmatig eenheid: een nieuw begin na het omzetten schuift het einde mee', hourSpan(id),
+    ['2026-06-08T07:00', '2026-06-12T16:00', 'hours', 2400]);
+  id = manualTask(5);
+  row(id, [['task.time.scheduleDuration', 1440], ['task.time.durationUnit', 'hours']]);
+  eq('handmatig eenheid: een duur vóór het omzetten schuift het einde, het omzetten niet', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-03T16:00', 'hours', 1440]);
+  id = manualTask(5);
+  row(id, [['task.time.finish', '2026-06-03T16:00'], ['task.time.durationUnit', 'hours'], ['task.time.scheduleStart', '2026-06-02T07:00']]);
+  eq('handmatig eenheid: een einde vóór het omzetten meet vanaf het laatste begin', hourSpan(id),
+    ['2026-06-02T07:00', '2026-06-03T16:00', 'hours', 960]);
+  id = manualTask(5);
+  row(id, [['task.time.scheduleStart', '2026-06-03T07:00'], ['task.time.durationUnit', 'hours'], ['task.time.scheduleFinish', '2026-06-05T16:00']]);
+  eq('handmatig eenheid: een ongewijzigd einde naast een nieuw begin blijft staan', hourSpan(id),
+    ['2026-06-03T07:00', '2026-06-05T16:00', 'hours', 1440]);
+
   for (const unit of ['days', 'hours'] as const) {
     id = manualTask(1);
     if (unit === 'hours') row(id, [['task.time.durationUnit', 'hours']]);

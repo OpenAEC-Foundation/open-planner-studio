@@ -8,6 +8,8 @@ import { prepareLoadedPayload } from '@/state/documentActivation';
 import { payloadFromImport } from '@/state/documentContract';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { formatDate, parseDate } from '@/utils/dateUtils';
 
 const store = useAppStore;
 const S = () => store.getState();
@@ -87,7 +89,7 @@ test('2. save_baseline → list_baselines toont id, naam, taskCount en actief-ma
 });
 
 test('3. activate_baseline maakt de gekozen baseline actief én compare_baseline meet daartegen', async () => {
-  reset(2);
+  const ids = reset(2);
   const first = await save('Eerste');
   const second = await save('Tweede');
   assertEq(S().activeBaselineId, second, 'de laatst opgeslagen is actief');
@@ -102,6 +104,17 @@ test('3. activate_baseline maakt de gekozen baseline actief én compare_baseline
   const cmp = await callOk('planner_compare_baseline');
   assertEq(cmp.baselineId, first, 'compare_baseline meet tegen de geactiveerde baseline');
   assertEq(cmp.baselineName, 'Eerste', 'en noemt zijn naam');
+
+  const bt = S().baselines.find((b) => b.id === first)!.tasks.find((x) => x.taskId === ids[0])!;
+  const later = formatDate(new CalendarEngine(S().calendar).nextWorkDayAfter(parseDate(bt.start.slice(0, 10))));
+  const t0 = S().tasks.find((x) => x.id === ids[0])!;
+  S().updateTask(ids[0], { constraint: { type: 'SNET', date: later }, time: { ...t0.time, scheduleDuration: 4 } });
+  S().runCPM();
+  const shifted = await callOk('planner_compare_baseline');
+  const row = shifted.deviations.find((r: { taskId: string }) => r.taskId === ids[0]);
+  assert(!!row, `een taak die alleen later start staat in de vergelijking, kreeg: ${JSON.stringify(shifted.deviations)}`);
+  assertEq([row.status, row.deltaStart, row.deltaFinish], ['onSchedule', 1, 0], 'status volgt het einde, deltaStart toont de verschuiving');
+  assert(!shifted.deviations.some((r: { taskId: string }) => r.taskId === ids[1]), 'een ongewijzigde taak blijft weg');
 });
 
 test('4. activate van de al-actieve baseline ⇒ changed:false zonder undo-stap of redo-wipe', async () => {
