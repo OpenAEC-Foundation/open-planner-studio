@@ -1422,7 +1422,7 @@ async function savedSession(source: Uint8Array) {
           if (undone > 0) { s.redo(); undone--; steps.push('Ctrl+Y'); }
           continue;
         }
-        const roof = taskId(s, ROOF);
+        const roof = s.tasks.find(t => t.name === ROOF)?.id;
         const pool = s.assignments.filter(a => a.taskId === roof || random() < 0.3);
         if (k < 0.8) {
           if (pool.length === 0) continue;
@@ -1444,7 +1444,7 @@ async function savedSession(source: Uint8Array) {
           s.deleteTask(t.id);
         } else {
           const r = s.resources[Math.floor(random() * s.resources.length)];
-          if (!r || !s.tasks.some(t => t.id === roof)) continue;
+          if (!r || roof === undefined) continue;
           steps.push(`dak + ${r.name}`);
           s.assignResource(roof, r.id, 1);
         }
