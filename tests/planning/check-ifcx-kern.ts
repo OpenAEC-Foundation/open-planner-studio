@@ -438,7 +438,7 @@ test('R1 volledig: elk veld dat de STEP-lezer naast het model teruggeeft, is ing
     assert.ok(carried.has(key as never), `${key} hoort bij een node`);
   }
   assert.deepEqual(LOAD_BOUNDARY_MODEL_KEYS, ['milestonesAtDayEnd'], 'de laadgrens verbruikt de hint; de planning van het bestand heeft haar niet');
-  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
+  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings', 'ifcWorkingExceptionRepairs'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
   for (const input of [d7Plan(), maximalPlan()]) assert.ok(!('milestonesAtDayEnd' in readIfcx(encode(writeIfcx(input, CLOCK)))));
 });
 

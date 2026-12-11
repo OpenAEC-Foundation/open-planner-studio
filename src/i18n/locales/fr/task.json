@@ -705,6 +705,7 @@
     "sourceMissing": "source non chargée — réimportez pour actualiser",
     "pickTaskFirst": "Sélectionnez une seule tâche pour ajouter une relation externe.",
     "refreshedToast": "{{refreshed}} ancrage(s) actualisé(s), {{missing}} obsolète(s)",
+    "lastRibbonRefresh": "Dernière actualisation depuis le ruban",
     "noSourcesToast": "Aucune source externe actualisable (chemin de fichier manquant).",
     "notAvailableWeb": "La lecture des fichiers source n'est possible que dans l'application de bureau ; utilisez la solution de secours manuelle.",
     "source": "Source",

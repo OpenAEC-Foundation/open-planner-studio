@@ -245,10 +245,8 @@
   "projectInfo": {
     "title": "プロジェクト設定",
     "name": "プロジェクト名",
-    "number": "プロジェクト番号",
     "description": "説明",
     "author": "作成者",
-    "company": "会社",
     "startDate": "開始日",
     "endDate": "終了日",
     "defaultWorkRule": "既定のタスク種類",

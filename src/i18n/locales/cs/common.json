@@ -556,10 +556,6 @@
       "summaryRelations_few": "{{count}} závislosti se souhrnným úkolem: P6 tyto závislosti nezná",
       "summaryRelations_many": "{{count}} závislosti se souhrnným úkolem: P6 tuto závislost nezná",
       "summaryRelations_other": "{{count}} závislostí se souhrnným úkolem: P6 tyto závislosti nezná",
-      "hammocks_one": "{{count}} překlenovací úkol se stal běžným úkolem",
-      "hammocks_few": "{{count}} překlenovací úkoly se staly běžnými úkoly",
-      "hammocks_many": "{{count}} překlenovacího úkolu se stal běžným úkolem",
-      "hammocks_other": "{{count}} překlenovacích úkolů se stalo běžnými úkoly",
       "suspendResume_one": "{{count}} úkol s datem pozastavení nebo obnovení: tato data se ztratí",
       "suspendResume_few": "{{count}} úkoly s daty pozastavení nebo obnovení: tato data se ztratí",
       "suspendResume_many": "{{count}} úkolu s datem pozastavení nebo obnovení: tato data se ztratí",
@@ -679,8 +675,6 @@
   },
   "yes": "Ano",
   "no": "Ne",
-  "days": "d",
-  "daysLong": "dny",
   "dayUnitLong_one": "den",
   "dayUnitLong_few": "dny",
   "dayUnitLong_many": "dne",
@@ -695,9 +689,6 @@
   "delete": "Smazat",
   "properties": "Vlastnosti",
   "sidebar": {
-    "properties": "Vlastnosti",
-    "collapse": "Sbalit",
-    "expand": "Rozbalit",
     "collapseRail": "Sbalit boční sloupec",
     "expandRail": "Rozbalit boční sloupec",
     "closeProperties": "Zavřít vlastnosti"
@@ -826,7 +817,6 @@
     "autoFitColumnsHint": "Každý sloupec tabulky úkolů přizpůsobí šířku svému obsahu; sloupec, který si přetáhnete sami, si zachová vaši šířku.",
     "autoCalcCPM": "Automaticky přepočítat",
     "autoCalcCPMHint": "Přepočítá plán automaticky, jakmile je zastaralý, místo čekání na F5.",
-    "constructionModeSection": "Stavební režim",
     "constructionMode": "Zapnout stavební režim",
     "constructionModeHint": "Nové projekty dostanou stavební kalendář s nizozemskými svátky, letní stavební uzávěrou a šablonami fází; stávající projekty se nemění.",
     "scrollMode": "Posouvání a zoom",
@@ -1013,11 +1003,6 @@
     "args": "Argumenty",
     "result": "Odpověď"
   },
-  "confirm": {
-    "newProject": "Vytvořit nový projekt? Neuložené změny se ztratí.",
-    "deleteTask": "Opravdu chcete tento úkol smazat?",
-    "unsavedChanges": "Neuložené změny se ztratí. Pokračovat?"
-  },
   "recovery": {
     "dialogTitle": "Obnovit neuloženou práci",
     "explanation": "Open Planner Studio se neukončil běžným způsobem. Následující dokumenty měly neuložené změny, které lze obnovit:",
@@ -1058,7 +1043,6 @@
     "overviewTitle": "Otevřené projekty",
     "openBadge": "{{count}} otevřeno",
     "switchHint": "⌘1–9 pro přepnutí",
-    "openProject": "Otevřít projekt",
     "newOrOpenTitle": "Začít projekt",
     "newProject": "Nový projekt",
     "openExistingProject": "Otevřít existující projekt",
@@ -1068,7 +1052,6 @@
     "active": "Aktivní",
     "tasksWord": "úkoly",
     "criticalWord": "kritické",
-    "confirmClose": "Tento dokument obsahuje neuložené změny. Přesto zavřít?",
     "closeTitle": "Neuložené změny",
     "closeBody": "'{{name}}' obsahuje změny, které ještě nebyly uloženy.",
     "dontSave": "Neukládat",
@@ -1076,7 +1059,6 @@
     "stillSaving": "Ještě se ukládá…"
   },
   "feedback": {
-    "buttonTooltip": "Zpětná vazba",
     "title": "Zpětná vazba",
     "typeBug": "Něco nefunguje",
     "typeFeature": "Nápad",
@@ -1129,7 +1111,6 @@
     "instructionStep3": "Stiskněte Ctrl + V (na Macu Cmd + V) — snímek se nahraje a objeví se v textu.",
     "instructionStep4": "Dole klikněte na „Submit new issue“.",
     "instructionFallback": "Vkládání nefunguje? Snímek jsme také uložili do {{path}} — přetáhněte tento soubor do textového pole.",
-    "openButton": "Zpětná vazba",
     "openGithub": "OK, přejít na GitHub",
     "annotate": "Anotovat",
     "editorDone": "Hotovo",
@@ -1139,7 +1120,6 @@
     "rotateFeature": "Přidat novou funkci"
   },
   "updates": {
-    "section": "Aktualizace",
     "checkButton": "Zkontrolovat aktualizace",
     "dialogTitle": "Aktualizace softwaru",
     "currentVersion": "Aktuální verze",
@@ -1164,11 +1144,7 @@
     "openDownloads": "Otevřít stránku ke stažení",
     "justUpdated": {
       "title": "Máte nejnovější verzi!",
-      "smaller": "{{size}} menší než předchozí verze",
-      "larger": "{{size}} větší než předchozí verze",
       "sameSize": "Stejně velká jako předchozí verze",
-      "daysSincePrevious": "Dní od předchozího vydání: {{count}}",
-      "currentOnly": "Nyní používáte verzi {{version}}",
       "whatsNewButton": "Co je nového",
       "newVersion": "Nová verze",
       "readGuide": "Přečíst příručku",
@@ -1210,7 +1186,6 @@
     "kind": {
       "scheduleError": "Plán nešlo přepočítat: {{message}}",
       "missedDeadline": "Konečný termín {{deadline}} nesplněn — nejdřívější dokončení {{finish}}",
-      "violatedConstraint": "Logika plánu porušuje omezení {{constraint}} (záporná časová rezerva)",
       "constraintLogicConflict": "Omezení {{constraint}} je v rozporu s logikou plánování",
       "externalSuccessorViolatedSF": "Nedostatečná rezerva pro externího následníka {{task}} ({{project}}, {{relation}}): končí nejpozději {{anchor}}, tato úloha začíná až {{own}}",
       "externalSuccessorViolatedFF": "Nedostatečná rezerva pro externího následníka {{task}} ({{project}}, {{relation}}): končí nejpozději {{anchor}}, tato úloha končí až {{own}}",
@@ -1390,8 +1365,7 @@
       "confirmDeleteNo": "Zrušit",
       "empty": "Zatím žádné zdroje. Přidejte první, abyste mohli začít.",
       "emptyLinkedTitle": "Tento projekt zatím nepoužívá žádné zdroje z knihovny.",
-      "emptyLinkedHint": "Přiřaďte je v zobrazení Knihovna, nebo použijte „+ Nový zdroj“ a vytvořte zdroj, který patří jen k tomuto projektu.",
-      "steps": "Kroky"
+      "emptyLinkedHint": "Přiřaďte je v zobrazení Knihovna, nebo použijte „+ Nový zdroj“ a vytvořte zdroj, který patří jen k tomuto projektu."
     },
     "compact": {
       "overallocated": "Přetížen",
@@ -1431,7 +1405,6 @@
       "remainingConflictsHint": "Pro tyto úkoly zůstávají konflikty zdrojů. Prohlédněte si vysvětlení níže.",
       "intrinsicOverrun": "{{resource}} má ve špičce {{peak}} jedn./den, kapacita je {{capacity}} — posunem nelze vyřešit.",
       "noChanges": "Žádné úkoly se nemusí posunout — plán je už bez konfliktů.",
-      "notCalculated": "Klikněte na Přepočítat a vytvořte návrh vyrovnání.",
       "needsCPM": "Nejdříve přepočítejte plán (F5), až potom vyrovnávejte.",
       "colTask": "Úkol",
       "colOldStart": "Původní začátek",
@@ -1635,10 +1608,8 @@
     "group": {
       "title": "Seskupit",
       "addLevel": "+ úroveň",
-      "level": "Úroveň {{n}}",
       "direction": "Směr",
-      "noLevels": "Bez seskupení — strom WBS",
-      "maxLevels": "Maximálně 2 úrovně seskupení"
+      "noLevels": "Bez seskupení — strom WBS"
     },
     "sort": {
       "title": "Řadit",
@@ -1648,17 +1619,8 @@
       "noLevels": "Bez řazení — pořadí stromu nebo řádků"
     },
     "layout": {
-      "saveTitle": "Uložit jako rozložení…",
-      "manageTitle": "Správa rozložení",
       "name": "Název",
-      "rename": "Přejmenovat",
       "delete": "Odstranit",
-      "apply": "Použít",
-      "update": "Aktualizovat",
-      "applyConfirm": "Použít rozložení \"{{name}}\"? Tím se nahradí aktuální sloupce, seskupení, řazení, filtr a měřítko.",
-      "missingRefs": "Některá pole v tomto dokumentu neexistují a budou přeskočena.",
-      "noLayouts": "Zatím žádná uložená rozložení.",
-      "activeLayout": "Rozložení",
       "none": "(žádné)",
       "builtinResourceDiagram": "Diagram zdrojů",
       "builtinHideCompleted": "Skrýt dokončené",
@@ -1692,10 +1654,6 @@
     },
     "presentation": {
       "hint": "Stisknutím Esc nebo F11 ukončíte celou obrazovku."
-    },
-    "splitView": {
-      "primary": "Primární",
-      "secondary": "Sekundární"
     },
     "dependencyModeHint": "Režim závislostí: v diagramu Gantt táhněte z jednoho pruhu na druhý a vytvořte závislost. Esc režim ukončí.",
     "dependencyModeStop": "Zastavit",

@@ -246,10 +246,8 @@
   "projectInfo": {
     "title": "تنظیمات پروژه",
     "name": "نام پروژه",
-    "number": "شماره پروژه",
     "description": "توضیحات",
     "author": "نویسنده",
-    "company": "شرکت",
     "startDate": "تاریخ شروع",
     "endDate": "تاریخ پایان",
     "defaultWorkRule": "نوع وظیفهٔ پیش‌فرض",

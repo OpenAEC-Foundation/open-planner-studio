@@ -693,6 +693,7 @@
     "sourceMissing": "bron niet geladen — her-importeer om te verversen",
     "pickTaskFirst": "Selecteer eerst één taak om een externe koppeling toe te voegen.",
     "refreshedToast": "{{refreshed}} anker(s) ververst, {{missing}} verouderd",
+    "lastRibbonRefresh": "Laatste vernieuwing via het lint",
     "noSourcesToast": "Geen verversbare externe bronnen (bestandspad ontbreekt).",
     "notAvailableWeb": "Bronbestanden lezen kan alleen in de desktop-app; gebruik de handmatige fallback.",
     "source": "Bron",

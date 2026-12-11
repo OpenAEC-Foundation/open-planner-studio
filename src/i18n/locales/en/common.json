@@ -278,6 +278,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinks were not imported.",
     "msProjectLostFixedCosts_one": "The fixed cost of {{count}} task was not imported.",
     "msProjectLostFixedCosts_other": "The fixed costs of {{count}} tasks were not imported.",
+    "msProjectLostBudgetCosts_one": "The budget amount for {{count}} assignment was not imported.",
+    "msProjectLostBudgetCosts_other": "The budget amounts for {{count}} assignments were not imported.",
     "msProjectLostResourceRates_one": "The rates of {{count}} resource were not imported.",
     "msProjectLostResourceRates_other": "The rates of {{count}} resources were not imported.",
     "minuteModelConverted_one": "{{document}}: {{count}} task has a different start or finish after conversion; the largest shift is {{days}} workdays. Undo restores the recorded dates.",
@@ -356,8 +358,6 @@
       "baselines_other": "{{count}} baselines",
       "summaryRelations_one": "{{count}} relationship with a summary task: P6 does not support it",
       "summaryRelations_other": "{{count}} relationships with a summary task: P6 does not support them",
-      "hammocks_one": "{{count}} hammock task became a normal task",
-      "hammocks_other": "{{count}} hammock tasks became normal tasks",
       "suspendResume_one": "{{count}} task with a suspend or resume date: those dates are lost",
       "suspendResume_other": "{{count}} tasks with a suspend or resume date: those dates are lost",
       "priorities_one": "{{count}} task priority is lost",
@@ -391,6 +391,10 @@
     "ifcTextReadings_other": "{{count}} texts in this IFC file read differently than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so these texts are read as standard STEP. Check them:",
     "ifcTextReadingLine": "{{record}}, field {{field}}: read as “{{standard}}”; OPS 0.1 read “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, field {{field}}: in standard STEP this text does not end at its closing quote, so it is read with the OPS 0.1 boundary as “{{standard}}”; OPS 0.1 read “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} exception in this IFC file reads as a working day: {{items}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to those exceptions. An exception that the file gives working hours, its own or the normal ones, therefore counts as working. When you save after a change to the schedule, the references are written again.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} exceptions in this IFC file read as working days: {{items}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to those exceptions. An exception that the file gives working hours, its own or the normal ones, therefore counts as working. When you save after a change to the schedule, the references are written again.",
+    "ifcWorkingExceptionsRepairedNone_one": "In {{count}} calendar in this IFC file, no exception reads as a working day any more: {{calendars}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to exceptions with working hours. Those references therefore do not count. When you save after a change to the schedule, they are dropped.",
+    "ifcWorkingExceptionsRepairedNone_other": "In {{count}} calendars in this IFC file, no exception reads as a working day any more: {{calendars}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to exceptions with working hours. Those references therefore do not count. When you save after a change to the schedule, they are dropped.",
     "ifcForeignReplaceBlocked": "Not saved. This is the file you have open. Use Save to update it, or Save As with a new name for a copy.",
     "ifcForeignTargetChanged": "Not saved. The file was changed by another program in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignTargetGone": "Not saved. The file was moved or deleted, or can no longer be read. Your changes are still in the app. Choose Save As to keep them in a new file.",
@@ -441,7 +445,9 @@
     },
     "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
+    "ifcMissingReference": "Missing IFC reference: {{reference}}.",
+    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",
@@ -455,8 +461,6 @@
   },
   "yes": "Yes",
   "no": "No",
-  "days": "d",
-  "daysLong": "days",
   "dayUnitLong_one": "day",
   "dayUnitLong_other": "days",
   "ok": "OK",
@@ -469,9 +473,6 @@
   "delete": "Delete",
   "properties": "Properties",
   "sidebar": {
-    "properties": "Properties",
-    "collapse": "Collapse",
-    "expand": "Expand",
     "collapseRail": "Collapse side column",
     "expandRail": "Expand side column",
     "closeProperties": "Close properties"
@@ -600,7 +601,6 @@
     "autoFitColumnsHint": "Each task grid column fits its width to its content; a column you drag yourself keeps your width.",
     "autoCalcCPM": "Calculate automatically",
     "autoCalcCPMHint": "Automatically recalculates the schedule as soon as it becomes out of date, instead of waiting for F5.",
-    "constructionModeSection": "Construction mode",
     "constructionMode": "Enable construction mode",
     "constructionModeHint": "New projects get a construction calendar with Dutch public holidays, a builders' holiday and phasing templates; existing projects don't change.",
     "scrollMode": "Scroll and zoom",
@@ -787,11 +787,6 @@
     "args": "Arguments",
     "result": "Response"
   },
-  "confirm": {
-    "newProject": "Create new project? Unsaved changes will be lost.",
-    "deleteTask": "Are you sure you want to delete this task?",
-    "unsavedChanges": "Unsaved changes will be lost. Continue?"
-  },
   "recovery": {
     "dialogTitle": "Restore unsaved work",
     "explanation": "Open Planner Studio did not close normally. The following documents had unsaved changes that can be restored:",
@@ -830,7 +825,6 @@
     "overviewTitle": "Open projects",
     "openBadge": "{{count}} open",
     "switchHint": "⌘1–9 to switch",
-    "openProject": "Open project",
     "newOrOpenTitle": "Start a project",
     "newProject": "New project",
     "openExistingProject": "Open existing project",
@@ -840,7 +834,6 @@
     "active": "Active",
     "tasksWord": "tasks",
     "criticalWord": "critical",
-    "confirmClose": "This document has unsaved changes. Close anyway?",
     "closeTitle": "Unsaved changes",
     "closeBody": "'{{name}}' has changes that haven't been saved yet.",
     "dontSave": "Don't save",
@@ -848,7 +841,6 @@
     "stillSaving": "Still saving…"
   },
   "feedback": {
-    "buttonTooltip": "Send feedback",
     "title": "Send feedback",
     "typeBug": "Something's not working",
     "typeFeature": "Idea",
@@ -901,7 +893,6 @@
     "instructionStep3": "Press Ctrl + V (Cmd + V on Mac) — your screenshot will be uploaded and appear in the text.",
     "instructionStep4": "Click 'Submit new issue' at the bottom.",
     "instructionFallback": "Can't paste? We also saved the screenshot to {{path}} — drag that file into the text area.",
-    "openButton": "Give feedback",
     "openGithub": "OK, go to GitHub",
     "annotate": "Annotate",
     "editorDone": "Done",
@@ -911,7 +902,6 @@
     "rotateFeature": "Add a new feature"
   },
   "updates": {
-    "section": "Updates",
     "checkButton": "Check for updates",
     "dialogTitle": "Software update",
     "currentVersion": "Current version",
@@ -936,11 +926,7 @@
     "openDownloads": "Open downloads page",
     "justUpdated": {
       "title": "You've been updated!",
-      "smaller": "{{size}} smaller than the previous version",
-      "larger": "{{size}} larger than the previous version",
       "sameSize": "Same size as the previous version",
-      "daysSincePrevious": "Since the previous release: {{count}} days",
-      "currentOnly": "You're now running version {{version}}",
       "whatsNewButton": "What's new",
       "newVersion": "New version",
       "readGuide": "Read the guide",
@@ -954,7 +940,10 @@
       "smallerLabel": "smaller package",
       "largerLabel": "larger package",
       "acknowledge": "Got it"
-    }
+    },
+    "recoveryIncomplete": "The update was not installed because not all open projects could be preserved. Fix the issues below and try again.",
+    "recoveryCalendarPrecision": "The calendar time of {{minutes}} minutes cannot be saved exactly with its original source data.",
+    "recoveryUnnamedProject": "Untitled project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) missed",
@@ -978,7 +967,6 @@
     "kind": {
       "scheduleError": "The schedule could not be calculated: {{message}}",
       "missedDeadline": "Deadline {{deadline}} missed — early finish {{finish}}",
-      "violatedConstraint": "Constraint {{constraint}} is overridden by the logic (negative float)",
       "constraintLogicConflict": "Constraint {{constraint}} conflicts with the scheduling logic",
       "externalSuccessorViolatedSF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task starts only on {{own}}",
       "externalSuccessorViolatedFF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task finishes only on {{own}}",
@@ -1154,8 +1142,7 @@
       "confirmDeleteNo": "Cancel",
       "empty": "No resources yet. Add one to get started.",
       "emptyLinkedTitle": "This project isn't using any library resources yet.",
-      "emptyLinkedHint": "Assign one from the Library view, or use “+ New resource” to create a resource that belongs only to this project.",
-      "steps": "Steps"
+      "emptyLinkedHint": "Assign one from the Library view, or use “+ New resource” to create a resource that belongs only to this project."
     },
     "compact": {
       "overallocated": "Overallocated",
@@ -1193,7 +1180,6 @@
       "remainingConflictsHint": "Resource conflicts remain for these tasks. See the details below.",
       "intrinsicOverrun": "{{resource}} peaks at {{peak}} units/day, capacity is {{capacity}} — cannot be resolved by shifting.",
       "noChanges": "No tasks need to move — the schedule is already conflict-free.",
-      "notCalculated": "Click Calculate to build a leveling proposal.",
       "needsCPM": "Calculate the schedule (F5) before leveling.",
       "colTask": "Task",
       "colOldStart": "Old start",
@@ -1391,10 +1377,8 @@
     "group": {
       "title": "Group",
       "addLevel": "+ level",
-      "level": "Level {{n}}",
       "direction": "Direction",
-      "noLevels": "No grouping — WBS tree",
-      "maxLevels": "Maximum of 2 grouping levels"
+      "noLevels": "No grouping — WBS tree"
     },
     "sort": {
       "title": "Sort",
@@ -1404,17 +1388,8 @@
       "noLevels": "No sorting — tree/band order"
     },
     "layout": {
-      "saveTitle": "Save layout as…",
-      "manageTitle": "Manage layouts",
       "name": "Name",
-      "rename": "Rename",
       "delete": "Delete",
-      "apply": "Apply",
-      "update": "Update",
-      "applyConfirm": "Apply layout \"{{name}}\"? This replaces the current columns/grouping/sorting/filter/scale.",
-      "missingRefs": "Some fields don't exist in this document and will be skipped.",
-      "noLayouts": "No saved layouts yet.",
-      "activeLayout": "Layout",
       "none": "(none)",
       "builtinResourceDiagram": "Resource diagram",
       "builtinHideCompleted": "Hide completed",
@@ -1448,10 +1423,6 @@
     },
     "presentation": {
       "hint": "Press Esc or F11 to exit full screen."
-    },
-    "splitView": {
-      "primary": "Primary",
-      "secondary": "Secondary"
     },
     "dependencyModeHint": "Link mode: drag from one bar to another in the Gantt to create a relation. Press Esc to stop.",
     "dependencyModeStop": "Stop",

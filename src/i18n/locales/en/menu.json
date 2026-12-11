@@ -241,15 +241,14 @@
     "generate": "Generate IFC",
     "apply": "Apply",
     "copy": "Copy",
-    "lines": "lines"
+    "lines": "lines",
+    "generateFailed": "Could not generate IFC."
   },
   "projectInfo": {
     "title": "Project settings",
     "name": "Project Name",
-    "number": "Project Number",
     "description": "Description",
     "author": "Author",
-    "company": "Company",
     "startDate": "Start Date",
     "endDate": "End Date",
     "defaultWorkRule": "Default task type",

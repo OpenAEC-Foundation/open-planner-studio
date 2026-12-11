@@ -356,8 +356,6 @@
       "baselines_other": "{{count}} grunnlinjer",
       "summaryRelations_one": "{{count}} avhengighet med en hovedaktivitet: P6 kjenner ikke den avhengigheten",
       "summaryRelations_other": "{{count}} avhengigheter med en hovedaktivitet: P6 kjenner ikke disse avhengighetene",
-      "hammocks_one": "{{count}} hengekøye er blitt en vanlig aktivitet",
-      "hammocks_other": "{{count}} hengekøyer er blitt vanlige aktiviteter",
       "suspendResume_one": "{{count}} aktivitet med en stoppdato eller gjenopptaksdato: disse datoene går tapt",
       "suspendResume_other": "{{count}} aktiviteter med stoppdato eller gjenopptaksdato: disse datoene går tapt",
       "priorities_one": "{{count}} egen prioritet går tapt",
@@ -453,8 +451,6 @@
   },
   "yes": "Ja",
   "no": "Nei",
-  "days": "d",
-  "daysLong": "dager",
   "dayUnitLong_one": "dag",
   "dayUnitLong_other": "dager",
   "ok": "OK",
@@ -467,9 +463,6 @@
   "delete": "Slett",
   "properties": "Egenskaper",
   "sidebar": {
-    "properties": "Egenskaper",
-    "collapse": "Skjul",
-    "expand": "Utvid",
     "collapseRail": "Skjul sidekolonne",
     "expandRail": "Utvid sidekolonne",
     "closeProperties": "Lukk egenskaper"
@@ -598,7 +591,6 @@
     "autoFitColumnsHint": "Hver kolonne i aktivitetstabellen tilpasser bredden etter innholdet; en kolonne du drar selv, beholder din bredde.",
     "autoCalcCPM": "Beregne automatisk",
     "autoCalcCPMHint": "Omberegner tidsplanen automatisk så snart den blir utdatert, i stedet for å vente på F5.",
-    "constructionModeSection": "Byggmodus",
     "constructionMode": "Slå på byggmodus",
     "constructionModeHint": "Nye prosjekter får en byggkalender med nederlandske helligdager, byggferie og faseringsmaler; eksisterende prosjekter endres ikke.",
     "scrollMode": "Rull og zoom",
@@ -785,11 +777,6 @@
     "args": "Argumenter",
     "result": "Svar"
   },
-  "confirm": {
-    "newProject": "Opprett nytt prosjekt? Ulagrede endringer går tapt.",
-    "deleteTask": "Er du sikker på at du vil slette denne aktiviteten?",
-    "unsavedChanges": "Ulagrede endringer går tapt. Vil du fortsette?"
-  },
   "recovery": {
     "dialogTitle": "Gjenopprett ulagret arbeid",
     "explanation": "Open Planner Studio ble ikke avsluttet normalt. Følgende dokumenter hadde ulagrede endringer som kan gjenopprettes:",
@@ -828,7 +815,6 @@
     "overviewTitle": "Prosjekter som er åpne",
     "openBadge": "{{count}} åpne",
     "switchHint": "⌘1–9 for å bytte",
-    "openProject": "Åpne prosjekt",
     "newOrOpenTitle": "Start et prosjekt",
     "newProject": "Opprett nytt prosjekt",
     "openExistingProject": "Åpne eksisterende prosjekt",
@@ -838,7 +824,6 @@
     "active": "Aktiv",
     "tasksWord": "aktiviteter",
     "criticalWord": "kritisk",
-    "confirmClose": "Dette dokumentet har ulagrede endringer. Lukk likevel?",
     "closeTitle": "Ulagrede endringer",
     "closeBody": "«{{name}}» har endringer som ikke er lagret ennå.",
     "dontSave": "Ikke lagre",
@@ -846,7 +831,6 @@
     "stillSaving": "Lagres fortsatt…"
   },
   "feedback": {
-    "buttonTooltip": "Gi tilbakemelding",
     "title": "Gi tilbakemelding",
     "typeBug": "Noe fungerer ikke",
     "typeFeature": "Idé",
@@ -899,7 +883,6 @@
     "instructionStep3": "Trykk Ctrl + V (Cmd + V på Mac) — skjermbildet ditt lastes opp og vises i teksten.",
     "instructionStep4": "Klikk nederst på 'Submit new issue'.",
     "instructionFallback": "Får du ikke til å lime inn? Vi har skjermbildet også lagret på {{path}} — dra filen inn i tekstfeltet.",
-    "openButton": "Gi tilbakemelding",
     "openGithub": "OK, gå til GitHub",
     "annotate": "Kommenter",
     "editorDone": "Ferdig",
@@ -909,7 +892,6 @@
     "rotateFeature": "Legg til en ny funksjon"
   },
   "updates": {
-    "section": "Oppdateringer",
     "checkButton": "Se etter oppdateringer",
     "dialogTitle": "Programvareoppdatering",
     "currentVersion": "Gjeldende versjon",
@@ -934,11 +916,7 @@
     "openDownloads": "Åpne nedlastingssiden",
     "justUpdated": {
       "title": "Du er oppdatert!",
-      "smaller": "{{size}} mindre enn forrige versjon",
-      "larger": "{{size}} større enn forrige versjon",
       "sameSize": "Like stor som forrige versjon",
-      "daysSincePrevious": "Siden forrige utgivelse: {{count}} dager",
-      "currentOnly": "Du kjører nå versjon {{version}}",
       "whatsNewButton": "Hva er nytt",
       "newVersion": "Ny versjon",
       "readGuide": "Les veiledningen",
@@ -976,7 +954,6 @@
     "kind": {
       "scheduleError": "Tidsplanen kunne ikke beregnes: {{message}}",
       "missedDeadline": "Tidsfrist {{deadline}} oversittet — tidligste slutt {{finish}}",
-      "violatedConstraint": "Begrensning {{constraint}} overstyres av logikken (negativ slakk)",
       "constraintLogicConflict": "Begrensningen {{constraint}} er i konflikt med planleggingslogikken",
       "externalSuccessorViolatedSF": "For knapt for ekstern etterfølger {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne oppgaven starter først {{own}}",
       "externalSuccessorViolatedFF": "For knapt for ekstern etterfølger {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne oppgaven slutter først {{own}}",
@@ -1152,8 +1129,7 @@
       "confirmDeleteNo": "Avbryt",
       "empty": "Ingen ressurser ennå. Legg til en for å komme i gang.",
       "emptyLinkedTitle": "Dette prosjektet bruker ennå ingen ressurser fra biblioteket.",
-      "emptyLinkedHint": "Tilordne en ressurs fra bibliotekvisningen, eller bruk “+ Ny ressurs” for å lage en ressurs som bare hører til dette prosjektet.",
-      "steps": "Trinn"
+      "emptyLinkedHint": "Tilordne en ressurs fra bibliotekvisningen, eller bruk “+ Ny ressurs” for å lage en ressurs som bare hører til dette prosjektet."
     },
     "compact": {
       "overallocated": "Overallokert",
@@ -1191,7 +1167,6 @@
       "remainingConflictsHint": "Det finnes fortsatt ressurskonflikter for disse aktivitetene. Se forklaringen nedenfor.",
       "intrinsicOverrun": "{{resource}} krever {{peak}} tildelingsenheter/dag på toppen, kapasiteten er {{capacity}} — kan ikke løses ved å flytte.",
       "noChanges": "Ingen aktiviteter må flyttes — tidsplanen er allerede konfliktfri.",
-      "notCalculated": "Klikk på Beregn for å lage et utjevningsforslag.",
       "needsCPM": "Beregn tidsplanen (F5) før du starter utjevning.",
       "colTask": "Aktivitet",
       "colOldStart": "Gammel start",
@@ -1389,10 +1364,8 @@
     "group": {
       "title": "Grupper",
       "addLevel": "+ nivå",
-      "level": "Nivå {{n}}",
       "direction": "Retning",
-      "noLevels": "Ingen gruppering — WBS-tre",
-      "maxLevels": "Maksimalt 2 grupperingsnivåer"
+      "noLevels": "Ingen gruppering — WBS-tre"
     },
     "sort": {
       "title": "Sorter",
@@ -1402,17 +1375,8 @@
       "noLevels": "Ingen sortering — tre-/båndrekkefølge"
     },
     "layout": {
-      "saveTitle": "Lagre oppsett som…",
-      "manageTitle": "Administrer oppsett",
       "name": "Navn",
-      "rename": "Gi nytt navn",
       "delete": "Slett",
-      "apply": "Bruk",
-      "update": "Oppdater",
-      "applyConfirm": "Vil du bruke oppsettet \"{{name}}\"? Dette erstatter de nåværende kolonnene, grupperingen, sorteringen, filteret og skalaen.",
-      "missingRefs": "Noen felt finnes ikke i dette dokumentet og hoppes over.",
-      "noLayouts": "Ingen lagrede oppsett ennå.",
-      "activeLayout": "Oppsett",
       "none": "(ingen)",
       "builtinResourceDiagram": "Ressursdiagram",
       "builtinHideCompleted": "Skjul fullførte",
@@ -1446,10 +1410,6 @@
     },
     "presentation": {
       "hint": "Trykk på Esc eller F11 for å avslutte fullskjerm."
-    },
-    "splitView": {
-      "primary": "Primær",
-      "secondary": "Sekundær"
     },
     "dependencyModeHint": "Koblingsmodus: dra fra én stolpe til en annen i Gantt for å koble dem med en avhengighet. Trykk Esc for å stoppe.",
     "dependencyModeStop": "Stopp",

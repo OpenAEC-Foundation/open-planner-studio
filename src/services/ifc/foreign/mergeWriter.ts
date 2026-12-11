@@ -47,7 +47,7 @@ import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
+import { classify, isOwnBaselineHead, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -546,7 +546,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   for (let i = 0; i < n; i++) {
     if (!inD[i] || !index.isEntity(i) || index.type(i) !== 'IFCWORKSCHEDULE') continue;
     const guid = index.globalId(i);
-    if (!guid || !index.argTokens(i)?.includes('.BASELINE.')) continue;
+    if (!guid || !isOwnBaselineHead(index, i)) continue;
     if (baselineHeads.has(guid)) sharedHeadGuid.add(guid);
     baselineHeads.set(guid, sid(i));
   }
