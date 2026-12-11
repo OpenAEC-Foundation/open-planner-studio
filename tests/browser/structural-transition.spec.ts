@@ -81,9 +81,9 @@ test('mijlpaalvinkje op een taak met toewijzing wordt geweigerd met melding', as
   expect(await assignmentSnapshot(page)).toEqual(beforeBulk);
 });
 
-test('handmatig plannen: rechtsklik op een selectie met fase, lint en paneel, één stap ongedaan (#814)', async ({ page, ops: _ops }) => {
+test('handmatig plannen en duureenheid: rechtsklik op een selectie met fase, lint en paneel, één stap ongedaan (#814, #1565)', async ({ page, ops: _ops }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  const { A, B, phase } = await page.evaluate(() => {
+  const { A, B, phase, child } = await page.evaluate(() => {
     const s = () => window.__OPS__!.store.getState();
     s().setProject({ name: 'Kozijnen', startDate: '2026-09-07' });
     s().setViewStartDate('2026-09-04');
@@ -95,7 +95,7 @@ test('handmatig plannen: rechtsklik op een selectie met fase, lint en paneel, é
     s().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
     s().runCPM();
     s().setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
-    return { A, B, phase };
+    return { A, B, phase, child };
   });
   const taskOf = (id: string) => page.evaluate(taskId => {
     const t = window.__OPS__!.store.getState().tasks.find(x => x.id === taskId)!;
@@ -141,6 +141,47 @@ test('handmatig plannen: rechtsklik op een selectie met fase, lint en paneel, é
   await selectRow(page, phase);
   await expect(checkbox).toBeDisabled();
   await expect(page.locator('[data-ops-manual-scheduling-note]')).toContainText('A summary task follows its subtasks');
+
+  const unitOf = (id: string) => page.evaluate(taskId => {
+    const t = window.__OPS__!.store.getState().tasks.find(x => x.id === taskId)!;
+    return { unit: t.time.durationUnit, days: t.time.scheduleDuration, minutes: t.time.durationMinutes ?? null };
+  }, id);
+  expect(await unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
+  const phaseBefore = await unitOf(phase);
+  const childBefore = await unitOf(child);
+  expect(childBefore.unit).toBe('days');
+  await page.evaluate(id => window.__OPS__!.store.getState().toggleCollapse(id), phase);
+  await expect(nameCell(page, child)).toHaveCount(0);
+  await nameCell(page, A).click({ modifiers: ['Control'] });
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().selectedTaskIds.length)).toBe(2);
+  await nameCell(page, A).click({ button: 'right' });
+  const menu = page.locator('[data-ops-context-menu]');
+  await menu.getByText('Duration unit', { exact: true }).click();
+  await menu.getByText('Hours', { exact: true }).click();
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'hours', days: 8, minutes: 3840 });
+  expect(await unitOf(child)).toEqual({ unit: 'hours', days: childBefore.days, minutes: childBefore.days * 480 });
+  expect(await unitOf(phase)).toEqual(phaseBefore);
+  const unitToast = page.locator('.ops-toast', { hasText: '2 tasks converted to hours.' });
+  await expect(unitToast).toBeVisible();
+  await expect(unitToast).not.toContainText('skipped');
+  await unitToast.locator('[data-ops-toast-close]').click();
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
+  expect(await unitOf(child)).toEqual(childBefore);
+
+  const durationButton = page.locator('[data-ops-ribbon-item="durationUnit"]');
+  await selectRow(page, A);
+  await durationButton.click();
+  await page.getByRole('button', { name: 'In hours', exact: true }).click();
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'hours', days: 8, minutes: 3840 });
+  await durationButton.click();
+  await page.getByRole('button', { name: 'In days', exact: true }).click();
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
+
+  await page.evaluate(() => window.__OPS__!.store.getState().deselectAll());
+  await expect(durationButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(durationButton).toHaveAttribute('title', 'First select the tasks whose duration unit you want to convert.');
 });
 
 const dialog = (page: Page) => page.locator('[data-ops-phase-dialog]');

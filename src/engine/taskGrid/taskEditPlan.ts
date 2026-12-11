@@ -36,10 +36,13 @@ import type {
 } from '@/types/taskGrid';
 import {  parseDate, parseInstant , dayOf } from '@/utils/dateUtils';
 import {
+  conversionNeedsPlacement,
   convertTaskDurationUnit,
   elapsedClockDuration,
   type ParsedTaskDuration,
+  type TaskPlacement,
 } from '@/utils/taskDurationInput';
+import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
 import {
   clearTimephasedDurationWalks,
   clearTimephasedWindow,
@@ -97,6 +100,7 @@ export interface TaskEditPlanEnvironment {
   contourKeepsWork?: boolean;
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
+  placementOf?: (taskId: string) => TaskPlacement | null | undefined;
   finishAnchor?: string;
 }
 
@@ -382,23 +386,16 @@ function applyScheduleEdit(
     if (target === 'days' && workRuleApplies(task)
       && effectiveWorkRule(task, environment.defaultWorkRule) === 'FIXED_WORK') return failure('fixedWorkIsHours', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
-    const proposal = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment);
-    if (!proposal) return failure('durationConversionNotExact', edit);
-    task.time.durationUnit = proposal.unit;
-    if (proposal.unit === 'days') {
-      task.time.scheduleDuration = proposal.scheduleDuration ?? 0;
-      task.time.durationMinutes = undefined;
-    } else {
-      if (!Number.isFinite(environment.effectiveHoursPerDay) || environment.effectiveHoursPerDay <= 0) {
-        return failure('calendarHours', edit);
-      }
-      const minutes = proposal.durationMinutes ?? 0;
-      task.time.durationMinutes = minutes;
-      task.time.scheduleDuration = minutes / (environment.effectiveHoursPerDay * 60);
+    if (target === 'hours' && !(Number.isFinite(environment.effectiveHoursPerDay) && environment.effectiveHoursPerDay > 0)) {
+      return failure('calendarHours', edit);
     }
-    const finished = finishDurationEdit(task, timeBefore, environment, edit);
-    if (!finished.ok) return finished;
-    lost = finished.value;
+    const placement = environment.placementOf?.(task.id);
+    if (placement === null && conversionNeedsPlacement(task, environment.effectiveCalendar, environment)) {
+      return failure('durationConversionNeedsCalculation', edit);
+    }
+    const conversion = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment, placement ?? undefined);
+    if (!conversion) return failure('durationConversionNotExact', edit);
+    lost = applyTaskUnitConversion(task, conversion, environment.calendarFor?.(task.calendarId) ?? environment.effectiveCalendar);
   } else if (id === 'task.time.scheduleDuration') {
     if (edit.value && typeof edit.value === 'object' && 'unit' in edit.value) {
       return applyParsedDuration(task, edit.value as ParsedTaskDuration, edit, environment, timeBefore);
@@ -1048,6 +1045,14 @@ function finishAnchorOfRow(
   return start === undefined || start === shownStart(task) ? undefined : start;
 }
 
+export function rowFinishAnchor(
+  task: Task,
+  edits: readonly CellEditIntent[],
+  environment: TaskEditPlanEnvironment,
+): string | undefined {
+  return finishAnchorOfRow(task, edits, environment, undefined);
+}
+
 export function planTaskCellEdits(
   task: Task,
   edits: readonly CellEditIntent[],
@@ -1081,7 +1086,7 @@ export function planTaskCellEdits(
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
-  const finishAnchor = finishAnchorOfRow(task, edits, environment, beforeDuration);
+  const finishAnchor = environment.finishAnchor ?? finishAnchorOfRow(task, edits, environment, beforeDuration);
   const loopEnvironment = finishAnchor === undefined ? editEnvironment : { ...editEnvironment, finishAnchor };
   for (const edit of edits) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;

@@ -51,6 +51,7 @@ const expected: Record<string, string[]> = {
   'src/services/mcp/freshness.ts': ['bereken'],
   'src/services/mcp/tools/batchTool.ts': ['bewerking'],
   'src/state/documentActivation.ts': ['solveProject', 'solveProject'],
+  'src/state/currentPlacement.ts': ['solveProject'],
   'src/state/progressPlannedDates.ts': ['solveProject'],
   'src/state/runtime/createMcpTransactions.ts': ['bewerking'],
   'src/state/slices/documentSlice.ts': ['solveProject'],
