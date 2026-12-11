@@ -577,6 +577,22 @@ const guidanceOf = (task: Task) => ({
   eq('handmatig eenheid: een ongewijzigd einde naast een nieuw begin blijft staan', hourSpan(id),
     ['2026-06-03T07:00', '2026-06-05T16:00', 'hours', 1440]);
 
+  id = manualTask(5);
+  const eight = [{ start: 420, end: 900 }];
+  S().addCalendar({
+    name: 'Korte vrijdag', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15,
+    hoursPerDay: 8, holidays: [],
+    workTime: { byWeekday: { 1: eight, 2: eight, 3: eight, 4: eight, 5: [{ start: 420, end: 720 }], 6: [], 7: [] } },
+  });
+  row(id, [['task.calendarId', S().calendars.find(c => c.name === 'Korte vrijdag')!.id], ['task.time.durationUnit', 'hours']]);
+  row(id, [['task.time.finish', '2026-06-05T12:00']]);
+  settle();
+  const daysBack = row(id, [['task.time.durationUnit', 'days']]);
+  eq('handmatig eenheid: terug naar dagen in de dagenmaat houdt het einde op een korte vrijdag',
+    [failed(daysBack), S().project.schedulingProfile ?? 'ops', taskOf(id).time.scheduleStart, taskOf(id).time.scheduleFinish,
+      taskOf(id).time.durationUnit, taskOf(id).time.scheduleDuration],
+    ['ok', 'ops', '2026-06-01T07:00', '2026-06-05T12:00', 'days', 5]);
+
   for (const unit of ['days', 'hours'] as const) {
     id = manualTask(1);
     if (unit === 'hours') row(id, [['task.time.durationUnit', 'hours']]);
