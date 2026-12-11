@@ -243,9 +243,9 @@ check_batteries
 # Een nieuwe `check-*.ts` draait vanzelf mee: je hoeft hem NIET in dit script te bedraden. Elke
 # `check-*.ts` die door geen enkele `if bundle_check "$DIR/check-..."`-regel wordt aangeroepen en
 # niet op CHECK_SCRIPT_ALLOWLIST staat, bundelt en draait de volledige run automatisch (zie
-# "Automatisch meegenomen checks" onderaan het volledige-run-blok), inclusief de tijdzone-matrix.
+# "Automatisch meegenomen checks" onderaan het volledige-run-blok).
 # Een eigen `bundle_check`-regel is alleen nog nodig voor een check die iets bijzonders vraagt:
-# een omgevingsvariabele, een vaste plek in de volgorde, of juist NIET in de tijdzone-matrix.
+# een omgevingsvariabele of een vaste plek in de volgorde.
 #
 # Voorheen was bedraden verplicht en faalde deze inventaris rood op een onbedrade check (nadat
 # `check-tauri-refresh-evidence.ts` stil wees was geraakt: hij bestond, typechecte mee, maar draaide
@@ -389,7 +389,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # de pure engine in src/engine/reports/ tegen een via de echte store opgebouwd project.
   RPCHECK="$DIR/.reports-check.mjs"
   # Onbekende Intl-taalcodes vallen zonder onze guard terug op de systeemtaal. Onder Engels
-  # blijft die fout onzichtbaar (#432); het uitvoerplan bewaart deze taal ook in de TZ-matrix.
+  # blijft die fout onzichtbaar (#432); het uitvoerplan bewaart deze taal ook in de andere zones.
   if bundle_check "$DIR/check-reports.ts" "$RPCHECK"; then LC_ALL=nl_NL.UTF-8 LANG=nl_NL.UTF-8 node "$RPCHECK" || STATUS=1; fi
 
   # "Bestaat dit tekst-asset echt?"-poort van de in-app help (textAsset.ts — pure functies +
@@ -1385,13 +1385,13 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   if bundle_check "$DIR/check-milestone-duration-render.ts" "$MDCHECK"; then node "$MDCHECK" || STATUS=1; fi
 
   # Voortgangslijn: de dagvergelijking tegen de statusdatum rekent op de UTC-as. Met lokale getters
-  # stulpte een uurtaak die pas op de statusdag start uit in zones vóór UTC — de tijdzone-matrix
-  # onderaan dit script (Pacific/Auckland) bewaakt dat.
+  # stulpte een uurtaak die pas op de statusdag start uit in zones vóór UTC. tz-reads.mjs bewaakt
+  # dat: een lokale getter maakt de check rood (zie de tijdzone-matrix onderaan).
   GPLCHECK="$DIR/.gantt-progress-line.mjs"
   if bundle_check "$DIR/check-gantt-progress-line.ts" "$GPLCHECK"; then node "$GPLCHECK" || STATUS=1; fi
 
   # Datums uit de app zijn UTC-instants: de feestdagen-generatiespanne en de documentminiatuur
-  # lazen ze met lokale tijd (New York: 2026-01-01 werd 2025). Betekenis zit in de tijdzone-matrix.
+  # lazen ze met lokale tijd (New York: 2026-01-01 werd 2025). tz-reads.mjs bewaakt de UTC-getters.
   LTPCHECK="$DIR/.local-time-parsing.mjs"
   if bundle_check "$DIR/check-local-time-parsing.ts" "$LTPCHECK"; then node "$LTPCHECK" || STATUS=1; fi
 
@@ -1750,7 +1750,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # formatDate tegen zijn eigen vorige implementatie (characterization). De functie draait per DAG
   # per taak in de solver en de resourcebelasting, dus de allocaties van toISOString().split() telden
   # echt op; de herschrijving moet byte-identiek zijn, óók buiten jaar 0-9999 en bij een Invalid
-  # Date. Let op: dat hij UTC-getters gebruikt bewijst pas de tijdzone-matrix onderaan dit script.
+  # Date. Dat hij UTC-getters gebruikt, bewaakt tz-reads.mjs (zie de tijdzone-matrix onderaan).
   DATEFMTCHECK="$DIR/.datefmt.mjs"
   if bundle_check "$DIR/check-date-format.ts" "$DATEFMTCHECK"; then node "$DATEFMTCHECK" || STATUS=1; fi
 
@@ -1906,7 +1906,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   if bundle_check "$DIR/check-schedule-errors.ts" "$SCHEDERRCHECK"; then node "$SCHEDERRCHECK" || STATUS=1; fi
 
   # T1: de duur-eenheid hoort bij de taak, inclusief kalenderplaatsing, legacy-migratie,
-  # compacte presentatie en IFC-roundtrip. Deze check draait ook in de tijdzone-matrix.
+  # compacte presentatie en IFC-roundtrip.
   T1DURCHECK="$DIR/.task-duration-unit.mjs"
   if bundle_check "$DIR/check-task-duration-unit.ts" "$T1DURCHECK"; then node "$T1DURCHECK" || STATUS=1; fi
 
@@ -1998,8 +1998,8 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     node "$CONVBOUNDARYCHECK" || STATUS=1
   fi
 
-  # Issue #145: de afgeleide duur/datums van een verzameltaak. Draait mee in de tijdzone-matrix —
-  # de afleiding telt werkdagen, dus TZ-onafhankelijkheid moet bewezen worden.
+  # Issue #145: de afgeleide duur/datums van een verzameltaak. De afleiding telt werkdagen; dat ze
+  # geen lokale tijd leest, bewaakt tz-reads.mjs.
   SUMDUR="$DIR/.summary-duration.mjs"
   if bundle_check "$DIR/check-summary-duration.ts" "$SUMDUR"; then node "$SUMDUR" || STATUS=1; fi
 
@@ -2016,17 +2016,13 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
 
   # Datums zoals opgeslagen (issue #63) — de pure laag: aanwezigheidsregistratie, verschiltelling,
   # reconstructie. Betreden/verlaten en de undo-keten volgen later (aparte taak, hangt de store/UI
-  # eraan). Draait mee in de tijdzone-matrix — de reconstructie rekent met datums, dus
-  # TZ-onafhankelijkheid moet bewezen worden.
+  # eraan). De reconstructie rekent met datums; dat ze geen lokale tijd leest, bewaakt tz-reads.mjs.
   RECDATES="$DIR/.check-recorded-dates.mjs"
   if bundle_check "$DIR/check-recorded-dates.ts" "$RECDATES"; then node "$RECDATES" || STATUS=1; fi
 
   # XER-etappeplan laag 3, T6 — de taaktabel-/eigenschappenpaneelmarkering bovenop diezelfde
   # vastlegging: `recordedDatesSelectors.ts` (puur) plus de draadverbinding in
-  # `taskColumnRegistry.ts` (kolom `recorded.source` + "niet vastgelegd" op late/float). Elke
-  # `bundle_check`-registratie draait automatisch ook in de tijdzone-matrix hieronder; deze
-  # batterij vergelijkt zelf geen datums (alleen letterlijke ISO-strings/labels), dus dat is
-  # onschuldig — geen aparte TZ-aanname om te bewijzen.
+  # `taskColumnRegistry.ts` (kolom `recorded.source` + "niet vastgelegd" op late/float).
   RECMARKCHECK="$DIR/.check-recorded-dates-mark.mjs"
   if bundle_check "$DIR/check-recorded-dates-mark.ts" "$RECMARKCHECK"; then node "$RECMARKCHECK" || STATUS=1; fi
 
@@ -2126,8 +2122,14 @@ fi
 # Elke check draait één keer in UTC. Een check die de lokale tijdzone leest, draait daarna ook in de
 # vier zones hieronder; die checks staan in zone-checks.txt. Of een check de tijdzone leest, meet
 # planning-pool.mjs in elke run met tz-reads.mjs (lokale Date-getters en -setters, Date als tekst,
-# new Date(jaar, maand, …), een datumtekst zonder zone, Intl.DateTimeFormat zonder timeZone), ook in
-# workers en node-subprocessen. Leest een check buiten zone-checks.txt de tijdzone, dan is hij rood.
+# new Date(jaar, maand, …), een geldige datumtekst zonder zone, Intl.DateTimeFormat zonder timeZone),
+# ook in workers en node-subprocessen. Leest een check buiten zone-checks.txt de tijdzone, dan is hij
+# rood, al in de UTC-run. Zo vangt de meting een lokale getter ook als de zone de uitkomst toevallig
+# niet verandert.
+# Niet als lezen telt het huidige moment: een `new Date()` zonder argument, en de vier functies die
+# "nu" in lokale tijd omzetten (localTodayIso, localNowOnDayAxis, createDefaultCalendar,
+# replaceCopyTime). Een andere zone test daar alleen een ander uur; check-vandaag-lokaal toetst die
+# omzetting zelf in elke zone.
 #
 #   America/New_York  negatieve offset met zomertijd: de klassieke "dag valt terug"-zone
 #   Pacific/Midway    UTC−11, de grootste terugval

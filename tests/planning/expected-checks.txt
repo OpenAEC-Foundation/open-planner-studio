@@ -7,7 +7,7 @@ check-actual-autosave.ts los
 check-adapters-hierarchy-rest.ts los
 check-adapters-hours.ts los
 check-advanced-cpm.ts los
-check-alap-chain.ts los
+check-alap-chain.ts matrix
 check-alap-maatplaatsing.ts los
 check-app-quit-lifecycle.ts los
 check-app-quit.ts los
@@ -26,7 +26,7 @@ check-bar-colors.ts los
 check-bar-label-color.ts los
 check-bar-progress.ts los
 check-baseline-oude-dagtelling.ts los
-check-baseline-referentie.ts los
+check-baseline-referentie.ts matrix
 check-baseline-vergelijking.ts los
 check-benchmark-generator.ts los
 check-bewaakte-opslag.ts los
@@ -119,8 +119,8 @@ check-f4b-datuminvoer.ts los
 check-f4b-datumweergave.ts los
 check-f4b-maatinvoer.ts los
 check-f4b-rapportduur.ts los
-check-f4b-review-r1.ts los
-check-f4b-review-r2.ts los
+check-f4b-review-r1.ts matrix
+check-f4b-review-r2.ts matrix
 check-f4b-review-r3.ts los
 check-f4b-review-r4.ts los
 check-f4b-splits.ts los
@@ -240,7 +240,7 @@ check-ifc-lopend-100.ts los
 check-ifc-nesting-index.ts los
 check-ifc-opening-repairs.ts los
 check-ifc-ops-json.ts los
-check-ifc-own-file-replace.ts los
+check-ifc-own-file-replace.ts matrix
 check-ifc-prepared-write.ts los
 check-ifc-projectdatum-corpus.ts los
 check-ifc-projectdatum-tijd.ts los
@@ -270,7 +270,7 @@ check-ifc-xer-archive-container.ts los
 check-ifcx-app.ts los
 check-ifcx-bronverwijzing.ts los
 check-ifcx-herstel.ts los
-check-ifcx-kern.ts los
+check-ifcx-kern.ts matrix
 check-ifcx-meting.ts los
 check-ifcx-modelbron.ts los
 check-ifcx-velden.ts los
@@ -448,7 +448,7 @@ check-report-name-column-setting.ts los
 check-report-resource-gantt-setting.ts los
 check-report-svg.ts los
 check-report-working-days-setting.ts los
-check-reports.ts los
+check-reports.ts matrix
 check-required-task-start.ts los
 check-resource-accent.ts los
 check-resource-cost-hours.ts los
@@ -548,7 +548,7 @@ check-text-asset.ts los
 check-theme-bar-contrast.ts los
 check-theme-contrast.ts los
 check-theme-premirror.ts los
-check-time-notation.ts los
+check-time-notation.ts matrix
 check-today-label.ts los
 check-translate-apply.ts los
 check-translate-docs.ts los
@@ -572,7 +572,7 @@ check-urenperdag-dagwissel.ts los
 check-urenperdag-heropenen.ts los
 check-user-file-write.ts los
 check-value-based-triggers.ts los
-check-vandaag-lokaal.ts los
+check-vandaag-lokaal.ts matrix
 check-view-index.ts los
 check-view-row-key.ts los
 check-wbs-auto-on-open.ts los
