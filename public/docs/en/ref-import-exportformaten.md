@@ -46,7 +46,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Open** — yes. The app recognises an `.xml` file as MS Project XML by the root element `Project` in the MS Project namespace (or without a namespace). Calculation profile: *Open Planner Studio*. After opening, the app tells you in one message what it did not take over; see [Opening an MS Project file (.mpp)](docs://howto-mpp-openen).
 
-**Cost resources.** A resource marked as a cost resource in MS Project XML does not drive task duration. A valid assignment amount of zero or more is imported. Save the project as IFC to retain these costs: MS Project XML export leaves out cost resources and tells you so.
+**Cost resources.** A resource marked as a cost resource in MS Project XML does not drive task duration. A valid assignment amount of zero or more is imported. Save the project as IFC to retain these costs: MS Project XML export leaves out cost resources and tells you so. Project budget amounts are not imported and appear in the import report.
 
 **Unreadable task dates.** A value such as `NA` counts as a missing date. The rest of the file still opens. A missing planned start uses the project start, or otherwise the earliest readable task start. A missing finish follows the same rules as an empty date field. An unreadable actual date, constraint date, deadline or date in the recorded calculation output is not imported as a date.
 

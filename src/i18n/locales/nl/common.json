@@ -278,6 +278,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinks zijn niet overgenomen.",
     "msProjectLostFixedCosts_one": "De vaste kosten van {{count}} taak zijn niet overgenomen.",
     "msProjectLostFixedCosts_other": "De vaste kosten van {{count}} taken zijn niet overgenomen.",
+    "msProjectLostBudgetCosts_one": "Het budgetbedrag van {{count}} toewijzing is niet overgenomen.",
+    "msProjectLostBudgetCosts_other": "De budgetbedragen van {{count}} toewijzingen zijn niet overgenomen.",
     "msProjectLostResourceRates_one": "De tarieven van {{count}} resource zijn niet overgenomen.",
     "msProjectLostResourceRates_other": "De tarieven van {{count}} resources zijn niet overgenomen.",
     "minuteModelConverted_one": "{{document}}: {{count}} taak heeft na de omzetting een ander begin of einde; de grootste verschuiving is {{days}} werkdagen. Ctrl+Z zet de opgeslagen datums terug.",

@@ -278,6 +278,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinks were not imported.",
     "msProjectLostFixedCosts_one": "The fixed cost of {{count}} task was not imported.",
     "msProjectLostFixedCosts_other": "The fixed costs of {{count}} tasks were not imported.",
+    "msProjectLostBudgetCosts_one": "The budget amount for {{count}} assignment was not imported.",
+    "msProjectLostBudgetCosts_other": "The budget amounts for {{count}} assignments were not imported.",
     "msProjectLostResourceRates_one": "The rates of {{count}} resource were not imported.",
     "msProjectLostResourceRates_other": "The rates of {{count}} resources were not imported.",
     "minuteModelConverted_one": "{{document}}: {{count}} task has a different start or finish after conversion; the largest shift is {{days}} workdays. Undo restores the recorded dates.",

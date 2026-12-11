@@ -2,9 +2,16 @@
 <Project xmlns="http://schemas.microsoft.com/project">
   <Name>Verslag</Name><StartDate>2026-03-02T08:00:00</StartDate><MinutesPerDay>480</MinutesPerDay>
   <Tasks>
+    <Task><UID>0</UID><ID>0</ID><Name>Projectbudget</Name><OutlineLevel>0</OutlineLevel></Task>
     <Task><UID>1</UID><ID>1</ID><Name>Fundering</Name><OutlineLevel>1</OutlineLevel>
       <Start>2026-03-02T08:00:00</Start><Finish>2026-03-03T17:00:00</Finish><Duration>PT16H0M0S</Duration>
       <Baseline><Number>1</Number><Start>2026-03-02T08:00:00</Start><Finish>2026-03-03T17:00:00</Finish></Baseline>
       <HyperlinkAddress>https://example.org/fundering.pdf</HyperlinkAddress></Task>
   </Tasks>
+  <Resources><Resource><UID>3</UID><ID>3</ID><Name>Budgetkosten</Name>
+    <Type>0</Type><IsCostResource>1</IsCostResource><Budget>1</Budget>
+  </Resource></Resources>
+  <Assignments><Assignment><UID>4</UID><TaskUID>0</TaskUID><ResourceUID>3</ResourceUID>
+    <Cost>0</Cost><BudgetCost>9600</BudgetCost>
+  </Assignment></Assignments>
 </Project>

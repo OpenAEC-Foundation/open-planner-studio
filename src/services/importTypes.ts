@@ -506,6 +506,7 @@ export interface MsProjectImportReport {
   hyperlinks: number;
   /** Taken met vaste kosten ≠ 0. */
   fixedCosts: number;
+  budgetCosts?: number;
   /** Resources met een tarief dat niet is overgenomen. MSPDI: overwerktarief, kosten per gebruik,
    *  tarieftabel B–E of een tariefwijziging in tabel A (het standaardtarief komt mee); `.mpp`: elk
    *  tarief ≠ 0 (de lezer leest geen tarieven). */

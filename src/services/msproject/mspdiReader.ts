@@ -2,7 +2,7 @@
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint, ConstraintType, type MilestoneKind } from '@/types/task';
 import { Sequence, SequenceType } from '@/types/sequence';
-import { isValidCostAmount, type Resource, type ResourceAssignment } from '@/types/resource';
+import { isCostResource, isValidCostAmount, type Resource, type ResourceAssignment } from '@/types/resource';
 import { availabilityFromPeriods, type MspdiAvailabilityPeriod } from '@/services/msproject/mspdiAvailability';
 import { Project } from '@/types/project';
 import type { WorkCalendar } from '@/types/calendar';
@@ -211,13 +211,13 @@ function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
   return items;
 }
 
-function workAssignmentsByTaskUid(assignmentsRoot: Element | undefined, costResourceUids: ReadonlySet<number>): Map<number, Element[]> {
+function workAssignmentsByTaskUid(assignmentsRoot: Element | undefined, resourceByUid: ReadonlyMap<number, Resource>): Map<number, Element[]> {
   const byTask = new Map<number, Element[]>();
   if (!assignmentsRoot) return byTask;
   const asgnElements = assignmentsRoot.getElementsByTagName('Assignment');
   for (let i = 0; i < asgnElements.length; i++) {
     const asgnEl = asgnElements[i];
-    if (asgnEl.parentElement !== assignmentsRoot || costResourceUids.has(getElementInt(asgnEl, 'ResourceUID', -1))) continue;
+    if (asgnEl.parentElement !== assignmentsRoot || isCostResource(resourceByUid.get(getElementInt(asgnEl, 'ResourceUID', -1)))) continue;
     const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
     const list = byTask.get(taskUid);
     if (list) list.push(asgnEl);
@@ -347,8 +347,7 @@ export function readMSPDI(content: string): ImportResult {
 
   const resourcesRoot = root.getElementsByTagName('Resources')[0];
   const resources: Resource[] = [];
-  const resUidToId = new Map<number, string>();
-  const costResourceUids = new Set<number>();
+  const resourceByUid = new Map<number, Resource>();
   if (resourcesRoot) {
     const resElements = resourcesRoot.getElementsByTagName('Resource');
     for (let i = 0; i < resElements.length; i++) {
@@ -357,12 +356,12 @@ export function readMSPDI(content: string): ImportResult {
       const uid = getElementInt(resEl, 'UID', -1);
       if (uid < 0) continue;
       const id = generateId('res');
-      resUidToId.set(uid, id);
 
       const name = getElementText(resEl, 'Name') || 'Resource';
       if (isXmlTrue(directChildText(resEl, 'IsCostResource'))) {
-        costResourceUids.add(uid);
-        resources.push({ id, name, type: 'COST', description: '', maxUnits: 1 });
+        const resource: Resource = { id, name, type: 'COST', description: '', maxUnits: 1 };
+        resources.push(resource);
+        resourceByUid.set(uid, resource);
         continue;
       }
       const type = getElementInt(resEl, 'Type', 1);
@@ -385,11 +384,12 @@ export function readMSPDI(content: string): ImportResult {
       const rate = parseFloat(standardRate);
       if (Number.isFinite(rate) && standardRate) resource.costPerHour = rate;
       resources.push(resource);
+      resourceByUid.set(uid, resource);
     }
   }
 
   const assignmentsRoot = root.getElementsByTagName('Assignments')[0];
-  const taskAssignmentEls = workAssignmentsByTaskUid(assignmentsRoot, costResourceUids);
+  const taskAssignmentEls = workAssignmentsByTaskUid(assignmentsRoot, resourceByUid);
   const manualEngineCache = new Map<string, CalendarEngine>();
   const manualEngine = (calendarId: string | undefined): CalendarEngine => {
     return cachedCalendarEngine(manualEngineCache, calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(calendarId, resourceCalendars, calendar))));
@@ -713,11 +713,12 @@ export function readMSPDI(content: string): ImportResult {
       const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
       if (taskUid < 0 || resourceUid < 0) continue;
       const taskId = uidToId.get(taskUid);
-      const resourceId = resUidToId.get(resourceUid);
-      if (!taskId || !resourceId) continue;
-      if (costResourceUids.has(resourceUid)) {
+      const resource = resourceByUid.get(resourceUid);
+      if (!taskId || !resource) continue;
+      const resourceId = resource.id;
+      if (isCostResource(resource)) {
         const rawCost = directChildText(asgnEl, 'Cost');
-        const costAmount = rawCost ? Number(rawCost) : undefined;
+        const costAmount = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(rawCost) ? Number(rawCost) : undefined;
         assignments.push({
           id: generateId('asgn'), taskId, resourceId, unitsPerDay: 1,
           ...(isValidCostAmount(costAmount) ? { costAmount } : {}),

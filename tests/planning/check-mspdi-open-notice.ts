@@ -317,6 +317,8 @@ async function main(): Promise<void> {
       ['kosten', 0, '1', 'COST', '1250.50', 1250.5],
       ['kosten met werkcode', 1, 'true', 'COST', '0', 0],
       ['kosten zonder huidig bedrag', 0, 'true', 'COST', '', undefined],
+      ['kosten met ongeldige hexadecimale tekst', 0, '1', 'COST', '0x10', undefined],
+      ['kosten met ongeldige exponent', 0, '1', 'COST', '1e2', undefined],
     ] as const) {
       const currentCost = rawAmount ? `<Cost>${rawAmount}</Cost>` : '';
       const xml = wrap(`<Tasks>${task(1, 'Bekisting')}</Tasks>
@@ -361,6 +363,42 @@ async function main(): Promise<void> {
       }
     }
   }
+
+  const invalidDuplicate = wrap(`<Tasks>${task(1, 'Bekisting')}</Tasks>
+    <Resources>
+      <Resource><UID>1</UID><ID>1</ID><Name>Voorgaande bron</Name><Type>0</Type><IsCostResource>1</IsCostResource></Resource>
+      <Resource><UID>1</UID><ID>2</ID><Name>Timmerman</Name><Type>1</Type></Resource>
+    </Resources>
+    <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID>
+      <Units>0.5</Units><Work>PT8H0M0S</Work><Cost>1250.50</Cost>
+    </Assignment></Assignments>`);
+  await open('dubbele-resource.xml', invalidDuplicate);
+  const assigned = S().assignments[0]!;
+  const linkedResource = S().resources.find(r => r.id === assigned.resourceId);
+  eq('441 dubbele UID: koppeling en interpretatie verwijzen naar dezelfde werkresource',
+    [linkedResource?.name, linkedResource?.type, assigned.unitsPerDay, assigned.costAmount],
+    ['Timmerman', 'LABOR', 0.5, undefined]);
+
+  const budget = wrap(`<Tasks>
+    <Task><UID>0</UID><ID>0</ID><Name>Projectbudget</Name><OutlineLevel>0</OutlineLevel></Task>
+    ${task(1, 'Bekisting')}
+  </Tasks><Resources>
+    <Resource><UID>2</UID><ID>2</ID><Name>Budgetkosten</Name><Type>0</Type><IsCostResource>1</IsCostResource><Budget>1</Budget></Resource>
+  </Resources><Assignments>
+    <Assignment><UID>3</UID><TaskUID>0</TaskUID><ResourceUID>2</ResourceUID><Cost>0</Cost><BudgetCost>0</BudgetCost></Assignment>
+    <Assignment><UID>4</UID><TaskUID>0</TaskUID><ResourceUID>2</ResourceUID><Cost>0</Cost><BudgetCost>9600</BudgetCost></Assignment>
+  </Assignments>`);
+  const budgetResult = activeImportResult(await open('budget.xml', budget));
+  eq('441 projectbudget: niet vermengen met gewone bedragen of taken',
+    [budgetResult.tasks.length, budgetResult.assignments.length], [1, 0]);
+  eq('441 projectbudget: alleen het niet-nulbedrag komt in het openingsverslag',
+    msProjectImportNotice([budgetResult])?.detailLines?.map(line => [line.messageKey, line.params?.count]),
+    [['notifications.msProjectLostBudgetCosts', 1]]);
+  eq('441 projectbudget: op het scherm dezelfde melding',
+    S().ui.notifications.find(n => n.messageKey === 'notifications.msProjectImportLoss')?.detailLines
+      ?.filter(line => line.messageKey !== 'notifications.importDatesAsRecorded')
+      .map(line => [line.messageKey, line.params?.count]),
+    [['notifications.msProjectLostBudgetCosts', 1]]);
 
   // (5) De sleutels bestaan in nl en en (geen lege toast).
   for (const loc of ['nl', 'en']) {

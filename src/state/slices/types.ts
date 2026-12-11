@@ -462,6 +462,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostNotes'
   | 'notifications.msProjectLostHyperlinks'
   | 'notifications.msProjectLostFixedCosts'
+  | 'notifications.msProjectLostBudgetCosts'
   | 'notifications.msProjectLostResourceRates'
   | 'notifications.msProjectLostSubprojects'
   | 'notifications.msProjectLostExternalTasks'
