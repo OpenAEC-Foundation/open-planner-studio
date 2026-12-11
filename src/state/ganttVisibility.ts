@@ -7,6 +7,12 @@ export function isGanttWorkspaceVisible(
   return ui.activeRibbonTab !== 'table' && ui.activeRibbonTab !== 'ifc' && ui.activeRibbonTab !== 'report';
 }
 
+export function isGanttShown(
+  ui: Pick<UIState, 'activeRibbonTab' | 'showResourcePanel' | 'resourcePanelDocked'>,
+): boolean {
+  return ui.activeRibbonTab !== 'file' && isGanttWorkspaceVisible(ui);
+}
+
 export function isTaskListInView(
   ui: Pick<UIState, 'presentationMode' | 'activeRibbonTab' | 'showResourcePanel' | 'resourcePanelDocked'>,
 ): boolean {

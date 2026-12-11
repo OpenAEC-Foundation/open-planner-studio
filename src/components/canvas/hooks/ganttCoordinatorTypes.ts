@@ -16,7 +16,7 @@ import type { ViewRow } from '@/engine/view/visibleRows';
 import type { ModifierMap, NotifyInput, PositionDivision, ScrollMode } from '@/state/slices/types';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
 import type { Task } from '@/types/task';
-import type { DateNotation, SplitViewState, TimeNotation, ViewState } from '@/types/view';
+import type { DateNotation, FitRequest, SplitViewState, TimeNotation, ViewState } from '@/types/view';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Splitter } from '@/hooks/useSplitter';
 import type { GanttRenderOptionsSourceInput } from '../ganttRenderOptions';
@@ -128,7 +128,7 @@ export interface GanttViewportCoordinatorOutput {
   onPrimarySize: (width: number, height: number) => void;
   onSecondarySize: (width: number, height: number) => void;
   resetZoom: () => void;
-  fitToProject: () => void;
+  fitToProject: (request?: FitRequest) => void;
 }
 
 export interface GanttContextMenuState {
