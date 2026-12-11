@@ -43,7 +43,9 @@ import {
   captureProgressWork, settleProgressWork, type RecomputedRemainingWork,
 } from '@/engine/work/workRuleApply';
 import { remainingWorkRecomputedNotice } from './remainingWorkNotice';
-import { contourKeepsWork, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf } from '@/utils/taskDefaults';
+import {
+  contourKeepsWork, hourInputFinishBasis, settleManualRow, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf,
+} from '@/utils/taskDefaults';
 import { generateId } from '@/utils/id';
 import { sameValue } from '@/utils/sameValue';
 import { actualStartQuestionFor, hasRecordedProgress } from '@/engine/progressEntry';
@@ -723,6 +725,9 @@ function applyCellEdits(
   let timephasedGuidanceLost = false;
   let scheduleStale = false;
   let recomputedWork: readonly RecomputedRemainingWork[] = [];
+  const modeEdits = finalEdits.filter(edit => String(edit.columnId) === 'task.manuallyScheduled');
+  const switched = modeEdits.length > 0 ? planTaskCellEdits(task, modeEdits, environment) : undefined;
+  const manualBasis = hourInputFinishBasis(switched?.ok ? switched.value.task : task);
   const calendarEdits = finalEdits.filter(edit => String(edit.columnId) === 'task.calendarId');
   if (calendarEdits.length > 0) {
     const before = captureCalendarChange(task, assignmentsForTask, state);
@@ -770,6 +775,12 @@ function applyCellEdits(
       }
       setTaskTypesVisible(state, true);
     }
+  }
+  if (settleManualRow(state.tasks[taskIndex], manualBasis, planned.value.manualFinish,
+    resolveCalendar(state.tasks[taskIndex].calendarId, state.calendars, state.calendar),
+    effectiveSchedulingOptions(state.project).workdayDurationMeasure === true)) {
+    changed = true;
+    scheduleStale = true;
   }
   if (changed && scheduleStale) markDateMutation(state);
   const snet = planned.value.task.constraint;

@@ -315,9 +315,9 @@ export function planTaskGridPaste(
       if (value.ok) controllerEdits.push({ columnId: controller.id, value: value.value });
     }
     const controlledStates = writabilityControllerStates(task, controllerEdits);
-    let unchangedFinish: {
+    const unchangedFinishes: {
       value: unknown; plan: NonNullable<TaskColumnDescriptor['planWrite']>; source: string; columnId: TaskColumnId; at: number;
-    } | undefined;
+    }[] = [];
     let writesStart = false;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
@@ -393,9 +393,10 @@ export function planTaskGridPaste(
           : parsedCurrent;
         if (validatedCurrent.ok
           && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
-          if (columnId === 'task.time.finish') unchangedFinish = {
+          if (columnId === 'task.time.finish'
+            || (columnId === 'task.time.scheduleFinish' && isManuallyScheduled(modeTask))) unchangedFinishes.push({
             value: validated.value, plan: planWrite, source, columnId, at: writes.length,
-          };
+          });
           continue;
         }
       }
@@ -415,7 +416,7 @@ export function planTaskGridPaste(
         } : write);
       }
     }
-    if (unchangedFinish && writesStart) {
+    for (const unchangedFinish of writesStart ? unchangedFinishes.reverse() : []) {
       const planned = unchangedFinish.plan(unchangedFinish.value, task, environment.context);
       if (!planned.ok) {
         const first = planned.errors[0] ?? error('invalid', unchangedFinish.source);

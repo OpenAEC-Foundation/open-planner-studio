@@ -128,6 +128,18 @@ export function reconcileHourInputFinish(
   return true;
 }
 
+export function settleManualRow(
+  task: Task, basis: HourInputFinishBasis, explicitFinish: string | undefined,
+  calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): boolean {
+  if (!manualFinishFollowsEdits(task)) return false;
+  const finish = explicitFinish
+    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, calendar, workdayDurationMeasure));
+  if (!finish || finish === task.time.scheduleFinish) return false;
+  task.time.scheduleFinish = finish;
+  return true;
+}
+
 export function seedNewHourTaskFinish(task: Task, partialTime: Partial<TaskTime> | undefined, calendar: WorkCalendar): void {
   if (partialTime?.scheduleFinish !== undefined) return;
   if (!hourInputFinishFollowsEdits(task)) return;
