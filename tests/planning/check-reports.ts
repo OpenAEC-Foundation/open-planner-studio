@@ -457,7 +457,7 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const f = r.rows[0];
   eq('wbs: 4 bladtaken onder de fase', f.counts.total, 4);
   eq('wbs: 1 voltooid, 1 bezig', [f.counts.complete, f.counts.inProgress], [1, 1]);
-  near('wbs: duurgewogen voortgang van de fase', f.completion, 9 / 23, 0.006);
+  near('wbs: duurgewogen voortgang van de fase, exact', f.completion, 9 / 23, 1e-12);
   ok('wbs: baseline-datums opgerold', !!f.baselineStart && !!f.baselineFinish);
   ok('wbs: einde later dan de baseline (C werd 3 dagen langer)', (f.finishVarianceDays ?? 0) > 0, `Δ=${f.finishVarianceDays}`);
   eq('wbs: min TF = laagste kind-TF', f.minTotalFloat, Math.min(...[A, B, C, E].map(id => byId(id).time.totalFloat)));
