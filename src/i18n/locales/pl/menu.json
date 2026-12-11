@@ -248,10 +248,8 @@
   "projectInfo": {
     "title": "Ustawienia projektu",
     "name": "Nazwa projektu",
-    "number": "Numer projektu",
     "description": "Opis",
     "author": "Autor",
-    "company": "Firma",
     "startDate": "Data rozpoczęcia",
     "endDate": "Data zakończenia",
     "defaultWorkRule": "Domyślny typ zadania",

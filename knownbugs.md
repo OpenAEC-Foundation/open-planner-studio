@@ -278,9 +278,10 @@ en noem het in je rapport of PR-tekst.
      (2026-10-29). Review van #722 (Sol, ronde 1): nagespeeld met een eigen bytefixture met één COST-toewijzing en
      een afwijkende resourcekalender; op de kop en op main `3c2c1ec12` een walk met de volle taakduur op die
      kalender (`mppReader.ts:1517` filtert die tak niet op duursturing). — B
-441. **Een kostenresource uit `.mpp` of MSPDI wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
-     `ResourceType` kent geen COST, dus `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`) en de MSPDI-lezer
-     maken er LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
+441. **Een kostenresource uit `.mpp` wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
+     OPS kent nu COST. MS Project XML (MSPDI) herkent de kostenvlag bij openen en behoudt een geldig niet-negatief
+     bedrag op de toewijzing. De binaire `.mpp`-lezer `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`)
+     maakt er nog LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
      maar die lijst gaat niet het document in. `drivesDuration` in `src/engine/work/workRuleApply.ts` telt daarna elke
      niet-MATERIAL resource als duursturend: een inzet- of werkbewerking op zo'n toewijzing (in OzBuild inzet 0,0006)
      kan onder Vaste eenheden of Vast werk de taakduur veranderen, wat MS Project niet doet. Niet nagespeeld in de app.
@@ -1771,6 +1772,14 @@ en noem het in je rapport of PR-tekst.
      eigen `format`, dus `readonlyColumn`/`editableColumn` vallen terug op `formatScalar`: een waarde van 2,5 dag staat
      als `2.5`, zonder `d`, zonder het decimaalteken van de taal en zonder de instelling *Duurweergave*. Gezien bij de
      audit voor #1288, alleen in de code gelezen. Voorstel: dezelfde duurformatter als de kolom *Duur*. — S
+3100. **A pasted or typed finish is measured from the shown start, not from a start set in the same edit.** In
+     `applyScheduleEdit` (`src/engine/taskGrid/taskEditPlan.ts`) the `task.time.finish` branch derives the duration from
+     `shownStart(task)`, which reads the computed start. A `task.time.start` write in the same paste row only sets
+     `scheduleStart` (and an SNET), so the computed start stays until F5. Pasting `X<TAB>5d<TAB>31.03.27<TAB>06.04.27`
+     onto a task starting 07-12-2026 gives start 31-03-2027 but duration 83d instead of 5d; the same happens on an
+     existing row and when typing start and then finish without recalculating. Replayed in Node for #1625. The guide
+     `howto-taken-en-mijlpalen-toevoegen` advises pasting name, duration and start and pressing F5. Proposal: let the
+     finish branch measure from a start typed earlier in the same edit (plumbed through `planTaskCellEdits`). — B
 
 ## Kalenders
 
@@ -3217,13 +3226,10 @@ en noem het in je rapport of PR-tekst.
      met 9 argumenten uit die knownbug zijn opgelost in #867, fixronde 7). Richting: een lege lijst lezen als "geen
      notities" en de pset dan als bronstuk laten staan, of de lege lijst schrijven. Uit #867 (fase 1b, fixronde 7). — B
 
-1108. **Twee fixtures die geen gewone uitvoer van OPS zijn, blijven bewust geweigerd.** Onderzoek in #898:
+1108. **Een fixture die geen gewone uitvoer van OPS is, blijft bewust geweigerd.** Onderzoek in #898:
      - `h7-kalender-oude-writer.ifc` is echte uitvoer van OPS `531940ac` (de naastliggende JSON noemt de
        writercommit). Opgelost: `sourceBandCalendarIds` gebruikt nu `workCalendarSlots`, ook bij de oude indeling
        met de werkweek in slot 5. Zonder bewerking en na hernoemen schrijft hij; heropenen via de app geeft dezelfde planning.
-     - `ifc-arity-oude-writer-merged.ifc` is door IfcOpenShell MergeProjects 0.9.0 herschreven, geen uitvoer van OPS.
-       `check-ifc-legacy-arity.ts` documenteert dat de oude PredefinedType en de verwijzingen in WorkingExceptionIds
-       daar al veranderden. De werktijd heeft geen eenduidige tegenhanger; de merge blijft getypeerd weigeren.
      - `xer-archief-herschreven.ifc` is een met opzet beschadigde fixture (`check-xer-archive-fallback.ts`, kop en
        scenario D): `ByteChunkCount = 1` zonder chunk; manifest en selector staan er nog. De kop noemt OPS. De writers
        van OPS, oud en nieuw, schrijven de telling uit dezelfde verzameling als de chunks, en de gewone route bouwt die
@@ -3231,8 +3237,8 @@ en noem het in je rapport of PR-tekst.
        van #898). Welk programma of welke handeling zo'n bestand in het echt maakt, is niet vastgesteld. De lezer meldt
        de ontbrekende chunk en laat het archief weg; de merge weigert het verlies van het bronmanifest. De lezer blijft
        ongewijzigd.
-     De laatste twee staan met deze redenen in `OWN_MAY_REFUSE`; ze zijn geen voorbeelden van een OPS-versie die zijn
-     eigen uitvoer niet kan opslaan. De weigering blijft veilig; geen toestemming om hun brongegevens weg te schrijven. — B
+     Dit bestand is geen voorbeeld van een OPS-versie die zijn eigen uitvoer niet kan opslaan. De weigering blijft
+     veilig; geen toestemming om zijn brongegevens weg te schrijven. — B
 
 1113. **VERVOLG: een gewone opslag rondt een duur of rest met 17 cijfers af naar 6 decimalen.** Gemeten in #898, zonder
      model, op code waarvan de gewone writer en de open-route gelijk zijn aan main `d456e6e7b`: open
@@ -6834,12 +6840,6 @@ en noem het in je rapport of PR-tekst.
      app zelf gecontroleerd en in orde. Voorstel: vergelijk in dezelfde route `fill` en `stroke` van de balken op het
      papier, en voeg die twee routes toe. — B
 
-1354. **VERVOLG: de exportknop heeft op de twee rapportschermen een andere naam.** Bij de Gantt-afdruk heet hij
-     "PDF exporteren" (`report.json` › `studio.export.button`), bij de andere rapporttypen "Exporteer PDF"
-     (`report.json` › `exportPDF`, `src/components/panels/ReportPanel.tsx`). In het Engels zijn ze gelijk
-     ("Export PDF"). Gezien bij het weghalen van de flag `reportRedesign` (#817).
-     Voorstel: één tekst voor beide knoppen. — S
-
 1356. **VERVOLG: browserdekking van het Resourcediagram en van bedrijfsnaam en legenda in de PDF is weg.** Met
      `tests/browser/resource-gantt-report.spec.ts` (#893) verdwenen de controles op wat *Taken zonder resource
      meenemen* en *Groeperen op resourcetype* met de rijen doen, en op de melding bij weggevallen toewijzingskolommen
@@ -7739,12 +7739,6 @@ en noem het in je rapport of PR-tekst.
      opslagworker helemaal (`ifcxTargetRefusal`). Het venster blijft reageren; de opslag wacht, bij 10.000 taken in de orde
      van seconden (niet gemeten in de app). Het eigen doel met een bekende versie toetst alleen de versie. — B (code), duur S
 
-2366. **In de browser leegt de opslaankiezer een gekozen bestaand bestand vóór elke controle, ook bij een naam die niet
-     bij het formaat past.** Een IFC-document dat met de flag `ifcx` aan in de kiezer een naam op `.ifcx` kiest (via "alle
-     bestanden"), krijgt de melding `ifcx.nameMismatch` en de app schrijft niets; het gekozen bestand heeft de browser dan
-     al leeg gemaakt of aangemaakt. Dat is de grens van main bij elk bestaand doel in die kiezer (knownbug 1899). Een
-     IFCX-document gebruikt de kiezer niet: een nieuw doel krijgt het als download met de naam op het formaat. — B (code)
-
 2372. **Opslaan als over een bestaand eigen IFCX classificeert op desktop dezelfde doelbytes twee keer.** Met beide
      flags aan toetst `placeOnDesktop` het gekozen doel na de kiezer en nog eens na het herstelrecord
      (`src/state/ownFileReplace.ts`). `capturedTargetReaders` deelt de STEP-scan van die vastgelegde bytes, maar de
@@ -7800,7 +7794,8 @@ en noem het in je rapport of PR-tekst.
 2389. **Het bestandstype (IFC of IFCX) kies je alleen in het opslagvenster van de desktop-app.** Alleen
       `saveDocumentAsOnTurn` op de desktop met de flag `ifcx` biedt twee filters (`typeChoice`, `saveAsFileFilters` in
       `src/state/slices/fileSlice.ts`). Waar het niet kan: (a) de browser: Chromium maakt het gekozen bestand in de
-      opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899, 2366), en een IFCX-document schrijft
+      opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899; bij een naam van het andere type schrijft
+      de app daar de planning in het type van het document), en een IFCX-document schrijft
       een nieuw doel daar alleen als download (F3-4); de kiezer biedt dus alleen het type van het document, en omzetten
       kan in de browser niet; (b) een site-host: het opslagvenster van de site heeft geen type; (c) Ctrl+S zonder doel
       (een nieuw document) biedt alleen het type van het document, want Ctrl+S houdt het formaat.
@@ -7889,13 +7884,6 @@ en noem het in je rapport of PR-tekst.
       ze het bestaande tabblad en vervalt de nieuwe controle. Een inmiddels gewijzigd model wordt pas
       zichtbaar na sluiten en heropenen. Leg bij stuk 5 vast hoe de modelcontrole op het open tabblad
       wordt ververst met behoud van de onopgeslagen planning. Gevolgd in de code bij de review. — S
-
-2411. **Chromium kan een IFCX-model leegmaken als het als doel voor een ander document wordt gekozen.**
-      Kiest de planner bij *Opslaan als* via *Alle bestanden* een bestaand IFCX-model, dan kapt de
-      browser het bestand af voordat de app de handle krijgt en het doel kan weigeren. Dezelfde grens
-      als bij 1899 en 2366 geldt ook voor een model van een ander. Gevolgd in de code, niet gemeten in
-      de browser. Vóór de flag `ifcx` standaard aan gaat: een kiezer die het bestand intact laat, of
-      een bevestiging vóór de kiezer. — S
 
 2415. **Een hoofdtaak met een lege vroege eindtijd kan na openen tot het einde van haar kinderen lopen.**
       In een variant van `precieze-taken.ifcx` heeft Pakket 0 een vroege start van 07:00, een geplande start
@@ -8051,3 +8039,17 @@ en noem het in je rapport of PR-tekst.
       op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
       `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
       van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+2923. **Een werkende uitzondering met een wekelijks herhalingspatroon weigert de bewaakte opslag.** Een oud eigen bestand
+      met `WorkingExceptionIds` waarvan een werkende uitzondering een wekelijks patroon met perioden heeft (in
+      `ifc-arity-oude-writer.ifc` zet `#36` op `.WEEKLY.` met `(6)`), opent met die uitzondering als werkend, zoals main.
+      Opslaan met de vlag aan na een projectbeschrijving weigert dan op main en op #1640 met `niet-gedragen`: de uitvoer
+      draagt `WorkingExceptionKeysV1`, en de lezer neemt via die sleutels alleen een uitzondering met een dagelijks patroon
+      als werkend (`buildCalendarFromEntity`), dus herlezen maakt er een feestdag van. De oude writer schreef zo'n patroon
+      niet. Gezien bij fixronde 2 van #1640 (finding 3), nagespeeld op main `a8d79f176`; de oorzaak uit de code gelezen. — B
+2930. **Een feestdag met een herhalingspatroon weigert de bewaakte opslag.** Een feestdag (een `IfcWorkTime` in de
+      uitzonderingen die niet als werkend leest) met een herhalingspatroon dat de planning niet draagt, zoals in
+      `check-ifc-legacy-arity.ts` 8o `#265` met `.WEEKLY.` en een periodelijst naar een `IfcWorkTime`: opslaan met de vlag
+      aan na een projectbeschrijving weigert met `niet-gedragen` op `IFCWORKTIME #265, argument 3: #9001 → $`. De writer
+      schrijft een feestdag zonder patroon, en de merge zet het patroon van de bron niet terug omdat het geen tegenhanger in
+      de uitvoer heeft. Met de vlag uit schrijft de gewone opslag de feestdag zonder patroon. Gezien bij fixronde 3 van
+      #1640 (finding 2); een gebouwd bestand. — B

@@ -89,7 +89,7 @@ import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryFo
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
 import { ensureExtension } from '@/utils/filePath';
-import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
+import { IFC_FILE_FILTERS, ifcxImportNotice, isIfcxName } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
@@ -264,6 +264,19 @@ export function textReadingsNotice(results: readonly ImportResult[]): NotifyInpu
       messageKey: boundary ? 'notifications.ifcTextReadingBoundaryLine' as const : 'notifications.ifcTextReadingLine' as const,
       params: { record, field, standard, literal },
     })),
+  };
+}
+
+export function workingExceptionRepairNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const repairs = results.flatMap(result => result.ifcWorkingExceptionRepairs ?? []);
+  const items = repairs.flatMap(({ calendar, exceptions }) => exceptions.map(name => `${name} (${calendar})`));
+  const calendars = repairs.filter(({ exceptions }) => exceptions.length === 0).map(({ calendar }) => calendar);
+  const none = { messageKey: 'notifications.ifcWorkingExceptionsRepairedNone' as const, params: { count: calendars.length, calendars: calendars.join('; ') } };
+  if (items.length === 0) return calendars.length === 0 ? undefined : { severity: 'info', sticky: true, ...none };
+  return {
+    severity: 'info', sticky: true, messageKey: 'notifications.ifcWorkingExceptionsRepaired',
+    params: { count: items.length, items: items.join('; ') },
+    ...(calendars.length > 0 ? { detailLines: [none] } : {}),
   };
 }
 
@@ -495,11 +508,16 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
    *  vooraan (waar main nog weigerde, knownbug 1903), dan loopt ze vlak vóór `close()`, welk tabblad dan ook vooraan
    *  staat (keuze (b) van de technisch beslisser, fixronde 3 van #1097). Stond het er wel vooraan, dan niet: de browser
    *  doet wat main deed, ook bij een wissel daarna (knownbug 1958). */
+  const ifcWrittenUnderIfcxName = (outcome: SaveOutcome): boolean => {
+    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name) || !ifcxEnabled(get().ui.featureFlags)) return false;
+    get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
+    return true;
+  };
   const exportTargetChecks = (snapshot: AppState) => {
     const foreignCheck = foreignTargetCheck(snapshot.activeDocumentId, { ownFileToSave: true });
     let inactiveAtTarget = false;
-    const refuseTarget: SaveTargetCheck = async target => {
-      if ((await foreignCheck(target)) || refuseChangedExport(snapshot)) return true;
+    const refuseTarget: SaveTargetCheck = async (target, emptiedByPicker) => {
+      if ((await foreignCheck(target, emptiedByPicker)) || refuseChangedExport(snapshot)) return true;
       inactiveAtTarget = get().activeDocumentId !== snapshot.activeDocumentId;
       return false;
     };
@@ -974,7 +992,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           criticalTasks: activation.payload.tasks.filter(task => task.time.isCritical).length,
         });
       }
-      if (opts.fit) get().requestFitToProject();
+      if (opts.fit) get().requestFitToProject('automatic');
       if (duplicateIds > 0) {
         get().notify({
           severity: 'info',
@@ -1081,6 +1099,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (jsonNotice) get().notify(jsonNotice);
       const readingsNotice = textReadingsNotice(results);
       if (readingsNotice) get().notify(readingsNotice);
+      const repairNotice = workingExceptionRepairNotice(results);
+      if (repairNotice) get().notify(repairNotice);
       if (results.some(result => result.ifcLegacySchemaLoss)) {
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.ifc2x3PlanningOnly' });
       }
@@ -1389,7 +1409,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       // In de laatste fase van afsluiten of van de updater (fixronde 1) schrijft een export niets, net als na annuleren.
       const outcome = await runProjectFileWrite(writeAndRecord, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
-      if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
+      const ifcUnderIfcxName = ext === 'ifc' && ifcWrittenUnderIfcxName(outcome);
+      if (exportGoesToRecents(format) && !ifcUnderIfcxName) await pushRecent(outcome.ref, outcome.name);
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
       const notices: (NotifyInput | null)[] = [];
       let completeReport = false;
@@ -1483,7 +1504,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         return written;
       }, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
-      await pushRecent(outcome.ref, outcome.name);
+      if (!ifcWrittenUnderIfcxName(outcome)) await pushRecent(outcome.ref, outcome.name);
       noticeIfDownloaded(outcome);
       const referencesLost = exportModelReferencesLostNotice('ifc', state);
       if (referencesLost) get().notify(referencesLost);
@@ -1563,6 +1584,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (jsonNotice) get().notify(jsonNotice);
         const readingsNotice = textReadingsNotice([parsed]);
         if (readingsNotice) get().notify(readingsNotice);
+        const repairNotice = workingExceptionRepairNotice([parsed]);
+        if (repairNotice) get().notify(repairNotice);
         return true;
       } catch (err) {
         console.error(`Failed to open example "${name}":`, err);

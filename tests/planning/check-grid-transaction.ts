@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createAppStore, useAppStore, type AppState } from '@/state/appStore';
 import { commitPreparedGridMutation, prepareGridMutation, runGridMutation, type PreparedGridMutation } from '@/state/gridTransaction';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
+import { WRITABILITY_CONTROLLER_COLUMN_IDS } from '@/engine/taskGrid/taskEditPlan';
 import type { CellEditIntent, PasteIntent, RelationSetIntent } from '@/types/taskGrid';
 import { checkVoltooid } from './checkKit';
 
@@ -897,17 +898,9 @@ function observed(state: AppState): unknown {
 }
 
 {
-  let root = process.cwd();
-  if (!existsSync(join(root, 'package.json'))) {
-    root = dirname(fileURLToPath(import.meta.url));
-    while (!existsSync(join(root, 'package.json')) && dirname(root) !== root) root = dirname(root);
-  }
-  const gridTransactionSource = readFileSync(join(root, 'src/state/gridTransaction.ts'), 'utf8');
-  const controllerSetLiteral = /const CONTROLLER_COLUMN_IDS = new Set\(\[\n([\s\S]*?)\n {2}\]\);/
-    .exec(gridTransactionSource)?.[1] ?? '';
-  const controllerIdsInSource = [...controllerSetLiteral.matchAll(/'([^']+)'/g)].map(match => match[1]).sort();
-  eq('CONTROLLER_COLUMN_IDS in de bron bevat exact de vijf gecertificeerde controllervelden',
-    controllerIdsInSource,
+  const controllerIds = [...WRITABILITY_CONTROLLER_COLUMN_IDS].sort();
+  eq('WRITABILITY_CONTROLLER_COLUMN_IDS bevat exact de vijf gecertificeerde controllervelden',
+    controllerIds,
     ['task.constraint.type', 'task.constraint2.type', 'task.isHammock', 'task.isMilestone', 'task.manuallyScheduled'].sort());
 
   const registryDescriptors = buildTaskColumnRegistry({
@@ -934,7 +927,7 @@ function observed(state: AppState): unknown {
   ok('task.manuallyScheduled is via cell-edit schrijfbaar (#814)',
     manuallyScheduledDescriptor !== undefined && typeof manuallyScheduledDescriptor.parse === 'function'
       && typeof manuallyScheduledDescriptor.planWrite === 'function');
-  for (const controllerId of controllerIdsInSource) {
+  for (const controllerId of controllerIds) {
     ok(`Controllerveld ${controllerId} bestaat als echte, via cell-edit schrijfbare kolom`,
       byId.has(controllerId) && typeof byId.get(controllerId)?.parse === 'function');
   }

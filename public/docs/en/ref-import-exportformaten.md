@@ -46,6 +46,8 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Open** — yes. The app recognises an `.xml` file as MS Project XML by the root element `Project` in the MS Project namespace (or without a namespace). Calculation profile: *Open Planner Studio*. After opening, the app tells you in one message what it did not take over; see [Opening an MS Project file (.mpp)](docs://howto-mpp-openen).
 
+**Cost resources.** A resource marked as a cost resource in MS Project XML does not drive task duration. A valid assignment amount of zero or more is imported. Save the project as IFC to retain these costs: MS Project XML export leaves out cost resources and tells you so. Project budget amounts are not imported and appear in the import report.
+
 **Unreadable task dates.** A value such as `NA` counts as a missing date. The rest of the file still opens. A missing planned start uses the project start, or otherwise the earliest readable task start. A missing finish follows the same rules as an empty date field. An unreadable actual date, constraint date, deadline or date in the recorded calculation output is not imported as a date.
 
 **Save** — no. Such a project gets no save target.
@@ -86,7 +88,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Baselines.** A `<BaselineProject>` in the file becomes a baseline of its project. The baseline that P6 marks as active is also active in the app.
 
-**Rate of an assignment.** If work remains, the remaining rate (`RemainingUnitsPerTime`) becomes the *Units/day*. Otherwise it is the planned rate (`PlannedUnitsPerTime`). For material the planned rate stays. The app recalculates nothing when it opens the file. On an export to P6 XML it writes the planned rate as `PlannedUnitsPerTime`. It writes the remaining rate as `RemainingUnitsPerTime` only when the assignment has a separate planned rate.
+**Rate of an assignment.** If work remains, the remaining rate (`RemainingUnitsPerTime`) becomes the *Units*. Otherwise it is the planned rate (`PlannedUnitsPerTime`). For material the planned rate stays. The app recalculates nothing when it opens the file. On an export to P6 XML it writes the planned rate as `PlannedUnitsPerTime`. It writes the remaining rate as `RemainingUnitsPerTime` only when the assignment has a separate planned rate.
 
 **No readable activities.** If the app finds no activity it can read, it does not open a tab. It reports this, with the reason when it is known. Examples: activities without an `ObjectId`, or XER column names in an XML file. Then export the project from P6 again as P6 XML, or open it as `.xer`.
 
@@ -120,7 +122,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **What goes along** — the WBS structure and activities with duration, dates, constraints and progress; relations with lag; calendars; resources with assignments; activity codes; custom fields (UDFs); notes; the scheduling settings of P6. An activity of the type *Level of Effort* becomes a hammock. A baseline project becomes the active baseline of the project that refers to it. A relation between two projects is kept by the app as source data.
 
-**Rate of an assignment.** If work remains, the remaining rate (`remain_qty_per_hr`) becomes the *Units/day*. Otherwise it is the planned rate (`target_qty_per_hr`). The planned, actual and remaining work stay as in the file. For material the planned rate stays.
+**Rate of an assignment.** If work remains, the remaining rate (`remain_qty_per_hr`) becomes the *Units*. Otherwise it is the planned rate (`target_qty_per_hr`). The planned, actual and remaining work stay as in the file. For material the planned rate stays.
 
 **A free Saturday or Sunday that is not in the file.** Some P6 exports move a free weekend day inside a block of several free days to the Friday before or the Monday after. If the calendar works on Saturday or Sunday, that day would wrongly become a working day. If the app sees that pattern in a block of at least three free days, it makes that weekend day free after all. In the calendar the day is called *Calendar exception (weekend reconstruction)*, and it counts in the line *N calendar findings.* of the message. On a calendar that does not work at the weekend, nothing changes.
 

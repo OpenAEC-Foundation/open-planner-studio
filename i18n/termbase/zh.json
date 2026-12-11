@@ -92,14 +92,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "每日分配单位",
-    "forms": [
-      "每日分配单位"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "基线",
     "forms": [

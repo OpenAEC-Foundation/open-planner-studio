@@ -152,20 +152,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "jednotky přiřazení za den",
-    "forms": [
-      "jednotky přiřazení za den",
-      "jednotek přiřazení za den",
-      "jednotkám přiřazení za den"
-    ],
-    "avoid": [
-      "procenta za den",
-      "jednotky za den"
-    ],
-    "source": "model",
-    "status": "model"
-  },
   "baseline": {
     "term": "směrný plán",
     "forms": [

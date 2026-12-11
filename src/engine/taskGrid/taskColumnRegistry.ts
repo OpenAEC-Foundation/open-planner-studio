@@ -1127,7 +1127,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
       }]),
     }),
     editableColumn({
-      id: 'assignment.unitsPerDay', labelKey: 'taskGrid.columns.assignmentUnits', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
+      id: 'assignment.unitsPerDay', labelKey: 'properties.assignments.units', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
       read: assignmentTokens,
       readOnly: (task, ctx) => task.isMilestone || task.childIds.length > 0 || workAssignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length ? value.map(raw => {

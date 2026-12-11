@@ -561,8 +561,15 @@ zonder doel): Chromium maakt een bestaand doel bij het kiezen al leeg, dus `abor
 1899). `saveDataDialogWeb` geeft `refuseBeforePlace` wel door vóór `close()`, maar de aanroeper geeft hem in de browser
 alleen mee als een leeg bestand beter is dan de uitvoer: Opslaan als en Ctrl+S zonder doel geven er geen
 (`documentSaveDialog`); daar maakt de opslag het gevraagde bestand af, bij een intussen vervangen inhoud legt de commit
-niets vast en komt er niets in Recent. De native kiezer van Tauri geeft alleen een pad (plugin-dialog `save`), dus op de
-desktop geldt de late controle overal.
+niets vast en komt er niets in Recent. Om dezelfde reden weigert de doelcontrole zo'n handle niet om een naam van het
+andere type (`ifcx.nameMismatch`) of omdat het bestand het model van een open IFCX-planning is (knownbug 2366 en 2411):
+`saveDataDialogWeb` geeft de handle met `emptiedByPicker` (het tweede argument van `SaveTargetCheck`), Opslaan als schrijft
+de planning dan in het type van het document en meldt `ifcx.nameMismatchWritten`, een export schrijft zijn uitvoer.
+Geverifieerd in de bron van Chromium: `FileSystemAccessManagerImpl::OnCheckPathsAgainstEnterprisePolicy` maakt het gekozen
+bestand aan en kapt het af (`CreateAndTruncateLocalFile`) vóór de handle terugkomt, en de typefilters houden een getypte
+naam niet tegen (`FileSystemChooser` geeft geen standaardextensie mee en het gekozen pad ongewijzigd door; de GTK-kiezer
+negeert de standaardextensie). De native kiezer van Tauri geeft alleen een pad
+(plugin-dialog `save`), dus op de desktop geldt de late controle overal.
 De controle van een IFC-export (`exportAs('ifc')` en `exportProjectWithPool`) is één inhoudscontrole,
 `refuseChangedExport`: ze kijkt naar het geëxporteerde document, ook als dat intussen in een ander tabblad staat
 (review van #1027 ronde 2, knownbug 1903), en weigert als dat document gesloten is of een andere inhoud kreeg, als de te

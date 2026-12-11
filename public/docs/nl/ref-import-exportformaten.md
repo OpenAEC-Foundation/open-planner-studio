@@ -46,6 +46,8 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Openen** — ja. De app herkent een `.xml`-bestand als MS Project XML aan het hoofdelement `Project` in de namespace van MS Project (of zonder namespace). Rekenprofiel: *Open Planner Studio*. Na het openen zegt de app in één melding wat ze niet heeft overgenomen; zie [Een MS Project-bestand (.mpp) openen](docs://howto-mpp-openen).
 
+**Kostenresources.** Een als kostenresource gemarkeerde resource uit MS Project XML stuurt de taakduur niet. Een geldig bedrag van nul of meer op de toewijzing gaat mee bij openen. Bewaar het project als IFC om die kosten te houden: bij export naar MS Project XML laat de app kostenresources weg en meldt ze dat. Projectbudgetten neemt de app niet over; die staan in het openingsverslag.
+
 **Onleesbare taakdatums.** Een waarde zoals `NA` geldt als een ontbrekende datum. De rest van het bestand opent gewoon. Een ontbrekende geplande start gebruikt de projectstart, of anders de vroegste leesbare taakstart. Voor een ontbrekend einde gelden dezelfde regels als bij een leeg datumveld. Een onleesbare werkelijke datum, constraintdatum, deadline of datum in de opgeslagen rekenuitvoer wordt niet als datum overgenomen.
 
 **Opslaan** — nee. Zo'n project krijgt geen opslagdoel.
@@ -86,7 +88,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Baselines.** Een `<BaselineProject>` in het bestand wordt een baseline van zijn project. De baseline die P6 als actief aanwijst, is ook in de app actief.
 
-**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`RemainingUnitsPerTime`) de *Eenh./dag*. Anders is dat het begrote tempo (`PlannedUnitsPerTime`). Bij materiaal blijft het begrote tempo staan. De app rekent bij openen niets om. Bij een export naar P6 XML schrijft ze het begrote tempo als `PlannedUnitsPerTime`. Het resterende tempo schrijft ze als `RemainingUnitsPerTime`, maar alleen als de toewijzing een apart begroot tempo heeft.
+**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`RemainingUnitsPerTime`) de *Inzet*. Anders is dat het begrote tempo (`PlannedUnitsPerTime`). Bij materiaal blijft het begrote tempo staan. De app rekent bij openen niets om. Bij een export naar P6 XML schrijft ze het begrote tempo als `PlannedUnitsPerTime`. Het resterende tempo schrijft ze als `RemainingUnitsPerTime`, maar alleen als de toewijzing een apart begroot tempo heeft.
 
 **Geen leesbare activiteiten.** Vindt de app geen activiteit die ze kan lezen, dan opent ze geen tabblad. Ze meldt dat, met de reden als die bekend is. Voorbeelden: activiteiten zonder `ObjectId`, of XER-kolomnamen in een XML-bestand. Exporteer het project dan opnieuw uit P6 als P6 XML, of open het als `.xer`.
 
@@ -120,7 +122,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Wat meegaat** — de WBS-structuur en activiteiten met duur, datums, constraints en voortgang; relaties met lag; kalenders; resources met toewijzingen; activiteitcodes; eigen velden (UDF's); aantekeningen; de planningsinstellingen van P6. Een activiteit van het type *Level of Effort* wordt een hammock. Een baselineproject wordt de actieve baseline van het project dat ernaar verwijst. Een relatie tussen twee projecten bewaart de app als brongegeven.
 
-**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`remain_qty_per_hr`) de *Eenh./dag*. Anders is dat het begrote tempo (`target_qty_per_hr`). Het begrote werk, het verrichte werk en het resterende werk blijven zoals in het bestand. Bij materiaal blijft het begrote tempo staan.
+**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`remain_qty_per_hr`) de *Inzet*. Anders is dat het begrote tempo (`target_qty_per_hr`). Het begrote werk, het verrichte werk en het resterende werk blijven zoals in het bestand. Bij materiaal blijft het begrote tempo staan.
 
 **Een vrije zaterdag of zondag die niet in het bestand staat.** Sommige P6-exports schuiven een vrije weekenddag in een blok van meer vrije dagen naar de vrijdag ervoor of de maandag erna. Werkt de kalender op zaterdag of zondag, dan zou die dag zo ten onrechte een werkdag worden. Ziet de app dat patroon in een blok van minstens drie vrije dagen, dan maakt ze die weekenddag alsnog vrij. De dag heet in de kalender *Calendar exception (weekend reconstruction)* en telt mee in de regel *N kalenderbevindingen.* van de melding. Op een kalender die in het weekend niet werkt, verandert er niets.
 
@@ -164,7 +166,7 @@ Een gevulde datumcel in een onherkende vorm stopt het openen van de hele CSV. De
 
 **Opslaan** — nee.
 
-**Exporteren** — ja, uit een rapport: op het tabblad *Rapport* de knop *Exporteer PDF*. De app stuurt een rapport niet zelf naar een printer; de weg naar papier loopt via de PDF. De inhoud hangt van het rapporttype af: zie [Rapporttypes](docs://ref-rapporttypes) en [Een rapport maken en afdrukken](docs://howto-rapport-maken-en-afdrukken).
+**Exporteren** — ja, uit een rapport: op het tabblad *Rapport* de knop *PDF exporteren*. De app stuurt een rapport niet zelf naar een printer; de weg naar papier loopt via de PDF. De inhoud hangt van het rapporttype af: zie [Rapporttypes](docs://ref-rapporttypes) en [Een rapport maken en afdrukken](docs://howto-rapport-maken-en-afdrukken).
 
 ## Zie ook
 

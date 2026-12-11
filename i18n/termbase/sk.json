@@ -128,16 +128,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "jednotky priradenia na deň",
-    "forms": [
-      "jednotky priradenia na deň",
-      "jednotiek priradenia na deň",
-      "jednotkám priradenia na deň"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "pôvodný plán",
     "forms": [

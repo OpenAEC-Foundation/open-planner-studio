@@ -15,6 +15,7 @@ import {
 } from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
+  WRITABILITY_CONTROLLER_COLUMN_IDS as CONTROLLER_COLUMN_IDS,
   type TaskEditPlanEnvironment,
 } from '@/engine/taskGrid/taskEditPlan';
 import {
@@ -640,10 +641,6 @@ function applyCellEdits(
     }
     return { tasksById: sharedProjectedTasksById, context: sharedProjectedContext };
   };
-
-  const CONTROLLER_COLUMN_IDS = new Set([
-    'task.isMilestone', 'task.isHammock', 'task.manuallyScheduled', 'task.constraint.type', 'task.constraint2.type',
-  ]);
 
   const skippedConditionalEdits = new Set<CellEditIntent>();
   let passFoundNewSkip = true;

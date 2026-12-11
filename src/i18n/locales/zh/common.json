@@ -256,7 +256,6 @@
       "schedulingOptions": "项目计算设置：P6 使用自身设置，因此日期和浮时可能有所不同",
       "baselines_other": "{{count}} 个基线",
       "summaryRelations_other": "{{count}} 个与摘要任务相关的关系：P6 不支持这些关系",
-      "hammocks_other": "{{count}} 个吊床任务已变为普通任务",
       "suspendResume_other": "{{count}} 个带有暂停或恢复日期的任务：这些日期将丢失",
       "priorities_other": "{{count}} 个任务优先级将丢失",
       "notes_other": "{{count}} 条备注",
@@ -340,8 +339,6 @@
   },
   "yes": "是",
   "no": "否",
-  "days": "天",
-  "daysLong": "天",
   "dayUnitLong_other": "天",
   "ok": "确定",
   "apply": "应用",
@@ -353,9 +350,6 @@
   "delete": "删除",
   "properties": "属性",
   "sidebar": {
-    "properties": "属性",
-    "collapse": "折叠",
-    "expand": "展开",
     "collapseRail": "折叠侧边栏",
     "expandRail": "展开侧边栏",
     "closeProperties": "关闭属性"
@@ -484,7 +478,6 @@
     "autoFitColumnsHint": "任务表的每一列都会根据其内容调整宽度；你自己拖动过的列则保留你设定的宽度。",
     "autoCalcCPM": "自动计算",
     "autoCalcCPMHint": "计划过期时自动重新计算，无需等待按 F5。",
-    "constructionModeSection": "施工模式",
     "constructionMode": "启用施工模式",
     "constructionModeHint": "新项目将获得一个施工日历，其中包含荷兰假日、建筑业假期和阶段模板；现有项目不会改变。",
     "scrollMode": "滚动与缩放",
@@ -671,11 +664,6 @@
     "args": "参数",
     "result": "响应"
   },
-  "confirm": {
-    "newProject": "创建新项目？未保存的更改将丢失。",
-    "deleteTask": "确定要删除此任务吗？",
-    "unsavedChanges": "未保存的更改将丢失。是否继续？"
-  },
   "recovery": {
     "dialogTitle": "恢复未保存的工作",
     "explanation": "Open Planner Studio 未正常关闭。以下文档存在可恢复的未保存更改：",
@@ -713,7 +701,6 @@
     "overviewTitle": "打开的项目",
     "openBadge": "已打开 {{count}} 个",
     "switchHint": "⌘1–9 切换",
-    "openProject": "打开项目",
     "newOrOpenTitle": "开始项目",
     "newProject": "新建项目",
     "openExistingProject": "打开现有项目",
@@ -723,7 +710,6 @@
     "active": "活动",
     "tasksWord": "任务",
     "criticalWord": "关键",
-    "confirmClose": "此文档有未保存的更改。仍要关闭吗？",
     "closeTitle": "未保存的更改",
     "closeBody": "“{{name}}”有尚未保存的更改。",
     "dontSave": "不保存",
@@ -731,7 +717,6 @@
     "stillSaving": "仍在保存…"
   },
   "feedback": {
-    "buttonTooltip": "发送反馈",
     "title": "发送反馈",
     "typeBug": "功能异常",
     "typeFeature": "想法",
@@ -784,7 +769,6 @@
     "instructionStep3": "按 Ctrl + V（Mac 上为 Cmd + V）— 截图将被上传并显示在文本中。",
     "instructionStep4": "点击底部的“Submit new issue”。",
     "instructionFallback": "无法粘贴？我们也已将截图保存到 {{path}} — 将该文件拖到文本框中即可。",
-    "openButton": "发送反馈",
     "openGithub": "确定，前往 GitHub",
     "annotate": "标注",
     "editorDone": "完成",
@@ -794,7 +778,6 @@
     "rotateFeature": "提出新功能"
   },
   "updates": {
-    "section": "更新",
     "checkButton": "检查更新",
     "dialogTitle": "软件更新",
     "currentVersion": "当前版本",
@@ -819,11 +802,7 @@
     "openDownloads": "打开下载页面",
     "justUpdated": {
       "title": "已更新到最新版本！",
-      "smaller": "比上一个版本小 {{size}}",
-      "larger": "比上一个版本大 {{size}}",
       "sameSize": "与上一个版本大小相同",
-      "daysSincePrevious": "距上次发布：{{count}} 天",
-      "currentOnly": "你现在使用的是 {{version}} 版本",
       "whatsNewButton": "更新内容",
       "newVersion": "新版本",
       "readGuide": "阅读指南",
@@ -859,7 +838,6 @@
     "kind": {
       "scheduleError": "无法计算计划：{{message}}",
       "missedDeadline": "已错过截止日期 {{deadline}} — 最早完成 {{finish}}",
-      "violatedConstraint": "限制 {{constraint}} 被逻辑覆盖（负浮时）",
       "constraintLogicConflict": "约束 {{constraint}} 与计划逻辑冲突",
       "externalSuccessorViolatedSF": "外部后续任务 {{task}}（{{project}}，{{relation}}）时间过紧：它最晚于 {{anchor}} 完成，本任务要到 {{own}} 才开始",
       "externalSuccessorViolatedFF": "外部后续任务 {{task}}（{{project}}，{{relation}}）时间过紧：它最晚于 {{anchor}} 完成，本任务要到 {{own}} 才完成",
@@ -1033,8 +1011,7 @@
       "confirmDeleteNo": "取消",
       "empty": "尚无资源。添加一个开始使用。",
       "emptyLinkedTitle": "此项目尚未使用资源库中的资源。",
-      "emptyLinkedHint": "从资源库视图中分配一个，或使用“+新建资源”创建仅属于此项目的资源。",
-      "steps": "阶段"
+      "emptyLinkedHint": "从资源库视图中分配一个，或使用“+新建资源”创建仅属于此项目的资源。"
     },
     "compact": {
       "overallocated": "过度分配",
@@ -1071,7 +1048,6 @@
       "remainingConflictsHint": "这些任务仍存在资源冲突。请查看下面的详细信息。",
       "intrinsicOverrun": "{{resource}} 峰值需求为 {{peak}} 单位/天，而产能为 {{capacity}} — 无法通过移动解决。",
       "noChanges": "没有任务需要移动 — 计划已无冲突。",
-      "notCalculated": "点击计算以生成平衡方案。",
       "needsCPM": "请先计算计划 (F5)，再进行平衡。",
       "colTask": "任务",
       "colOldStart": "原开始",
@@ -1266,10 +1242,8 @@
     "group": {
       "title": "分组",
       "addLevel": "+ 级别",
-      "level": "级别 {{n}}",
       "direction": "方向",
-      "noLevels": "未分组 — WBS 树",
-      "maxLevels": "最多 2 个分组级别"
+      "noLevels": "未分组 — WBS 树"
     },
     "sort": {
       "title": "排序",
@@ -1279,17 +1253,8 @@
       "noLevels": "未排序 — 树/带状顺序"
     },
     "layout": {
-      "saveTitle": "另存布局为…",
-      "manageTitle": "管理布局",
       "name": "名称",
-      "rename": "重命名",
       "delete": "删除",
-      "apply": "应用",
-      "update": "更新",
-      "applyConfirm": "应用布局“{{name}}”？这将替换当前的列/分组/排序/筛选/比例。",
-      "missingRefs": "此文档中不存在某些字段，将被跳过。",
-      "noLayouts": "尚无已保存的布局。",
-      "activeLayout": "布局",
       "none": "(无)",
       "builtinResourceDiagram": "资源图",
       "builtinHideCompleted": "隐藏已完成",
@@ -1323,10 +1288,6 @@
     },
     "presentation": {
       "hint": "按 Esc 或 F11 退出全屏模式。"
-    },
-    "splitView": {
-      "primary": "主要",
-      "secondary": "次要"
     },
     "dependencyModeHint": "链接模式：在甘特图中从一个条形拖到另一个条形即可创建关系。按 Esc 退出。",
     "dependencyModeStop": "退出",

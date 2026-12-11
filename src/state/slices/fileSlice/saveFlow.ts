@@ -186,14 +186,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       readers?: () => TargetReaders; openDocumentsExcept?: string; chosenTarget?: PickedSaveTarget; missingSourceSaveAs?: boolean;
       leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean | 'start';
     } = {},
-  ): SaveTargetCheck => async target => {
+  ): SaveTargetCheck => async (target, emptiedByPicker = false) => {
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
     const ownLocal = ownTarget && target.kind !== 'site' && hasForeignContent(snapshot.ifcSource);
     if (ownLocal && movedOwnTarget(snapshot, target)) return true;
     const ownVersion = write?.prepared && target.kind === 'site' && snapshot.siteFileId === target.id
       ? { documentId: snapshot.activeDocumentId, baseVersion: snapshot.siteFileVersion, source: snapshot.ifcSource! }
       : ownLocal ? { documentId: snapshot.activeDocumentId, source: snapshot.ifcSource! } : undefined;
-    if (!ownTarget && target.kind !== 'site' && namesFollowFormat(snapshot, snapshot.ui.featureFlags)
+    if (!ownTarget && !emptiedByPicker && target.kind !== 'site' && namesFollowFormat(snapshot, snapshot.ui.featureFlags)
       && !nameFitsFormat(target.kind === 'handle' ? target.handle.name : target.path, format)) {
       get().notify(IFCX_NAME_MISMATCH_NOTICE);
       return true;
@@ -203,6 +203,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const deps = {
       identityFs: fileIdentityFs, readers, openDocumentsExcept, ...(chosenTarget ? { chosenTarget } : {}), ...ifcx,
       ...(known?.utf8Bom ? { ownBomVersion: known } : {}), ...(securesSources ? { securesSources } : {}),
+      ...(emptiedByPicker ? { emptiedByPicker } : {}),
     };
     const at = { getOpenDocumentPayloads: () => get().getOpenDocumentPayloads(), ui: { featureFlags: snapshot.ui.featureFlags } };
     const reason = leaveContentToKnownTarget ? contentLeftToKnownTarget(await refusedTargetIdentity(at, target, deps, ownVersion))
@@ -240,7 +241,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
    *  dan een leeg bestand na (knownbug 1899, 1893). Hierlangs gaan de browser en, met de flag uit, de gewone planning op
    *  de desktop (zoals main). De merge op de desktop en met de flag elke planning op de desktop gaan via
    *  `saveAsOnDesktop`, de enige route met de toestemming van #804 keuze 4. */
-  const documentSaveDialog = (
+  const documentSaveDialog = async (
     snapshot: AppState, write: IfcOutput, name: string, missingSourceSaveAs = false,
     picked?: { readonly path: string; readonly format: DocumentFileFormat },
   ) => {
@@ -257,9 +258,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (picked) return saveDataToPath(picked.path, write.prepared ? write.prepared.bytes : writerData(write), options);
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
-    return !isTauri() && snapshot.fileFormat === 'ifcx'
-      ? saveNewBytesDialog(name, writeBytes(write), filters, options)
-      : saveDataDialog(name, writerData(write), filters, options);
+    if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
+    const outcome = await saveDataDialog(name, writerData(write), filters, options);
+    if (outcome?.ref?.kind === 'handle' && namesFollowFormat(snapshot, snapshot.ui.featureFlags)
+      && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
+      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
+    }
+    return outcome;
   };
 
   const localDestination = (outcome: SaveOutcome, fileFormat: DocumentFileFormat): SaveDestination => ({

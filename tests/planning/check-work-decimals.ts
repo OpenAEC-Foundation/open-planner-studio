@@ -111,7 +111,7 @@ eq('nl inzet "1,2,3" is geen getal', plannedTokens('nl', 'assignment.unitsPerDay
 
 const unitsMarkup = renderToStaticMarkup(createElement(TaskCellEditor, {
   adapter: adapterFor('nl'), cell: { rowKey: 'occ-1', columnId: col('assignment.unitsPerDay') },
-  label: 'Eenh./dag', messageForError: key => key, onCancel: () => undefined, onFocusCell: () => undefined,
+  label: 'Inzet', messageForError: key => key, onCancel: () => undefined, onFocusCell: () => undefined,
 }));
 eq('cel-editor inzet nl toont "1,71" en "0,5" in tekstvelden',
   [...unitsMarkup.matchAll(/data-assignment-number="units"[^>]*value="([^"]*)"/g)].map(m => m[1]), ['1,71', '0,5']);
