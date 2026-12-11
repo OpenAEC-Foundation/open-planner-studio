@@ -149,5 +149,5 @@ if (errors.length) {
   console.log(`belasting-per-profiel: ${errors.length} van ${checks} checks ROOD`);
   process.exit(1);
 }
-console.log(`OK  belasting-per-profiel (knownbug 258): ${checks} checks groen`);
+console.log(`OK  belasting-per-profiel: ${checks} checks groen`);
 checkVoltooid();

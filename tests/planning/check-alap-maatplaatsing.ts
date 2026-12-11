@@ -1,36 +1,3 @@
-// Aanval na #600 (a01, BLOKKEERT): ALAP plaatst een niet-gestarte taak met haar opgeslagen duur
-// binnen het late venster, in de maat van haar profiel.
-//
-// De fout: `applyAlap` telde de speling in hele kalenderdagen en verschoof begin en einde daarna los
-// met `addWorkingDaysSigned`. Op een kalender met een korte dag (vr 08:00–14:00) gaf dat:
-//  - OPS: A (1 d) op do 08:00–16:00 met nog 1 d / 360 min speling, terwijl vr 08:00–14:00 de hele
-//    werkdag is en het late venster;
-//  - P6 en MSP (1 d = 480 werkminuten): A op vr 08:00–16:00, een venster met maar 360 werkminuten,
-//    terwijl het late einde ma 10:00 is;
-//  - OPS 1,5 d: do 08:00 tot vr 12:00, gemeten 1,6667 d.
-// Ook bleef bij een opvolger een dagdeel vrije speling liggen, en bij een losse START-mijlpaal
-// (knownbug 273) ook.
-//
-// Wat deze batterij vastpint, onder OPS, P6 en MSP:
-//  1. zonder opvolger: het ALAP-venster is het late venster (einde = late finish), met precies de
-//     opgeslagen duur in de maat van het profiel (OPS: dagenmaat, P6/MSP: werkminuten);
-//  2. met een opvolger: het einde valt op de laatste grens die de opvolger toestaat (vrije speling 0)
-//     en de opvolger beweegt niet;
-//  3. de uitvoerbaarheid: wie de taak zonder ALAP op haar ALAP-start zet, krijgt hetzelfde venster en
-//     dezelfde opvolgers. Ook bij SS met een 24-uurslagkalender (knownbug 345), waar de
-//     terugrekening een te late start belooft: dan zoekt de plaatsing de laatste plek die de opvolger
-//     niet vertraagt;
-//  4. een losse START-mijlpaal met ALAP staat op haar late start, zonder speling (knownbug 273);
-//  5. de store neemt het venster over, zonder speling en zonder `scheduleStale`.
-// Fixronde 1 (review GPT-6.1-Sol, NEE):
-//  6. een eigen datumgrens (deadline, FNLT als tweede constraint) blijft gelden, ook met een opvolger;
-//  7. een onuitvoerbare eerste plek (SS0 naar een opvolger met SNET vr 17:00 op een 10-uurskalender)
-//     geeft niet elke verschuiving op: A komt minstens op vrijdag;
-//  8. FF met een lag op de opvolgerkalender: het einde valt op een eindmoment van de eigen kalender;
-//  9. een relatiematrix (FS/SS/FF/SF, vier lagkalenders, vijf lags, werk- en kalendertijd): de plek is
-//     uitvoerbaar en een dag later zou wel iets veranderen. Zonder P6 met eigen werkblokken: dat is C14.
-//
-// Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
@@ -184,7 +151,6 @@ for (const profile of PROFILES) {
   expectFeasible(label, profile, tasks, seqs, SCALAR, 'A');
 }
 
-// ── 3. SS met een 24-uurslagkalender (knownbug 345): ALAP vertraagt de opvolger niet ────────────
 for (const profile of PROFILES) {
   const label = `${profile} SS+1,5 d 24-uurs`;
   const seqs: Sequence[] = [{ id: 's', predecessorId: 'A', successorId: 'B', type: 'START_START', lagDays: 1.5 }];
@@ -217,13 +183,10 @@ for (const profile of PROFILES) {
     }
   }
   const summary = JSON.stringify(observations);
-  console.log('KNOWNBUG345_SUMMARY', summary);
-  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Knownbug 345::${summary}`);
+  console.log('GEVAL345_SUMMARY', summary);
+  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Meting 345::${summary}`);
 }
 
-// ── 4. Knownbug 273: losse START-mijlpaal met ALAP naast een taak van 3 d ───────────────────────
-// Kalender 7–16 met een uur pauze (8 u per dag). Vóór de fix: M op wo 10:00 met 0,625 d (300 min)
-// totale en vrije speling; de late start is wo 16:00.
 {
   const CAL7: WorkCalendar = {
     id: 'c7', name: '7–16', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 16, hoursPerDay: 8, holidays: [],
@@ -352,10 +315,10 @@ for (const profile of PROFILES) {
       });
     }
   }
-  eq('knownbug 384: aantal gevallen', summary.length, 6);
-  console.log(`KNOWNBUG384_SUMMARY ${JSON.stringify(summary)}`);
+  eq('aantal gevallen', summary.length, 6);
+  console.log(`GEVAL384_SUMMARY ${JSON.stringify(summary)}`);
   if (process.env.GITHUB_ACTIONS === 'true') {
-    console.log(`::notice title=Knownbug 384::${JSON.stringify(summary)}`);
+    console.log(`::notice title=Meting 384::${JSON.stringify(summary)}`);
   }
 }
 
@@ -422,9 +385,9 @@ for (const { profile, calName, cal } of variants(SHORT_FRIDAY_EXCEPTION, SHORT_F
       b: first.tasks.get('B')!.earlyFinish, replayB: replay.tasks.get('B')!.earlyFinish,
     });
   }
-  console.log(`KNOWNBUG369_SUMMARY ${JSON.stringify(summary)}`);
+  console.log(`GEVAL369_SUMMARY ${JSON.stringify(summary)}`);
   if (process.env.GITHUB_ACTIONS === 'true') {
-    console.log(`::notice title=Knownbug 369::${JSON.stringify(summary)}`);
+    console.log(`::notice title=Meting 369::${JSON.stringify(summary)}`);
   }
 }
 
@@ -497,10 +460,10 @@ for (const { profile, calName, cal } of variants(SHORT_FRIDAY_EXCEPTION, SHORT_F
       }
     }
   }
-  eq('knownbug 361: aantal gevallen', summary.length, 12);
-  console.log(`KNOWNBUG361_SUMMARY ${JSON.stringify(summary)}`);
+  eq('aantal gevallen', summary.length, 12);
+  console.log(`GEVAL361_SUMMARY ${JSON.stringify(summary)}`);
   if (process.env.GITHUB_ACTIONS === 'true') {
-    console.log(`::notice title=Knownbug 361::${JSON.stringify(summary)}`);
+    console.log(`::notice title=Meting 361::${JSON.stringify(summary)}`);
   }
 }
 finish('alap-maatplaatsing');

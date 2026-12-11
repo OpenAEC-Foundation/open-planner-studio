@@ -92,8 +92,6 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   expect(copied![4]).not.toContain(MASK);
 
   await dialog.getByRole('button', { name: /^(Close|Sluiten)$/ }).last().click();
-  // knownbugs #26: een mislukte start bindt geen poort. Na fouten kan de gebruiker herstellen,
-  // in zowel het volle lint als de compacte popover, zonder een echte bridge te starten.
   for (const compact of [false, true]) {
     await page.evaluate(compact => window.__OPS__!.store.getState().setUI({ ribbonCompact: compact }), compact);
     if (compact) await page.getByRole('button', { name: /^(Connect|Verbinden)$/ }).click();

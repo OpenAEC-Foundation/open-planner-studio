@@ -177,8 +177,6 @@ test('Gantt documenttabs herstellen beide paneviews en DOM-scrollbars', async ({
   await page.keyboard.press('Escape');
 });
 
-// Andere beginstand en doel dan de Gantt-scrollroute hierboven: een gekoppeld, gewijzigd
-// document bewerken via de IFC-editor, daarna undo/redo, wisselen en veilig sluiten (knownbug 127).
 test('IFC toepassen behoudt documentbinding en sluitwaarschuwing, met één undo-stap', async ({ page, ops: _ops }) => {
   await seedProject(page, [
     { name: 'Voor IFC-bewerking', start: '2026-09-07', finish: '2026-09-08', durationDays: 2 },

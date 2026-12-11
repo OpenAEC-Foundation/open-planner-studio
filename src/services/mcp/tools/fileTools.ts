@@ -101,8 +101,6 @@ const FOREIGN_SOURCE_TARGET_REFUSAL = (path: string) => `'${path}' is the source
   'contains a building model or data from other programs. Writing here would replace that content with only the ' +
   'schedule. Export to another path.';
 
-/** Knownbug 1907: het pad is het bestand van een ander open document (zoals Opslaan als in de app, #1022). Geldt in de
- *  app en in de headless server, die ook meerdere documenten open kan hebben (review van #1064). */
 const OPEN_DOCUMENT_TARGET_REFUSAL = (path: string) => `'${path}' is the file of another open document. Writing here ` +
   'would replace that document\'s file. Export to another path, or close that document first.';
 
@@ -302,7 +300,6 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
  */
 export function normalizeAbsolutePath(input: string): string | null {
   const unified = input.replace(/\\/g, '/');
-  // UNC- en devicepaden mogen niet stil een lokaal POSIX-pad worden (knownbug 213).
   if (unified.startsWith('//')) return null;
   let root = '';
   let rest: string;
@@ -521,10 +518,6 @@ export const fileTools: McpToolDef[] = [
       if (lateBlocked) return lateBlocked;
       const checked = ctx.app.store.getState();
       const refused = await refuseSilentSchemaChange(ctx, fs, path);
-      // Fixronde 1: niet over het bronbestand van een document met een vreemd deel (ook een ander open document, en ook
-      // na crashherstel, via het kenmerk). Pad of bestandsidentiteit, zoals de schemacontrole hierboven. Fixronde 2: met
-      // de flag aan ook niet over een bestaand bestand met een gebouwmodel (dezelfde doelcontrole als Opslaan als).
-      // Knownbug 1907: ook niet over het bestand van een ander open document, in de app en headless.
       const ref = { kind: 'path', path } as const;
       const pathReaders = () => (fs.scanTarget ? { scanPath: (p: string) => fs.scanTarget!(p) } : {});
       const identityDeps = {
@@ -577,9 +570,6 @@ export const fileTools: McpToolDef[] = [
           : 'This file host cannot create an exclusive new byte file. Nothing was written.');
       const ifcSchema = fileToolDeps.mainRouteUnlessForeign && output.prepared ? output.prepared.source.schemaName : projectIfcSchema(input.project);
       const question = ifcSchemaQuestionFor(state.project, state.ifcSource);
-      // Knownbug 1026 (review #872 ronde 3 en 4, Terra): een export over het eigen bestand legt de letterlijke kalenders
-      // vast, zoals Opslaan; een aantoonbaar ander bestand niet (`exportHitsOwnFile`). Schrijven en vastleggen staan onder
-      // dezelfde lock als Opslaan en AutoSave, zodat AutoSave er niet tussendoor de ankertekst schrijft.
       let replaceNotice: string | undefined;
       const changedWhileWaiting = (): McpToolResult | null => {
         const blocked = postAwaitGuards(ctx) ?? guardNonTransactional(ctx);
@@ -619,7 +609,6 @@ export const fileTools: McpToolDef[] = [
           } else if (output.prepared) await fs.writeNewUserBytes!(path, output.prepared.bytes);
           else await fs.writeTextFile(path, output.content);
         } catch (e) {
-          // Knownbug 1131 stap 4: de nieuwe naam bestond intussen, of de plaatsing liet een onbekende stand achter.
           if (e instanceof ByteWriteError && e.reason === 'create-new') return toolError(ctx, 'VALIDATION',
             `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${fs.replaceUserBytes
               ? 'export again with overwrite: true if you mean to replace it.' : 'export again to a new file name.'}`);

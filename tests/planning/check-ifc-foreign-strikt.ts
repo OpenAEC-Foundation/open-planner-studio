@@ -137,15 +137,6 @@ const has = (needle: string | RegExp, want = true) => (out: Uint8Array) => {
   return found === want ? undefined : `${want ? 'mist' : 'heeft nog'} ${needle}`;
 };
 
-// ── B1 en plek 1 tot 3: geen algemene vrijstelling; verklaren per veld ──
-// Tot de merge van #872 (4a8f76d9f) stonden hier de proeven van de expert op fix3 (`p1-fix3.ts`, `p1b-fix3.ts`): '1. Preparation'
-// wissen veranderde de tijden van de andere taken en de werkweek van de kalender (knownbug 1026), en geen andere bewerking
-// mocht dat verklaren. Sinds #872 blijft een kalender die bij het openen letterlijk was ook letterlijk, en verandert er
-// niets meer. De regressietest staat in `check-ifc-foreign-preserve.ts` (sectie 5g, "1026"). Dat een bewerking alleen haar
-// eigen velden verklaart (plek 1 tot 3), toetst preserve daar direct op de uitvoerregels (O1: projectnaam, hernoemen, een
-// deel van `time` zonder slot). Hier: dezelfde combinaties schrijven nu, en de taaktijden van de taken die blijven zijn
-// byte-gelijk aan de bron, op het `#id` en de naam na (de merge geeft de eigen stukken een nieuw `#id`; een hernoemde taak
-// heeft een andere naam van haar taaktijd).
 const withoutName = (l: string) => l.replace(/^#\d+=IFCTASKTIME\('(?:[^']|'')*'/, '');
 /** Per taak (GlobalId) haar taaktijd zonder `#id` en naam: de merge geeft de eigen stukken een nieuw `#id`. */
 const taskTimes = (b: Uint8Array) => {
@@ -168,13 +159,11 @@ const timesKept = (out: Uint8Array) => {
   const changed = kept.filter(([id, l]) => after.get(id) !== l).map(([id]) => id);
   if (fix3Times.size !== 57 || kept.length !== 51) return `${kept.length} van ${fix3Times.size} taaktijden blijven, verwacht 51 van 57`;
   if (changed.length > 0) return `andere taaktijden: ${changed.slice(0, 3).join(', ')}`;
-  // Het voorbeeld uit knownbug 1026, letterlijk: '2. Earthworks & foundations' houdt ScheduleFinish, EarlyFinish en
-  // LateFinish om 16:00 (vóór #872 werden ze 07:00).
   const earthworks = after.get(earthworksId) ?? '';
   const want = "'2027-03-05T16:00:00','2027-03-15T07:00:00','2027-09-09T16:00:00','2027-03-15T07:00:00','2028-05-04T16:00:00'";
   return earthworks.includes(want) ? undefined : `Earthworks: ${earthworks.slice(0, 160)}`;
 };
-await proof('plek 1–3', "fix3: '1. Preparation' wissen (knownbug 1026, opgelost met #872)", fix3, 'schrijft', wipe(PREP), timesKept);
+await proof('plek 1–3', "fix3: '1. Preparation' wissen (opgelost met #872)", fix3, 'schrijft', wipe(PREP), timesKept);
 await proof('plek 1', 'fix3: wissen + projectnaam', fix3, 'schrijft', (x) => { wipe(PREP)(x); x.project.name = 'Andere naam'; }, timesKept);
 await proof('plek 3', 'fix3: wissen + Earthworks hernoemen', fix3, 'schrijft', (x) => {
   wipe(PREP)(x); x.tasks.find(t => t.name.startsWith('2. Earthworks'))!.name = 'Earthworks hernoemd';
@@ -212,11 +201,6 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   }
 }
 
-// ── Fixronde 8 (review ronde 7, knownbug 1100): geen dubbel `#id` ──
-// Volgens de norm vallen stuurtekens overal weg: `/* a *⏎/ #402=IFCWALL(…); /* b */` is dan een entiteit, die de scanner als
-// commentaar leest. Het eerste nieuwe id begint daarom boven het hoogste `#<cijfers>` buiten de eigen stukken, ook in
-// commentaar en strings (`highestHashNumber`). Na de merge mag geen `#id` twee keer voorkomen als je de hele uitvoer leest
-// zoals de norm: zonder stuurtekens, zonder commentaar en strings.
 {
   const normIds = (src: string): number[] => {
     const s = src.replace(/[\x00-\x1f\x7f]/g, '');
@@ -331,14 +315,6 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
     boundary(reservedText, ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */'], fieldBack, plainField));
 }
 
-// ── B2: een duur met dagen vóór T (knownbug 1027, opgelost met #871), en een duur met weken (knownbug 1028) ──
-// Sinds #871 (`9ee06bb71`) leest de lezer de dagen vóór `T` mee, met de minuten per dag van de taak: `P2DT12H` is bij 8 uur
-// per dag 1680 minuten. In fixronde 4 en 5 weigerde de merge zo'n duur tijdelijk; sinds fixronde 5b (besluit van Trias van
-// 10 november 2026) schrijft hij. De regressietest: zonder bewerking blijft elk argument van de taaktijd byte-gelijk, ook
-// de duur zelf, en is een tweede ronde byte-gelijk aan de eerste; na een andere bewerking van de taak leest de herlezing
-// dezelfde minuten als de lezer. Twee dingen zijn wel anders, ook in de showcase zonder `P2DT12H`: de merge geeft de eigen
-// stukken een nieuw `#id`, en een urentaak krijgt de nulduur in haar eigen vorm (`RemainingTime` `P0Y0M0D` wordt
-// `PT0H0M0S`, net als bij `PT90M`; elk onderdeel is gelijk).
 const T55 = "#55=IFCTASKTIME('CPT soundings & soil investigation Time',.PREDICTED.,$,.WORKTIME.,'P0Y0M3D'";
 ok('B2: de taaktijd #55 staat in de showcase', showcase.includes(T55));
 const cpt = (o: Opened) => o.tasks.find(q => q.name === 'CPT soundings & soil investigation')!;
@@ -378,7 +354,7 @@ await secondRoundSame('regressie 1027 · P2DT12H zonder bewerking',
 }
 await proof('B2', 'P0Y0M3D (dagen zonder tijddeel) schrijft', latin1(showcase), 'schrijft', (x, o) => { x.tasks.find(z => z.id === cpt(o).id)!.name = 'Hernoemd'; },
   has(/IFCTASKTIME\('Hernoemd Time',\.PREDICTED\.,\$,\.WORKTIME\.,'P0Y0M3D'/));
-await proof('B2', 'P1W (weken: de lezer leest geen weken, knownbug 1028)', latin1(showcase.replace(T55, T55.replace("'P0Y0M3D'", "'P1W'"))), 'duur-deels-gelezen');
+await proof('B2', 'P1W (weken: de lezer leest geen weken)', latin1(showcase.replace(T55, T55.replace("'P0Y0M3D'", "'P1W'"))), 'duur-deels-gelezen');
 
 // ── Fixronde 5, BLOKKEERT 1 (plek 7): de duur na dezelfde tekstdecodering als de lezer ──
 // `P2\X2\0044\X0\T12H` is na STEP-decodering `P2DT12H`. De lezer decodeert, dus de toets ook, met dezelfde regel per
@@ -397,8 +373,6 @@ for (const dur of ['P2\\X2\\0044\\X0\\T12H', 'P2\\X\\44T12H', 'P2\\X4\\00000044\
 }
 await proof('BLOKKEERT 1', 'P0Y0M\\X\\33D (P0Y0M3D in STEP-codering), de taak hernoemd: schrijft', t55('P0Y0M\\X\\33D'), 'schrijft', rename55);
 
-// ── Fixronde 5, BLOKKEERT 2: een duur met een decimale komma (knownbug 1029, besluit van Trias) ──
-// De lezer leest `P1,5D` als 5 dagen en `PT4,5H` als 300 minuten. Weigeren als deels gelezen, tot de fix in main staat.
 for (const dur of ['P1,5D', 'P0Y0M1,5D', 'PT4,5H', 'P1\\X\\2C5D', 'PT4\\X2\\002C\\X0\\5H']) {
   await proof('BLOKKEERT 2', `Terra: ${dur}, de taak hernoemd`, t55(dur), 'duur-deels-gelezen', rename55);
 }
@@ -406,9 +380,6 @@ for (const dur of ['P1,5D', 'P0Y0M1,5D', 'PT4,5H', 'P1\\X\\2C5D', 'PT4\\X2\\002C
 // zijn eigen vorm: `P0Y0M1.5D`, dezelfde waarde (de toets ziet dezelfde duur). Tot fixronde 6 zette (b) hier `P1.5D` terug.
 await proof('BLOKKEERT 2', 'P1.5D (een punt), de taak hernoemd: schrijft', t55('P1.5D'), 'schrijft', rename55, has("'P0Y0M1.5D'"));
 
-// ── Fixronde 5, zoektocht punt 4: een duur buiten de vorm van ISO 8601 (knownbug 1030) ──
-// De lezer zoekt een getal voor `D` of `H` ergens in de tekst: `p3d` geeft 0 dagen, `P1E1D` 10, `PT1H1H` 60 minuten,
-// `PT30M12H` 750. Een ander programma weigert zo'n waarde of leest haar anders. Weigeren als deels gelezen.
 for (const dur of ['p3d', 'P3d', 'P1E1D', 'PT1H1H', 'PT30M12H', 'P', 'PT', '']) {
   await proof('zoektocht 4', `'${dur}' (geen vorm van ISO 8601), de taak hernoemd`, t55(dur), 'duur-deels-gelezen', rename55);
 }
@@ -423,13 +394,6 @@ for (const dur of ['P0Y0M-2D', '-P2D']) {
     /^duur-deels-gelezen: IFCTASKTIME #55: de duur '.*' staat niet op de lijst van vormen die de lezer exact leest\.$/);
 }
 
-// ── Fixronde 5b: dagen vóór T per duurslot na #871; de speling en de lag in werktijd (knownbug 1033) ──
-// Gemeten per slot van `IfcTaskTime` en voor de lag, met dezelfde lengte in drie vormen op een kalender van 8 uur per dag
-// (`P2DT12H`, `PT28H`, `P0Y0M3.5D`). Taakduur, restduur en werkelijke duur leest de lezer sinds #871 goed: die schrijven, en
-// de herlezing leest hetzelfde. Een mijlpaal en een taak in kalendertijd ook: `P2DT12H` leest hij daar als `PT28H` en
-// `PT60H`. De speling leest hij alleen in hele dagen (`parseDurationDays`): `P2DT12H` als 2, `PT28H` als 4 en `PT90M` als
-// 0. Een lag in werktijd met dagen vóór `T` telt hij als 24 uur werktijd per dag, terwijl `P1D` één werkdag is. Die twee
-// weigeren (knownbug 1033). Ook de ongetypte duur van een lag, die de lezer ook leest, valt nu onder de toets.
 const L55 = /^#55=IFCTASKTIME\((.*)\);$/m.exec(showcase);
 ok('5b: de regel van taaktijd #55 staat in de showcase', !!L55);
 /** De showcase met slots van taaktijd #55 vervangen (#55 heeft geen komma binnen een waarde). */
@@ -453,8 +417,6 @@ const IN_PROGRESS = { 17: '$', 19: '0.5' };
   const r4 = await proof('5b', "kalendertijd: ScheduleDuration 'P2DT12H', de taak hernoemd: schrijft", slot55({ 3: '.ELAPSEDTIME.', 4: "'P2DT12H'" }), 'schrijft', rename55);
   const t4 = await reread(r4);
   ok(`5b: 'P2DT12H' in kalendertijd is na herlezen 3600 minuten, als 'PT60H' (kreeg ${t4?.durationMinutes})`, t4?.durationMinutes === 3600);
-  // Een mijlpaal: `P2DT0H` leest de lezer als `PT16H` (960 minuten), niet als `P2D` (0). Dat verschil tussen de dagvorm en
-  // de urenvorm staat in knownbug 1042 (#871) en hangt niet af van de dagen vóór `T`.
   const T56 = "#56=IFCTASK('3rXhB$Ss9iyKAT8OUYn2nh',#6,'CPT soundings & soil investigation',$,$,'2.1',$,$,$,.F.,";
   ok('5b: de taak #56 staat in de showcase', showcase.includes(T56));
   const milestone = showcase.replace(T56, () => T56.replace('.F.,', '.T.,'));
@@ -466,15 +428,12 @@ const IN_PROGRESS = { 17: '$', 19: '0.5' };
 // De speling: alleen hele dagen, zonder tijddeel.
 for (const [k, name] of [[11, 'FreeFloat'], [12, 'TotalFloat']] as const) {
   for (const dur of ['P2DT12H', 'PT28H', 'PT90M', 'P0DT4H']) {
-    await proof('5b, knownbug 1033', `${name} '${dur}' (de lezer leest een speling in hele dagen), de taak hernoemd`, slot55({ [k]: `'${dur}'` }), 'duur-deels-gelezen', rename55, undefined,
+    await proof('5b', `${name} '${dur}' (de lezer leest een speling in hele dagen), de taak hernoemd`, slot55({ [k]: `'${dur}'` }), 'duur-deels-gelezen', rename55, undefined,
       /^duur-deels-gelezen: IFCTASKTIME #55: de speling '/);
   }
   for (const dur of ['P0Y0M3.5D', 'P2D', '-P0Y0M1D', 'P0Y0M-2D']) {
     await proof('5b, fixronde 6', `${name} '${dur}' (een vorm van OPS of in dagen), de taak hernoemd: schrijft`, slot55({ [k]: `'${dur}'` }), 'schrijft', rename55);
   }
-  // Fixronde 6: een speling met een tijddeel staat niet op de lijst, ook als het tijddeel nul is (tot fixronde 5b
-  // schreven `P2DT0H` en `PT0H`), en ook als het toevallig op hele dagen valt (`PT8H` bij 8 uur per dag; de lijst kent de
-  // kalender niet, VERVOLG bij knownbug 1033).
   for (const dur of ['P2DT0H', 'PT0H', 'PT8H']) {
     await proof('fixronde 6', `${name} '${dur}' (een speling met een tijddeel), de taak hernoemd`, slot55({ [k]: `'${dur}'` }), 'duur-deels-gelezen', rename55, undefined,
       /^duur-deels-gelezen: IFCTASKTIME #55: de speling '/);
@@ -486,12 +445,12 @@ ok('5b: de lag #631 staat in de showcase', showcase.includes(LAG631));
 const lag631 = (value: string, unit = '.WORKTIME.') => latin1(showcase.replace(LAG631, () => `#631=IFCLAGTIME('Lag',.PREDICTED.,$,${value},${unit});`));
 const lagAt = (o: Opened) => o.sequences.filter(q => q.lagMinutes !== undefined || (q.lagDays !== 2 && q.lagDays !== 0) || (q.lagUnit !== undefined && q.lagUnit !== 'WORKTIME'));
 const LAG_DAYS = /^duur-deels-gelezen: IFCLAGTIME #631: de lag in werktijd '/;
-await proof('5b, knownbug 1033', "lag in werktijd IFCDURATION('P1DT2H'), de taak hernoemd", lag631("IFCDURATION('P1DT2H')"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
-await proof('5b, knownbug 1033', "lag in werktijd IFCDURATION('P1DT0H'), de taak hernoemd", lag631("IFCDURATION('P1DT0H')"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
-await proof('5b, knownbug 1033', "lag zonder DurationType (werktijd) IFCDURATION('P1DT2H'), de taak hernoemd", lag631("IFCDURATION('P1DT2H')", '$'), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
-await proof('5b, knownbug 1033', "ongetypte lag in werktijd 'P1DT2H', de taak hernoemd", lag631("'P1DT2H'"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
-await proof('5b, knownbug 1029', "ongetypte lag 'P1,5D' (de lezer leest 5 dagen), de taak hernoemd", lag631("'P1,5D'"), 'duur-deels-gelezen', rename55, undefined,
-  /^duur-deels-gelezen: IFCLAGTIME #631: de lag in werktijd 'P1,5D' staat niet op de lijst van vormen die de lezer exact leest\. Tijdelijk, tot de fix van knownbug 1029 in main staat\.$/);
+await proof('5b', "lag in werktijd IFCDURATION('P1DT2H'), de taak hernoemd", lag631("IFCDURATION('P1DT2H')"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
+await proof('5b', "lag in werktijd IFCDURATION('P1DT0H'), de taak hernoemd", lag631("IFCDURATION('P1DT0H')"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
+await proof('5b', "lag zonder DurationType (werktijd) IFCDURATION('P1DT2H'), de taak hernoemd", lag631("IFCDURATION('P1DT2H')", '$'), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
+await proof('5b', "ongetypte lag in werktijd 'P1DT2H', de taak hernoemd", lag631("'P1DT2H'"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
+await proof('5b', "ongetypte lag 'P1,5D' (de lezer leest 5 dagen), de taak hernoemd", lag631("'P1,5D'"), 'duur-deels-gelezen', rename55, undefined,
+  /^duur-deels-gelezen: IFCLAGTIME #631: de lag in werktijd 'P1,5D' staat niet op de lijst van vormen die de lezer exact leest\.$/);
 {
   const r = await proof('5b', "lag in kalendertijd IFCDURATION('P1DT2H'), de taak hernoemd: schrijft", lag631("IFCDURATION('P1DT2H')", '.ELAPSEDTIME.'), 'schrijft', rename55, has("IFCDURATION('P1DT2H'),.ELAPSEDTIME."));
   const lags = r.out ? lagAt(await openForeign(r.out)) : [];
@@ -519,8 +478,6 @@ await proof('fixronde 6, BLOKKEERT 1', "oude lagvorm 'PT10H' (de lezer leest 2 w
     await proof('fixronde 6, BLOKKEERT 1', `oude lagvorm ${v} (een vorm van OPS), de taak hernoemd: schrijft`, oldLag(v), 'schrijft', rename55);
   }
 }
-// BLOKKEERT 2: een minteken in het tijddeel (knownbug 1034). De lezer leest `PT-2H` als +120 minuten. Ook als de planner de
-// waarde op 120 zet (wat hij ziet), mag de bron niet blijven: die zegt -2 uur.
 const NOT_LISTED = /^duur-deels-gelezen: IFC(?:TASK|LAG)TIME #(?:55|631): .* staat niet op de lijst van vormen die de lezer exact leest\.$/;
 await proof('fixronde 6, BLOKKEERT 2', "ScheduleDuration 'PT-2H', de taak hernoemd", t55('PT-2H'), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
 await proof('fixronde 6, BLOKKEERT 2', "ScheduleDuration 'PT-2H', de duur op 120 minuten gezet en de taak hernoemd", t55('PT-2H'), 'duur-deels-gelezen', (x, o) => {
@@ -539,7 +496,6 @@ await proof('fixronde 6, BLOKKEERT 2', "lag IFCDURATION('PT-2H'), de taak hernoe
   ok(`fixronde 6: de lag '-PT2H' is na herlezen -120 minuten (${lags.length})`, lags.length === 1);
 }
 await proof('fixronde 6, BLOKKEERT 2', "lag IFCDURATION('-PT2H0M0S') (zo schrijft OPS een negatieve lag in uren), de taak hernoemd: schrijft", lag631("IFCDURATION('-PT2H0M0S')"), 'schrijft', rename55);
-// BLOKKEERT 3: een tijddeel dat niet op een hele minuut valt (knownbug 1035). De lezer rondt af: `PT90S` wordt 2 minuten.
 await proof('fixronde 6, BLOKKEERT 3', "ScheduleDuration 'PT90S', de taak hernoemd", t55('PT90S'), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
 {
   const r = await proof('fixronde 6, BLOKKEERT 3', "ScheduleDuration 'PT90S', de duur op 2 minuten gezet en de taak hernoemd", t55('PT90S'), 'duur-deels-gelezen', (x, o) => {
@@ -570,9 +526,6 @@ for (const [k, dur] of [[4, 'P0Y0M2.3333333333333335D'], [4, 'P0Y0M1e-7D'], [11,
 // niet uit het slot. De verliesbewaking ziet dat bij het terugzetten van de bron: `niet-gedragen`.
 await proof('fixronde 6, zoektocht 3', "RemainingTime 'P0Y0M3.5D' van een urentaak in uitvoering, de taak hernoemd", slot55({ ...IN_PROGRESS, 4: "'PT40H'", 18: "'P0Y0M3.5D'" }), 'niet-gedragen', rename55);
 
-// ── Fixronde 5, zoektocht punt 4: een datum-tijd of tijd die de lezer anders leest (knownbug 1031) ──
-// De lezer laat een tijdzone weg (`parseImportedInstant`, `clockToMinutes`) en leest geen seconden. Na een spatie in plaats
-// van `T` leest hij de tijd niet (00:00). Een ander programma leest `Z` als UTC, dus een uur of twee anders.
 {
   const l55 = lineOf(latin1(showcase), '55');
   const start55 = "'2027-03-01T07:00:00','2027-03-03T16:00:00'";
@@ -1054,10 +1007,6 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
     ['de resterende duur', (x, o) => { time63(x, o).remainingTime = 2; }],
   ];
   for (const [label, edit] of edits) await proof('VERVOLG', `.NOTDEFINED., de planner wijzigt ${label}`, notDefined, 'schrijft', edit, keep);
-  // Wijzigt de planner het veld zelf (kalendertijd): na openen via de app heeft de taak de tijdstippen 07:00 en 16:00, en
-  // die vallen op kalendertijd niet op een daggrens, ook niet na doorrekenen. De writer schrijft de kalender dan letterlijk
-  // (zoals een gewone opslag), met elke taak erop als tijdstip; de merge volgt dat (#886, besluit van Trias over de vroegere knownbug
-  // 1102), en herlezen via de app geeft 07:00 tot 16:00, zoals de planner zag.
   await proof('VERVOLG', '.NOTDEFINED., de planner zet de duur op kalendertijd (kalender letterlijk)', notDefined, 'schrijft', (x, o) => { time63(x, o).durationType = 'ELAPSEDTIME'; });
   const notDefinedOpened = await openForeign(notDefined);
   const elapsed = cloneDomain(notDefinedOpened);

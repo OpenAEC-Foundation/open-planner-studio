@@ -422,7 +422,7 @@ for (const layout of [
   { applicationVersion: 16, uniqueIdOffset: 0, maxUnitsOffset: 72, minRecordSize: 80 },
 ]) {
   const { applicationVersion, uniqueIdOffset, maxUnitsOffset, minRecordSize } = layout;
-  const label = `T7 knownbug119 versie=${applicationVersion ?? 'onbekend'} uid@${uniqueIdOffset} units@${maxUnitsOffset}`;
+  const label = `T7 versie=${applicationVersion ?? 'onbekend'} uid@${uniqueIdOffset} units@${maxUnitsOffset}`;
   const fieldMap = new Map(RESOURCE_DEFAULT_FIELD_MAP);
   fieldMap.set(ResourceFieldId.UniqueId, { location: 'fixed', fixedOffset: uniqueIdOffset });
   fieldMap.set(ResourceFieldId.MaxUnits, { location: 'fixed', fixedOffset: maxUnitsOffset });
@@ -494,7 +494,7 @@ for (const [uniqueIdOffset, size] of [[0, 2], [18, 20]]) {
     } } } },
   }));
   const result = readResources(cfb, fieldMap, null, emptyCalResult);
-  truthy(`T7 knownbug119 zonder MAX_UNITS uid@${uniqueIdOffset}: minimaal record blijft geldig`,
+  truthy(`T7 zonder MAX_UNITS uid@${uniqueIdOffset}: minimaal record blijft geldig`,
     result.resources.length === 1 && result.resources[0]?.type === 'LABOR' && result.resources[0]?.maxUnits === 1
     && result.resourceIdByUniqueId.get(12) === result.resources[0]?.id);
 }

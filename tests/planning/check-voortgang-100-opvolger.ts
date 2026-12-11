@@ -44,12 +44,12 @@ for (const profile of ['p6', 'ops'] as const) {
       schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(profile) }),
     }).solve();
     const ra = res.tasks.get('a'), rb = res.tasks.get('b');
-    if (res.error || !ra || !rb) throw new Error('Knownbug 114: geen resultaat: ' + (res.error ?? label));
-    console.log('KNOWNBUG114', JSON.stringify({ profile, label, dataDate, pct, remaining, actualFinish,
+    if (res.error || !ra || !rb) throw new Error('geen resultaat: ' + (res.error ?? label));
+    console.log('GEVAL114', JSON.stringify({ profile, label, dataDate, pct, remaining, actualFinish,
       a: { es: ra.earlyStart, ef: ra.earlyFinish, ls: ra.lateStart, lf: ra.lateFinish },
       bStart: rb.earlyStart }));
     cases++;
   }
 }
-console.log('KNOWNBUG114_SUMMARY', JSON.stringify({ cases }));
+console.log('GEVAL114_SUMMARY', JSON.stringify({ cases }));
 checkVoltooid();

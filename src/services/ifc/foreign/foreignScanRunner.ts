@@ -1,18 +1,3 @@
-/**
- * Scanner en indeling in een Worker, met een synchrone terugval (#804 fase 1a, §4.13). Zelfde patroon als de
- * crashherstel-serialisatie (`recoverySnapshotSerializer.ts`): zonder Worker (Node, de headless kern, een webview zonder
- * module-Workers) of bij een fout van het transport (start, CSP, clone, geen start, geen antwoord) rekent de hoofdthread
- * zelf, met precies dezelfde functies. Een fout in de indeling zelf blijft een fout: de terugval zou hem alleen herhalen.
- *
- * Eén Worker per scan (het openen, de doelscan): zo houdt geen Worker geheugen vast na afloop. Binnen die scan gaan de
- * verzoeken één voor één (`withScanWorker`): het openen stuurt één verzoek, de doelscan eerst de stukken van zijn
- * modelscan en dan de bytes voor de indeling (knownbug 1758). De Worker krijgt kopieën (`postMessage` zonder
- * overdracht); de aanroeper blijft eigenaar (§4.8).
- *
- * Starten (fixronde 1 van #985): de Worker meldt één keer `started` zodra zijn script draait en het eerste verzoek binnen
- * is. Tot dan wacht de runner hoogstens `FOREIGN_SCAN_START_TIMEOUT_MS`, daarna per verzoek de ruime rekentijd
- * (`timeoutMs`). Na een terugval is de Worker gestopt en zijn de luisteraars weg: een laat bericht doet niets.
- */
 import { errorText } from '@/utils/errors';
 import { createWorkerTransport, type WorkerPort } from '@/services/workerTransport';
 import { scanForeignToOpen, scanForeignToOpenLiterally, type ForeignScanOutcome, type ForeignScanResult, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
@@ -35,10 +20,6 @@ export interface ForeignScanRunOptions {
   literal?: boolean;
 }
 
-/**
- * De gekozen grens voor starten: wie later start, krijgt de terugval, en die is nooit fout, alleen trager. Een gemeten
- * bovengrens voor een gezonde start in de webview is het niet (knownbug 1759).
- */
 export const FOREIGN_SCAN_START_TIMEOUT_MS = 3_000;
 
 /** Een fout uit de scan in de Worker: inhoudelijk, dus geen terugval. De doelscan rekent hem wel opnieuw

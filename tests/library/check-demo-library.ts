@@ -87,7 +87,7 @@ function assert(cond: boolean, msg: string): void {
   assert(onbekende?.libraryOrigin === undefined, 'wiring: een niet-matchende resource blijft ongestempeld (alleen ondubbelzinnige matches)');
 
   assert(after.ui.showLibraryLinkDialog === false, 'wiring: geen afwijkingenscherm getoond (auto-link zonder gebruikersvraag)');
-  assert(after.isDirty === false, 'knownbug 35: demo-koppeling maakt een schoon voorbeeld niet gewijzigd');
+  assert(after.isDirty === false, 'demo-koppeling maakt een schoon voorbeeld niet gewijzigd');
   useAppStore.getState().setProject({ name: 'Door gebruiker aangepast' });
   assert(useAppStore.getState().isDirty, 'echte gebruikersbewerking maakt het voorbeeld gewijzigd');
   applyDemoLibraryToShowcaseProject();

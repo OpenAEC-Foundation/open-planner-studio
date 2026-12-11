@@ -154,7 +154,7 @@ const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
   const costs = costsNow();
   const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
   near('na voortgang: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
-  near('knownbug 2900: B loopt vóór en boekt toch al haar 160 u, het totaal blijft 11.800', costs.total, 11800);
+  near('B loopt vóór en boekt toch al haar 160 u, het totaal blijft 11.800', costs.total, 11800);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   eq('kosten: weging en zonder melding', [r.weighting, r.costMissing], ['cost', false]);
   eq('kosten: alleen taken met kosten', r.weightedTasks, 4);

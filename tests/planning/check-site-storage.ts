@@ -695,7 +695,6 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   // `not-found` haalt hem weg (ook met melding).
   S().newDocument();
   const recentP1 = () => S().recentFiles.find((e) => e.ref.kind === 'site' && e.ref.id === 'p1');
-  // Knownbug 95 is verouderd: de site is de bron voor de actuele naam, niet de bewaarde MRU-naam.
   const oldName = recentP1()!.name;
   const renamed = 'Hernoemd op de site.ifc';
   site.files.get('p1')!.name = renamed;

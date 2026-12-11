@@ -1,6 +1,6 @@
 # Resourcebibliotheek-regressietests
 
-Headless tests voor de app-globale resourcebibliotheek (spec B1/B1.1, zie `docs/library.md`):
+Headless tests voor de app-globale resourcebibliotheek (spec B1/B1.1):
 `librarySlice`, pool-IFC-export/-import, herkomststempels, i18n-meervouden van de
 bibliotheek-UI, hoeveelheidsverdeling, en het bezettingsoverzicht (B1b, `src/services/library/occupancy.ts`).
 Ze draaien tegen de **échte** Zustand-store, headless via een esbuild-bundel — zelfde model als

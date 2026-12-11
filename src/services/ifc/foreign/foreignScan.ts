@@ -189,14 +189,6 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
   };
 }
 
-/**
- * Heeft de bron een gebouwmodel (#804, review van #1002 ronde 2 en 3)? Een entiteit met een modeltype: dezelfde lijst als
- * de modelweigering bij openen en de doelscan (`IFC_BUILDING_MODEL_TYPES`), uit de index die deze scan al heeft, dus bij
- * openen en bij de controle van de uitvoer. Vreemde inhoud zonder modeltype (alleen een eigenschappenset van een ander
- * programma) is geen gebouwmodel. Van een complexe instantie kent de index alleen `(COMPLEX)` en niet haar deeltypen; die
- * telt daarom altijd als gebouwmodel, zonder de tekst te lezen (de veilige kant: het document blijft na een kopie
- * gewijzigd, de exportzin staat erbij). Een complexe instantie zonder modeltype krijgt dus ook de zin (knownbug 1845).
- */
 function hasBuildingModelEntity(index: StepIndex): boolean {
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;

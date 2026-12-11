@@ -49,11 +49,6 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       if (recoveryStorageUnavailable()) return;
       const { state, docs } = useAppStore.getState().settledOpenDocuments();
       if (!enabled()) return;
-      // Een verse, volledig schone sessie hoeft geen crashsnapshot te maken. Vanaf de eerste
-      // echte save blijven actieve-tab- en metadatawijzigingen echter wél bewaard, ook als geen
-      // document op dat moment dirty is. `isDirty` is dus hoogstens een eerste-eligibilityflag,
-      // nooit de identiteit van IFC-inhoud.
-      // Een lopende vervanging (knownbug 1131) wacht op haar manifest, ook in een schone sessie.
       if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource()
         && !retryIfcxRound && !recoveryHandoffPending()) return;
       try {
@@ -116,8 +111,6 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       recoveryDelta.prefetchOrdinary(documentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
         recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags), ifcxEnabled(state.ui.featureFlags))), serializer.serialize);
     });
-    // Schone exit (`useAppCloseGuard`): wissen in dezelfde volgorde als de rondes, en daarna geldt er geen opgeslagen basis
-    // meer. Gaat het venster toch niet dicht, dan schrijft de hervatte ronde alles opnieuw (knownbug 1819).
     const unregisterClear = registerRecoveryClear(() => recoveryDelta.runExclusive(async () => {
       try {
         await clearOwnRecovery();

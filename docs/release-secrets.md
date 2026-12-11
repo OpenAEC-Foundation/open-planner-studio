@@ -132,7 +132,7 @@ Nuttig bij het lezen van een gefaalde release:
 - **Ontbrekende Apple-secrets** — `tauri-action` bouwt dan een app zonder
   Developer ID-handtekening (zo ging v2026.9.0 de deur uit). Sinds PR #390 vangt
   `scripts/macos-verify-dmg.sh` dat in `release.yml`: de release blijft draft.
-  Achteraf zie je het in `release-verify.yml` (zie `docs/release-verificatie.md`).
+  Achteraf zie je het in `release-verify.yml`.
 - **Ontbrekende Snap-credentials** — `snap.yml` bouwt de snap en hangt hem aan de
   release, maar slaat de publish-stap over (`if: … env.SNAPCRAFT_STORE_CREDENTIALS != ''`).
   Bewust: geen credentials betekent geen publicatie, geen fout.

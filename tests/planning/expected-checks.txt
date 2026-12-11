@@ -157,6 +157,7 @@ check-grid-transaction.ts matrix
 check-guide-placement.ts matrix
 check-handmatig-plannen-tekening.ts matrix
 check-handmatig-plannen.ts matrix
+check-hangmat-zonder-einddriver.ts matrix
 check-header-compress.ts matrix
 check-headless-core.ts matrix
 check-help-manifest.ts matrix
@@ -287,10 +288,6 @@ check-just-updated.ts matrix
 check-kalender-ms-randen.ts matrix
 check-kalender-ms-wandeling.ts matrix
 check-keyboard-event-routing.ts matrix
-check-knownbug-114.ts matrix
-check-knownbug-2.ts matrix
-check-knownbug-4.ts matrix
-check-knownbug-7.ts matrix
 check-lag-format.ts matrix
 check-lange-keten.ts matrix
 check-launch-files.ts matrix
@@ -310,6 +307,7 @@ check-leveling-input.ts los
 check-leveling-status-floor.ts matrix
 check-load-profile.ts matrix
 check-local-time-parsing.ts matrix
+check-mfo-voor-projectstart.ts matrix
 check-mijlpaal-afmelden.ts matrix
 check-milestone-drag.ts matrix
 check-milestone-duration-render.ts matrix
@@ -569,11 +567,13 @@ check-uren-f5b-adapters.ts matrix
 check-uren-zonder-spatie.ts matrix
 check-urenperdag-dagwissel.ts matrix
 check-urenperdag-heropenen.ts matrix
+check-urentaak-werkbanden-fs.ts matrix
 check-user-file-write.ts matrix
 check-value-based-triggers.ts matrix
 check-vandaag-lokaal.ts matrix
 check-view-index.ts matrix
 check-view-row-key.ts matrix
+check-voortgang-100-opvolger.ts matrix
 check-wbs-auto-on-open.ts matrix
 check-wbs-heropen-nummering.ts matrix
 check-web-save-fallback.ts matrix

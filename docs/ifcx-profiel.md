@@ -328,8 +328,7 @@ en niet een eigen lokaal doel met een bekende versie (`knownVersion`, bij Ctrl+S
 schrijfroute het doel tegen dat kenmerk); bij STEP-schrijven scant de app alleen met de flag `ifcForeignContent` aan
 of als de aanroeper `protectExistingTargets` vraagt. Na die scan kan een gezien doel (pad en bytes uit de kiezer of de
 MCP-bestandslaag) met toegestane modelvervanging toch vervangen worden: *Opslaan als* op de desktop, en de IFC-export
-op de desktop en `planner_export_ifc` met `overwrite` van een bron met gebouwmodel. De precieze regels staan in
-`docs/ifc-round-trip.md`, alinea *Schrijfdoelcontrole van de app*. Automatisch opslaan schrijft een planning met bronverwijzing
+op de desktop en `planner_export_ifc` met `overwrite` van een bron met gebouwmodel. Automatisch opslaan schrijft een planning met bronverwijzing
 alleen naar bestand als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`).
 Crashherstel heeft een eigen lees- en schrijfroute: het manifest bewaart `ifcx.references` als JSON met een
 omzetting voor `Map` (`storeIfcxReferences` in `src/services/recovery/recoveryIfcx.ts`) in een herstelset met
@@ -525,7 +524,7 @@ dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALU
 Wat STEP laat vallen, laat IFCX ook vallen, omdat de planning van het bestand de STEP-lezing is: een werksoort die
 geen taak gebruikt, een code of eigen veld zonder definitie, `time.progressBeforeRecalculation`. Een lid dat STEP in
 een JSON-pset doorgeeft maar dat het profiel niet noemt (een notitie of koppeling met een extra lid), draagt IFCX niet;
-de zelfcontrole weigert dan met het veld (knownbug 2363).
+de zelfcontrole weigert dan met het veld.
 
 **De typepoort.** `IFCX_PLACE_OF_SAVE_KEY` in `saveKeyPlaces.ts` geeft elk veld van `IFC_SAVE_KEYS` een plek: de
 sleutels van de schrijverinvoer die het in IFCX draagt (`calendars` als `resourceCalendars`, `recordedDates` en
@@ -670,12 +669,12 @@ vroege finish van een taak die om 00:00 eindigt (`2027-06-03T00:00` wordt `2027-
 zelf niet meer toe. Bij een bestand van de schrijver verandert de laadgrens van de app de gelezen planning niet (getoetst
 voor de bestanden en de datumvormen van de kernproef). Bij een bestand dat de schrijver nooit maakt, kan ze wel iets
 veranderen, zoals bij STEP: een werkplan zonder `timeModel` en zonder `minuteModelPending` krijgt `minuteModelPending`.
-Of en wanneer de IFCX-openroute doorrekent, is voor F3-4 (knownbug 2351).
+Of en wanneer de IFCX-openroute doorrekent, is voor F3-4.
 
 ## Wat een tweede opslag verandert
 
 IFCX volgt STEP, ook bij de tweede opslag (punt 3 van fixronde 8). Waar STEP op main bij een tweede opslag na openen
-iets verandert, verandert IFCX hetzelfde. Dat zijn fouten van main (knownbug 2352); de proef legt het gedrag van main
+iets verandert, verandert IFCX hetzelfde. Dat zijn fouten van main; de proef legt het gedrag van main
 vast, op een bibliotheekkalender en op de projectkalender, vóór en na de omzetting naar het minutenmodel:
 
 - **Een eenvoudige pauze die niet helemaal binnen de werktijd ligt.** Bij een werkdag van 07:00 tot 16:00: een pauze
@@ -787,8 +786,7 @@ nu met de projectie van de gelezen planning. Een bestand dat precies de projecti
 zelf nooit maakt, opent daarom: lege vroege en late datums (punt 8), een tweede duur in minuten naast een dagduur,
 `remainingMinutes` naast een restduur in dagen, of een werkelijk einde met 50 % voortgang (ronde 6). Ook bijvoorbeeld een
 duur van 0,25 minuut, een werkplan zonder `timeModel` en zonder `minuteModelPending`, een kalender vanaf 07:15 met taken
-om 07:00, en een onderbreking op een taak die niet gestart is. De vormtoets houdt alleen elke waarde binnen haar domein
-(knownbug 2353).
+om 07:00, en een onderbreking op een taak die niet gestart is. De vormtoets houdt alleen elke waarde binnen haar domein.
 De lezer geeft die planning terug zoals ze in het bestand staat; een tweede opslag gaat door de ene STEP-rondgang en geeft
 wat STEP ervan maakt (de datums ingevuld, de voortgang 1, de duur van 0,25 minuut weg, het `timeModel` terug). In elke
 andere schrijfwijze opent zo'n bestand niet, en de melding noemt het object en het teken. Het project
@@ -870,7 +868,7 @@ De velden die tot fixronde 4 buiten de vergelijking bleven:
 | `baselineOrphanGuids` | `openaec::ops::document.removedTasks` (sinds F3-2) | de GlobalId van een taak die niet meer bestaat en waar een baselinerij naar wijst; STEP geeft haar terug uit `TaskGuids` |
 | `xerMissingPlannedStarts`, `p6xmlReport`, `msProjectReport`, `sourceScheduleNotes`, `suggestedProfileId`, `ifcLegacySchemaLoss` | nog niet gedragen, weigert de writer | meldingen van andere lezers over hun bronbestand; de STEP-lezer geeft ze voor een eigen bestand niet terug, dus ze zijn er nooit |
 | `ifcUnreadableJson` | nog niet gedragen, weigert de writer | OPS-JSON in een STEP-bestand die de normdecodering onleesbaar maakte (een gemengd 0.1-bestand), met haar oorspronkelijke STEP-record; de planning gebruikt haar niet, de STEP-writer neemt het record byte-gelijk mee (documentveld, `step-only` in `saveKeyPlaces.ts`), en IFCX kan een STEP-record niet dragen |
-| `ifcTextReadings` | openingsmelding (`OPEN_NOTICE_MODEL_KEYS`): niet geschreven, de writer weigert er niet om | een openingsmelding: de teksten van een gemengd OPS 0.1-bestand die volgens de norm anders lezen dan OPS 0.1 ze las (eigenaarsbesluit 5, `docs/ifc-round-trip.md`, *Tekstcodering per bestand*); het hoort niet bij het document. Een IFCX-bestand codeert tekst als JSON en kent geen 0.1-lezing |
+| `ifcTextReadings` | openingsmelding (`OPEN_NOTICE_MODEL_KEYS`): niet geschreven, de writer weigert er niet om | een openingsmelding: de teksten van een gemengd OPS 0.1-bestand die volgens de norm anders lezen dan OPS 0.1 ze las (eigenaarsbesluit 5); het hoort niet bij het document. Een IFCX-bestand codeert tekst als JSON en kent geen 0.1-lezing |
 
 **`recordedFields` en R4.** De maat is de toestand van de app direct na openen, met de geschiedenis erbij (besluit
 van de technisch eigenaar, fixronde 7, letterlijk: "De maat is de toestand van de app direct na openen, met de
@@ -953,7 +951,7 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 `classifyIfcx` gebruikt dezelfde regel: `own` als de lezer het bestand leest, `foreign` bij `foreign`, `not-ifcx` bij
 `not-ifcx`, en `unreadable` bij de andere codes. De lezer leest met `JSON.parse` (keuze T1). Een dubbele sleutel of een
 getal dat `JSON.parse` afrondt, ziet `JSON.parse` niet, maar R4 wel: het eigen bestand heeft één schrijfwijze, en de
-lezer vergelijkt de bytes (sinds fixronde 7; daarvoor knownbug 2220).
+lezer vergelijkt de bytes (sinds fixronde 7).
 
 ## Controle van de schema's
 
@@ -980,7 +978,7 @@ IFC5-development van buildingSMART op `1a63082ada967c683cfacee2005f8f749c8e1b79`
 
 Elke controle krijgt ook de bewust kapotte varianten van `scripts/ifcx/kapot.mjs` (een ontbrekend schema, een pad met
 een `/`, een verkeerde waarde), en `scripts/ifcx/eis-afgekeurd.sh` eist dat ze afkeurt om de verwachte reden. Wat elke
-controle niet ziet, staat in knownbug 2388. Daarnaast weigert de lezer de vreemde bestanden uit
+controle niet ziet, staat nog open. Daarnaast weigert de lezer de vreemde bestanden uit
 `tests/fixtures/ifcx/vreemd/` en de opgehaalde voorbeelden (`scripts/ifcx/vreemd.ts`); de README daar noemt herkomst en
 licentie.
 
@@ -1008,7 +1006,7 @@ IFC, op dezelfde machine in dezelfde run) is de harde grens; de absolute CPU-tij
 openen dezelfde verhouding vast (hoogstens vier keer openen als IFC), zodat ook dat niet ongemerkt groeit." Sinds
 fixronde 7b (besluit van de technisch eigenaar, letterlijk): "De grens van vier op openen blijft hard. Opslaan als IFCX
 wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen." Hoogstens vier keer IFC en hoogstens 4 s bij
-10.000 taken voor opslaan is een harde voorwaarde vóór "IFCX standaard aan" (knownbug 2350).
+10.000 taken voor opslaan is een harde voorwaarde vóór "IFCX standaard aan".
 `check-ifcx-meting.ts` meet beide verhoudingen bij 10.000 taken, met dezelfde planning in hetzelfde proces: opslaan
 als IFCX (`writeIfcx`, met rondgang en zelfcontrole) tegenover `writeIFC`, gemeld met de uitsplitsing per stap
 (`IFCX-stap opslaan, …`: de planning van het bestand met de ene STEP-rondgang en de laadgrens, de projectie met de
@@ -1021,7 +1019,7 @@ Sinds fixronde 6 wisselt de volgorde STEP–IFCX en IFCX–STEP per ronde, draai
 planningspool (zoals de andere poorten met `OPS_RELAX_PERF=0`), en staan beide verhoudingen als eigen regel
 `IFCX-verhouding opslaan: …` en `IFCX-verhouding openen: …` in de uitvoer. De CI is de poort; een run op aia09-mp50 is
 een melding, geen bewijs (besluit van de technisch eigenaar). Het IFCX-deel sneller maken is een voorwaarde vóór "IFCX
-standaard aan" (knownbug 2350).
+standaard aan".
 
 CPU-tijd in één proces (`process.cpuUsage`), mediaan van vijf, 10.000 taken, in de CI:
 
@@ -1041,7 +1039,7 @@ ongeveer twee keer openen als IFC.
 
 De noemer verschilt per runner: openen als IFC kostte in de CI 502 tot 667 ms, openen als IFCX 2.125 tot 2.232 ms. Met de
 noemer van `9894f6236` zou 2.125 ms ongeveer 4,23 zijn; één groene run zegt dus nog niets over de herhaalbaarheid op een
-andere runner (knownbug 2350). De meetregels staan in de log van het planningsdeel dat de proef draait (in run 45510345490
+andere runner. De meetregels staan in de log van het planningsdeel dat de proef draait (in run 45510345490
 was dat `verify (planning 1-5)`).
 
 **Met R5 (fixronde 7)** doet opslaan drie STEP-rondgangen: één om een lezing van de invoer te maken, één voor het eigen
@@ -1049,7 +1047,7 @@ bestand van de canonieke planning, en één in de zelfcontrole met de publieke l
 opslaan als IFCX daarmee 8,4 tot 9,0 keer opslaan als IFC en openen 3,1 tot 3,6 keer openen als IFC; in de CI (`27ea25c32`)
 opslaan 8,14 en openen 3,36. Een schrijver die een invoer die niet canoniek is canoniek maakt, heeft er minstens twee
 nodig, en twee STEP-rondgangen kosten al ruim vier keer opslaan als IFC. Daarom meldt de proef opslaan en dwingt ze het
-niet af; het snelheidswerk is een eigen stap na deze PR (knownbug 2350).
+niet af; het snelheidswerk is een eigen stap na deze PR.
 
 **Met F3-3** (een melding, op aia09-mp50 met een belasting rond 3 à 4, één run per head, CPU-tijd, mediaan van vijf):
 vóór F3-3 (`cbc340f1a`) opslaan 4,78 (1.104 tegen 5.283 ms) en openen 0,80 (1.375 tegen 1.100 ms); met F3-3 opslaan 4,33

@@ -97,8 +97,6 @@ const checks = externalClientChecks({
 });
 for (const check of checks) test(`echte app: ${check.name}`, check.fn);
 
-// Ontdekkingsbestanden voor de MCP-plugin (issue #570, `docs/mcp-ontdekking.md`). De dev-build schrijft
-// ze met de worktree-slug in de naam (`runtime.<slug>.json`); daarom zoeken we op voorvoegsel.
 const MCP_DIR = join(dirname(OPS_DIR), MCP_DISCOVERY_DIR);
 function discoveryFile(prefix: 'runtime' | 'open-files'): string | null {
   if (!existsSync(MCP_DIR)) return null;
@@ -141,7 +139,6 @@ test('echte app: open-files.json bestaat met hetzelfde pid en 0600', async () =>
     assert(read.status === 'valid', `register niet geldig volgens het contract: ${JSON.stringify(read)}`);
     const file = read.status === 'valid' ? read.file : null;
     assert(pidAlive(file!.pid), `pid ${file!.pid} leeft niet`);
-    // Twee levende processen zijn niet noodzakelijk dezelfde app (knownbug 212).
     const runtimePath = discoveryFile('runtime');
     assert(runtimePath, `geen runtime-bestand in ${MCP_DIR}`);
     const runtime = readRuntimeFile(readFileSync(runtimePath!, 'utf8'));
@@ -228,11 +225,6 @@ test('echte app: Opslaan van een geopend IFC-bestand schrijft via de gewone rout
   }
 });
 
-// Knownbug 1131 stap 4: met een gebouwmodel schrijft `planner_export_ifc` naar een nieuwe naam via een eigen
-// tijdelijk bestand en het echte Rust-commando `place_file_exclusive`. De thuismap valt in de scope, dus hier is dat de
-// gewone weg (niet de directe terugval). Welke weg de route nam, staat per doel in het app-log (`writeNewUserBytes`,
-// kanaal `nieuweNaam`): de proef eist voor precies dit doel `placed` of `dir-not-synced` van het echte commando, en
-// geen directe aanmaak. Een terugval na `unsupported` of een scopeweigering zou anders ook een goed bestand geven.
 test('echte app: planner_export_ifc met een gebouwmodel naar een nieuwe naam (place_file_exclusive)', async () => {
   const dir = mkdtempSync(join(homedir(), 'ops-real-app-'));
   // De bundeltest hierboven stopte de bridge; start hem weer zoals Stop/Start op het AI-tabblad.

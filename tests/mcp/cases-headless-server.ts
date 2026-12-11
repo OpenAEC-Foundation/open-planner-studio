@@ -317,7 +317,7 @@ test('A2 bevinding 1: schrijf- en rename-fout laten het origineel byte-gelijk, o
   writeFileSync(join(fsRoot, 'plan.ifc'), ORIGINAL);
 });
 
-test('knownbug 216: lange geldige doelnamen blijven schrijfbaar en fouten houden het origineel intact', async () => {
+test('lange geldige doelnamen blijven schrijfbaar en fouten houden het origineel intact', async () => {
   // De bestaande A2-suite toetst de POSIX-bestandslaag; dit is geen Windows MAX_PATH-bewijs.
   for (const name of ['a'.repeat(236) + '.ifc', 'é'.repeat(118) + '.ifc']) {
     assertEq(Buffer.byteLength(name, 'utf8'), 240, 'fixture: doelnaam van 240 bytes');
@@ -569,7 +569,6 @@ test('A2 bevinding 4: paden die alleen in hoofdletters verschillen tellen niet a
   assert(reason !== null && reason.includes('outside the working folder'), `link naar de map met kleine letters: ${reason}`);
 });
 
-// Knownbug 219: scopeverlies ná de voorcontrole blijft SCOPE door echte toolhandler en HTTP-client.
 test('A2 late scopeweigering bereikt de MCP-client bij import en export zonder buitenwerkmap-I/O', async () => {
   const originalGetFs = fileToolDeps.getFs;
   const outsideDir = join(tmp, 'scope-219-outside');
@@ -673,9 +672,7 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
   } finally { await client.close(); }
 });
 
-// Knownbug 1907 (review van #1064, besluit van de orkestrator): ook headless kan meerdere IFC's open hebben. Export van B
-// naar het bestand van A weigert, ook met `overwrite: true`; A blijft bytegelijk. B naar B en naar een vrije naam mag.
-test('A knownbug 1907: export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {
+test('A export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   try {
     const fileA = join(rootA, 'open-a.ifc'), fileB = join(rootA, 'open-b.ifc');
@@ -696,7 +693,7 @@ test('A knownbug 1907: export_ifc over het bestand van een ander open document w
   } finally { await client.close(); }
 });
 
-test('A knownbug 1136: een externe pset gaat mee naar een nieuwe naam; over de bron en een bestaande naam weigert de export', async () => {
+test('A een externe pset gaat mee naar een nieuwe naam; over de bron en een bestaande naam weigert de export', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   try {
     const sourceBytes = Buffer.from(withExternPset(readFileSync(EXAMPLE, 'utf8')));
@@ -1288,7 +1285,7 @@ test('B stdio bevinding 4: een link naar een map die alleen in hoofdletters vers
   assertEq(readdirSync(sibling), ['geheim.ifc'], 'naast de werkmap is niets geschreven');
 });
 
-test('B stdio knownbug 1136: de losse server neemt een externe pset en een gebouwmodel mee naar een nieuwe naam', async () => {
+test('B stdio de losse server neemt een externe pset en een gebouwmodel mee naar een nieuwe naam', async () => {
   const pset = Buffer.from(withExternPset(readFileSync(EXAMPLE, 'utf8')));
   const model = readFileSync(join(FOREIGN_FIXTURES, 'eigen-plus-model.ifc'));
   for (const [name, bytes] of [['extern', pset], ['model', model]] as const) {
@@ -1472,12 +1469,6 @@ test('XML byte-decoding (214): beide bytevolgordes, BOM, declaratie en ongeldige
 test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, met taken en datums', async () => {
   const source = readFileSync(EXAMPLE, 'utf8');
   writeFileSync(join(work, 'bron.ifc'), source);
-  // De bronbestanden komen uit de stand van de app na openen, zoals Exporteren ze schrijft
-  // (`fileSlice.ts`), niet uit de ruwe `readIFC`-uitvoer. Het voorbeeld is een bestand van vóór het
-  // minutenmodel: de app rekent het bij openen opnieuw door, en de urenmotor rekent de procentlag
-  // exact (B7), dus de berekende datums wijken af van de opgeslagen dagdatums. Een MSPDI uit de ruwe
-  // `readIFC`-uitvoer, met die opgeslagen datums, opent in "datums zoals opgeslagen" en toont dan niet
-  // de datums van het IFC. De ruwe writers verwachten genormaliseerde invoer (knownbugs 256).
   const app = createAppStoreContext();
   app.store.getState().openAsDocument(await parseOpenedFile({ name: 'bron.ifc', text: source }),
     { name: 'bron.ifc', ref: { kind: 'path', path: join(work, 'bron.ifc') } });

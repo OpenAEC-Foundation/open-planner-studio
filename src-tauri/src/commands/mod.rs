@@ -5,7 +5,7 @@
 //! staat hieronder; `place_file_exclusive` (module [`place_file`]) is de enige
 //! uitzondering op de regel hierboven: één exclusieve hernoemstap binnen één map,
 //! met padvalidatie en de scopecontrole van plugin-fs, omdat plugin-fs geen
-//! hernoemstap kent die een bestaand doel laat staan (#804, knownbug 1131).
+//! hernoemstap kent die een bestaand doel laat staan (#804).
 //!
 //! Hier stonden ook `read_file`/`write_file`: ongebruikte "escape hatch"-commands
 //! voor native bestand-I/O. Ze zijn verwijderd,

@@ -126,8 +126,6 @@ const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1
 const started = performance.now();
 let merges = 0;
 
-/** Bestanden die al bij openen geweigerd worden, met de reden (VERVOLG van Terra, fixronde 1 van #867): IFC2X3 valt
- *  buiten de bytes-route, en de huidige route weigert een model (knownbug 110). Elke andere fout bij openen is rood. */
 const REFUSED_AT_OPEN: Readonly<Record<string, IfcParseErrorReason>> = {
   'model-ifc2x3.ifc': 'building-model',
   // 1103 wordt nu ook met een wand vóór de indeling herkend; het bestand doorloopt hieronder alle bewerkingen.

@@ -24,7 +24,7 @@ expect('niets in de weg → eindkant',
   placeGuidePanel({ ...layout(1280, 1050), current: 'end', anchor: null, dialogs: [] }),
   { side: 'end', autoCompact: false });
 
-expect('anker weg → terug naar de eindkant (knownbugs 59)',
+expect('anker weg → terug naar de eindkant',
   placeGuidePanel({ ...layout(1366, 768), current: 'start', anchor: null, dialogs: [] }),
   { side: 'end', autoCompact: false });
 
@@ -37,11 +37,11 @@ expect('anker raakt beide kanten, geen venster → blijft staan',
   { side: 'start', autoCompact: false });
 
 const calendar1280 = rect(210, 53, 860, 945);
-expect('Kalenders op 1280×1050 → vanzelf ingeklapt (knownbugs 91)',
+expect('Kalenders op 1280×1050 → vanzelf ingeklapt',
   placeGuidePanel({ ...layout(1280, 1050), current: 'end', anchor: null, dialogs: [calendar1280] }),
   { side: 'end', autoCompact: true });
 const calendar1366 = rect(253, 38, 860, 691);
-expect('Kalenders op 1366×768 → vanzelf ingeklapt (knownbugs 91)',
+expect('Kalenders op 1366×768 → vanzelf ingeklapt',
   placeGuidePanel({ ...layout(1366, 768), current: 'end', anchor: null, dialogs: [calendar1366] }),
   { side: 'end', autoCompact: true });
 

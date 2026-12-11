@@ -1,7 +1,3 @@
-// #804 stap 4: de opslagworker zelf (bytes, fouten, levensduur). De worker is hier een dubbel in dit proces
-// (`inProcessSaveWorker.ts`) die de echte handler draait en berichten verstuurt zoals een browser. Knownbug 1936: na elk
-// antwoord op een merge stopt de worker en krijgt het volgende verzoek een nieuwe. Een latere startfout is bij een merge
-// een fout; een gewoon verzoek valt dan terug zoals op main.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -186,7 +182,7 @@ await check('pariteit: een gegenereerd plan van 1.000 taken, gewone writer en me
   console.log(`   (1000 taken, merge, twee keer beide routes: ${Math.round(performance.now() - start)} ms)`);
 });
 
-await check('de levensduur over alle verzoeken hierboven: een gewoon verzoek houdt de worker, na elke merge een nieuwe (knownbug 1936)', () => {
+await check('de levensduur over alle verzoeken hierboven: een gewoon verzoek houdt de worker, na elke merge een nieuwe', () => {
   const requests = shared.flatMap(w => w.requests);
   assert.ok(requests.length >= 20, `${requests.length} verzoeken`);
   assert.deepEqual(requests.map(r => r.id), requests.map((_r, i) => i + 1), 'oplopende verzoeknummers, ook over de workers heen');
@@ -236,7 +232,6 @@ await check('dezelfde fouten over de grens: writer, scanner en de merge zelf', a
     const viaWorker = await outcome(() => saveWorker.compute(job));
     assert.ok('error' in main && main.error instanceof kind, `${label}: de hoofdthread gooit ${kind.name} (${'error' in main ? String(main.error) : 'geen fout'})`);
     sameError('error' in viaWorker ? viaWorker.error : undefined, main.error, label);
-    // Knownbug 1936: een fout van de gewone writer laat de worker staan; na een fout van de merge stopt hij.
     const worker = shared.at(-1)!;
     assert.equal(worker.requests.at(-1)!.job.kind, job.kind, `${label}: deze worker rekende het verzoek`);
     assert.equal(worker.terminated, job.kind === 'merge', `${label}: ${job.kind === 'merge' ? 'gestopt' : 'blijft staan'}`);
@@ -463,7 +458,7 @@ const mainOf = {
   writer: await outcome(() => computeIfcOutputHere(writerJob)),
 };
 
-await check('knownbug 1936: na elk antwoord op een merge stopt de worker, pas als het antwoord binnen is; een gewoon verzoek houdt hem', async () => {
+await check('na elk antwoord op een merge stopt de worker, pas als het antwoord binnen is; een gewoon verzoek houdt hem', async () => {
   const cases: Array<[string, IfcSaveJob, Outcome]> = [
     ['geslaagd, nieuwe bytes', changedMergeJob, mainOf.changed],
     ['geslaagd, ongewijzigd', mergeJob, mainOf.merge],
@@ -548,7 +543,7 @@ await check('twee verzoeken in de rij: het tweede wacht zijn beurt af, krijgt na
 const onMainThread = (result: Outcome) => 'output' in result && !result.output.prepared && result.output.bytes === undefined
   && typeof result.output.content === 'string';
 
-await checkWithTimers('knownbug 1936: een latere startfout. Een gewoon verzoek valt terug zoals op main, een merge wordt een fout', async () => {
+await checkWithTimers('een latere startfout. Een gewoon verzoek valt terug zoals op main, een merge wordt een fout', async () => {
   const broken: WorkerKind[] = ['silent', 'load-fails', 'throws', 'null'];
   // Wat er vóór de mislukte start gebeurde, telkens met een gestarte worker: een merge (de worker stopte gewoon, het geval
   // van de review van #1111: daarna de flag uit en een gewone planning), of een verzoek dat stierf, verliep of afgebroken

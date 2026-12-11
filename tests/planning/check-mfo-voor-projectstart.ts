@@ -33,10 +33,10 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
           schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(profile) }),
         }).solve();
         const row = res.tasks.get(b.id);
-        if (res.error || !row) throw new Error('Knownbug 4: geen resultaat: ' + (res.error ?? b.id));
+        if (res.error || !row) throw new Error('geen resultaat: ' + (res.error ?? b.id));
         const beforeProject = row.earlyStart.slice(0, 10) < projectStart;
         const details = JSON.stringify({ profile, hours, linked, mode, es: row.earlyStart, ef: row.earlyFinish });
-        if (beforeProject !== (mode === 'voor-harde')) throw new Error('Knownbug 4: ' + details);
+        if (beforeProject !== (mode === 'voor-harde')) throw new Error(details);
         if ((mode === 'voor-harde' || mode === 'na-harde') && row.earlyFinish !== date) {
           throw new Error('Harde MFO is verplaatst: ' + details);
         }
@@ -48,5 +48,5 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
     }
   }
 }
-console.log('KNOWNBUG4_SUMMARY', JSON.stringify({ cases }));
+console.log('GEVAL4_SUMMARY', JSON.stringify({ cases }));
 checkVoltooid();

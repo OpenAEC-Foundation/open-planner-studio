@@ -37,13 +37,6 @@ function yamlScalar(raw: string, requireQuoted: boolean): { value: string } | { 
   return { value: raw };
 }
 
-/**
- * Lees de frontmatter als YAML: een platte lijst `sleutel: waarde`, elke waarde op één regel, gewoon of
- * gequote. Voor description eisen we quotes, zodat YAML-lezers dezelfde tekstwaarde lezen (knownbug 1003).
- * Er zit geen YAML-parser in de repo en een nieuwe afhankelijkheid is het niet waard (#818); daarom deze
- * strikte lezer. Wat hij niet kent
- * (vervolgregels, `|`/`>`, lijsten), meldt hij als fout in plaats van het te raden.
- */
 export function parseSkillFrontmatter(block: string): { values: Record<string, string>; errors: string[] } {
   const values: Record<string, string> = {};
   const errors: string[] = [];

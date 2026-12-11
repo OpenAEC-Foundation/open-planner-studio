@@ -241,7 +241,7 @@ await check('flag uit: een .ifcx opent niet als IFCX', async () => {
   assert.deepEqual(errors(store), ['notifications.openFailed']);
 });
 
-await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een nieuwer profiel ifcx.open.newer (#804, knownbug 2393)', async () => {
+await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een nieuwer profiel ifcx.open.newer (#804)', async () => {
   const versionDoc = JSON.parse(text(own));
   versionDoc.header.ifcxVersion = 'ifcx_beta';
   const versionPath = join(dir, 'andere-versie.ifcx');
@@ -1639,7 +1639,7 @@ await check('zonder classificatie in de worker weigert een IFCX-document een onb
   } finally { ipc.dispose(); }
 });
 
-await check('het P6-bronarchief van een XER-import: STEP weigert het compacte archief, de kern weigert het schrijven met één melding over de planning; Automatisch opslaan rekent dezelfde inhoud niet opnieuw (was knownbug 2367)', async () => {
+await check('het P6-bronarchief van een XER-import: STEP weigert het compacte archief, de kern weigert het schrijven met één melding over de planning; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
   const ipc = desktop();
   try {
     const path = join(dir, 'resource.ifcx'); writeFileSync(path, own);
@@ -2009,7 +2009,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
   } finally { ipc.dispose(); }
 });
 
-await check('een STEP-bestand met de naam .ifcx is een IFC-document: met de flag uit én daarna aan schrijft Ctrl+S STEP, zoals main (was knownbug 2364)', async () => {
+await check('een STEP-bestand met de naam .ifcx is een IFC-document: met de flag uit én daarna aan schrijft Ctrl+S STEP, zoals main', async () => {
   const path = join(dir, 'step-met-ifcx-naam.ifcx'); writeFileSync(path, ownStep);
   const ipc = desktop();
   try {

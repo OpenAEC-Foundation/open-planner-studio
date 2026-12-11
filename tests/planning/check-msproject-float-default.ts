@@ -74,9 +74,9 @@ for (const status of ['2026-05-06', undefined]) {
     const task = current.tasks.find(t => t.id === a);
     const row = current.cpmResult?.tasks.get(a);
     if (current.cpmResult?.error || !task || !row) {
-      throw new Error('Knownbug 47: mislukte berekening: ' + (current.cpmResult?.error ?? mode));
+      throw new Error('mislukte berekening: ' + (current.cpmResult?.error ?? mode));
     }
-    console.log('KNOWNBUG47', JSON.stringify({ status: current.project.statusDate ?? null, mode, total,
+    console.log('GEVAL47', JSON.stringify({ status: current.project.statusDate ?? null, mode, total,
       totalMinutes: row.totalFloatMinutes, completion: task.time.completion, actualStart: task.time.actualStart,
       es: row.earlyStart, ef: row.earlyFinish, ls: row.lateStart, lf: row.lateFinish }));
   }

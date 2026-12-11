@@ -656,7 +656,7 @@ async function main(): Promise<void> {
     }
     const { app, failure } = await openInAppWithFlag('bom.ifc', withBom);
     const appDiff = firstDiff(datesOf(textSummary), appDatesOf(app.store.getState().tasks));
-    ok('12j de app met de flag aan opent het voorbeeld met BOM, met dezelfde datums als de kern (was knownbug 2212)',
+    ok('12j de app met de flag aan opent het voorbeeld met BOM, met dezelfde datums als de kern',
       failure === undefined && app.store.getState().tasks.length === textSummary.counts.tasks && appDiff === '',
       failure === undefined ? appDiff : String(failure));
   }
