@@ -158,17 +158,14 @@ en noem het in je rapport of PR-tekst.
      de kern een half bijgewerkte toestand te laten staan. Gevonden bij de fix van aanval a03 en in review r1
      van #662 (GPT-6.1-Sol). — B
 
-367. **Duur en voortgang samen opslaan boekt de voortgang niet in de werkvelden.**
-     `src/engine/work/workRuleApply.ts:1096` (`settleProgressWork` slaat een andere totale duur over) en
-     `src/state/taskDialogSave.ts:253`. Voorbeeld: 4 d, 50 %, één arbeidsresource op inzet 1, verlengd naar
-     6 d (960 min verricht, 1920 rest); daarna in één opslag 8 d en 75 %. Main en #662 houden 960 verricht +
-     960 rest = 1920; verwacht is 2880 verricht + 960 rest = 3840. Op `fbd4a3f9d` was de totale belasting
-     wel 3840 (afgeleid, zonder werkpaar), dus de fout bestaat sinds #600. Bij 8 d en 100 % zit dezelfde
-     fout (verwacht 3840 verricht); #662 laat dat geval bewust op het gedrag van main (960 + 1920). Fout op
-     de dialoog en de interne MCP-draft (`updateTaskFields`/`patchTaskFields`); `planner_update_tasks` en
-     `planner_batch` verwerken duur en voortgang na elkaar en geven wel de juiste uitkomst. Voorstel: eerst
-     de duur verwerken met behoud van het verrichte werk, dan de expliciete voortgang boeken zoals
-     `settleProgressWork`. Gevonden bij de fix van aanval a03 en in review r1 van #662 (GPT-6.1-Sol). — B
+367. **VERVOLG: gecombineerde duur- en voortgangsinvoer valt niet altijd onder dezelfde werkregel.**
+     Het geval uit #662 zonder vastgelegde urenverdeling (vaste duur en inzet, 6 d naar 8 d en tegelijk
+     75 % of 100 %) boekt eerst de langere duur en daarna de expliciete voortgang, in één opslag.
+     Gecontroleerd in de dialoog en beide interne MCP-wijzigingsroutes: bij 75 % 2880 min verricht /
+     960 rest, bij 100 % 3840 / 0. Bij een vastgelegde urenverdeling, verkorten en andere werkregels
+     blijft het bestaande gedrag behouden; bepaal eerst hoe het verrichte werk en de verdeling moeten
+     worden bijgewerkt. De regressie voor voltooien door verkorten naar precies het al verrichte werk
+     blijft gelden. — S (overige gevallen)
 
 345. **Het late SS-venster met een 24-uurslagkalender belooft een start die de opvolger alsnog vertraagt.**
      `src/engine/scheduler/relationMath.ts:875`. Kalender ma–vr 08:00–16:00; A 2 d vanaf ma 1 juni 08:00;
