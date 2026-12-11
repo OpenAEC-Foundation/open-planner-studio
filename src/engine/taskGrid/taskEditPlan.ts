@@ -4,7 +4,7 @@ import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
   durationCompletionDates, effectiveWorkRule, routeFixedWorkDurationToHours, settleEditedDuration, workRuleApplies,
 } from '@/engine/work/workRuleApply';
-import { validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
+import { isHardPin, validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
 import { milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { decodeDynamicTaskColumnId } from '@/engine/taskGrid/fieldIds';
 import {
@@ -994,20 +994,43 @@ export function planTaskCellEdit(
   };
 }
 
-const pinsStart = (task: Task) => [task.constraint, task.constraint2]
-  .some(constraint => constraint?.type === 'MSO' || constraint?.type === 'MFO');
+function constraintEditsInOrder(edits: readonly CellEditIntent[]): CellEditIntent[] {
+  const constraintRank = (edit: CellEditIntent): number => {
+    const id = String(edit.columnId);
+    if (id === 'task.constraint.type') return 0;
+    if (id === 'task.constraint2.type') return 1;
+    if (id === 'task.constraint.date') return 2;
+    if (id === 'task.constraint2.date') return 3;
+    if (id === 'task.constraint.hard') return 4;
+    return 5;
+  };
+  return edits
+    .filter(edit => edit.route === 'task-constraint')
+    .map((edit, index) => ({ edit, index, rank: constraintRank(edit) }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map(item => item.edit);
+}
 
-function startTypedInEdit(
-  task: Task,
-  edit: CellEditIntent,
-  environment: TaskEditPlanEnvironment,
-): string | undefined {
+function typedStartOf(task: Task, edit: CellEditIntent): string | undefined {
   const id = String(edit.columnId);
   if (typeof edit.value !== 'string') return undefined;
-  if (id === 'task.time.start' ? startAnchorAfterEdit(task, edit.value) === undefined
-    : id !== 'task.time.scheduleStart' || edit.value === task.time.scheduleStart) return undefined;
-  if (pinsStart(task) || constraintBlockingStart(task, environment.startDrivenByPredecessor === true)) return undefined;
-  return edit.value;
+  if (id === 'task.time.start') return startAnchorAfterEdit(task, edit.value);
+  return id === 'task.time.scheduleStart' && edit.value !== task.time.scheduleStart ? edit.value : undefined;
+}
+
+function startSetByEdits(
+  task: Task,
+  edits: readonly CellEditIntent[],
+  environment: TaskEditPlanEnvironment,
+): string | undefined {
+  const typed = edits.reduce<string | undefined>((found, edit) => typedStartOf(task, edit) ?? found, undefined);
+  if (typed === undefined || startIsActual(task)) return undefined;
+  if (isManuallyScheduled(task)) return typed;
+  const constrained = cloneTaskForEdit(task);
+  for (const edit of constraintEditsInOrder(edits)) applyConstraintEdit(constrained, edit, false);
+  if (isHardPin(constrained.constraint)) return undefined;
+  if (constraintBlockingStart(constrained, environment.startDrivenByPredecessor === true)) return undefined;
+  return typed;
 }
 
 export function planTaskCellEdits(
@@ -1043,8 +1066,7 @@ export function planTaskCellEdits(
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
-  const startTypedInSameEdit = edits.reduce<string | undefined>(
-    (typed, edit) => startTypedInEdit(task, edit, editEnvironment) ?? typed, undefined);
+  const startTypedInSameEdit = startSetByEdits(task, edits, editEnvironment);
   const loopEnvironment = startTypedInSameEdit === undefined
     ? editEnvironment
     : { ...editEnvironment, startTypedInSameEdit };
@@ -1060,19 +1082,7 @@ export function planTaskCellEdits(
   }
   if (constraintEdits.length > 0) {
     const beforeGroup = cloneTaskForEdit(next);
-    const constraintRank = (edit: CellEditIntent): number => {
-      const id = String(edit.columnId);
-      if (id === 'task.constraint.type') return 0;
-      if (id === 'task.constraint2.type') return 1;
-      if (id === 'task.constraint.date') return 2;
-      if (id === 'task.constraint2.date') return 3;
-      if (id === 'task.constraint.hard') return 4;
-      return 5;
-    };
-    const ordered = constraintEdits
-      .map((edit, index) => ({ edit, index, rank: constraintRank(edit) }))
-      .sort((left, right) => left.rank - right.rank || left.index - right.index)
-      .map(item => item.edit);
+    const ordered = constraintEditsInOrder(constraintEdits);
     for (const edit of ordered) {
       const applied = applyConstraintEdit(next, edit, false);
       if (!applied.ok) return applied;

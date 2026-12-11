@@ -1590,7 +1590,8 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
   const span = (id: string) => [
     newRowCell(id, nrStart).slice(0, 10), newRowCell(id, nrFinish).slice(0, 10), newRowCell(id, nrDuration)];
   const pasteDates = (id: string, text: string, columns: TaskColumnId[]) => {
-    newRowPaste(text, newRowEnvironment({ rowKey: id, columnId: columns[0] }, { columns }));
+    const pasted = newRowPaste(text, newRowEnvironment({ rowKey: id, columnId: columns[0] }, { columns }));
+    if (!('created' in pasted)) return pasted;
     S().runCPM();
     return span(id);
   };
@@ -1610,6 +1611,40 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
   id = plan();
   eq('Een geplakt gepland begin met een einde telt het einde vanaf dat begin',
     pasteDates(id, '15.12.26\t17.12.26', [scheduleStart, nrFinish]), ['15-12-2026', '17-12-2026', '3d']);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-07' } });
+  S().runCPM();
+  eq('Een zachte Moet beginnen op houdt het geplakte begin niet tegen, dus telt het einde vanaf dat begin',
+    pasteDates(id, '15.12.26\t17.12.26', [nrStart, nrFinish]), ['15-12-2026', '17-12-2026', '3d']);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-07', hard: true } });
+  S().runCPM();
+  eq('Wie in dezelfde rij de harde vastzetting op Zo snel mogelijk zet, krijgt het einde vanaf het geplakte begin',
+    pasteDates(id, '15.12.26\t17.12.26\tASAP', [nrStart, nrFinish, taskColumnId('task.constraint.type')]),
+    ['15-12-2026', '17-12-2026', '3d']);
+  const startedPlan = () => {
+    const started = plan();
+    useAppStore.setState(s => {
+      const task = s.tasks.find(item => item.id === started)!;
+      task.status = 'STARTED';
+      Object.assign(task.time, { actualStart: '2026-12-07T08:00', completion: 20 });
+    });
+    S().runCPM();
+    return started;
+  };
+  id = startedPlan();
+  pasteDates(id, '18.12.26', [scheduleStart]);
+  const oneByOne = pasteDates(id, '17.12.26', [nrFinish]);
+  id = startedPlan();
+  eq('Bij een gestarte taak telt het einde vanaf het werkelijke begin, ook als het geplande begin mee geplakt wordt',
+    pasteDates(id, '18.12.26\t17.12.26', [scheduleStart, nrFinish]), oneByOne);
+  id = plan();
+  const dateOnly = pasteDates(id, '11.12.26\tELAPSEDTIME\t08.12.26',
+    [nrFinish, taskColumnId('task.time.durationType'), nrStart]);
+  id = plan();
+  eq('Een gekopieerd einde houdt zijn plek in de rij, ook voor een duursoort erachter',
+    pasteDates(id, `${newRowCell(id, nrFinish)}\tELAPSEDTIME\t08.12.26`,
+      [nrFinish, taskColumnId('task.time.durationType'), nrStart]), dateOnly);
 }
 
 {
