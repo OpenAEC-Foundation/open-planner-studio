@@ -1638,6 +1638,54 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
   id = startedPlan();
   eq('Bij een gestarte taak telt het einde vanaf het werkelijke begin, ook als het geplande begin mee geplakt wordt',
     pasteDates(id, '18.12.26\t17.12.26', [scheduleStart, nrFinish]), oneByOne);
+  const constraintType = taskColumnId('task.constraint.type');
+  const constraintDate = taskColumnId('task.constraint.date');
+  const constraintHard = taskColumnId('task.constraint.hard');
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-15' } });
+  S().runCPM();
+  eq('Een zachte Moet beginnen op na het geplakte begin houdt het begin tegen, dus telt het einde vanaf die datum',
+    pasteDates(id, '07.12.26\t17.12.26', [nrStart, nrFinish]), ['15-12-2026', '17-12-2026', '3d']);
+  id = plan();
+  eq('Een harde vastzetting die in dezelfde rij wordt gezet, bepaalt het begin waarvan het einde telt',
+    pasteDates(id, '15.12.26\t17.12.26\tMSO\t15.12.26\tJa',
+      [nrStart, nrFinish, constraintType, constraintDate, constraintHard]), ['15-12-2026', '17-12-2026', '3d']);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-15', hard: true } });
+  S().runCPM();
+  eq('Wie in dezelfde rij een harde vastzetting verplaatst, krijgt het einde vanaf de nieuwe vastzetting',
+    pasteDates(id, '10.12.26\t17.12.26\t10.12.26', [nrStart, nrFinish, constraintDate]),
+    ['10-12-2026', '17-12-2026', '6d']);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-15', hard: true } });
+  S().runCPM();
+  eq('Wie in dezelfde rij Vast uitzet, maakt van de vastzetting een zachte ondergrens voor het geplakte begin',
+    pasteDates(id, '07.12.26\t17.12.26\tNee', [nrStart, nrFinish, constraintHard]), ['15-12-2026', '17-12-2026', '3d']);
+  id = plan();
+  S().updateTask(id, { manuallyScheduled: true, constraint: { type: 'MSO', date: '2026-12-07', hard: true } });
+  S().runCPM();
+  eq('Zet de rij een handmatige taak op automatisch, dan telt het einde vanaf de harde vastzetting',
+    pasteDates(id, 'Nee\t15.12.26\t17.12.26', [taskColumnId('task.manuallyScheduled'), nrStart, nrFinish]),
+    ['07-12-2026', '17-12-2026', '9d']);
+  id = plan();
+  S().updateTask(id, { manuallyScheduled: true });
+  S().runCPM();
+  const alreadyManual = pasteDates(id, '15.12.26\t17.12.26', [nrStart, nrFinish]);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-07', hard: true } });
+  S().runCPM();
+  eq('Zet de rij een vastgezette taak op handmatig, dan plakt het als in een taak die al handmatig is',
+    pasteDates(id, 'Ja\t15.12.26\t17.12.26', [taskColumnId('task.manuallyScheduled'), nrStart, nrFinish]),
+    alreadyManual);
+  id = startedPlan();
+  eq('Zet de rij een gestarte taak op Niet gestart, dan telt het einde vanaf het geplakte geplande begin',
+    pasteDates(id, '15.12.26\t17.12.26\tNOT_STARTED', [scheduleStart, nrFinish, taskColumnId('task.status')]),
+    ['15-12-2026', '17-12-2026', '3d']);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MFO', date: '2026-12-11' } });
+  S().runCPM();
+  eq('Een zachte Moet eindigen op verandert niets aan het begin waarvan het einde telt',
+    pasteDates(id, '08.12.26\t11.12.26', [nrStart, nrFinish]), ['08-12-2026', '11-12-2026', '4d']);
   id = plan();
   const dateOnly = pasteDates(id, '11.12.26\tELAPSEDTIME\t08.12.26',
     [nrFinish, taskColumnId('task.time.durationType'), nrStart]);
