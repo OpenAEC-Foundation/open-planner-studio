@@ -40,7 +40,9 @@ test('Gantt viewport: een lege kalender blijft zoomen en naar een verre feestdag
   const dialog = page.locator('[data-ops-move-project-dialog]');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('group', { name: /^(New project start|Nieuwe projectstart)$/ }).locator('input').first().click();
-  await page.keyboard.type('04012027');
+  const [year, month, day] = startBefore.slice(0, 10).split('-').map(Number);
+  const weekLater = new Date(Date.UTC(year, month - 1, day + 7)).toISOString().slice(0, 10);
+  await page.keyboard.type(weekLater.split('-').reverse().join(''));
   await page.keyboard.press('Tab');
   await dialog.getByRole('button', { name: /^(Calculate preview|Voorbeeld berekenen)$/ }).click();
   await dialog.getByRole('button', { name: /^(Move|Verplaatsen)$/ }).click();
