@@ -145,6 +145,7 @@ test('bijwerken toont voortgang, installatie en herstart; AUR en Snap blijven bi
       });
     }`,
     recovery: `import { waitFor } from '/__updater_probe__/gates.js';
+      export { IncompleteRecoveryFlushError } from '/src/services/recovery/recoveryFlush.ts';
       export const flushRecoveryNow = () => waitFor('recovery');`,
     core: `export async function invoke() {
       const probe = window.updaterProbe;

@@ -441,7 +441,9 @@
     },
     "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
+    "ifcMissingReference": "IFC-verwijzing ontbreekt: {{reference}}.",
+    "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",
@@ -954,7 +956,10 @@
       "smallerLabel": "kleiner pakket",
       "largerLabel": "groter pakket",
       "acknowledge": "Begrepen"
-    }
+    },
+    "recoveryIncomplete": "De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.",
+    "recoveryCalendarPrecision": "De kalendertijd van {{minutes}} minuten kan niet exact worden opgeslagen met de oorspronkelijke brongegevens.",
+    "recoveryUnnamedProject": "Naamloos project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) overschreden",

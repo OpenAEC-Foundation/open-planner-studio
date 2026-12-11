@@ -52,6 +52,14 @@ interface DerivedResultsState {
   resourceLoadResult: ResourceLoadResult | null;
 }
 
+export function frozenViewRows(rows: ViewRow[]): readonly ViewRow[] {
+  for (const row of rows) {
+    if (row.kind === 'milestones') Object.freeze(row.tasks);
+    Object.freeze(row);
+  }
+  return Object.freeze(rows);
+}
+
 export function setViewRows(s: { viewRows: ViewRow[] }, rows: readonly ViewRow[], copy = true): void {
   s.viewRows = copy ? [...rows] : rows as ViewRow[];
 }

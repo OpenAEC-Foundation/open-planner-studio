@@ -1,4 +1,4 @@
-import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { createSerialQueue } from '@/services/asyncUtil';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
@@ -40,9 +40,11 @@ export function createRecoverySnapshotSerializer(
           timeout = setTimeout(() => reject(new Error('Crashherstel-worker antwoordde niet binnen 60 seconden.')), 60_000);
           activeWorker.onmessage = ({ data }: MessageEvent<RecoveryWorkerResponse>) => {
             if (data.id !== id) return;
-            if ('error' in data) reject(data.calendarTimeMinutes !== undefined
-              ? new IfcCalendarTimePrecisionError(data.calendarTimeMinutes) : new RecoverySerializationError(data.error));
-            else resolve(data.identities ? { ifc: data.ifc, identities: data.identities } : { ifc: data.ifc });
+            if ('error' in data) {
+              if (data.missingReferenceKey !== undefined) reject(new IfcMissingReferenceError(data.missingReferenceKey));
+              else if (data.calendarTimeMinutes !== undefined) reject(new IfcCalendarTimePrecisionError(data.calendarTimeMinutes));
+              else reject(new RecoverySerializationError(data.error));
+            } else resolve(data.identities ? { ifc: data.ifc, identities: data.identities } : { ifc: data.ifc });
           };
           activeWorker.onerror = (event) => { event.preventDefault(); reject(new Error(event.message)); };
           activeWorker.onmessageerror = () => reject(new Error('Crashherstel-worker kon het antwoord niet lezen.'));
@@ -54,7 +56,7 @@ export function createRecoverySnapshotSerializer(
           worker = null;
           throw stop.reason;
         }
-        if (error instanceof RecoverySerializationError || error instanceof IfcCalendarTimePrecisionError) throw error;
+        if (error instanceof RecoverySerializationError || error instanceof IfcCalendarTimePrecisionError || error instanceof IfcMissingReferenceError) throw error;
         activeWorker.terminate();
         worker = null;
         unavailable = true;

@@ -1,4 +1,4 @@
-import { AGENT_GUIDE_URL } from './tools/guideTools';
+import { AGENT_GUIDE_URL, publicAssetUrl, skillAssetPath } from './tools/guideTools';
 import type { McpContext, McpToolDef, McpToolOk, McpToolResult } from './contracts';
 import { createRequestHandler, type McpResponseEvent } from './requestHandler';
 import { toolListEntry, type ListedTool } from './toolListing';
@@ -69,7 +69,8 @@ function narrowHint(name: string, def: McpToolDef | undefined): string {
   if (name === 'planner_get_planning_guide') {
     return (
       'Ask for one part: `part: "guide"` (for building) or `part: "progress-update"` (progress). ' +
-      `If the guide alone is too large, read it at ${AGENT_GUIDE_URL}.`
+      `If the requested part alone is too large, read the building guide at ${AGENT_GUIDE_URL} ` +
+      `or the progress rules at ${publicAssetUrl(skillAssetPath('progress-update'))}.`
     );
   }
   if (name === 'planner_get_resource_histogram') {
