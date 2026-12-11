@@ -125,7 +125,11 @@ Workflows outside `verify` (depth: `ci-release` and `mcp` rules): `headless-api.
 `mcpb.yml` (builds the Claude Desktop bundle and checks its manifest with the pinned official `mcpb validate`),
 `windows-sign-check.yml` / `macos-sign-check.yml` (prove signing on a PR, without a tag), `appimage-im-check.yml`
 (builds only the AppImage and checks it ships the IBus/Fcitx input-method modules, issue #764; `release.yml` runs the
-same `scripts/check-appimage-im-modules.sh` before publishing), `mcp-real-app.yml` (MCP
+same `scripts/check-appimage-im-modules.sh` before publishing), `web-image.yml` (the self-hosted web app image,
+`deploy/web/`: on a PR that touches it, `package.json`, the lockfile, `vite.config.ts` or `index.html` it builds the
+image for `/` and `/planner/` and runs `deploy/web/smoke.mjs --browser`; after every release, `workflow_run` on
+*Build and Release*, it builds the release tag and pushes `ghcr.io/openaec-foundation/open-planner-studio:<version>`
+and `latest` for amd64 + arm64, apart from the release gate; docs `docs/self-hosting.md`), `mcp-real-app.yml` (MCP
 bridge tests against the real Rust bridge), `rust-tests.yml` (`cargo test place_file` on Ubuntu 22.04, macOS and
 Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand). Docs: `docs/release-verificatie.md`, `docs/mcp-verificatie.md`.
 
