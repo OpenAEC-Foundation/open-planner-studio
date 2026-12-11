@@ -5,7 +5,7 @@ import type { BuiltInProfileId } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
 import { createCheckKit } from './checkKit';
-import { createTaskDialogSave } from '@/state/taskDialogSave';
+import { createTaskDialogSave, dialogUnitConversion } from '@/state/taskDialogSave';
 import { placementOf } from '@/state/currentPlacement';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -213,19 +213,20 @@ const SHORT: [number, number] = [420, 600];
 
 type Week = ReturnType<typeof weekContext>;
 
-function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit): boolean {
+function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit, calendarId?: string): boolean {
   const state = w.S();
-  const task = w.taskOf(id);
-  const change = durationUnitChange(task, unit, {
-    calendar: effectiveCalendarOf(task, state.calendar, state.calendars),
+  const live = w.taskOf(id);
+  const draft = calendarId ? { ...live, calendarId } : live;
+  const change = durationUnitChange(draft, unit, {
+    calendar: effectiveCalendarOf(draft, state.calendar, state.calendars),
     countsWorkdays: profileCountsWorkdays(state.project),
     defaultWorkRule: state.project.defaultWorkRule,
     placement: placementOf(state)(id),
   });
   if (change.kind !== 'change') return false;
-  const draft = { ...task, ...durationUnitPatch(change.conversion) };
-  const initialDuration = { unit: task.time.durationUnit, scheduleDuration: task.time.scheduleDuration, durationMinutes: task.time.durationMinutes };
-  return createTaskDialogSave(w.ctx)({ editingTaskId: id, draft, initialDuration, today: '2027-06-11' });
+  const converted = { ...draft, ...durationUnitPatch(change.conversion), unitConversion: dialogUnitConversion(draft, change.conversion) };
+  const initialDuration = { unit: live.time.durationUnit, scheduleDuration: live.time.scheduleDuration, durationMinutes: live.time.durationMinutes };
+  return createTaskDialogSave(w.ctx)({ editingTaskId: id, draft: converted, initialDuration, today: '2027-06-11' });
 }
 
 const reopened = (w: Week, name: string): Task => readIFC(writeIFC(buildWriteIFCInput(w.S(), 'planOnly'))).tasks.find(t => t.name === name)!;
@@ -377,6 +378,56 @@ const hoursOf = (task: Task) => [task.time.durationUnit, task.time.durationMinut
   const back = reopened(w, 'Gevel');
   eq('contour: na heropenen dezelfde pauze en hetzelfde werk',
     [back.splitGaps?.map(g => [g.afterMinutes, g.gapMinutes]), workOf(back)], [[[180, 180]], 720]);
+}
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: FULL }, '2027-06-07', '2027-06-09T12:00');
+  const id = w.addDays('Uitharden', 1);
+  w.S().updateTask(id, { time: { ...w.taskOf(id).time, durationType: 'ELAPSEDTIME', durationUnit: 'hours', durationMinutes: 48 * 60, scheduleDuration: 6 } });
+  w.S().runCPM();
+  w.S().setTaskProgress(id, 0.5);
+  w.S().runCPM();
+  const finishBefore = w.taskOf(id).time.earlyFinish;
+  eq('kalendertijd: voorwaarde 48 uur, 50 %, einde donderdag', [w.taskOf(id).time.remainingMinutes, finishBefore?.slice(0, 10)], [24 * 60, '2027-06-10']);
+  w.S().setTasksDurationUnit([id], 'days');
+  const time = w.taskOf(id).time;
+  eq('kalendertijd: 2 dagen met 1 dag rest, geen restminuten uit de urenstand',
+    [time.durationUnit, time.scheduleDuration, time.completion, time.remainingTime, time.remainingMinutes ?? null], ['days', 2, 0.5, 1, null]);
+  w.S().runCPM();
+  eq('kalendertijd: het einde blijft donderdag', w.taskOf(id).time.earlyFinish, finishBefore);
+  const back = reopened(w, 'Uitharden');
+  eq('kalendertijd: na heropenen dezelfde rest',
+    [back.time.durationUnit, back.time.scheduleDuration, back.time.remainingTime, back.time.remainingMinutes ?? null], ['days', 2, 1, null]);
+}
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: FULL }, '2027-06-10', '2027-06-10T13:00');
+  const id = w.addDays('Schilderen', 1);
+  w.S().runCPM();
+  w.S().setTaskProgress(id, 0.75);
+  w.S().runCPM();
+  const morning = w.S().addCalendar({
+    ...w.S().calendar, name: 'Ochtend', hoursPerDay: 5, workDays: [1, 2, 3, 4, 5],
+    workTime: { byWeekday: { 1: [{ start: 420, end: 720 }], 2: [{ start: 420, end: 720 }], 3: [{ start: 420, end: 720 }], 4: [{ start: 420, end: 720 }], 5: [{ start: 420, end: 720 }], 6: [], 7: [] } },
+  });
+  eq('Taak bewerken kalender en eenheid: opslaan lukt', saveViaTaskDialog(w, id, 'hours', morning), true);
+  const task = w.taskOf(id);
+  eq('Taak bewerken kalender en eenheid: beide opgeslagen, 5 uur en 75 % zoals getoond',
+    [task.calendarId === morning, task.time.durationUnit, task.time.durationMinutes, task.time.completion], [true, 'hours', 300, 0.75]);
+}
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: FULL }, '2027-06-10');
+  const id = w.addDays('Drogen', 1);
+  w.S().runCPM();
+  const cell = (columnId: string, value: string) => ({ kind: 'cell-edit', taskId: id, columnId, route: 'task-schedule', value }) as unknown as CellEditIntent;
+  const res = w.S().runGridMutation([cell('task.time.durationType', 'ELAPSEDTIME'), cell('task.time.durationUnit', 'hours')]);
+  const time = w.taskOf(id).time;
+  eq('rij met duursoort en eenheid: eerst kalendertijd, dan 24 klokuren',
+    [res.ok, time.durationType, time.durationUnit, time.durationMinutes], [true, 'ELAPSEDTIME', 'hours', 24 * 60]);
+  w.S().runCPM();
+  eq('rij met duursoort en eenheid: einde de volgende dag 07:00', w.taskOf(id).time.earlyFinish, '2027-06-11T07:00');
+  eq('rij met duursoort en eenheid: na heropenen 24 uur', reopened(w, 'Drogen').time.durationMinutes, 24 * 60);
 }
 
 finish('check-duureenheid-omzetten');

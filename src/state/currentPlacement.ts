@@ -10,8 +10,9 @@ type PlacementSource = Pick<AppState, 'tasks' | 'sequences' | 'project' | 'calen
 export type PlacementOf = (taskId: string) => TaskPlacement | null | undefined;
 
 function placementFrom(tasks: readonly Task[], resumes: Readonly<Record<string, string>> | undefined): PlacementOf {
-  const byId = new Map(tasks.map(task => [task.id, task]));
+  let byId: Map<string, Task> | null = null;
   return (taskId) => {
+    byId ??= new Map(tasks.map(task => [task.id, task]));
     const task = byId.get(taskId);
     if (!task) return undefined;
     const resume = resumes?.[taskId];

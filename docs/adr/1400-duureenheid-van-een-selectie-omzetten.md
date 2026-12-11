@@ -8,13 +8,18 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
 
 ## Gevolgen
 
-- **Eén omzetting voor elke ingang.** Lint, contextmenu, de keuzelijst in het paneel en *Taak bewerken* gaan door
-  `setTasksDurationUnit`; de tabelcel door dezelfde schrijfstap (`applyTaskUnitConversion` in
-  `src/utils/durationUnitChange.ts`), als eigen stap vóór de rest van de rij, zoals een kalenderwissel. *Taak bewerken*
-  toont de omzetting in het concept, maar slaat haar op via de store-actie en legt pas daarna de overige velden vast;
-  een duur die de planner na de wissel nog intypt, is daarna een gewone duurbewerking in de nieuwe eenheid. De
-  selectie is één stap in de geschiedenis (één mutatie). De actie markeert de planning als verouderd en rekent niet
-  zelf.
+- **Eén omzetting voor elke ingang.** Lint, contextmenu en de keuzelijst in het paneel gaan door
+  `setTasksDurationUnit`; tabelcel en *Taak bewerken* door dezelfde schrijfstap (`applyTaskUnitConversion` in
+  `src/utils/durationUnitChange.ts`). De tabelcel past de rij in haar eigen volgorde toe, met de omzetting als eigen
+  stap: een duursoort links van de eenheid geldt dus al voor de omzetting, en de omzetting loopt niet door de
+  duurbewerking van de rest van de rij. *Taak bewerken* toont de omzetting in het concept, met de kalender en de stand
+  van het concept, en slaat precies die omzetting op, vóór de overige velden. Alleen een duur die de planner zelf
+  intypt is een duurbewerking en wordt als zodanig getoetst. De selectie is één stap in de geschiedenis (één mutatie).
+  De actie markeert de planning als verouderd en rekent niet zelf.
+- **De plaatsing alleen als een omzetting erom vraagt.** `placementOf` bouwt zijn index pas bij de eerste vraag. Een
+  rastertransactie deelt één opzoeking over haar rijen zolang geen rij de planning verschuift (een eenheidswissel
+  verschuift niets), zodat een plakactie zonder eenheid er niets voor betaalt en één met veel eenheden hooguit één
+  keer doorrekent.
 - **Een fase zet haar subtaken om** (besluit eigenaar 7 december 2026, PR #1649). Zoals *Voortgang* in het
   contextmenu wordt een fase in de selectie uitgebreid tot alle taken eronder, ook als ze is ingeklapt; beide acties
   gebruiken dezelfde uitbreiding (`leafTaskIdsOf` in `summaryProgress.ts`), zodat ze niet uit elkaar kunnen lopen. Een
@@ -26,7 +31,8 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
 - **Een eenheidswissel is geen duurbewerking** (review ronde 1 en 2 van PR #1649; de keuzelijst op main had dezelfde
   fout). Onder de werkdagmaat (OPS) is één dag één werkdag van de taakkalender, hoe lang ook; de uren volgen pas uit de
   kalender. `convertTaskDurationUnit` (`src/utils/taskDurationInput.ts`) drukt dezelfde plaatsing uit in de andere
-  eenheid: het gedane deel gemeten vanaf de werkelijke start, het restwerk vanaf het punt waar de solver het hervat
+  eenheid: onder een vaste dag (P6, MSP, kalendertijd) met een vast aantal minuten per dag, ook voor de rest; onder de
+  werkdagmaat het gedane deel gemeten vanaf de werkelijke start, het restwerk vanaf het punt waar de solver het hervat
   (`remainingStartByTaskId`, anders terug vanaf het einde), en elke grens op de as (duur, onderbrekingen,
   contourperiodes) langs dezelfde kalenderkaart. Het einde blijft zo gelijk. Past een grens niet, dan weigert de
   omzetting (niet exact). De schrijfstap zet alleen die uitkomst en slaat de regels van een duurbewerking over: geen

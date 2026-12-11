@@ -13,7 +13,7 @@ import { localTodayIso } from '@/utils/dateUtils';
 import type { ProgressEdit, ProgressEntryResult } from '@/engine/progressEntry';
 import {
   planTaskDialogProgress, prepareTaskDialogSaveProgress, saveTaskDialog,
-  type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
+  dialogUnitConversion, type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
 } from '@/state/taskDialogSave';
 import { shownStart, startIsActual } from '@/utils/taskDates';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
@@ -70,7 +70,7 @@ export function TaskDialog() {
   const newTaskUnit = defaultTaskMeasure(project);
   const [draft, setDraft] = useState<TaskDialogDraft>(() => blankDraft(project.startDate, constructionMode, newTaskUnit));
   const [saveProgressError, setSaveProgressError] = useState<'afterStatusDate' | 'actualFinishBeforeStart'>();
-  const onChange = (patch: Partial<Task>) => {
+  const onChange = (patch: Partial<TaskDialogDraft>) => {
     setSaveProgressError(undefined);
     const state = useAppStore.getState();
     setDraft(d => {
@@ -346,7 +346,9 @@ export function TaskDialog() {
             <Field label={t('duration.label')}>
               <TaskDurationField
                 task={draft} calendar={effCal} onChange={onChange}
-                onConvertUnit={(_, conversion) => onChange(durationUnitPatch(conversion))}
+                onConvertUnit={(_, conversion) => onChange({
+                  ...durationUnitPatch(conversion), unitConversion: dialogUnitConversion(draft, conversion),
+                })}
               />
             </Field>
           </div>

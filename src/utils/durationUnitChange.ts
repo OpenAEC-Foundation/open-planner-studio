@@ -39,6 +39,10 @@ export function durationUnitChange(task: Task, target: TaskDurationUnit, context
   return conversion ? { kind: 'change', conversion } : { kind: 'notExact' };
 }
 
+const UNIT_TIME_FIELDS = [
+  'durationUnit', 'scheduleDuration', 'durationMinutes', 'completion', 'remainingTime', 'remainingMinutes',
+] as const;
+
 export function durationUnitPatch(conversion: TaskUnitConversion): Partial<Task> {
   return {
     time: conversion.time,
@@ -49,7 +53,11 @@ export function durationUnitPatch(conversion: TaskUnitConversion): Partial<Task>
 
 export function applyTaskUnitConversion(task: Task, conversion: TaskUnitConversion, calendar: WorkCalendar): boolean {
   const finishBasis = hourInputFinishBasis(task);
-  Object.assign(task, durationUnitPatch(conversion));
+  const time = { ...task.time };
+  for (const field of UNIT_TIME_FIELDS) Object.assign(time, { [field]: conversion.time[field] });
+  task.time = time;
+  if (conversion.splitGaps) task.splitGaps = conversion.splitGaps.length > 0 ? conversion.splitGaps : undefined;
+  if (conversion.timephasedContours) task.timephasedContours = conversion.timephasedContours;
   clearLevelingGaps(task);
   const lost = invalidateForTimeBaseChange(task);
   reconcileHourInputFinish(task, finishBasis, calendar);

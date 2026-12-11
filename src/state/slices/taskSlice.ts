@@ -72,6 +72,8 @@ import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 import { durationUnitNotices, planDurationUnitChange, type DurationUnitOutcome } from '../durationUnitBulk';
 import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
+import type { TaskUnitConversion } from '@/utils/taskDurationInput';
+import type { WorkCalendar } from '@/types/calendar';
 
 export interface ManualSchedulingOutcome {
   changed: string[];
@@ -93,6 +95,7 @@ export interface TaskSlice {
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
   setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
   setTasksDurationUnit: (ids: readonly string[], unit: TaskDurationUnit) => DurationUnitOutcome;
+  applyDurationUnitConversion: (id: string, conversion: TaskUnitConversion, calendar: WorkCalendar) => void;
   deleteTask: (id: string) => void;
   deleteTasksBulk: (ids: readonly string[]) => void;
   dissolveTasksBulk: (ids: readonly string[]) => void;
@@ -888,6 +891,18 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     for (const notice of durationUnitNotices(outcome)) get().notify(notice);
     get().recomputeViewRows();
     return outcome;
+  },
+
+  applyDurationUnitConversion: (id, conversion, calendar) => {
+    let lost = false;
+    runtime.mutate(set, (s) => {
+      const idx = taskIndexById(s, id);
+      if (idx < 0) return false;
+      lost = applyTaskUnitConversion(s.tasks[idx], conversion, calendar);
+      return { stale: true };
+    });
+    if (lost) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
+    get().recomputeViewRows();
   },
 
   setTaskSplits: (taskId, pieces, opts) => {

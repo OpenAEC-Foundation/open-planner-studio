@@ -240,7 +240,30 @@ export function convertTaskDurationUnit(
   if (!engine.isHourMode) return null;
   if (countsWorkdaysOn(task, engine, measure)) return convertOnWorkdayAxis(task, target, calendar, engine, placement);
   const parsed = proposeTaskDurationConversion(task, target, calendar, measure);
-  return parsed ? { time: timeWithParsedDuration(task.time, parsed, calendar) } : null;
+  if (!parsed) return null;
+  const minutesPerDay = task.time.durationType === 'ELAPSEDTIME' ? 24 * 60 : engine.hoursPerDay * 60;
+  return { time: withFixedDayRemaining(task.time, timeWithParsedDuration(task.time, parsed, calendar), minutesPerDay) };
+}
+
+function withFixedDayRemaining(before: TaskTime, time: TaskTime, minutesPerDay: number): TaskTime {
+  const c = before.completion;
+  const running = (c > 0 || !!before.actualStart) && c < 1 && !before.actualFinish;
+  const fromDays = before.durationUnit !== 'hours';
+  const remaining = fromDays
+    ? before.remainingTime !== undefined ? before.remainingTime * minutesPerDay
+      : running ? before.scheduleDuration * (1 - c) * minutesPerDay : undefined
+    : before.remainingMinutes ?? (running ? (before.durationMinutes ?? 0) * (1 - c) : undefined);
+  if (time.durationUnit === 'hours') {
+    if (remaining === undefined) return { ...time, remainingMinutes: undefined };
+    const remainingMinutes = Math.round(remaining);
+    const total = time.durationMinutes ?? 0;
+    return { ...time, remainingMinutes, remainingTime: total > 0 ? time.scheduleDuration * remainingMinutes / total : 0 };
+  }
+  return {
+    ...time,
+    remainingMinutes: undefined,
+    remainingTime: remaining === undefined ? undefined : Number((remaining / minutesPerDay).toFixed(6)),
+  };
 }
 
 interface WalkAxis {
