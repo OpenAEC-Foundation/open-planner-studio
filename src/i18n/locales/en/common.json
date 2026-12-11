@@ -441,7 +441,9 @@
     },
     "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
+    "ifcMissingReference": "Missing IFC reference: {{reference}}.",
+    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",
@@ -958,7 +960,10 @@
       "smallerLabel": "smaller package",
       "largerLabel": "larger package",
       "acknowledge": "Got it"
-    }
+    },
+    "recoveryIncomplete": "The update was not installed because not all open projects could be preserved. Fix the issues below and try again.",
+    "recoveryCalendarPrecision": "The calendar time of {{minutes}} minutes cannot be saved exactly with its original source data.",
+    "recoveryUnnamedProject": "Untitled project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) missed",

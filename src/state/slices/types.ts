@@ -359,6 +359,7 @@ export type NotificationMessageKey =
   // Stap 1.7 (keuze 5): een bron staat ook als document open, met niet-opgeslagen wijzigingen, en het vinkje
   // *Ankers uit geopende documenten halen* staat uit. Het anker komt uit het opgeslagen bestand. Parameter `file`.
   | 'notifications.externalOpenSourceUnsaved'
+  | 'notifications.externalOpenSourceUnread'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
   | 'notifications.ifcAssignmentWindowsConflict'
@@ -657,7 +658,7 @@ export interface AppNotification {
   /** Vertaalbare detailregel (namespace `common`) met `detailParams`; heeft voorrang op `detail`.
    *  Voor solverfouten, die als code + parameters komen (`src/i18n/scheduleErrors.ts`) zodat ze in
    *  de UI-taal verschijnen en bij een taalwissel meevertalen. */
-  detailKey?: ScheduleErrorKey;
+  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference';
   detailParams?: Record<string, string | number>;
   /** Samenvouw-sleutel: een tweede melding met dezelfde sleutel wordt één regel met een teller. */
   dedupeKey?: string;

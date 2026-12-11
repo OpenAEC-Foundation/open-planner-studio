@@ -19,6 +19,7 @@ import {
   type IfcOutputCompute,
 } from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
+import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, outputFormat } from '@/state/ifcxGuard';
@@ -580,7 +581,9 @@ export function createFileAutoSaveController(deps: {
         severity: 'error',
         messageKey: error instanceof AutoSaveTargetUnavailableError
           ? 'notifications.autoSaveNotWritable' : 'notifications.autoSaveFailed',
-        detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message,
+        ...(error instanceof IfcMissingReferenceError
+          ? { detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey } }
+          : { detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message }),
         dedupeKey: 'actual-autosave',
       });
     },

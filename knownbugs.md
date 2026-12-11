@@ -158,17 +158,14 @@ en noem het in je rapport of PR-tekst.
      de kern een half bijgewerkte toestand te laten staan. Gevonden bij de fix van aanval a03 en in review r1
      van #662 (GPT-6.1-Sol). — B
 
-367. **Duur en voortgang samen opslaan boekt de voortgang niet in de werkvelden.**
-     `src/engine/work/workRuleApply.ts:1096` (`settleProgressWork` slaat een andere totale duur over) en
-     `src/state/taskDialogSave.ts:253`. Voorbeeld: 4 d, 50 %, één arbeidsresource op inzet 1, verlengd naar
-     6 d (960 min verricht, 1920 rest); daarna in één opslag 8 d en 75 %. Main en #662 houden 960 verricht +
-     960 rest = 1920; verwacht is 2880 verricht + 960 rest = 3840. Op `fbd4a3f9d` was de totale belasting
-     wel 3840 (afgeleid, zonder werkpaar), dus de fout bestaat sinds #600. Bij 8 d en 100 % zit dezelfde
-     fout (verwacht 3840 verricht); #662 laat dat geval bewust op het gedrag van main (960 + 1920). Fout op
-     de dialoog en de interne MCP-draft (`updateTaskFields`/`patchTaskFields`); `planner_update_tasks` en
-     `planner_batch` verwerken duur en voortgang na elkaar en geven wel de juiste uitkomst. Voorstel: eerst
-     de duur verwerken met behoud van het verrichte werk, dan de expliciete voortgang boeken zoals
-     `settleProgressWork`. Gevonden bij de fix van aanval a03 en in review r1 van #662 (GPT-6.1-Sol). — B
+367. **VERVOLG: gecombineerde duur- en voortgangsinvoer valt niet altijd onder dezelfde werkregel.**
+     Het geval uit #662 zonder vastgelegde urenverdeling (vaste duur en inzet, 6 d naar 8 d en tegelijk
+     75 % of 100 %) boekt eerst de langere duur en daarna de expliciete voortgang, in één opslag.
+     Gecontroleerd in de dialoog en beide interne MCP-wijzigingsroutes: bij 75 % 2880 min verricht /
+     960 rest, bij 100 % 3840 / 0. Bij een vastgelegde urenverdeling, verkorten en andere werkregels
+     blijft het bestaande gedrag behouden; bepaal eerst hoe het verrichte werk en de verdeling moeten
+     worden bijgewerkt. De regressie voor voltooien door verkorten naar precies het al verrichte werk
+     blijft gelden. — S (overige gevallen)
 
 345. **Het late SS-venster met een 24-uurslagkalender belooft een start die de opvolger alsnog vertraagt.**
      `src/engine/scheduler/relationMath.ts:875`. Kalender ma–vr 08:00–16:00; A 2 d vanaf ma 1 juni 08:00;
@@ -365,13 +362,11 @@ en noem het in je rapport of PR-tekst.
      browserroute (`tests/browser/external-source-update.spec.ts`) en de store-regels; een Tauri-build is op aia nu
      niet toegestaan (zie punt 883). Controle: in de desktop-app een koppeling maken via *Bronbestand kiezen…* met
      een bestand buiten de recente bestanden, en zien dat de koppeling een pad krijgt en de balk werkt. — S
-971. **VERVOLG: een koppeling met pad is in de browser niet te vernieuwen, en een koppeling zonder pad mist *Bron vernieuwen*.**
+971. **VERVOLG: een koppeling met een desktop-pad is in de browser niet te vernieuwen.**
      Een koppeling die op de desktop gemaakt is, heeft een pad; de browser kan dat pad niet lezen en telt haar bij
      *Alle externe relaties vernieuwen* als niet gelezen. *Bronbestanden kiezen…* raakt alleen koppelingen zonder
      pad (een koppeling met pad wijst naar een bepaald bestand), dus die koppeling vernieuwt de planner alleen op de
-     desktop. Omgekeerd toont het rechtsklikmenu van de relatiecel *Bron vernieuwen* alleen bij een koppeling met pad
-     (`src/components/task-grid/FullTaskGrid.tsx`), dus een koppeling zonder pad vernieuwt de planner alleen via
-     *Alle externe relaties vernieuwen*. — B
+     desktop. — B
 980. **VERVOLG: een bron op de site zonder leesrecht krijgt geen blijvende status *Geen toegang tot de bron*.**
      Stap 1.9 (§6.3 in `docs/relaties-tussen-projecten.md`). Lukt `open(id)` niet (`not-found`, geen recht,
      netwerk), dan houdt de koppeling haar anker en telt *Alle externe relaties vernieuwen* de bron als niet
@@ -384,15 +379,14 @@ en noem het in je rapport of PR-tekst.
      (C1), een bericht van de host bij een nieuwe versie (C2, nu vraagt de app `versions(id)` bij openen en bij
      terugkeer naar het venster), wie van mij afhangt (C3), een melding aan de andere planner (C4) en doorklikken
      (C5) wachten op de SuperCloud (deel 2 en 3 van §9). — S
-982. **VERVOLG: stap 1.9 is niet getest met de echte werkplek of de SuperCloud-vorm van de host.**
-     De browsertest (`tests/browser/external-source-update.spec.ts`, blok *bron op de site*) gebruikt de nep-site
-     in de `storage`-vorm. Niet getest: de SuperCloud-vorm (`fakeSiteShape=supercloud`, versies als getal via
-     `superCloudHost.ts`), een `open` met `readOnly: true` of zonder versie, en hoe de werkplekbrug `list` en
-     `versions` invult (VERMOED in §3.3). Controle: dezelfde route met `?fakeSite=1&fakeSiteShape=supercloud`, en
-     één keer in de werkplek met twee projecten in één map. — S
+982. **VERVOLG: siteverversing is nog niet getest op de echte werkplek of met een versie-loos leesantwoord.**
+     `tests/browser/external-source-update.spec.ts` doorloopt de route in de nep-hostvormen storage en SuperCloud,
+     inclusief een numerieke versie en een alleen-lezen bron in de SuperCloud-proef. Nog te meten: `list` en
+     `versions` via de echte werkplekbrug met twee projecten in één map, en de browserroute als `open` geen versie
+     geeft. — B (nep-host), S (werkplek en versie-loze route)
 983. **VERVOLG: een koppeling op de site mist *Bron vernieuwen* in het rechtsklikmenu.**
-     Net als een koppeling zonder pad (punt 971) toont `src/components/task-grid/FullTaskGrid.tsx` *Bron
-     vernieuwen* alleen bij een koppeling met pad. Een koppeling op de site vernieuwt de planner via de balk of via
+     Het rechtsklikmenu ondersteunt desktopbestanden en in de gewone browser koppelingen zonder pad, maar
+     geen sitebronnen. Een koppeling op de site vernieuwt de planner via de balk of via
      *Alle externe relaties vernieuwen*. Voorstel: één actie per bronplek (`ExternalSourceLocator`) in de store, en
      het menu-item voor elke plek die de app kan lezen. — B
 984. **VERVOLG: een koppeling op de site is in de desktop-app en via MCP niet te vernieuwen.**
@@ -438,16 +432,6 @@ en noem het in je rapport of PR-tekst.
      cloud krijgt de andere planner ook geen bericht (keuze 3: alleen met de SuperCloud, deel 3). Voorstel: de
      gevonden bestanden opnieuw lezen vlak vóór de waarschuwing (wijzigingstijd vergelijken), of de map bewaken
      zoals stap 1.6. — S
-991. **VERVOLG: de gedeeltelijke herkeuze van bronbestanden heeft geen test van de gebruikersroute.** De planning-check
-     test alleen `remainingUnreadSources`; het browserscenario kiest de enige bron zonder pad opnieuw. Niet getoetst:
-     twee bronnen zonder pad, alleen A kiezen ⇒ B blijft geteld en *Bronbestanden kiezen…* blijft; daarna B kiezen
-     ⇒ de knop verdwijnt (review #858, ronde 2). Voorstel: het bestaande browserblok in
-     `tests/browser/external-source-update.spec.ts` zo uitbreiden. — B
-993. **VERVOLG: na een mislukte keuze van bestand B in de browser blijft bestand A gekozen.** In
-     `ExternalLinkDialog.tsx` (`chooseFile`, bij `chosen.kind === 'failed'`) zet OPS alleen de foutmelding; `picked`
-     blijft A. Na het kiezen kan de planner met Enter A bewaren, bij toevoegen en bij bewerken (review #859, ronde 2;
-     ook al zo in #858). A.ifc blijft zichtbaar als keuze, dus de planner ziet wat hij bewaart. Voorstel: bij een
-     leesfout van B de oude keuze wissen; bij annuleren de oude keuze houden. — B
 994. **VERVOLG: dode site-tak in `sourceVersionAt`.** `sourceVersionAt` (`fileSlice.ts`, rond regel 714) heeft een
      tak voor een bron op de site, maar de enige aanroeper handelt die bron al apart af (review #859, ronde 2).
      Voorstel: de tak schrappen; de helper voor pad en project blijft. — B
@@ -2002,6 +1986,13 @@ en noem het in je rapport of PR-tekst.
       `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
       wel. Gezien in de code. — S
 
+2924. **Een extra kalender staat na openen van IFC in dictionary-modus van V8.** Na het openen van
+      `public/examples/showcase-appartementencomplex.ifc` geeft `%HasFastProperties` onwaar voor `calendars[0]` in de store,
+      met de flag `ifcForeignContent` uit en aan gelijk; `calendar` en de taken hebben snelle eigenschappen. Vermoedelijke
+      oorzaak: `buildCalendarFromEntity` in `src/services/ifc/ifcReader.ts` doet `delete calendar.generation` op een object
+      waar `generation` niet de laatste eigenschap is. Gezien bij de profielen voor #1666 (Node, `--allow-natives-syntax`);
+      wat het de kalenderberekening kost, is niet gemeten. — S
+
 ## Bibliotheek, bezetting, extensies, AI
 
 28. **Bezettingsoverzicht na een edit in het reeds geopende actieve project** mengt oude startdatums met
@@ -2909,15 +2900,6 @@ en noem het in je rapport of PR-tekst.
      hetzelfde scenario ook een verzameltaak met alleen SNET of ALAP, met waarschuwing én teruggelezen verlies.
      Gevonden in review ronde 3 van #727 (GPT-6.1-Sol), met een mutatie nagespeeld. — B
 
-483. **Na een export kunnen de exportmeldingen de verliesmelding verdringen.** `exportAs` in
-     `src/state/slices/fileSlice.ts` zet de verliesmelding (algemeen of XER) eerst en daarna de meldingen voor
-     onderbrekingen, ingekorte P6-namen en vervangen XML-tekens; de UI toont er hoogstens drie
-     (`uiSlice.ts`). Een P6-export met een notitie, een onderbreking zonder urenverdeling en een te lange naam
-     die op een emoji wordt ingekort, geeft vier meldingen: de verliesmelding met *Lees meer* verdwijnt. De
-     informatie blijft in `warnings`. Voorstel: bundel de exportmeldingen als detailregels in één melding.
-     Gevonden in review ronde 4 van #727 (GPT-6.1-Sol), nagespeeld. Sinds #728 kan ook de melding over een
-     kritiek-drempel in uren erbij komen (eigen project met urendrempel, notitie, onderbreking en vervangen
-     teken: de algemene verliesmelding valt weg; review r6 van #728, nagespeeld). — B
 463. **Het P6 Project-ID van een XER-export kan botsen.** Zonder eigen projectcode maakt de XER-schrijver het
      Project-ID uit de projectnaam (`src/services/xer/xerWriter.ts`, `projectCode`), afgekapt op 40 tekens
      (`P6_ID_MAX_LENGTH`). Twee projecten met dezelfde naam, of met namen die pas na teken 40 verschillen,
@@ -3141,12 +3123,6 @@ en noem het in je rapport of PR-tekst.
      liet (de testhulp van `check-ifc-target-model-scan.ts` stopte na 10^8 stukken); niet gezien met een echt bestand.
      Richting: een werkgrens in beide; in de doelcontrole met de uitkomst 'model' (niet schrijven). Gevonden in #864
      (fixronde 4). — S
-
-1020. **De writer schrijft stil `#0` bij een sleutel die hij niet kent.** `ref()` (`src/services/ifc/ifcWriter.ts:323`)
-     geeft `#${idMap.get(key) || 0}`. Ontbreekt de sleutel, dan staat er een verwijzing naar `#0` in de uitvoer, zonder
-     fout of melding. Gezien bij het lezen van de code (eigen zoektocht van fase 1b); geen geval bekend waarin het nu
-     gebeurt. De merge-writer weigert zo'n verwijzing (`src/services/ifc/foreign/mergeWriter.ts`, stap 9); de gewone
-     writer niet. Richting: een fout in `ref()` als de sleutel ontbreekt. Uit #867 (fase 1b). — S
 
 1021. **VERVOLG: de merge-writer scant de bron bij elke merge opnieuw.** `writeIfcMerge`
      (`src/services/ifc/foreign/mergeWriter.ts:245`) doet `scanStep` en `classify` op `ifcSource.bytes`, want `ifcSource`
@@ -6970,14 +6946,6 @@ en noem het in je rapport of PR-tekst.
      `constraint` in de rij van het overzicht of van het kritieke pad. Besluit orkestrator: dit nummer, in #836; het
      is een gedragswijziging in een tool, geen tekst. — B
 
-1004. **VERVOLG: bij `te_groot` op de voortgangsskill wijst de uitweg niet naar die skill.** Is `part: "progress-update"`
-     te groot voor de SuperCloud-limiet, dan adviseert de melding in `src/services/mcp/siteAppTools.ts:125` hetzelfde
-     part opnieuw, en de enige download-URL is die van de opbouwgids. `part: "guide"` past wel, maar bevat geen
-     voortgangsregels. De test (`tests/mcp/cases-site-app-tools.ts:295`) controleert bij een te grote voortgangsskill
-     alleen de opbouwroute. Nagespeeld met een voortgangsskill van 40.000 tekens. Met de huidige bestanden (±2.800
-     tekens) gebeurt dit niet. Voorstel: noem ook de publieke URL van `skills/progress-update/SKILL.md` en test de
-     uitweg vanuit dat part. Uit de eindreview van #836 (GPT-6.1-Sol, xhigh, BEVESTIGD, VERVOLG). — B
-
 953. **VERVOLG: een externe opvolger kan de naam achter een balk bedekken.** `drawTaskBars` tekent de externe
      ghost-balken (`drawExternalGhosts`) ná de balk en zijn naam (`src/engine/renderer/GanttRenderer.ts`, de lus in
      `drawTaskBars`). Begint een externe opvolger vlak achter de balk, dan ligt de half doorzichtige ghost over het begin
@@ -7209,12 +7177,12 @@ en noem het in je rapport of PR-tekst.
      heeft. — B
 
 
-1721. **VERVOLG (#949, controle 7g in `verify:docs`): ze verwart verboden woorden met verboden releasegedrag.**
-     `scripts/verify-docs.ts` keurt elke `14:00` of `deadline` buiten de reparatieskill af, en stelt de hele
-     reparatieskill ervan vrij. Gedraaid in het geheugen: `De release heeft geen deadline.` wordt afgekeurd; een
-     toelichting in de releaseskill dat de reparatie om 14:00 stopt wordt afgekeurd; `Om 14:00 stopt ook de release`
-     in de reparatieskill wordt geaccepteerd. Richting: de controle en de uitzondering beperken tot de bedoelde
-     afspraken, niet tot een heel bestand. Gevonden door de review van #949 (Sol, ronde 2). — B
+1721. **VERVOLG (#949, controle 7g in `verify:docs`): een juiste beschrijving van de maandagrelease kan worden afgekeurd.**
+     `De release draait door zonder deadline.` is inhoudelijk juist, maar `scripts/lib/release-docs-check.ts`
+     keurt die zin af. De letterlijke uitzondering accepteert bijvoorbeeld `De release heeft geen deadline.`
+     Reproduceer door de eerste zin in een gecontroleerd releasedocument te zetten en `npm run verify:docs`
+     te draaien. Richting: deze juiste bewoording accepteren zonder een vaste release-eindtijd toe te staan.
+     Gevonden door de review van #949 (Sol, ronde 2); reproductie bijgewerkt in #1065. — B
 
 1722. **VERVOLG (#949, `ci.yml`): de cron op vrijdag 22:00 is overbodig naast de avondrun.** `.github/workflows/ci.yml`
      heeft `cron: '0 22 * * 5'` (`timezone: Europe/Amsterdam`); sinds 2026-11-06 start de geplande Trias-taak elke

@@ -1,3 +1,4 @@
+import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
   type FileData, type FileFilter, type FileRef, type PickedSaveTarget, type RefuseBeforePlace, type SaveOutcome, type SaveTargetCheck,
@@ -105,6 +106,10 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         const source = state.ifcSource, records = source?.planningRepairRecords;
         notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
       }
+      else if (error instanceof IfcMissingReferenceError) notify({
+        severity: 'error', messageKey: 'notifications.saveFailed',
+        detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey },
+      });
       else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
       else if (error instanceof IfcSaveWorkerError) {
         console.error('De opslagworker faalde:', error);

@@ -9,6 +9,7 @@ import { writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import type { XerWriteLoss } from '@/services/xerWriteTypes';
 import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { exportProfileNotice } from '@/state/exportProfileAdvice';
+import { bundleExportNotices } from '@/state/exportNoticeBundle';
 import { exportP6XmlLossNotice } from '@/state/p6XmlExportNotice';
 import { countSplitTasksWithoutContour } from '@/services/contourIo';
 import {
@@ -45,7 +46,7 @@ import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/se
 import {
   liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rebaseCopiedTitle, rememberOpened, reopenedAsleep,
   rereadKeepingLive,
-  setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
+  scanCarried, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
 } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
@@ -331,23 +332,6 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
-export function withPlanOnlyExportSentence(
-  format: ExportFormat,
-  buildingModel: boolean,
-  notices: readonly (NotifyInput | null)[],
-): NotifyInput[] {
-  const shown = notices.filter((notice): notice is NotifyInput => notice !== null);
-  if (format === 'ifc' || !buildingModel) return shown;
-  const sentence = 'notifications.exportPlanOnly' as const;
-  const last = shown[shown.length - 1] as NotifyInput | undefined;
-  if (!last) return [{ severity: 'info', messageKey: sentence }];
-  return [...shown.slice(0, -1), {
-    ...last,
-    detailLines: [...(last.detailLines ?? []), { messageKey: sentence }],
-    ...(last.dedupeKey ? { dedupeKey: `${last.dedupeKey}:alleen-planning` } : {}),
-  }];
-}
-
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
   | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
@@ -409,7 +393,7 @@ export type FileExportImport = Pick<FileSlice,
 export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
-    foreignTargetCheck, pushRecent, downloadNotice, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
+    foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
   const settledForExport = async (): Promise<boolean> => {
@@ -717,10 +701,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   };
 
   const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement, sha256: string) => {
-    const before = get();
-    if (!before.documents.some(document => document.sourceScan === scan)) return;
+    if (!scanCarried(get(), scan)) return;
     const rereads = found.kind === 'reread' ? [...reactivated(scan, found.result).values()] : [];
-    if (!get().documents.some(document => document.sourceScan === scan)) return;
+    if (!scanCarried(get(), scan)) return;
     const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
       ? { kind: 'refused', error: found.error } : found;
     const fields = settledSourceFields(scan, settlement, sha256,
@@ -756,7 +739,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       done = (async () => {
         const found = await scan.pending.settle();
         applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
-        scan.pending.release();
+        scan.end();
       })();
       settling.set(scan, done);
     }
@@ -946,7 +929,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (sourceScan) {
         const documentId = get().activeDocumentId;
         rememberOpened(sourceScan, documentId, openedDocument(get(), documentId, openingSequence, sourceScan.target));
-        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
+        nextFrame(() => setTimeout(() => { if (scanCarried(get(), sourceScan)) void settledScan(sourceScan); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
@@ -1408,7 +1391,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
       if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
-      const notices: (NotifyInput | null)[] = [downloadNotice(outcome)];
+      const notices: (NotifyInput | null)[] = [];
+      let completeReport = false;
       try {
         const lossFormat = format === 'mspdi' ? 'MSPDI' : format.toUpperCase();
         const categories = warnings.flatMap(warning => warning.categories);
@@ -1453,8 +1437,19 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           notices.push(exportProfileNotice(format, state.project.schedulingProfile, name => (
             i18next.isInitialized ? i18next.t('profiles.modified', { ns: 'common', name }) : name)));
         }
+        completeReport = true;
       } finally {
-        for (const notice of withPlanOnlyExportSentence(format, buildingModel, notices)) get().notify(notice);
+        const reportKey = `export-report:${state.activeDocumentId}:${format}`;
+        const planOnly = format !== 'ifc' && buildingModel
+          ? { severity: 'info', messageKey: 'notifications.exportPlanOnly' } as const
+          : null;
+        const report = bundleExportNotices([...notices, planOnly], reportKey);
+        if (completeReport && !report) {
+          const previous = get().ui.notifications.find(n => n.dedupeKey === reportKey);
+          if (previous) get().dismissNotification(previous.id);
+        }
+        noticeIfDownloaded(outcome);
+        if (report) get().notify(report);
       }
       return { ok: true, warnings };
     },
