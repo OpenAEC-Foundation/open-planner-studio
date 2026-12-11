@@ -88,7 +88,7 @@ export const PROP = {
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
     'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings',
   ),
-  StructureMeta: propNames('structure', 'structureUpdate'),
+  StructureMeta: propNames('structure', 'structureUpdate', 'propertyNames'),
   TaskTypes: propNames('TaskTypes'),
   CustomFields: propNames(),
   ActivityCodes: propNames(),
@@ -679,6 +679,109 @@ export const OWN_PSET_PROPERTY_NAMES: Readonly<Record<string, readonly string[]>
 ));
 
 export const ACTIVITY_CODE_ID_SUFFIX = ' #id';
+
+export const IFC_NAME_LIMIT = 255;
+
+const suffixed = (label: string, n: number): string => {
+  const suffix = ` (${n})`;
+  const chars = [...label];
+  return (chars.length + suffix.length <= IFC_NAME_LIMIT ? label : chars.slice(0, IFC_NAME_LIMIT - suffix.length).join('')) + suffix;
+};
+
+export function distinctPropertyNames(labels: readonly string[], options: {
+  readonly reserved?: Iterable<string>;
+  readonly keepsLabel?: (index: number) => boolean;
+} = {}): string[] {
+  const lastAt = new Map<string, number>();
+  labels.forEach((label, i) => lastAt.set(label, i));
+  const taken = new Set<string>([...labels, ...(options.reserved ?? [])]);
+  const next = new Map<string, number>();
+  return labels.map((label, i) => {
+    if (lastAt.get(label) === i && (options.keepsLabel?.(i) ?? true)) return label;
+    let n = next.get(label) ?? 2;
+    let written = suffixed(label, n);
+    while (taken.has(written)) written = suffixed(label, ++n);
+    next.set(label, n + 1);
+    taken.add(written);
+    return written;
+  });
+}
+
+export interface KeptSetMember {
+  readonly name: string;
+  readonly type: string;
+  readonly template: boolean;
+  readonly ownSet: boolean;
+  readonly replaceable: boolean;
+  readonly task?: string;
+}
+
+export interface KeptStructureMembers {
+  readonly members: ReadonlyMap<string, readonly KeptSetMember[]>;
+  readonly sourceFieldIds: ReadonlySet<string>;
+}
+
+export function customFieldWrittenNames(
+  defs: readonly { readonly id: string; readonly name: string }[],
+  tasks: readonly { readonly id: string; readonly customFields?: Readonly<Record<string, unknown>> }[],
+  structure?: KeptStructureMembers,
+): string[] | undefined {
+  const kept = structure?.members.get(PSET.CustomFields) ?? [];
+  if (kept.length === 0) {
+    const labels = defs.map(def => def.name);
+    return new Set(labels).size === labels.length ? undefined : distinctPropertyNames(labels);
+  }
+  const fieldsOf = new Map(tasks.map(task => [task.id, task.customFields]));
+  const replaces = (member: KeptSetMember, defId: string) => member.ownSet && member.replaceable && !structure!.sourceFieldIds.has(defId) && (member.template
+    ? member.type === 'IFCSIMPLEPROPERTYTEMPLATE'
+    : member.type === 'IFCPROPERTYSINGLEVALUE' && member.task !== undefined && Object.prototype.hasOwnProperty.call(fieldsOf.get(member.task) ?? {}, defId));
+  return distinctPropertyNames(defs.map(def => def.name), {
+    reserved: kept.map(member => member.name),
+    keepsLabel: i => kept.every(member => member.name !== defs[i].name || replaces(member, defs[i].id)),
+  });
+}
+
+export interface WrittenNamesRecord {
+  readonly customFieldDefs?: Readonly<Record<string, string>>;
+  readonly activityCodeTypes?: Readonly<Record<string, string>>;
+}
+
+type WrittenSet = { readonly defs: readonly { readonly id: string; readonly name: string }[]; readonly names: readonly string[] };
+
+export function writtenNamesRecord(sets: { readonly [K in keyof WrittenNamesRecord]?: WrittenSet }): WrittenNamesRecord | undefined {
+  const record: Record<string, Record<string, string>> = {};
+  for (const [key, set] of Object.entries(sets)) {
+    if (!set) continue;
+    const differing = set.defs.flatMap((def, i) => (set.names[i] === def.name ? [] : [[def.id, set.names[i]] as const]));
+    if (differing.length > 0) record[key] = Object.fromEntries(differing);
+  }
+  return Object.keys(record).length > 0 ? record : undefined;
+}
+
+export function parseWrittenNamesRecord(value: unknown): WrittenNamesRecord | undefined {
+  if (typeof value !== 'string') return undefined;
+  let parsed: unknown;
+  try { parsed = JSON.parse(value); } catch { return undefined; }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const out: Record<string, Record<string, string>> = {};
+  for (const key of ['customFieldDefs', 'activityCodeTypes'] as const) {
+    const names = (parsed as Record<string, unknown>)[key];
+    if (names === null || typeof names !== 'object' || Array.isArray(names)) continue;
+    out[key] = Object.fromEntries(Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0));
+  }
+  return out;
+}
+
+export function recordedWrittenNames(
+  defs: readonly { readonly id?: unknown; readonly name?: unknown }[],
+  recorded: Readonly<Record<string, string>> | undefined,
+): (string | undefined)[] {
+  return defs.map(def => {
+    if (typeof def.name !== 'string') return undefined;
+    const written = recorded && typeof def.id === 'string' && Object.prototype.hasOwnProperty.call(recorded, def.id) ? recorded[def.id] : undefined;
+    return written ?? def.name;
+  });
+}
 
 export const OWN_TEMPLATE_NAMES: readonly string[] = [PSET.CustomFields, PSET.ActivityCodes];
 

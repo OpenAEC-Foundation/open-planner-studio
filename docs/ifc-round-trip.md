@@ -173,6 +173,36 @@ ontbreekt, de JSON is corrupt of beide lijsten zijn leeg), dan leest de lezer de
 `P_ENUMERATEDVALUE`-sjablonen, elk met een nieuwe id. Het veldtype volgt de meeteenheid van het sjabloon, anders
 wordt het `text`.
 
+Een eigen veld schrijft zijn waarde in `OPS_CustomFields` onder zijn geschreven naam. IFC eist een eigen naam per
+property in een pset en per sjabloon in een sjabloonset, van hoogstens 255 tekens. De regel staat op één plek
+(`distinctPropertyNames` in `ifcPsets.ts`): een definitie houdt haar naam als zij de laatste
+met die naam is en geen bewaard vreemd lid in die set dezelfde naam houdt; elke andere krijgt de eerste vrije naam
+`<naam> (2)`, `<naam> (3)`, … die geen definitie en geen bewaard lid van die set (van welk type ook) draagt, met het
+label ingekort tot de naam binnen 255 tekens past. Een bewaard lid is een vreemd lid dat de merge laat staan: een lid
+bij een taak die deze opslag verwijdert, telt niet mee. Een vreemd lid met de naam van een nieuw veld (een definitie-id
+die de bron niet had) vervalt alleen als het eigen lid het op elke plek vervangt (het sjabloon, en de waarde bij elke
+taak die het veld schrijft); anders krijgt het veld een eigen naam en blijft het lid (`customFieldWrittenNames`). Een
+veld dat de bron al had, vervangt nooit een vreemd lid. Wijkt een geschreven naam af van het label, dan
+schrijft de writer dat als bewijs in `OPS_StructureMeta` (`propertyNames`: per definitie-id de geschreven naam); velden
+met verschillende namen schrijven dezelfde bytes als voorheen. De lezer en de classificatie van de merge
+(`structureNames`) gebruiken een afwijkende naam alleen met dat bewijs; zonder bewijs is de naam het label. Het bewijs is
+geen structuurrecord: lezer en classificatie lezen het eerst en slaan het over tussen `structure` en `structureUpdate`. Kiest
+de lezer tussen de normlezing en de letterlijke lezing van een veldlid (`fittedStructure`), dan vergelijkt hij de
+sjabloonnamen met de geschreven namen volgens het bewijs, zodat een 0.1-record met twee velden met dezelfde naam na een
+opslag letterlijk blijft lezen. Een bestand
+van de writer van main met twee definities met dezelfde naam (zonder bewijs) leest daarom zoals op main: elke waarde
+onder die naam komt op de laatste definitie met die naam, en van twee waarden in één pset blijft de laatste. Een
+opslag met de flag schrijft zo'n bestand met de nieuwe namen; de verliesbewaking paart de sjablonen op hun volgorde
+en de waarden op hun definitie, en laat alleen de waarde vallen die de lezer van main nooit las. Draagt zo'n overschaduwde
+waarde meer dan naam en waarde (een Description, een Unit of een tweede verwijzer), dan telt de classificatie haar als
+vreemd lid (`shadowedFieldProperty`, `carriesMoreThanValue` in `classify.ts`): de merge laat haar op haar plek in de pset
+staan (stap 6 van `mergeWriter.ts` zet elk vreemd lid van een eigen pset of sjabloon op zijn plaats in de bronvolgorde,
+`inSourceOrder`, direct na het eigen lid dat er in de bron voor stond), haar naam blijft bezet, en heropenen leest zoals main. De verliesbewaking paart
+elke waarde en elk sjabloon van een eigen veld op de definitie, niet op de naam, zodra een geschreven naam verandert of
+een andere definitie (ook na het verwijderen van de oude) die naam overneemt, zodat bijvoorbeeld een Description bij
+haar veld blijft. De uitvoercontrole weigert een `OPS_CustomFields`-set met een dubbele naam die de bron niet had;
+activiteitcodes vallen daar nog buiten, omdat hun writer nog geen eigen namen geeft. Proef: `check-ifc-structuur-namen.ts`.
+
 Verliesloos en simpel, maar het is **ondoorzichtig voor andere programma's**. Gebruik deze route
 alleen als 1 en 2 niet kunnen, en niet omdat het sneller opschiet.
 

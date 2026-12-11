@@ -3,7 +3,7 @@ import { isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment,
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd, parseWrittenNamesRecord, recordedWrittenNames, type WrittenNamesRecord } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -2185,18 +2185,23 @@ function extractStructure(
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
+  let writtenNames: WrittenNamesRecord | undefined;
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const fromTemplates = () => templates ??= structureTemplates(entities, entityMap);
   const evidence = (): StructureEvidence => ({
     activityCodeTypes: fromTemplates().codeTypes.map(t => ({ name: t.name, codes: t.codes })),
     customFieldDefs: fromTemplates().fields.map(f => f.name),
+    writtenFieldNames: writtenNames?.customFieldDefs,
   });
 
   const isUpdate = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structureUpdate;
   for (const e of registerPsetsRead(entities, entityMap, PSET.StructureMeta)) {
     const props = parseRefs(e.args[4] || '').map(ref => entityMap.get(ref))
       .filter((prop): prop is StepEntity => prop?.type === 'IFCPROPERTYSINGLEVALUE');
-    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
+    const isRecord = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.propertyNames;
+    for (const prop of props.filter(isRecord)) writtenNames = parseWrittenNamesRecord(parseTypedValue(prop.args[2] || ''));
+    const structures = props.filter(prop => !isRecord(prop));
+    for (const prop of [...structures.filter(prop => !isUpdate(prop)), ...structures.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
       const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
@@ -2231,7 +2236,8 @@ function extractStructure(
   }
 
   const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
-  const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
+  const fieldNames = recordedWrittenNames(customFieldDefs, writtenNames?.customFieldDefs);
+  const defByName = new Map(customFieldDefs.map((d, i) => [fieldNames[i], d]));
 
   const readSet = (pset: StepEntity, psetName: string, objectRefs: readonly string[]): void => {
     const props = parseRefs(pset.args[4] || '')

@@ -5004,15 +5004,6 @@ en noem het in je rapport of PR-tekst.
       #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
       Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
 
-2917. **Een nieuw eigen veld met de naam van een vreemd lid in een `OPS_CustomFields`-pset van een taak weigert de merge.**
-      Zet in de showcase `showcase-appartementencomplex.ifc` een vreemde `IFCPROPERTYSINGLEVALUE('VendorVeld',…)` in de
-      pset `OPS_CustomFields` van een taak (#1588), open met de flag `ifcForeignContent` aan, maak een eigen veld
-      `VendorVeld` en sla op: `prepareIfcWrite` weigert met `uitvoer-controle: wijzigingslijst: #9002 vervalt, maar geen
-      verwijderd stuk laat het vervallen`. Bij een vreemd lid in het template (`IFCPROPERTYSETTEMPLATE`) laat dezelfde
-      bewerking het lid wel vervallen (`check-ifc-foreign-preserve.ts`, "de planner maakt een veld met de naam van een
-      vreemd lid"). Op main (`c19a6f8bd`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen (fixronde 1 van
-      #1641). — B
-
 2920. **Een vreemd `IfcProject` vóór het eigen project met een `OPS_ProjectSettings` eraan: de planner leest die pset en
       Opslaan weigert met `meer-projecten`.**
       Zet in `public/examples/03-kantoorgebouw-zuidas.ifc` (zonder `CreatedAt`/`ModifiedAt` in de eigen pset) vóór `#13` een
@@ -8019,6 +8010,21 @@ en noem het in je rapport of PR-tekst.
       taak–resource en kent de binding per id uit de planning bij openen niet, die `departures.ts` wel gebruikt. Gezien met
       de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
       vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B
+
+2928. **Een eigen veld verwijderen waarvan een waarde een Description van een ander programma draagt, weigert de merge.**
+      Maak in `tests/fixtures/ifc-foreign/eigen-plus-model.ifc` met de flag `ifcForeignContent` aan een veld `Uniek` met een
+      waarde bij een taak, sla bewaakt op, zet in de uitvoer een Description op die waarde
+      (`IFCPROPERTYSINGLEVALUE('Uniek','Uit de bron',…)`), open opnieuw, verwijder het veld en sla op: `prepareIfcWrite`
+      weigert met `niet-gedragen: … (Uniek): ontbreekt in de uitvoer na de bewerking`. De verliesbewaking (`planRestores` en
+      `explainO1` in `lossCheck.ts`) ziet het verwijderen van de definitie niet als verklaring voor het wegvallen van de
+      waarde met haar Description. Hetzelfde gebeurt als een nieuw veld de geschreven naam van het verwijderde veld krijgt
+      (bevinding 3 van ronde 2 van #1653). Op main (`cffab9bad`) en op #1653 gelijk, gemeten met dezelfde proef op beide
+      bomen. Richting: een waarde van een verwijderde definitie vervalt met al haar slots, zoals een verwijderde taak. — B
+
+2922. **Een eigen veld met een unieke naam van meer dan 255 tekens gaat ongekort als `IfcLabel` het bestand in.**
+      `distinctPropertyNames` in `ifcPsets.ts` kort alleen een gemaakte naam (`Naam (2)`) tot 255 tekens; een unieke
+      naam blijft zoals hij is. IFC staat voor een `IfcLabel` hoogstens 255 tekens toe, dus zo'n naam is buiten de norm.
+      Dat geldt ook voor de soortnaam van een activiteitcode. Gezien bij fixronde 1 van #1653. — S
 
 2912. **`mijlpalenreeks.spec.ts:20` hapert op Shift-klik na F2 en Esc.** Stap 115 verwacht na Esc en een Shift-klik op
       `Fundering` de selectie `Fundering` + `Keuring wapening`, maar krijgt soms alleen `Fundering`: het Shift-beginpunt
