@@ -5,7 +5,8 @@ import { sameValue } from '@/utils/sameValue';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import type { LevelingResult } from '@/engine/scheduler/levelingTypes';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { addElapsedMinutes, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
+import { addElapsedMinutes, finishOfTaskDuration, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
+import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { clipUserGapsToWork, splitUnitMinutes } from '@/engine/scheduler/splitEdit';
@@ -87,6 +88,19 @@ export function hourInputFinishFollowsEdits(task: Task): boolean {
 export interface HourInputFinishBasis {
   readonly key: string;
   readonly scheduleFinish: string;
+  readonly manual: boolean;
+}
+
+function manualFinishFollowsEdits(task: Task): boolean {
+  return task.manuallyScheduled === true && !task.isSummary && task.childIds.length === 0 && !task.isHammock;
+}
+
+function manualInputFinish(task: Task, calendar: WorkCalendar, workdayDurationMeasure: boolean): string | undefined {
+  const start = parseInstant(task.time.scheduleStart);
+  if (Number.isNaN(start.getTime())) return undefined;
+  const engine = new CalendarEngine(calendarForEngine(calendar));
+  const workdays = taskCountsInWorkdays(task, { workdayDurationMeasure });
+  return formatInstant(finishOfTaskDuration(task, engine, start, workdays), 'hour');
 }
 
 export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
@@ -97,14 +111,30 @@ export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
       task.calendarId, task.isMilestone,
     ]),
     scheduleFinish: t.scheduleFinish,
+    manual: task.manuallyScheduled === true,
   };
 }
 
-export function reconcileHourInputFinish(task: Task, before: HourInputFinishBasis, calendar: WorkCalendar): boolean {
+export function reconcileHourInputFinish(
+  task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): boolean {
   if (task.time.scheduleFinish !== before.scheduleFinish) return false;
-  if (hourInputFinishBasis(task).key === before.key) return false;
-  if (!hourInputFinishFollowsEdits(task)) return false;
-  const finish = hourTaskInputFinish(task.time, calendar, task.splitGaps);
+  const after = hourInputFinishBasis(task);
+  if (after.key === before.key || after.manual !== before.manual) return false;
+  const finish = manualFinishFollowsEdits(task) ? manualInputFinish(task, calendar, workdayDurationMeasure)
+    : hourInputFinishFollowsEdits(task) ? hourTaskInputFinish(task.time, calendar, task.splitGaps) : undefined;
+  if (!finish || finish === task.time.scheduleFinish) return false;
+  task.time.scheduleFinish = finish;
+  return true;
+}
+
+export function settleManualRow(
+  task: Task, basis: HourInputFinishBasis, explicitFinish: string | undefined,
+  calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): boolean {
+  if (!manualFinishFollowsEdits(task)) return false;
+  const finish = explicitFinish
+    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, calendar, workdayDurationMeasure));
   if (!finish || finish === task.time.scheduleFinish) return false;
   task.time.scheduleFinish = finish;
   return true;

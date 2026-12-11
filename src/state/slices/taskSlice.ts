@@ -830,7 +830,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         lostTimephasedGuidance = invalidateForTimeBaseChange(task) || lostTimephasedGuidance;
       }
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
       return { stale: !keepsRecordedMode };
     }, { coalesceKey: opts?.coalesceKey });
@@ -941,7 +942,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const settled = settleCalendarChange(task, own, before, s);
       lostTimephasedGuidance = settled.timephasedLost || clearTimephasedWindow(task);
       clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
     }, { stale: true });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);

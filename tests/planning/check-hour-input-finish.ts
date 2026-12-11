@@ -197,8 +197,8 @@ const cell = (taskId: string, columnId: string, value: unknown): CellEditIntent 
     Sy().updateTask(id, { time: part({ durationMinutes: 900, scheduleDuration: 1.875 }) });
     return [before, sf(c, id)];
   };
-  const [m0, m1] = flagged('Handmatig', (t) => { t.manuallyScheduled = true; });
-  eq('29 handmatig gepland: het einde blijft staan', m1, m0);
+  const [, m1] = flagged('Handmatig', (t) => { t.manuallyScheduled = true; });
+  eq('29 handmatig gepland: het einde volgt de duur, zoals in MS Project', m1, '2026-09-08T16:00');
   const [h0, h1] = flagged('Hammock', (t) => { t.isHammock = true; });
   eq('30 hammock: het einde blijft staan', h1, h0);
   const [s0, s1] = flagged('Samenvatting', (t) => { t.isSummary = true; });

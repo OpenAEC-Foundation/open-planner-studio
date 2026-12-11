@@ -344,7 +344,8 @@ function createMcpDraft(
       if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
       markDocumentEdited(s);
     });
@@ -422,7 +423,8 @@ function createMcpDraft(
       if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
       markDocumentEdited(s);
     });

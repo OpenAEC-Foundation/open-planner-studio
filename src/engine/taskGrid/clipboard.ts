@@ -4,7 +4,7 @@ import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } 
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
 import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
 import { isGhostTaskId, newRowKey, newRowTaskId } from './ghostRow';
-import { WRITABILITY_CONTROLLER_COLUMN_IDS, writabilityControllerStates, type WritabilityControllerEdit } from './taskEditPlan';
+import { movesManualFinish, WRITABILITY_CONTROLLER_COLUMN_IDS, writabilityControllerStates, type WritabilityControllerEdit } from './taskEditPlan';
 import type { TaskGridRowIndex } from './rowIndex';
 import type { Task } from '@/types/task';
 import type { DateNotation } from '@/types/view';
@@ -315,10 +315,10 @@ export function planTaskGridPaste(
       if (value.ok) controllerEdits.push({ columnId: controller.id, value: value.value });
     }
     const controlledStates = writabilityControllerStates(task, controllerEdits);
-    let unchangedFinish: {
+    const unchangedFinishes: {
       value: unknown; plan: NonNullable<TaskColumnDescriptor['planWrite']>; source: string; columnId: TaskColumnId; at: number;
-    } | undefined;
-    let writesStart = false;
+    }[] = [];
+    let movesFinish = false;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
@@ -393,9 +393,10 @@ export function planTaskGridPaste(
           : parsedCurrent;
         if (validatedCurrent.ok
           && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
-          if (columnId === 'task.time.finish') unchangedFinish = {
+          if (columnId === 'task.time.finish'
+            || (columnId === 'task.time.scheduleFinish' && isManuallyScheduled(modeTask))) unchangedFinishes.push({
             value: validated.value, plan: planWrite, source, columnId, at: writes.length,
-          };
+          });
           continue;
         }
       }
@@ -404,7 +405,8 @@ export function planTaskGridPaste(
         const first = planned.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
-      writesStart ||= columnId === 'task.time.start' || columnId === 'task.time.scheduleStart';
+      movesFinish ||= columnId === 'task.time.start' || columnId === 'task.time.scheduleStart'
+        || (isManuallyScheduled(modeTask) && movesManualFinish(columnId));
       for (const write of planned.value) {
         writes.push(compareDurationAfterCalendar && write.kind === 'cell-edit' ? {
           ...write,
@@ -415,7 +417,7 @@ export function planTaskGridPaste(
         } : write);
       }
     }
-    if (unchangedFinish && writesStart) {
+    for (const unchangedFinish of movesFinish ? unchangedFinishes.reverse() : []) {
       const planned = unchangedFinish.plan(unchangedFinish.value, task, environment.context);
       if (!planned.ok) {
         const first = planned.errors[0] ?? error('invalid', unchangedFinish.source);

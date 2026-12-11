@@ -1,7 +1,7 @@
 import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { runGridMutation } from '@/state/gridTransaction';
-import { computedFinish, computedStart } from '@/utils/taskDates';
+import { computedFinish, computedStart, shownFinish } from '@/utils/taskDates';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -14,6 +14,7 @@ import { copyTaskGridSelection, planTaskGridPaste, type TaskGridClipboardEnviron
 import { formatGridDateTime } from '@/engine/taskGrid/editors';
 import type { Task } from '@/types/task';
 import type { CellEditIntent, TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
+import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { createCheckKit } from './checkKit';
 
 const { eq, finish } = createCheckKit();
@@ -421,6 +422,351 @@ const guidanceOf = (task: Task) => ({
   eq('ingelezen handmatige fase: andere bewerking laat de modus staan', [taskOf(imported).name, taskOf(imported).manuallyScheduled], ['Ingelezen fase (hernoemd)', true]);
   S().updateTask(imported, { manuallyScheduled: undefined });
   eq('ingelezen handmatige fase: automatisch zetten mag', taskOf(imported).manuallyScheduled, undefined);
+}
+
+{
+  reset();
+  const m = leaf('Kozijnen leveren', 5);
+  settle();
+  S().setTasksManuallyScheduled([m], true);
+  settle();
+  const span = () => [computedStart(taskOf(m)), computedFinish(taskOf(m)), taskOf(m).time.scheduleDuration];
+  const edit = (columnId: string, value: unknown): boolean => runGridMutation([{
+    kind: 'cell-edit', taskId: m, columnId: columnId as CellEditIntent['columnId'], route: 'task-schedule', value,
+  }]).ok;
+  eq('handmatig: uitgangspunt maandag tot en met vrijdag, vijf dagen', span(), ['2026-06-01T07:00', '2026-06-05T16:00', 5]);
+  edit('task.time.finish', '2026-06-03T16:00');
+  settle();
+  eq('handmatig: een getypt einde maakt de duur korter', span(), ['2026-06-01T07:00', '2026-06-03T16:00', 3]);
+  paste('09.06.26', m, ['task.time.finish']);
+  settle();
+  eq('handmatig: een geplakt einde maakt de duur langer', span(), ['2026-06-01T07:00', '2026-06-09T16:00', 7]);
+  edit('task.time.scheduleFinish', '2026-06-04T16:00');
+  settle();
+  eq('handmatig: het geplande einde telt net zo', span(), ['2026-06-01T07:00', '2026-06-04T16:00', 4]);
+  edit('task.time.scheduleDuration', 960);
+  settle();
+  eq('handmatig: een kortere duur haalt het einde naar voren', span(), ['2026-06-01T07:00', '2026-06-02T16:00', 2]);
+  edit('task.time.scheduleStart', '2026-06-08T07:00');
+  settle();
+  eq('handmatig: een later begin neemt het einde mee en houdt de duur', span(), ['2026-06-08T07:00', '2026-06-09T16:00', 2]);
+  S().updateTask(m, { time: { ...taskOf(m).time, scheduleDuration: 3 } });
+  settle();
+  eq('handmatig: de duur in het paneel verplaatst het einde ook', span(), ['2026-06-08T07:00', '2026-06-10T16:00', 3]);
+  S().setTasksManuallyScheduled([m], false);
+  settle();
+  eq('handmatig: weer automatisch blijft de taak waar ze stond', span(), ['2026-06-08T07:00', '2026-06-10T16:00', 3]);
+}
+
+{
+  const fmt = (iso: string) => formatGridDateTime(iso, 'dmy', '24h');
+  const manualTask = (days: number): string => {
+    reset();
+    const id = leaf('Gevel', days);
+    settle();
+    S().setTasksManuallyScheduled([id], true);
+    settle();
+    return id;
+  };
+  const span = (id: string) => [taskOf(id).time.scheduleStart, taskOf(id).time.scheduleFinish, taskOf(id).time.scheduleDuration];
+  const row = (id: string, cells: readonly (readonly [string, unknown])[]) => runGridMutation([{
+    kind: 'paste',
+    writes: cells.map(([columnId, value]) => ({
+      kind: 'cell-edit' as const, taskId: id, columnId: columnId as CellEditIntent['columnId'],
+      route: (['task.time.actualFinish', 'task.time.completion'].includes(columnId) ? 'task-progress' : 'task-schedule') as CellEditIntent['route'], value,
+    })),
+  }]);
+  const failed = (result: ReturnType<typeof row>) => result.ok ? 'ok' : result.errors[0]?.code;
+
+  const sixHours = [{ start: 360, end: 720 }];
+  const morning = (): string => {
+    S().addCalendar({
+      name: 'Ochtend', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 6, workEndHour: 12,
+      hoursPerDay: 6, holidays: [],
+      workTime: { byWeekday: { 1: sixHours, 2: sixHours, 3: sixHours, 4: sixHours, 5: sixHours, 6: [], 7: [] } },
+    });
+    return S().calendars.find(c => c.name === 'Ochtend')!.id;
+  };
+  const staffed = (): { id: string; calendar: string } => {
+    const id = manualTask(4);
+    const worker = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1 });
+    S().assignResource(id, worker, 1);
+    S().updateTask(id, { workRule: 'FIXED_RATE' });
+    settle();
+    return { id, calendar: morning() };
+  };
+  const viaPanel = staffed();
+  S().setTaskCalendar(viaPanel.id, viaPanel.calendar);
+  const panel = span(viaPanel.id);
+  const viaGrid = staffed();
+  row(viaGrid.id, [['task.calendarId', viaGrid.calendar]]);
+  eq('handmatig 1: een andere kalender in de tabel geeft hetzelfde einde en dezelfde duur als in het paneel',
+    span(viaGrid.id), panel);
+  eq('handmatig 1: de duur volgt de werkregel en het einde volgt de duur', panel[2] !== 4 && panel[1] !== '2026-06-04T16:00', true);
+
+  reset();
+  const auto = leaf('Kozijnen', 5);
+  settle();
+  row(auto, [['task.manuallyScheduled', true], ['task.time.scheduleDuration', 1440]]);
+  eq('handmatig 2: handmatig en een duur in één rij', span(auto), ['2026-06-01T07:00', '2026-06-03T16:00', 3]);
+  reset();
+  const auto2 = leaf('Kozijnen', 5);
+  settle();
+  row(auto2, [['task.manuallyScheduled', true], ['task.time.scheduleStart', '2026-06-08T07:00']]);
+  eq('handmatig 2: handmatig en een begin in één rij', span(auto2), ['2026-06-08T07:00', '2026-06-12T16:00', 5]);
+
+  let id = manualTask(5);
+  paste(`${fmt('2026-06-10T16:00')}\t${fmt('2026-06-08T07:00')}`, id, ['task.time.scheduleFinish', 'task.time.scheduleStart']);
+  eq('handmatig 3: gepland einde vóór gepland begin in de rij', span(id), ['2026-06-08T07:00', '2026-06-10T16:00', 3]);
+  id = manualTask(5);
+  paste(`${fmt('2026-06-08T07:00')}\t${fmt('2026-06-10T16:00')}`, id, ['task.time.scheduleStart', 'task.time.scheduleFinish']);
+  eq('handmatig 3: gepland begin vóór gepland einde in de rij', span(id), ['2026-06-08T07:00', '2026-06-10T16:00', 3]);
+  id = manualTask(5);
+  paste(`${fmt('2026-06-03T07:00')}\t${fmt('2026-06-05T16:00')}`, id, ['task.time.scheduleStart', 'task.time.scheduleFinish']);
+  eq('handmatig 3: een ongewijzigd gepland einde naast een nieuw begin blijft staan', span(id), ['2026-06-03T07:00', '2026-06-05T16:00', 3]);
+
+  id = manualTask(5);
+  row(id, [['task.time.finish', '2026-06-03T16:00'], ['task.time.scheduleDuration', 1920]]);
+  eq('handmatig 4: een einde wint van een duur erachter', span(id), ['2026-06-01T07:00', '2026-06-03T16:00', 3]);
+  id = manualTask(5);
+  row(id, [['task.time.scheduleDuration', 1920], ['task.time.finish', '2026-06-03T16:00']]);
+  eq('handmatig 4: een einde wint van een duur ervoor', span(id), ['2026-06-01T07:00', '2026-06-03T16:00', 3]);
+
+  id = manualTask(1);
+  row(id, [['task.time.durationType', 'ELAPSEDTIME']]);
+  row(id, [['task.time.finish', '2026-06-01T07:30']]);
+  settle();
+  row(id, [['task.time.scheduleStart', '2026-06-02T07:00']]);
+  settle();
+  eq('handmatig 5: kalendertijd van een half uur blijft een half uur na verplaatsen',
+    [taskOf(id).time.scheduleStart, taskOf(id).time.scheduleFinish], ['2026-06-02T07:00', '2026-06-02T07:30']);
+
+  id = manualTask(5);
+  useAppStore.setState(state => {
+    const done = state.tasks.find(t => t.id === id)!;
+    done.status = 'COMPLETED';
+    Object.assign(done.time, { actualStart: '2026-06-01T07:00', actualFinish: '2026-06-05T16:00', completion: 1 });
+  });
+  const corrected = row(id, [['task.time.scheduleFinish', '2026-06-04T16:00']]);
+  eq('handmatig 7: een afgeronde taak houdt haar gepland einde bewerkbaar',
+    [failed(corrected), taskOf(id).time.scheduleFinish, taskOf(id).time.actualFinish], ['ok', '2026-06-04T16:00', '2026-06-05T16:00']);
+
+  const hourSpan = (taskId: string) => [taskOf(taskId).time.scheduleStart, taskOf(taskId).time.scheduleFinish,
+    taskOf(taskId).time.durationUnit, taskOf(taskId).time.durationMinutes];
+  id = manualTask(5);
+  row(id, [['task.time.durationUnit', 'hours']]);
+  eq('handmatig eenheid: omzetten naar uren houdt begin en einde', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-05T16:00', 'hours', 2400]);
+  id = manualTask(5);
+  S().setTasksDurationUnit([id], 'hours');
+  eq('handmatig eenheid: omzetten via de selectie houdt begin en einde', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-05T16:00', 'hours', 2400]);
+  id = manualTask(5);
+  row(id, [['task.time.durationUnit', 'hours'], ['task.time.scheduleStart', '2026-06-08T07:00']]);
+  eq('handmatig eenheid: een nieuw begin na het omzetten schuift het einde mee', hourSpan(id),
+    ['2026-06-08T07:00', '2026-06-12T16:00', 'hours', 2400]);
+  id = manualTask(5);
+  row(id, [['task.time.scheduleDuration', 1440], ['task.time.durationUnit', 'hours']]);
+  eq('handmatig eenheid: een duur vóór het omzetten schuift het einde, het omzetten niet', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-03T16:00', 'hours', 1440]);
+  id = manualTask(5);
+  row(id, [['task.time.finish', '2026-06-03T16:00'], ['task.time.durationUnit', 'hours'], ['task.time.scheduleStart', '2026-06-02T07:00']]);
+  eq('handmatig eenheid: een einde vóór het omzetten meet vanaf het laatste begin', hourSpan(id),
+    ['2026-06-02T07:00', '2026-06-03T16:00', 'hours', 960]);
+  id = manualTask(5);
+  row(id, [['task.time.scheduleStart', '2026-06-03T07:00'], ['task.time.durationUnit', 'hours'], ['task.time.scheduleFinish', '2026-06-05T16:00']]);
+  eq('handmatig eenheid: een ongewijzigd einde naast een nieuw begin blijft staan', hourSpan(id),
+    ['2026-06-03T07:00', '2026-06-05T16:00', 'hours', 1440]);
+
+  id = manualTask(5);
+  const eight = [{ start: 420, end: 900 }];
+  S().addCalendar({
+    name: 'Korte vrijdag', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15,
+    hoursPerDay: 8, holidays: [],
+    workTime: { byWeekday: { 1: eight, 2: eight, 3: eight, 4: eight, 5: [{ start: 420, end: 720 }], 6: [], 7: [] } },
+  });
+  row(id, [['task.calendarId', S().calendars.find(c => c.name === 'Korte vrijdag')!.id], ['task.time.durationUnit', 'hours']]);
+  row(id, [['task.time.finish', '2026-06-05T12:00']]);
+  settle();
+  const daysBack = row(id, [['task.time.durationUnit', 'days']]);
+  eq('handmatig eenheid: terug naar dagen in de dagenmaat houdt het einde op een korte vrijdag',
+    [failed(daysBack), S().project.schedulingProfile ?? 'ops', taskOf(id).time.scheduleStart, taskOf(id).time.scheduleFinish,
+      taskOf(id).time.durationUnit, taskOf(id).time.scheduleDuration],
+    ['ok', 'ops', '2026-06-01T07:00', '2026-06-05T12:00', 'days', 5]);
+
+  const progressOf = (taskId: string) => {
+    const time = taskOf(taskId).time;
+    return [time.scheduleStart, time.scheduleFinish, time.scheduleDuration, Number(time.completion.toFixed(4)),
+      time.remainingTime === undefined ? undefined : Number(time.remainingTime.toFixed(4))];
+  };
+  const halfDone = (): string => {
+    const started = manualTask(5);
+    S().setProject({ statusDate: '2026-06-03' });
+    row(started, [['task.time.completion', 0.5]]);
+    settle();
+    return started;
+  };
+  for (const pasted of [1440, 480]) {
+    id = halfDone();
+    const result = row(id, [['task.time.finish', '2026-06-04T16:00'], ['task.time.scheduleDuration', pasted]]);
+    eq(`handmatig r2-1: een einde wint van ${pasted / 480}d en houdt het gedane werk`, [failed(result), ...progressOf(id)],
+      ['ok', '2026-06-01T07:00', '2026-06-04T16:00', 4, 0.625, 1.5]);
+  }
+
+  for (const completion of [0.5, 1]) {
+    id = manualTask(5);
+    S().setProject({ statusDate: '2026-06-05' });
+    const result = row(id, [['task.time.finish', '2026-06-03T16:00'], ['task.time.completion', completion]]);
+    eq(`handmatig r2-2: einde en ${completion * 100}% in één rij rekenen met de nieuwe duur`,
+      [failed(result), taskOf(id).time.scheduleFinish, taskOf(id).time.scheduleDuration, taskOf(id).time.remainingTime],
+      ['ok', '2026-06-03T16:00', 3, completion === 1 ? 0 : 1.5]);
+  }
+
+  for (const order of ['einde eerst', 'eenheid eerst'] as const) {
+    id = manualTask(5);
+    useAppStore.setState(state => {
+      const done = state.tasks.find(t => t.id === id)!;
+      done.status = 'COMPLETED';
+      Object.assign(done.time, { actualStart: '2026-06-01T07:00', actualFinish: '2026-06-05T16:00', completion: 1 });
+    });
+    const cells: [string, unknown][] = [['task.time.scheduleFinish', '2026-06-04T16:00'], ['task.time.durationUnit', 'hours']];
+    const result = row(id, order === 'einde eerst' ? cells : [...cells].reverse());
+    eq(`handmatig r2-3: een gepland einde op een voltooide taak overleeft het omzetten (${order})`,
+      [failed(result), taskOf(id).time.scheduleFinish, taskOf(id).time.durationUnit, taskOf(id).time.actualFinish],
+      ['ok', '2026-06-04T16:00', 'hours', '2026-06-05T16:00']);
+  }
+
+  const fridayTask = (): string => {
+    const friday = manualTask(1);
+    S().addCalendar({
+      name: 'Korte vrijdag', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15,
+      hoursPerDay: 8, holidays: [],
+      workTime: { byWeekday: { 1: eight, 2: eight, 3: eight, 4: eight, 5: [{ start: 420, end: 720 }], 6: [], 7: [] } },
+    });
+    row(friday, [['task.calendarId', S().calendars.find(c => c.name === 'Korte vrijdag')!.id]]);
+    settle();
+    return friday;
+  };
+  const together = fridayTask();
+  row(together, [['task.time.scheduleStart', '2026-06-05T07:00'], ['task.time.durationUnit', 'hours']]);
+  const inOneRow = hourSpan(together);
+  const apart = fridayTask();
+  row(apart, [['task.time.scheduleStart', '2026-06-05T07:00']]);
+  row(apart, [['task.time.durationUnit', 'hours']]);
+  eq('handmatig r2-4: begin en eenheid in één rij geven hetzelfde als na elkaar', inOneRow, hourSpan(apart));
+  eq('handmatig r2-4: de korte vrijdag duurt vijf uur', inOneRow, ['2026-06-05T07:00', '2026-06-05T12:00', 'hours', 300]);
+
+  id = manualTask(5);
+  row(id, [['task.time.scheduleDuration', 1440]]);
+  const shown = shownFinish(taskOf(id));
+  const confirmed = row(id, [['task.time.finish', shown]]);
+  eq('handmatig r2-5: het getoonde einde bevestigen verandert niets', [failed(confirmed), ...span(id)],
+    ['ok', '2026-06-01T07:00', '2026-06-03T16:00', 3]);
+
+  for (const column of ['task.time.scheduleFinish', 'task.time.finish'] as const) {
+    id = manualTask(5);
+    const done = paste(`${fmt('2026-06-05T16:00')}\t3`, id, [column, 'task.time.scheduleDuration']);
+    eq(`handmatig r2-6: een ongewijzigd ${column === 'task.time.finish' ? 'einde' : 'gepland einde'} wint van een geplakte duur`,
+      [done.committed, ...span(id)], [true, '2026-06-01T07:00', '2026-06-05T16:00', 5]);
+  }
+
+  const floored = (): { id: string; calendar: string } => {
+    const made = staffed();
+    useAppStore.setState(state => { state.tasks.find(t => t.id === made.id)!.timephasedFinishFloor = '2026-06-08T12:00'; });
+    return made;
+  };
+  const viaPanelFloor = floored();
+  S().setTaskCalendar(viaPanelFloor.id, viaPanelFloor.calendar);
+  const panelFloor = span(viaPanelFloor.id);
+  const viaGridFloor = floored();
+  row(viaGridFloor.id, [['task.calendarId', viaGridFloor.calendar]]);
+  eq('handmatig r2-7: met ingelezen sturing geeft een kalender in de tabel hetzelfde als in het paneel',
+    span(viaGridFloor.id), panelFloor);
+
+  id = halfDone();
+  row(id, [['task.time.scheduleDuration', 1440], ['task.time.finish', '2026-06-05T16:00'], ['task.time.completion', 0.4]]);
+  eq('handmatig combinatie: duur, einde en voortgang in één rij', progressOf(id),
+    ['2026-06-01T07:00', '2026-06-05T16:00', 5, 0.4, 3]);
+  id = manualTask(5);
+  row(id, [['task.time.finish', '2026-06-04T16:00'], ['task.time.durationUnit', 'hours'], ['task.time.scheduleFinish', '2026-06-03T16:00']]);
+  eq('handmatig combinatie: twee einden met een eenheid ertussen, het laatste wint', hourSpan(id),
+    ['2026-06-01T07:00', '2026-06-03T16:00', 'hours', 1440]);
+  id = manualTask(5);
+  row(id, [['task.time.finish', '2026-06-04T16:00'], ['task.time.scheduleFinish', '2026-06-05T16:00']]);
+  eq('handmatig combinatie: een gewijzigd einde wint van een ongewijzigd gepland einde', span(id),
+    ['2026-06-01T07:00', '2026-06-04T16:00', 4]);
+  settle();
+  eq('handmatig combinatie: berekenen laat het handmatige einde staan', span(id), ['2026-06-01T07:00', '2026-06-04T16:00', 4]);
+
+  for (const column of ['task.time.finish', 'task.time.scheduleFinish'] as const) {
+    id = manualTask(5);
+    const result = row(id, [['task.calendarId', morning()], [column, '2026-06-05T16:00']]);
+    eq(`handmatig r3-1: een ongewijzigd einde naast een andere kalender blijft staan (${column})`,
+      [failed(result), taskOf(id).time.scheduleStart, taskOf(id).time.scheduleFinish], ['ok', '2026-06-01T07:00', '2026-06-05T16:00']);
+  }
+
+  id = manualTask(5);
+  S().setProject({ statusDate: '2026-06-05' });
+  row(id, [['task.time.completion', 1]]);
+  settle();
+  const reopened = row(id, [['task.time.scheduleFinish', '2026-06-03T16:00'], ['task.time.completion', 0.5]]);
+  eq('handmatig r3-2: een voltooide taak heropenen met een nieuw gepland einde meet de duur',
+    [failed(reopened), ...progressOf(id), taskOf(id).time.actualFinish],
+    ['ok', '2026-06-01T07:00', '2026-06-03T16:00', 3, 0.5, 1.5, undefined]);
+
+  id = halfDone();
+  const lowered = row(id, [['task.time.scheduleFinish', '2026-06-02T16:00'], ['task.time.completion', 0.25]]);
+  eq('handmatig r3-3: een einde met een lager percentage in dezelfde rij wordt niet geweigerd',
+    [failed(lowered), ...progressOf(id)], ['ok', '2026-06-01T07:00', '2026-06-02T16:00', 2, 0.25, 1.5]);
+
+  for (const column of ['task.time.finish', 'task.time.scheduleFinish'] as const) {
+    reset();
+    id = leaf('Gesplitst', 2);
+    S().setTaskSplits(id, [{ kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 }]);
+    S().setTasksManuallyScheduled([id], true);
+    settle();
+    const finishBefore = taskOf(id).time.scheduleFinish;
+    const converted = row(id, [[column, finishBefore], ['task.time.durationUnit', 'hours']]);
+    eq(`handmatig r3-4: een ongewijzigd einde naast alleen een eenheid zet gewoon om (${column})`,
+      [failed(converted), taskOf(id).time.durationUnit, taskOf(id).time.durationMinutes, taskOf(id).time.scheduleFinish,
+        taskOf(id).splitGaps?.length], ['ok', 'hours', 960, finishBefore, 1]);
+  }
+
+  id = manualTask(5);
+  const automatic = row(id, [['task.manuallyScheduled', undefined], ['task.time.finish', '2026-06-04T16:00'],
+    ['task.time.scheduleDuration', 960]]);
+  eq('handmatig r3-5: een lege handmatig-cel maakt de rij automatisch en de geplakte duur blijft',
+    [failed(automatic), taskOf(id).manuallyScheduled, taskOf(id).time.scheduleDuration], ['ok', undefined, 2]);
+
+  reset();
+  const many = Array.from({ length: 80 }, (_, n) => leaf(`Taak ${n + 1}`, 2));
+  S().setTasksManuallyScheduled(many, true);
+  settle();
+  const solve = CPMSolver.prototype.solve;
+  let solves = 0;
+  CPMSolver.prototype.solve = function countedSolve(this: CPMSolver) {
+    solves++;
+    return solve.call(this);
+  };
+  const renamed = runGridMutation([{
+    kind: 'paste',
+    writes: many.flatMap(taskId => [
+      { kind: 'cell-edit' as const, taskId, columnId: 'task.name' as CellEditIntent['columnId'], route: 'task-field' as const, value: `Nieuw ${taskId}` },
+      { kind: 'cell-edit' as const, taskId, columnId: 'task.time.durationUnit' as CellEditIntent['columnId'], route: 'task-schedule' as const, value: 'hours' },
+    ]),
+  }]);
+  CPMSolver.prototype.solve = solve;
+  eq('handmatig r3-6: namen en uren plakken rekent de planning niet per rij door',
+    [renamed.ok, taskOf(many[79]).time.durationMinutes, solves], [true, 960, 0]);
+
+  for (const unit of ['days', 'hours'] as const) {
+    id = manualTask(1);
+    if (unit === 'hours') row(id, [['task.time.durationUnit', 'hours']]);
+    row(id, [['task.time.scheduleStart', '2026-06-06T07:00']]);
+    const weekend = row(id, [['task.time.finish', '2026-06-07T16:00']]);
+    eq(`handmatig 8: een weekend zonder werktijd in de ${unit === 'days' ? 'dagen' : 'uren'}maat`,
+      [failed(weekend), taskOf(id).time.scheduleFinish, taskOf(id).time.scheduleDuration], ['ok', '2026-06-07T16:00', 0]);
+  }
 }
 
 finish('check-handmatig-plannen');

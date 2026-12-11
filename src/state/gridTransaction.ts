@@ -15,6 +15,7 @@ import {
 } from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
+  resolveManualRow,
   rowFinishAnchor,
   WRITABILITY_CONTROLLER_COLUMN_IDS as CONTROLLER_COLUMN_IDS,
   type TaskEditPlanEnvironment,
@@ -44,7 +45,9 @@ import {
   captureProgressWork, settleProgressWork, type RecomputedRemainingWork,
 } from '@/engine/work/workRuleApply';
 import { remainingWorkRecomputedNotice } from './remainingWorkNotice';
-import { contourKeepsWork, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf } from '@/utils/taskDefaults';
+import {
+  contourKeepsWork, hourInputFinishBasis, settleManualRow, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf,
+} from '@/utils/taskDefaults';
 import { generateId } from '@/utils/id';
 import { sameValue } from '@/utils/sameValue';
 import { actualStartQuestionFor, hasRecordedProgress } from '@/engine/progressEntry';
@@ -728,6 +731,10 @@ function applyCellEdits(
   let changed = false;
   let timephasedGuidanceLost = false;
   let scheduleStale = false;
+  const modeEdits = finalEdits.filter(edit => String(edit.columnId) === 'task.manuallyScheduled');
+  const switched = modeEdits.length > 0 ? planTaskCellEdits(task, modeEdits, environment) : undefined;
+  const switchedTask = switched?.ok ? switched.value.task : task;
+  let manualBasis = hourInputFinishBasis(switchedTask);
   const calendarEdits = finalEdits.filter(edit => String(edit.columnId) === 'task.calendarId');
   if (calendarEdits.length > 0) {
     const before = captureCalendarChange(task, assignmentsForTask, state);
@@ -738,16 +745,19 @@ function applyCellEdits(
       timephasedGuidanceLost ||= plannedCalendar.value.timephasedGuidanceLost;
       scheduleStale ||= plannedCalendar.value.scheduleStale;
       replaceTaskAt(state, taskIndex, plannedCalendar.value.task);
-      timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
+      const calendarSettled = settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state);
+      timephasedGuidanceLost = calendarSettled.timephasedLost || timephasedGuidanceLost;
     }
   }
   const afterCalendar = state.tasks[taskIndex];
   const durationBasisChanged = finalEdits.some(edit =>
     (edit.columnId === 'task.time.durationType' && edit.value !== afterCalendar.time.durationType)
     || (edit.columnId === 'task.time.durationUnit' && edit.value !== afterCalendar.time.durationUnit));
-  const rowEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+  const manualRow = resolveManualRow(task, finalEdits);
+  const rowEdits = manualRow.edits.filter(edit =>
     !calendarEdits.includes(edit)
-    && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
+    && (calendarEdits.length === 0 || edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay
+      || durationBasisChanged
       || !matchesScheduledDurationDisplay(edit.value, afterCalendar, { ...runtime.context, ...edit.durationPasteDisplay })));
   const unitAt = rowEdits.findIndex(edit => String(edit.columnId) === 'task.time.durationUnit');
   const steps: { unit: boolean; edits: CellEditIntent[] }[] = unitAt < 0
@@ -757,6 +767,9 @@ function applyCellEdits(
       { unit: true, edits: rowEdits.filter(edit => String(edit.columnId) === 'task.time.durationUnit') },
       { unit: false, edits: rowEdits.slice(unitAt + 1).filter(edit => String(edit.columnId) !== 'task.time.durationUnit') },
     ];
+  const manualCalendar = () => resolveCalendar(state.tasks[taskIndex].calendarId, state.calendars, state.calendar);
+  const countsWorkdays = effectiveSchedulingOptions(state.project).workdayDurationMeasure === true;
+  let manualFinish: string | undefined;
   const finishAnchor = steps.length > 1 ? rowFinishAnchor(afterCalendar, rowEdits, environment) : undefined;
   let progressStart: string | undefined;
   let startNotice: StartEditNotice | undefined;
@@ -765,7 +778,16 @@ function applyCellEdits(
   for (const step of steps) {
     const current = state.tasks[taskIndex];
     if (step.unit) {
-      const plannedUnit = planTaskCellEdits(current, step.edits, environment);
+      if (settleManualRow(current, manualBasis, undefined, manualCalendar(), countsWorkdays)) {
+        changed = true;
+        scheduleStale = true;
+        placementMoved = true;
+      }
+      const plannedUnit = planTaskCellEdits(current, step.edits, {
+        ...environment,
+        manualRow,
+        ...(placementMoved ? { placementOf: placementOf({ ...state, scheduleStale: true }) } : {}),
+      });
       if (!plannedUnit.ok) return plannedUnit;
       if (plannedUnit.value.changed) {
         changed = true;
@@ -773,6 +795,7 @@ function applyCellEdits(
         scheduleStale ||= plannedUnit.value.scheduleStale;
         replaceTaskAt(state, taskIndex, plannedUnit.value.task);
       }
+      manualBasis = hourInputFinishBasis(state.tasks[taskIndex]);
       continue;
     }
     if (step.edits.length === 0) continue;
@@ -782,6 +805,7 @@ function applyCellEdits(
     const planned = planTaskCellEdits(current, step.edits, {
       ...environment,
       ...(finishAnchor !== undefined && step.edits.some(edit => String(edit.columnId) === 'task.time.finish') ? { finishAnchor } : {}),
+      manualRow,
       plannedDates: edited => {
         const dates = plannedDates(edited);
         progressStart = dates?.earlyStart;
@@ -789,6 +813,7 @@ function applyCellEdits(
       },
     });
     if (!planned.ok) return planned;
+    manualFinish = planned.value.manualFinish ?? manualFinish;
     if (planned.value.changed) {
       changed = true;
       timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
@@ -814,6 +839,10 @@ function applyCellEdits(
         ? { kind: 'snet', name: planned.value.task.name, date: snet.date, change: planned.value.startConstraint,
           dateLabel: workdayBoundaryLabel(dateContext.clock, snet.date, 'start') }
         : undefined;
+  }
+  if (settleManualRow(state.tasks[taskIndex], manualBasis, manualFinish, manualCalendar(), countsWorkdays)) {
+    changed = true;
+    scheduleStale = true;
   }
   if (changed && scheduleStale) markDateMutation(state);
   const recomputedWork: readonly RecomputedRemainingWork[] = settled;

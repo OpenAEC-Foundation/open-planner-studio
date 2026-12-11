@@ -1,6 +1,7 @@
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { effectiveWorkRule, workRuleApplies } from '@/engine/work/workRuleApply';
 import type { WorkCalendar } from '@/types/calendar';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import type { Task, TaskDurationUnit } from '@/types/task';
 import type { WorkRule } from '@/types/workRule';
 import { conversionNeedsPlacement, convertTaskDurationUnit, type TaskPlacement, type TaskUnitConversion } from '@/utils/taskDurationInput';
@@ -60,6 +61,6 @@ export function applyTaskUnitConversion(task: Task, conversion: TaskUnitConversi
   if (conversion.timephasedContours) task.timephasedContours = conversion.timephasedContours;
   clearLevelingGaps(task);
   const lost = invalidateForTimeBaseChange(task);
-  reconcileHourInputFinish(task, finishBasis, calendar);
+  if (!isManuallyScheduled(task)) reconcileHourInputFinish(task, finishBasis, calendar, false);
   return lost;
 }
