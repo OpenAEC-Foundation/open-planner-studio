@@ -312,6 +312,7 @@ test('een check buiten de matrix die de lokale tijdzone leest, is rood en noemt 
   const { dir, planPath, expectedPath } = fixture([
     { id: 'check-lokaal.ts', matrix: false, body: "console.log('dag', new Date(Date.UTC(2026, 0, 1)).getDate());" },
     { id: 'check-utc.ts', matrix: false, body: "console.log('dag', new Date('2026-01-01').getUTCDate(), new Date(0).toISOString());" },
+    { id: 'check-nu.ts', matrix: false, body: "console.log('vandaag', new Date().getDate(), new Date('geen-datum').getTime());" },
     { id: 'check-zone.ts', matrix: true, body: "console.log('dag', new Date(2026, 0, 1).getDate());" },
   ]);
   try {
@@ -324,6 +325,7 @@ test('een check buiten de matrix die de lokale tijdzone leest, is rood en noemt 
     assert.doesNotMatch(result.stdout, /check-utc\.ts leest/);
     assert.doesNotMatch(result.stdout, /check-zone\.ts leest/);
     assert.doesNotMatch(result.stdout, /XX {2}check-utc\.ts/);
+    assert.doesNotMatch(result.stdout, /XX {2}check-nu\.ts/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
