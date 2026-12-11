@@ -13,7 +13,6 @@
     "dismiss": "Zamknij powiadomienie",
     "taskEditRevertBlocked": "W międzyczasie przyszła zmiana od klienta MCP lub rozszerzenia. Zmiany zadania wykonane wcześniej nie zostały cofnięte. Pozostają jako zwykłe kroki pod Cofnij.",
     "openFailed": "Nie udało się otworzyć pliku",
-    "fileDropRefused": "Nie otwarto: {{names}}. Aplikacja otwiera tylko pliki IFC, XML, MPP, XER i CSV.",
     "fileDropBlocked": "Nie otwarto: {{names}}. Najpierw zamknij otwarte okno.",
     "csvInvalidDate": "Nie otwarto pliku CSV: nierozpoznana data \"{{value}}\" w wierszu CSV {{row}}, kolumna \"{{column}}\". Użyj formatu rrrr-mm-dd, dd-mm-rrrr lub dd/mm/rrrr.",
     "extGuideCallbackFailed": "Krok rozszerzenia {{name}} zakończył się błędem. Przewodnik działa dalej.",
@@ -772,8 +771,6 @@
     "ifcForeignContentHint": "Otwiera też plik IFC z modelem budynku lub danymi z innych programów. Możesz użyć „Zapisz jako” do nowego pliku, zapisu na stronie, pobrania w przeglądarce i „Eksportuj → IFC”, także bez modelu budynku albo gdy obok jest biblioteka zasobów (wtedy tylko z harmonogramem). W Chrome i Edge „Zapisz” zapisuje też sam otwarty plik. Jeśli inny program zmieni ten plik dokładnie podczas zapisu, ta zmiana może zostać utracona. W aplikacji desktopowej „Zapisz” zapisuje też otwarty plik, jeśli leży w twoim katalogu domowym. Jeśli w międzyczasie inny program zmienił plik, zapis się zatrzymuje albo aplikacja zachowuje tę wersję jako osobną kopię obok pliku; tylko zmiana w dokładnie tym samym momencie może jeszcze zostać utracona. „Zapisz jako” nad innym istniejącym plikiem w twoim katalogu domowym zastępuje ten plik w ten sam sposób, także gdy sam zawiera model budynku lub dane z innego programu. Również harmonogram bez modelu budynku może zastąpić taki plik. „Eksportuj → IFC” zastępuje w ten sam sposób istniejący plik wybrany w oknie, z wyjątkiem pliku samego harmonogramu. Nie zastępuje się pliku, którego aplikacja nie może odczytać, ani pliku o drugiej nazwie (dowiązania). Tuż przed zastąpieniem aplikacja porównuje plik z wersją, którą odczytała po twoim wyborze: jeśli się zmienił, zapis się zatrzymuje i plik zostaje taki, jaki jest. Jeśli wersja odsunięta przez aplikację okaże się jednak inna, zachowa ją jako osobną kopię obok pliku, z komunikatem. Odzyskanie modelu budynku po awarii wymaga dostępu do pierwotnego pliku albo zapisanej kopii w przeglądarce.",
     "foreignChangesQuestion": "Pytaj przed zapisaniem, gdy dane IFC spoza harmonogramu mają zostać usunięte",
     "foreignChangesQuestionHint": "Dotyczy pliku z modelem budynku. Gdy opcja jest wyłączona, aplikacja zapisuje od razu i podaje liczbę po zapisie.",
-    "ifcx": "Otwieranie i zapis IFCX",
-    "ifcxHint": "Otwiera i zapisuje harmonogramy IFCX. Model z innego programu z lokalnymi elementami budynku i bez danych harmonogramu możesz otworzyć jako podstawę osobnego pliku harmonogramu. Ten harmonogram zapisz ręcznie jako IFCX, aby zachować odwołania do modelu i powiązania z elementami budynku. Odzyskiwanie po awarii zachowuje odwołania do modelu i powiązania z elementami budynku. Gdy harmonogram ma własny plik IFCX, do którego można pisać, możesz użyć opcji „Automatyczny zapis”. Na komputerze możesz przy „Zapisz jako” wybrać IFC lub IFCX. IFCX jest jeszcze w rozwoju. Późniejsza wersja może odrzucić plik, który zapisujesz dziś. Archiwum źródłowe P6 (XER) albo dołączoną bibliotekę zasobów zachowasz przez Eksportuj → IFC.",
     "tourHint": "Powtórz wprowadzającą wycieczkę po aplikacji.",
     "theme": "Motyw",
     "themeHint": "Schemat kolorów interfejsu.",
@@ -2393,7 +2390,6 @@
       "noPlanning": "Ten plik IFCX nie zawiera obsługiwanych danych harmonogramu ani lokalnych elementów budynku."
     },
     "writeRefused": "Plik IFCX nie został zapisany. Ten harmonogram zawiera dane, których aplikacja jeszcze nie zapisuje w IFCX, albo kontrola po zapisie wykryła różnicę. Zachowaj harmonogram przez Eksportuj → IFC.",
-    "flagOff": "To jest plik IFCX. Włącz funkcję eksperymentalną „Otwieranie i zapis IFCX”, aby go zapisać. Jeśli harmonogram nie ma odwołań do modelu IFCX, możesz go też zapisać jako IFC przez „Zapisz jako”.",
     "nameMismatch": "Ta nazwa nie pasuje do formatu harmonogramu. Wybierz nazwę kończącą się na .ifc dla IFC albo na .ifcx dla IFCX. Do tego pliku nic nie zapisano.",
     "saveAs": {
       "title": "Zapisz jako IFCX",

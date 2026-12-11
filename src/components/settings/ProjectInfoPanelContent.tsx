@@ -1,7 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { sourceScanPending } from '@/state/documentSource';
-import { ifcxEnabled } from '@/utils/featureFlags';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -65,7 +64,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const ifcSource = useAppStore(s => s.ifcSource);
     const scanPending = useAppStore(s => sourceScanPending(s));
     const schemaLocked = !isNew && (hasForeignContent(ifcSource) || scanPending);
-    const fileFormat = useAppStore(s => (ifcxEnabled(s.ui.featureFlags) ? s.fileFormat : null));
+    const fileFormat = useAppStore(s => s.fileFormat);
     const activeDocumentId = useAppStore(s => s.activeDocumentId);
     const activeRibbonTab = useAppStore(s => s.ui.activeRibbonTab);
     const createNewProject = useAppStore(s => s.createNewProject);
@@ -459,7 +458,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         )}
 
-        {!isNew && fileFormat && (
+        {!isNew && (
           <div className="flex flex-col gap-1" data-ops-project-file-type={fileFormat}>
             <label className="text-text-secondary font-medium">{tMenu('ifcx.projectInfo.fileType')}</label>
             <Select

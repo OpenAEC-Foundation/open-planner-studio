@@ -13,7 +13,6 @@
     "dismiss": "Închidere notificare",
     "taskEditRevertBlocked": "O modificare făcută de clientul MCP sau de o extensie a intervenit între timp. Modificările activităților făcute înainte nu au fost anulate și rămân ca pași obișnuiți sub Anulare.",
     "openFailed": "Deschiderea fișierului a eșuat",
-    "fileDropRefused": "Nu s-a deschis: {{names}}. Aplicația deschide doar IFC, XML, MPP, XER și CSV.",
     "fileDropBlocked": "Nu s-a deschis: {{names}}. Închideți mai întâi fereastra deschisă.",
     "csvInvalidDate": "CSV nu a fost deschis: dată nerecunoscută „{{value}}” în rândul CSV {{row}}, coloana „{{column}}”. Utilizați aaaa-ll-zz, zz-ll-aaaa sau zz/ll/aaaa.",
     "extGuideCallbackFailed": "Un pas al extensiei {{name}} a eșuat. Îndrumarea continuă.",
@@ -659,8 +658,6 @@
     "ifcForeignContentHint": "Deschide și un fișier IFC cu un model de clădire sau date de la alte programe. Puteți folosi „Salvare ca” către un fișier nou, salvarea pe site, descărcarea în browser și Exportare → IFC, și fără modelul de clădire sau cu biblioteca de resurse alături (atunci doar cu planificarea). În Chrome și Edge, Salvare salvează și fișierul deschis în sine. Dacă un alt program modifică exact acest fișier în timpul salvării, modificarea respectivă se poate pierde. În aplicația desktop, Salvare salvează și fișierul deschis în sine, dacă acesta se află în directorul de acasă. Dacă între timp un alt program a modificat fișierul, salvarea se oprește sau aplicația păstrează acea versiune ca o copie separată, lângă fișier; doar o modificare în același moment exact mai poate fi pierdută. „Salvare ca” peste un alt fișier existent din directorul de acasă înlocuiește acel fișier în același mod, chiar dacă și acesta conține un model de clădire sau date de la alt program. Și o planificare fără model de clădire poate înlocui un astfel de fișier. Exportare → IFC înlocuiește în același mod un fișier existent pe care îl alegeți în fereastră, cu excepția fișierului planificării în sine. Aplicația nu înlocuiește un fișier pe care nu îl poate citi și nici un fișier cu un al doilea nume (o legătură). Chiar înainte de înlocuire, aplicația compară fișierul cu versiunea citită după alegerea dumneavoastră: dacă s-a schimbat, salvarea se oprește și fișierul rămâne cum este. Dacă versiunea pusă deoparte de aplicație se dovedește totuși diferită, aplicația o păstrează ca o copie separată lângă fișier, cu un mesaj. Recuperarea modelului de clădire după o cădere cere acces la fișierul original sau la o copie salvată în browser.",
     "foreignChangesQuestion": "Întrebare înainte de salvare când elementele IFC din afara planificării se elimină",
     "foreignChangesQuestionHint": "Pentru un fișier cu model de clădire. Dacă este dezactivată, aplicația salvează imediat și raportează apoi numărul.",
-    "ifcx": "Deschidere și salvare IFCX",
-    "ifcxHint": "Deschideți și salvați planificări IFCX. Un model de la alt program, cu elemente locale de clădire și fără date de planificare, îl puteți deschide ca bază pentru un fișier de planificare separat. Salvați planificarea dumneavoastră ca IFCX, ca să păstrați referința la model și legăturile cu elementele clădirii. Refacerea în urma unei căderi păstrează referințele la model și legăturile cu elementele clădirii. Când planificarea are un fișier IFCX propriu, în care se poate scrie, puteți folosi Salvare automată. Pe desktop puteți alege la Salvare ca între IFC și IFCX. IFCX este încă în dezvoltare, iar o versiune ulterioară poate refuza un fișier. O arhivă sursă P6 (XER) sau o bibliotecă de resurse livrată o salvați cu Exportare → IFC.",
     "tourHint": "Parcurgeți din nou turul de introducere al aplicației.",
     "theme": "Temă",
     "themeHint": "Schema de culori a interfeței.",
@@ -2252,7 +2249,6 @@
       "noPlanning": "Acest fișier IFCX nu conține date de planificare acceptate sau elemente locale de clădire."
     },
     "writeRefused": "Fișierul IFCX nu a fost scris. Această planificare conține date pe care aplicația nu le salvează încă în IFCX, sau verificarea de după scriere a găsit o diferență. Salvați planificarea cu Exportare → IFC.",
-    "flagOff": "Acesta este un fișier IFCX. Activați funcția experimentală Deschidere și salvare IFCX ca să-l salvați. Dacă planificarea nu are referințe la model IFCX, o puteți salva și ca IFC cu Salvare ca.",
     "nameMismatch": "Acest nume nu corespunde formatului planificării. Alegeți un nume cu extensia .ifc pentru IFC sau cu extensia .ifcx pentru IFCX. În acest fișier nu s-a scris nimic.",
     "saveAs": {
       "title": "Salvare ca IFCX",

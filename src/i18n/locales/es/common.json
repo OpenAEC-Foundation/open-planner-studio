@@ -13,7 +13,6 @@
     "dismiss": "Cerrar notificación",
     "taskEditRevertBlocked": "Un cambio del cliente MCP o de una extensión se produjo entretanto. Las modificaciones de tarea anteriores no se revirtieron y quedan como pasos normales en «Deshacer».",
     "openFailed": "No se pudo abrir el archivo",
-    "fileDropRefused": "No abierto: {{names}}. La aplicación solo abre IFC, XML, MPP, XER y CSV.",
     "fileDropBlocked": "No abierto: {{names}}. Cierre primero la ventana abierta.",
     "csvInvalidDate": "CSV no abierto: fecha no reconocida «{{value}}» en la fila CSV {{row}}, columna «{{column}}». Use aaaa-mm-dd, dd-mm-aaaa o dd/mm/aaaa.",
     "extGuideCallbackFailed": "Un paso de la extensión {{name}} ha fallado. La guía continúa.",
@@ -659,8 +658,6 @@
     "ifcForeignContentHint": "También abre un archivo IFC con un modelo de edificio o con datos de otros programas. Puede usar «Guardar como» para un archivo nuevo, guardar en el sitio, descargar en el navegador y Exportar → IFC, también sin modelo de edificio o con la biblioteca de recursos al lado (entonces solo con la planificación). En Chrome y Edge, «Guardar» también guarda el propio archivo abierto. Si otro programa modifica este archivo justo durante el guardado, ese cambio se puede perder. En la aplicación de escritorio, «Guardar» también guarda el archivo abierto si está en su carpeta personal. Si otro programa ha modificado el archivo entretanto, el guardado se detiene o la aplicación conserva esa versión como copia aparte junto al archivo; solo un cambio en ese mismo instante puede perderse todavía. «Guardar como» sobre otro archivo existente en su carpeta personal sustituye ese archivo de la misma manera, también si él mismo contiene un modelo de edificio o datos de otro programa. También una planificación sin modelo de edificio puede sustituir a un archivo así. Exportar → IFC sustituye de la misma manera un archivo existente que usted elija en el diálogo, salvo el archivo de la propia planificación. No se sustituye un archivo que la aplicación no puede leer ni un archivo con un segundo nombre (un enlace). Justo antes de sustituir, la aplicación compara el archivo con la versión que leyó tras su elección: si ha cambiado, el guardado se detiene y el archivo queda como está. Si la versión que la aplicación apartó resulta distinta, la conserva como copia aparte junto al archivo, con un aviso. Recuperar el modelo de edificio tras un fallo requiere acceso al archivo original o a una copia guardada en el navegador.",
     "foreignChangesQuestion": "Preguntar antes de guardar si se eliminan elementos IFC fuera de la planificación",
     "foreignChangesQuestionHint": "Para un archivo con modelo de edificio. Si está desactivado, la aplicación guarda de inmediato y muestra después el número de cambios.",
-    "ifcx": "Abrir y guardar IFCX",
-    "ifcxHint": "Abre y guarda planificaciones IFCX. Puede abrir un modelo de otro programa con elementos de construcción locales y sin datos de planificación, como base para un archivo de planificación aparte. Guarde esa planificación usted mismo como IFCX para conservar la referencia al modelo y los vínculos con los elementos de construcción. La recuperación ante fallos conserva las referencias al modelo y los vínculos con los elementos. Cuando la planificación tenga su propio archivo IFCX editable, puede usar Guardado automático. En el escritorio, Guardar como le permite elegir entre IFC e IFCX. IFCX aún está en desarrollo. Una versión posterior puede rechazar un archivo que guarde hoy. Utilice Exportar → IFC para conservar un archivo de origen P6 (XER) o una biblioteca de recursos incluida.",
     "tourHint": "Vuelve a hacer el recorrido introductorio de la aplicación.",
     "theme": "Tema",
     "themeHint": "El esquema de color de la interfaz.",
@@ -2252,7 +2249,6 @@
       "noPlanning": "Este archivo IFCX no contiene datos de planificación compatibles ni elementos de construcción locales."
     },
     "writeRefused": "El archivo IFCX no se ha escrito. Esta planificación contiene datos que la aplicación todavía no guarda en IFCX, o la comprobación posterior a la escritura encontró una diferencia. Guarde la planificación con Exportar → IFC.",
-    "flagOff": "Este es un archivo IFCX. Active la función experimental Abrir y guardar IFCX para guardarlo. Si la planificación no tiene referencias de modelo IFCX, también puede guardarla como IFC con Guardar como.",
     "nameMismatch": "Este nombre no coincide con el formato del archivo de la planificación. Elija un nombre que termine en .ifc para IFC o en .ifcx para IFCX. No se ha escrito nada en este archivo.",
     "saveAs": {
       "title": "Guardar como IFCX",

@@ -13,7 +13,6 @@
     "dismiss": "Sulje ilmoitus",
     "taskEditRevertBlocked": "Muutos MCP-asiakkaalta tai laajennuksesta tuli väliin. Sitä edeltäneitä tehtävämuutoksia ei palautettu. Ne jäävät tavallisina vaiheina kohtaan Kumoa.",
     "openFailed": "Avaaminen epäonnistui",
-    "fileDropRefused": "Ei avattu: {{names}}. Sovellus avaa vain IFC-, XML-, MPP-, XER- ja CSV-tiedostoja.",
     "fileDropBlocked": "Ei avattu: {{names}}. Sulje ensin avoinna oleva ikkuna.",
     "csvInvalidDate": "CSV-tiedostoa ei avattu: tunnistamaton päivämäärä ”{{value}}” CSV-rivillä {{row}}, sarake ”{{column}}”. Käytä muotoa vvvv-kk-pp, pp-kk-vvvv tai pp/kk/vvvv.",
     "extGuideCallbackFailed": "Laajennuksen {{name}} vaihe aiheutti virheen. Opastus jatkuu.",
@@ -546,8 +545,6 @@
     "ifcForeignContentHint": "Avaa myös IFC-tiedoston, jossa on rakennusmalli tai muiden ohjelmien tietoja. ”Tallenna nimellä” -toiminto uuteen tiedostoon, tallentaminen sivustolle, lataaminen selaimeen ja Vie → IFC onnistuvat myös ilman rakennusmallia tai resurssikirjaston rinnalla (silloin vain aikataulu). Chromessa ja Edgessä Tallenna tallentaa myös avatun tiedoston itse. Jos toinen ohjelma muuttaa tätä tiedostoa täsmälleen tallennuksen aikana, muutos voi kadota. Työpöytäsovelluksessa Tallenna tallentaa avatun tiedoston itse, jos se on kotikansiossa. Jos toinen ohjelma on muuttanut tiedostoa välissä, tallennus pysähtyy tai sovellus säilyttää tuon version erillisenä kopiona tiedoston viereen; vain täsmälleen samalla hetkellä tehty muutos voi silti kadota. ”Tallenna nimellä” korvaa kotikansiossa olevan toisen tiedoston samalla tavalla, myös silloin kun se sisältää itse rakennusmallin tai muiden ohjelmien tietoja. Myös aikataulu ilman rakennusmallia voi korvata tällaisen tiedoston. Vie → IFC korvaa samalla tavalla valitun olemassa olevan tiedoston, paitsi aikataulun oman tiedoston. Sovellus ei korvaa tiedostoa, jota se ei voi lukea, eikä tiedostoa, jolla on toinen nimi (linkki). Juuri ennen korvaamista sovellus vertaa tiedostoa siihen versioon, jonka se luki valinnan jälkeen: jos tiedosto on muuttunut, tallennus pysähtyy ja tiedosto jää ennalleen. Jos sivuun siirretty versio osoittautuu silti erilaiseksi, sovellus säilyttää sen erillisenä kopiona tiedoston viereen ja ilmoittaa siitä. Rakennusmallin palautus kaatumisen jälkeen vaatii pääsyn alkuperäiseen tiedostoon tai selaimeen tallennettuun kopioon.",
     "foreignChangesQuestion": "Kysy ennen tallennusta, jos IFC-tietoja poistuu aikataulun ulkopuolelta",
     "foreignChangesQuestionHint": "Rakennusmallia sisältävälle tiedostolle. Kun tämä on pois päältä, sovellus tallentaa heti ja ilmoittaa määrän jälkeenpäin.",
-    "ifcx": "Avaa ja tallenna IFCX",
-    "ifcxHint": "Avaa ja tallentaa IFCX-aikatauluja. Voi avata toisen ohjelman mallin, jossa on paikallisia rakennusosia eikä aikataulutietoja, perustaksi erilliselle aikataulutiedostolle. Tallenna se aikataulu itse IFCX-muodossa, jotta mallin viittaus ja rakennusosakytkennät säilyvät. Kaatumispalautus säilyttää mallin viittaukset ja rakennusosakytkennät. Kun aikataululla on oma kirjoitettava IFCX-tiedosto, Automaattitallennus voi olla käytössä. Työpöydällä komennolla Tallenna nimellä voi valita IFC:n ja IFCX:n välillä. IFCX on vielä kehitteillä, ja myöhempi versio voi hylätä tiedoston, jonka tallennat nyt. P6-lähdearkiston (XER) tai mukana tulevan resurssikirjaston tallennat komennolla Vie → IFC.",
     "tourHint": "Käy sovelluksen esittelykierros uudelleen.",
     "theme": "Teema",
     "themeHint": "Käyttöliittymän värimaailma.",
@@ -2111,7 +2108,6 @@
       "noPlanning": "Tämä IFCX-tiedosto ei sisällä tuettuja aikataulutietoja eikä paikallisia rakennusosia."
     },
     "writeRefused": "IFCX-tiedostoa ei kirjoitettu. Tämä aikataulu sisältää tietoja, joita sovellus ei vielä tallenna IFCX-muodossa, tai kirjoittamisen jälkeinen tarkistus löysi eron. Tallenna aikataulu komennolla Vie → IFC.",
-    "flagOff": "Tämä on IFCX-tiedosto. Ota kokeellinen ominaisuus Avaa ja tallenna IFCX käyttöön, jotta sen voi tallentaa. Jos aikataululla ei ole IFCX-mallin viittauksia, sen voi tallentaa myös IFC:nä komennolla Tallenna nimellä.",
     "nameMismatch": "Tämä nimi ei vastaa aikataulun tiedostomuotoa. Valitse nimi, joka päättyy .ifc-tunnisteeseen IFC-muodossa tai .ifcx-tunnisteeseen IFCX-muodossa. Tähän tiedostoon ei kirjoitettu mitään.",
     "saveAs": {
       "title": "Tallenna IFCX-muodossa",

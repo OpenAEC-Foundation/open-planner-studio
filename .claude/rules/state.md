@@ -169,7 +169,7 @@ over elk IFC-bestand in de repo dat het bewijs alleen staat waar de doelscan `no
 en datasectie* in `tauri-ifc.md` (knownbug 2212); `utf8Bom` zegt of de bekende bytes met een BOM beginnen. Ctrl+S en
 Automatisch opslaan leggen die versie één keer per poging vast als waarde, vóór het rekenen (`ownBomVersion`); de
 doelscan vergelijkt zijn eigen bytes daarmee, en de uitvoer krijgt dan de BOM.
-**Een opslagpoging legt haar stand één keer vast, aan haar begin:** de flags `ifcForeignContent` en `ifcx`, het formaat
+**Een opslagpoging legt haar stand één keer vast, aan haar begin:** de flag `ifcForeignContent`, het formaat
 en de bekende versie (`start`, een `KnownTargetState`). Ctrl+S leidt hem af van de momentopname van `writeActiveDocument`,
 net als het formaat van de uitvoer (`attemptFormat`); Automatisch opslaan legt hem vast als veld van de kandidaat in
 `listPlain`. Elke beslissing van die poging (het formaat van de uitvoer, de BOM, de zelfgeschreven versie, de

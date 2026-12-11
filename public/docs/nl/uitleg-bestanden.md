@@ -6,7 +6,7 @@ Wat staat er eigenlijk in het bestand dat je opslaat? En wat gebeurt er met je p
 
 De app bewaart een planning standaard in het **IFC-formaat** (`.ifc`), een open uitwisselformaat voor bouwinformatie. De app schrijft het IFC-schema van het project, standaard IFC 4.3 ADD2 (zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen)). Het tabblad *IFC* toont de IFC-tekst van de planning. *Genereer IFC* ververst die tekst en *Kopieer* zet haar op het klembord. Met *Toepassen* kun je de planning in het huidige tabblad vervangen door de bewerkte tekst. Bij een gebouwmodel of gegevens van een ander programma is die knop uitgeschakeld.
 
-Met de experimentele instelling *IFCX openen en opslaan* aan kun je een planning ook bewaren in het **IFCX-formaat** (`.ifcx`), een uitwisselformaat voor bouwinformatie dat nog in ontwikkeling is. Op de desktop kun je je planning met *Opslaan als* in een nieuw IFCX-bestand bewaren en dat weer openen in Open Planner Studio. Het gebouwmodel of P6-bronarchief blijft in het oorspronkelijke bestand. Voor uitwisseling met een ander programma gebruik je het IFC-formaat als dat programma IFC leest. Een latere versie van de app kan een experimenteel IFCX-bestand weigeren.
+Je kunt een planning ook bewaren in het **IFCX-formaat** (`.ifcx`), een uitwisselformaat voor bouwinformatie dat nog in ontwikkeling is. Op de desktop kun je je planning met *Opslaan als* in een nieuw IFCX-bestand bewaren en dat weer openen in Open Planner Studio. Het gebouwmodel of P6-bronarchief blijft in het oorspronkelijke bestand. Voor uitwisseling met een ander programma gebruik je het IFC-formaat als dat programma IFC leest.
 
 CSV, XML, MPP en XER dienen voor uitwisseling met andere programma's. De app leest CSV, MS Project XML, Primavera P6 XML, MS Project-bestanden (`.mpp`) en Primavera-bestanden (`.xer`). Ze schrijft CSV, MS Project XML, Primavera P6 XML, Primavera-bestanden (`.xer`) en een voortgangsblad voor Excel. Naar `.mpp` kun je niet exporteren.
 
@@ -24,7 +24,7 @@ Na het openen rekent de app altijd door. Komt het bestand uit een ander pakket, 
 
 Het **opslagdoel** is het bestand dat *Opslaan* bijwerkt. Dat kan het IFC-bestand zijn dat je opende, als de app ernaar kan schrijven. Na een import uit CSV, XML, `.mpp` of `.xer` schrijft *Opslaan* de planning in een nieuw IFC-bestand. In Firefox krijg je bij lokaal opslaan een download.
 
-Met de experimentele instelling *IFCX openen en opslaan* aan werkt *Opslaan* een geopend IFCX-bestand bij als de app schrijftoegang heeft. Voor een nieuw lokaal IFCX-bestand downloadt de browser een kopie. Een ander type kies je met [Opslaan als in de desktop-app](docs://howto-bestand-openen-en-opslaan).
+*Opslaan* werkt een geopend IFCX-bestand bij als de app schrijftoegang heeft. Voor een nieuw lokaal IFCX-bestand downloadt de browser een kopie. Een ander type kies je met [Opslaan als in de desktop-app](docs://howto-bestand-openen-en-opslaan).
 
 ### Wat opslaan schrijft
 

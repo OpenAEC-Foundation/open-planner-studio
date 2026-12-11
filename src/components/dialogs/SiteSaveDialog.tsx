@@ -4,7 +4,6 @@ import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { answerSiteSave } from '@/state/pendingQuestion';
-import { ensureExtension } from '@/utils/filePath';
 
 export function SiteSaveDialog() {
   const pending = useAppStore((s) => s.ui.pendingSiteSave);
@@ -29,7 +28,7 @@ function SiteSaveDialogBody({ defaultName }: { defaultName: string }) {
   const cancel = () => answerSiteSave(null);
   const submit = () => {
     if (!trimmed) return;
-    answerSiteSave({ kind: 'site', name: ensureExtension(trimmed, 'ifc') });
+    answerSiteSave({ kind: 'site', name: trimmed });
   };
 
   const stopFileShortcuts = (e: KeyboardEvent) => {

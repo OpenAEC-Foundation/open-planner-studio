@@ -34,13 +34,13 @@ Per file format: whether you can open, save and export it, what does and does no
 
 ## IFCX
 
-**Opening and saving** — with the experimental setting *Open and save IFCX* on, the app opens `.ifcx` schedules it wrote itself. With write access, *Save* updates the opened file. When you use *Save As* locally, or *Save* without a writable file, the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
+**Opening and saving** — the app opens `.ifcx` schedules it wrote itself. With write access, *Save* updates the opened file. When you use *Save As* locally, or *Save* without a writable file, the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
 
-**What goes along** — with the experimental setting *Open and save IFCX* on, the IFCX format keeps tasks, relations, calendars, resources, assignments and baselines, among other data. When opened, the schedule keeps the saved calculation profile and options.
+**What goes along** — the IFCX format keeps tasks, relations, calendars, resources, assignments and baselines, among other data. When opened, the schedule keeps the saved calculation profile and options.
 
-**What stays behind** — with the experimental setting *Open and save IFCX* on, converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. For a schedule imported from XER, it asks whether to continue without the P6 source archive. An embedded resource library is not included in IFCX.
+**What stays behind** — converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. For a schedule imported from XER, it asks whether to continue without the P6 source archive. An embedded resource library is not included in IFCX.
 
-**Exporting** — with the experimental setting *Open and save IFCX* on, IFCX is available from *File › Save As* in the desktop app. The list under *Export* includes IFC.
+**Exporting** — IFCX is available from *File › Save As* in the desktop app. The list under *Export* includes IFC.
 
 ## MS Project XML (MSPDI)
 

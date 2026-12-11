@@ -223,7 +223,6 @@ export type NotificationMessageKey =
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
   | 'ifcx.writeRefused'
-  | 'ifcx.flagOff'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
   | 'ifcx.model.saveAsIfc'
@@ -237,7 +236,6 @@ export type NotificationMessageKey =
   | 'notifications.reportFontMissing'
   | 'notifications.layoutsNotSaved'
   // Slepen en neerzetten (#771): een formaat dat de app niet opent, of een dialoog die openstaat.
-  | 'notifications.fileDropRefused'
   | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'

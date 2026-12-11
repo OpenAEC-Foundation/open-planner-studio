@@ -17,7 +17,7 @@ import { fixture } from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const IFCX_ON: FeatureFlagValues = { ifcx: true };
+const NO_FLAGS: FeatureFlagValues = {};
 
 let passed = 0, failed = 0;
 async function test(name: string, action: () => void | Promise<void>): Promise<void> {
@@ -27,7 +27,7 @@ async function test(name: string, action: () => void | Promise<void>): Promise<v
 
 type Store = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInput = (store: Store): WriteIFCInput => structuredClone(buildWriteIFCInput(store.getState(), 'merge'));
-const openedInApp = async (bytes: Uint8Array, name: string): Promise<Store> => (await openInStore(bytes, name, IFCX_ON)).store;
+const openedInApp = async (bytes: Uint8Array, name: string): Promise<Store> => (await openInStore(bytes, name, NO_FLAGS)).store;
 
 interface Planning { readonly name: string; readonly file: string; readonly bytes: Uint8Array }
 const filesIn = (folder: string): Planning[] => readdirSync(join(root, folder)).filter(name => name.endsWith('.ifc')).sort()
