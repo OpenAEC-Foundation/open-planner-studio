@@ -2,6 +2,7 @@ import './domStub';
 import { readFileSync } from 'node:fs';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { computeVariance } from '@/engine/variance';
+import { computeProgressCurve, computeProgressReport } from '@/engine/reports';
 import { payloadFromImport } from '@/state/documentContract';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor, solveOptionsFor } from '@/engine/scheduler/solveInput';
@@ -910,6 +911,13 @@ function checkF3Reference(build: TutorialBuild): void {
       const baseline = payload.baselines.find(b => b.id === payload.activeBaselineId) ?? null;
       eq('F3-referentie/na-tut-6: eindafwijking tegen de baseline',
         computeVariance(tasks, baseline, new CalendarEngine(payload.calendar), result.projectEnd).projectEndDelta, 1);
+      const fileTasks = payload.tasks;
+      const report = { tasks: fileTasks, sequences: payload.sequences, resources: payload.resources, assignments: payload.assignments,
+        calendar: payload.calendar, calendars: payload.calendars, cpmResult: null, baseline,
+        statusDate: payload.project.statusDate, today: payload.project.statusDate!, solveOptions: solveOptionsFor(payload.project) };
+      const planned = computeProgressReport(report, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct;
+      eq('na-tut-6: gepland % telt de werktijd binnen de dag (baselinestart metselen 10:00)', planned, 30.2);
+      eq('na-tut-6: de voortgangscurve wijst hetzelfde gepland % aan', computeProgressCurve(report).plannedPct, planned);
     }
     if (stage.id === 'na-tut-4') {
       const roof = tasks.find(task => task.name === TASKS.find(t => t.key === 'roofElements')!.name.nl)!;

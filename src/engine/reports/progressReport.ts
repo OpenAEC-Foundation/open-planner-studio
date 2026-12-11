@@ -1,10 +1,11 @@
 import { clamp } from '@/utils/collections';
 import type { MeasuredDuration } from '@/utils/taskDuration';
-import { dayOf, parseDate } from '@/utils/dateUtils';
+import { dayOf } from '@/utils/dateUtils';
 import { latestFinish } from '@/utils/taskDates';
 import { signedWorkDaysBetween } from '@/engine/variance';
+import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
-  type ReportContext, type ProgressState, durationWeightDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
+  type ReportContext, type ProgressState, durationWeightDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, progressState, scheduleSlip,
   remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
@@ -70,7 +71,6 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     : periodTo;
   const engines = makeEngineCache(ctx);
   const baseMap = new Map(ctx.baseline ? ctx.baseline.tasks.map(b => [b.taskId, b]) : []);
-  const refDate = parseDate(ref);
   const moment = statusMoment(ctx);
 
   const leaves = activityTasks(ctx.tasks);
@@ -109,15 +109,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     if (weight <= 0) continue;
     const start = bt ? bt.start : taskStart(t);
     const finish = bt ? bt.finish : taskFinish(t);
-    const eng = engines.forTask(t);
-    let plannedFrac: number;
-    if (onHourCalendar(ctx, t) || (moment && eng.isHourMode)) plannedFrac = elapsedWorkFraction(eng, start, finish, ref, moment);
-    else if (refDate < parseDate(start)) plannedFrac = 0;
-    else if (refDate >= parseDate(finish)) plannedFrac = 1;
-    else {
-      const span = eng.workDaysBetween(parseDate(start), parseDate(finish));
-      plannedFrac = span > 0 ? clamp(eng.workDaysBetween(parseDate(start), refDate) / span, 0, 1) : 1;
-    }
+    const plannedFrac = elapsedWorkFraction(engines.forTask(t), start, finish, ref, moment, isElapsedTask(t));
     if (bt) baselineWeighted = true;
     weightSum += weight;
     plannedSum += weight * plannedFrac;

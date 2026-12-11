@@ -1,7 +1,7 @@
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
+import type { WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { ProjectSolveOptions } from '@/engine/scheduler/solveInput';
@@ -58,33 +58,20 @@ export function referenceDay(ctx: ReportContext): { day: string; statusDateMissi
 }
 
 
-export function statusMoment(ctx: Pick<ReportContext, 'statusDate' | 'calendar'>): Date | undefined {
-  return ctx.statusDate && isInstant(ctx.statusDate) && isHourModeCalendar(ctx.calendar) ? parseInstant(ctx.statusDate) : undefined;
+export function statusMoment(ctx: Pick<ReportContext, 'statusDate'>): Date | undefined {
+  return ctx.statusDate && isInstant(ctx.statusDate) ? parseInstant(ctx.statusDate) : undefined;
 }
 
-export function onHourCalendar(ctx: Pick<ReportContext, 'calendar' | 'calendars'>, t: Task): boolean {
-  return isHourModeCalendar(effectiveCalendarOf(t, ctx.calendar, ctx.calendars as WorkCalendar[]));
-}
-
-export function elapsedWorkFraction(eng: CalendarEngine, start: string, finish: string, day: string, moment?: Date): number {
-  if (!eng.isHourMode) {
-    const from = dayOf(start);
-    const to = dayOf(finish);
-    if (day < from) return 0;
-    if (day >= to) return 1;
-    const s = parseDate(from);
-    const total = eng.workDaysBetween(s, parseDate(to));
-    if (!(total > 0)) return 1;
-    return Math.min(1, Math.max(0, eng.workDaysBetween(s, parseDate(day)) / total));
-  }
+export function elapsedWorkFraction(eng: CalendarEngine, start: string, finish: string, day: string, moment?: Date, elapsed = false): number {
   const s = parseInstant(start);
   const f = isDateOnly(finish) ? new Date(parseDate(finish).getTime() + MS_PER_DAY) : parseInstant(finish);
   const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
   if (at <= s) return 0;
   if (at >= f) return 1;
-  const total = eng.measuredWorkdaysBetween(s, f);
+  const between = elapsed ? (a: Date, b: Date) => b.getTime() - a.getTime() : (a: Date, b: Date) => eng.measuredWorkdaysBetween(a, b);
+  const total = between(s, f);
   if (!(total > 0)) return 1;
-  return Math.min(1, Math.max(0, eng.measuredWorkdaysBetween(s, at) / total));
+  return Math.min(1, Math.max(0, between(s, at) / total));
 }
 
 export function referenceDayOf(statusDate: string | undefined, today: string): { day: string; statusDateMissing: boolean } {

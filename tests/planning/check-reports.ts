@@ -940,8 +940,16 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   near('curve statusdatum zonder tijd: de dag telt als gewerkt, zoals De Akkers', heleDag.plannedPct, 66.7, 0.05);
   const eindeDag = computeProgressCurve(urenCtx('2026-06-01T08:00', '2026-06-03T16:00', 3, '2026-06-02T16:00'));
   near('curve statusmoment: einde werktijd = statusdatum zonder tijd', eindeDag.plannedPct, heleDag.plannedPct, 0.05);
-  const dagKalender = computeProgressCurve(urenCtx('2026-06-01', '2026-06-03', 3, '2026-06-02T12:00', { ...urenCal, workTime: undefined }));
-  near('curve statusmoment: dagkalender negeert de tijd, zoals de motor', dagKalender.plannedPct, 66.7, 0.05);
+  const scalair = { ...urenCal, workTime: undefined };
+  const dagKalender = urenCtx('2026-06-01', '2026-06-03', 3, '2026-06-02T12:00', scalair);
+  near('curve statusmoment: scalaire kalender telt de tijd, zoals de motor plaatst', computeProgressCurve(dagKalender).plannedPct, 50, 0.05);
+  near('voortgang statusmoment: scalaire kalender telt de tijd', computeProgressReport(dagKalender, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct, 50, 0.05);
+  const drieUur = { ...urenCtx('2026-06-01T08:00', '2026-06-01T11:00', 0.375, '2026-06-01T09:00', scalair), baseline: null };
+  near('curve scalaire kalender: taak 08–11, status 09:00 = een derde', computeProgressCurve(drieUur).plannedPct, 33.3, 0.05);
+  near('voortgang scalaire kalender: taak 08–11, status 09:00 = een derde', computeProgressReport(drieUur, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct, 33.3, 0.05);
+  near('voortgang scalaire kalender: gelijk aan een kalender met dezelfde werkblokken',
+    computeProgressReport(drieUur, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct,
+    computeProgressReport({ ...drieUur, calendar: urenCal, calendars: [urenCal] }, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct, 0.05);
 
   const stijgt = (c: CurvePoint[] | undefined) => !!c?.length && c.every((p, i) => i === 0 || c[i - 1].pct <= p.pct);
   const halveDagen = computeProgressCurve(urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, '2026-06-02T08:00'));
@@ -970,10 +978,15 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const gewogen = { ...urenCtx('2026-06-01T08:00', '2026-06-01T16:00', 1, '2026-06-01T12:00'), tasks: [klein, groot], baseline: null };
   near('voortgang statusmoment: gewicht blijft de duur (1 en 4 werkdagen)', computeProgressReport(gewogen, periode).summary.plannedPct, 20, 0.05);
 
-  for (const [status, verwacht] of [['2026-06-01', 25], ['2026-06-02', 75]] as const) {
-    const deeldagen = { ...urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, status), baseline: null };
-    near(`curve deeldagen zonder statustijd ${status}`, computeProgressCurve(deeldagen).plannedPct, verwacht, 0.05);
-    near(`voortgang deeldagen zonder statustijd ${status}`, computeProgressReport(deeldagen, periode).summary.plannedPct, verwacht, 0.05);
+  for (const [naam, kalender] of [['uren', urenCal], ['scalair', scalair]] as const) {
+    for (const [status, verwacht] of [['2026-06-01', 25], ['2026-06-02', 75]] as const) {
+      const deeldagen = { ...urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, status, kalender), baseline: null };
+      near(`curve deeldagen zonder statustijd ${naam} ${status}`, computeProgressCurve(deeldagen).plannedPct, verwacht, 0.05);
+      near(`voortgang deeldagen zonder statustijd ${naam} ${status}`, computeProgressReport(deeldagen, periode).summary.plannedPct, verwacht, 0.05);
+    }
+    const baselineMetTijd = urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, '2026-06-01', kalender);
+    near(`voortgang baselinestart 12:00, status zonder tijd ${naam}`, computeProgressReport(baselineMetTijd, periode).summary.plannedPct, 25, 0.05);
+    near(`curve baselinestart 12:00, status zonder tijd ${naam}`, computeProgressCurve(baselineMetTijd).plannedPct, 25, 0.05);
   }
 
   const dagCal = { ...urenCal, id: 'dag', workTime: undefined };
@@ -989,15 +1002,17 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const gepland = (c: ReportContext) => computeProgressReport(c, periode).summary.plannedPct;
   const verlengd = () => metBaseline('2026-06-01T08:00', '2026-06-12T16:00', 10, '2026-06-01T08:00', '2026-06-05T16:00', 'dag');
   const uurTaak = () => { const d = metBaseline('2026-06-01T12:00', '2026-06-03T12:00', 2, '2026-06-01T12:00', '2026-06-05T12:00', 'uren'); return { ...d, task: { ...d.task, id: `${d.task.id}-uur` }, base: { ...d.base, taskId: `${d.task.id}-uur` } }; };
-  near('voortgang dagkalender: baseline 5 wd, duur 10 wd, status di = 2 van 10', gepland(gemengd(dagCal, '2026-06-02', verlengd())), 20, 0.05);
-  near('voortgang gemengd: dagtaak op een uur-project houdt de huidige duur', gepland(gemengd(uurCal, '2026-06-02', verlengd())), 20, 0.05);
+  near('voortgang scalaire kalender: baseline 5 wd, duur 10 wd, status di = 2 van 5 baselinedagen', gepland(gemengd(dagCal, '2026-06-02', verlengd())), 40, 0.05);
+  near('voortgang gemengd: taak op een scalaire kalender in een uur-project meet in het baselinevenster', gepland(gemengd(uurCal, '2026-06-02', verlengd())), 40, 0.05);
+  ok('voortgang scalaire kalender: di 12:00 staat niet hoger dan het einde van di',
+    gepland(gemengd(dagCal, '2026-06-02T12:00', verlengd())) <= gepland(gemengd(dagCal, '2026-06-02', verlengd())));
   near('voortgang statusmoment: dagtaak meet op het moment in het baselinevenster', gepland(gemengd(uurCal, '2026-06-02T12:00', verlengd())), 30, 0.05);
   for (const [status, verwacht] of [['2026-06-01', 12.5], ['2026-06-02', 37.5]] as const) {
     const c = gemengd(dagCal, status, uurTaak());
     near(`voortgang uur-taak met afwijkende baseline ${status}`, gepland(c), verwacht, 0.05);
     near(`curve uur-taak met afwijkende baseline ${status}`, computeProgressCurve(c).plannedPct, verwacht, 0.05);
   }
-  near('voortgang gemengd: elke taak op haar eigen kalender', gepland(gemengd(dagCal, '2026-06-02', verlengd(), uurTaak())), 22.9, 0.05);
+  near('voortgang gemengd: elke taak op haar eigen kalender', gepland(gemengd(dagCal, '2026-06-02', verlengd(), uurTaak())), 39.6, 0.05);
 }
 
 for (const unit of ['days', 'hours'] as const) {

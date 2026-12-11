@@ -54,10 +54,12 @@ op de dag starten of eindigen. Een taak van maandag 12:00 tot woensdag 12:00 sta
 dus op 25 %. Een taak die hele dagen loopt, komt op de telling hierboven uit. Alle punten gebruiken dezelfde
 fractie (`elapsedWorkFraction`), dus een curve daalt niet.
 
-Een statusdatum mét tijd op een uur-projectkalender is een moment. Dat is een eigen meetpunt, naast het
-einde van die dag: een taak van 08:00 tot 16:00 staat om 12:00 op 50 %, en de curve loopt op die dag door
-tot 100 %. *Gepland* en de curves lezen hetzelfde moment, en de geplande voortgang van het voortgangsrapport
-ook. Op een dag-projectkalender heeft de tijd geen betekenis, net als in de motor; daar telt de dag als geheel.
+Een statusdatum mét tijd is een moment, op elke projectkalender (besluit eigenaar 2026-12-08). Dat is een
+eigen meetpunt, naast het einde van die dag: een taak van 08:00 tot 16:00 staat om 12:00 op 50 %, en de curve
+loopt op die dag door tot 100 %. *Gepland* en de curves lezen hetzelfde moment, en de geplande voortgang van
+het voortgangsrapport ook. Een kalender zonder eigen werkblokken (alleen uren per dag) telt zo ook de werktijd
+binnen de dag: de motor plaatst taken daar sinds het minutenmodel ook op een tijd van de dag. Een statusdatum
+zonder tijd blijft het einde van die dag.
 
 **De werkelijke curve** is een benadering. De app bewaart geen voortgang per week, alleen de stand van
 nu. Per taak loopt de voortgang daarom lineair (in werkdagen) van de werkelijke start naar de huidige
@@ -66,12 +68,11 @@ Op de statusdatum is de curve precies de gewogen voortgang van nu. Het rapport z
 onder de grafiek.
 
 **Gepland % op de statusdatum** is de waarde van de geplande curve op die dag. Zonder baseline is het de
-curve op vroegste data, met "(huidige planning)" erbij, zoals in het voortgangsrapport. Voor een taak op een dagkalender
-deelt het voortgangsrapport het verstreken deel door de huidige duur; dit rapport door het eigen venster
-van de baseline. Bij een baseline met andere duren dan nu kan het getal dus iets verschillen. Dat is
-bewust: het getal moet gelijk zijn aan het punt in de grafiek. Voor een taak op een uur-kalender, en bij een
-statusmoment met tijd, gebruiken beide rapporten dezelfde fractie. De kalender is die van de taak zelf
-(`workTime`); `eng.isHourMode` zegt dat niet, want de motor geeft ook een dagkalender werkblokken.
+curve op vroegste data, met "(huidige planning)" erbij, zoals in het voortgangsrapport. Beide rapporten
+gebruiken dezelfde fractie (`elapsedWorkFraction`) in het venster van de baseline, op elke kalender. Tot
+2026-12-08 deelde het voortgangsrapport bij een taak op een kalender zonder eigen werkblokken het verstreken
+deel door de huidige duur; dan stond dinsdag 12:00 hoger dan het einde van dinsdag (30 tegen 20 % bij een
+baseline van 5 en een duur van 10 werkdagen).
 
 **Te laat** is een open taak die
 - volgens de planning al had moeten eindigen of starten (`scheduleSlip`, dezelfde regel als het

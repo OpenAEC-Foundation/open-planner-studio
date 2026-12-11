@@ -5,6 +5,7 @@ import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import { loadProgressOf, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
   type ReportContext, activityTasks, durationWeightDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
@@ -127,7 +128,7 @@ function dayEndingAt(ms: number): string {
 
 function workFraction(it: Weighted, win: Window, day: string, moment?: Date): number {
   const measure = it.cost?.measure;
-  if (!measure || !it.eng.isHourMode) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment);
+  if (!measure || !it.eng.isHourMode || isElapsedTask(it.task)) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment, isElapsedTask(it.task));
   const s = parseInstant(win.startAt);
   const f = new Date(momentOf(win.finishAt));
   const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
@@ -314,7 +315,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     return win(start, finish);
   };
   const actualScale = (w: Weighted) => (progressState(w.task) === 'complete' ? 1 : Math.min(1, Math.max(0, w.task.time.completion)));
-  const elapsedIn = (w: Window, it: Weighted) => (day: string, m?: Date) => elapsedWorkFraction(it.eng, w.startAt, w.finishAt, day, m);
+  const elapsedIn = (w: Window, it: Weighted) => (day: string, m?: Date) => elapsedWorkFraction(it.eng, w.startAt, w.finishAt, day, m, isElapsedTask(it.task));
 
   const byWork = new Map<Weighted, CostCurve>();
   const workCurve = (it: Weighted, cost: TaskCost) => {
