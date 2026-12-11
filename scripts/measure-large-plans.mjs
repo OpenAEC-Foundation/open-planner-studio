@@ -161,6 +161,14 @@ const INIT_SCRIPT = `(() => {
   for (const type of ['wheel', 'keydown', 'pointerdown']) {
     window.addEventListener(type, e => { nm.input[type] = e.timeStamp; }, { capture: true, passive: true });
   }
+  // Herstelvraag: het eerste moment dat de dialoog in de DOM staat (zonder rAF-kwantisering).
+  const recoveryObserver = new MutationObserver(() => {
+    if (nm.recoveryDomAt == null && document.querySelector('[data-ops-recovery-dialog]')) {
+      nm.recoveryDomAt = performance.now();
+      recoveryObserver.disconnect();
+    }
+  });
+  recoveryObserver.observe(document, { childList: true, subtree: true });
   const origTx = IDBDatabase.prototype.transaction;
   IDBDatabase.prototype.transaction = function (stores, mode, ...rest) {
     const tx = origTx.call(this, stores, mode, ...rest);
@@ -611,7 +619,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       const shown = await until('recoveryDialog', {}, 120_000);
       if (!shown) fail('recoveryOffer', 'geen herstelvraag na herladen');
       else {
-        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), longestTaskMs: r1(await longest(0, shown.hit)), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
+        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), domMs: r1(await ev(() => window.__nm.recoveryDomAt)), bootToWelcomeMs: r.bootToWelcomeMs, longestTaskMs: r1(await longest(0, shown.hit)), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
         await arm('loaded', { tasks: dataset.tasks });
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
